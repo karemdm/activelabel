@@ -176,3 +176,16 @@ def test_similar_to_gives_the_nearest_images_first():
     assert len(similarity.similar_to(["a", "b", "c", "d"], vectors, "a", 50)) == 3  # never itself
     with pytest.raises(KeyError):
         similarity.similar_to(["a"], vectors[:1], "zzz", 3)
+
+
+def test_near_pairs_apart_pairs_only_rows_of_different_labels():
+    ids = ["a", "b", "c", "d"]
+    vectors = np.array([[1, 0], [1, 0.001], [1, 0.002], [0, 1]], dtype=np.float32)
+    assert {tuple(p[:2]) for p in similarity.near_pairs(ids, vectors, 0.01)} == {
+        ("a", "b"),
+        ("b", "c"),
+        ("a", "c"),
+    }
+    apart = similarity.near_pairs(ids, vectors, 0.01, apart=["train", "train", "val", "val"])
+    assert {tuple(p[:2]) for p in apart} == {("b", "c"), ("a", "c")}
+    assert similarity.near_pairs(ids, vectors, 0.01, apart=["x"] * 4) == []

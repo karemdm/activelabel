@@ -214,17 +214,21 @@ def typical_images(ids: list[str], vectors: np.ndarray, labels: np.ndarray) -> l
     return out
 
 
-def near_pairs(ids: list[str], vectors: np.ndarray, limit: float = PAIR_LIMIT) -> list[list[Any]]:
+def near_pairs(
+    ids: list[str], vectors: np.ndarray, limit: float = PAIR_LIMIT, apart: list[str] | None = None
+) -> list[list[Any]]:
     """Pairs of images whose embeddings are almost the same: crops, brightness changes, video frames.
 
     The perceptual hash of the curation misses these. Each image is compared with its
     :data:`PAIR_NEIGHBOURS` nearest neighbours (cosine distance of the normalised embeddings), a block of
-    rows at a time.
+    rows at a time. With ``apart`` (the part of a split each image is in, #609), only images of different
+    parts are paired: each image's nearest neighbours are looked for in the other parts.
 
     Args:
         ids: Image id of each row.
         vectors: Embeddings, one row per image.
         limit: The largest cosine distance kept.
+        apart: A label per row; two rows with the same label are never paired (None = pair any rows).
 
     Returns:
         ``[id, id, distance]`` per pair (each pair once, the smaller row first), the distance rounded to
@@ -235,6 +239,7 @@ def near_pairs(ids: list[str], vectors: np.ndarray, limit: float = PAIR_LIMIT) -
         return []
     unit = vectors.astype(np.float32)
     unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    labels = None if apart is None else np.asarray(apart)
     k = min(PAIR_NEIGHBOURS, rows - 1)
     found: dict[tuple[int, int], float] = {}
     chunk = max(1, PAIR_BLOCK // rows)
@@ -242,6 +247,8 @@ def near_pairs(ids: list[str], vectors: np.ndarray, limit: float = PAIR_LIMIT) -
         stop = min(rows, start + chunk)
         distances = 1.0 - unit[start:stop] @ unit.T
         distances[np.arange(stop - start), np.arange(start, stop)] = np.inf  # not its own neighbour
+        if labels is not None:
+            distances[labels[start:stop, None] == labels[None, :]] = np.inf  # same part: not a pair
         nearest = np.argpartition(distances, k - 1, axis=1)[:, :k]
         for offset, columns in enumerate(nearest):
             row = start + offset

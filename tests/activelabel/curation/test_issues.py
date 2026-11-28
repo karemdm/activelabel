@@ -12,6 +12,7 @@ from activelabel.curation.issues import (
     curation_path,
     flag_files,
     flag_issues,
+    hash_pairs,
     load_duplicate_of,
     load_thresholds,
     map_links,
@@ -213,3 +214,11 @@ def test_the_embedding_distance_has_limits():
     with pytest.raises(CodedError):
         Thresholds(embedding_distance=0.5)
     assert Thresholds(embedding_distance=0).embedding_distance == 0.0
+
+
+def test_hash_pairs_yields_the_close_pairs_with_their_bits():
+    hashes = ["0" * 16, "0" * 15 + "3", "f" * 16]
+    found = {(a, b): bits for a, b, bits in hash_pairs(hashes, 2)}
+    assert found == {(0, 1): 2}
+    assert not list(hash_pairs(hashes, 1))
+    assert {(a, b) for a, b, _ in hash_pairs(hashes, 64)} == {(0, 1), (0, 2), (1, 2)}

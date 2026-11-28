@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from statistics import median
@@ -211,6 +212,39 @@ def _find(parent: list[int], i: int) -> int:
     return i
 
 
+def hash_pairs(hashes: list[str], max_distance: int) -> Iterator[tuple[int, int, int]]:
+    """Pairs of perceptual hashes within ``max_distance`` of each other (Hamming distance).
+
+    Pigeonhole: two 64-bit hashes that differ in at most ``d`` bits agree entirely on at least one of
+    ``d + 1`` chunks, so only hashes sharing a chunk value are compared (not every pair). A pair that shares
+    several chunks is yielded once per chunk.
+
+    Args:
+        hashes: perceptual hashes (16 hex digits each).
+        max_distance: the largest Hamming distance (0..64) kept.
+
+    Yields:
+        ``(row, row, bits)``: the positions of the two hashes in ``hashes`` (the smaller first) and the
+        number of bits they differ in.
+    """
+    values = np.array([int(h, 16) for h in hashes], dtype=np.uint64)
+    chunks = max_distance + 1
+    edges = np.linspace(0, 64, chunks + 1).astype(int)
+    for low, high in zip(edges[:-1], edges[1:], strict=True):
+        key = (values >> np.uint64(low)) & np.uint64((1 << (high - low)) - 1)
+        order = np.argsort(key, kind="stable")
+        sorted_keys = key[order]
+        starts = np.flatnonzero(np.r_[True, sorted_keys[1:] != sorted_keys[:-1]])
+        for begin, end in zip(starts, np.r_[starts[1:], len(order)], strict=True):
+            bucket = order[begin:end]
+            for n in range(len(bucket) - 1):
+                xor = values[bucket[n + 1 :]] ^ values[bucket[n]]
+                bits = np.unpackbits(xor.view(np.uint8).reshape(-1, 8), axis=1).sum(axis=1)
+                for offset in np.nonzero(bits <= max_distance)[0]:
+                    a, b = int(bucket[n]), int(bucket[n + 1 + offset])
+                    yield min(a, b), max(a, b), int(bits[offset])
+
+
 def _group_duplicates(
     ids: list[str], hashes: list[str], max_distance: int, links: list[tuple[str, str]] | None = None
 ) -> list[list[str]]:
@@ -231,23 +265,8 @@ def _group_duplicates(
     for a, b in links or []:
         if a in row and b in row:
             parent[_find(parent, row[a])] = _find(parent, row[b])
-    values = np.array([int(h, 16) for h in hashes], dtype=np.uint64)
-    # Pigeonhole: two 64-bit hashes that differ in at most d bits agree entirely on at least one of
-    # d + 1 chunks, so only hashes sharing a chunk value are compared (not every pair).
-    chunks = max_distance + 1
-    edges = np.linspace(0, 64, chunks + 1).astype(int)
-    for low, high in zip(edges[:-1], edges[1:], strict=True):
-        key = (values >> np.uint64(low)) & np.uint64((1 << (high - low)) - 1)
-        order = np.argsort(key, kind="stable")
-        sorted_keys = key[order]
-        starts = np.flatnonzero(np.r_[True, sorted_keys[1:] != sorted_keys[:-1]])
-        for begin, end in zip(starts, np.r_[starts[1:], len(order)], strict=True):
-            bucket = order[begin:end]
-            for n in range(len(bucket) - 1):
-                xor = values[bucket[n + 1 :]] ^ values[bucket[n]]
-                bits = np.unpackbits(xor.view(np.uint8).reshape(-1, 8), axis=1).sum(axis=1)
-                for offset in np.nonzero(bits <= max_distance)[0]:
-                    parent[_find(parent, int(bucket[n]))] = _find(parent, int(bucket[n + 1 + offset]))
+    for first, second, _ in hash_pairs(hashes, max_distance):
+        parent[_find(parent, first)] = _find(parent, second)
     groups: dict[int, list[str]] = {}
     for i, image_id in enumerate(ids):
         groups.setdefault(_find(parent, i), []).append(image_id)
