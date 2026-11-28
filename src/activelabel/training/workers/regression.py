@@ -472,19 +472,29 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             loader(parts["val"], eval_tf, False),
         )
     accumulate = int(p.get("accumulate", 1))
-    emit("setup", batch_size=batch, accumulate=accumulate, effective_batch=batch * accumulate)
+    emit(
+        "setup",
+        batch_size=batch,
+        accumulate=accumulate,
+        effective_batch=batch * accumulate,
+        ema=bool(p.get("ema", False)),
+        grad_clip=float(p.get("grad_clip", 0.0)),
+    )
 
     epochs, patience = int(p["epochs"]), int(p["patience"])
     updates = options.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
     schedule = options.LrSchedule(
         optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
-    stepper = options.Stepper(optimizer, precision, schedule, accumulate)
+    ema = options.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
+    grad_clip = float(p.get("grad_clip", 0.0))
+    stepper = options.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
+    scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
-        loop = options.restore(resumed["resume"], optimizer, schedule, precision, generator)
+        loop = options.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
         best, since_best, ran = loop["best"], int(loop["since_best"]), int(loop["epoch"])
         emit("resumed", epoch=ran)
         emit("log", message=f"Resumed after epoch {ran} of {epochs}.")
@@ -510,7 +520,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         on_step = partial(report_step, epoch, epochs)
         train_loss, _, _ = run_epoch(model, train_loader, device, loss_fn, stats, stepper, on_step)
         model.eval()
-        val_loss, truth, predicted = run_epoch(model, val_loader, device, loss_fn, stats)
+        val_loss, truth, predicted = run_epoch(scored, val_loader, device, loss_fn, stats)
         scores = evaluation(truth, predicted, targets)
         schedule.end_epoch(scores[metric])
         ran = epoch
@@ -518,7 +528,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         if improved:
             best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}
             since_best = 0
-            classification.save_checkpoint(out / "best.pt", model, meta, epoch)
+            classification.save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
         resume = options.resume_state(
@@ -526,6 +536,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             schedule,
             precision,
             generator,
+            ema,
             epoch=epoch,
             best=best,
             since_best=since_best,

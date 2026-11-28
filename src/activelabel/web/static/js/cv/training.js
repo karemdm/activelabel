@@ -1222,6 +1222,8 @@ export function trainingPanel(page) {
           row(paramName('amp'), su.amp == null ? '' : t(su.amp ? 'tr.setup_amp_on' : 'tr.setup_amp_off')),
           row(paramName('batch_size'), batch),
           row(t('tr.setup_effective'), effectiveBatch(su)),
+          row(paramName('ema'), su.ema ? t('tr.setup_ema_on') : ''),
+          row(paramName('grad_clip'), su.grad_clip ? plain(su.grad_clip) : ''),
           row(paramName('resize'), r.resize ? choiceName(r.resize) : '')));
     }
 

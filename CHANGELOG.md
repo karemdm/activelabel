@@ -59,6 +59,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   `accumulate` times larger; the learning rate schedule counts optimizer steps. The run's details show the
   effective batch (`setup.effective_batch` in `run.json`). Ultralytics YOLO maps it to its nominal batch `nbs`
   (1 keeps Ultralytics' own, 64). Runs made before the option still resume.
+- **Weight EMA and gradient clipping (#330).** `ema` (off by default) keeps a moving average of the weights after
+  every optimizer step: the validation, the choice of the best epoch, `best.pt` (the saved model) and the test part
+  use it, and `last.pt` keeps it for a resume. `grad_clip` (0 = off) scales the gradients down to that norm before
+  each step. Ultralytics YOLO does both by itself, so its models do not offer the two options.
 
 ### Fixed
 

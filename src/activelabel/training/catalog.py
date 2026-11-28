@@ -310,6 +310,22 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
     ParamSpec("optimizer", "choice", "adamw", choices=("sgd", "adam", "adamw"), help="Optimizer."),
     ParamSpec("weight_decay", "float", 0.0001, 0.0, 1.0, help="Weight decay (regularisation)."),
     ParamSpec(
+        "grad_clip",
+        "float",
+        0.0,
+        0.0,
+        100.0,
+        help="Largest norm of the gradients: above it they are scaled down before the step (0 = off); "
+        "steadies a training whose loss jumps (#330).",
+    ),
+    ParamSpec(
+        "ema",
+        "bool",
+        False,
+        help="Keep a moving average of the weights (EMA): evaluation and the saved model use it; steadier "
+        "with little data (#330).",
+    ),
+    ParamSpec(
         "scheduler",
         "choice",
         "cosine",
@@ -462,8 +478,10 @@ _TV_SEG = {"lr": 0.0001, "batch_size": 4}
 _YOLO = {"optimizer": "sgd", "lr": 0.01, "batch_size": 8, "weight_decay": 0.0005}
 #: Ultralytics decays the learning rate linearly or with a cosine (``cos_lr``); ``none`` keeps it constant.
 _YOLO_CHOICES: dict[str, tuple[str, ...]] = {"scheduler": ("none", "cosine")}
-#: Ultralytics trains the whole network at one learning rate: no backbone factor to offer (#666).
-_YOLO_WITHOUT = ("backbone_lr_factor",)
+#: Ultralytics trains the whole network at one learning rate: no backbone factor to offer (#666); it always
+#: keeps an EMA of the weights and clips the gradients at a norm of 10 by itself, so those options are not
+#: offered either (#330).
+_YOLO_WITHOUT = ("backbone_lr_factor", "grad_clip", "ema")
 _FIXED_224: dict[str, tuple[float, float]] = {"image_size": (224, 224)}
 _FIXED_320: dict[str, tuple[float, float]] = {"image_size": (320, 320)}
 

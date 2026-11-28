@@ -492,3 +492,34 @@ def test_the_interface_knows_the_same_error_metrics():
     )
     listed = re.search(r"LOWER_IS_BETTER = \[([^\]]*)\]", text).group(1)
     assert set(re.findall(r"'(\w+)'", listed)) == set(catalog.LOWER_IS_BETTER) | {"loss"}
+
+
+def test_training_options_are_checked_and_yolo_leaves_out_what_it_does_itself():
+    """#319, #330: accumulate, grad_clip and ema have limits; Ultralytics keeps its own EMA and clipping."""
+    for model in (m for m in MODELS if m.family == "ultralytics"):
+        assert model.param("ema") is None and model.param("grad_clip") is None, model.id
+        assert model.param("accumulate") is not None
+    resnet = get_model("resnet18")
+    assert (
+        resnet.param("accumulate").default,
+        resnet.param("ema").default,
+        resnet.param("grad_clip").default,
+    ) == (
+        1,
+        False,
+        0.0,
+    )
+    base = {"dataset": 1, "model": "resnet18", "mode": "single"}
+    for params, code in (
+        ({"accumulate": 0}, "param_min"),
+        ({"accumulate": 1.5}, "param_not_whole"),
+        ({"grad_clip": -1}, "param_min"),
+        ({"ema": "yes"}, "param_not_bool"),
+    ):
+        with pytest.raises(CodedError) as refused:
+            validate(RunConfig.from_dict({**base, "params": params}), "classification")
+        assert refused.value.code == code, params
+    yolo = {"dataset": 1, "model": "yolov8n", "mode": "single", "params": {"ema": True, "grad_clip": 5.0}}
+    assert (
+        validate(RunConfig.from_dict(yolo), "detection").params == {}
+    )  # dropped, as with backbone_lr_factor

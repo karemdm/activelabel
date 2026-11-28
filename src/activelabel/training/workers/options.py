@@ -14,7 +14,8 @@ The learning rate follows one schedule per step in every worker (:class:`LrSched
 warmup, then ``none``, ``cosine``, ``step``, ``onecycle`` (its own ramp up and down) or ``plateau``
 (divided by ten when the selection metric stops improving). Every training step goes through a
 :class:`Stepper`, which adds up the gradients of ``accumulate`` batches before each optimizer step (gradient
-accumulation, #319): the schedule counts those steps.
+accumulation, #319): the schedule counts those steps. It can also clip the norm of the gradients and keep a
+moving average of the weights (:class:`Ema`, #330), which then is what is evaluated and saved.
 
 The device (:func:`pick_device`) is the one the run asked for (``auto``, ``cpu``, ``cuda:N`` or ``mps``),
 checked before anything is trained. Automatic mixed precision (:class:`Precision`) runs the training steps
@@ -37,6 +38,7 @@ Standalone like the workers: it runs in the training environment, which has no A
 from __future__ import annotations
 
 import contextlib
+import copy
 import math
 import random
 import re
@@ -69,6 +71,8 @@ AMP_CHOICES = ("auto", "on", "off")
 CLASS_WEIGHT_CHOICES = ("none", "inverse")
 WEIGHT_CAP = 10.0  # the heaviest class weighs at most this many times the lightest one
 DICE_SMOOTH = 1.0
+#: Highest decay of the moving average of the weights (#330); the first updates use a lower one.
+EMA_DECAY = 0.999
 
 
 class CodedFailure(Exception):
@@ -566,6 +570,15 @@ class Precision:
         else:
             self.scaler.scale(loss).backward()
 
+    def unscale(self, optimizer: Any) -> None:
+        """Bring the gradients back to their real size before they are clipped (mixed precision only).
+
+        Args:
+            optimizer: the optimizer whose gradients are scaled.
+        """
+        if self.scaler is not None:
+            self.scaler.unscale_(optimizer)
+
     def update(self, optimizer: Any) -> None:
         """One optimizer step with the gradients gathered so far (through the scaler with mixed precision).
 
@@ -592,16 +605,120 @@ def updates_per_epoch(batches: int, accumulate: int = 1) -> int:
     return math.ceil(batches / max(1, accumulate))
 
 
+def ema_decay(updates: int, decay: float = EMA_DECAY) -> float:
+    """Decay of the moving average after ``updates`` optimizer steps: low at first, then ``decay``.
+
+    ``(1 + updates) / (10 + updates)`` while it is below ``decay``, so the average follows the first, quickly
+    changing weights instead of keeping the random or pretrained ones of the start (short trainings too).
+
+    Args:
+        updates: optimizer steps so far (from 1).
+        decay: the highest decay.
+
+    Returns:
+        The decay of this update.
+    """
+    return min(decay, (1 + updates) / (10 + updates))
+
+
+def ema_update(average: dict[str, Array], current: dict[str, Array], decay: float) -> None:
+    """Move a moving average of weights towards the current ones, in place (#330).
+
+    Floating-point entries become ``decay * average + (1 - decay) * current``; the others (counters such as
+    ``num_batches_tracked``) are copied.
+
+    Args:
+        average: the ``state_dict`` of the averaged model (its tensors are changed in place).
+        current: the ``state_dict`` of the training model.
+        decay: the share of the average that is kept.
+    """
+    with torch.no_grad():
+        for name, value in average.items():
+            new = current[name].detach()
+            if value.dtype.is_floating_point:
+                value.mul_(decay).add_(new.to(value.dtype), alpha=1.0 - decay)
+            else:
+                value.copy_(new)
+
+
+class Ema:
+    """A moving average of the weights of a model (EMA, #330), updated after every optimizer step.
+
+    The averaged copy (``module``) is what is evaluated and saved as ``best.pt``: it is steadier than the
+    weights of the last step, above all in short trainings with little data.
+    """
+
+    def __init__(self, model: Any, decay: float = EMA_DECAY) -> None:
+        """Copy the model (on its device, in evaluation mode, without gradients).
+
+        Args:
+            model: the network that trains.
+            decay: the highest decay (:func:`ema_decay`).
+        """
+        self.source = model
+        self.module = copy.deepcopy(model).eval()
+        for param in self.module.parameters():
+            param.requires_grad_(False)
+        self.decay = decay
+        self.updates = 0
+
+    def update(self) -> None:
+        """Take the weights of the training model into the average (after an optimizer step)."""
+        self.updates += 1
+        ema_update(self.module.state_dict(), self.source.state_dict(), ema_decay(self.updates, self.decay))
+
+    def state_dict(self) -> dict[str, Any]:
+        """What a resumed training needs to go on with the same average.
+
+        Returns:
+            ``weights`` (the averaged ``state_dict``) and ``updates``.
+        """
+        return {"weights": self.module.state_dict(), "updates": self.updates}
+
+    def load_state_dict(self, state: dict[str, Any]) -> None:
+        """Go back to a saved average.
+
+        Args:
+            state: a dict from :meth:`state_dict`.
+        """
+        self.module.load_state_dict(state["weights"])
+        self.updates = int(state["updates"])
+
+
+def clip_gradients(optimizer: Any, max_norm: float) -> float:
+    """Scale the gradients of an optimizer down so that their global norm is at most ``max_norm`` (#330).
+
+    Args:
+        optimizer: the optimizer (every parameter of its groups that has a gradient counts).
+        max_norm: the highest norm.
+
+    Returns:
+        The norm of the gradients before clipping.
+    """
+    params = [p for group in optimizer.param_groups for p in group["params"] if p.grad is not None]
+    if not params:
+        return 0.0
+    return float(torch.nn.utils.clip_grad_norm_(params, max_norm))
+
+
 class Stepper:
     """The training steps of an epoch: a backward pass every batch, an optimizer update every ``accumulate``.
 
     With gradient accumulation (#319) the gradients of ``accumulate`` batches add up before the optimizer
     moves, so the update is the one of a batch ``accumulate`` times larger (each loss is divided by the
-    number of batches of its group). The learning rate schedule counts updates, not batches.
+    number of batches of its group). The learning rate schedule counts updates, not batches. Before each
+    update the gradients can be clipped (``grad_clip``), and after it the moving average of the weights
+    (``ema``) takes the new weights (#330).
     """
 
     def __init__(
-        self, optimizer: Any, precision: Precision, schedule: LrSchedule | None = None, accumulate: int = 1
+        self,
+        optimizer: Any,
+        precision: Precision,
+        schedule: LrSchedule | None = None,
+        accumulate: int = 1,
+        grad_clip: float = 0.0,
+        ema: Ema | None = None,
     ) -> None:
         """Keep what a step needs.
 
@@ -610,14 +727,18 @@ class Stepper:
             precision: the mixed precision of the training.
             schedule: the learning rate schedule, advanced before each update (``None``: a fixed rate).
             accumulate: batches whose gradients add up before each update (1 = every batch).
+            grad_clip: the highest norm of the gradients (0 = no clipping).
+            ema: the moving average of the weights, updated after each update (``None``: none).
 
         Raises:
-            ValueError: ``accumulate`` below 1.
+            ValueError: ``accumulate`` below 1 or a negative ``grad_clip``.
         """
         if accumulate < 1:
             raise ValueError(f"accumulate must be at least 1, not {accumulate}.")
+        if grad_clip < 0:
+            raise ValueError(f"grad_clip cannot be negative ({grad_clip}).")
         self.optimizer, self.precision, self.schedule = optimizer, precision, schedule
-        self.accumulate = accumulate
+        self.accumulate, self.grad_clip, self.ema = accumulate, grad_clip, ema
         self.updates = 0
 
     def __call__(self, loss: Any, step: int, steps: int) -> bool:
@@ -644,7 +765,12 @@ class Stepper:
             return False
         if self.schedule is not None:
             self.schedule.advance()
+        if self.grad_clip > 0:
+            self.precision.unscale(self.optimizer)
+            clip_gradients(self.optimizer, self.grad_clip)
         self.precision.update(self.optimizer)
+        if self.ema is not None:
+            self.ema.update()
         self.updates += 1
         return True
 
@@ -778,7 +904,12 @@ def fit_batch(try_batch: Any, batch: int, emit: Any, smallest: int = 1, clear: A
 
 
 def resume_state(
-    optimizer: Any, schedule: LrSchedule, precision: Precision, generator: Any, **loop: Any
+    optimizer: Any,
+    schedule: LrSchedule,
+    precision: Precision,
+    generator: Any,
+    ema: Ema | None = None,
+    **loop: Any,
 ) -> dict[str, Any]:
     """What a resumed training needs besides the weights, saved in ``last.pt`` every epoch.
 
@@ -787,12 +918,14 @@ def resume_state(
         schedule: the learning rate schedule.
         precision: the mixed precision (its gradient scaler, if any).
         generator: the torch generator that shuffles the training images.
+        ema: the moving average of the weights, if the training keeps one.
         **loop: the state of the epoch loop: ``epoch``, ``best``, ``since_best``, ``batch`` and ``digest``.
 
     Returns:
-        The state, with every random generator.
+        The state, with every random generator (and the moving average, ``None`` without one).
     """
     return {
+        "ema": ema.state_dict() if ema is not None else None,
         "optimizer": optimizer.state_dict(),
         "schedule": schedule.state_dict(),
         "scaler": precision.scaler.state_dict() if precision.scaler is not None else None,
@@ -835,7 +968,12 @@ def load_resume(path: Path, digest: str) -> dict[str, Any]:
 
 
 def restore(
-    state: dict[str, Any], optimizer: Any, schedule: LrSchedule, precision: Precision, generator: Any
+    state: dict[str, Any],
+    optimizer: Any,
+    schedule: LrSchedule,
+    precision: Precision,
+    generator: Any,
+    ema: Ema | None = None,
 ) -> dict[str, Any]:
     """Put an optimizer, schedule, scaler and every random generator back where :func:`resume_state` saw them.
 
@@ -845,6 +983,8 @@ def restore(
         schedule: the learning rate schedule, built likewise.
         precision: the mixed precision of the training.
         generator: the torch generator that shuffles the training images.
+        ema: the moving average of the weights, when the training keeps one (``last.pt`` of a training
+            without one has none to restore).
 
     Returns:
         The state of the epoch loop: ``epoch``, ``best``, ``since_best`` and ``batch``.
@@ -854,6 +994,8 @@ def restore(
     if precision.scaler is not None and state.get("scaler"):
         precision.scaler.load_state_dict(state["scaler"])
     generator.set_state(state["generator"])
+    if ema is not None and state.get("ema"):
+        ema.load_state_dict(state["ema"])
     random.setstate(state["random"])
     np.random.set_state(state["numpy"])
     torch.set_rng_state(state["torch"])
