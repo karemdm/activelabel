@@ -1,4 +1,4 @@
-"""The export worker (#326): ONNX and TorchScript of each family, checked against PyTorch.
+"""The export worker (#326, #661): ONNX and TorchScript of each family, checked against PyTorch.
 
 Small networks with random weights: nothing is downloaded. Each exported file is run on an image where the
 network finds objects and on one where it finds none, and its outputs are compared with PyTorch's. The
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from tiny_hf import tiny_detr, tiny_mask2former, tiny_rtdetr
+from tiny_hf import tiny_detr, tiny_mask2former, tiny_rtdetr, tiny_segformer
 from worker_loader import load_worker
 
 try:
@@ -281,6 +281,68 @@ def test_transformers_detectors_export_with_and_without_objects(module, hf, ort,
     # Mask2Former's masks of a plain grey image sit on the 0.5 border, where float rounding moves its boxes
     busy, empty = split_threshold(model, model, torch, plain=arch != "mask2former")
     check_exports(module, ort, tmp_path, model, task, [busy, empty], torch)
+
+
+def test_segformer_export_round_trip_through_the_segmentation_worker(
+    module, seg, hf, ort, tmp_path, monkeypatch
+):
+    """#661: a SegFormer of the transformers family, saved and exported as the app does, matches PyTorch."""
+    torch = seg.torch
+    torch.manual_seed(0)
+    monkeypatch.setattr(seg.hf_models, "build_network", lambda model_id, n, pretrained: tiny_segformer(hf, n))
+    build = {"model": "segformer:nvidia/mit-b0", "family": "transformers", "classes": CLASSES, "params": {}}
+    model = seg.build_model(build, False).eval()
+    meta = {"image_size": 64, "resize": "letterbox", "mean": list(seg.MEAN), "std": list(seg.STD)}
+    save_checkpoint(torch, model, tmp_path / "best.pt", **meta)
+    spec = {
+        "checkpoint": str(tmp_path / "best.pt"),
+        "worker": seg.__name__,
+        "task": "semantic",
+        "build": {**build, "start": "transfer"},
+    }
+    x = torch.rand(2, 3, 64, 64)
+    with torch.no_grad():
+        expected = model(x)["out"].numpy()
+
+    info = module.export({**spec, "format": "torchscript", "output": str(tmp_path / "model.torchscript")})
+    assert info["inputs"] == {"images": ["batch", "3", "64", "64"]} and info["opset"] is None
+    assert info["outputs"] == ["logits"] and info["resize"] == "letterbox"
+    extra = {"activelabel.json": ""}
+    loaded = torch.jit.load(str(tmp_path / "model.torchscript"), _extra_files=extra)
+    stored = json.loads(extra["activelabel.json"])
+    assert stored["image_size"] == "64" and json.loads(stored["mean"]) == list(seg.MEAN)
+    with torch.no_grad():
+        got = loaded(x).numpy()
+    assert float(np.abs(got - expected).max()) < TOLERANCE
+
+    if module.onnx is None:
+        pytest.skip("onnx is not installed")
+    info = module.export({**spec, "output": str(tmp_path / "model.onnx")})
+    assert info["opset"] == module.OPSET and not (tmp_path / "model.part").exists()
+    props = {p.key: p.value for p in module.onnx.load(str(tmp_path / "model.onnx")).metadata_props}
+    assert props["resize"] == "letterbox" and json.loads(props["std"]) == list(seg.STD)
+    if ort is None:
+        pytest.skip("onnxruntime is not installed")
+    session = ort.InferenceSession(str(tmp_path / "model.onnx"), providers=["CPUExecutionProvider"])
+    assert float(np.abs(session.run(None, {"images": x.numpy()})[0] - expected).max()) < TOLERANCE
+
+
+def test_smp_unet_export_matches_pytorch(module, seg, ort, tmp_path):
+    """#661: a U-Net of segmentation_models_pytorch (random weights) exported to both formats."""
+    if seg.smp is None:
+        pytest.skip("smp is not installed")
+    torch = seg.torch
+    torch.manual_seed(0)
+    model = seg.build_model({"model": "Unet:resnet34", "family": "smp", "classes": CLASSES}, False).eval()
+    check_exports(
+        module,
+        ort,
+        tmp_path,
+        model,
+        "semantic",
+        [torch.rand(1, 3, SIZE, SIZE), torch.rand(2, 3, SIZE, SIZE)],
+        torch,
+    )
 
 
 def test_a_classifier_exports_from_its_checkpoint(module, tmp_path):

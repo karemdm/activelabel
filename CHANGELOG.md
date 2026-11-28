@@ -28,6 +28,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   the table only). The epoch charts leave a first epoch far above the rest (more than five times the median)
   out of the scale, so a curve that starts at an RMSE of 900 is no longer flat; a note names the epochs above it.
   A flat curve (a constant learning rate) is drawn in a band around its value instead of below zero.
+- **ONNX and TorchScript of smp and SegFormer checked (#661).** A SegFormer of the transformers family is saved
+  and exported through the segmentation worker as the app does: the ONNX file opens in ONNX Runtime, its outputs
+  match PyTorch's and its metadata (`resize`, `image_size`, `mean`, `std`) is right, in both formats. An smp U-Net
+  is checked the same way where segmentation-models-pytorch is installed.
 - **ONNX and TorchScript for every kind of model (#326).** Detection, instance segmentation and keypoint models
   (torchvision, and DETR, RT-DETR and Mask2Former of transformers) now export to ONNX, and every model but
   regression also to TorchScript (*Export TorchScript* on the model card, `{"format": "torchscript"}`,
