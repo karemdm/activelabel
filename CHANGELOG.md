@@ -67,6 +67,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   `balanced` (every class about as often) or by `repeat_factor` (LVIS: images with a rare class repeated), in
   classification, detection, instance, keypoint and semantic segmentation models (not regression, not YOLO). Only
   the training part is drawn this way; the choice is in the training log and in `setup` of `run.json`.
+- **Reproducibility record and "Repeat" (#327).** The `deterministic` option asks PyTorch for deterministic
+  algorithms (Ultralytics' own `deterministic`, on by default there); every data loader process is seeded from the
+  run's seed; and the worker records the seed, the mode and the software (Python, PyTorch, CUDA, cuDNN, NumPy,
+  system) in `setup.reproducibility`, shown with the dataset version under *Reproducibility* in the run's
+  details. *Repeat* (*Repetir*, formerly *Reproduzir*) now opens the new-training dialog filled with the run's
+  configuration (model, start, mode, metric, values or grid lists, augmentation list, dataset version and fold,
+  device) instead of starting a run at once; the `/reproduce` route is unchanged.
 
 ### Fixed
 

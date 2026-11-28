@@ -541,3 +541,33 @@ def test_describe_sampling(o):
     assert "balanced" in o.describe_sampling("balanced", [1.0, 4.0]) and " 4 times" in o.describe_sampling(
         "balanced", [1.0, 4.0]
     )
+
+
+# -- reproducibility (#327) --------------------------------------------------------
+
+
+def test_deterministic_mode_is_switched_on_and_off(o, torch, monkeypatch):
+    monkeypatch.delenv("CUBLAS_WORKSPACE_CONFIG", raising=False)
+    try:
+        o.make_deterministic(True)
+        assert torch.are_deterministic_algorithms_enabled() and torch.backends.cudnn.deterministic
+        assert o.os.environ["CUBLAS_WORKSPACE_CONFIG"] == ":4096:8"
+    finally:
+        o.make_deterministic(False)
+    assert not torch.are_deterministic_algorithms_enabled() and not torch.backends.cudnn.deterministic
+
+
+def test_a_loader_process_seeds_random_and_numpy_from_its_torch_seed(o, torch):
+    torch.manual_seed(1234)
+    o.seed_worker(0)
+    first = (o.random.random(), float(np.random.rand()))
+    torch.manual_seed(1234)
+    o.seed_worker(0)
+    assert (o.random.random(), float(np.random.rand())) == first
+
+
+def test_the_reproducibility_record_names_the_seed_and_the_software(o, torch):
+    record = o.reproducibility(7, True)
+    assert record["seed"] == 7 and record["deterministic"] is True
+    assert record["torch"] == torch.__version__ and record["numpy"] == np.__version__
+    assert {"python", "platform", "cuda", "cudnn", "loader_seeds"} <= set(record)

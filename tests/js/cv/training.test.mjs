@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { trainingPanel, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch } = await import('../../../src/activelabel/web/static/js/cv/training.js');
+const { trainingPanel, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch, reproducibilityRows } = await import('../../../src/activelabel/web/static/js/cv/training.js');
 
 setMessages({
   'task.detection': 'Detection', 'tr.family_licence': 'needs its {name} licence', 'tr.licence_open': 'Accept {name}…',
@@ -306,4 +306,53 @@ test('effectiveBatch says the batch of each optimizer step only when batches are
   assert.equal(effectiveBatch({ batch_size: 8, effective_batch: 8 }), '');
   assert.equal(effectiveBatch({ batch_size: 8 }), '', 'a run made before #319 has no effective batch');
   assert.equal(effectiveBatch(null), '');
+});
+
+test('Repeat opens the new-run dialog filled with the configuration of the run (#327)', async () => {
+  setMessages({ 'tr.reproduce': 'Repeat', 'tr.repeat_note': 'Same as run {n}.' }, 'en');
+  const saved = ANSWERS['/api/training/catalog'];
+  const lr = { name: 'lr', kind: 'float', default: 0.01, min: 0, max: 1, help: 'Rate' };
+  const ema = { name: 'ema', kind: 'bool', default: false, help: 'EMA' };
+  const sampling = { name: 'sampling', kind: 'choice', default: 'uniform', choices: ['uniform', 'balanced'], help: 'Sampling', group: 'model' };
+  const withParams = (m) => ({ ...m, params: [SPEC, lr, ema, sampling] });
+  ANSWERS['/api/training/catalog'] = { models: [withParams(model('frcnn', 'torchvision')), withParams(model('retina', 'torchvision'))], common: [], metrics: {} };
+  ANSWERS['/api/projects/5/runs'] = { runs: [{ number: 3, status: 'done', model: 'retina', mode: 'single', fold: null, warnings: [] }] };
+  ANSWERS['/api/projects/5/runs/3'] = { number: 3, status: 'done', model: 'retina', device_choice: 'cpu',
+    config: { dataset: 1, model: 'retina', start: 'finetune', mode: 'single', metric: 'map', fold: null, params: { epochs: 7, lr: 0.05, ema: true, sampling: 'balanced' }, grid: {} } };
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  try {
+    await withApi(async () => {
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const again = panel.node.querySelector('#run-3 [data-act="again"]');
+      assert.equal(again.textContent, 'Repeat');
+      again.click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    });
+    const dialog = document.querySelector('dialog[open]');
+    assert.ok(dialog, 'the dialog opens instead of starting a run');
+    assert.equal(dialog.querySelector('.tr-repeat-note').textContent, 'Same as run 3.');
+    assert.equal(document.getElementById('tr-arch').value, 'retina');
+    assert.equal(document.getElementById('tr-start-finetune').checked, true);
+    assert.equal(document.getElementById('tr-p-epochs').value, '7');
+    assert.equal(document.getElementById('tr-p-lr').value, '0.05');
+    assert.equal(document.getElementById('tr-p-ema').checked, true);
+    assert.equal(document.getElementById('tr-p-sampling').value, 'balanced');
+    dialog.close();
+  } finally {
+    ANSWERS['/api/training/catalog'] = saved;
+    ANSWERS['/api/projects/5/runs'] = { runs: [] };
+    delete ANSWERS['/api/projects/5/runs/3'];
+    panel.node.remove();
+  }
+});
+
+test('reproducibilityRows names the seed, the mode, the dataset and the software (#327)', () => {
+  setMessages({ 'tr.p.seed': 'Seed', 'tr.p.deterministic': 'Deterministic', 'tr.opt.on': 'on', 'tr.opt.off': 'off', 'tr.dataset': 'Dataset',
+    'tr.dataset_short': 'v{n}', 'tr.repro_software': 'Software', 'tr.repro_platform': 'System' }, 'en');
+  const rows = reproducibilityRows({ seed: 7, deterministic: false, python: '3.12.1', torch: '2.5.0', cuda: null, numpy: '2.1', platform: 'Linux' },
+    { dataset: 2, dataset_fingerprint: 'abcdef0123456789' });
+  assert.deepEqual(rows, [['Seed', '7'], ['Deterministic', 'off'], ['Dataset', 'v2 · abcdef012345'], ['Software', 'Python 3.12.1 · PyTorch 2.5.0 · NumPy 2.1'], ['System', 'Linux']]);
+  assert.deepEqual(reproducibilityRows(undefined, { dataset: 1 }), [['Dataset', 'v1']], 'a run made before the record');
 });

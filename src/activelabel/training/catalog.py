@@ -372,6 +372,13 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
     ),
     ParamSpec("seed", "int", 42, 0, 2**31 - 1, help="Random seed (same seed, same data order)."),
     ParamSpec(
+        "deterministic",
+        "bool",
+        False,
+        help="Deterministic algorithms where PyTorch has them: the same configuration gives the same results "
+        "on the same computer (slower on a GPU; on the CPU training is already repeatable) (#327).",
+    ),
+    ParamSpec(
         "start",
         "choice",
         "transfer",
@@ -485,7 +492,8 @@ _TV_DET = {
     "warmup_epochs": 1,  # detectors from COCO weights need a ramp (they had a fixed one before)
 }
 _TV_SEG = {"lr": 0.0001, "batch_size": 4}
-_YOLO = {"optimizer": "sgd", "lr": 0.01, "batch_size": 8, "weight_decay": 0.0005}
+#: Ultralytics trains deterministically unless told otherwise: its default is kept (#327).
+_YOLO = {"optimizer": "sgd", "lr": 0.01, "batch_size": 8, "weight_decay": 0.0005, "deterministic": True}
 #: Ultralytics decays the learning rate linearly or with a cosine (``cos_lr``); ``none`` keeps it constant.
 _YOLO_CHOICES: dict[str, tuple[str, ...]] = {"scheduler": ("none", "cosine")}
 #: Ultralytics trains the whole network at one learning rate: no backbone factor to offer (#666); it always

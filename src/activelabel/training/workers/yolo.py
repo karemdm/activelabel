@@ -666,6 +666,7 @@ def train_args(
         "close_mosaic": int(p["close_mosaic"]),
         "patience": 0,
         "seed": int(spec.get("seed", p["seed"])),
+        "deterministic": bool(p.get("deterministic", True)),
         "amp": use_amp,
         "pretrained": spec["start"] != "scratch",
         "project": str(out),
@@ -940,6 +941,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         batch_size=int(p["batch_size"]),
         accumulate=accumulate,
         effective_batch=effective,
+        reproducibility=options.reproducibility(
+            int(spec.get("seed", p["seed"])), bool(p.get("deterministic", True))
+        ),
     )
     techniques = spec["augmentations"]
     points = int(spec.get("num_keypoints") or 0)

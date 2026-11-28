@@ -28,6 +28,11 @@ gradient scaler, random generators, the best epoch so far and the batch size. A 
 (:func:`load_resume`, :func:`restore`) continues from the next epoch as if it had never stopped, provided
 the run's spec is the same (its ``digest``).
 
+For a training that can be repeated (#327) the ``deterministic`` option asks PyTorch for deterministic
+algorithms (:func:`make_deterministic`), every data loader process seeds ``random`` and numpy from its torch
+seed (:func:`seed_worker`), and the worker records the seed and the software it ran with
+(:func:`reproducibility`).
+
 Against class imbalance (classification and semantic segmentation) the loss can weigh the classes by the
 inverse of their frequency in the training part (:func:`class_weights`, capped) and can be a focal loss, a
 soft Dice loss or cross-entropy plus Dice (:func:`build_loss`). The training images can also be drawn so that
@@ -41,6 +46,8 @@ from __future__ import annotations
 import contextlib
 import copy
 import math
+import os
+import platform
 import random
 import re
 from pathlib import Path
@@ -779,6 +786,63 @@ class Stepper:
             self.ema.update()
         self.updates += 1
         return True
+
+
+def make_deterministic(on: bool) -> None:
+    """Ask PyTorch for deterministic algorithms, or let it choose the fastest ones (#327).
+
+    deterministic convolutions (no benchmark), cuBLAS gets the workspace it needs on CUDA, and an operation
+    that has no deterministic version warns instead of failing (``warn_only``). On the CPU training is
+    already repeatable with the same seed; on a GPU it is slower.
+    repeatable with the same seed; on a GPU it is slower.
+
+    Args:
+        on: the run's ``deterministic`` option.
+    """
+    if on:
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    torch.use_deterministic_algorithms(on, warn_only=True)
+    torch.backends.cudnn.deterministic = on
+    torch.backends.cudnn.benchmark = False
+
+
+def seed_worker(worker_id: int) -> None:
+    """Seed ``random`` and numpy in a data loader process from the torch seed the loader gave it (#327).
+
+    The loader derives each process's torch seed from the run's seeded generator, so the augmentations drawn
+    with ``random`` or numpy repeat too (PyTorch's own recipe).
+
+    Args:
+        worker_id: the index of the loader process (its seed already differs by it).
+    """
+    seed = torch.initial_seed() % 2**32
+    np.random.seed(seed)
+    random.seed(seed)
+
+
+def reproducibility(seed: int, deterministic: bool) -> dict[str, Any]:
+    """What a repeated training needs to know about this one: seeds and software (#327).
+
+    Args:
+        seed: the run's seed.
+        deterministic: whether deterministic algorithms were asked for.
+
+    Returns:
+        ``seed``, ``deterministic``, ``loader_seeds``, ``python``, ``platform``, ``torch``, ``cuda`` and
+        ``cudnn`` (``None`` without CUDA) and ``numpy``.
+    """
+    cudnn = torch.backends.cudnn.version() if torch.backends.cudnn.is_available() else None
+    return {
+        "seed": seed,
+        "deterministic": deterministic,
+        "loader_seeds": "from the seed, one per loader process",
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "torch": torch.__version__,
+        "cuda": torch.version.cuda,
+        "cudnn": cudnn,
+        "numpy": np.__version__,
+    }
 
 
 def pick_device(torch: Any, choice: str = "auto") -> str:
