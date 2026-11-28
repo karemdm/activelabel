@@ -642,3 +642,69 @@ def test_deterministic_is_ultralytics_own_option_and_is_recorded(w, fake, tmp_pa
     setups = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"setup"' in line]
     record = next(s["reproducibility"] for s in setups if "reproducibility" in s)
     assert record["deterministic"] is False and record["seed"] == make_spec(tmp_path)["seed"]
+
+
+# -- export (#326) ----------------------------------------
+
+
+class ExportYOLO:
+    """A fake ``YOLO`` whose ``export`` writes a file next to the weights, like Ultralytics."""
+
+    calls: list = []
+
+    def __init__(self, weights):
+        self.weights = Path(weights)
+
+    def export(self, **args):
+        ExportYOLO.calls.append((self.weights, args))
+        made = self.weights.with_suffix(".onnx" if args["format"] == "onnx" else ".torchscript")
+        made.write_bytes(b"exported")
+        return str(made)
+
+
+def test_export_args_follow_the_format(w):
+    onnx = w.export_args("onnx", 320, 17)
+    assert onnx == {
+        "format": "onnx",
+        "imgsz": 320,
+        "device": "cpu",
+        "batch": 1,
+        "opset": 17,
+        "simplify": False,
+        "dynamic": False,
+    }
+    assert w.export_args("torchscript", 640, 17) == {
+        "format": "torchscript",
+        "imgsz": 640,
+        "device": "cpu",
+        "batch": 1,
+    }
+    with pytest.raises(w.SpecError, match="Unknown export format"):
+        w.export_args("tflite", 640, 17)
+
+
+def test_export_weights_uses_ultralytics_on_a_copy_and_moves_the_file(w, monkeypatch, tmp_path):
+    monkeypatch.setattr(w, "YOLO", ExportYOLO)
+    ExportYOLO.calls = []
+    checkpoint = tmp_path / "m1" / "best.pt"
+    checkpoint.parent.mkdir()
+    checkpoint.write_bytes(b"weights")
+    output = tmp_path / "m1" / "model.part"
+    info = w.export_weights(checkpoint, "onnx", 320, 17, output)
+    assert output.read_bytes() == b"exported"
+    assert sorted(p.name for p in checkpoint.parent.iterdir()) == ["best.pt", "model.part"]  # nothing else
+    weights, args = ExportYOLO.calls[0]
+    assert weights.parent != checkpoint.parent and args["format"] == "onnx" and args["imgsz"] == 320
+    assert info == {
+        "inputs": {"images": ["1", "3", "320", "320"]},
+        "outputs": ["ultralytics"],
+        "opset": 17,
+        "exporter": "ultralytics",
+    }
+    assert w.export_weights(checkpoint, "torchscript", 320, 17, output)["opset"] is None
+
+
+def test_export_without_ultralytics_says_so(w, monkeypatch, tmp_path):
+    monkeypatch.setattr(w, "YOLO", None)
+    with pytest.raises(w.SpecError, match="not installed"):
+        w.export_weights(tmp_path / "best.pt", "onnx", 640, 17, tmp_path / "model.part")

@@ -259,7 +259,7 @@ def delete_model(
 
 @router.post("/projects/{project_id}/models/{number}/export")
 def export_model(project_id: int, number: int, body: ExportModel, state: AppState = STATE) -> dict[str, Any]:
-    """Queue an export of the model (ONNX); it runs when no training or other export is running.
+    """Queue an export (ONNX or TorchScript); it runs when no training or other export is running.
 
     Args:
         project_id: Id of the project.
@@ -281,12 +281,12 @@ def export_model(project_id: int, number: int, body: ExportModel, state: AppStat
 
 @router.get("/projects/{project_id}/models/{number}/download/{kind}")
 def download_model(project_id: int, number: int, kind: str, state: AppState = STATE) -> FileResponse:
-    """The weights (``pytorch``) or an export (``onnx``) of a model, as a file download.
+    """The weights (``pytorch``) or an export (``onnx``, ``torchscript``) of a model, as a file download.
 
     Args:
         project_id: Id of the project.
         number: Number of the model.
-        kind: ``pytorch`` (weights) or ``onnx`` (export).
+        kind: ``pytorch`` (weights), ``onnx`` or ``torchscript`` (exports).
         state: The shared state of the application.
 
     Returns:

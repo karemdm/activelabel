@@ -168,18 +168,25 @@ def from_hf_boxes(boxes: Any, height: int, width: int) -> Any:
 def mask_boxes(masks: Any) -> Any:
     """Bounding boxes ``[x1, y1, x2, y2]`` (pixels) of boolean masks; an empty mask gives zeros.
 
+    Tensor operations only (no loop over the masks), so that a traced or exported graph (#326) computes the
+    boxes of any image, not those of the image it was traced on.
+
     Args:
         masks: ``(N, H, W)`` boolean tensor.
 
     Returns:
         ``(N, 4)`` float tensor.
     """
-    out = torch.zeros(len(masks), 4, device=masks.device)
-    for k, mask in enumerate(masks):
-        ys, xs = torch.nonzero(mask, as_tuple=True)
-        if len(xs):
-            out[k] = torch.stack([xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]).float()
-    return out
+    height, width = masks.shape[-2:]
+    rows, cols = masks.any(dim=2), masks.any(dim=1)
+    ys = torch.arange(height, device=masks.device)
+    xs = torch.arange(width, device=masks.device)
+    x1 = torch.where(cols, xs, width).amin(dim=1)
+    x2 = torch.where(cols, xs + 1, 0).amax(dim=1)
+    y1 = torch.where(rows, ys, height).amin(dim=1)
+    y2 = torch.where(rows, ys + 1, 0).amax(dim=1)
+    boxes = torch.stack([x1, y1, x2, y2], dim=1).float()
+    return boxes * rows.any(dim=1, keepdim=True)
 
 
 class HfSemantic(torch.nn.Module):

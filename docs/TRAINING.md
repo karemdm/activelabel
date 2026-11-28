@@ -82,7 +82,7 @@ Hub's model pages and the Mask2Former paper). Ids are `hf_<architecture>_<checkp
 Hub; the checkpoints are public and not gated. The downloads go to the run's temporary folder (`HF_HOME`) and
 the Hub's telemetry is off. They train with the workers that already exist, `segmentation.py` for SegFormer and
 `detection.py` for DETR, RT-DETR and Mask2Former, so metrics, checkpoints and pre-annotation are the same;
-ONNX export is not checked for them. Images are normalised with the ImageNet mean and standard deviation and
+they export to ONNX and TorchScript like the torchvision models (see Export, below). Images are normalised with the ImageNet mean and standard deviation and
 padded to a multiple of 32. In fine-tuning the whole encoder trains (`trainable_backbone_layers` is fixed at
 5 for them). Defaults: AdamW, learning rate 1e-4 (detectors) or 6e-5 (SegFormer), batch 4. `transformers` is
 pinned at 5.23.0 and installed by the first run that uses it.
@@ -528,8 +528,8 @@ the order of the network's outputs, the number of points of a keypoint model, de
 versions, size, note, exports, and the `suggested_threshold` and `suggested_thresholds` of the
 validation when the run has them). Numbers are never reused, a run is saved at most once, and saving removes
 the run's `last.pt`. The save dialog asks which
-weights to keep: the PyTorch weights always, and also ONNX (classification and semantic
-segmentation), which is then queued right after saving.
+weights to keep: the PyTorch weights always, and also ONNX (every kind of model but
+regression), which is then queued right after saving.
 
 - **Public models**: *Add a public model* (*Adicionar modelo público*) adds a pretrained torchvision
   model (COCO) without local training, with a mapping from its categories to the project's classes;
@@ -605,15 +605,49 @@ segmentation), which is then queued right after saving.
   saved run answers `run_already_saved`; an unfinished or cancelled one `run_not_finished`.
 - **Downloads**: the PyTorch weights (`.pt`, a dict with `state_dict`, `classes`, `model`, `family`,
   `image_size`, `resize` and, for classification and segmentation, `mean`/`std`).
-- **ONNX export** (classification and semantic segmentation): queued on the CPU lane of the global
-  queue; the `onnx` package is installed in the training environment on the first
-  export; the network is rebuilt without downloading anything, the weights are loaded and the graph
-  is checked (`onnx.checker`). Opset 17, dynamic batch size and the fixed image size of the training.
-  Input `images` (N×3×S×S, normalised with the ImageNet mean and std; the photo is resized to S×S outside the
-  graph by the training's resize policy, recorded in the file's metadata), output `logits` (classes, or
-  classes + background per pixel). Detection, instance and
-  keypoint models (torchvision) are not exported yet: their traced graphs break in ONNX Runtime on
-  images without candidate boxes; their PyTorch weights can be downloaded.
+- **Export** (#326, #661): each model card has *Export ONNX* and *Export TorchScript* for classification,
+  semantic segmentation, detection, instance segmentation and keypoint models of every family (torchvision,
+  timm, smp, transformers, Ultralytics); regression models come later. The export is queued on the CPU lane of
+  the global queue; the `onnx` package is installed in the training environment on the first ONNX export
+  (TorchScript needs only PyTorch). The network is rebuilt without its pretrained weights (a transformers
+  model reads its configuration from the Hugging Face Hub, as in training), the saved weights are loaded and
+  the file is written next to them (`model.onnx`, `model.torchscript`), then offered for download.
+  - **ONNX**: TorchScript-based exporter, opset 17, checked with `onnx.checker`. Its metadata has `resize`,
+    `image_size`, `mean` and `std` (JSON lists, empty when the network normalises the image itself), `task`
+    and `outputs`.
+  - **TorchScript**: the network traced with `torch.jit.trace` on an example input; load it with
+    `torch.jit.load` (no ActiveLabel code needed). The same metadata is the extra file `activelabel.json`
+    (`torch.jit.load(path, _extra_files={"activelabel.json": ""})`). PyTorch marks TorchScript as deprecated
+    in favour of `torch.export`; it still loads and runs, and ONNX is the format for other runtimes.
+  - **Input**: the photo is fitted to the S×S input of the training outside the graph, by the training's
+    resize policy (stretch, letterbox or centre crop, in the metadata). Classification and semantic
+    segmentation take `images` (N×3×S×S, normalised with `mean` and `std`; the batch size is dynamic).
+    Detection, instance and keypoint models take one image `image` (3×S×S, RGB values 0..1: the network
+    normalises it).
+  - **Outputs**: classification `logits` (N×classes); semantic segmentation `logits` (N×(classes+1)×S×S,
+    class 0 is the background). Detectors: `boxes` (K×4, `x1, y1, x2, y2` in pixels of the S×S input),
+    `labels` (K, int64, 1 is the first class), `scores` (K, best first); instance models add `masks`
+    (K×1×S×S probabilities, inside above 0.5); keypoint models add `keypoints` (K×P×3: `x`, `y`,
+    visibility) and `keypoints_scores` (K×P). K, the number of detections, is a dynamic axis: it changes with
+    the image and is 0 when nothing is found. Only detections scoring at least the training's `score_thresh`
+    are kept (at most 100); filter higher by `scores` as needed.
+  - **Ultralytics (YOLO)**: exported by Ultralytics itself (`YOLO.export`, opset 17, batch 1, fixed size, not
+    simplified; automatic installs of Ultralytics are off). Input `images` (1×3×S×S, RGB 0..1, letterboxed);
+    the outputs are Ultralytics' own for the model (see Ultralytics' export documentation; the file's
+    metadata, written by Ultralytics, has the class names and the input size). The AGPL-3.0 licence of
+    Ultralytics also covers what you build with these files (Licences, below). Not run here against the real
+    package: the tests use a fake Ultralytics.
+  - **Checked**: `tests/activelabel/training/workers/test_export_onnx.py` exports small networks of each
+    family with random weights and compares PyTorch with the TorchScript file and with ONNX Runtime, on an
+    image where the network finds objects and on one where it finds none; the largest differences accepted
+    are 0.01 for logits, scores and mask probabilities and 0.1 pixel for boxes and keypoints. Measured with
+    ONNX Runtime: below 1e-5 for classification, segmentation, DETR and RT-DETR; for the torchvision
+    detectors below 1e-4 for scores, a few thousandths for Mask R-CNN mask probabilities and Keypoint R-CNN
+    points and up to a few hundredths of a pixel for boxes (the random box regressions of the tests magnify
+    rounding). TorchScript gives PyTorch's values. Images without objects give K = 0 in both formats.
+    Mask2Former's deformable attention gets its sampling grids cast to float32 in the ONNX file (the exporter
+    leaves them float64, which ONNX Runtime cannot run). The ONNX checks need `onnx` and `onnxruntime` in the
+    test environment and are skipped without them.
 
 ## Licences
 
@@ -699,8 +733,9 @@ and *Save as model* work as they do for them. The pinned `ultralytics` version i
 - **Resume.** `last.pt` is the checkpoint of Ultralytics (optimizer, EMA, learning rate schedule);
   `yolo_state.json` keeps the best epoch and the digest of the run. A failed or cancelled run resumes after its
   last epoch.
-- **Not yet.** Pre-annotation and ONNX export refuse YOLO models; their PyTorch checkpoints can be
-  downloaded and opened with Ultralytics.
+- **Export.** ONNX and TorchScript are made by Ultralytics' own exporter (Export, above).
+- **Not yet.** Pre-annotation refuses YOLO models; their PyTorch checkpoints can be downloaded and opened with
+  Ultralytics.
 
 A smoke test with the real package is `tests/smoke/yolo_smoke.py` (not run by pytest): it trains a tiny model
 from scratch and checks the events and files.
@@ -752,23 +787,23 @@ To update the versions:
 | GET | `/api/projects/{id}/models/public-catalog` | public pretrained models for the project type, with a suggested mapping |
 | POST | `/api/projects/{id}/models/public` | add a public model (`{public, mapping, note}`) |
 | GET/PATCH/DELETE | `/api/projects/{id}/models/{n}` | card and results / note, `current` / delete (after confirmation) |
-| POST | `/api/projects/{id}/models/{n}/export` | queue an export (`{"format": "onnx"}`) |
+| POST | `/api/projects/{id}/models/{n}/export` | queue an export (`{"format": "onnx"}` or `"torchscript"`; `export_not_available` for a kind that cannot be exported) |
 | GET/POST | `/api/projects/{id}/models/{n}/evaluation`, `.../evaluation/cancel` | the evaluation in FiftyOne: state and result / queue it (`{device, version?, part?, fold?}`) / cancel (docs/DESIGN.md has the answers and errors) |
-| GET | `/api/projects/{id}/models/{n}/download/{pytorch\|onnx}` | the weights or the export as a file |
+| GET | `/api/projects/{id}/models/{n}/download/{pytorch\|onnx\|torchscript}` | the weights or the export as a file |
 
 ## Status
 
 Done: catalogue, training environment, runner, YOLO models in the training dialog after the licence is accepted, resume of a run, classification, detection, semantic segmentation,
 instance segmentation (Mask R-CNN) and keypoints (torchvision), grid search and all folds, the step 5 screen (Treinamento), and step 6
-(Modelos) with save, current model, comparison, download and ONNX export.
+(Modelos) with save, current model, comparison, download and ONNX and TorchScript export of every kind but
+regression.
 
 Pre-annotation works with classification, detection, keypoint, instance segmentation and semantic
 segmentation models (docs/PREANNOTATE.md).
 
-Regression models train (#619); their pre-annotation and ONNX export come next.
+Regression models train (#619); their pre-annotation and export come next.
 
-Not yet: pre-annotation and ONNX export of YOLO models, ONNX for instance, detection and keypoint models, and
-pre-annotation and ONNX export of regression models.
+Not yet: pre-annotation of YOLO models, and pre-annotation and export of regression models.
 
 ## Image orientation
 

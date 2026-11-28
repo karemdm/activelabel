@@ -259,8 +259,13 @@ inventados e os perdidos; fora da diagonal, as classes que o modelo troca). *Rep
 **6. Modelos.** Use *Salvar como modelo* num treino concluído, marque os modelos que quer comparar (ou
 *Selecionar todos*; os treinos concluídos se comparam do mesmo jeito em Treinamento; se os modelos vêm de
 versões diferentes do dataset, um aviso diz que os valores não são diretamente comparáveis), escolha o
-modelo atual (*Tornar atual*), baixe os pesos e exporte para ONNX (classificação e segmentação
-semântica). *Adicionar modelo público* inclui um modelo já treinado no COCO, sem treinar nada (projetos
+modelo atual (*Tornar atual*), baixe os pesos e exporte para ONNX ou TorchScript (*Exportar ONNX*,
+*Exportar TorchScript*: classificação, segmentação semântica, detecção, instâncias e pontos-chave, de todas as
+famílias; regressão virá depois). O arquivo exportado recebe a foto já redimensionada para o tamanho do
+treinamento (a política de redimensionamento fica nos metadados); os detectores recebem uma imagem com
+valores de 0 a 1 e devolvem `boxes`, `labels`, `scores` (e `masks` ou `keypoints`), com zero detecções
+quando não há objetos. Os modelos YOLO são exportados pelo próprio Ultralytics, no formato dele. Detalhes de
+entrada, saídas, opset e da conferência com o PyTorch: [TRAINING.md](TRAINING.md) (Export). *Adicionar modelo público* inclui um modelo já treinado no COCO, sem treinar nada (projetos
 de detecção e de pontos-chave; nos outros tipos o botão não aparece).
 
 *Avaliar* no cartão de um modelo roda o modelo nas imagens de **teste** da versão dos dados em que ele foi

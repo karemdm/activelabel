@@ -1,10 +1,167 @@
+"""The export worker (#326): ONNX and TorchScript of each family, checked against PyTorch.
+
+Small networks with random weights: nothing is downloaded. Each exported file is run on an image where the
+network finds objects and on one where it finds none, and its outputs are compared with PyTorch's. The
+TorchScript checks need only torch; the ONNX ones need onnx (skipped without it) and compare with ONNX
+Runtime when onnxruntime is installed (skipped without it: it is not part of the training environment).
+``TOLERANCE`` and ``PIXEL_TOLERANCE`` are the largest differences accepted (docs/TRAINING.md, Export).
+"""
+
+import json
+import sys
+from types import SimpleNamespace
+
+import numpy as np
 import pytest
+from tiny_hf import tiny_detr, tiny_mask2former, tiny_rtdetr
 from worker_loader import load_worker
+
+try:
+    import onnxruntime
+except ImportError:  # not part of the training environment: the ONNX files are then only checked
+    onnxruntime = None
+
+TOLERANCE = 1e-2  # absolute: logits, scores and mask probabilities
+PIXEL_TOLERANCE = 0.1  # boxes and keypoints, in pixels of the input
+PIXEL_OUTPUTS = ("boxes", "keypoints")
+SIZE = 128
+CLASSES = ["a", "b"]
 
 
 @pytest.fixture(scope="module")
 def module():
     return load_worker("export_onnx")
+
+
+@pytest.fixture(scope="module")
+def det():
+    return load_worker("detection")
+
+
+@pytest.fixture(scope="module")
+def seg():
+    return load_worker("segmentation")
+
+
+@pytest.fixture(scope="module")
+def hf():
+    worker = load_worker("hf_models")
+    if worker.transformers is None:
+        pytest.skip("transformers is not installed")
+    return worker
+
+
+@pytest.fixture(scope="module")
+def ort():
+    """ONNX Runtime, or None (the ONNX files are then only written and checked by ``onnx.checker``)."""
+    return onnxruntime
+
+
+# -- comparing outputs ----------------------------------------
+
+
+def arrays(out):
+    """The outputs of a module or a session as a list of float64 arrays."""
+    items = out if isinstance(out, list | tuple) else [out]
+    return [np.asarray(x.detach().numpy() if hasattr(x, "detach") else x, dtype=np.float64) for x in items]
+
+
+def assert_close(ref, got, names, detections):
+    """Each output of ``got`` within the tolerance of ``ref``; detections are paired one to one first.
+
+    Random weights give many detections with almost the same score, whose order may differ: each
+    reference detection is paired with the closest box of the same label among those not paired yet.
+    """
+    assert len(ref) == len(got) == len(names)
+    pairs = None
+    if detections:
+        assert len(ref[0]) == len(got[0]), f"{len(ref[0])} detections in PyTorch, {len(got[0])} exported"
+        free, pairs = set(range(len(got[0]))), []
+        for i in range(len(ref[0])):
+            same = [j for j in free if got[1][j] == ref[1][i]]
+            assert same, f"detection {i} has no match"
+            j = min(same, key=lambda k: float(np.abs(got[0][k] - ref[0][i]).max()))
+            free.discard(j)
+            pairs.append(j)
+    for name, r, g in zip(names, ref, got, strict=True):
+        if pairs is not None:
+            g = g[pairs]
+        limit = PIXEL_TOLERANCE if name in PIXEL_OUTPUTS else TOLERANCE
+        assert r.size == 0 or float(np.abs(r - g).max()) < limit, (name, float(np.abs(r - g).max()))
+
+
+def split_threshold(model, holder, torch, plain=True):
+    """Set a score threshold that one image passes and another does not, far from every score.
+
+    The images are random, and also plain (one value) when ``plain``. The threshold is the middle of the
+    widest gap between the scores, so that float rounding cannot move a detection across it.
+
+    Returns:
+        ``(busy, empty)`` images.
+    """
+    generator = torch.Generator().manual_seed(1)
+    images = [torch.rand(3, SIZE, SIZE, generator=generator) for _ in range(4)]
+    images += [torch.full((3, SIZE, SIZE), v) for v in (0.0, 0.5, 1.0) if plain]
+    holder.score_thresh = 0.0
+    with torch.no_grad():
+        scores = [model([x])[0]["scores"].tolist() for x in images]
+    tops = [max(s, default=0.0) for s in scores]
+    low, high = min(tops), max(tops)
+    inside = sorted({v for s in scores for v in s if low <= v <= high})
+    gap, cut = max((b - a, (a + b) / 2) for a, b in zip(inside, inside[1:], strict=False))
+    assert gap > 2e-4, "the scores do not depend enough on the image"
+    holder.score_thresh = cut
+    return images[tops.index(high)], images[tops.index(low)]
+
+
+def calibrate(model, torch):
+    """Give the batch norms of a random network the statistics of random images, so its scores vary."""
+    norms = [m for m in model.modules() if isinstance(m, torch.nn.BatchNorm2d)]
+    for norm in norms:
+        norm.reset_running_stats()
+        norm.momentum = None  # one batch gives its exact statistics
+    model.train()
+    with torch.no_grad():
+        model.backbone(torch.rand(4, 3, SIZE, SIZE, generator=torch.Generator().manual_seed(2)))
+    model.eval()
+
+
+def check_exports(module, ort, tmp_path, model, task, inputs, torch):
+    """Export ``model`` to TorchScript and ONNX and compare both with PyTorch on ``inputs``."""
+    net, example, axes = module.graph_of(model, task, SIZE)
+    meta = module.onnx_metadata({}, SIZE, "letterbox", task)
+    names = module.OUTPUTS[task]
+    detections = task in module.DETECTION_KINDS
+    with torch.no_grad():
+        expected = [arrays(net(x)) for x in inputs]
+    if detections:
+        assert len(expected[0][0]) > 0 and len(expected[1][0]) == 0  # one image with objects, one without
+    script = tmp_path / f"{task}.torchscript"
+    module.write_torchscript(net, example, meta, script)
+    loaded = torch.jit.load(str(script))
+    with torch.no_grad():
+        for x, ref in zip(inputs, expected, strict=True):
+            assert_close(ref, arrays(loaded(x)), names, detections)
+    if module.onnx is None:
+        return
+    path = tmp_path / f"{task}.onnx"
+    module.write_onnx(net, example, axes, task, path)
+    module.finish_onnx(path, meta)
+    if ort is None:
+        return
+    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    name = session.get_inputs()[0].name
+    assert [o.name for o in session.get_outputs()] == list(names)
+    assert session.get_modelmeta().custom_metadata_map["task"] == task
+    for x, ref in zip(inputs, expected, strict=True):
+        assert_close(ref, arrays(session.run(None, {name: x.numpy()})), names, detections)
+
+
+def save_checkpoint(torch, model, path, **meta):
+    torch.save({"state_dict": model.state_dict(), "classes": CLASSES, **meta}, path)
+
+
+# -- pure parts ----------------------------------------
 
 
 def test_export_worker_key_check(module):
@@ -13,7 +170,17 @@ def test_export_worker_key_check(module):
         module.check_keys(["head.weight"], [])
     with pytest.raises(ValueError, match="do not match"):
         module.check_keys([], ["extra.weight"])
-    assert module.KINDS == ("classification", "semantic")
+    assert module.KINDS == ("classification", "semantic", "detection", "instance", "keypoints")
+
+
+def test_metadata_and_input_of_each_kind(module):
+    plain = module.onnx_metadata({"mean": [0.5], "std": [0.2]}, 224, "stretch")
+    assert plain == {"resize": "stretch", "image_size": "224", "mean": "[0.5]", "std": "[0.2]"}
+    meta = module.onnx_metadata({}, 640, "letterbox", "keypoints")
+    assert meta["mean"] == "[]" and meta["task"] == "keypoints"
+    assert json.loads(meta["outputs"]) == ["boxes", "labels", "scores", "keypoints", "keypoints_scores"]
+    assert module.input_shape("detection", 640) == {"image": ["3", "640", "640"]}
+    assert module.input_shape("semantic", 512) == {"images": ["batch", "3", "512", "512"]}
 
 
 def test_emit_writes_one_json_line(module, capsys):
@@ -24,3 +191,146 @@ def test_emit_writes_one_json_line(module, capsys):
 def test_main_reports_a_bad_spec_as_an_error_event(module, tmp_path, capsys):
     assert module.main(["export_onnx.py", str(tmp_path / "missing.json")]) == 1
     assert '"event": "error"' in capsys.readouterr().out
+
+
+def test_export_refuses_other_kinds_and_formats(module):
+    spec = {"task": "regression", "output": "x", "build": {"params": {}}}
+    with pytest.raises(ValueError, match="regression models is not available"):
+        module.export(spec)
+    with pytest.raises(ValueError, match="Unknown export format"):
+        module.export({**spec, "task": "detection", "format": "tflite"})
+
+
+def test_finishing_the_onnx_file_needs_the_onnx_package(module, monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "onnx", None)
+    with pytest.raises(ImportError, match="onnx is not installed"):
+        module.finish_onnx(tmp_path / "model.part", {})
+
+
+def test_float64_sampling_grids_are_cast_to_float32(module):
+    if module.onnx is None:
+        pytest.skip("onnx is not installed")
+    onnx = module.onnx
+    helper, types = onnx.helper, onnx.TensorProto
+    nodes = [
+        helper.make_node("Cast", ["g"], ["grid"], to=types.DOUBLE),
+        helper.make_node("GridSample", ["x", "grid"], ["y"]),
+        helper.make_node("GridSample", ["x", "g"], ["z"]),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        "g",
+        [
+            helper.make_tensor_value_info("x", types.FLOAT, [1, 1, 4, 4]),
+            helper.make_tensor_value_info("g", types.FLOAT, [1, 2, 2, 2]),
+        ],
+        [
+            helper.make_tensor_value_info("y", types.FLOAT, None),
+            helper.make_tensor_value_info("z", types.FLOAT, None),
+        ],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)])
+    assert module.float_grids(model) == 1  # only the float64 grid
+    ops = [n.op_type for n in model.graph.node]
+    assert (
+        ops == ["Cast", "Cast", "GridSample", "GridSample"] and model.graph.node[2].input[1] == "grid_float"
+    )
+
+
+# -- torchvision detectors (#326) ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("model_id", "task"),
+    [
+        ("fasterrcnn_mobilenet_v3_large_fpn", "detection"),
+        ("ssdlite320_mobilenet_v3_large", "detection"),
+        ("maskrcnn_resnet50_fpn", "instance"),
+        ("keypointrcnn_resnet50_fpn", "keypoints"),
+    ],
+)
+def test_torchvision_detectors_export_with_and_without_objects(module, det, ort, tmp_path, model_id, task):
+    torch = det.torch
+    torch.manual_seed(0)
+    spec = {"model": model_id, "classes": CLASSES, "params": {"image_size": SIZE}, "start": "scratch"}
+    model = det.build_model({**spec, "num_keypoints": 3}, False).eval()
+    holder = model.roi_heads if hasattr(model, "roi_heads") else model
+    calibrate(model, torch)
+    if hasattr(model, "rpn"):  # fewer proposals and detections: the same graph, a faster test on the CPU
+        model.rpn._pre_nms_top_n["testing"], model.rpn._post_nms_top_n["testing"] = 200, 50
+        holder.detections_per_img = 20
+    busy, empty = split_threshold(model, holder, torch)
+    check_exports(module, ort, tmp_path, model, task, [busy, empty], torch)
+
+
+# -- transformers and smp models (#326, #661) ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("arch", "task", "build"),
+    [
+        ("detr", "detection", tiny_detr),
+        ("rtdetr", "detection", tiny_rtdetr),
+        ("mask2former", "instance", tiny_mask2former),
+    ],
+)
+def test_transformers_detectors_export_with_and_without_objects(module, hf, ort, tmp_path, arch, task, build):
+    torch = hf.torch
+    torch.manual_seed(0)
+    model = hf.HfDetector(build(hf), arch).eval()
+    # Mask2Former's masks of a plain grey image sit on the 0.5 border, where float rounding moves its boxes
+    busy, empty = split_threshold(model, model, torch, plain=arch != "mask2former")
+    check_exports(module, ort, tmp_path, model, task, [busy, empty], torch)
+
+
+def test_a_classifier_exports_from_its_checkpoint(module, tmp_path):
+    classification = load_worker("classification")
+    torch = classification.torch
+    build = {"model": "resnet18", "family": "torchvision", "classes": CLASSES, "params": {"image_size": 64}}
+    model = classification.build_model(build, False)[0].eval()
+    save_checkpoint(torch, model, tmp_path / "best.pt", image_size=64, mean=[0.5] * 3, std=[0.25] * 3)
+    spec = {
+        "checkpoint": str(tmp_path / "best.pt"),
+        "output": str(tmp_path / "model.torchscript"),
+        "format": "torchscript",
+        "worker": classification.__name__,
+        "task": "classification",
+        "build": {**build, "start": "scratch"},
+    }
+    info = module.export(spec)
+    assert info["resize"] == "stretch" and info["image_size"] == 64  # a checkpoint without a policy
+    extra = {"activelabel.json": ""}
+    loaded = torch.jit.load(spec["output"], _extra_files=extra)
+    stored = json.loads(extra["activelabel.json"])
+    assert stored["task"] == "classification" and json.loads(stored["std"]) == [0.25] * 3
+    x = torch.rand(3, 3, 64, 64)
+    with torch.no_grad():
+        assert float((loaded(x) - model(x)).abs().max()) < TOLERANCE
+
+
+# -- Ultralytics ----------------------------------------
+
+
+def fake_export_weights(checkpoint, fmt, size, opset, output):
+    output.write_bytes(b"yolo")
+    return {
+        "inputs": {"images": ["1", "3", str(size), str(size)]},
+        "outputs": ["ultralytics"],
+        "opset": opset,
+    }
+
+
+def test_ultralytics_models_are_exported_by_the_yolo_worker(module, tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "fake_yolo_worker", SimpleNamespace(export_weights=fake_export_weights))
+    params = {"image_size": 320, "resize": "letterbox"}
+    spec = {
+        "checkpoint": str(tmp_path / "best.pt"),
+        "output": str(tmp_path / "model.onnx"),
+        "worker": "fake_yolo_worker",
+        "task": "detection",
+        "build": {"model": "yolo11n", "family": "ultralytics", "params": params},
+    }
+    info = module.export(spec)
+    assert (tmp_path / "model.onnx").read_bytes() == b"yolo" and not (tmp_path / "model.part").exists()
+    assert info["size"] == 4 and info["image_size"] == 320 and info["resize"] == "letterbox"
+    assert info["outputs"] == ["ultralytics"] and info["opset"] == module.OPSET

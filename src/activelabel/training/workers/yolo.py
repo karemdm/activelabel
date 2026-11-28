@@ -70,6 +70,7 @@ FINAL_LR_FRACTION = 0.01  # Ultralytics' default ``lrf``
 #: Ultralytics' nominal batch (``nbs``): it adds up the gradients of batches until about this many images.
 NOMINAL_BATCH = 64
 UNSUPPORTED_TECHNIQUES = ("blur", "grayscale")
+EXPORT_FORMATS = ("onnx", "torchscript")  # Ultralytics' names of the export formats ActiveLabel offers
 Scores = dict[str, Any]
 
 
@@ -1003,6 +1004,65 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         )  # Ultralytics' own copies: last.pt and best.pt are kept
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
     return results
+
+
+def export_args(fmt: str, size: int, opset: int) -> dict[str, Any]:
+    """The arguments of Ultralytics' ``export`` for a format.
+
+    Args:
+        fmt: ``onnx`` or ``torchscript``.
+        size: the square input side the model was trained at.
+        opset: the ONNX opset.
+
+    Returns:
+        Keyword arguments of ``YOLO.export``: on the CPU, batch 1 at ``size``; ONNX with ``opset``, a fixed
+        input size and not simplified (simplifying needs packages the training environment does not have).
+
+    Raises:
+        SpecError: an unknown format.
+    """
+    if fmt not in EXPORT_FORMATS:
+        raise SpecError(f"Unknown export format '{fmt}'.")
+    args: dict[str, Any] = {"format": fmt, "imgsz": size, "device": "cpu", "batch": 1}
+    if fmt == "onnx":
+        args.update(opset=opset, simplify=False, dynamic=False)
+    return args
+
+
+def export_weights(checkpoint: Path, fmt: str, size: int, opset: int, output: Path) -> dict[str, Any]:
+    """Export Ultralytics weights with Ultralytics' own exporter, in its own output format.
+
+    The weights are copied to a temporary folder first: Ultralytics writes the export next to them.
+
+    Args:
+        checkpoint: the model's ``best.pt`` (an Ultralytics checkpoint).
+        fmt: ``onnx`` or ``torchscript``.
+        size: the square input side the model was trained at.
+        opset: the ONNX opset.
+        output: the file to write.
+
+    Returns:
+        ``{"inputs", "outputs", "opset", "exporter"}``: the input shape (batch 1, 3×size×size, RGB 0..1),
+        ``["ultralytics"]`` (Ultralytics' output format), the opset (``None`` for TorchScript) and
+        ``ultralytics``.
+
+    Raises:
+        SpecError: ultralytics is not installed, or an unknown format.
+    """
+    if YOLO is None:
+        raise SpecError("ultralytics is not installed in the training environment.")
+    args = export_args(fmt, size, opset)
+    with tempfile.TemporaryDirectory() as work:
+        weights = Path(work) / "model.pt"
+        shutil.copy2(checkpoint, weights)
+        made = YOLO(str(weights)).export(**args)
+        shutil.move(str(made), str(output))
+    return {
+        "inputs": {"images": ["1", "3", str(size), str(size)]},
+        "outputs": ["ultralytics"],
+        "opset": opset if fmt == "onnx" else None,
+        "exporter": "ultralytics",
+    }
 
 
 def main(argv: list[str]) -> int:

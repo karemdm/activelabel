@@ -152,6 +152,12 @@ class ParamSpec:
         }
 
 
+#: Formats a saved model can be exported to (``training/workers/export_onnx.py``; YOLO by Ultralytics).
+EXPORT_FORMATS = ("onnx", "torchscript")
+#: Kinds of task whose saved models can be exported.
+EXPORT_KINDS = ("classification", "semantic", "detection", "instance", "keypoints")
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     """A model a project can train.
@@ -215,6 +221,15 @@ class ModelSpec:
             ``builder``, or the id when the two are the same.
         """
         return self.builder or self.id
+
+    @property
+    def export_formats(self) -> tuple[str, ...]:
+        """The formats a saved model of this kind can be exported to (docs/TRAINING.md, Export).
+
+        Returns:
+            ``EXPORT_FORMATS`` for the kinds of ``EXPORT_KINDS``, else nothing (regression comes later).
+        """
+        return EXPORT_FORMATS if self.task_kind in EXPORT_KINDS else ()
 
     def param_specs(self) -> list[ParamSpec]:
         """Common parameters (but those in ``without``) with this model's defaults and limits, then its own.
@@ -280,6 +295,7 @@ class ModelSpec:
             "experimental": self.experimental,
             "params_m": self.params_m,
             "file_mb": self._file_mb(),
+            "export_formats": list(self.export_formats),
         }
 
     def _file_mb(self) -> float | None:

@@ -187,3 +187,50 @@ test('a model card says which classes were renamed since training (#521)', async
     panel.node.remove();
   }
 });
+
+test('a model card offers each export format it has and downloads the finished ones (#326)', async () => {
+  setMessages({
+    'md.export_as': 'Export {format}', 'md.retry_export': 'Export {format} again', 'md.export_queued': '{format} export queued',
+    'md.exporting': 'Exporting {format}…', 'md.export_later': 'Export comes later', 'md.export_help': 'Help', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}',
+  }, 'en');
+  const ctx = { project: { id: 5, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 5, renderStepper: () => {}, showTab: () => {} });
+  const trained = { model: 'maskrcnn_resnet50_fpn', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'map50', size: 10 };
+  const models = [
+    { ...trained, number: 1, export_formats: ['onnx', 'torchscript'], exports: { onnx: { status: 'done', size: 2048 }, torchscript: { status: 'failed', error: 'boom' } } },
+    { ...trained, number: 2, model: 'reg_resnet18', export_formats: [], exports: {} },
+    { ...trained, number: 3, export_formats: ['onnx', 'torchscript'], exports: { torchscript: { status: 'queued' } } },
+  ];
+  const posted = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init && init.method === 'POST') posted.push([String(url), JSON.parse(init.body)]);
+    const body = String(url).endsWith('/models') ? { models, current: 1 } : { models: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const first = panel.node.querySelector('#model-1');
+    const onnx = first.querySelector('a[data-act="onnx"]');
+    assert.equal(onnx.getAttribute('href'), '/api/projects/5/models/1/download/onnx');
+    assert.match(onnx.textContent, /^ONNX · 2/);
+    const retry = first.querySelector('[data-act="export-torchscript"]');
+    assert.equal(retry.textContent, 'Export TorchScript again');
+    assert.match(first.textContent, /boom/);
+    assert.match(panel.node.querySelector('#model-2').textContent, /Export comes later/);
+    assert.equal(panel.node.querySelector('#model-2 [data-act^="export-"]'), null);
+    const third = panel.node.querySelector('#model-3');
+    assert.equal(third.querySelector('[data-act="export-onnx"]').textContent, 'Export ONNX');
+    assert.match(third.querySelector('[data-format="torchscript"]').textContent, /TorchScript export queued/);
+    assert.ok(panel.node.querySelector('.md-help'));
+    retry.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(posted, [['/api/projects/5/models/1/export', { format: 'torchscript' }]]);
+  } finally {
+    panel.node.hidden = true;
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

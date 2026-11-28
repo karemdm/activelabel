@@ -393,13 +393,13 @@ export function trainingPanel(page) {
   }
   function saveModel(r) {
     const spec = modelOf(r.model);
-    const canOnnx = !!spec && ['classification', 'semantic'].includes(spec.task_kind);
+    const canOnnx = !!spec && (spec.export_formats || []).includes('onnx');
     const onnx = el('input', { type: 'checkbox', id: 'md-onnx', disabled: !canOnnx });
     const formats = el('fieldset', { class: 'field md-formats' },
       el('legend', null, t('md.formats')),
       el('p', { class: 'md-always' }, icon('check', 14), el('span', null, t('md.format_pt'))),
       el('label', { class: 'ds-check', for: 'md-onnx' }, onnx, el('span', null, t('md.format_onnx'))),
-      el('p', { class: 'hint' }, canOnnx ? t('md.format_onnx_help') : t('md.onnx_later')));
+      el('p', { class: 'hint' }, canOnnx ? t('md.format_onnx_help') : t('md.export_later')));
     const note = el('textarea', { id: 'md-note', rows: '2', maxlength: '500', placeholder: t('md.note_placeholder') });
     const save = el('button', { type: 'submit', class: 'btn primary' }, icon('star', 16), t('md.save'));
     const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'md-save-t' },
