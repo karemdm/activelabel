@@ -167,7 +167,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Changed
 
-- **Faster checks (development).** The commit hook runs only the tests of the changed files (the CI still runs the
+- **The training job runs the optional-package tests (development, #761).** The CI job *training workers* also
+  installs the pinned Ultralytics, transformers, onnx and segmentation-models-pytorch (and onnxruntime), so
+  the tests that used to skip without them now run, and the job fails when a test is skipped for any of these
+  packages. The YOLO worker test that still expected the removed backbone-factor warning (#666) now checks that
+  it is not sent by default and is sent only for an old configuration that has the factor.
+- **Faster checks (development).**** The commit hook runs only the tests of the changed files (the CI still runs the
   whole suite), and the CI training job runs only the test files that need PyTorch, timm or scikit-learn.
 - **Models comparison warns about different splits (#257).** When the chosen models were trained on different
   dataset versions, the comparison table shows a warning naming the versions (their validation split and fold are

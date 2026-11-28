@@ -54,7 +54,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request and on `main`:
 | `checks (<system>, Python <version>)` | ruff, format check, mypy, the fast tests with coverage (at least 80 %) and the command line, from a checkout and a temporary folder whose paths have accents and spaces; Linux and Windows with Python 3.12; macOS (Apple silicon) with 3.12 only after a merge to `main` (and by hand) | yes, except macOS |
 | `FiftyOne tests` | the tests marked `integration`, against a MongoDB service of the job | yes |
 | `package` | builds the wheel, checks its version and files, installs it in a clean environment and fetches the pages of the installed server | yes |
-| `training workers (torch CPU)` | the training test files that need PyTorch, torchvision, timm or scikit-learn (the checks job runs the rest), with the pinned CPU build of PyTorch; fails if one of them is skipped | yes |
+| `training workers (torch CPU)` | the training test files that need PyTorch, torchvision, timm, scikit-learn, Ultralytics, transformers, onnx, onnxruntime or segmentation-models-pytorch (the checks job runs the rest), with the pinned versions (CPU build of PyTorch, `YOLO_AUTOINSTALL=false`, no downloads); fails if one of them is skipped for a missing package | yes |
 | `ui (node + playwright)` | the JavaScript unit tests and the Playwright smoke tests (see below) | yes |
 
 The macOS job does not run on pull requests (the machines are scarce), so a failure there shows after the merge and

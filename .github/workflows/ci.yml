@@ -130,35 +130,47 @@ jobs:
 
   training-workers:
     # The workers and the metrics run in the separate training environment, so the jobs above (no PyTorch)
-    # skip their tests. Here PyTorch is installed (CPU) and a skipped torch test fails the job.
+    # skip their tests. Here PyTorch is installed (CPU) together with the optional packages of the workers
+    # (Ultralytics, transformers, onnx, onnxruntime, segmentation-models-pytorch), and a test skipped for a
+    # missing package fails the job (#761).
     # The managed training environment installs the versions pinned in training/environment.py
     # (PINNED_VERSIONS, #160); this job installs the same ones, read from that module.
     name: training workers (torch CPU)
     runs-on: ubuntu-24.04
+    env:
+      YOLO_AUTOINSTALL: "false"  # Ultralytics must not pip install anything by itself
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.12"  # transformers 5 needs 3.11 or newer
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Install the app, the pinned CPU-only PyTorch and timm, and scikit-learn (reference for the metric tests only)
+      - name: Install the app, the pinned CPU-only PyTorch, timm and the optional worker packages, and scikit-learn (reference for the metric tests only)
+        # torch comes first from the CPU index, so the packages below find it installed and keep it (no CUDA wheels).
+        # onnxruntime is not part of the managed environment (the export installs only onnx), so it has no entry in
+        # PINNED_VERSIONS: its version is fixed here, for the ONNX checks that run the exported graph.
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
           pinned() { python -c "import sys; from activelabel.training.environment import pin; print(' '.join(pin(p) for p in sys.argv[1:]))" "$@"; }
           python -m pip install $(pinned torch torchvision) --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install $(pinned timm) scikit-learn
-          python -c "import torch, torchvision, timm, sklearn; print(torch.__version__, torchvision.__version__, timm.__version__, sklearn.__version__)"
+          python -m pip install $(pinned timm ultralytics transformers onnx segmentation-models-pytorch) onnxruntime==1.32.0 scikit-learn
+          python -c "import torch, torchvision, timm, sklearn, ultralytics, transformers, onnx, onnxruntime, segmentation_models_pytorch as smp; print(torch.__version__, torchvision.__version__, timm.__version__, sklearn.__version__, ultralytics.__version__, transformers.__version__, onnx.__version__, onnxruntime.__version__, smp.__version__)"
       - name: Worker and metric tests (none may be skipped for a missing package)
-        # only the files that need torch, torchvision, timm or scikit-learn: the checks job already runs the rest
+        # only the files that need torch, torchvision, timm, scikit-learn, Ultralytics, transformers, onnx,
+        # onnxruntime or segmentation-models-pytorch: the checks job already runs the rest. Nothing may be
+        # downloaded: the tests build tiny networks from configurations.
+        env:
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
         run: |
-          files=$(git grep -lE 'importorskip\("(torch|torchvision|timm|sklearn)|worker_loader' -- 'tests/activelabel/training')
+          files=$(git grep -lE 'importorskip\("(torch|torchvision|timm|sklearn|ultralytics|transformers|onnx|onnxruntime|segmentation_models_pytorch)|worker_loader' -- 'tests/activelabel/training')
           echo "$files"
           python -m pytest -q -rs -m "not integration" $files | tee "$RUNNER_TEMP/pytest.log"
-          if grep -E "SKIPPED.*(could not import|torch|timm|sklearn|scikit)" "$RUNNER_TEMP/pytest.log"; then
+          if grep -E "SKIPPED.*(could not import|not installed|torch|timm|sklearn|scikit|ultralytics|transformers|onnx|segmentation.models|smp)" "$RUNNER_TEMP/pytest.log"; then
             echo "a training test was skipped for a missing package" >&2
             exit 1
           fi
