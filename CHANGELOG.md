@@ -63,6 +63,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   every optimizer step: the validation, the choice of the best epoch, `best.pt` (the saved model) and the test part
   use it, and `last.pt` keeps it for a resume. `grad_clip` (0 = off) scales the gradients down to that norm before
   each step. Ultralytics YOLO does both by itself, so its models do not offer the two options.
+- **Class-balanced sampling (#328).** The model option `sampling` draws the training images `uniform` (default),
+  `balanced` (every class about as often) or by `repeat_factor` (LVIS: images with a rare class repeated), in
+  classification, detection, instance, keypoint and semantic segmentation models (not regression, not YOLO). Only
+  the training part is drawn this way; the choice is in the training log and in `setup` of `run.json`.
 
 ### Fixed
 

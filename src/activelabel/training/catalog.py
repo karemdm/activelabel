@@ -399,6 +399,16 @@ _CLASS_WEIGHTS = ParamSpec(
     help="inverse: rare classes weigh more in the loss (inverse of their frequency in the training part).",
     group="model",
 )
+_SAMPLING = ParamSpec(
+    "sampling",
+    "choice",
+    "uniform",
+    choices=("uniform", "balanced", "repeat_factor"),
+    help="How the training images are drawn: uniform (each once per epoch), balanced (every class about as "
+    "often: images of rare classes come up more) or repeat_factor (images with a rare class are repeated, "
+    "LVIS style). The validation and test parts are not touched (#328).",
+    group="model",
+)
 _CLS_LOSS = ParamSpec(
     "loss",
     "choice",
@@ -646,7 +656,7 @@ def _classifier(entry: tuple[str, str, str, str, float, int]) -> ModelSpec:
         "classification",
         _TV,
         size,
-        params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _CLS_LOSS, _FOCAL_GAMMA),
+        params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _SAMPLING, _CLS_LOSS, _FOCAL_GAMMA),
         defaults=_classifier_defaults(arch, millions),
         limits=_classifier_limits(arch, size),
         arch=arch,
@@ -786,7 +796,7 @@ def _timm_classifier(entry: tuple[str, str, str, str, float, int, bool], taken: 
         "classification",
         _TIMM,
         size,
-        params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _CLS_LOSS, _FOCAL_GAMMA),
+        params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _SAMPLING, _CLS_LOSS, _FOCAL_GAMMA),
         defaults=_classifier_defaults(arch, millions),
         limits={"image_size": (size, size)} if fixed else {},
         arch=arch,
@@ -857,9 +867,13 @@ def _tv(
         The model spec; object models add the backbone layers and score threshold parameters, semantic models
         the class weights and loss.
     """
-    extra = (_TRAINABLE_LAYERS, _SCORE_THRESH) if kind in ("detection", "instance", "keypoints") else ()
+    extra = (
+        (_TRAINABLE_LAYERS, _SCORE_THRESH, _SAMPLING)
+        if kind in ("detection", "instance", "keypoints")
+        else ()
+    )
     if kind == "semantic":
-        extra = (_CLASS_WEIGHTS, _SEG_LOSS)
+        extra = (_CLASS_WEIGHTS, _SAMPLING, _SEG_LOSS)
     limits = _FIXED_320 if id_.startswith("ssdlite320") else {}  # SSDlite has a fixed input
     if id_.startswith("ssdlite320"):
         defaults = {**defaults, "resize": "stretch"}  # what SSDlite's own resize did
@@ -1128,7 +1142,7 @@ def _smp(decoder: str, decoder_label: str, encoder: str, encoder_label: str) -> 
         "semantic",
         _SMP,
         512,
-        params=(_CLASS_WEIGHTS, _SEG_LOSS),
+        params=(_CLASS_WEIGHTS, _SAMPLING, _SEG_LOSS),
         defaults=_TV_SEG,
         limits=_SMP_LIMITS,
         multiples=_SMP_MULTIPLES,
@@ -1228,7 +1242,9 @@ def _hf(entry: tuple[str, str, str, str, str, str, int, float | None]) -> ModelS
         _HF,
         size,
         notes=_HF_LICENCE_NOTE if key in ("segformer", "mask2former") else "",
-        params=(_CLASS_WEIGHTS, _SEG_LOSS) if semantic else (_HF_TRAINABLE, _SCORE_THRESH),
+        params=(_CLASS_WEIGHTS, _SAMPLING, _SEG_LOSS)
+        if semantic
+        else (_HF_TRAINABLE, _SCORE_THRESH, _SAMPLING),
         defaults=_HF_SEG if semantic else _HF_OBJECT,
         limits=_SMP_LIMITS if semantic else {},
         arch=arch,

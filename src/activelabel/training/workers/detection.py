@@ -1007,6 +1007,7 @@ def make_loader(
     batch_size: int,
     workers: int,
     generator: Any,
+    weights: list[float] | None = None,
 ) -> Any:
     """A data loader over ``items``.
 
@@ -1021,14 +1022,18 @@ def make_loader(
         batch_size: images per batch.
         workers: loader processes (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
+        weights: how often each image is drawn (``options.sample_weights``); only for the shuffled
+            training part, ``None`` shuffles every image once.
 
     Returns:
         A ``DataLoader`` yielding ``(images, targets)`` batches.
     """
+    sampler = options.weighted_sampler(weights, generator) if train_mode and weights else None
     return DataLoader(
         DetectionDataset(items, task, keypoints, augmentations if train_mode else None, size, resize),
         batch_size=batch_size,
-        shuffle=train_mode,
+        shuffle=train_mode and sampler is None,
+        sampler=sampler,
         num_workers=workers,
         collate_fn=collate,
         generator=generator if train_mode else None,
@@ -1106,6 +1111,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
 
+    sampling = str(p.get("sampling", "uniform"))
+    groups = [sorted({o["label"] for o in item["objects"]}) for item in parts["train"]]
+    draws = options.sample_weights(groups, sampling)
+    emit("log", message=options.describe_sampling(sampling, draws))
     loader = partial(
         make_loader,
         task=task,
@@ -1116,6 +1125,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         batch_size=batch,
         workers=workers,
         generator=generator,
+        weights=draws,
     )
     train_loader, val_loader = loader(parts["train"], True), loader(parts["val"], False)
     model = build_model(spec, pretrained=spec["start"] != "scratch")
@@ -1142,6 +1152,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         effective_batch=batch * accumulate,
         ema=bool(p.get("ema", False)),
         grad_clip=float(p.get("grad_clip", 0.0)),
+        sampling=sampling,
     )
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)

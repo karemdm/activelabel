@@ -169,7 +169,7 @@ Options chosen on the screen and saved in `config.yaml`:
 | Data | dataset version; for K-fold versions, all folds or one fold |
 | Model | model; start: **transfer learning** (pretrained, backbone frozen, only the head trains) / **fine-tuning** (pretrained, everything trains; backbone learning rate × factor) / **from scratch** |
 | Mode | **single run**, **grid search** (lists of values for some hyperparameters: every combination is a run; at most 50). The values are separated by commas (`0.01, 0.001`); in Portuguese, where the comma is the decimal sign, by `;` or a comma followed by a space (`0,01; 0,001`), and a list of whole numbers by any comma. Thousands may be grouped the way the language writes them (`1.000` in Portuguese, `1,000` in English; `0.001` stays a decimal), and `0,1,0,2` in Portuguese is answered with the separator to use |
-| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, loss and focal gamma, trainable backbone layers, score threshold) |
+| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, class-balanced sampling, loss and focal gamma, trainable backbone layers, score threshold) |
 | Device | *Automatic*, *CPU*, *GPU n* or *Apple GPU (MPS)*: where this run trains (see *Principles*); not part of the saved configuration |
 | Selection | metric that chooses the best epoch / best run, per type: classification accuracy (default) or macro F1; detection, instance segmentation and keypoints mAP50-95 (default) or mAP50; semantic segmentation mIoU (default) or pixel accuracy. Higher is better, except for the error metrics (RMSE and MAE, `catalog.LOWER_IS_BETTER`): the best epoch, the plateau schedule, the ranking of a grid and the comparison then take the lowest value (the spec says `lower_is_better`) |
 
@@ -216,6 +216,23 @@ When a semantic model only predicts the background, try `class_weights=inverse` 
 when a classifier ignores its rare classes, try `class_weights=inverse` (and `focal` if the rare classes are also
 the hard ones). Both change the loss values, so compare runs by the selection metric, not by the loss. Instance
 segmentation, detection, keypoint and YOLO models do not have these options.
+
+**Class-balanced sampling (#328).** With few images of a class, drawing those images more often often works better
+than only weighing the loss, in detection too. The model option `sampling` (classification, detection, instance,
+keypoint and semantic segmentation models; not regression, not YOLO, whose trainer has no sampler) decides how the
+**training** part is drawn; validation and test are never resampled:
+
+- `uniform` (default): every image once per epoch, shuffled.
+- `balanced`: an image weighs the inverse of the number of training images of its rarest class (images without any
+  object count as one more class), so every class comes up about as often.
+- `repeat_factor` (LVIS): a class present in a share `f` of the training images below 0.1 gets the factor
+  `sqrt(0.1 / f)`; an image takes the factor of its rarest class, 1 for the others.
+
+With `balanced` and `repeat_factor` an epoch draws as many images as the part has, with replacement and with the
+run's seeded generator (so the order is the same for the same seed, and a resume restores it): the number of
+batches, and so the learning rate schedule, does not change. The training log says the choice and how much more
+often the heaviest image is drawn than the lightest; `setup.sampling` in `run.json` keeps it. It goes well with
+`class_weights` (the two can be combined) and with the per-class metrics to check the rare classes.
 
 **Mixed precision and batch size.** `amp` (`auto`, `on`, `off`; default `auto`) trains in float16 with a gradient
 scaler on a CUDA GPU, which is faster and lighter; `auto` and `on` use it on CUDA only, and the CPU and Apple
