@@ -170,6 +170,17 @@ def test_resume_refuses_a_changed_training_or_no_checkpoint(worker, tmp_path, mo
     assert changed.value.code == "resume_config_changed"
 
 
+def test_accumulation_trains_and_reports_the_effective_batch(worker, tmp_path, monkeypatch):
+    """#319: with accumulate=2 the training runs and says its effective batch."""
+    events = Events()
+    monkeypatch.setattr(worker, "emit", events)
+    spec = small_spec(tmp_path, "accumulated")
+    spec["params"] = {**spec["params"], "accumulate": 2}
+    assert worker.train(spec)["epochs_run"] == 3
+    setup = {k: v for e, f in events.seen if e == "setup" for k, v in f.items()}
+    assert setup["accumulate"] == 2 and setup["effective_batch"] == 2 * setup["batch_size"]
+
+
 # -- class imbalance (#147) ------------------------------------------------------------
 
 

@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { trainingPanel, scheduleClash, startHelpText, listWithoutSeparator, listExample } = await import('../../../src/activelabel/web/static/js/cv/training.js');
+const { trainingPanel, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch } = await import('../../../src/activelabel/web/static/js/cv/training.js');
 
 setMessages({
   'task.detection': 'Detection', 'tr.family_licence': 'needs its {name} licence', 'tr.licence_open': 'Accept {name}…',
@@ -298,4 +298,12 @@ test('listWithoutSeparator and listExample follow the decimal sign of the langua
   setMessages({}, 'en');
   assert.equal(listWithoutSeparator('0,1,0,2'), false);
   assert.equal(listExample(), '0.1, 0.2');
+});
+
+test('effectiveBatch says the batch of each optimizer step only when batches are accumulated (#319)', () => {
+  setMessages({ 'tr.setup_effective_value': '{n} ({batch} × {k})' }, 'en');
+  assert.equal(effectiveBatch({ batch_size: 8, effective_batch: 32 }), '32 (8 × 4)');
+  assert.equal(effectiveBatch({ batch_size: 8, effective_batch: 8 }), '');
+  assert.equal(effectiveBatch({ batch_size: 8 }), '', 'a run made before #319 has no effective batch');
+  assert.equal(effectiveBatch(null), '');
 });

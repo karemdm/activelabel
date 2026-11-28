@@ -152,16 +152,70 @@ def test_full_precision_step_and_non_finite_loss(o, torch):
     optimizer = torch.optim.SGD(layer.parameters(), lr=0.1)
     before = layer.weight.detach().clone()
     plain = o.Precision(False)
+    step = o.Stepper(optimizer, plain)
     with plain.autocast():
         loss = layer(torch.ones(1, 2)).sum()
-    plain.step(loss, optimizer)
+    assert step(loss, 1, 1)
     assert not torch.equal(before, layer.weight)
     with pytest.raises(RuntimeError, match="not finite: try a lower"):
-        plain.step(torch.tensor(float("nan")), optimizer)
+        step(torch.tensor(float("nan")), 1, 1)
     mixed = o.Precision(False)
     mixed.enabled = True  # the message names mixed precision (no CUDA needed to check it)
     with pytest.raises(RuntimeError, match="mixed precision"):
-        mixed.step(torch.tensor(float("inf")), optimizer)
+        o.Stepper(optimizer, mixed)(torch.tensor(float("inf")), 1, 1)
+
+
+# -- gradient accumulation (#319) ------------------------------------------------
+
+
+def test_updates_per_epoch_counts_a_short_last_group(o):
+    assert o.updates_per_epoch(7, 1) == 7
+    assert o.updates_per_epoch(7, 3) == 3
+    assert o.updates_per_epoch(6, 3) == 2
+    assert o.updates_per_epoch(2, 8) == 1
+
+
+class _CountingSgd:
+    """An SGD that counts its steps."""
+
+    def __init__(self, torch, params):
+        self.inner = torch.optim.SGD(params, lr=0.1)
+        self.param_groups = self.inner.param_groups
+        self.steps = 0
+
+    def step(self):
+        self.steps += 1
+        self.inner.step()
+
+    def zero_grad(self):
+        self.inner.zero_grad()
+
+
+def test_the_optimizer_steps_every_accumulate_batches_and_the_schedule_counts_updates(o, torch):
+    layer = torch.nn.Linear(2, 1)
+    optimizer = _CountingSgd(torch, layer.parameters())
+    schedule = o.LrSchedule(optimizer, "cosine", epochs=1, steps_per_epoch=o.updates_per_epoch(7, 3))
+    step = o.Stepper(optimizer, o.Precision(False), schedule, accumulate=3)
+    moved = [step(layer(torch.ones(1, 2)).sum(), k, 7) for k in range(1, 8)]
+    assert moved == [False, False, True, False, False, True, True]
+    assert optimizer.steps == 3 and step.updates == 3 and schedule.step_index == 3
+    with pytest.raises(ValueError, match="at least 1"):
+        o.Stepper(optimizer, o.Precision(False), accumulate=0)
+
+
+def test_accumulated_batches_update_like_one_larger_batch(o, torch):
+    """Two batches of two images accumulated give the update of one batch of four (mean losses)."""
+    torch.manual_seed(0)
+    data, target = torch.randn(4, 3), torch.randn(4, 1)
+    one, two = torch.nn.Linear(3, 1), torch.nn.Linear(3, 1)
+    two.load_state_dict(one.state_dict())
+    loss_fn = torch.nn.MSELoss()
+    big = o.Stepper(torch.optim.SGD(one.parameters(), lr=0.1), o.Precision(False))
+    big(loss_fn(one(data), target), 1, 1)
+    small = o.Stepper(torch.optim.SGD(two.parameters(), lr=0.1), o.Precision(False), accumulate=2)
+    for k, part in enumerate((slice(0, 2), slice(2, 4)), start=1):
+        small(loss_fn(two(data[part]), target[part]), k, 2)
+    assert torch.allclose(one.weight, two.weight, atol=1e-6) and torch.allclose(one.bias, two.bias, atol=1e-6)
 
 
 # -- device choice (#320) -----------------------------------------------------------

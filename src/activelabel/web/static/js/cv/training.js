@@ -53,6 +53,14 @@ export function scheduleClash(reads) {
   return null;
 }
 
+/** The effective batch of a training's `setup` (#319): "32 (8 × 4 batches accumulated per step)" when the gradients
+ *  of several batches add up before each optimizer step, '' when each batch is a step of its own. */
+export function effectiveBatch(setup) {
+  const { batch_size: batch, effective_batch: n } = setup || {};
+  if (batch == null || n == null || Number(n) === Number(batch)) return '';
+  return t('tr.setup_effective_value', { n: num(n), batch: num(batch), k: num(Math.round(n / batch)) });
+}
+
 export function trainingPanel(page) {
   const { ctx, projectId, renderStepper } = page;
   const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
@@ -1213,6 +1221,7 @@ export function trainingPanel(page) {
           row(t('tr.device'), device),
           row(paramName('amp'), su.amp == null ? '' : t(su.amp ? 'tr.setup_amp_on' : 'tr.setup_amp_off')),
           row(paramName('batch_size'), batch),
+          row(t('tr.setup_effective'), effectiveBatch(su)),
           row(paramName('resize'), r.resize ? choiceName(r.resize) : '')));
     }
 

@@ -54,6 +54,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   every image, light and dark) with its name. The panel lists the classes with how many (text, for screen readers), has
   *Show annotations* (remembered) and marks pre-annotations, not reviewed yet, as dashed with their confidence. One
   request per image opened (`GET /projects/{id}/images/{image_id}/labels`); on a phone the image takes the whole width.
+- **Gradient accumulation (#319).** The training option `accumulate` (1 to 64, default 1) adds up the gradients of
+  that many batches before each optimizer step, so a small batch that fits a CPU or a small GPU trains like a batch
+  `accumulate` times larger; the learning rate schedule counts optimizer steps. The run's details show the
+  effective batch (`setup.effective_batch` in `run.json`). Ultralytics YOLO maps it to its nominal batch `nbs`
+  (1 keeps Ultralytics' own, 64). Runs made before the option still resume.
 
 ### Fixed
 

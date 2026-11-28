@@ -296,6 +296,16 @@ class ModelSpec:
 COMMON_PARAMS: tuple[ParamSpec, ...] = (
     ParamSpec("epochs", "int", 10, 1, 1000, help="Passes over the training images."),
     ParamSpec("batch_size", "int", 8, 1, 512, help="Images per step (small suits a CPU)."),
+    ParamSpec(
+        "accumulate",
+        "int",
+        1,
+        1,
+        64,
+        help="Batches whose gradients add up before each optimizer step: the effective batch is the batch "
+        "size times this, with the memory of one batch (#319). Ultralytics: 1 keeps its own nominal batch "
+        "of 64.",
+    ),
     ParamSpec("lr", "float", 0.001, 1e-6, 1.0, help="Learning rate."),
     ParamSpec("optimizer", "choice", "adamw", choices=("sgd", "adam", "adamw"), help="Optimizer."),
     ParamSpec("weight_decay", "float", 0.0001, 0.0, 1.0, help="Weight decay (regularisation)."),

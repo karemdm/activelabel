@@ -100,6 +100,9 @@ TOP_FIELDS = ("phase", "epoch", "step", "steps", "message")
 PROGRESS_EVERY = 1.0  # seconds between run.json writes for step progress
 #: Spec keys that do not define the training (a resumed run may differ in them).
 DIGEST_SKIPS = ("output_dir", "device", "resume", "digest")
+#: Options added after runs could be resumed: at the model's default they stay out of the digest, so a run
+#: stopped before they existed still resumes.
+LATER_OPTIONS = ("accumulate",)
 #: Statuses of a run that can be resumed.
 RESUMABLE = (FAILED, CANCELLED)
 
@@ -234,16 +237,22 @@ def download_env(tmp: Path) -> dict[str, str]:
     return out
 
 
-def spec_digest(spec: dict[str, Any]) -> str:
+def spec_digest(spec: dict[str, Any], neutral: Mapping[str, Any] | None = None) -> str:
     """Fingerprint of what defines a training: model, parameters, classes, images and labels, augmentation.
 
     Args:
         spec: the worker spec (``build_spec``).
+        neutral: parameters that do not count while they have this value (the defaults of
+            :data:`LATER_OPTIONS`).
 
     Returns:
         A SHA-256 hex digest; the folder, the device and the resume flag do not count.
     """
     defining = {k: v for k, v in spec.items() if k not in DIGEST_SKIPS}
+    if neutral and isinstance(defining.get("params"), dict):
+        defining["params"] = {
+            k: v for k, v in defining["params"].items() if k not in neutral or neutral[k] != v
+        }
     return hashlib.sha256(json.dumps(defining, sort_keys=True).encode("utf-8")).hexdigest()
 
 
@@ -488,7 +497,8 @@ def build_spec(
         "output_dir": str(run_dir.resolve()),
         "device": device,
     }
-    spec["digest"] = spec_digest(spec)
+    later = {name: model.param(name) for name in LATER_OPTIONS}
+    spec["digest"] = spec_digest(spec, {k: v.default for k, v in later.items() if v is not None})
     return spec
 
 

@@ -823,27 +823,17 @@ def make_optimizer(spec: dict[str, Any], model: Any, torch: Any) -> Any:
     return torch.optim.AdamW(groups, **kwargs)
 
 
-def train_epoch(
-    model: Any,
-    loader: Any,
-    optimizer: Any,
-    device: str,
-    torch: Any,
-    schedule: Any = None,
-    on_step: Any = None,
-    precision: Any = None,
-) -> float:
+def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, on_step: Any = None) -> float:
     """One training pass; returns the mean of the summed model losses per image batch.
 
     Args:
         model: The detection model in training mode.
         loader: Data loader of ``(images, targets)`` batches.
-        optimizer: The optimizer.
+        stepper: The training steps (``options.Stepper``: optimizer, schedule, mixed precision, gradient
+            accumulation).
         device: Torch device name.
         torch: The torch module.
-        schedule: The learning rate schedule (``options.LrSchedule``), advanced before each step.
         on_step: Called with ``(step, steps)`` after each batch (optional).
-        precision: Mixed precision of the steps (``options.Precision``); float32 by default.
 
     Returns:
         The mean loss per batch.
@@ -853,15 +843,13 @@ def train_epoch(
     """
     total, count = 0.0, 0
     steps = len(loader)
-    amp = precision or options.Precision(False)
+    amp = stepper.precision
     for step, (images, targets) in enumerate(loader, start=1):
-        if schedule is not None:
-            schedule.advance()
         images = [i.to(device) for i in images]
         targets = [{k: v.to(device) for k, v in t.items()} for t in targets]
         with amp.autocast():
             loss = sum(model(images, targets).values())
-        amp.step(loss, optimizer)
+        stepper(loss, step, steps)
         total += float(loss)
         count += 1
         if on_step:
@@ -1146,12 +1134,15 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         seed_everything(int(spec.get("seed", p["seed"])), torch)  # the probe drew random numbers
         loader = partial(loader, batch_size=batch)
         train_loader, val_loader = loader(parts["train"], True), loader(parts["val"], False)
-    emit("setup", batch_size=batch)
+    accumulate = int(p.get("accumulate", 1))
+    emit("setup", batch_size=batch, accumulate=accumulate, effective_batch=batch * accumulate)
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
+    updates = options.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
     schedule = options.LrSchedule(
-        optimizer, str(p["scheduler"]), epochs, len(train_loader), int(p["warmup_epochs"]), lower=lower
+        optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
+    stepper = options.Stepper(optimizer, precision, schedule, accumulate)
     best: dict[str, Any] = {}
     since_best, ran = 0, 0
     if resumed is not None:
@@ -1176,7 +1167,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
         model.train()
         on_step = partial(report_step, epoch, epochs)
-        train_loss = train_epoch(model, train_loader, optimizer, device, torch, schedule, on_step, precision)
+        train_loss = train_epoch(model, train_loader, stepper, device, torch, on_step)
         scores = evaluate(model, val_loader, spec, device, torch)
         schedule.end_epoch(scores[metric])
         ran = epoch
