@@ -33,6 +33,22 @@ test('diffView shows the tags gained and lost, in the totals and on the image th
   assert.equal(none.querySelector('.tags-chip'), null);
 });
 
+test('diffView counts the accepted pre-annotations only when there are some (#701)', () => {
+  const view = diffView(3, {
+    images_changed: 1, accepted: 2,
+    per_class: { cat: { added: 0, removed: 0, edited: 0, accepted: 2 } },
+    examples: [{ image_id: 'a', name: 'a.png', added: 0, edited: 0, removed: 0, accepted: 2 }],
+  });
+  assert.match(view.querySelector('.stat.accept').textContent, /2/);
+  const rows = [...view.querySelectorAll('.diff-table tbody tr')];
+  assert.equal(rows.length, 1);  // a class whose only change is an acceptance is listed
+  assert.equal(rows[0].querySelector('td.accept').textContent, '2');
+  assert.match(view.querySelector('.diff-examples .accept').textContent, /✓2/);
+  const none = diffView(3, { images_changed: 1, added: 1, per_class: { cat: { added: 1, removed: 0, edited: 0 } } });
+  assert.equal(none.querySelector('.stat.accept'), null);
+  assert.equal(none.querySelector('td.accept'), null);
+});
+
 test('a project that does not exist (404) shows the "no longer exists" card', async () => {
   const page = document.getElementById('project-root');  // a page that already has one (a browser run)
   if (page) page.id = '';

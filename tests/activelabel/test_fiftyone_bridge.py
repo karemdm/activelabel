@@ -13,6 +13,7 @@ from sample_images import make_image
 
 from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate import sessions
+from activelabel.annotate.fo_labels import fingerprint
 from activelabel.fiftyone_bridge import resolve_view
 from activelabel.fiftyone_names import recorded_name
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
@@ -549,19 +550,20 @@ def test_ground_truth_can_be_edited_in_the_app_with_the_projects_classes(tmp_pat
     project.task = task
     manifest = build(tmp_path, 2)
     dataset = bridge.sync_dataset(project, manifest, AnnotationSet(task, ["cat", "dog"], labels, {}))
-    assert dataset.active_label_schemas == [bridge.GROUND_TRUTH]
+    assert dataset.active_label_schemas == [bridge.GROUND_TRUTH, bridge.PREDICTIONS]  # #701: same schema
     assert dataset.label_schemas[bridge.GROUND_TRUTH]["classes"] == ["cat", "dog"]
+    assert dataset.label_schemas[bridge.PREDICTIONS]["classes"] == ["cat", "dog"]
     project.classes = ["cat", "dog", "bird"]
     again = bridge.sync_dataset(project, manifest, AnnotationSet(task, project.classes, labels, {}))
     assert again.label_schemas[bridge.GROUND_TRUTH]["classes"] == ["cat", "dog", "bird"]
 
 
-def test_the_app_shows_only_ground_truth_and_hides_the_internal_fields(tmp_path, project):
-    """#699: only ground_truth is drawn; the fields ActiveLabel keeps go to a collapsed group."""
+def test_the_app_shows_only_the_labels_and_hides_the_internal_fields(tmp_path, project):
+    """#699: only ground_truth (and the pre-annotations, #701) are drawn; ActiveLabel's fields are folded."""
     manifest = build(tmp_path, 2)
     labels = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
     dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
-    assert list(dataset.app_config.active_fields.paths) == [bridge.GROUND_TRUTH]
+    assert list(dataset.app_config.active_fields.paths) == [bridge.GROUND_TRUTH, bridge.PREDICTIONS]
     groups = {g.name: g for g in dataset.app_config.sidebar_groups}
     internal = groups[bridge.INTERNAL_GROUP]
     assert bridge.WRITTEN in internal.paths and internal.expanded is False
@@ -863,3 +865,87 @@ def test_edit_stamp_moves_only_when_a_sample_of_those_images_is_saved(tmp_path, 
     sample.save()
     assert bridge.edit_stamp(dataset, ids) != first
     assert bridge.edit_stamp(dataset, ["missing"]) == "0:"
+
+
+# -- pre-annotations in their own field (#701) ---------------------------------------------
+def test_pre_annotations_are_written_to_predictions_with_score_and_model(tmp_path, project):
+    manifest = build(tmp_path, 2)
+    cat = Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])
+    dog = Label("dog", bbox=[0.5, 0.5, 0.2, 0.2], score=0.75, model="m3")
+    labels = {"i0": [cat, dog], "i1": [dog]}
+    dataset = bridge.sync_dataset(
+        project, manifest, AnnotationSet(Task.DETECTION, ["cat", "dog"], labels, {})
+    )
+    sample = _sample(dataset, "i0")
+    assert [d.label for d in sample[bridge.GROUND_TRUTH].detections] == ["cat"]
+    (pre,) = sample[bridge.PREDICTIONS].detections
+    assert (pre.label, pre.confidence, pre["activelabel_model"]) == ("dog", 0.75, "m3")
+    assert _sample(dataset, "i1")[bridge.GROUND_TRUTH] is None
+    assert not bridge.edited_images(dataset, ["i0", "i1"], Task.DETECTION)
+    ids = [sample[bridge.GROUND_TRUTH].detections[0].id, pre.id]
+    assert sample[bridge.LABEL_REFS] == {ids[0]: label_hash([cat]), ids[1]: label_hash([dog])}
+    assert bridge.label_origins(dataset, ["i0"], Task.DETECTION) == {
+        "i0": [label_hash([cat]), label_hash([dog])]
+    }
+
+
+def test_a_pre_annotation_moved_deleted_or_accepted_in_the_app_is_an_edit(tmp_path, project):
+    manifest = build(tmp_path, 3)
+    dog = Label("dog", bbox=[0.5, 0.5, 0.2, 0.2], score=0.75, model="m3")
+    labels = {f"i{k}": [dog] for k in range(3)}
+    dataset = bridge.sync_dataset(
+        project, manifest, AnnotationSet(Task.DETECTION, ["cat", "dog"], labels, {})
+    )
+    moved = _sample(dataset, "i0")
+    moved[bridge.PREDICTIONS].detections[0].bounding_box = [0.4, 0.5, 0.2, 0.2]
+    moved.save()
+    deleted = _sample(dataset, "i1")
+    deleted[bridge.PREDICTIONS].detections = []
+    deleted.save()
+    accepted = _sample(dataset, "i2")
+    box = accepted[bridge.PREDICTIONS].detections.pop()
+    box.confidence = None
+    accepted[bridge.GROUND_TRUTH] = fo.Detections(detections=[box])
+    accepted.save()
+    assert bridge.edited_images(dataset, ["i0", "i1", "i2"], Task.DETECTION) == {"i0", "i1", "i2"}
+    bridge.mark_applied(dataset, ["i2"], Task.DETECTION, {"i2": [Label("dog", bbox=[0.5, 0.5, 0.2, 0.2])]})
+    sample = _sample(dataset, "i2")
+    assert sample[bridge.LABEL_REFS] == {box.id: label_hash([dog])}  # the accepted label keeps its origin
+    assert bridge.edited_images(dataset, ["i2"], Task.DETECTION) == set()
+
+
+def test_without_pre_annotations_the_fingerprint_is_the_one_of_ground_truth(tmp_path, project):
+    manifest = build(tmp_path, 1)
+    labels = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    sample = _sample(dataset, "i0")
+    assert sample[bridge.WRITTEN] == fingerprint(sample[bridge.GROUND_TRUTH], Task.DETECTION)
+    assert sample[bridge.PREDICTIONS] is None
+
+
+def test_pose_pre_annotations_are_written_with_one_confidence_per_point(tmp_path, project):
+    """Before #701 a pose with a score could not be written at all (FiftyOne wants a list of confidences)."""
+    project.task = Task.KEYPOINTS
+    manifest = build(tmp_path, 1)
+    pose = Label(
+        "cat", bbox=[0.1, 0.1, 0.5, 0.5], keypoints=[[0.2, 0.2, 2.0], [0.4, 0.4, 2.0]], score=0.6, model="m1"
+    )
+    dataset = bridge.sync_dataset(
+        project, manifest, AnnotationSet(Task.KEYPOINTS, ["cat"], {"i0": [pose]}, {})
+    )
+    (written,) = _sample(dataset, "i0")[bridge.PREDICTIONS].keypoints
+    assert written.confidence == [0.6, 0.6]
+    assert bridge.predictions_of(_sample(dataset, "i0"), Task.REGRESSION) is None
+
+
+def test_a_change_of_project_type_drops_the_predictions_of_the_old_type(tmp_path, project):
+    manifest = build(tmp_path, 1)
+    pre = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], score=0.5)]}
+    bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], pre, {}))
+    project.task = Task.CLASSIFICATION
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.CLASSIFICATION, ["cat"], {}, {}))
+    assert dataset.get_field(bridge.PREDICTIONS).document_type is fo.Classification
+    project.task = Task.REGRESSION
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.REGRESSION, ["cat"], {}, {}))
+    assert bridge.PREDICTIONS not in dataset.get_field_schema()
+    assert bridge.prediction_values(dataset, Task.REGRESSION) == [None]

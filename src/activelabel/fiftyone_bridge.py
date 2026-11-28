@@ -10,6 +10,13 @@ Each sample also records what ActiveLabel wrote in ``ground_truth`` (``activelab
 fingerprint; ``activelabel_labels``: the hash of the project labels it came from). A sample whose
 ``ground_truth`` no longer matches its fingerprint was edited in FiftyOne (see :func:`edited_images`).
 
+Pre-annotations (labels with a score, made by a saved model) go to their own field, ``predictions`` (#701),
+next to the reviewed labels in ``ground_truth``: the App shows them in another colour with their confidence,
+and both fields have the same label schema, so a pre-annotation is moved, resized, relabelled or deleted
+with the mouse like any label. Accepting one moves it to ``ground_truth`` (the App plugin's *Aceitar
+pré-anotações*). The fingerprint covers both fields, so any of these edits counts; a pull reads
+``ground_truth`` as reviewed labels and ``predictions`` as pre-annotations (score and model kept).
+
 A regression project (#619) has no ``ground_truth`` label: each target is a float field
 ``ground_truth_<target>`` (see :func:`target_fields`) to sort, filter and chart the values in the App. They
 are only shown: the values are edited in ActiveLabel, so the App gets no label schema for them. Its ground
@@ -32,7 +39,7 @@ from typing import Any
 
 from activelabel import fiftyone_plugin
 from activelabel.annotate import sessions
-from activelabel.annotate.fo_labels import fingerprint, labels_and_notes
+from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
 from activelabel.curation.fiftyone_workspace import save_workspace
 from activelabel.curation.issues import ISSUES, NEAR_DUPLICATE, load_duplicate_of
 from activelabel.fiftyone_names import record_name, recorded_name
@@ -41,15 +48,20 @@ from activelabel.images.tags import image_tags, load_tags
 from activelabel.images.video import VideoStore
 from activelabel.labels import AnnotationSet, Label
 from activelabel.optional import ActiveFields, F, SidebarGroupDocument, fo, to_slug
+from activelabel.preannotate import is_preannotation
 from activelabel.projects import Project
 from activelabel.sync.links import label_hash
 from activelabel.tasks import Task
 from activelabel.tasks_store import ImageTask, TaskStore, jobs
 
 GROUND_TRUTH = "ground_truth"
+#: The field of the pre-annotations (labels with a score), next to ``ground_truth`` (#701).
+PREDICTIONS = "predictions"
+#: The label fields ActiveLabel writes and reads back, in the order a pull reads them.
+LABEL_FIELDS = (GROUND_TRUTH, PREDICTIONS)
 #: Dataset info key: True when the App can edit ``ground_truth``, so its image window opens in Annotate mode.
 EDITABLE_INFO = "activelabel_editable"
-WRITTEN = "activelabel_written"  # fingerprint of the ground_truth ActiveLabel last wrote
+WRITTEN = "activelabel_written"  # fingerprint of the labels (both fields) ActiveLabel last wrote
 WRITTEN_LABELS = "activelabel_labels"  # label_hash of the project labels it was written from
 LABEL_REFS = "activelabel_label_refs"  # FiftyOne id of each label -> label_hash of the project label it shows
 EXCLUDED_TAG = "excluded"
@@ -242,6 +254,52 @@ def truth_of(sample: fo.Sample, task: Task, fields: dict[str, str]) -> Any:
     return {t: v for t, v in values.items() if v is not None}
 
 
+def predictions_of(sample: fo.Sample, task: Task) -> Any:
+    """The pre-annotations a sample shows (its ``predictions``).
+
+    Args:
+        sample: the sample.
+        task: task of the project (a regression project has no pre-annotations).
+
+    Returns:
+        The FiftyOne label, or None.
+    """
+    if task is Task.REGRESSION or not sample.has_field(PREDICTIONS):
+        return None
+    return sample[PREDICTIONS]
+
+
+def prediction_values(view: Any, task: Task) -> list[Any]:
+    """:func:`predictions_of` of every sample of a view, in the order of ``view.values("image_id")``.
+
+    Args:
+        view: a view (or the dataset).
+        task: task of the project.
+
+    Returns:
+        One value (or None) per sample.
+    """
+    if task is Task.REGRESSION or PREDICTIONS not in view.get_field_schema():
+        return [None] * len(view.values("image_id"))
+    return list(view.values(PREDICTIONS))
+
+
+def sample_fingerprint(sample: fo.Sample, task: Task, fields: dict[str, str]) -> str:
+    """Fingerprint of the labels a sample shows: its ground truth and, when it has any, its pre-annotations.
+
+    See :func:`activelabel.annotate.fo_labels.labels_fingerprint`.
+
+    Args:
+        sample: the sample.
+        task: task of the project.
+        fields: the float field of each target (regression projects).
+
+    Returns:
+        The SHA-256 digest, as 64 hex characters.
+    """
+    return labels_fingerprint(truth_of(sample, task, fields), predictions_of(sample, task), task)
+
+
 def truth_values(view: Any, task: Task, fields: dict[str, str]) -> list[Any]:
     """:func:`truth_of` of every sample of a view, in the order of ``view.values("image_id")``.
 
@@ -261,8 +319,23 @@ def truth_values(view: Any, task: Task, fields: dict[str, str]) -> list[Any]:
     return [{t: col[i] for t, col in columns.items() if col[i] is not None} for i in range(count)]
 
 
+def _split(labels: list[Label]) -> tuple[list[Label], list[Label]]:
+    """The reviewed labels of an image and its pre-annotations, each in their order.
+
+    Args:
+        labels: the project labels of the image.
+
+    Returns:
+        ``(reviewed, pre-annotations)``.
+    """
+    return [lb for lb in labels if not is_preannotation(lb)], [lb for lb in labels if is_preannotation(lb)]
+
+
 def _write_truth(sample: fo.Sample, task: Task, labels: list[Label], fields: dict[str, str]) -> None:
-    """Write the project labels of one image into its sample (``ground_truth`` or the target fields).
+    """Write the project labels of one image into its sample.
+
+    Reviewed labels go to ``ground_truth``, pre-annotations to ``predictions``; a regression project writes
+    the target fields.
 
     Args:
         sample: the sample.
@@ -271,7 +344,9 @@ def _write_truth(sample: fo.Sample, task: Task, labels: list[Label], fields: dic
         fields: the float field of each target (regression projects).
     """
     if task is not Task.REGRESSION:
-        sample[GROUND_TRUTH] = _ground_truth(task, labels)
+        reviewed, predicted = _split(labels)
+        sample[GROUND_TRUTH] = _ground_truth(task, reviewed)
+        sample[PREDICTIONS] = _ground_truth(task, predicted)
         return
     values = {lb.label: lb.value for lb in labels}
     for target, name in fields.items():
@@ -301,7 +376,8 @@ def _declare_fields(dataset: fo.Dataset, task: Task, targets: list[str] | None =
 
     Args:
         dataset: the project's dataset.
-        task: task of the project (decides the type of ``ground_truth``; a field of another type is dropped).
+        task: task of the project (decides the type of ``ground_truth`` and ``predictions``; a field of
+            another type is dropped).
         targets: the targets of a regression project: one float field each (:func:`target_fields`),
             recorded in the dataset info; the fields of targets it no longer has are dropped.
 
@@ -345,17 +421,19 @@ def _declare_fields(dataset: fo.Dataset, task: Task, targets: list[str] | None =
         dataset.add_sample_field(name, fo.FloatField)
     dataset.info = {**(dataset.info or {}), TARGETS_INFO: fields}
     if task is Task.REGRESSION:
-        if GROUND_TRUTH in schema:  # the project was of another type
-            dataset.delete_sample_field(GROUND_TRUTH)
-            dropped = True
+        for name in LABEL_FIELDS:
+            if name in schema:  # the project was of another type
+                dataset.delete_sample_field(name)
+                dropped = True
         return dropped
     wanted = _label_type(task)
-    if GROUND_TRUTH in dataset.get_field_schema():
-        current = dataset.get_field(GROUND_TRUTH)
-        if getattr(current, "document_type", None) is not wanted:  # the task of the project changed
-            dataset.delete_sample_field(GROUND_TRUTH)
-            dropped = True
-    dataset.add_sample_field(GROUND_TRUTH, fo.EmbeddedDocumentField, embedded_doc_type=wanted)
+    for name in LABEL_FIELDS:
+        if name in dataset.get_field_schema():
+            current = dataset.get_field(name)
+            if getattr(current, "document_type", None) is not wanted:  # the task of the project changed
+                dataset.delete_sample_field(name)
+                dropped = True
+        dataset.add_sample_field(name, fo.EmbeddedDocumentField, embedded_doc_type=wanted)
     return dropped
 
 
@@ -371,8 +449,22 @@ def _visibility(point: list[float]) -> int:
     return int(point[2]) if len(point) > 2 else 2
 
 
+def _made_by(label: Label) -> dict[str, str]:
+    """The extra attribute of a pre-annotation's FiftyOne label: the saved model that made it.
+
+    Args:
+        label: the internal label.
+
+    Returns:
+        ``{MODEL_ATTRIBUTE: model}``, or an empty dict for a label without a model.
+    """
+    return {MODEL_ATTRIBUTE: label.model} if label.model else {}
+
+
 def _ground_truth(task: Task, labels: list[Label]) -> Any:
     """FiftyOne label of one image for the task (None when it has no labels).
+
+    A label's ``score`` becomes the ``confidence`` and its ``model`` the attribute :data:`MODEL_ATTRIBUTE`.
 
     Args:
         task: task of the project.
@@ -385,7 +477,10 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
         return None
     if task is Task.CLASSIFICATION:
         return fo.Classification(
-            label=labels[0].label, confidence=labels[0].score, tags=list(labels[0].tags or [])
+            label=labels[0].label,
+            confidence=labels[0].score,
+            tags=list(labels[0].tags or []),
+            **_made_by(labels[0]),
         )
     if task is Task.DETECTION:
         return fo.Detections(
@@ -396,6 +491,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                     index=lb.track,
                     confidence=lb.score,
                     tags=list(lb.tags or []),
+                    **_made_by(lb),
                 )
                 for lb in labels
                 if lb.bbox
@@ -411,6 +507,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                 index=lb.track,
                 confidence=lb.score,  # a prediction's score: the evaluation of polygons needs it (#611)
                 tags=list(lb.tags or []),
+                **_made_by(lb),
             )
             for lb in labels
             if lb.polygons
@@ -421,7 +518,8 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
             fo.Keypoint(
                 label=lb.label,
                 index=lb.track,
-                confidence=lb.score,
+                # FiftyOne keeps one confidence per point: the label's score for each of them
+                confidence=None if lb.score is None else [lb.score] * len(lb.keypoints),
                 tags=list(lb.tags or []),
                 points=[
                     (p[0], p[1]) if _visibility(p) > 0 else (float("nan"), float("nan")) for p in lb.keypoints
@@ -429,6 +527,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                 # FiftyOne has no visibility nor box for keypoints: kept aside so an edit does not lose them
                 visibility=[_visibility(p) for p in lb.keypoints],
                 box=list(lb.bbox) if lb.bbox else None,
+                **_made_by(lb),
             )
             for lb in labels
             if lb.keypoints
@@ -450,12 +549,12 @@ def fo_label(task: Task, labels: list[Label]) -> Any:
 
 
 def _label_refs(task: Task, labels: list[Label], value: Any) -> dict[str, str]:
-    """Which project label each FiftyOne label of a ``ground_truth`` just written from ``labels`` shows.
+    """Which project label each FiftyOne label of a value just written from ``labels`` shows.
 
     Args:
         task: task of the project.
         labels: the project labels the value was written from (:func:`_ground_truth`).
-        value: the ``ground_truth`` written.
+        value: the ``ground_truth`` or ``predictions`` written.
 
     Returns:
         ``{FiftyOne label id: label_hash([project label])}``; empty for classification or no labels.
@@ -471,21 +570,22 @@ def _label_refs(task: Task, labels: list[Label], value: Any) -> dict[str, str]:
     return {str(item.id): label_hash([lb]) for item, lb in zip(items or [], written, strict=False)}
 
 
-def _matching_refs(task: Task, value: Any, labels: list[Label]) -> dict[str, str]:
+def _matching_refs(task: Task, sample: fo.Sample, labels: list[Label]) -> dict[str, str]:
     """Which project label each FiftyOne label shows, when the project took them from FiftyOne (an apply).
 
     Args:
         task: task of the project.
-        value: the ``ground_truth`` of the sample.
+        sample: the sample (its ``ground_truth`` and ``predictions``).
         labels: the project labels now.
 
     Returns:
         ``{FiftyOne label id: label_hash}`` for the FiftyOne labels read exactly as one of ``labels``.
     """
     ids: list[str] = []
-    read, _ = labels_and_notes(value, task, ids)
+    read, _ = labels_and_notes(sample[GROUND_TRUTH], task, ids)
+    more, _ = labels_and_notes(predictions_of(sample, task), task, ids, scored=True)
     hashes = {label_hash([lb]) for lb in labels}
-    pairs = ((i, label_hash([lb])) for i, lb in zip(ids, read, strict=False))
+    pairs = ((i, label_hash([lb])) for i, lb in zip(ids, [*read, *more], strict=False))
     return {i: h for i, h in pairs if i and h in hashes}
 
 
@@ -493,6 +593,8 @@ def _write_project_labels(
     sample: fo.Sample, task: Task, labels: list[Label], fields: dict[str, str] | None = None
 ) -> None:
     """Write the project labels of one image into its sample, with their fingerprint, hash and references.
+
+    Reviewed labels go to ``ground_truth`` and pre-annotations to ``predictions`` (see :func:`_write_truth`).
 
     Args:
         sample: the sample (saved by the caller).
@@ -502,10 +604,14 @@ def _write_project_labels(
     """
     fields = fields or {}
     _write_truth(sample, task, labels, fields)
-    sample[WRITTEN] = fingerprint(truth_of(sample, task, fields), task)
+    sample[WRITTEN] = sample_fingerprint(sample, task, fields)
     sample[WRITTEN_LABELS] = label_hash(labels)
     if task is not Task.REGRESSION:  # regression values have no label ids
-        sample[LABEL_REFS] = _label_refs(task, labels, sample[GROUND_TRUTH])
+        reviewed, predicted = _split(labels)
+        sample[LABEL_REFS] = {
+            **_label_refs(task, reviewed, sample[GROUND_TRUTH]),
+            **_label_refs(task, predicted, sample[PREDICTIONS]),
+        }
 
 
 def _apply(
@@ -574,15 +680,19 @@ def edited_outside_session(sample: fo.Sample, task: Task, fields: dict[str, str]
         fields: the float field of each target (regression projects).
 
     Returns:
-        True when a fingerprint was recorded and the ``ground_truth`` no longer matches it (a sample
-        without a fingerprint was written by an earlier version and is refreshed as before).
+        True when a fingerprint was recorded and the labels (``ground_truth`` and ``predictions``) no
+        longer match it (a sample without a fingerprint was written by an earlier version and is refreshed
+        as before).
     """
     written = sample[WRITTEN] if sample.has_field(WRITTEN) else None
-    return written is not None and fingerprint(truth_of(sample, task, fields or {}), task) != written
+    return written is not None and sample_fingerprint(sample, task, fields or {}) != written
 
 
 def is_edited(sample: fo.Sample, task: Task, fields: dict[str, str] | None = None) -> bool:
-    """Whether the ``ground_truth`` of a sample was changed in FiftyOne since ActiveLabel wrote it.
+    """Whether the labels of a sample were changed in FiftyOne since ActiveLabel wrote them.
+
+    Both label fields count: ``ground_truth`` and the pre-annotations in ``predictions`` (a pre-annotation
+    moved, deleted or accepted is an edit).
 
     Args:
         sample: the sample.
@@ -594,11 +704,11 @@ def is_edited(sample: fo.Sample, task: Task, fields: dict[str, str] | None = Non
         an earlier version: its edits cannot be told apart, so they are kept).
     """
     written = sample[WRITTEN] if sample.has_field(WRITTEN) else None
-    return written is None or fingerprint(truth_of(sample, task, fields or {}), task) != written
+    return written is None or sample_fingerprint(sample, task, fields or {}) != written
 
 
 def edited_images(dataset: fo.Dataset, image_ids: list[str], task: Task) -> set[str]:
-    """Images whose ``ground_truth`` was changed in FiftyOne since ActiveLabel wrote it (:func:`is_edited`).
+    """Images whose labels were changed in FiftyOne since ActiveLabel wrote them (:func:`is_edited`).
 
     Args:
         dataset: the project's dataset.
@@ -659,18 +769,25 @@ def label_origins(dataset: fo.Dataset, image_ids: list[str], task: Task) -> dict
         task: task of the project.
 
     Returns:
-        By image id, one entry per label read (in the order of :func:`labels_and_notes`): the
-        ``label_hash`` of its project label, or None for a label drawn in FiftyOne. Images without any
-        known label are left out.
+        By image id, one entry per label read (in the order of :func:`labels_and_notes`, ``ground_truth``
+        first, then ``predictions``): the ``label_hash`` of its project label, or None for a label drawn
+        in FiftyOne. Images without any known label are left out.
     """
     if task in (Task.CLASSIFICATION, Task.REGRESSION) or LABEL_REFS not in dataset.get_field_schema():
         return {}
     view = dataset.match(F("image_id").is_in(list(image_ids)))
-    rows = zip(view.values("image_id"), view.values(GROUND_TRUTH), view.values(LABEL_REFS), strict=True)
+    rows = zip(
+        view.values("image_id"),
+        view.values(GROUND_TRUTH),
+        prediction_values(view, task),
+        view.values(LABEL_REFS),
+        strict=True,
+    )
     out: dict[str, list[str | None]] = {}
-    for image_id, value, refs in rows:
+    for image_id, value, predicted, refs in rows:
         ids: list[str] = []
         labels_and_notes(value, task, ids)
+        labels_and_notes(predicted, task, ids, scored=True)
         found = [(refs or {}).get(i) for i in ids]
         if any(found):
             out[image_id] = found
@@ -699,7 +816,7 @@ def mark_applied(
 ) -> int:
     """Record that FiftyOne and the project agree on these images after a session was applied.
 
-    The samples keep their ``ground_truth``; their fingerprint becomes that of it, and the label hash
+    The samples keep their labels; their fingerprint becomes that of them, and the label hash
     that of the project labels now, so they no longer count as edited and a later change of the
     project reaches them.
 
@@ -717,11 +834,9 @@ def mark_applied(
     count = 0
     for sample in view.iter_samples(autosave=True):
         mine = labels.get(sample["image_id"], [])
-        sample[WRITTEN] = fingerprint(truth_of(sample, task, fields), task)
+        sample[WRITTEN] = sample_fingerprint(sample, task, fields)
         sample[WRITTEN_LABELS] = label_hash(mine)
-        sample[LABEL_REFS] = (
-            _matching_refs(task, sample[GROUND_TRUTH], mine) if task is not Task.REGRESSION else {}
-        )
+        sample[LABEL_REFS] = _matching_refs(task, sample, mine) if task is not Task.REGRESSION else {}
         count += 1
     return count
 
@@ -978,7 +1093,7 @@ def sync_dataset(
             fields=fields,
         )
 
-    dataset.classes = {GROUND_TRUTH: list(project.classes)}
+    dataset.classes = {name: list(project.classes) for name in LABEL_FIELDS}
     editable = enable_editing(dataset, project)
     dataset.info = {
         **dataset.info,
@@ -997,7 +1112,7 @@ def sync_dataset(
 #: Label attributes FiftyOne puts in a generated schema that a person never edits by hand. They are left
 #: out, so the App's edit panel shows only the class (and, for polygons, closed/filled); the values stay on
 #: the labels.
-HIDDEN_ATTRIBUTES = frozenset({"attributes", "confidence", "index", "mask_path"})
+HIDDEN_ATTRIBUTES = frozenset({"attributes", "confidence", "index", "mask_path", MODEL_ATTRIBUTE})
 
 
 def _without_noise(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1028,7 +1143,10 @@ def _closed_and_filled(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]
 
 
 def enable_editing(dataset: fo.Dataset, project: Project) -> bool:
-    """Let the App's *Annotate* mode edit ``ground_truth``, choosing classes from the project's list.
+    """Let the App's *Annotate* mode edit ``ground_truth`` and ``predictions``, with the project's classes.
+
+    Both fields get the same label schema, so a pre-annotation is edited with the mouse like a reviewed label
+    (#701).
 
     The FiftyOne App (1.22) only edits a field that has an active *label schema*; without one its Annotate
     tab only offers to "Add schema". For polygons the schema also makes a new polyline closed and filled
@@ -1047,25 +1165,28 @@ def enable_editing(dataset: fo.Dataset, project: Project) -> bool:
     if project.task in (Task.KEYPOINTS, Task.REGRESSION) or dataset.media_type != "image":
         return False
     try:
-        schema = dict(dataset.generate_label_schemas(GROUND_TRUTH, scan_samples=False))
-        if project.classes:
-            schema.update(classes=list(project.classes), component="dropdown")
-        schema["attributes"] = _without_noise(schema.get("attributes", []))
-        if project.task is Task.SEGMENTATION:
-            schema["attributes"] = _closed_and_filled(schema.get("attributes", []))
-        dataset.update_label_schema(GROUND_TRUTH, schema)
-        if GROUND_TRUTH not in dataset.active_label_schemas:
-            dataset.active_label_schemas = [*dataset.active_label_schemas, GROUND_TRUTH]
+        for name in LABEL_FIELDS:
+            schema = dict(dataset.generate_label_schemas(name, scan_samples=False))
+            if project.classes:
+                schema.update(classes=list(project.classes), component="dropdown")
+            schema["attributes"] = _without_noise(schema.get("attributes", []))
+            if project.task is Task.SEGMENTATION:
+                schema["attributes"] = _closed_and_filled(schema.get("attributes", []))
+            dataset.update_label_schema(name, schema)
+        missing = [name for name in LABEL_FIELDS if name not in dataset.active_label_schemas]
+        if missing:
+            dataset.active_label_schemas = [*dataset.active_label_schemas, *missing]
     except Exception:  # noqa: BLE001 - FiftyOne refused the schema: the labels can still be seen
-        log.warning("Could not enable editing of ground_truth in the FiftyOne App", exc_info=True)
+        log.warning("Could not enable editing of the labels in the FiftyOne App", exc_info=True)
         return False
     return True
 
 
 def tidy_app(dataset: fo.Dataset) -> None:
-    """Make the App show only ``ground_truth`` and keep the fields ActiveLabel uses itself out of the way.
+    """Make the App show only the labels and keep the fields ActiveLabel uses itself out of the way.
 
-    Only ``ground_truth`` is drawn on an image (the others can be turned on in the sidebar), and the internal
+    Only ``ground_truth`` and ``predictions`` are drawn on an image (the others can be turned on in the
+    sidebar), and the internal
     fields (:data:`INTERNAL_FIELDS`) go to a collapsed sidebar group at the bottom. Nothing is saved when
     the dataset already looks like this.
 
@@ -1073,7 +1194,7 @@ def tidy_app(dataset: fo.Dataset) -> None:
         dataset: the project's dataset.
     """
     try:
-        visible = [GROUND_TRUTH]
+        visible = list(LABEL_FIELDS)
         current = dataset.app_config.active_fields
         changed = False
         if current is None or list(current.paths or []) != visible or current.exclude:

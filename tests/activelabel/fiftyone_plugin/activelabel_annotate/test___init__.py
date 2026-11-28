@@ -62,6 +62,7 @@ def context(dataset, params=None, current=None, selected=None, store=None):
     shared = store or Store()
     return SimpleNamespace(
         dataset=dataset,
+        view=dataset.view(),
         params=params or {},
         current_sample=current,
         selected_labels=selected or [],
@@ -179,7 +180,152 @@ def test_a_value_without_a_list_of_labels_is_left_alone(dataset):
     assert plugin.corner(SimpleNamespace()) == (0, 0)
 
 
-def test_register_adds_both_operators():
+def test_register_adds_the_operators():
     registered = []
     plugin.register(SimpleNamespace(register=registered.append))
-    assert registered == [plugin.DeleteLabels, plugin.RestoreLabels]
+    assert registered == [
+        plugin.DeleteLabels,
+        plugin.RestoreLabels,
+        plugin.AcceptPredictions,
+        plugin.AcceptPredictionsInView,
+    ]
+
+
+# -- pre-annotations (#701) -------------------------------------------------------------
+@pytest.fixture
+def predicted(tmp_path):
+    """Two images: one ground-truth box each, and pre-annotations of 0.9, 0.5 and 0.2 (with a model)."""
+    ds = fo.Dataset(f"test-activelabel-accept-{uuid.uuid4().hex[:8]}")
+    samples = []
+    for k in range(2):
+        truth = fo.Detections(detections=[fo.Detection(label="cat", bounding_box=[0.0, 0.0, 0.1, 0.1])])
+        pre = fo.Detections(
+            detections=[
+                fo.Detection(
+                    label="cat", bounding_box=[0.1, 0.1, 0.2, 0.2], confidence=0.9, activelabel_model="m1"
+                ),
+                fo.Detection(
+                    label="dog", bounding_box=[0.5, 0.5, 0.2, 0.2], confidence=0.5, activelabel_model="m1"
+                ),
+                fo.Detection(
+                    label="dog", bounding_box=[0.7, 0.1, 0.1, 0.1], confidence=0.2, activelabel_model="m1"
+                ),
+            ]
+        )
+        samples.append(fo.Sample(filepath=str(tmp_path / f"p{k}.png"), ground_truth=truth, predictions=pre))
+    ds.add_samples(samples)
+    yield ds
+    ds.delete()
+
+
+def boxes(sample, name):
+    value = sample[name]
+    return [] if value is None else [(d.label, d.confidence) for d in value.detections]
+
+
+def test_accept_above_a_confidence_moves_the_labels_with_their_ids_and_without_score(predicted):
+    sample = predicted.first()
+    ids = [d.id for d in sample.predictions.detections]
+    changes = plugin.accept_predictions(predicted, [sample.id], min_score=0.5)
+    sample.reload()
+    assert boxes(sample, "ground_truth") == [("cat", None), ("cat", None), ("dog", None)]
+    assert [d.id for d in sample.ground_truth.detections[1:]] == ids[:2]
+    assert not any(d.has_field("activelabel_model") for d in sample.ground_truth.detections[1:])
+    assert boxes(sample, "predictions") == [("dog", 0.2)]
+    assert changes[0]["moved"] == ids[:2] and len(changes[0]["labels"]) == 2
+    assert boxes(predicted.last(), "predictions") == [("cat", 0.9), ("dog", 0.5), ("dog", 0.2)]  # not chosen
+
+
+def test_accept_the_selected_ones_and_discard_the_rest_then_undo(predicted):
+    sample = predicted.first()
+    ids = [d.id for d in sample.predictions.detections]
+    selected = [{"sample_id": sample.id, "field": "predictions", "label_id": ids[1]}]
+    ctx = context(predicted, {"discard_rest": True}, current=sample.id, selected=selected)
+    assert plugin.scopes(ctx) == ["selected", "image", "view"]
+    assert plugin.AcceptPredictions().execute(ctx) == {"accepted": 1, "discarded": 2}
+    sample.reload()
+    assert boxes(sample, "ground_truth") == [("cat", None), ("dog", None)]
+    assert boxes(sample, "predictions") == []
+    assert ctx.trigger == [plugin.RELOAD_PAGE]
+    assert ctx.shared.get(plugin.MIN_SCORE_KEY) == 0.0
+    assert plugin.RestoreLabels().resolve_placement(context(predicted, store=ctx.shared)) is not None
+    undo = context(predicted, store=ctx.shared)
+    assert "notice" in plugin.RestoreLabels().resolve_input(undo).type.properties
+    assert plugin.RestoreLabels().execute(undo) == {"restored": 3}
+    sample.reload()
+    assert boxes(sample, "ground_truth") == [("cat", None)]
+    assert sorted(d.id for d in sample.predictions.detections) == sorted(ids)
+    assert sample.predictions.detections[0]["activelabel_model"] == "m1"
+
+
+def test_accept_in_the_whole_view_remembers_the_confidence(predicted):
+    ctx = context(predicted, {"scope": "view", "min_score": 0.8})
+    assert plugin.AcceptPredictionsInView().execute(ctx) == {"accepted": 2, "discarded": 0}
+    assert all(len(s.ground_truth.detections) == 2 for s in predicted)
+    again = context(predicted, store=ctx.shared)
+    assert plugin.accept_params(again) == ("view", 0.8, False)
+    nothing = context(predicted, {"min_score": 0.95})
+    assert plugin.AcceptPredictionsInView().execute(nothing) == {"accepted": 0, "discarded": 0}
+
+
+def test_the_accept_dialog_counts_what_will_be_accepted(predicted):
+    sample = predicted.first()
+    params = {"scope": "image", "min_score": 0.5, "discard_rest": True}
+    dialog = plugin.AcceptPredictions().resolve_input(context(predicted, params, current=sample.id))
+    props = dialog.type.properties
+    assert {"scope", "min_score", "discard_rest", "preview"} <= set(props)
+    assert "2" in props["preview"].view.label and "1" in props["preview"].view.label
+    assert plugin.count_chosen(predicted, list(predicted.values("id")), None, 0.0) == (6, 6)
+    assert plugin.AcceptPredictions().resolve_placement(context(predicted)) is not None
+    assert plugin.AcceptPredictionsInView().resolve_placement(context(predicted)) is not None
+
+
+def test_no_prediction_field_means_no_button_and_a_notice(dataset):
+    assert plugin.AcceptPredictions().resolve_placement(context(dataset)) is None
+    assert "notice" in plugin.AcceptPredictions().resolve_input(context(dataset)).type.properties
+    assert plugin.accept_predictions(dataset, [dataset.first().id]) == []
+    assert plugin.count_chosen(dataset, [dataset.first().id], None, 0.0) == (0, 0)
+
+
+def test_the_delete_dialog_offers_the_pre_annotations_too_and_deletes_them(predicted):
+    sample = predicted.first()
+    found = plugin.candidates(predicted, sample.id, [])
+    assert len(found) == 4 and "90%" in found[1]["text"]
+    pre_id = sample.predictions.detections[2].id
+    removed = plugin.delete_labels(predicted, [(sample.id, pre_id)])
+    assert removed[0]["field"] == "predictions"
+    sample.reload()
+    assert len(sample.predictions.detections) == 2
+    assert plugin.restore_labels(predicted, removed) == 1
+    sample.reload()
+    assert sample.predictions.detections[-1].id == pre_id
+
+
+def test_a_classification_pre_annotation_is_accepted_and_undone(tmp_path):
+    ds = fo.Dataset(f"test-activelabel-accept-{uuid.uuid4().hex[:8]}")
+    try:
+        ds.add_sample(
+            fo.Sample(
+                filepath=str(tmp_path / "c.png"),
+                ground_truth=fo.Classification(label="dog"),
+                predictions=fo.Classification(label="cat", confidence=0.7),
+            )
+        )
+        sample = ds.first()
+        changes = plugin.accept_predictions(ds, [sample.id])
+        sample.reload()
+        assert (sample.ground_truth.label, sample.ground_truth.confidence) == ("cat", None)
+        assert sample.predictions is None
+        assert plugin.restore_labels(ds, changes) == 1
+        sample.reload()
+        assert (sample.ground_truth.label, sample.predictions.label) == ("dog", "cat")
+    finally:
+        ds.delete()
+
+
+def test_score_of_reads_a_missing_or_bad_confidence_as_zero():
+    assert plugin.score_of(SimpleNamespace(confidence=None)) == 0.0
+    assert plugin.score_of(SimpleNamespace(confidence=float("nan"))) == 0.0
+    assert plugin.score_of(SimpleNamespace(confidence=0.4)) == 0.4
+    assert plugin.predictions_in(None) == []
+    assert plugin.predictions_in(fo.Classification()) == []

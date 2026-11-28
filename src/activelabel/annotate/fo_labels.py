@@ -2,6 +2,10 @@
 
 FiftyOne is not imported here: labels are recognised by their class name, so the module is
 cheap to import and easy to test with stand-in objects.
+
+Labels of ``ground_truth`` are read as reviewed labels (no score). Labels of the pre-annotation field
+(``predictions``, #701) are read with ``scored=True``: each keeps its ``confidence`` as the score and the
+saved model that made it (:data:`MODEL_ATTRIBUTE`), so they stay pre-annotations in the project.
 """
 
 from __future__ import annotations
@@ -16,6 +20,8 @@ from activelabel.sync.links import label_hash
 from activelabel.tasks import Task
 
 DECIMALS = 6
+#: Attribute of a FiftyOne label that holds the saved model (``m1``...) of a pre-annotation.
+MODEL_ATTRIBUTE = "activelabel_model"
 
 
 def _r(value: float) -> float:
@@ -97,11 +103,34 @@ def _keep_id(ids: list[str] | None, value: Any) -> None:
         ids.append(str(getattr(value, "id", "") or ""))
 
 
-def _classification(value: Any) -> list[Label]:
+def _scored(value: Any, scored: bool) -> dict[str, Any]:
+    """The score and model of a pre-annotation read from the pre-annotation field.
+
+    Args:
+        value: a FiftyOne label (its ``confidence``, one per point for a pose, and :data:`MODEL_ATTRIBUTE`).
+        scored: whether the label comes from the pre-annotation field; otherwise nothing is read.
+
+    Returns:
+        ``{"score", "model"}`` (None when the label has none), or an empty dict when ``scored`` is False.
+    """
+    if not scored:
+        return {}
+    confidence = getattr(value, "confidence", None)
+    if isinstance(confidence, (list, tuple)):  # a pose has one confidence per point: the first known one
+        confidence = next((c for c in confidence if not _is_nan(c)), None)
+    model = getattr(value, MODEL_ATTRIBUTE, None)
+    return {
+        "score": None if confidence is None or _is_nan(confidence) else float(confidence),
+        "model": str(model) if model else None,
+    }
+
+
+def _classification(value: Any, scored: bool = False) -> list[Label]:
     """Labels of a ``Classification`` or ``Classifications`` (the first one).
 
     Args:
         value: the FiftyOne label.
+        scored: read the score and model too (the label comes from the pre-annotation field).
 
     Returns:
         One label without geometry, or an empty list when there is no class.
@@ -111,16 +140,19 @@ def _classification(value: Any) -> list[Label]:
         value = items[0] if items else None
     if value is None or not getattr(value, "label", None):
         return []
-    return [Label(str(value.label), tags=_tags(value))]
+    return [Label(str(value.label), tags=_tags(value), **_scored(value, scored))]
 
 
-def _detections(value: Any, notes: dict[str, int], ids: list[str] | None = None) -> list[Label]:
+def _detections(
+    value: Any, notes: dict[str, int], ids: list[str] | None = None, scored: bool = False
+) -> list[Label]:
     """Labels of a ``Detections`` value: those with a class and a box.
 
     Args:
         value: the ``Detections`` label.
         notes: counters; ``mask_only`` is increased for each detection that has a mask.
         ids: when given, gets the FiftyOne id of each label read, in the same order.
+        scored: read the score and model too (the labels come from the pre-annotation field).
 
     Returns:
         One label with a box per detection.
@@ -132,7 +164,9 @@ def _detections(value: Any, notes: dict[str, int], ids: list[str] | None = None)
         box = [_r(v) for v in det.bounding_box]
         if getattr(det, "mask", None) is not None:
             _note(notes, "mask_only")  # kept as a box: masks are not converted
-        out.append(Label(str(det.label), bbox=box, track=_track(det), tags=_tags(det)))
+        out.append(
+            Label(str(det.label), bbox=box, track=_track(det), tags=_tags(det), **_scored(det, scored))
+        )
         _keep_id(ids, det)
     return out
 
@@ -147,7 +181,9 @@ def _note(notes: dict[str, int], code: str) -> None:
     notes[code] = notes.get(code, 0) + 1
 
 
-def _polylines(value: Any, notes: dict[str, int], ids: list[str] | None = None) -> list[Label]:
+def _polylines(
+    value: Any, notes: dict[str, int], ids: list[str] | None = None, scored: bool = False
+) -> list[Label]:
     """Labels of a ``Polylines`` value: those with a class and a ring of at least 3 points.
 
     ``closed`` and ``filled`` are not read when a ring has 3 points or more: the App gives a polyline
@@ -161,6 +197,7 @@ def _polylines(value: Any, notes: dict[str, int], ids: list[str] | None = None) 
         value: the ``Polylines`` label.
         notes: counters; ``open_polyline`` and ``polygon_too_few_points`` are increased once per polyline.
         ids: when given, gets the FiftyOne id of each label read, in the same order.
+        scored: read the score and model too (the labels come from the pre-annotation field).
 
     Returns:
         One label with polygons and their bounding box per usable polyline.
@@ -180,7 +217,14 @@ def _polylines(value: Any, notes: dict[str, int], ids: list[str] | None = None) 
             continue
         flat = [p for ring in rings for p in ring]
         out.append(
-            Label(str(poly.label), bbox=_box_of(flat), polygons=rings, track=_track(poly), tags=_tags(poly))
+            Label(
+                str(poly.label),
+                bbox=_box_of(flat),
+                polygons=rings,
+                track=_track(poly),
+                tags=_tags(poly),
+                **_scored(poly, scored),
+            )
         )
         _keep_id(ids, poly)
     return out
@@ -205,12 +249,13 @@ def _inside(inner: list[float], outer: list[float]) -> bool:
     )
 
 
-def _keypoints(value: Any, ids: list[str] | None = None) -> list[Label]:
+def _keypoints(value: Any, ids: list[str] | None = None, scored: bool = False) -> list[Label]:
     """Labels of a ``Keypoints`` value, restoring visibility and the original box kept by the bridge.
 
     Args:
         value: the ``Keypoints`` label.
         ids: when given, gets the FiftyOne id of each label read, in the same order.
+        scored: read the score and model too (the labels come from the pre-annotation field).
 
     Returns:
         One label per keypoint set with its points ``[x, y, visibility]``.
@@ -231,13 +276,22 @@ def _keypoints(value: Any, ids: list[str] | None = None) -> list[Label]:
         kept = getattr(kp, "box", None)  # the original box (a pose box is often larger than its points)
         if box and kept and len(kept) == 4 and _inside(box, [float(v) for v in kept]):
             box = [_r(float(v)) for v in kept]
-        out.append(Label(str(kp.label), bbox=box, keypoints=points, track=_track(kp), tags=_tags(kp)))
+        out.append(
+            Label(
+                str(kp.label),
+                bbox=box,
+                keypoints=points,
+                track=_track(kp),
+                tags=_tags(kp),
+                **_scored(kp, scored),
+            )
+        )
         _keep_id(ids, kp)
     return out
 
 
 def labels_and_notes(
-    value: Any, task: Task, ids: list[str] | None = None
+    value: Any, task: Task, ids: list[str] | None = None, scored: bool = False
 ) -> tuple[list[Label], dict[str, int]]:
     """Like :func:`labels_from_fo`, plus notes on shapes that were changed or left out to be read.
 
@@ -250,6 +304,8 @@ def labels_and_notes(
         task: task of the project (classification keeps one label).
         ids: when given, gets the FiftyOne id of each label returned, in the same order (none for a
             classification: its labels are compared by class only).
+        scored: the value is the pre-annotation field: each label keeps its ``confidence`` as ``score`` and
+            its saved model (:data:`MODEL_ATTRIBUTE`) as ``model``.
 
     Returns:
         The labels and the notes.
@@ -264,13 +320,13 @@ def labels_and_notes(
         return [Label(str(t), value=float(v)) for t, v in value.items() if not _is_nan(v)], notes
     kind = type(value).__name__
     if kind in ("Classification", "Classifications"):
-        labels = _classification(value)
+        labels = _classification(value, scored)
     elif kind == "Detections":
-        labels = _detections(value, notes, ids)
+        labels = _detections(value, notes, ids, scored)
     elif kind == "Polylines":
-        labels = _polylines(value, notes, ids)
+        labels = _polylines(value, notes, ids, scored)
     elif kind == "Keypoints":
-        labels = _keypoints(value, ids)
+        labels = _keypoints(value, ids, scored)
     else:
         raise ValueError(f"Unsupported FiftyOne label type: {kind}")
     if task is Task.CLASSIFICATION:
@@ -316,4 +372,25 @@ def fingerprint(value: Any, task: Task) -> str:
     if not tags:
         return base
     body = json.dumps([base, tags], ensure_ascii=False)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def labels_fingerprint(truth: Any, predicted: Any, task: Task) -> str:
+    """Fingerprint of the labels a sample shows: its ground truth and its pre-annotations (#701).
+
+    A sample without pre-annotations keeps the :func:`fingerprint` of its ground truth alone (the one written
+    before pre-annotations had their own field), so the samples of an older dataset do not count as edited.
+
+    Args:
+        truth: the ground truth value (see :func:`fingerprint`).
+        predicted: the value of the pre-annotation field, or None.
+        task: task of the project.
+
+    Returns:
+        The SHA-256 digest, as 64 hex characters.
+    """
+    base = fingerprint(truth, task)
+    if predicted is None or not labels_from_fo(predicted, task):
+        return base
+    body = json.dumps([base, fingerprint(predicted, task)])
     return hashlib.sha256(body.encode("utf-8")).hexdigest()

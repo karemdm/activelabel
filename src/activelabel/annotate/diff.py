@@ -24,6 +24,7 @@ from activelabel.labels import (
     same_value,
     save_annotations,
 )
+from activelabel.preannotate import is_preannotation
 from activelabel.projects import Project, ProjectStore
 from activelabel.sync.links import label_hash
 from activelabel.tasks import Task
@@ -32,6 +33,8 @@ SAME_CLASS_IOU = 0.5  # same class and this much overlap: the same object
 OTHER_CLASS_IOU = 0.7  # another class at the same place: the class was changed
 TOLERANCE = 0.005  # geometry moved less than this (relative units) counts as unchanged
 MAX_EXAMPLES = 20
+#: What a review counts for each label: ``accepted`` is a pre-annotation that came back reviewed (#701).
+KINDS = ("added", "removed", "edited", "accepted")
 MAX_PROBLEM_EXAMPLES = 5
 SKIPPED_ON_APPLY = (  # problems of labels that apply leaves out (counted as ``skipped``)
     "no_geometry",
@@ -143,19 +146,40 @@ def _moved(a: Label, b: Label) -> bool:
 # -- one image ------------------------------------------------------------------
 @dataclass
 class ImageChanges:
-    """Changes of one image."""
+    """Changes of one image.
+
+    Attributes:
+        added: labels only the tool has.
+        removed: labels only the project has.
+        edited: the new version of each label whose class or geometry changed.
+        accepted: the new version of each pre-annotation that came back reviewed (#701); it is also in
+            ``edited`` when its class or geometry changed too.
+    """
 
     added: list[Label] = field(default_factory=list)
     removed: list[Label] = field(default_factory=list)
-    edited: list[Label] = field(default_factory=list)  # the new version of each edited label
+    edited: list[Label] = field(default_factory=list)
+    accepted: list[Label] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         """Whether anything changed.
 
         Returns:
-            True when there is an added, removed or edited label.
+            True when there is an added, removed, edited or accepted label.
         """
-        return bool(self.added or self.removed or self.edited)
+        return bool(self.added or self.removed or self.edited or self.accepted)
+
+    def pair(self, old: Label, new: Label) -> None:
+        """Note what changed between a project label and the tool's label paired with it.
+
+        Args:
+            old: the label in the project.
+            new: the label brought back from the tool.
+        """
+        if old.label != new.label or _moved(old, new):
+            self.edited.append(new)
+        if is_preannotation(old) and not is_preannotation(new):
+            self.accepted.append(new)
 
 
 def _compare_values(old: list[Label], new: list[Label]) -> ImageChanges:
@@ -186,7 +210,8 @@ def compare_image(
     """Match old and new labels of one image and sort them into added, removed and edited.
 
     Labels whose origin is known (the tool kept the identity of the label it was given) are paired with
-    that project label first, however far they moved; the others are paired by overlap.
+    that project label first, however far they moved; the others are paired by overlap. A pre-annotation
+    paired with a label without score was accepted (see :meth:`ImageChanges.pair`).
 
     Args:
         task: task of the project (classification compares only the first label; regression matches
@@ -197,14 +222,13 @@ def compare_image(
             None (drawn in the tool, or not known); None for no origins at all.
 
     Returns:
-        The added, removed and edited labels (edited ones in their new version).
+        The added, removed, edited and accepted labels (edited and accepted ones in their new version).
     """
     changes = ImageChanges()
     if task is Task.CLASSIFICATION:
         before, after = old[:1], new[:1]
         if before and after:
-            if before[0].label != after[0].label:
-                changes.edited.append(after[0])
+            changes.pair(before[0], after[0])
         elif after:
             changes.added.append(after[0])
         elif before:
@@ -220,8 +244,7 @@ def compare_image(
             continue
         free_old.remove(i)
         free_new.remove(j)
-        if old[i].label != new[j].label or _moved(old[i], new[j]):
-            changes.edited.append(new[j])
+        changes.pair(old[i], new[j])
     for min_iou, same_class in ((SAME_CLASS_IOU, True), (OTHER_CLASS_IOU, False)):
         pairs = sorted(
             (
@@ -236,8 +259,7 @@ def compare_image(
             if sim >= min_iou and i in free_old and j in free_new:
                 free_old.remove(i)
                 free_new.remove(j)
-                if old[i].label != new[j].label or _moved(old[i], new[j]):
-                    changes.edited.append(new[j])
+                changes.pair(old[i], new[j])
     changes.removed = [old[i] for i in free_old]
     changes.added = [new[j] for j in free_new]
     return changes
@@ -419,13 +441,13 @@ class _Tally:
             entry["examples"].append(name)
 
     def bump(self, label: Label, kind: str) -> None:
-        """Count a label as added, removed or edited under its class.
+        """Count a label as added, removed, edited or accepted under its class.
 
         Args:
             label: the label.
-            kind: ``added``, ``removed`` or ``edited``.
+            kind: one of :data:`KINDS`.
         """
-        self.per_class.setdefault(label.label, {"added": 0, "removed": 0, "edited": 0})[kind] += 1
+        self.per_class.setdefault(label.label, dict.fromkeys(KINDS, 0))[kind] += 1
 
 
 def _compare_all(
@@ -460,7 +482,7 @@ def _compare_all(
     names = {r.id: r.name for r in Manifest(project_dir).all()}
     known = {c.lower() for c in project.classes}
     tally = _Tally(names)
-    totals = {"added": 0, "removed": 0, "edited": 0}
+    totals = dict.fromkeys(KINDS, 0)
     tag_totals = {"added": 0, "removed": 0}
     stored_tags = load_tags(project_dir)
     unknown: dict[str, None] = {}
@@ -499,7 +521,7 @@ def _compare_all(
         tag_totals["removed"] += tags_removed
         if changes or tags_added or tags_removed:
             changed += 1
-            for kind in ("added", "removed", "edited"):
+            for kind in KINDS:
                 items = getattr(changes, kind)
                 totals[kind] += len(items)
                 for label in items:
@@ -512,6 +534,7 @@ def _compare_all(
                         "added": len(changes.added),
                         "removed": len(changes.removed),
                         "edited": len(changes.edited),
+                        "accepted": len(changes.accepted),
                         "tags_added": tags_added,
                         "tags_removed": tags_removed,
                     }
@@ -554,8 +577,9 @@ def diff(
         origins: the project label each label was written from, by image id (``Pulled.origins``), or None.
 
     Returns:
-        ``{images_changed, added, removed, edited, per_class, tags, unknown_classes, problems, examples}``
-        (see docs/ANNOTATION.md); ``tags`` is ``{added, removed}``: the tags of the images and of their labels
+        ``{images_changed, added, removed, edited, accepted, per_class, tags, unknown_classes, problems,
+        examples}`` (see docs/ANNOTATION.md); ``accepted`` counts the pre-annotations that come back reviewed
+        (#701); ``tags`` is ``{added, removed}``: the tags of the images and of their labels
         gained and lost, also given per image in ``examples`` (``tags_added``, ``tags_removed``). An image
         whose only change is its tags counts in ``images_changed``.
     """
@@ -676,6 +700,7 @@ def _apply_locked(
         "added": summary["added"],
         "removed": summary["removed"],
         "edited": summary["edited"],
+        "accepted": summary["accepted"],
         "tags": summary["tags"],
         "images_updated": len(cleaned),
         "new_classes": new_classes,

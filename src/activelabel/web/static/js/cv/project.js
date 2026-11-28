@@ -26,7 +26,8 @@ export function diffView(projectId, diff) {
   const d = diff || {};
   const sign = (n, ch) => `${ch}${num(n)}`;
   const stat = (cls, n, label) => el('div', { class: `stat ${cls}` }, el('strong', null, num(n)), el('span', null, label));
-  const rows = Object.entries(d.per_class || {}).filter(([, c]) => (c.added || 0) + (c.removed || 0) + (c.edited || 0) > 0);
+  const rows = Object.entries(d.per_class || {}).filter(([, c]) => (c.added || 0) + (c.removed || 0) + (c.edited || 0) + (c.accepted || 0) > 0);
+  const accepted = (d.accepted || 0) > 0;  // pre-annotations that came back reviewed (#701)
   const examples = (d.examples || []).slice(0, 20);
   const items = examples.map((x) => ({ id: x.image_id, name: x.name }));
   const unknown = d.unknown_classes || [];
@@ -44,12 +45,14 @@ export function diffView(projectId, diff) {
             el('th', { scope: 'col' }, t('annotate.diff_class')),
             el('th', { scope: 'col', class: 'num' }, t('annotate.diff_added')),
             el('th', { scope: 'col', class: 'num' }, t('annotate.diff_edited')),
-            el('th', { scope: 'col', class: 'num' }, t('annotate.diff_removed')))),
+            el('th', { scope: 'col', class: 'num' }, t('annotate.diff_removed')),
+            accepted ? el('th', { scope: 'col', class: 'num' }, t('annotate.diff_accepted')) : null)),
           el('tbody', null, ...rows.map(([name, c]) => el('tr', null,
             el('th', { scope: 'row' }, name),
             el('td', { class: 'num add' }, num(c.added || 0)),
             el('td', { class: 'num edit' }, num(c.edited || 0)),
-            el('td', { class: 'num del' }, num(c.removed || 0)))))))
+            el('td', { class: 'num del' }, num(c.removed || 0)),
+            accepted ? el('td', { class: 'num accept' }, num(c.accepted || 0)) : null)))))
     : null;
 
   return el('div', { class: 'diff' },
@@ -58,6 +61,7 @@ export function diffView(projectId, diff) {
       stat('add', d.added || 0, t('annotate.diff_added')),
       stat('edit', d.edited || 0, t('annotate.diff_edited')),
       stat('del', d.removed || 0, t('annotate.diff_removed')),
+      accepted ? stat('accept', d.accepted, t('annotate.diff_accepted')) : null,
       tagsChanged ? el('div', { class: 'stat tags' }, el('strong', null, `${sign(tags.added || 0, '+')} ${sign(tags.removed || 0, '−')}`), el('span', null, t('annotate.diff_tags'))) : null),
     !(d.images_changed || 0) ? el('p', { class: 'report-line ok' }, icon('check'), t('annotate.diff_none')) : null,
     el('div', { class: 'diff-cols' },
@@ -72,7 +76,8 @@ export function diffView(projectId, diff) {
                   tagChip(x),
                   el('span', { class: 'add', title: t('annotate.diff_added') }, sign(x.added || 0, '+')),
                   el('span', { class: 'edit', title: t('annotate.diff_edited') }, sign(x.edited || 0, '~')),
-                  el('span', { class: 'del', title: t('annotate.diff_removed') }, sign(x.removed || 0, '−'))))))))
+                  el('span', { class: 'del', title: t('annotate.diff_removed') }, sign(x.removed || 0, '−')),
+                  x.accepted ? el('span', { class: 'accept', title: t('annotate.diff_accepted') }, sign(x.accepted, '✓')) : null))))))
         : null),
     unknown.length
       ? el('div', null,

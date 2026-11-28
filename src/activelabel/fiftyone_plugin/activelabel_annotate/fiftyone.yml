@@ -1,5 +1,5 @@
 name: "@activelabel/annotate"
-description: "Open the images of an ActiveLabel dataset ready to edit (Annotate mode), pick the select tool after a deletion, delete several labels at once and undo it"
+description: "Open the images of an ActiveLabel dataset ready to edit (Annotate mode), pick the select tool after a deletion, delete several labels at once, accept pre-annotations and undo either"
 version: "1.0.0"
 js_bundle: "dist/index.umd.js"
 fiftyone:
@@ -7,3 +7,5 @@ fiftyone:
 operators:
   - delete_labels
   - restore_labels
+  - accept_predictions
+  - accept_predictions_view
