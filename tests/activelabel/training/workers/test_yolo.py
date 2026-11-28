@@ -508,6 +508,14 @@ def test_unsupported_options_are_reported_as_warnings(w, fake, tmp_path, capsys)
     codes = [(e["code"], e["params"]) for e in events(capsys) if e["event"] == "warning"]
     assert ("yolo_technique_unsupported", {"technique": "blur"}) in codes
     assert ("yolo_scheduler_unsupported", {"scheduler": "onecycle"}) in codes
+    assert not any(code == "yolo_backbone_lr_ignored" for code, _ in codes)  # #666
+
+
+def test_an_old_config_with_a_backbone_factor_is_warned(w, fake, tmp_path, capsys):
+    spec = make_spec(tmp_path, epochs=1, backbone_lr_factor=0.1)
+    spec["start"] = "finetune"
+    w.train(spec)
+    codes = [(e["code"], e["params"]) for e in events(capsys) if e["event"] == "warning"]
     assert ("yolo_backbone_lr_ignored", {}) in codes
 
 
