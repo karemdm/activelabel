@@ -25,7 +25,11 @@ def view_name(session_id: str) -> str:
 
 
 class FiftyOneTool:
-    """Edit ``ground_truth`` in the FiftyOne App on a saved view of the session images."""
+    """Edit the labels in the FiftyOne App on a saved view of the session images.
+
+    Reviewed labels are in ``ground_truth`` and pre-annotations in ``predictions`` (#701): both are edited
+    with the mouse, and a pre-annotation accepted in the App moves to ``ground_truth``.
+    """
 
     name = "fiftyone"
 
@@ -84,7 +88,10 @@ class FiftyOneTool:
         settings: ToolSettings,
         ref: dict[str, Any],
     ) -> Pulled:
-        """Read ``ground_truth`` of the session images, and which of them were edited in FiftyOne.
+        """Read the labels of the session images, and which of them were edited in FiftyOne.
+
+        ``ground_truth`` gives reviewed labels; ``predictions`` gives pre-annotations, each with its score and
+        model (an accepted one is in ``ground_truth`` and so comes back reviewed; a deleted one is gone).
 
         Args:
             dataset: the project's FiftyOne dataset.
@@ -94,7 +101,8 @@ class FiftyOneTool:
             ref: not used.
 
         Returns:
-            The labels of each image, keyed by image id (an empty list when it has none), with the images
+            The labels of each image, keyed by image id (an empty list when it has none; reviewed labels
+            first, then pre-annotations), with the images
             edited in FiftyOne since ActiveLabel wrote them, the hash of the project labels written into
             each sample, the shapes that could not be read as they are (``problems``) and the tags of each
             sample (``tags``), and the project label each label was written from (``origins``: FiftyOne keeps
@@ -111,9 +119,14 @@ class FiftyOneTool:
         view = dataset.match(F("image_id").is_in(list(wanted)))
         ids = view.values("image_id")
         values = fiftyone_bridge.truth_values(view, project.task, fiftyone_bridge.fields_of(dataset))
-        for image_id, value in zip(ids, values, strict=True):
+        predicted = fiftyone_bridge.prediction_values(view, project.task)
+        for image_id, value, pre in zip(ids, values, predicted, strict=True):
             if image_id in wanted:
-                out[image_id], notes = labels_and_notes(value, project.task)
+                reviewed, notes = labels_and_notes(value, project.task)
+                models, more = labels_and_notes(pre, project.task, scored=True)
+                out[image_id] = [*reviewed, *models]
+                for code, count in more.items():
+                    notes[code] = notes.get(code, 0) + count
                 if notes:
                     problems[image_id] = notes
         edited = fiftyone_bridge.edited_images(dataset, image_ids, project.task)

@@ -53,8 +53,8 @@ apply again, or discard). Fixing one box therefore takes 5 clicks: the image, *E
 the drag, *Send to ActiveLabel*.
 
 **How to edit in the App.** The App only edits a field that has an active *label schema*. ActiveLabel
-gives `ground_truth` one each time it refreshes the dataset (type of the project, classes of the project
-in a list), so nothing has to be set up: click *Edit in FiftyOne* and click an image. The image window opens
+gives `ground_truth`, and the pre-annotations' field `predictions`, one each time it refreshes the dataset
+(type of the project, classes of the project in a list), so nothing has to be set up: click *Edit in FiftyOne* and click an image. The image window opens
 in the *Annotate* tab, ready to edit, with the mouse alone:
 
 | To | Do |
@@ -66,6 +66,8 @@ in the *Annotate* tab, ready to edit, with the mouse alone:
 | Delete it | Press *Delete*, or *⋮ → Delete label* in the panel |
 | Delete several at once | The trash button in the image window's toolbar (*Apagar rótulos* / *Delete labels*): tick the labels, then *Execute*. Outside the image window it lists the labels selected in the App |
 | Undo that deletion | The trash-with-an-arrow button next to it (*Desfazer a remoção* / *Undo the deletion*), shown while there is one to undo; the labels come back with their ids |
+| Accept pre-annotations | The double-tick button in the image window's toolbar (*Aceitar pré-anotações* / *Accept pre-annotations*), or *Aceitar pré-anotações da vista* in the grid's toolbar: the selected ones, those of the image or those of the whole view, from a minimum confidence; see *Pre-annotations in the App* below |
+| Undo that acceptance | The same undo button (*Desfazer a aceitação* / *Undo the acceptance*): the labels go back to `predictions` with their confidence |
 | Draw a new box or polygon | Pick the rectangle or polygon tool under *Create*, then drag (or click the points) on the image |
 | Undo / redo | The arrows next to *Create*, or Ctrl+Z / Ctrl+Shift+Z |
 
@@ -93,8 +95,8 @@ with FiftyOne 1.22.1 (`fiftyone_plugin.VERIFIED_FIFTYONE`). With another version
 a test fails until the plugin is checked again, and if the hook is gone the plugin writes one console warning
 and the App opens images in *Explore* as usual (click *Annotate* to edit).
 
-**What the App shows.** Only `ground_truth` is drawn on an image (the other fields can be turned on in the
-sidebar), and the fields ActiveLabel keeps for itself (`activelabel_written`, `activelabel_labels`, `activelabel_label_refs`,
+**What the App shows.** Only `ground_truth` and `predictions` are drawn on an image (the other fields can be
+turned on in the sidebar), and the fields ActiveLabel keeps for itself (`activelabel_written`, `activelabel_labels`, `activelabel_label_refs`,
 `duplicate_group`, `position`, `task`, `job`, `video`, `video_name`, `frame_number`) sit in a collapsed
 sidebar group, *internal (do not edit)* (`fiftyone_bridge.tidy_app`, the same idea as the first CVAT-FiftyOne
 project). When ActiveLabel refreshes a dataset that the App has open (a send, an open, a new session), it
@@ -110,6 +112,41 @@ is an open, unfilled line, which the schema's attribute defaults override). When
 polygon, so such a ring is one (closed implicitly), even when it was saved as `closed=False, filled=False`.
 Only a polyline that is neither closed nor filled and has no ring of 3 points is a line, and is skipped
 (`open_polyline`).
+
+### Pre-annotations in the App (#701)
+
+The labels a saved model made ([PREANNOTATE.md](PREANNOTATE.md)) are not reviewed yet, so they are not
+ground truth: ActiveLabel writes them to their own field, `predictions`, next to `ground_truth`
+(`fiftyone_bridge.PREDICTIONS`). Nothing changes in the project's format: a pre-annotation is still a label
+with a `score` and a `model` in `annotations.json`; in FiftyOne the score is the `confidence` and the model
+the attribute `activelabel_model` (left out of the edit panel, kept on the label). The App draws the two
+fields in different colours, shows the confidence on each box, and its sidebar filters `predictions` by
+confidence.
+
+- **Edit with the mouse.** `predictions` has the same label schema as `ground_truth`, so a pre-annotation is
+  moved, resized, given another class or deleted exactly like a reviewed label (the table above). An edited
+  pre-annotation stays a pre-annotation (it keeps its confidence) until it is accepted.
+- **Accept.** *Aceitar pré-anotações* (image window) opens a short dialog: *Which* (the pre-annotations
+  selected in the App, those of this image, or those of every image of the view; the most specific one is
+  chosen), *Minimum confidence* (0 accepts all; the value used last is offered again) and *Discard the other
+  pre-annotations of these images* (off by default). It says how many will be accepted before you click
+  *Execute*. Accepted labels move to `ground_truth` with the same id and without confidence or model: they
+  are reviewed labels now. *Aceitar pré-anotações da vista* in the grid's toolbar does the same for every
+  image of the view (for example "everything at or above 0.8"). Accepting one box in the image window is
+  therefore three clicks: the box, the button, *Execute*.
+- **Undo in the App.** The acceptance (or deletion) done last is kept in the dataset's execution store and
+  *Desfazer a aceitação* puts the labels back in `predictions` with their confidence and model.
+- **Back to the project.** *Enviar ao ActiveLabel* or *Review and apply* reads both fields: `ground_truth` as
+  reviewed labels and `predictions` as pre-annotations (score and model kept). The fingerprint of a sample
+  covers both fields, so a moved, deleted or accepted pre-annotation makes the image *edited in FiftyOne*.
+  The review counts the **accepted** pre-annotations (`accepted` in the summary, per class and per example
+  image; a label accepted and moved counts as edited too), and the apply is undone with the session card's
+  *Undo*, as any apply. A pre-annotation deleted in the App is a removed label; one left in `predictions`
+  stays a pre-annotation in the project.
+
+A dataset written before pre-annotations had their own field keeps them in `ground_truth` only on images
+edited in FiftyOne and not brought back yet (those keep the FiftyOne version, as always); every other image
+gets the new layout at the next refresh, and its fingerprint is unchanged when it has no pre-annotations.
 
 The FiftyOne App runs on port 5161 (or the one in the environment variable `ACTIVELABEL_FIFTYONE_PORT`; either way, the next free one when it is busy; a port where an App of another program already answers is skipped, so a link never shows another program's App and database). Its links point to `http://localhost:<port>`. Starting the App waits at most 2 minutes and switching it to another dataset at most 30 seconds; an App that does not answer in time is dropped and the activity fails with a message instead of waiting for ever (#525).
 
@@ -134,7 +171,8 @@ for review ([PREANNOTATE.md](PREANNOTATE.md)).
    the task (and job) and its card names it. *Open in FiftyOne (view only)*, in *Curation*, opens the dataset
    to look, with no session.
 2. **Send** (a job, started by the button): the FiftyOne dataset is refreshed from the project (images +
-   current ground truth) and the App opens on a saved view with those images, field `ground_truth`.
+   current ground truth) and the App opens on a saved view with those images, fields `ground_truth` and
+   `predictions` (the pre-annotations, see *Pre-annotations in the App*).
    Sending images that an **open session** already holds (same tool, scope, task, job and images) does not
    make a second session: the same one is used again, its view and link renewed (a session that was already
    brought back is not reused).
@@ -153,11 +191,11 @@ for review ([PREANNOTATE.md](PREANNOTATE.md)).
    (`kept_fiftyone_edits`). Every other image shows the project's current labels, so a project edit made
    meanwhile (re-import, CVAT sync, accepted pre-annotations) reaches FiftyOne. A dataset written by an
    earlier version has no fingerprints: its session images count as edited (nothing is lost).
-3. **Read the changes** (the first half of *Review and apply*, a job): read the `ground_truth` field of those samples,
-   convert it to the internal format (`activelabel.labels`) and **diff** it against the project ground
-   truth for the session images: per image, labels added / removed / edited (class change, geometry
-   change). Also validate against the type and the class list (unknown classes are reported) and the
-   geometry: a polygon ring of fewer than 3 points (`polygon_too_few_points`), an open line (not closed
+3. **Read the changes** (the first half of *Review and apply*, a job): read the `ground_truth` and
+   `predictions` fields of those samples, convert them to the internal format (`activelabel.labels`) and
+   **diff** them against the project ground truth for the session images: per image, labels added / removed /
+   edited (class change, geometry change) and pre-annotations accepted. Also validate against the type and
+   the class list (unknown classes are reported) and the geometry: a polygon ring of fewer than 3 points (`polygon_too_few_points`), an open line (not closed
    nor filled) without a ring of 3 points (`open_polyline`), a pose with another number of points than the
    project's (`keypoints_count_mismatch`), a box without area or entirely outside the image (`box_invalid`) or
    a label without the shape the project type needs (`no_geometry`) is listed as a problem and skipped on
@@ -343,10 +381,11 @@ a result message about an old value is cleared as soon as a field is edited.
 | GET | `/api/projects/{id}/images/{image_id}/labels` | | `{labels, classes, revision, tags}`; 404 `image_not_found` |
 | PUT | `/api/projects/{id}/images/{image_id}/labels` | `{labels: [{label, bbox?, polygons?, keypoints?, track?, score?, model?, tags?}], revision, add_classes?}` | `{labels, revision, classes}`; 409 `labels_changed`, 409 `classes_new`, 400 `labels_invalid`, 409 `busy` (see *Editing the labels of one image in ActiveLabel*) |
 
-`diff` = `{images_changed, added, removed, edited, per_class: {name: {added, removed, edited}},
-tags: {added, removed}, unknown_classes: [...], problems: [{level, code, message, count, examples}], examples:
-[{image_id, name, added, removed, edited, tags_added, tags_removed}] (max 20)}`; `applied` has the same
-`tags` counts.
+`diff` = `{images_changed, added, removed, edited, accepted, per_class: {name: {added, removed, edited,
+accepted}}, tags: {added, removed}, unknown_classes: [...], problems: [{level, code, message, count, examples}],
+examples: [{image_id, name, added, removed, edited, accepted, tags_added, tags_removed}] (max 20)}`; `accepted`
+counts the pre-annotations that come back reviewed (#701); `applied` has the same `accepted` and `tags`
+counts.
 
 The project writes its tags back into FiftyOne: the labels carry their tags whenever `ground_truth` is
 written, and a sample created anew (a new image, or the dataset rebuilt) starts with the image's tags from

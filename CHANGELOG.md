@@ -52,6 +52,14 @@ the release notes, generated from the merged pull requests and grouped by label 
   refused, and uniqueness scores of another model ask to be computed again). The same embeddings serve *Show
   similar*, near duplicates and uniqueness. DINOv3 is not offered: its weights are gated. `GET .../similarity/requirements`
   lists `models` and takes `model`; `POST .../similarity` takes `{device, model}`.
+- **Edit and accept pre-annotations in the FiftyOne App (#701).** Pre-annotations go to their own field,
+  `predictions`, next to `ground_truth`, with their confidence and the same label schema, so they are moved,
+  resized, relabelled or deleted with the mouse. *Aceitar pré-anotações* (image window) and *Aceitar
+  pré-anotações da vista* (grid) move them to `ground_truth`: the selected ones, those of the image or of the
+  view, from a minimum confidence, optionally discarding the rest, with an undo in the App. The pull reads both
+  fields (accepted labels come back reviewed, the others stay pre-annotations), the fingerprint covers both, and
+  the review counts the accepted pre-annotations (`accepted` in the summary, a new figure on the review card).
+  `annotations.json` keeps its format.
 - **Edits not in the project yet (#700).** The FiftyOne tab and the project header say "N images edited in
   FiftyOne, not in the project yet" while the App holds edits that were not brought back, with *Review and send*
   (to the session that holds them) and a count on each session card; an applied session edited again gets *Bring

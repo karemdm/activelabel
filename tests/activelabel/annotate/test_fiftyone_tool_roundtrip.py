@@ -27,6 +27,7 @@ from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate import sessions
 from activelabel.annotate.base import ToolSettings
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
+from activelabel.fiftyone_plugin import activelabel_annotate as app_plugin
 from activelabel.images.manifest import EXCLUDED
 from activelabel.images.tags import load_tags
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
@@ -606,7 +607,7 @@ def test_send_classification_matches_project(cls_scene):
 def test_send_sets_dataset_classes_and_view(det_scene):
     result = send(det_scene)
     dataset = dataset_of(det_scene)
-    assert dataset.classes == {"ground_truth": ["cat", "dog"]}
+    assert dataset.classes == {"ground_truth": ["cat", "dog"], "predictions": ["cat", "dog"]}
     assert len(dataset) == COUNT
     assert dataset.has_saved_view(f"annotate - session {result['session']['id']}")
 
@@ -1567,3 +1568,147 @@ def test_edited_count_reads_the_samples_only_when_one_was_saved(det_scene, monke
     edit(det_scene, 3, lambda s: s.ground_truth.detections.pop(0))
     assert listed(det_scene)["edited_count"] == 1
     assert len(reads) == 2
+
+
+# =====================================================================================
+# 3. Pre-annotations: seen, edited and accepted in the App (#701)
+# =====================================================================================
+def pre_truth() -> dict[int, list[Label]]:
+    """Image 0 reviewed; images 1 and 3 pre-annotated by model m1; image 2 without labels.
+
+    Returns:
+        Labels by image index.
+    """
+    return {
+        0: [Label("cat", bbox=[0.1, 0.125, 0.3, 0.375])],
+        1: [
+            Label("cat", bbox=[0.2, 0.1, 0.4, 0.5], score=0.9, model="m1"),
+            Label("dog", bbox=[0.6, 0.6, 0.2, 0.2], score=0.4, model="m1"),
+        ],
+        2: [],
+        3: [Label("dog", bbox=[0.1, 0.1, 0.2, 0.2], score=0.7, model="m1")],
+    }
+
+
+@pytest.fixture
+def pre_scene(tmp_path):
+    """A detection project with pre-annotations."""
+    return make_scene(tmp_path, Task.DETECTION, ["cat", "dog"], pre_truth())
+
+
+def scored(labels: list[Label]) -> list[tuple[str, float | None, str | None]]:
+    """Class, score and model of each label.
+
+    Args:
+        labels: the labels.
+
+    Returns:
+        The tuples, in order.
+    """
+    return [(x.label, x.score, x.model) for x in labels]
+
+
+def test_pre_annotations_are_sent_to_their_own_field(pre_scene):
+    send(pre_scene)
+    sample = sample_of(pre_scene, 1)
+    assert sample[bridge.GROUND_TRUTH] is None
+    assert [
+        (d.label, d.confidence, d["activelabel_model"]) for d in sample[bridge.PREDICTIONS].detections
+    ] == [
+        ("cat", 0.9, "m1"),
+        ("dog", 0.4, "m1"),
+    ]
+    assert fo_dump(sample_of(pre_scene, 0)[bridge.GROUND_TRUTH]) == [("cat", None, [0.1, 0.125, 0.3, 0.375])]
+    assert sample_of(pre_scene, 0)[bridge.PREDICTIONS] is None
+
+
+def test_untouched_pre_annotations_come_back_as_pre_annotations(pre_scene):
+    session = send(pre_scene)["session"]["id"]
+    diff = pull(pre_scene, session)
+    assert_counts(diff, 0, 0, 0, 0)
+    assert diff["accepted"] == 0
+
+
+def test_accept_edit_and_delete_in_the_app_then_apply_and_undo(pre_scene):
+    """The whole flow: send, fix a box, accept from 0.5, delete one, bring back, review, apply, undo."""
+    session = send(pre_scene)["session"]["id"]
+    before = pre_scene.labels()
+    dataset = dataset_of(pre_scene)
+    # image 1: the dog (0.4) is moved but left a pre-annotation; the cat (0.9) is accepted from 0.5
+    edit(
+        pre_scene,
+        1,
+        lambda s: setattr(s[bridge.PREDICTIONS].detections[1], "bounding_box", [0.5, 0.6, 0.2, 0.2]),
+    )
+    one = sample_of(pre_scene, 1)
+    changes = app_plugin.accept_predictions(dataset, [one.id], min_score=0.5)
+    assert [len(c["moved"]) for c in changes] == [1]
+    # image 3: its only pre-annotation is deleted (a wrong box)
+    edit(pre_scene, 3, lambda s: setattr(s[bridge.PREDICTIONS], "detections", []))
+
+    diff = pull(pre_scene, session)
+    assert (diff["images_changed"], diff["accepted"], diff["edited"], diff["removed"], diff["added"]) == (
+        2,
+        1,
+        1,
+        1,
+        0,
+    )
+    assert diff["per_class"]["cat"]["accepted"] == 1
+    reply = apply(pre_scene, session)
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["applied"]["accepted"] == 1
+    after = pre_scene.labels()
+    assert scored(after[pre_scene.ids[1]]) == [("cat", None, None), ("dog", 0.4, "m1")]
+    assert after[pre_scene.ids[1]][1].bbox == pytest.approx([0.5, 0.6, 0.2, 0.2])
+    assert after[pre_scene.ids[3]] == []  # reviewed: nothing to label
+    assert scored(after[pre_scene.ids[0]]) == scored(before[pre_scene.ids[0]])
+    for k in (1, 3):
+        assert not bridge.is_edited(sample_of(pre_scene, k), Task.DETECTION)
+
+    undo = pre_scene.client.post(f"{base_url(pre_scene, session)}/undo")
+    assert undo.status_code == 200, undo.text
+    restored = pre_scene.labels()
+    for k in (1, 3):
+        assert scored(restored[pre_scene.ids[k]]) == scored(before[pre_scene.ids[k]])
+    assert_project(pre_scene, pre_truth())
+
+
+def test_the_next_session_after_accepting_shows_the_accepted_label_as_ground_truth(pre_scene):
+    session = send(pre_scene)["session"]["id"]
+    dataset = dataset_of(pre_scene)
+    app_plugin.accept_predictions(dataset, [sample_of(pre_scene, 3).id])
+    pull(pre_scene, session)
+    assert apply(pre_scene, session).status_code == 200
+    again = send(pre_scene)
+    assert "kept_fiftyone_edits" not in again
+    sample = sample_of(pre_scene, 3)
+    assert fo_dump(sample[bridge.GROUND_TRUTH]) == [("dog", None, [0.1, 0.1, 0.2, 0.2])]
+    assert sample[bridge.PREDICTIONS] is None
+    assert_counts(pull(pre_scene, again["session"]["id"]), 0, 0, 0, 0)
+
+
+def test_a_classification_pre_annotation_accepted_in_the_app(tmp_path):
+    scene = make_scene(
+        tmp_path, Task.CLASSIFICATION, ["cat", "dog"], {0: [Label("cat", score=0.8, model="m1")]}
+    )
+    session = send(scene)["session"]["id"]
+    sample = sample_of(scene, 0)
+    assert sample[bridge.GROUND_TRUTH] is None and sample[bridge.PREDICTIONS].label == "cat"
+    app_plugin.accept_predictions(dataset_of(scene), [sample.id])
+    diff = pull(scene, session)
+    assert (diff["images_changed"], diff["accepted"]) == (1, 1)
+    assert apply(scene, session).status_code == 200
+    assert scored(scene.labels()[scene.ids[0]]) == [("cat", None, None)]
+
+
+def test_a_polygon_pre_annotation_accepted_keeps_its_shape(tmp_path):
+    ring = square(0.2, 0.2, 0.3, 0.4)
+    pre = Label("cat", bbox=[0.2, 0.2, 0.3, 0.4], polygons=[ring], score=0.6, model="m2")
+    scene = make_scene(tmp_path, Task.SEGMENTATION, ["cat"], {0: [pre]})
+    session = send(scene)["session"]["id"]
+    app_plugin.accept_predictions(dataset_of(scene), [sample_of(scene, 0).id])
+    pull(scene, session)
+    assert apply(scene, session).status_code == 200
+    (got,) = scene.labels()[scene.ids[0]]
+    assert got.score is None and got.polygons == [ring]

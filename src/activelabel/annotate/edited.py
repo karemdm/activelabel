@@ -57,7 +57,8 @@ def _edited(project_dir: Path, dataset: Any, image_ids: frozenset[str], task: Ta
         task: task of the project.
 
     Returns:
-        The ids of the images whose ``ground_truth`` was changed in FiftyOne since ActiveLabel wrote it.
+        The ids of the images whose labels (``ground_truth`` or the pre-annotations in ``predictions``) were
+        changed in FiftyOne since ActiveLabel wrote them.
     """
     stamp = fiftyone_bridge.edit_stamp(dataset, list(image_ids))
     with _lock:

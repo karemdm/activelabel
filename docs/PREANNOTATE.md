@@ -45,11 +45,18 @@ be one of the project's models (step 6, docs/TRAINING.md): a training saved as a
   model). An image a person labelled while the run was going is left as it is.
 - It **never trains a model by accident**: a dataset version ignores labels with a score, so an image
   with only pre-annotations counts as unlabelled until it is reviewed.
-- **Reviewed** means: the labels came back from CVAT (sync) or from FiftyOne (edit session), or the
-  person chose *Accept as they are* (labels kept, score and model removed). Sync compares labels by
+- **Reviewed** means: the labels came back from CVAT (sync) or were accepted in FiftyOne (edit session, see
+  below), or the person chose *Accept as they are* (labels kept, score and model removed). Sync compares labels by
   class and geometry only, so accepting does not send anything to CVAT by itself.
-- FiftyOne shows the confidence of pre-annotations (`confidence` of each detection), to filter the
-  doubtful ones first.
+- In FiftyOne the pre-annotations are in their own field, `predictions`, next to the reviewed labels in
+  `ground_truth` (#701): the App draws them in another colour with their confidence (`confidence`; the model
+  in `activelabel_model`), to filter the doubtful ones first. They are edited with the mouse like any label,
+  and *Aceitar pré-anotações* moves them to `ground_truth` (the selected ones, those of the image or of the
+  whole view, from a minimum confidence), with an undo in the App. Brought back to the project, the ones in
+  `ground_truth` are reviewed and the ones left in `predictions` stay pre-annotations; the review counts the
+  accepted ones. See [ANNOTATION.md](ANNOTATION.md#pre-annotations-in-the-app-701).
+- **Reviewed** in FiftyOne therefore means accepted (or drawn) in `ground_truth`, not merely touched: an
+  edited pre-annotation left in `predictions` is still a pre-annotation.
 
 ## Settings
 

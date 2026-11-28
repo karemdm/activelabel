@@ -371,7 +371,7 @@ def close(project_dir: Path, session_id: str) -> None:
 def protected_images(project_dir: Path) -> set[str]:
     """Ids of the images of FiftyOne sessions still being edited (not applied or discarded).
 
-    Their ``ground_truth`` in the FiftyOne dataset may hold edits not yet brought back, so refreshing
+    Their labels in the FiftyOne dataset may hold edits not yet brought back, so refreshing
     the dataset keeps the ones edited in FiftyOne (``fiftyone_bridge.is_edited``) and rewrites the rest.
 
     Args:

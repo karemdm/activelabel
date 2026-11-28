@@ -108,7 +108,9 @@ project is its *type*.)
    - *Summary* (*Resumo*): what the project has, as tiles (images annotated, annotations, classes with
      annotations, to review) and the top classes, with a search and *Show all*.
    - *Pre-annotate* (*Pré-anotar*): a saved model, or a public pretrained one (COCO), suggests
-     labels for the images of a task; see [docs/PREANNOTATE.md](docs/PREANNOTATE.md).
+     labels for the images of a task; in the FiftyOne App they show in their own field (`predictions`),
+     are fixed with the mouse and accepted into the ground truth (*Aceitar pré-anotações*); see
+     [docs/PREANNOTATE.md](docs/PREANNOTATE.md).
    - *CVAT*: link the project to CVAT and synchronise annotations in both directions with
      *Compare with CVAT* (*Comparar com o CVAT*), a review, and *Apply synchronisation*
      (*Aplicar a sincronização*); see [docs/ANNOTATION.md](docs/ANNOTATION.md) and

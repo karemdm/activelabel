@@ -58,7 +58,8 @@ TEXT: dict[str, dict[str, str]] = {
         "intro": "O ActiveLabel lê o que você editou aqui e aplica no projeto. Se algo precisar de um olhar "
         "(formas que não dá para ler, conflitos) ou se o projeto pede revisão antes, abre a revisão.",
         "applied": "Aplicado ao projeto: {images} imagem(ns); {added} adicionado(s), {edited} editado(s), "
-        "{removed} removido(s). Para desfazer, use Desfazer no cartão da sessão no ActiveLabel.",
+        "{removed} removido(s), {accepted} pré-anotação(ões) aceita(s). Para desfazer, use Desfazer no "
+        "cartão da sessão no ActiveLabel.",
         "applied_link": "Ver ou desfazer no ActiveLabel",
         "review_asked": "O projeto pede revisão antes de aplicar: a revisão foi aberta no ActiveLabel.",
         "review_problems": "Algumas edições precisam de um olhar: a revisão foi aberta no ActiveLabel.",
@@ -85,7 +86,8 @@ TEXT: dict[str, dict[str, str]] = {
         "intro": "ActiveLabel reads what you edited here and applies it to the project. When something needs "
         "a look (shapes it cannot read, conflicts) or the project asks for a review first, the review opens.",
         "applied": "Applied to the project: {images} image(s); {added} added, {edited} edited, {removed} "
-        "removed. To undo, use Undo on the session card in ActiveLabel.",
+        "removed, {accepted} pre-annotation(s) accepted. To undo, use Undo on the session card in "
+        "ActiveLabel.",
         "applied_link": "See or undo in ActiveLabel",
         "review_asked": "The project asks for a review before applying: the review was opened in "
         "ActiveLabel.",
@@ -269,7 +271,7 @@ def applied_text(counts: dict[str, Any]) -> str:
 
     Args:
         counts: the counts the server returned (``images_changed`` or ``images``, ``added``, ``edited``,
-            ``removed``).
+            ``removed``, ``accepted``).
 
     Returns:
         The sentence, in the language of ActiveLabel.
@@ -281,6 +283,7 @@ def applied_text(counts: dict[str, Any]) -> str:
         added=counts.get("added", 0),
         edited=counts.get("edited", 0),
         removed=counts.get("removed", 0),
+        accepted=counts.get("accepted", 0),
     )
 
 

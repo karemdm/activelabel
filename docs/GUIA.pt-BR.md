@@ -300,6 +300,15 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
 3. Em *Para revisar*, use *Revisar no CVAT* ou *Revisar no FiftyOne*, corrija o que for
    preciso e traga de volta (sincronização com o CVAT, ou sessão de edição do FiftyOne). Ou
    escolha *Aceitar como estão*.
+   No FiftyOne as pré-anotações ficam no campo `predictions`, em outra cor e com a confiança, ao lado de
+   `ground_truth` (o que já foi revisado). Ajuste-as com o mouse como qualquer rótulo (mover, redimensionar,
+   trocar a classe, apagar) e clique em *Aceitar pré-anotações* no alto da janela da imagem: escolha as
+   selecionadas, as desta imagem ou as de toda a vista e a confiança mínima (0 aceita todas), e clique em
+   *Execute*. As aceitas passam para `ground_truth`; *Descartar as outras pré-anotações destas imagens* apaga
+   as que sobraram, e *Desfazer a aceitação* volta atrás. Na grade, *Aceitar pré-anotações da vista* faz o
+   mesmo em todas as imagens de uma vez (por exemplo, tudo com confiança a partir de 0,8). Depois, *Enviar ao
+   ActiveLabel*: a revisão conta as pré-anotações aceitas, e o *Desfazer* do cartão da sessão desfaz a
+   aplicação.
 4. Crie uma nova versão em *Divisão dos dados* e treine de novo. Pré-anotações não revisadas
    nunca entram numa versão do dataset.
 

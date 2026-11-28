@@ -3,7 +3,13 @@ import numpy as np
 import pytest
 from fiftyone import core  # noqa: F401
 
-from activelabel.annotate.fo_labels import fingerprint, labels_and_notes, labels_from_fo
+from activelabel.annotate.fo_labels import (
+    MODEL_ATTRIBUTE,
+    fingerprint,
+    labels_and_notes,
+    labels_fingerprint,
+    labels_from_fo,
+)
 from activelabel.fiftyone_bridge import _ground_truth
 from activelabel.labels import Label
 from activelabel.sync.links import label_hash
@@ -210,3 +216,70 @@ def test_no_ids_for_a_classification():
     ids: list[str] = []
     labels, _ = labels_and_notes(fo.Classification(label="cat"), Task.CLASSIFICATION, ids)
     assert [x.label for x in labels] == ["cat"] and ids == []
+
+
+# -- pre-annotations (#701) -------------------------------------------------------------
+def test_the_prediction_field_is_read_with_score_and_model():
+    pre = [
+        Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], score=0.87, model="m2"),
+        Label("dog", bbox=[0.5, 0.5, 0.2, 0.2], score=0.4),
+    ]
+    value = _ground_truth(Task.DETECTION, pre)
+    assert getattr(value.detections[0], MODEL_ATTRIBUTE) == "m2"
+    read, _ = labels_and_notes(value, Task.DETECTION, scored=True)
+    assert [(x.score, x.model) for x in read] == [(pytest.approx(0.87), "m2"), (pytest.approx(0.4), None)]
+    plain, _ = labels_and_notes(value, Task.DETECTION)  # ground_truth: reviewed labels, no score
+    assert [(x.score, x.model) for x in plain] == [(None, None), (None, None)]
+
+
+@pytest.mark.parametrize(
+    ("task", "label"),
+    [
+        (Task.CLASSIFICATION, Label("cat", score=0.9, model="m1")),
+        (
+            Task.SEGMENTATION,
+            Label(
+                "cat",
+                bbox=[0.1, 0.1, 0.4, 0.4],
+                polygons=[[[0.1, 0.1], [0.5, 0.1], [0.3, 0.5]]],
+                score=0.9,
+                model="m1",
+            ),
+        ),
+        (
+            Task.KEYPOINTS,
+            Label(
+                "cat",
+                bbox=[0.1, 0.1, 0.4, 0.4],
+                keypoints=[[0.2, 0.2, 2.0], [0.3, 0.3, 2.0]],
+                score=0.9,
+                model="m1",
+            ),
+        ),
+    ],
+)
+def test_every_kind_of_prediction_keeps_score_and_model(task, label):
+    (read,) = labels_from_fo(_ground_truth(task, [label]), task) or [None]
+    assert read.score is None
+    (scored,), _ = labels_and_notes(_ground_truth(task, [label]), task, scored=True)
+    assert (scored.score, scored.model) == (pytest.approx(0.9), "m1")
+
+
+def test_a_prediction_without_confidence_reads_as_no_score():
+    value = fo.Detections(detections=[fo.Detection(label="cat", bounding_box=[0.1, 0.1, 0.2, 0.2])])
+    (read,), _ = labels_and_notes(value, Task.DETECTION, scored=True)
+    assert (read.score, read.model) == (None, None)
+
+
+def test_labels_fingerprint_is_the_old_one_without_predictions_and_covers_them_otherwise():
+    truth = _ground_truth(Task.DETECTION, [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])])
+    pre = _ground_truth(Task.DETECTION, [Label("dog", bbox=[0.5, 0.5, 0.2, 0.2], score=0.7, model="m1")])
+    assert labels_fingerprint(truth, None, Task.DETECTION) == fingerprint(truth, Task.DETECTION)
+    assert labels_fingerprint(truth, fo.Detections(), Task.DETECTION) == fingerprint(truth, Task.DETECTION)
+    both = labels_fingerprint(truth, pre, Task.DETECTION)
+    assert both != fingerprint(truth, Task.DETECTION)
+    pre.detections[0].bounding_box = [0.6, 0.5, 0.2, 0.2]  # a pre-annotation moved in the App
+    assert labels_fingerprint(truth, pre, Task.DETECTION) != both
+    pre.detections[0].bounding_box = [0.5, 0.5, 0.2, 0.2]
+    pre.detections[0].confidence = 0.1  # the score alone is not an edit
+    assert labels_fingerprint(truth, pre, Task.DETECTION) == both

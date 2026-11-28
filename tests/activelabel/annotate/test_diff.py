@@ -34,8 +34,8 @@ def test_added_removed(proj):
     r = d.diff(folder, ids, new, project)
     assert (r["images_changed"], r["added"], r["removed"], r["edited"]) == (1, 1, 1, 0)
     assert r["per_class"] == {
-        "cat": {"added": 1, "removed": 0, "edited": 0},
-        "dog": {"added": 0, "removed": 1, "edited": 0},
+        "cat": {"added": 1, "removed": 0, "edited": 0, "accepted": 0},
+        "dog": {"added": 0, "removed": 1, "edited": 0, "accepted": 0},
     }
     assert r["examples"][0]["image_id"] == ids[0] and r["problems"] == []
 
@@ -345,3 +345,49 @@ def test_diff_and_apply_map_origins_through_a_dropped_label(proj):
     counts = d.apply(store, project.id, manifest, ids, new, origins=origins)
     assert (counts["added"], counts["removed"], counts["edited"]) == (0, 0, 1)
     assert load_annotations(folder).images[ids[0]] == [box("cat"), far]
+
+
+# -- accepted pre-annotations (#701) -----------------------------------------------------
+def pre(name, x=0.1, y=0.1, w=0.4, h=0.4, score=0.8):
+    return Label(name, bbox=[x, y, w, h], score=score, model="m1")
+
+
+def test_a_pre_annotation_that_comes_back_reviewed_is_accepted_not_edited():
+    old, back = pre("cat"), box("cat")
+    changes = d.compare_image(Task.DETECTION, [old], [back], [_hash(old)])
+    assert (changes.accepted, changes.edited, changes.added, changes.removed) == ([back], [], [], [])
+    assert changes  # an acceptance alone is a change
+    unchanged = d.compare_image(Task.DETECTION, [old], [pre("cat")])
+    assert not unchanged  # still a pre-annotation, untouched
+
+
+def test_a_pre_annotation_moved_and_accepted_counts_both_and_one_left_as_is_counts_nothing():
+    kept, moved = pre("dog", 0.6, 0.6, 0.2, 0.2), pre("cat")
+    accepted = box("cat", 0.2, 0.1, 0.4, 0.4)
+    still = pre("dog", 0.65, 0.6, 0.2, 0.2)  # moved but left in predictions: edited, not accepted
+    changes = d.compare_image(Task.DETECTION, [moved, kept], [accepted, still], [_hash(moved), _hash(kept)])
+    assert changes.accepted == [accepted] and changes.edited == [accepted, still]
+
+
+def test_a_classification_pre_annotation_accepted():
+    changes = d.compare_image(Task.CLASSIFICATION, [Label("x", score=0.9)], [Label("x")])
+    assert len(changes.accepted) == 1 and not changes.edited
+
+
+def test_diff_and_apply_count_the_accepted_pre_annotations(proj):
+    store, project, manifest, ids, folder = proj
+    save_annotations(
+        folder,
+        AnnotationSet(
+            Task.DETECTION, ["cat", "dog"], {ids[1]: [pre("cat"), pre("dog", 0.6, 0.6, 0.2, 0.2)]}, {}
+        ),
+    )
+    new = {ids[1]: [box("cat"), pre("dog", 0.6, 0.6, 0.2, 0.2)]}
+    summary = d.diff(folder, [ids[1]], new, project)
+    assert (summary["images_changed"], summary["accepted"], summary["edited"]) == (1, 1, 0)
+    assert summary["per_class"]["cat"]["accepted"] == 1
+    assert summary["examples"][0]["accepted"] == 1
+    counts = d.apply(store, project.id, manifest, [ids[1]], new)
+    assert counts["accepted"] == 1
+    saved = load_annotations(folder).images[ids[1]]
+    assert [(x.label, x.score, x.model) for x in saved] == [("cat", None, None), ("dog", 0.8, "m1")]
