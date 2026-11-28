@@ -22,6 +22,12 @@ the release notes, generated from the merged pull requests and grouped by label 
   K-fold, classes balanced as far as whole groups allow, `split_too_few_groups` when there are not enough groups),
   or spread the map groups over the parts like classes (`balance_map`). The grouping and the report are frozen in
   the version. The drift warning of a version now names the real cause of the moved proportions.
+- **Regression run details (#713).** The results of a regression run show a table per target (RMSE, MAE, R²,
+  images and the range of the real values) and a predicted × actual chart per target with the line of a perfect
+  prediction, drawn from the `per_target` and `points` the worker already writes (runs without `points` show
+  the table only). The epoch charts leave a first epoch far above the rest (more than five times the median)
+  out of the scale, so a curve that starts at an RMSE of 900 is no longer flat; a note names the epochs above it.
+  A flat curve (a constant learning rate) is drawn in a band around its value instead of below zero.
 - **Edits not in the project yet (#700).** The FiftyOne tab and the project header say "N images edited in
   FiftyOne, not in the project yet" while the App holds edits that were not brought back, with *Review and send*
   (to the session that holds them) and a count on each session card; an applied session edited again gets *Bring

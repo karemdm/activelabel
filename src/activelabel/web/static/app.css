@@ -1183,6 +1183,14 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-curve-table { margin-top: var(--space-2); }
 .tr-curve-table summary { cursor: pointer; }
 .tr-curve-table summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* regression run (#713): predicted x actual chart (dots over the dotted line of a perfect prediction) and the epoch points above the scale */
+.tr-dot { fill: var(--primary); fill-opacity: 0.55; stroke: var(--surface); stroke-width: 0.5; }
+.tr-ident { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.tr-swatch.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); opacity: 0.7; }
+.tr-swatch.ident { background: none; border-top: 2px dashed var(--text); height: 0; }
+.tr-pt.cut { fill: var(--surface); stroke: var(--primary); stroke-width: 1.6; }
+.tr-cut-note { color: var(--muted); }
+.tr-scatters { margin-top: var(--space-3); }
 
 .tr-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.6rem; margin: var(--space-3) 0; }
 .tr-stat { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }

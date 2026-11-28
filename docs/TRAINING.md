@@ -160,6 +160,14 @@ same start modes, learning rates and `backbone_lr_factor`). The worker is `regre
   what is counted), no mixup, cutmix or erasing;
 - the selection metric is RMSE (default), MAE or R²: RMSE and MAE are better lower (see *Selection*).
 
+In the details of a run, each part of the results (validation, test) of a regression run shows *Scores per target*:
+a table with RMSE, MAE, R², the images with a value and the range of the real values of each target (taken from
+the sample of `points`), and a predicted × actual chart per target (actual on the x axis, predicted on the y axis,
+the same range on both, with the dashed line of a perfect prediction). Up to 12 charts are drawn; the table lists
+every target. A run written before `points` existed has no charts, only the table. In every epoch chart, values
+more than five times the median of the curve (typically the first epoch of a run from scratch) are left out of the
+scale, drawn on the top edge with an open dot, and a note under the chart names their epochs and the largest value.
+
 ## A run
 
 Options chosen on the screen and saved in `config.yaml`:

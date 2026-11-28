@@ -2,6 +2,8 @@
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareCheck, compareTable } from './compare.js';
 import { realSplitText, staleCount } from './datasets.js';
+import { axisTop } from './chart_scale.js';
+import { regressionBlock } from './regression_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
 import { deviceName } from './names.js';
@@ -1114,12 +1116,15 @@ export function trainingPanel(page) {
     if (x0 === x1) { x0 -= 1; x1 += 1; }
     let y0 = Math.min(...all.map((p) => p[1]));
     let y1 = Math.max(...all.map((p) => p[1]));
-    if (y0 === y1) { y0 -= 0.5; y1 += 0.5; }
+    if (y0 === y1) { const half = Math.abs(y0) * 0.5 || 0.5; y0 -= half; y1 += half; }   // a flat curve: a band around it
     const pad = (y1 - y0) * 0.08;
     y0 = y0 >= 0 ? Math.max(0, y0 - pad) : y0 - pad;   // metrics and losses are never negative
     y1 += pad;
+    /* a first epoch far above the rest (an RMSE of 900 over later ones of 10) is left out of the scale and drawn at the top (#713) */
+    const { top, clipped } = y0 >= 0 ? axisTop(all.map((p) => p[1])) : { top: 0, clipped: [] };
+    if (clipped.length && top > y0) y1 = top + (top - y0) * 0.08;
     const X = (x) => m.l + ((x - x0) / (x1 - x0)) * (W - m.l - m.r);
-    const Y = (y) => H - m.b - ((y - y0) / (y1 - y0)) * (H - m.t - m.b);
+    const Y = (y) => H - m.b - ((Math.min(y, y1) - y0) / (y1 - y0)) * (H - m.t - m.b);
     const kids = [];
     for (let i = 0; i <= 3; i++) {
       const v = y0 + ((y1 - y0) * i) / 3;
@@ -1133,8 +1138,10 @@ export function trainingPanel(page) {
       const pts = s.points.filter(([, y]) => Number.isFinite(y));
       if (!pts.length) return;
       kids.push(svg('polyline', { class: `tr-line s${i + 1}`, fill: 'none', points: pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ') }));
-      if (pts.length <= 40) pts.forEach(([x, y]) => kids.push(svg('circle', { class: `tr-pt s${i + 1}`, cx: X(x), cy: Y(y), r: x === bestEpoch ? 4.5 : 2.8 }, svg('title', null, `${t('tr.epoch_n', { n: x })}: ${s.name} ${label(y)}`))));
+      if (pts.length <= 40) pts.forEach(([x, y]) => kids.push(svg('circle', { class: `tr-pt s${i + 1}${y > y1 ? ' cut' : ''}`, cx: X(x), cy: Y(y), r: x === bestEpoch ? 4.5 : 2.8 }, svg('title', null, `${t('tr.epoch_n', { n: x })}: ${s.name} ${label(y)}`))));
     });
+    const high = series.flatMap((s) => s.points.filter(([, y]) => Number.isFinite(y) && y > y1));
+    const above = high.length ? t('tr.chart_cut', { epochs: [...new Set(high.map(([x]) => x))].join(', '), max: label(Math.max(...high.map(([, y]) => y))) }) : '';
     const last = series.map((s) => { const p = s.points[s.points.length - 1]; return p ? `${s.name} ${label(p[1])}` : ''; }).filter(Boolean).join(', ');
     const chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', 'aria-label': `${title}: ${last}` }, ...kids);
     return el('figure', { class: 'tr-chart' },
@@ -1142,7 +1149,8 @@ export function trainingPanel(page) {
       chart,
       el('ul', { class: 'tr-legend' },
         ...series.map((s, i) => (s.points.some(([, y]) => Number.isFinite(y)) ? [s, i] : null)).filter(Boolean).map(([s, i]) => el('li', null, el('span', { class: `tr-swatch s${i + 1}`, 'aria-hidden': 'true' }), s.name)),
-        bestEpoch != null ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), t('tr.best_epoch_n', { n: bestEpoch })) : null));
+        bestEpoch != null ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), t('tr.best_epoch_n', { n: bestEpoch })) : null,
+        above ? el('li', { class: 'tr-cut-note' }, above) : null));
   }
 
   function confusionTable(matrix, classes) {
@@ -1190,6 +1198,7 @@ export function trainingPanel(page) {
     const classes = part.classes || Object.keys(part.per_class || {});
     return el('div', { class: 'tr-part' },
       scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : nf3.format(v))))) : null,
+      regressionBlock(part),
       curvesBlock(part),
       objectConfusion(part),
       Array.isArray(part.confusion_matrix) ? confusionTable(part.confusion_matrix, classes) : null,
