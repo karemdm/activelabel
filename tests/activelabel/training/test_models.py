@@ -148,17 +148,78 @@ def test_export_failure_and_recover(models):
     assert export_state(client, 1)["status"] == "failed" and export_state(client, 1)["error"] == "interrupted"
 
 
-def test_detection_export_comes_later(models, tmp_path):
+def test_torchscript_export_and_the_formats_on_the_card(models):
+    client, state, runner = models
+    run = finished_run(state, runner)
+    card = client.post("/api/projects/1/models", json={"run": run}).json()
+    assert card["export_formats"] == ["onnx", "torchscript"]
+    assert client.get("/api/projects/1/models").json()["models"][0]["export_formats"] == [
+        "onnx",
+        "torchscript",
+    ]
+    before = len(runner.environment.ensured)
+    client.post("/api/projects/1/models/1/export", json={"format": "torchscript"})
+    done = wait_for(
+        lambda: (
+            (e := client.get("/api/projects/1/models/1").json()["exports"].get("torchscript", {})).get(
+                "status"
+            )
+            == "done"
+            and e
+        )
+    )
+    assert done["size"] == 40
+    assert "onnx" not in runner.environment.ensured[before]  # TorchScript needs only PyTorch
+    folder = ModelStore(state.store.dir(1)).path(1)
+    spec = json.loads((folder / "export_spec.json").read_text())
+    assert spec["format"] == "torchscript" and spec["output"].endswith("model.torchscript")
+    download = client.get("/api/projects/1/models/1/download/torchscript")
+    assert (
+        download.status_code == 200
+        and 'filename="P-m1-resnet18.torchscript"' in download.headers["content-disposition"]
+    )
+
+
+def test_detection_models_export_and_regression_ones_are_refused(models):
     client, state, runner = models
     run = finished_run(state, runner)
     client.post("/api/projects/1/models", json={"run": run})
     store = ModelStore(state.store.dir(1))
-    store.update(1, model="fasterrcnn_resnet50_fpn")
-    before = len(runner.environment.ensured)
+    store.update(1, model="maskrcnn_resnet50_fpn")
+    assert client.get("/api/projects/1/models/1").json()["export_formats"] == ["onnx", "torchscript"]
     client.post("/api/projects/1/models/1/export", json={"format": "onnx"})
-    failed = wait_for(lambda: (e := export_state(client, 1)).get("status") == "failed" and e)
-    assert "comes later" in failed["error"] and "PyTorch" in failed["error"]
+    wait_for(lambda: export_state(client, 1).get("status") == "done")
+    spec = json.loads((store.path(1) / "export_spec.json").read_text())
+    assert spec["task"] == "instance" and spec["build"]["model"] == "maskrcnn_resnet50_fpn"
+
+    store.update(1, model="reg_resnet18")
+    assert client.get("/api/projects/1/models/1").json()["export_formats"] == []
+    before = len(runner.environment.ensured)
+    resp = client.post("/api/projects/1/models/1/export", json={"format": "onnx"})
+    assert resp.status_code == 400 and resp.json()["code"] == "export_not_available"
+    assert resp.json()["params"] == {"format": "onnx"}
+    assert len(runner.environment.ensured) == before  # nothing queued, nothing installed
+
+
+def test_an_export_whose_model_became_unexportable_fails_in_its_job(models):
+    client, state, runner = models
+    run = finished_run(state, runner)
+    client.post("/api/projects/1/models", json={"run": run})
+    store = ModelStore(state.store.dir(1))
+    store.set_export(1, "onnx", status="queued")
+    store.update(1, model="reg_resnet18")  # changed while the export waited
+    before = len(runner.environment.ensured)
+    runner._export(1, 1, "onnx", NoProgress())
+    failed = export_state(client, 1)
+    assert failed["status"] == "failed" and "comes later" in failed["error"] and "PyTorch" in failed["error"]
     assert len(runner.environment.ensured) == before  # nothing installed
+
+
+class NoProgress:
+    """A job progress handle that is never cancelled."""
+
+    def check(self) -> None:
+        """Never raises."""
 
 
 def test_fake_worker_is_shared():

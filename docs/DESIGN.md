@@ -76,7 +76,7 @@ Principles (from what went wrong in the previous tool):
   datasets/counter.json  {"next": N+1}: numbers are never reused
   runs/r<N>/          training runs: config.yaml, run.json, metrics.jsonl, results.json, ... (docs/TRAINING.md)
   runs/counter.json   {"next": N+1}
-  models/m<N>/        saved models: weights, config.yaml, results.json, model.json, ONNX export
+  models/m<N>/        saved models: weights, config.yaml, results.json, model.json, exports (model.onnx, model.torchscript)
   models/current.json the current model: {"model": N}; models/counter.json: {"next": N+1}
   preannotations.json pre-annotation runs; preannotations/p<N>.log: their logs (docs/PREANNOTATE.md)
   videos.json         source videos (id, name, fps, frames, duration, size) (docs/VIDEO.md)
@@ -336,7 +336,7 @@ See [ANNOTATION.md](ANNOTATION.md) (`/annotation-tools`, `/projects/{id}/annotat
 All the work of the app waits in one global queue (`scheduler.py`) with a **lane** per device. Heavy
 work goes to the lane of the device it computes on: training runs (a grid or all-folds run takes one
 place for all its children), pre-annotations, the embeddings of the similarity map (`similarity`, on the
-device chosen for it), the uniqueness of the images (`uniqueness`, `cpu`), the label check with a saved model (`mistakenness`, on the device chosen for it), the evaluation of a saved model (`evaluation`, on its device), the regrouping of the similarity map (`clustering`, `cpu`), ONNX exports (`cpu`), curation analyses (`cpu`) and video extractions (`cpu`). Light activities (import, sync, annotation transfer, FiftyOne) share the `light`
+device chosen for it), the uniqueness of the images (`uniqueness`, `cpu`), the label check with a saved model (`mistakenness`, on the device chosen for it), the evaluation of a saved model (`evaluation`, on its device), the regrouping of the similarity map (`clustering`, `cpu`), ONNX and TorchScript exports (`cpu`), curation analyses (`cpu`) and video extractions (`cpu`). Light activities (import, sync, annotation transfer, FiftyOne) share the `light`
 lane, one at a time. A lane runs at most its limit of jobs at once: `ACTIVELABEL_QUEUE_CPU` for `cpu`,
 `ACTIVELABEL_QUEUE_GPU` for each of `cuda:N` and `mps` (1 by default), `light` 1. Inside a lane the
 order is strict first come first served, whatever the project (no priority for short jobs: a position
@@ -386,7 +386,7 @@ Dataset versions (`/projects/{id}/datasets`, preview/create/get/delete, and the 
 image filters) are specified in [DATASETS.md](DATASETS.md); the code is `activelabel.datasets` and
 `activelabel.web.datasets_api`.
 
-Training runs, saved models, ONNX export and pre-annotation (`/projects/{id}/runs`, `/models`,
+Training runs, saved models, ONNX and TorchScript export and pre-annotation (`/projects/{id}/runs`, `/models`,
 `/preannotations`, `/training/*`) are specified in [TRAINING.md](TRAINING.md) and
 [PREANNOTATE.md](PREANNOTATE.md); the code is `activelabel.training`, `activelabel.preannotate` and
 `activelabel.web.training_api`, `models_api` and `preannotate_api`.

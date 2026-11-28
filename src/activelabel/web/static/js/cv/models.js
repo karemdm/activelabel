@@ -82,10 +82,10 @@ export function modelsPanel(page) {
     input.focus();
   }
 
-  async function exportOnnx(m) {
+  async function exportModel(m, fmt) {
     try {
-      await api('POST', `/projects/${projectId}/models/${m.number}/export`, { json: { format: 'onnx' } });
-      announcer.textContent = t('md.export_queued');
+      await api('POST', `/projects/${projectId}/models/${m.number}/export`, { json: { format: fmt } });
+      announcer.textContent = t('md.export_queued', { format: FORMAT_NAMES[fmt] || fmt });
     } catch (err) { toastError(err); }
     await load(true);
   }
@@ -104,20 +104,27 @@ export function modelsPanel(page) {
     ctx.panels.training.refresh();
   }
 
-  const ONNX_KINDS = ['classification', 'semantic'];   // detection graphs are not reliable in ONNX yet
-  function onnxBlock(m) {
-    const e = (m.exports || {}).onnx || {};
-    if (!ONNX_KINDS.includes(m.task_kind) && e.status !== 'done') return el('span', { class: 'muted md-export' }, t('md.onnx_later'));
+  /* the export formats of the model (#326): what the server offers for its kind, and a finished export
+     that a later version no longer offers stays downloadable */
+  const FORMAT_NAMES = { onnx: 'ONNX', torchscript: 'TorchScript' };
+  const exportFormats = (m) => [...new Set([...(m.export_formats || []), ...Object.keys(m.exports || {}).filter((f) => FORMAT_NAMES[f] && m.exports[f].status === 'done')])];
+  function exportBlock(m, fmt) {
+    const e = (m.exports || {})[fmt] || {};
+    const format = FORMAT_NAMES[fmt] || fmt;
     if (e.status === 'queued' || e.status === 'running') {
-      const text = e.status === 'queued' ? t('md.export_queued') : e.message && e.message.startsWith('train_env_install:') ? t('md.installing', { pkg: e.message.split(':')[1] }) : t('md.exporting');
-      return el('span', { class: 'md-export busy' }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), text);
+      const text = e.status === 'queued' ? t('md.export_queued', { format }) : e.message && e.message.startsWith('train_env_install:') ? t('md.installing', { pkg: e.message.split(':')[1] }) : t('md.exporting', { format });
+      return el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), text);
     }
     if (e.status === 'done') {
-      return el('a', { class: 'btn small', href: download(m, 'onnx'), download: '', 'data-act': 'onnx' }, icon('download', 14), t('md.download_onnx'), el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
+      return el('a', { class: 'btn small', href: download(m, fmt), download: '', 'data-act': fmt }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
     }
-    return el('span', { class: 'md-export' },
-      el('button', { type: 'button', class: 'btn small', 'data-act': 'export', onclick: () => exportOnnx(m) }, e.status === 'failed' ? t('md.retry_onnx') : t('md.export_onnx')),
+    return el('span', { class: 'md-export', 'data-format': fmt },
+      el('button', { type: 'button', class: 'btn small', 'data-act': `export-${fmt}`, onclick: () => exportModel(m, fmt) }, t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format })),
       e.status === 'failed' ? el('span', { class: 'tr-fail' }, icon('error', 14), el('span', null, e.error === 'interrupted' ? t('md.interrupted') : e.error || '')) : null);
+  }
+  function exportBlocks(m) {
+    const formats = exportFormats(m);
+    return formats.length ? formats.map((fmt) => exportBlock(m, fmt)) : [el('span', { class: 'muted md-export' }, t('md.export_later'))];
   }
 
   /* the classes renamed since the model was trained: [name it was trained with, name now] (#521) */
@@ -157,7 +164,7 @@ export function modelsPanel(page) {
         busy(m) ? null : evaluateControl(m, evals),
         isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
         isPublic(m) ? null : el('a', { class: 'btn small', href: download(m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
-        isPublic(m) ? null : onnxBlock(m),
+        ...(isPublic(m) ? [] : exportBlocks(m)),
         busy(m) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('md.delete_aria', { n: m.number }), title: t('md.delete'), onclick: () => removeModel(m) }, icon('trash', 18))),
       evaluated);
   }
@@ -334,7 +341,7 @@ export function modelsPanel(page) {
         : null,
       el('ul', { class: 'tr-cards' }, ...models.map(card)),
       compareBlock(),
-      models.some((m) => !isPublic(m) && ONNX_KINDS.includes(m.task_kind)) ? el('p', { class: 'muted md-help' }, icon('info', 14), t('md.export_help')) : null,
+      models.some((m) => !isPublic(m) && exportFormats(m).length) ? el('p', { class: 'muted md-help' }, icon('info', 14), t('md.export_help')) : null,
     ].filter(Boolean)));
   }
 

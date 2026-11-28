@@ -80,10 +80,8 @@ EXTRA_PACKAGES = ("pillow", "numpy")  # the workers need nothing else
 EXPORT_SCRIPT = WORKERS_DIR / "export_onnx.py"
 PUBLIC_PACKAGES = ("torch", "torchvision")  # what a public torchvision model needs
 PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
-EXPORT_PACKAGES = {"onnx": ("onnx",)}  # installed only when a model is exported
-#: Kinds of task that can be exported to ONNX (the graph is checked with onnx.checker). Detection models
-#: (torchvision) trace into graphs that break on images without candidate boxes: they come later.
-ONNX_KINDS = ("classification", "semantic")
+#: Packages an export format needs besides the model's (installed only when a model is exported).
+EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx",), "torchscript": ()}
 #: Hyperparameters the runner reads itself and hands to the worker in another form: the ``augmentation``
 #: level becomes the list of techniques ``spec["augmentations"]``.
 RESOLVED_PARAMS = ("augmentation",)
@@ -980,7 +978,8 @@ class TrainingRunner:
 
         Raises:
             ModelNotFound: unknown model.
-            ModelError: unknown format, or a public model (it has no weights to export).
+            ModelError: unknown format, a public model (it has no weights to export) or a model that cannot
+                be exported to that format (``export_not_available``).
         """
         if fmt not in FORMATS:
             raise ModelError(
@@ -992,6 +991,12 @@ class TrainingRunner:
             raise ModelError(
                 "public_model_no_export",
                 "A public model has no weights here to export (they are downloaded when used).",
+            )
+        if fmt not in card["export_formats"]:
+            raise ModelError(
+                "export_not_available",
+                f"Models of this kind cannot be exported to {fmt} yet: download the PyTorch weights.",
+                format=fmt,
             )
         if ((card.get("exports") or {}).get(fmt) or {}).get("status") in (QUEUED, RUNNING):
             return card
@@ -1380,11 +1385,11 @@ class TrainingRunner:
             model = get_model(card["model"])
             if model is None:
                 raise RunnerError(f"Unknown model '{card['model']}'.")
-            if model.family == "ultralytics" or model.task_kind not in ONNX_KINDS:
+            if fmt not in model.export_formats:
                 raise RunnerError(
-                    f"ONNX export of {model.task_kind} models {COMES_LATER}: download the PyTorch weights."
+                    f"Export of {model.task_kind} models {COMES_LATER}: download the PyTorch weights."
                 )
-            worker = self._scripts(model.task_kind).stem
+            worker = self._scripts(worker_key(model)).stem
             (folder / EXPORT_FILES[fmt]).unlink(missing_ok=True)  # an old export is not kept as the new one
             part.unlink(missing_ok=True)
 
@@ -1400,6 +1405,7 @@ class TrainingRunner:
             spec = {
                 "checkpoint": str((folder / "best.pt").resolve()),
                 "output": str((folder / EXPORT_FILES[fmt]).resolve()),
+                "format": fmt,
                 "worker": worker,
                 "task": model.task_kind,
                 "build": {

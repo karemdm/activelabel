@@ -203,8 +203,8 @@ project is its *type*.)
    environment. See [docs/TRAINING.md](docs/TRAINING.md).
 6. **Models** keeps the runs you save (*Save as model*): compare the ones you tick (finished runs can be
    compared the same way in Training), choose the current one
-   (*Make current*), download the weights and export ONNX (classification and semantic
-   segmentation). *Add a public model* adds a pretrained COCO model that needs no training (detection
+   (*Make current*), download the weights and export ONNX or TorchScript (every kind of model but
+   regression). *Add a public model* adds a pretrained COCO model that needs no training (detection
    and keypoints projects). The
    current model pre-annotates new images (*Annotations*, *Pre-annotate*, or *Pre-annotate with this
    one* on its card) for classification, detection, keypoints and both kinds of segmentation (masks

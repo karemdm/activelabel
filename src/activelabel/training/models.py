@@ -3,8 +3,8 @@
 A model is the best weights of a finished training run, with the run's configuration and results
 and a card (``model.json``); a public pretrained model (training.public_models) is only a card, with
 ``source: "public"`` and the mapping of its categories to the project's classes. Numbers are never
-reused. One model of the project can be marked *current* (``models/current.json``); exports (ONNX) are
-files next to the weights.
+reused. One model of the project can be marked *current* (``models/current.json``); exports (ONNX,
+TorchScript) are files next to the weights.
 """
 
 from __future__ import annotations
@@ -19,12 +19,12 @@ from typing import Any
 from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
 from activelabel.errors import CodedError
 from activelabel.storage import now, read_json, write_json
-from activelabel.training.catalog import get_model
+from activelabel.training.catalog import EXPORT_FORMATS, get_model
 from activelabel.training.public_models import get_public
 from activelabel.training.runs import DONE, RunStore
 
-FORMATS = ("onnx",)
-EXPORT_FILES = {"onnx": "model.onnx"}
+FORMATS = EXPORT_FORMATS
+EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}
 WEIGHTS = "best.pt"
 
 _LOCKS: dict[Path, threading.RLock] = {}
@@ -50,6 +50,22 @@ class ModelNotFound(KeyError):
 
 class ModelError(CodedError):
     """A readable reason why a model cannot be saved or changed (with a code, see ``CodedError``)."""
+
+
+def export_formats(card: dict[str, Any]) -> list[str]:
+    """The formats a saved model can be exported to.
+
+    Args:
+        card: the model's card (``model.json``).
+
+    Returns:
+        The catalogue's export formats of the model; none for a public model (it has no weights here) or a
+        model the catalogue no longer has.
+    """
+    spec = get_model(str(card.get("model") or ""))
+    if card.get("source") == "public" or spec is None:
+        return []
+    return list(spec.export_formats)
 
 
 def _finite(value: Any) -> bool:
@@ -341,14 +357,13 @@ class ModelStore:
             number: number of the model.
 
         Returns:
-            The card, with ``current`` telling whether it is the current model.
+            The card, with ``current`` telling whether it is the current model and ``export_formats``.
 
         Raises:
             ModelNotFound: unknown number.
         """
         card = dict(read_json(self._require(number) / "model.json"))
-        card["current"] = self.current() == number
-        return card
+        return {**card, "current": self.current() == number, "export_formats": export_formats(card)}
 
     def results(self, number: int) -> dict[str, Any]:
         """``results.json`` of a model (the run's results when it was saved).
@@ -368,14 +383,14 @@ class ModelStore:
         """Cards of every model, newest first.
 
         Returns:
-            One card per model, each with ``current``.
+            One card per model, each with ``current`` and ``export_formats``.
         """
         current = self.current()
         out = []
         for n in reversed(self._numbers()):
             card = read_json(self.path(n) / "model.json")
             if card:
-                out.append({**card, "current": current == n})
+                out.append({**card, "current": current == n, "export_formats": export_formats(card)})
         return out
 
     def update(self, number: int, **fields: Any) -> dict[str, Any]:

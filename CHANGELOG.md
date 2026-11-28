@@ -28,6 +28,18 @@ the release notes, generated from the merged pull requests and grouped by label 
   the table only). The epoch charts leave a first epoch far above the rest (more than five times the median)
   out of the scale, so a curve that starts at an RMSE of 900 is no longer flat; a note names the epochs above it.
   A flat curve (a constant learning rate) is drawn in a band around its value instead of below zero.
+- **ONNX and TorchScript for every kind of model (#326).** Detection, instance segmentation and keypoint models
+  (torchvision, and DETR, RT-DETR and Mask2Former of transformers) now export to ONNX, and every model but
+  regression also to TorchScript (*Export TorchScript* on the model card, `{"format": "torchscript"}`,
+  `download/torchscript`). A detector takes one 3×S×S image (values 0..1) and gives `boxes`, `labels`, `scores`
+  and, by kind, `masks` or `keypoints` and `keypoints_scores`, with a dynamic number of detections that is 0 when
+  nothing is found; the metadata (ONNX properties, the TorchScript extra file `activelabel.json`) has the resize
+  policy, the input size, the normalisation, the task and the output names. YOLO models are exported by
+  Ultralytics itself. The model card and the catalogue say which formats each model has (`export_formats`); a
+  kind that cannot be exported is refused when queued (`export_not_available`). Tests compare PyTorch with the
+  TorchScript file and with ONNX Runtime, with and without objects (0.01, and 0.1 pixel for boxes and
+  keypoints, at most). Mask2Former's boxes from masks are computed without a Python loop, so the traced graph
+  is right for any image.
 - **Edits not in the project yet (#700).** The FiftyOne tab and the project header say "N images edited in
   FiftyOne, not in the project yet" while the App holds edits that were not brought back, with *Review and send*
   (to the session that holds them) and a count on each session card; an applied session edited again gets *Bring
