@@ -212,6 +212,20 @@ necessário*) é cortado em trechos espalhados ao longo do vídeo, e o interrupt
 fronteira entre partes do mesmo vídeo* (ligado por padrão) tira os frames vizinhos dos trechos de
 validação e teste; desligado, as métricas ficam otimistas.
 
+Em *Grupos* você escolhe o que mais fica na mesma parte: *Imagens da mesma Task* ou *Imagens do mesmo grupo do
+mapa de semelhança* (o mapa da Curadoria). Cada grupo vai inteiro para uma parte, então a validação e o teste
+medem imagens diferentes das do treino; as classes continuam equilibradas o quanto os grupos permitem, também
+com K-fold, e os vídeos não são cortados. Se houver menos grupos do que partes, a divisão é recusada com uma
+mensagem clara. O interruptor *Distribuir os grupos do mapa de semelhança entre as partes* faz o contrário:
+cada grupo do mapa (um tipo de cena) recebe sua parcela em todas as partes, como as classes. As opções do mapa
+só ficam disponíveis depois de calcular o mapa na Curadoria.
+
+A prévia e o cartão de cada versão mostram o **vazamento**: pares de imagens quase iguais que ficaram em partes
+diferentes (mesmo conteúdo, hash perceptual ou embeddings do mapa de semelhança, com os limites da Curadoria),
+contados por par de partes; *Ver os pares* mostra cada par lado a lado. Pares assim deixam as métricas
+otimistas; para eliminá-los, rode a Curadoria de novo (quase duplicatas ficam juntas), mantenha os vídeos
+inteiros ou mantenha os grupos juntos. A versão guarda o agrupamento e o relatório de vazamento.
+
 A prévia mostra os avisos antes de salvar. A tabela de classes começa pelas mais raras, marca com um
 ícone o zero de uma classe ausente de uma parte e mostra a fatia de cada classe em cada parte; o aviso de
 classe ausente diz quantas imagens têm a classe e se daria para colocá-la em todas as partes (com outra
