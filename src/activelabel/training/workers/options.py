@@ -30,7 +30,8 @@ the run's spec is the same (its ``digest``).
 
 Against class imbalance (classification and semantic segmentation) the loss can weigh the classes by the
 inverse of their frequency in the training part (:func:`class_weights`, capped) and can be a focal loss, a
-soft Dice loss or cross-entropy plus Dice (:func:`build_loss`).
+soft Dice loss or cross-entropy plus Dice (:func:`build_loss`). The training images can also be drawn so that
+rare classes come up more often (:func:`sample_weights`, ``balanced`` or ``repeat_factor``, #328).
 
 Standalone like the workers: it runs in the training environment, which has no ActiveLabel.
 """
@@ -48,6 +49,7 @@ from typing import Any
 import numpy as np
 import torch
 from PIL import Image
+from torch.utils.data import WeightedRandomSampler
 
 try:
     from activelabel.training.workers import augment
@@ -73,6 +75,10 @@ WEIGHT_CAP = 10.0  # the heaviest class weighs at most this many times the light
 DICE_SMOOTH = 1.0
 #: Highest decay of the moving average of the weights (#330); the first updates use a lower one.
 EMA_DECAY = 0.999
+#: How the training images are drawn (#328): each once per epoch, by class, or by repeat factor.
+SAMPLING_CHOICES = ("uniform", "balanced", "repeat_factor")
+#: Repeat factor sampling: a class in fewer than this share of the training images is repeated (LVIS).
+REPEAT_THRESHOLD = 0.1
 
 
 class CodedFailure(Exception):
@@ -1005,6 +1011,76 @@ def restore(
 
 
 # -- class imbalance (#147) ---------------------------------------------------
+
+
+def sample_weights(
+    groups: list[list[int]], mode: str = "uniform", threshold: float = REPEAT_THRESHOLD
+) -> list[float] | None:
+    """How often each training image is drawn, from the classes it shows (#328).
+
+    - ``uniform``: no weights, every image once per epoch (shuffled).
+    - ``balanced``: an image weighs the inverse of the number of images of its rarest class, so every class is
+      drawn about as often; images without any class count as one more class (the background).
+    - ``repeat_factor`` (LVIS): a class in a share ``f`` of the images below ``threshold`` gets the factor
+      ``sqrt(threshold / f)``, and an image the factor of its rarest class (1 for the others).
+
+    Args:
+        groups: the classes (indexes) each training image shows, in image order.
+        mode: one of :data:`SAMPLING_CHOICES`.
+        threshold: the share of images under which ``repeat_factor`` repeats a class.
+
+    Returns:
+        One weight per image (only their ratios matter), or ``None`` for ``uniform``.
+
+    Raises:
+        ValueError: an unknown mode.
+    """
+    if mode not in SAMPLING_CHOICES:
+        raise ValueError(f"Unknown sampling '{mode}': use one of {', '.join(SAMPLING_CHOICES)}.")
+    if mode == "uniform" or not groups:
+        return None
+    images: dict[int, int] = {}
+    for classes in groups:
+        for c in set(classes):
+            images[c] = images.get(c, 0) + 1
+    if mode == "balanced":
+        empty = sum(1 for classes in groups if not classes)
+        return [max(1.0 / images[c] for c in classes) if classes else 1.0 / empty for classes in groups]
+    total = len(groups)
+    factor = {c: max(1.0, math.sqrt(threshold / (n / total))) for c, n in images.items()}
+    return [max((factor[c] for c in classes), default=1.0) for classes in groups]
+
+
+def weighted_sampler(weights: list[float], generator: Any) -> Any:
+    """A sampler that draws as many images as the part has, with replacement, by their weights (#328).
+
+    The epoch keeps its number of batches (the learning rate schedule is unchanged); a heavy image may come
+    twice in an epoch and a light one not at all.
+
+    Args:
+        weights: one weight per image (:func:`sample_weights`).
+        generator: the seeded torch generator of the training (a resume restores it).
+
+    Returns:
+        A ``WeightedRandomSampler``.
+    """
+    return WeightedRandomSampler(weights, num_samples=len(weights), replacement=True, generator=generator)
+
+
+def describe_sampling(mode: str, weights: list[float] | None) -> str:
+    """One line of the training log about how the images are drawn.
+
+    Args:
+        mode: one of :data:`SAMPLING_CHOICES`.
+        weights: the weights of :func:`sample_weights` (``None`` for ``uniform``).
+
+    Returns:
+        The line.
+    """
+    if not weights:
+        return "Sampling: uniform (every training image once per epoch)."
+    ratio = max(weights) / min(weights)
+    return f"Sampling: {mode} (the most drawn image comes up {ratio:.3g} times as often as the least drawn)."
 
 
 def class_weights(counts: list[int], mode: str = "none", cap: float = WEIGHT_CAP) -> list[float] | None:

@@ -689,6 +689,7 @@ def make_loader(
     batch_size: int,
     workers: int,
     generator: Any,
+    weights: list[float] | None = None,
 ) -> Any:
     """A data loader over ``items``.
 
@@ -702,14 +703,18 @@ def make_loader(
         batch_size: images per batch.
         workers: loader processes (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
+        weights: how often each image is drawn (``options.sample_weights``); only for the shuffled
+            training part, ``None`` shuffles every image once.
 
     Returns:
         A ``DataLoader``.
     """
+    sampler = options.weighted_sampler(weights, generator) if shuffle and weights else None
     return DataLoader(
         SegmentationDataset(items, classes, size, augmentations, resize),
         batch_size=batch_size,
-        shuffle=shuffle,
+        shuffle=shuffle and sampler is None,
+        sampler=sampler,
         num_workers=workers,
         generator=generator if shuffle else None,
         drop_last=shuffle and len(items) % batch_size == 1,  # batch norm needs 2+ samples
@@ -791,6 +796,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
 
+    sampling = str(p.get("sampling", "uniform"))
+    groups = [sorted({o["label"] for o in item["objects"]}) for item in parts["train"]]
+    draws = options.sample_weights(groups, sampling)
+    emit("log", message=options.describe_sampling(sampling, draws))
     loader = partial(
         make_loader,
         classes=classes,
@@ -799,6 +808,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         batch_size=batch,
         workers=workers,
         generator=generator,
+        weights=draws,
     )
     techniques = spec["augmentations"]
     augment.check_objects(techniques)
@@ -840,6 +850,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         effective_batch=batch * accumulate,
         ema=bool(p.get("ema", False)),
         grad_clip=float(p.get("grad_clip", 0.0)),
+        sampling=sampling,
     )
 
     epochs, patience = int(p["epochs"]), int(p["patience"])

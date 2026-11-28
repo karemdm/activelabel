@@ -147,11 +147,12 @@ def test_family_defaults():
     assert get_model("resnet18").param("lr").default == 0.001
     semantic = {p.name for p in get_model("deeplabv3_resnet50").params}
     # no score threshold nor backbone layers (the worker reads neither): only the imbalance options
-    assert semantic == {"class_weights", "loss"}
+    assert semantic == {"class_weights", "sampling", "loss"}
 
 
 def test_imbalance_options_keep_the_old_behaviour_by_default():
     for model_id in ("resnet18", "deeplabv3_resnet50"):
+        assert get_model(model_id).param("sampling").default == "uniform"  # #328
         model = get_model(model_id)
         assert model.param("class_weights").default == "none"
         assert model.param("loss").default == "cross_entropy"
@@ -523,3 +524,13 @@ def test_training_options_are_checked_and_yolo_leaves_out_what_it_does_itself():
     assert (
         validate(RunConfig.from_dict(yolo), "detection").params == {}
     )  # dropped, as with backbone_lr_factor
+
+
+def test_sampling_is_offered_where_the_worker_draws_by_class():
+    """#328: classification, detection and segmentation (torchvision, timm, smp, transformers); not regression
+    or YOLO."""
+    offered = {m.family for m in MODELS if m.param("sampling") is not None}
+    assert offered == {"torchvision", "timm", "smp", "transformers"}
+    assert not any(
+        m.param("sampling") for m in MODELS if m.task_kind == "regression" or m.family == "ultralytics"
+    )

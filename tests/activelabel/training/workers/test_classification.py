@@ -214,6 +214,17 @@ def test_with_ema_the_saved_model_is_the_average_and_a_resume_ends_alike(worker,
 # -- class imbalance (#147) ------------------------------------------------------------
 
 
+def test_training_with_balanced_sampling_says_so(worker, tmp_path, monkeypatch):
+    """#328: the training part is drawn by class; the run records it in setup."""
+    events = Events()
+    monkeypatch.setattr(worker, "emit", events)
+    spec = small_spec(tmp_path, "sampled")
+    spec["params"] = {**spec["params"], "sampling": "balanced"}
+    assert worker.train(spec)["epochs_run"] == 3
+    assert any(e == "log" and f["message"].startswith("Sampling: balanced") for e, f in events.seen)
+    assert {k: v for e, f in events.seen if e == "setup" for k, v in f.items()}["sampling"] == "balanced"
+
+
 def test_label_counts(worker):
     items = [{"label": 0}, {"label": 1}, {"label": 1}]
     assert worker.label_counts(items, 3) == [1, 2, 0]

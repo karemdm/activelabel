@@ -503,3 +503,41 @@ def test_plateau_waits_on_an_error_metric_that_stops_falling(o):
     for _ in range(o.PLATEAU_PATIENCE):
         schedule.end_epoch(0.6)  # higher error: no improvement
     assert schedule.plateau == o.PLATEAU_FACTOR
+
+
+# -- class-balanced sampling (#328) ------------------------------------------------
+
+
+def test_balanced_sampling_draws_every_class_about_as_often(o, torch):
+    groups = [[0]] * 90 + [[1]] * 9 + [[2]]  # 90 %, 9 % and 1 % of the images
+    weights = o.sample_weights(groups, "balanced")
+    generator = torch.Generator().manual_seed(0)
+    drawn = [0, 0, 0]
+    for _ in range(30):  # 30 epochs of 100 draws
+        for index in o.weighted_sampler(weights, generator):
+            drawn[groups[index][0]] += 1
+    shares = [n / sum(drawn) for n in drawn]
+    assert all(abs(share - 1 / 3) < 0.05 for share in shares), shares
+    assert len(list(o.weighted_sampler(weights, generator))) == len(groups)  # the epoch keeps its length
+
+
+def test_balanced_weights_follow_the_rarest_class_and_the_background(o):
+    groups = [[0], [0], [0, 1], []]
+    assert o.sample_weights(groups, "balanced") == [1 / 3, 1 / 3, 1.0, 1.0]
+    assert o.sample_weights(groups, "uniform") is None and o.sample_weights([], "balanced") is None
+    with pytest.raises(ValueError, match="Unknown sampling"):
+        o.sample_weights(groups, "oversample")
+
+
+def test_repeat_factor_repeats_only_the_images_of_rare_classes(o):
+    groups = [[0]] * 98 + [[0, 1]] + [[]]  # class 1 is in 1 % of the images
+    weights = o.sample_weights(groups, "repeat_factor", threshold=0.1)
+    assert weights[0] == 1.0 and weights[-1] == 1.0
+    assert weights[98] == pytest.approx((0.1 / 0.01) ** 0.5)
+
+
+def test_describe_sampling(o):
+    assert "uniform" in o.describe_sampling("uniform", None)
+    assert "balanced" in o.describe_sampling("balanced", [1.0, 4.0]) and " 4 times" in o.describe_sampling(
+        "balanced", [1.0, 4.0]
+    )

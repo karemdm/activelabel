@@ -554,7 +554,13 @@ def batch_loss(model: Any, batch: Any, device: str, loss_fn: Any) -> Any:
 
 
 def make_loader(
-    items: list[dict[str, Any]], transform: Any, shuffle: bool, batch_size: int, workers: int, generator: Any
+    items: list[dict[str, Any]],
+    transform: Any,
+    shuffle: bool,
+    batch_size: int,
+    workers: int,
+    generator: Any,
+    weights: list[float] | None = None,
 ) -> Any:
     """A data loader over ``items``.
 
@@ -565,14 +571,18 @@ def make_loader(
         batch_size: images per batch.
         workers: loader processes (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
+        weights: how often each image is drawn (``options.sample_weights``); only for the shuffled
+            training part, ``None`` shuffles every image once.
 
     Returns:
         A ``DataLoader``.
     """
+    sampler = options.weighted_sampler(weights, generator) if shuffle and weights else None
     return DataLoader(
         ImageDataset(items, transform),
         batch_size=batch_size,
-        shuffle=shuffle,
+        shuffle=shuffle and sampler is None,
+        sampler=sampler,
         num_workers=workers,
         generator=generator if shuffle else None,
     )
@@ -653,7 +663,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
 
-    loader = partial(make_loader, batch_size=batch, workers=workers, generator=generator)
+    sampling = str(p.get("sampling", "uniform"))
+    draws = options.sample_weights([[item["label"]] for item in parts["train"]], sampling)
+    emit("log", message=options.describe_sampling(sampling, draws))
+    loader = partial(make_loader, batch_size=batch, workers=workers, generator=generator, weights=draws)
     train_loader, val_loader = loader(parts["train"], train_tf, True), loader(parts["val"], eval_tf, False)
     model.to(device)
     optimizer = make_optimizer(spec, model, head, torch)
@@ -691,6 +704,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         effective_batch=batch * accumulate,
         ema=bool(p.get("ema", False)),
         grad_clip=float(p.get("grad_clip", 0.0)),
+        sampling=sampling,
     )
 
     epochs, patience = int(p["epochs"]), int(p["patience"])

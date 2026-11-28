@@ -102,7 +102,7 @@ PROGRESS_EVERY = 1.0  # seconds between run.json writes for step progress
 DIGEST_SKIPS = ("output_dir", "device", "resume", "digest")
 #: Options added after runs could be resumed: at the model's default they stay out of the digest, so a run
 #: stopped before they existed still resumes.
-LATER_OPTIONS = ("accumulate", "grad_clip", "ema")
+LATER_OPTIONS = ("accumulate", "grad_clip", "ema", "sampling")
 #: Statuses of a run that can be resumed.
 RESUMABLE = (FAILED, CANCELLED)
 
