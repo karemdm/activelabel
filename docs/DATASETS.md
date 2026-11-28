@@ -16,6 +16,8 @@ The person chooses:
 | Background images | off | include active images without annotations (negatives for detection / segmentation); classification never has them |
 | Videos | auto | `auto`: videos stay whole when there are enough of them for the proportions and for every class; otherwise the videos that block it are cut into spaced segments (see below); `whole`: a video always stays in one part |
 | Safety gap | on, 0.5 s | `gap_seconds` (0 to 3600): the least gap around the val/test segments of a cut video; it grows per video (see below); 0 keeps every frame. In the form it is a switch (on by default) with a field for the seconds; off sends 0 |
+| Groups | only videos and near duplicates | `group_by`: `none`, `task` (the images of one task stay in one part) or `cluster` (the images of one group of the similarity map stay in one part); see *Group split* |
+| Spread the map groups | off | `balance_map`: every group of the similarity map is balanced across the parts like a class (not with `group_by: cluster`) |
 | Seed | 42 | a whole number from 0 to 4294967295; the same options and seed always give the same split |
 | Note | — | free text kept with the version |
 
@@ -126,6 +128,68 @@ warnings. Nothing is saved until the person confirms.
 Known limitation: with K-fold on split videos, the safety gap only protects the test part. Frames of
 neighbouring segments can land in different folds, and no frames are left out between folds.
 
+## Group split
+
+Frames of a video and near duplicates always stay together (above). Two more ways of keeping images together
+(`group_by`, #609) let validation and test measure images unlike the ones the model trained on:
+
+- `task`: the images of one task form one group (an image in two tasks joins them);
+- `cluster`: the images of one group of the similarity map (Curation) form one group. The frames of a video all
+  take the group of most of its frames, so a video never glues map groups together; an image that is not on the
+  map, or that HDBSCAN left out of every group, follows no group (warning `map_incomplete`, with `images`).
+
+The groups are placed by the same stratification as the others, so the classes stay as balanced as whole groups
+allow, with train/val/test and with K-fold. With a group mode videos are never cut (a task or a map group holds
+whole videos) and the `videos` option has no effect. A split that cannot give every requested part a group is
+refused with `split_too_few_groups` (`params.groups`, `params.parts`); with K-fold, fewer groups than folds is
+`kfold_too_few_groups`, as before. When whole groups move the proportions, the drift warning says why
+(`group_too_big` with `cause: "task"` or `"cluster"`).
+
+`balance_map: true` does the opposite with the map: each map group (a kind of scene) is added to what the split
+balances, so every part gets its share of it, like a class. Both map options need a similarity map
+(`split_no_map` otherwise); the preview gives the number of map groups (`map_groups`, 0 without a map) and the
+form disables the map options when there is none. Keeping map groups together and spreading them at once is
+refused (`balance_map_with_cluster`).
+
+## Leaks between the parts
+
+Every preview and every version carries a **leak report** (`leaks`, #609): the near-identical images that sit in
+different parts (or folds), which make the metrics optimistic. It uses what Curation already knows, with its
+thresholds, so "near-identical" means the same as a near duplicate of the curation
+(`activelabel/curation/leaks.py`):
+
+- `exact`: the same file content (SHA-256 of the files; only files of the same size are read). Ids of images are
+  content hashes, but identical video frames are stored apart, so this still finds repeated frames;
+- `phash`: perceptual hashes within `phash_distance` bits (images measured by Curation);
+- `map`: embeddings of the similarity map within `embedding_distance` (cosine), each image against its nearest
+  neighbours in the other parts. This is the idea of FiftyOne's `compute_leaky_splits`, run on the saved
+  embeddings, so the preview needs neither FiftyOne nor its database and recomputes in a moment on every change.
+
+Because near duplicates stay together, pairs come from frames of a cut video that outlive the safety gap, from
+images added after Curation ran, or from a project never analysed. The report:
+
+```json
+{"checked": ["exact", "phash", "map"], "unchecked": {"phash": 0, "map": 12},
+ "thresholds": {"phash_distance": 6, "embedding_distance": 0.02},
+ "pairs": 3, "images": 5, "by_kind": {"exact": 0, "phash": 2, "map": 1},
+ "by_parts": [{"parts": ["train", "val"], "pairs": 3}],
+ "examples": [{"a": "<id>", "b": "<id>", "parts": ["train", "val"], "kind": "phash", "distance": 2,
+               "video": true}]}
+```
+
+`checked` lists the ways that ran (`exact` always; `phash` when some image was measured; `map` when there is a
+map and `embedding_distance` is above 0), `unchecked` how many images each of the other two could not compare.
+A pair found several ways is counted once, with the strongest kind (`exact`, then `phash`, then `map`).
+`examples` keeps up to 100 pairs (exact ones first, then by distance); `video` is true for two frames of the
+same video. Parts are `train`, `val`, `test` and `fold<N>` (0-based). When there are pairs, the warning
+`split_leaks` (`pairs`, `images`) is added too.
+
+The preview and the card of a version show the report as an alert with the pairs per pair of parts and
+**See the pairs** (*Ver os pares*), a dialog with each pair side by side (thumbnails, part, how it was found and
+the distance). With no pair the preview says so and lists what was compared (with a hint to run Curation or
+compute the map when a way could not run); the card then has a *no leakage* badge. Versions made before the
+check have `leaks: null`.
+
 ## Reading the preview
 
 The class table of the preview has one row per class (*Images per class* in classification, *Objects per class*
@@ -167,7 +231,8 @@ says the gap used (`videos[].gap_seconds`, *Gap used: N s*).
 ```json
 {"version": 3, "created": "<iso>", "note": "…", "type": "detection", "classes": ["car", "person"],
  "options": {"tasks": [1, 2], "split": {"train": 70, "val": 20, "test": 10}, "kfold": null,
-             "background": false, "seed": 42, "videos": "auto", "gap_seconds": 0.5},
+             "background": false, "seed": 42, "videos": "auto", "gap_seconds": 0.5,
+             "group_by": "none", "balance_map": false},
  "parts": {"train": ["<image id>", …], "val": […], "test": […]},
  "folds": null,
  "labels": {"<image id>": [<label>, …]},
@@ -178,6 +243,7 @@ says the gap used (`videos[].gap_seconds`, *Gap used: N s*).
  "videos": [{"video": "<id>", "name": "clip.mp4", "frames": 50, "split": true, "gap": 6, "gap_seconds": 0.5,
              "segments": [{"part": "train", "first_frame": 0, "last_frame": 4},
                           {"part": "val", "first_frame": 5, "last_frame": 9}, …]}],
+ "leaks": {"checked": ["exact", "phash"], "pairs": 0, …},
  "fingerprint": "<sha256 of the parts, folds and labels>"}
 ```
 
@@ -214,7 +280,7 @@ blocks training. A version that was just created has all zeros.
 | Method | Path | Body | Returns |
 | --- | --- | --- | --- |
 | GET | `/api/projects/{id}/datasets` | | `{versions: [summary]}` (newest first) |
-| POST | `/api/projects/{id}/datasets/preview` | options | `{type, options, sizes, stats, warnings, duplicates_analysed, videos, empty_parts, groups, max_kfold}` (nothing saved); `empty_parts`: parts asked to have images that have none (`train`, `val`, `test`, or `fold`); `max_kfold`: the largest K the images allow (at most 10; below 2 K-fold is not possible) |
+| POST | `/api/projects/{id}/datasets/preview` | options | `{type, options, sizes, stats, warnings, duplicates_analysed, videos, empty_parts, groups, max_kfold, leaks, map_groups}` (nothing saved); `empty_parts`: parts asked to have images that have none (`train`, `val`, `test`, or `fold`); `max_kfold`: the largest K the images allow (at most 10; below 2 K-fold is not possible) |
 | POST | `/api/projects/{id}/datasets` | options + `note` + `allow_empty` (default false) | the new version (summary); 409 `dataset_part_empty` when the training or validation part would be empty |
 | GET | `/api/projects/{id}/datasets/{n}` | | the version without the label copy |
 | DELETE | `/api/projects/{id}/datasets/{n}` | `{confirm: true, confirm_runs?}` | `{deleted: true}`; 400 `confirm_required` without `confirm`; 409 `dataset_in_use` while a queued or running training run uses the version (cancel it first); 409 `dataset_used_by_runs` (with `params.runs`) when finished runs used it, because they could not be repeated afterwards (saved models keep working): send `confirm_runs: true` to delete anyway |
@@ -223,8 +289,8 @@ blocks training. A version that was just created has all zeros.
 | GET | `/api/projects/{id}/images?dataset=n&part=train` | | images of a part (also `fold=i`) |
 
 Summary: `{version, created, note, type, classes, options, sizes: {train, val, test} or {test, folds: [...]},
-stats, warnings, videos, incomplete, stale}`. Options accepted:
-`tasks, split, kfold, background, seed, videos, gap_seconds` (plus `note` on create). Segments of a
+stats, warnings, videos, leaks, incomplete, stale}`. Options accepted:
+`tasks, split, kfold, background, seed, videos, gap_seconds, group_by, balance_map` (plus `note` on create). Segments of a
 folded version carry `{"part": "fold", "fold": n}`.
 
 ## Export (YOLO and COCO)
@@ -269,7 +335,8 @@ K-fold the parts must add up to 100), `split_incomplete` (some parts given, othe
 not 100; `params.parts` names the missing ones), `split_unknown_part`, `split_train_empty`, `kfold_range`
 (K outside 2–10), `kfold_test_too_big` (test above 90 % with K-fold, the same limit as the interface), `kfold_too_few_groups` (fewer groups of
 images than folds), `seed_range` (outside 0–4294967295), `background_not_bool`, `videos_mode`,
-`gap_not_number`, `gap_range` (outside 0–3600 s), `tasks_not_list`, `task_not_found`, `nothing_to_split`,
+`gap_not_number`, `gap_range` (outside 0–3600 s), `group_by_mode`, `balance_map_not_bool`,
+`balance_map_with_cluster`, `split_no_map`, `split_too_few_groups` (see *Group split*), `tasks_not_list`, `task_not_found`, `nothing_to_split`,
 `no_usable_labels`, `note_too_long`; when reading a version's images: `part_unknown`, `fold_required`,
 `fold_not_found`, `version_has_no_folds`; when exporting: `export_format_invalid`, `export_regression`,
 `export_coco_classification`, `export_empty`, `export_images_missing` (`params.count`). Every answer has `{detail, code, params}`. 404 `dataset_not_found`;
@@ -294,7 +361,8 @@ only YOLO for classification; none for regression), see *Export*.
 
 The *New version* form has: tasks, split percentages as number inputs (no sliders; editing one adjusts the
 others so the total stays 100) or K-fold with its test percentage, a background switch (not offered for
-classification), a note (up to 1000 characters), and under *Advanced*: seed, videos mode (**Dividir em trechos distantes quando
+classification), *Groups* (*Grupos*: what stays in the same part, and the switch that spreads the map
+groups over the parts), a note (up to 1000 characters), and under *Advanced*: seed, videos mode (**Dividir em trechos distantes quando
 necessário**, "cut into distant segments when needed" = `auto`; **Manter sempre inteiros**, "always keep whole" =
 `whole`) and the safety gap. The *New training* dialog shows next to each version the split it really got (for example 60/28/12 %), which can differ from what was asked when groups of images stay together. The live preview below it
 shows the part bar, the class table, the warnings and the `video_split` information in a neutral style (a small
