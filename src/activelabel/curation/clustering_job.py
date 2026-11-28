@@ -87,7 +87,7 @@ def start(
             (checked before anything is queued).
     """
     store = similarity.SimilarityStore(project_dir)
-    if store.read().get("points") is None or store.load_vectors() is None:
+    if store.read().get("points") is None or store.load_map_vectors() is None:
         raise CodedError(
             "similarity_map_needed", "Compute the similarity map first: the groups are made on it."
         )
@@ -220,7 +220,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
             return
         _set(store, status=RUNNING, started=now())
     try:
-        saved = store.load_vectors()
+        saved = store.load_map_vectors()
         data = store.read()
         points = data.get("points")
         if saved is None or not isinstance(points, dict):

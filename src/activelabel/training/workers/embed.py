@@ -4,11 +4,13 @@ Usage: ``python embed.py spec.json``. The spec has ``items`` (``[{"id", "path"}]
 ``BACKBONES``), ``device`` (``auto``, ``cpu``, ``cuda:N`` or ``mps``), ``output`` (folder that receives
 ``vectors.npy``, one float32 row per embedded image, and ``ids.json``, the image id of each row) and
 optionally ``batch_size``. torchvision downloads the ImageNet weights into the job's temporary folder
-(``TORCH_HOME``), removed afterwards, like every download of a run.
+(``TORCH_HOME``) and ``transformers`` the DINOv2 weights (``HF_HOME``), removed afterwards, like every
+download of a run.
 
-The backbone is a small ImageNet network without its classifier: the image is resized to ``SIZE`` x ``SIZE``
-(stretched, as only the content matters here), normalised with the ImageNet mean and deviation, and the pooled
-features are the embedding, scaled to length 1 so that distances compare directions.
+The backbone is a small ImageNet network without its classifier, or DINOv2 (Hugging Face, #627): the image is
+resized to ``SIZE`` x ``SIZE`` (stretched, as only the content matters here), normalised with the ImageNet
+mean and deviation, and the pooled features (for DINOv2 the class token) are the embedding, scaled to length 1
+so that distances compare directions.
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), ``skipped`` (``{"id", "message"}``) for a file
 that cannot be read, then ``done`` (``{"images", "dims", "backbone", "unreadable"}``), or ``error``.
@@ -30,14 +32,20 @@ from PIL import Image, ImageOps
 from torchvision.transforms import functional as tf
 
 try:
-    from activelabel.training.workers import options
-except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    from activelabel.training.workers import hf_models, options
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
+    import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
 
 #: Backbone key -> (torchvision builder, weights enum name). Small networks: they run well on a CPU.
 BACKBONES = {
     "mobilenet_v3_small": ("mobilenet_v3_small", "MobileNet_V3_Small_Weights"),
     "resnet18": ("resnet18", "ResNet18_Weights"),
+}
+#: Backbone key -> Hugging Face checkpoint of a DINOv2 model (Apache-2.0; the class token is the embedding).
+HF_BACKBONES = {
+    "dinov2_small": "facebook/dinov2-small",
+    "dinov2_base": "facebook/dinov2-base",
 }
 DEFAULT_BACKBONE = "mobilenet_v3_small"
 SIZE = 224
@@ -56,18 +64,48 @@ def emit(event: str, **fields: Any) -> None:
     print(json.dumps({"event": event, **fields}), flush=True)
 
 
+class ClassToken(torch.nn.Module):
+    """A DINOv2 network that answers with its class token (the layer-normalised summary of the image)."""
+
+    def __init__(self, network: Any) -> None:
+        """Wrap a ``transformers`` DINOv2 network.
+
+        Args:
+            network: A ``Dinov2Model``.
+        """
+        super().__init__()
+        self.network = network
+
+    def forward(self, images: Any) -> Any:
+        """The class token of a batch.
+
+        Args:
+            images: A float tensor ``N x 3 x SIZE x SIZE``.
+
+        Returns:
+            A tensor ``N x hidden size``.
+        """
+        return self.network(pixel_values=images).pooler_output
+
+
 def build_backbone(name: str) -> Any:
-    """The ImageNet network ``name`` with its classifier replaced by an identity (it returns the features).
+    """The network ``name``, answering with the features of an image.
+
+    An ImageNet network has its classifier replaced by an identity; a DINOv2 gives its class token.
 
     Args:
-        name: A key of ``BACKBONES``.
+        name: A key of ``BACKBONES`` or ``HF_BACKBONES``.
 
     Returns:
-        The network, with its default ImageNet weights (downloaded by torchvision the first time).
+        The network, with its pretrained weights (downloaded the first time).
 
     Raises:
-        ValueError: ``name`` is not a known backbone.
+        ValueError: ``name`` is not a known backbone, or ``transformers`` is missing for a DINOv2.
     """
+    if name in HF_BACKBONES:
+        if hf_models.transformers is None:
+            raise ValueError("DINOv2 needs the 'transformers' package in the training environment.")
+        return ClassToken(hf_models.transformers.AutoModel.from_pretrained(HF_BACKBONES[name]))
     if name not in BACKBONES:
         raise ValueError(f"Unknown backbone '{name}'.")
     builder, weights = BACKBONES[name]

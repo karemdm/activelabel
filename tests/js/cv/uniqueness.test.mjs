@@ -24,6 +24,7 @@ setMessages({
   'uniq.summary': '{n} images scored.',
   'uniq.missing': '{n} are not on the map.',
   'uniq.outdated': 'Outdated scores',
+  'uniq.other_model': 'Scores of another model',
   'uniq.fo_failed': 'FiftyOne: {error}',
   'uniq.needs_map': 'Compute the similarity map first.',
   'uniq.sort_label': 'Sort by',
@@ -187,4 +188,11 @@ test('when the scores go away the sort and the filter are dropped', async () => 
   assert.deepEqual(block.query(), { sort: '', uniqueBelow: null });
   assert.equal(block.controls.hidden, true);
   assert.equal(changes, 1);
+});
+
+test('scores made with another model than the map ask to be computed again', async () => {
+  const block = uniquenessBlock({ projectId: 3 });
+  block.setMap(true);
+  await withApi({ ...DONE, other_model: true }, () => block.load());
+  assert.match(block.node.textContent, /Scores of another model/);
 });

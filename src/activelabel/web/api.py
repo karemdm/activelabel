@@ -834,7 +834,7 @@ def _similar(state: AppState, project_id: int, image_id: str, count: int) -> dic
     Raises:
         ApiError: 409 ``similarity_map_needed`` without embeddings, 404 ``image_not_on_map``.
     """
-    saved = similarity.SimilarityStore(state.store.dir(project_id)).load_vectors()
+    saved = similarity.SimilarityStore(state.store.dir(project_id)).load_map_vectors()
     if saved is None:
         raise ApiError(409, "similarity_map_needed", "Compute the similarity map first.")
     ids, vectors, _ = saved

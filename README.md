@@ -145,8 +145,15 @@ project is its *type*.)
    rejected when uploaded. *Analyze images* also checks that each stored file is still the imported one:
    a file deleted or replaced outside ActiveLabel is flagged *File missing* or *File changed*, and a
    training refuses such images with `dataset_images_missing` / `dataset_images_changed`.) The *Similarity map* groups similar images: *Compute map* reads every
-   active image with a small ImageNet network in the training environment (the first time it asks before
-   installing PyTorch, as the training dialog does; you choose the device; at least 5 active images),
+   active image with a network of your choice in the training environment: the small ImageNet network of
+   torchvision (default, BSD-3-Clause) or DINOv2 from Hugging Face (small or base, Apache-2.0), which tells near
+   duplicates and groups apart better but is slower on a CPU and needs the `transformers` package. The list shows
+   the licence and the download size of each; the weights go to the temporary folder of the computation and are
+   removed afterwards. The first time it asks before installing PyTorch (and `transformers` for DINOv2), as the
+   training dialog does; you also choose the device; at least 5 active images. The map records its model: a map
+   made with another model is replaced by the new one, never mixed with it (the uniqueness scores of the old model
+   ask to be computed again, and the embedding distances of near duplicates differ from model to model, so check
+   the *Near duplicate from the similarity map* threshold after changing it),
    places them on a 2-D map (t-SNE, or PCA for very small or large sets)
    and splits them into groups (k-means), each shown with its size and most typical image. *Regroup* (a CPU job of the
    global queue, with progress and Cancel) groups the same map again without recomputing it: *Automatic*, a *Number of

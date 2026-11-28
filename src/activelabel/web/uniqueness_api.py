@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from activelabel.curation import uniqueness_job
+from activelabel.curation import similarity, uniqueness_job
 from activelabel.errors import CodedError
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
@@ -16,7 +16,10 @@ STATE = Depends(get_state)
 
 
 def _shown(state: AppState, project_id: int) -> dict[str, Any]:
-    """The state of the uniqueness with ``outdated`` (the scored images differ from the active ones).
+    """The state of the uniqueness with ``outdated`` and ``other_model``.
+
+    ``outdated``: the scored images differ from the active ones. ``other_model``: the similarity map now was
+    made with another model than the scores, so they have to be computed again.
 
     Args:
         state: The shared state of the application.
@@ -34,7 +37,9 @@ def _shown(state: AppState, project_id: int) -> dict[str, Any]:
     outdated = False
     if data.get("status") == "done" and isinstance(scored, dict):  # images without embeddings are `missing`
         outdated = bool(set(scored) - active) or len(active - set(scored)) != data.get("missing", 0)
-    return {**data, "outdated": outdated}
+    map_model = similarity.SimilarityStore(state.store.dir(project_id)).read().get("backbone")
+    other_model = bool(map_model and data.get("backbone") and map_model != data["backbone"])
+    return {**data, "outdated": outdated, "other_model": other_model}
 
 
 @router.get("/projects/{project_id}/curation/uniqueness")

@@ -46,7 +46,7 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[s
     Raises:
         CodedError: ``similarity_map_needed`` when the similarity map (its embeddings) was never computed.
     """
-    if similarity.SimilarityStore(project_dir).load_vectors() is None:
+    if similarity.SimilarityStore(project_dir).load_map_vectors() is None:
         raise CodedError(
             "similarity_map_needed", "Compute the similarity map first: uniqueness uses its embeddings."
         )
@@ -117,7 +117,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
             return
         store.update(status=RUNNING, started=now(), phase="scoring")
     try:
-        saved = similarity.SimilarityStore(project_dir).load_vectors()
+        saved = similarity.SimilarityStore(project_dir).load_map_vectors()
         if saved is None:
             raise CodedError("similarity_map_needed", "Compute the similarity map first.")
         ids, vectors, backbone = saved

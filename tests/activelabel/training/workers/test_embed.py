@@ -5,6 +5,8 @@ import pytest
 from PIL import Image
 from worker_loader import load_worker
 
+from activelabel.curation import embedding_models
+
 
 @pytest.fixture(scope="module")
 def module():
@@ -46,3 +48,47 @@ def test_embed_writes_one_row_per_readable_image(module, tmp_path, monkeypatch, 
     assert vectors.shape == (1, 4) and np.isclose(np.linalg.norm(vectors[0]), 1)
     events = [json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()]
     assert events == ["progress", "skipped", "progress"]
+
+
+def test_the_worker_offers_the_models_of_the_application(module):
+    offered = {*module.BACKBONES, *module.HF_BACKBONES}
+    assert {m.key for m in embedding_models.MODELS} <= offered
+    for model in embedding_models.MODELS:
+        if model.source == "huggingface":
+            assert module.HF_BACKBONES[model.key] == model.checkpoint
+    assert module.DEFAULT_BACKBONE == embedding_models.DEFAULT
+
+
+def test_dinov2_without_transformers_says_what_is_missing(module, monkeypatch):
+    monkeypatch.setattr(module.hf_models, "transformers", None)
+    with pytest.raises(ValueError, match="transformers"):
+        module.build_backbone("dinov2_small")
+
+
+def test_dinov2_embeds_with_its_class_token(module, tmp_path, monkeypatch):
+    transformers = module.hf_models.transformers
+    if transformers is None:
+        pytest.skip("transformers is not installed")
+    config = transformers.Dinov2Config(
+        hidden_size=16, num_hidden_layers=1, num_attention_heads=2, image_size=module.SIZE, patch_size=14
+    )
+    tiny = transformers.Dinov2Model(config)  # random weights: nothing is downloaded
+    asked = []
+    monkeypatch.setattr(
+        transformers.AutoModel, "from_pretrained", lambda checkpoint: asked.append(checkpoint) or tiny
+    )
+    network = module.build_backbone("dinov2_small")
+    assert asked == ["facebook/dinov2-small"] and isinstance(network, module.ClassToken)
+    image = tmp_path / "a.png"
+    Image.new("RGB", (30, 20), (10, 200, 30)).save(image)
+    totals = module.embed(
+        {
+            "items": [{"id": "a", "path": str(image)}],
+            "backbone": "dinov2_small",
+            "device": "cpu",
+            "output": str(tmp_path / "out"),
+        }
+    )
+    assert totals == {"images": 1, "dims": 16, "backbone": "dinov2_small", "unreadable": 0}
+    vectors = np.load(tmp_path / "out" / "vectors.npy")
+    assert vectors.shape == (1, 16) and np.isclose(np.linalg.norm(vectors[0]), 1)

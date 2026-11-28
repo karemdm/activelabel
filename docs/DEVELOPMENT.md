@@ -94,7 +94,7 @@ src/activelabel/
   annotations/           importers per format (coco, yolo, xmlformats, videoformats...),
                          staging, validation, conversion between project types
   curation/              measures (quality), issues and thresholds, summary, similarity map
-                         (similarity, similarity_job, similarity_fiftyone)
+                         (similarity, similarity_job, similarity_fiftyone, embedding_models)
   annotate/              edit sessions: tools (fiftyone), credentials, diff
   sync/                  three-way sync engine, links, remote adapter (cvat)
   importing/             import a whole project from CVAT

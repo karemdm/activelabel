@@ -5,7 +5,9 @@ runs in the app with NumPy and scikit-learn (dependencies of FiftyOne), so the l
 PyTorch. Files of a project:
 
 - ``<project>/similarity.npz``: ``ids`` (image ids) and ``vectors`` (one embedding per image, length 1),
-  with the ``backbone`` that made them;
+  with the ``backbone`` that made them (a key of ``embedding_models``, also kept in the state: the features
+  that use the embeddings read them with :meth:`SimilarityStore.load_map_vectors`, which refuses
+  embeddings of another model than the map's);
 - ``<project>/similarity.json``: the state of the last computation (``status``, progress, ``error``) and
   its result: the ``method`` of the map, the ``groups`` (size and most typical image of each) and the
   ``points`` (``ids``, ``xy`` scaled to 0..1, ``group`` of each image), and the ``near_pairs``: pairs of
@@ -370,6 +372,23 @@ class SimilarityStore:
             return None
         with np.load(self.vectors_path) as data:
             return [str(x) for x in data["ids"]], np.asarray(data["vectors"]), str(data["backbone"])
+
+    def load_map_vectors(self) -> tuple[list[str], np.ndarray, str] | None:
+        """The embeddings of the map that is shown, never those of another model.
+
+        A computation with a new model saves its embeddings before it replaces the map; if it stops there
+        (an error, a cancel), the embeddings and the map disagree. Then there are no embeddings to use: the
+        map has to be computed again.
+
+        Returns:
+            ``(ids, vectors, backbone)``, or None when there are none or they were made by a different
+            model than the map's (``backbone`` of the state).
+        """
+        saved = self.load_vectors()
+        recorded = self.read().get("backbone")
+        if saved is None or (recorded and recorded != saved[2]):
+            return None
+        return saved
 
     def clear(self) -> None:
         """Delete the map and the embeddings."""

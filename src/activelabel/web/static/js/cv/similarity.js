@@ -43,6 +43,24 @@ export function clusterStatusText(state) {
   return '';
 }
 
+/** The text of one embedding model in the list: its name, the licence of its weights and their download size. */
+export function modelOptionText(model) {
+  return t('sim.model_option', { label: model.label, licence: model.licence, size: num(model.size_mb) });
+}
+
+/** The model of a map as the person reads it (its name, or the key of a model this version no longer offers). */
+export function modelLabel(models, key) {
+  const found = (models || []).find((m) => m.key === key);
+  return found ? found.label : key;
+}
+
+/** The model to use: the one picked, else the one of the map (to compute it again), else the default of the server. */
+export function chosenModel(models, picked, state, fallback) {
+  const known = (key) => !!key && (models || []).some((m) => m.key === key);
+  if (known(picked)) return picked;
+  return known(state && state.backbone) ? state.backbone : fallback;
+}
+
 /** The images of a map that have no group. */
 export function noiseCount(points) {
   return ((points && points.group) || []).filter((g) => g === NO_GROUP).length;
@@ -135,10 +153,14 @@ export function similarityBlock(page) {
   let timer = null;
   let reqs = null;      // what the map needs (#664): packages to install, devices, images
   let device = 'auto';
+  let picked = null;    // the embedding model the person chose (#627); null: the map's own, else the default
+
+  const model = () => chosenModel(reqs && reqs.models, picked, state, reqs && reqs.default_model);
 
   async function requirements() {
     try {
-      reqs = await api('GET', `/projects/${projectId}/curation/similarity/requirements`);
+      const query = reqs ? `?model=${encodeURIComponent(model())}` : '';   // the packages to install depend on the model
+      reqs = await api('GET', `/projects/${projectId}/curation/similarity/requirements${query}`);
     } catch (err) {
       if (err.status !== 404) toastError(err);
     }
@@ -207,7 +229,7 @@ export function similarityBlock(page) {
     button.disabled = true;
     try {
       if (!(await ready())) { button.disabled = false; return; }
-      state = await api('POST', `/projects/${projectId}/curation/similarity`, { json: { device } });
+      state = await api('POST', `/projects/${projectId}/curation/similarity`, { json: { device, model: model() } });
       toast(t('sim.started'), 'info', 4000);
       draw();
       timer = setTimeout(load, 1000);
@@ -260,17 +282,28 @@ export function similarityBlock(page) {
     const deviceSel = el('select', { id: 'sim-device', class: 'tr-select', disabled: active, onchange: (e) => { device = e.target.value; } },
       ...devices.map((d) => el('option', { value: d, selected: d === device }, deviceName(d))));
     const deviceField = el('label', { class: 'sim-device', for: 'sim-device' }, t('tr.device_label'), ' ', deviceSel);
-    const actions = el('div', { class: 'cur-actions' }, deviceField, startBtn,
+    const models = (reqs && reqs.models) || [];
+    const modelKey = model();
+    const modelSel = el('select', { id: 'sim-model', class: 'tr-select', disabled: active, 'aria-describedby': 'sim-model-note', onchange: async (e) => { picked = e.target.value; await requirements(); draw(); } },
+      ...models.map((m) => el('option', { value: m.key, selected: m.key === modelKey }, modelOptionText(m))));
+    const modelField = models.length ? el('label', { class: 'sim-device', for: 'sim-model' }, t('sim.model_label'), ' ', modelSel) : null;
+    const actions = el('div', { class: 'cur-actions' }, modelField, deviceField, startBtn,
       active ? el('button', { type: 'button', class: 'btn', onclick: cancel }, t('sim.cancel')) : null,
       done && !regrouping ? el('button', { type: 'button', class: 'btn', id: 'sim-regroup', disabled: active, 'aria-describedby': active ? 'sim-regroup-reason' : null, onclick: (e) => regroup(e.currentTarget) }, t('sim.regroup')) : null,
       regrouping ? el('button', { type: 'button', class: 'btn', onclick: cancelRegroup }, t('sim.regroup.cancel')) : null,
       done && !active ? fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: openApp }, t('sim.open_fo'))) : null);
     const status = statusText(state) || clusterStatusText(cluster);
     live.textContent = status;
+    const chosen = models.find((m) => m.key === modelKey);
+    const replaces = done && state.backbone && modelKey !== state.backbone;   // a map of another model is replaced, never mixed
+    const modelNote = chosen ? el('p', { class: 'hint', id: 'sim-model-note' },
+      t('sim.model_licence', { licence: chosen.licence }), ' ', t(`sim.model_source.${chosen.source}`, { size: num(chosen.size_mb), checkpoint: chosen.checkpoint }),
+      replaces ? ` ${t('sim.model_replaces', { old: modelLabel(models, state.backbone), new: chosen.label })}` : '') : null;
     const body = [];
     if (done) {
       const groups = (state.groups || []).length;
-      body.push(el('p', null, t('sim.summary', { images: num(state.points.ids.length), groups: num(groups), method: tr(`sim.method.${state.method}`, state.method || '') })));
+      body.push(el('p', null, t('sim.summary', { images: num(state.points.ids.length), groups: num(groups), method: tr(`sim.method.${state.method}`, state.method || '') }),
+        state.backbone ? ` ${t('sim.model_used', { model: modelLabel(models, state.backbone) })}` : ''));
       if (cluster.status === 'done' && cluster.method) body.push(el('p', null, t(`sim.regroup.done.${cluster.method}`, { groups: num(cluster.groups || 0), min_size: num(cluster.min_size || 0), noise: num(cluster.noise || 0) })));
       if (state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
       if (state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: state.fiftyone_error })));
@@ -281,6 +314,7 @@ export function similarityBlock(page) {
       el('h3', { id: 'h-sim' }, t('sim.title')),
       el('p', { class: 'muted' }, t('sim.intro')),
       actions,
+      modelNote,
       few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(reqs.min_images), n: num(reqs.images) })) : null,
       done && active ? el('p', { class: 'hint', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null,
       status ? el('p', { class: active || regrouping ? 'muted' : 'sim-note' }, status) : null,

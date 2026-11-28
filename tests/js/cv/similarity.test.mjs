@@ -10,7 +10,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_COLOURS, NO_GROUP, clusterStatusText, groupColour, mapSvg, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
+const { GROUP_COLOURS, NO_GROUP, chosenModel, clusterStatusText, groupColour, mapSvg, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
 
 setMessages({
   'sim.title': 'Similarity map',
@@ -34,6 +34,13 @@ setMessages({
   'sim.map_label': 'Map of {n} images',
   'sim.too_few': 'Needs {min} images, has {n}',
   'sim.install_title': 'Install PyTorch for the map?',
+  'sim.model_label': 'Model',
+  'sim.model_option': '{label} ({licence}, ~{size} MB)',
+  'sim.model_licence': 'Licence of the weights: {licence}.',
+  'sim.model_source.torchvision': 'From torchvision.',
+  'sim.model_source.huggingface': '{checkpoint} from Hugging Face ({size} MB).',
+  'sim.model_replaces': 'Made with {old}: {new} replaces it.',
+  'sim.model_used': 'Embeddings by {model}.',
   'sim.install_confirm': 'Install and compute',
   'tr.packages_note': 'This computer still needs: {list}.',
   'tr.device_label': 'Device',
@@ -76,7 +83,7 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
   globalThis.fetch = async (url, opts) => {
     asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
     if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
-    const answer = url.endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster : body;
+    const answer = url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster : body;
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
   try { await fn(); } finally { globalThis.fetch = real; }
@@ -312,4 +319,46 @@ test('#667: a refused regrouping shows the server error in plain words', async (
     assert.ok(asked.some((a) => a[0] === 'POST'));
     assert.match(seen, text);
   }
+});
+
+const MODELS = [
+  { key: 'mobilenet_v3_small', label: 'MobileNetV3 small', source: 'torchvision', checkpoint: '', licence: 'BSD-3-Clause', size_mb: 10 },
+  { key: 'dinov2_small', label: 'DINOv2 small', source: 'huggingface', checkpoint: 'facebook/dinov2-small', licence: 'Apache-2.0', size_mb: 90 },
+];
+const WITH_MODELS = { ...READY, models: MODELS, default_model: 'mobilenet_v3_small' };
+const MAP = { status: 'done', method: 'tsne', backbone: 'mobilenet_v3_small', groups: [], points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [0, 0] } };
+
+test('the model to use is the pick, else the map\'s own, else the default', () => {
+  assert.equal(chosenModel(MODELS, 'dinov2_small', MAP, 'mobilenet_v3_small'), 'dinov2_small');
+  assert.equal(chosenModel(MODELS, null, { backbone: 'dinov2_small' }, 'mobilenet_v3_small'), 'dinov2_small');
+  assert.equal(chosenModel(MODELS, 'gone', { backbone: 'gone_too' }, 'mobilenet_v3_small'), 'mobilenet_v3_small');
+  assert.equal(chosenModel(undefined, null, {}, undefined), undefined);
+  assert.equal(modelLabel(MODELS, 'dinov2_small'), 'DINOv2 small');
+  assert.equal(modelLabel(MODELS, 'old_model'), 'old_model');
+  assert.equal(modelOptionText(MODELS[1]), 'DINOv2 small (Apache-2.0, ~90 MB)');
+});
+
+test('the model is chosen where the map is computed, with its licence, and the request carries it', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi({}, () => block.load(), WITH_MODELS);
+  const select = block.node.querySelector('#sim-model');
+  assert.deepEqual([...select.options].map((o) => o.textContent), ['MobileNetV3 small (BSD-3-Clause, ~10 MB)', 'DINOv2 small (Apache-2.0, ~90 MB)']);
+  assert.equal(select.value, 'mobilenet_v3_small');
+  assert.match(block.node.textContent, /Licence of the weights: BSD-3-Clause/);
+  const asked = await withApi({}, async () => { select.value = 'dinov2_small'; select.dispatchEvent(new window.Event('change')); await tick(); await tick(); }, WITH_MODELS);
+  assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/similarity/requirements?model=dinov2_small']);   // its packages
+  assert.match(block.node.textContent, /Licence of the weights: Apache-2\.0\. facebook\/dinov2-small from Hugging Face \(90 MB\)/);
+  const start = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Compute map');
+  const posted = await withApi({ status: 'queued' }, async () => { start.click(); await tick(); await tick(); }, WITH_MODELS);
+  assert.deepEqual(posted.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small' });
+});
+
+test('a map shows its model, and another choice says that it replaces the map', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi(MAP, () => block.load(), WITH_MODELS);
+  assert.match(block.node.textContent, /Embeddings by MobileNetV3 small\./);
+  assert.doesNotMatch(block.node.textContent, /replaces it/);
+  const select = block.node.querySelector('#sim-model');
+  await withApi(MAP, async () => { select.value = 'dinov2_small'; select.dispatchEvent(new window.Event('change')); await tick(); await tick(); }, WITH_MODELS);
+  assert.match(block.node.textContent, /Made with MobileNetV3 small: DINOv2 small replaces it\./);
 });

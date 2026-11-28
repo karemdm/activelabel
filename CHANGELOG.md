@@ -44,6 +44,14 @@ the release notes, generated from the merged pull requests and grouped by label 
   TorchScript file and with ONNX Runtime, with and without objects (0.01, and 0.1 pixel for boxes and
   keypoints, at most). Mask2Former's boxes from masks are computed without a Python loop, so the traced graph
   is right for any image.
+- **DINOv2 embeddings for the similarity map (#627).** *Compute map* has a *Model* list next to the device: the small
+  torchvision network (default, BSD-3-Clause) or DINOv2 small or base from Hugging Face (Apache-2.0; the class token
+  is the embedding), each with its licence and download size. The weights are downloaded into the temporary folder
+  of the computation, and `transformers` is installed in the training environment on first use. The map records its
+  `backbone`: a map made with another model is replaced, never mixed (embeddings that disagree with the map are
+  refused, and uniqueness scores of another model ask to be computed again). The same embeddings serve *Show
+  similar*, near duplicates and uniqueness. DINOv3 is not offered: its weights are gated. `GET .../similarity/requirements`
+  lists `models` and takes `model`; `POST .../similarity` takes `{device, model}`.
 - **Edits not in the project yet (#700).** The FiftyOne tab and the project header say "N images edited in
   FiftyOne, not in the project yet" while the App holds edits that were not brought back, with *Review and send*
   (to the session that holds them) and a count on each session card; an applied session edited again gets *Bring
