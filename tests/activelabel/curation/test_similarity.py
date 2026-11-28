@@ -189,3 +189,14 @@ def test_near_pairs_apart_pairs_only_rows_of_different_labels():
     apart = similarity.near_pairs(ids, vectors, 0.01, apart=["train", "train", "val", "val"])
     assert {tuple(p[:2]) for p in apart} == {("b", "c"), ("a", "c")}
     assert similarity.near_pairs(ids, vectors, 0.01, apart=["x"] * 4) == []
+
+
+def test_embeddings_of_another_model_than_the_map_are_not_used(tmp_path):
+    store = similarity.SimilarityStore(tmp_path)
+    assert store.load_map_vectors() is None
+    store.save_vectors(["a", "b"], np.eye(2), "dinov2_small")
+    assert store.load_map_vectors()[2] == "dinov2_small"  # no map yet: nothing to disagree with
+    store.update(status="done", backbone="dinov2_small")
+    assert store.load_map_vectors()[2] == "dinov2_small"
+    store.update(backbone="mobilenet_v3_small")  # the map shown was made by another model
+    assert store.load_map_vectors() is None and store.load_vectors() is not None

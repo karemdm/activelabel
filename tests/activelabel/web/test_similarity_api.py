@@ -208,3 +208,27 @@ def test_too_few_images_or_an_unknown_device_are_refused(client):
     add_images(test_client, tmp_path / "more", similarity_job.MIN_IMAGES)
     wrong = test_client.post(URL, json={"device": "tpu"})
     assert wrong.status_code == 400 and wrong.json()["code"] == "device_invalid"
+
+
+def test_the_requirements_list_the_models_and_the_packages_of_the_one_asked_for(client):
+    test_client, tmp_path = client
+    add_images(test_client, tmp_path)
+    default = test_client.get(f"{URL}/requirements").json()
+    assert default["default_model"] == "mobilenet_v3_small" and "transformers" not in default["packages"]
+    models = {m["key"]: m for m in default["models"]}
+    assert models["dinov2_small"]["licence"] == "Apache-2.0" and "dinov3" not in " ".join(models)
+    dino = test_client.get(f"{URL}/requirements", params={"model": "dinov2_small"}).json()
+    assert dino["packages"][-1] == "transformers" and "transformers" in dino["missing"]
+    unknown = test_client.get(f"{URL}/requirements", params={"model": "nope"})
+    assert unknown.status_code == 400 and unknown.json()["code"] == "embedding_model_unknown"
+
+
+def test_the_map_is_computed_with_the_model_asked_for_and_records_it(client, monkeypatch):
+    test_client, tmp_path = client
+    monkeypatch.setattr(similarity_job, "_publish", lambda *args: "")  # no FiftyOne database here
+    add_images(test_client, tmp_path)
+    assert test_client.post(URL, json={"model": "dinov2_small"}).json()["status"] == "queued"
+    assert wait_for(finished(test_client))["backbone"] == "dinov2_small"
+    refused = test_client.post(URL, json={"model": "dinov3_small"})
+    assert refused.status_code == 400 and refused.json()["code"] == "embedding_model_unknown"
+    assert test_client.get(URL).json()["backbone"] == "dinov2_small"  # the map stays

@@ -1,10 +1,10 @@
 """The job that computes the similarity map of a project (in the global queue: one heavy job per device).
 
-Phases: ``environment`` (torch and torchvision in the training environment, installed on first use),
-``embedding`` (the worker ``embed.py`` reads every active image), ``map`` (2-D map and groups, in the app)
-and ``fiftyone`` (the map and the groups written to the project's FiftyOne dataset). The state is kept in
-``similarity.json`` (see :mod:`activelabel.curation.similarity`); a failure to write to FiftyOne does not
-lose the map, it is only reported (``fiftyone_error``).
+Phases: ``environment`` (torch, torchvision and, for DINOv2, transformers in the training environment,
+installed on first use), ``embedding`` (the worker ``embed.py`` reads every active image), ``map`` (2-D map
+and groups, in the app) and ``fiftyone`` (the map and the groups written to the project's FiftyOne dataset).
+The state is kept in ``similarity.json`` (see :mod:`activelabel.curation.similarity`); a failure to write to
+FiftyOne does not lose the map, it is only reported (``fiftyone_error``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import numpy as np
 
 from activelabel import fiftyone_bridge, optional
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.curation import issues, similarity, similarity_fiftyone
+from activelabel.curation import embedding_models, issues, similarity, similarity_fiftyone
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels import load_annotations
@@ -32,10 +32,10 @@ from activelabel.training.runner import TrainingRunner
 LOG = logging.getLogger(__name__)
 WORKER = "embed"
 KIND = "similarity"
-PACKAGES = ("torch", "torchvision", "pillow", "numpy")
+PACKAGES = embedding_models.BASE_PACKAGES
 #: Fewest active images for a map (t-SNE needs 5; fewer images are easier to look at one by one).
 MIN_IMAGES = 5
-BACKBONE = "mobilenet_v3_small"
+BACKBONE = embedding_models.DEFAULT
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to similarity.json
 ACTIVE = (QUEUED, RUNNING)
 
@@ -88,7 +88,11 @@ class _Events:
 
 
 def start(
-    runner: TrainingRunner, project: Project, project_dir: Path, device: str = "auto"
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    device: str = "auto",
+    model: str = BACKBONE,
 ) -> dict[str, Any]:
     """Queue the computation of the map (the caller checked that none is queued or running).
 
@@ -97,10 +101,15 @@ def start(
         project: The project.
         project_dir: Folder of the project.
         device: Where the network runs (``auto``, ``cpu``, ``cuda:N`` or ``mps``).
+        model: The network that makes the embeddings (a key of ``embedding_models.MODELS``).
 
     Returns:
         The state saved in ``similarity.json``.
+
+    Raises:
+        CodedError: ``embedding_model_unknown`` for a model that is not offered.
     """
+    embedding_models.get(model)
     store = similarity.SimilarityStore(project_dir)
     with store.lock:  # the job starts only after its id is saved (it reads the state first)
         store.update(
@@ -109,7 +118,7 @@ def start(
         job_id = runner.enqueue_tool(
             project.id,
             KIND,
-            partial(run, runner, project, project_dir, device),
+            partial(run, runner, project, project_dir, device, model),
             {},
             device=device,
             on_cancel=partial(cancel, runner, project.id, project_dir),
@@ -162,7 +171,9 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
     return data
 
 
-def run(runner: TrainingRunner, project: Project, project_dir: Path, device: str, progress: Progress) -> None:
+def run(
+    runner: TrainingRunner, project: Project, project_dir: Path, device: str, model: str, progress: Progress
+) -> None:
     """Body of the job: embeddings in the training environment, then the map, then FiftyOne.
 
     The outcome is written to ``similarity.json``: ``done`` with the map, ``cancelled``, or ``failed`` with a
@@ -173,6 +184,8 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, device: str
         project: The project.
         project_dir: Folder of the project.
         device: Where the network runs.
+        model: The network that makes the embeddings (a key of ``embedding_models.MODELS``); the map is
+            recorded with it, and a map made with another model is replaced, never mixed with this one.
         progress: Progress handle of the job (checked for cancellation).
     """
     store = similarity.SimilarityStore(project_dir)
@@ -190,22 +203,20 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, device: str
         ]  # no file: not read, like unreadable
         if not items:
             raise ValueError("The project has no image to map.")
-        runner.environment.ensure(PACKAGES, progress.check, partial(_tell, store))
+        runner.environment.ensure(embedding_models.packages(model), progress.check, partial(_tell, store))
         progress.check()
         store.update(phase="embedding", message="", total=len(items), done=0)
         runner.tmp_root.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix="similarity-", dir=runner.tmp_root))
         events = _Events(store, progress)
-        spec = {"items": items, "backbone": BACKBONE, "device": device, "output": str(tmp / "out")}
-        results = runner.run_worker(
-            project.id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events
-        )
+        spec = {"items": items, "backbone": model, "device": device, "output": str(tmp / "out")}
+        runner.run_worker(project.id, WORKER, spec, tmp, project_dir / "similarity.log", progress, events)
         ids = [str(x) for x in read_json(tmp / "out" / "ids.json", [])]
         vectors = np.load(tmp / "out" / "vectors.npy")
         progress.check()
         store.update(phase="map", done=len(items))
         result = similarity.build_map(ids, vectors)
-        store.save_vectors(ids, vectors, str(results.get("backbone") or BACKBONE))
+        store.save_vectors(ids, vectors, model)
         progress.check()
         store.update(phase="fiftyone")
         fiftyone_error = _publish(project, manifest, project_dir, result)
@@ -214,7 +225,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, device: str
             status=DONE,
             finished=now(),
             phase="",
-            backbone=str(results.get("backbone") or BACKBONE),
+            backbone=model,
             unreadable=events.unreadable + missing,  # else the new map would be "outdated" at once
             fiftyone_error=fiftyone_error,
             clustering={},  # a new map has its own groups (``auto``): a regrouping no longer applies

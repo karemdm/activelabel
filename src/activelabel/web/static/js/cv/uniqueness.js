@@ -134,6 +134,7 @@ export function uniquenessBlock(page) {
     if (has) {
       body.push(el('p', null, t('uniq.summary', { n: num(Object.keys(state.scores).length) }), state.missing ? ` ${t('uniq.missing', { n: num(state.missing) })}` : ''));
       if (state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.outdated')));
+      if (state.other_model) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.other_model')));
       if (state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.fo_failed', { error: state.fiftyone_error })));
     }
     fill(node,

@@ -6,7 +6,8 @@ from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv, wait_for
 
 from activelabel import optional
-from activelabel.curation import issues, similarity, similarity_job
+from activelabel.curation import embedding_models, issues, similarity, similarity_job
+from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.training.runner import TrainingRunner
 
@@ -216,3 +217,43 @@ def test_a_failed_refresh_of_the_duplicates_is_only_logged(setup, monkeypatch, c
     monkeypatch.setattr(issues, "flag_issues", lambda m: 1 / 0)
     similarity_job.refresh_duplicates(manifest)
     assert "near duplicates" in caplog.text
+
+
+def test_a_model_is_recorded_with_the_map_and_its_packages_are_installed(setup):
+    client, state, runner, _ = setup
+    queued = similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov2_small")
+    assert queued["status"] == "queued"
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert done["backbone"] == "dinov2_small"
+    assert runner.environment.ensured == [list(embedding_models.packages("dinov2_small"))]
+    assert "transformers" in runner.environment.ensured[0]
+    assert similarity.SimilarityStore(state.store.dir(1)).load_vectors()[2] == "dinov2_small"
+
+
+def test_computing_with_another_model_replaces_the_map_and_never_mixes(setup):
+    client, state, runner, _ = setup
+    store = similarity.SimilarityStore(state.store.dir(1))
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert wait_for(finished(state))["backbone"] == similarity_job.BACKBONE
+    similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov2_base")
+    done = wait_for(lambda: (s := store.read()).get("backbone") == "dinov2_base" and s)
+    assert done["status"] == "done" and store.load_map_vectors()[2] == "dinov2_base"
+
+
+def test_a_failed_computation_with_a_new_model_leaves_no_usable_mixed_embeddings(setup):
+    client, state, runner, published = setup
+    store = similarity.SimilarityStore(state.store.dir(1))
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    wait_for(finished(state))
+    assert store.load_map_vectors() is not None
+    store.save_vectors(*store.load_vectors()[:2], "dinov2_small")  # what a run saves before the map changes
+    assert store.read()["backbone"] == similarity_job.BACKBONE and store.load_map_vectors() is None
+
+
+def test_an_unknown_model_is_refused_before_anything_is_queued(setup):
+    client, state, runner, _ = setup
+    with pytest.raises(CodedError) as error:
+        similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov3_small")
+    assert error.value.code == "embedding_model_unknown"
+    assert similarity.SimilarityStore(state.store.dir(1)).read() == {}

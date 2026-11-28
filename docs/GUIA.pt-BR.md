@@ -178,8 +178,14 @@ por número de objetos e o tamanho das caixas (minúsculas até 1% da imagem, pe
 grandes acima disso), para ver cedo se as classes estão desequilibradas; imagens excluídas não contam.
 No App do FiftyOne, o menu de workspaces tem *ActiveLabel: distribuições* (grid, painel Histograms e, com o
 mapa de semelhança, Embeddings); ele só fica disponível, não abre sozinho. Arquivos corrompidos não chegam até aqui: são rejeitados no envio. O *Mapa de
-semelhança* agrupa as imagens parecidas: *Calcular mapa* lê cada imagem ativa com uma rede pequena
-do ImageNet no ambiente de treino (instalado no primeiro uso, na mesma fila dos treinos), coloca as
+semelhança* agrupa as imagens parecidas: *Calcular mapa* lê cada imagem ativa com a rede que você
+escolher no ambiente de treino (instalado no primeiro uso, na mesma fila dos treinos): a rede pequena do
+ImageNet do torchvision (padrão, BSD-3-Clause) ou o DINOv2 do Hugging Face (small ou base, Apache-2.0), que
+separa melhor quase duplicatas e grupos, mas é mais lento na CPU e precisa do pacote `transformers`. A lista
+mostra a licença e o tamanho do download de cada um; os pesos vão para a pasta temporária do cálculo e são
+removidos depois. O mapa guarda o modelo com que foi feito: calcular com outro modelo substitui o mapa, nunca
+mistura (as notas de unicidade do modelo antigo pedem novo cálculo, e as distâncias de quase duplicata mudam
+de um modelo para outro: confira o limite "Quase duplicata pelo mapa de semelhança" ao trocar). Ele coloca as
 imagens num mapa 2-D (t-SNE, ou PCA em conjuntos muito pequenos ou grandes) e as divide em grupos
 (k-means), cada um com seu tamanho e sua imagem típica. *Reagrupar* (com progresso e Cancelar) agrupa o mesmo
 mapa de novo sem recalculá-lo: *Automático*, um *Número de grupos* à sua escolha ou *Grupos de tamanho livre*

@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from activelabel.curation import clustering_job, similarity_job
+from activelabel.curation import clustering_job, embedding_models, similarity_job
 from activelabel.errors import CodedError
 from activelabel.training import devices
 from activelabel.training.environment import TrainingEnvironment
@@ -22,6 +22,7 @@ class StartBody(BaseModel):
     """Body of POST /projects/{id}/curation/similarity."""
 
     device: str = "auto"
+    model: str = embedding_models.DEFAULT
 
 
 class ClusteringBody(BaseModel):
@@ -46,7 +47,9 @@ def _active_ids(state: AppState, project_id: int) -> set[str]:
 
 
 @router.get("/projects/{project_id}/curation/similarity/requirements")
-def similarity_requirements(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def similarity_requirements(
+    project_id: int, model: str = embedding_models.DEFAULT, state: AppState = STATE
+) -> dict[str, Any]:
     """What the map needs before it is asked for (#664): packages to install, devices and images.
 
     The interface reads it before starting a map: it confirms the first install of PyTorch with the same text
@@ -54,23 +57,35 @@ def similarity_requirements(project_id: int, state: AppState = STATE) -> dict[st
 
     Args:
         project_id: Id of the project.
+        model: The embedding model asked for (its packages are the ones listed).
         state: The shared state of the application.
 
     Returns:
-        ``{packages, missing, install_needed, devices, images, min_images}``: ``missing`` are the packages
-        the training environment lacks (all of them before it exists); ``devices`` the device choices of
-        this computer; ``images`` the active images.
+        ``{packages, missing, install_needed, devices, images, min_images, models, default_model}``:
+        ``missing`` are the packages of ``model`` the training environment lacks (all of them before it
+        exists); ``devices`` the device choices of this computer; ``images`` the active images; ``models``
+        the embedding models (key, label, licence, download size, packages; see
+        :mod:`activelabel.curation.embedding_models`).
+
+    Raises:
+        ApiError: 400 ``embedding_model_unknown`` for a model that is not offered.
     """
+    try:
+        needed = list(embedding_models.packages(model))
+    except CodedError as exc:
+        raise bad_request(exc) from None
     images = len(_active_ids(state, project_id))
     env = TrainingEnvironment(state.settings.workspace)
-    missing = env.missing(similarity_job.PACKAGES) if env.exists() else list(similarity_job.PACKAGES)
+    missing = env.missing(needed) if env.exists() else needed
     return {
-        "packages": list(similarity_job.PACKAGES),
+        "packages": needed,
         "missing": missing,
         "install_needed": bool(missing),
         "devices": devices.available(env),
         "images": images,
         "min_images": similarity_job.MIN_IMAGES,
+        "models": embedding_models.listing(),
+        "default_model": embedding_models.DEFAULT,
     }
 
 
@@ -97,7 +112,8 @@ def start_similarity(
 
     Args:
         project_id: Id of the project.
-        body: Where the network runs.
+        body: Where the network runs and which model makes the embeddings. A map made with another model
+            than the one asked for is replaced by the new one (the two are never mixed).
         state: The shared state of the application.
 
     Returns:
@@ -106,7 +122,8 @@ def start_similarity(
     Raises:
         ApiError: 409 ``similarity_running`` when the map is queued or running, 409 ``clustering_running``
             while a regrouping is, 400 ``similarity_too_few_images`` below ``MIN_IMAGES`` active images and
-            400 for a device this computer does not have.
+            400 ``embedding_model_unknown`` for a model that is not offered and 400 for a device this computer
+            does not have.
     """
     project = state.project(project_id)
     manifest = state.manifest_with_images(project_id)
@@ -127,9 +144,11 @@ def start_similarity(
         )
     try:
         device = devices.check_here(body.device if body else "auto", state.settings.workspace)
-    except devices.DeviceError as exc:
+        return similarity_job.start(
+            state.runner, project, project_dir, device, body.model if body else embedding_models.DEFAULT
+        )
+    except (devices.DeviceError, CodedError) as exc:
         raise bad_request(exc) from None
-    return similarity_job.start(state.runner, project, project_dir, device)
 
 
 @router.post("/projects/{project_id}/curation/similarity/cancel")

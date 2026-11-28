@@ -4,7 +4,7 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FakeEnv, wait_for
 
-from activelabel.curation import similarity, uniqueness_job
+from activelabel.curation import similarity, uniqueness, uniqueness_job
 from activelabel.training.runner import TrainingRunner
 
 URL = "/api/projects/1/curation/uniqueness"
@@ -90,3 +90,16 @@ def test_new_images_make_the_scores_outdated(client):
     extra = make_image(tmp_path / "more" / "new.png", seed=99, fmt="PNG")
     assert upload(test_client, 1, [extra]).status_code == 200
     assert test_client.get(URL).json()["outdated"] is True
+
+
+def test_scores_of_another_model_than_the_map_are_flagged(client):
+    test_client, state, _ = client
+    assert test_client.get(URL).json() == {}  # nothing computed yet
+    uniqueness.UniquenessStore(state.store.dir(1)).update(
+        status="done", scores={"a": 0.5}, backbone="mobilenet_v3_small", missing=0
+    )
+    maps = similarity.SimilarityStore(state.store.dir(1))
+    maps.update(backbone="mobilenet_v3_small")
+    assert test_client.get(URL).json()["other_model"] is False
+    maps.update(backbone="dinov2_small")
+    assert test_client.get(URL).json()["other_model"] is True
