@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
@@ -9,7 +10,10 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { datasetsPanel, staleCount, sharesOf, wholeNumber, kfoldSumText, realSplitText, MAX_SEED, MAX_NOTE } = await import('../../../src/activelabel/web/static/js/cv/datasets.js');
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+const { datasetsPanel, GROUP_MODES, driftReason, staleCount, sharesOf, wholeNumber, kfoldSumText, realSplitText, MAX_SEED, MAX_NOTE } = await import('../../../src/activelabel/web/static/js/cv/datasets.js');
 
 setMessages({ 'step.datasets': 'Data split' }, 'en');
 
@@ -76,4 +80,96 @@ test('realSplitText shows the shares a version really got, not for K-fold (#544)
   assert.equal(realSplitText({ sizes: { train: 36, val: 17, test: 7 } }), '60/28/12 %');
   assert.equal(realSplitText({ sizes: { test: 7, folds: [10, 10] } }), '');
   assert.equal(realSplitText({}), '');
+});
+
+test('driftReason names the cause of a drift in the real split, nothing for a video (#609)', () => {
+  assert.equal(driftReason('video'), '');
+  for (const cause of ['duplicates', 'task', 'cluster']) assert.equal(driftReason(cause), `_${cause}`);
+  for (const cause of ['other', undefined, null, '']) assert.equal(driftReason(cause), '_generic');
+});
+
+test('GROUP_MODES are none, task and cluster (#609)', () => {
+  assert.deepEqual(GROUP_MODES, ['none', 'task', 'cluster']);
+});
+
+test('the new version form sends the grouping and turns the map options off without a map (#609)', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 5, task: 'detection' }, jobs: [], panels: {}, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 5, renderStepper: () => {}, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  const bodies = [];
+  let mapGroups = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    let data = {};
+    if (url === '/api/projects/5/tasks') data = { tasks: [{ id: 1, name: 'Task 1', active: 10 }] };
+    else if (url === '/api/projects/5/datasets/preview') {
+      bodies.push(JSON.parse(init.body));
+      data = { sizes: { train: 7, val: 2, test: 1 }, options: {}, warnings: [], empty_parts: [], map_groups: mapGroups };
+    } else if (url === '/api/projects/5/datasets') data = { versions: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(data) };
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    panel.node.querySelector('#ds-new').click();
+    await wait(700);
+    const group = document.querySelector('#ds-group');
+    const balance = document.querySelector('#ds-balance-map');
+    const cluster = group.querySelector('option[value="cluster"]');
+    assert.deepEqual([...group.options].map((o) => o.value), GROUP_MODES);
+    assert.equal(bodies.at(-1).group_by, 'none');
+    assert.equal(bodies.at(-1).balance_map, false);
+    assert.equal(cluster.disabled, true, 'no map groups: cluster is off');
+    assert.equal(balance.disabled, true, 'no map groups: balancing is off');
+
+    mapGroups = 3;
+    group.value = 'task';
+    group.dispatchEvent(new window.Event('change'));
+    await wait(700);
+    assert.equal(bodies.at(-1).group_by, 'task');
+    assert.equal(cluster.disabled, false);
+    assert.equal(balance.disabled, false);
+    balance.checked = true;
+    balance.dispatchEvent(new window.Event('change'));
+    await wait(700);
+    assert.equal(bodies.at(-1).balance_map, true);
+
+    group.value = 'cluster';
+    group.dispatchEvent(new window.Event('change'));
+    await wait(700);
+    assert.equal(bodies.at(-1).group_by, 'cluster');
+    assert.equal(bodies.at(-1).balance_map, false, 'one map group cannot also be spread');
+    assert.equal(balance.disabled, true);
+  } finally {
+    globalThis.fetch = real;
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+  }
+});
+
+test('a version card names why its proportions moved and shows its leak report (#609)', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 6, task: 'detection' }, jobs: [], panels: {}, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  const version = {
+    version: 1, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 },
+    options: { split: { train: 70, val: 20, test: 10 }, group_by: 'task' }, stats: {},
+    warnings: [{ code: 'ratio_drift', part: 'train', expected: 70, actual: 50 }, { code: 'group_too_big', part: 'test', images: 15, target: 6, cause: 'task' },
+      { code: 'split_leaks', pairs: 2, images: 3 }],
+    leaks: { checked: ['exact'], unchecked: {}, pairs: 2, images: 3, by_parts: [{ parts: ['train', 'test'], pairs: 2 }], examples: [] },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [version] }) });
+  try {
+    await panel.mount();
+  } finally {
+    globalThis.fetch = real;
+  }
+  const card = panel.node.querySelector('.ds-card');
+  const titles = [...card.querySelectorAll('.ds-badge.warn')].map((b) => b.title);
+  assert.ok(titles.some((x) => x.startsWith('The images of a Task stay together')), titles.join(' / '));
+  assert.ok(!card.textContent.includes('2 leaks'), 'the leak is told by its report, not by a badge');
+  assert.match(card.querySelector('.leak-alert').textContent, /2 pairs of near-identical images/);
+  assert.ok(card.textContent.includes('grouped by Task'));
 });

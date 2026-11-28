@@ -35,6 +35,8 @@ class DatasetBody(BaseModel):
     seed: int = 42
     videos: str = "auto"
     gap_seconds: float = 0.5
+    group_by: str = "none"
+    balance_map: bool = False
     note: str = ""
     allow_empty: bool = False
 

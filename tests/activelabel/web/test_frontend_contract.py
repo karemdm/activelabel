@@ -692,7 +692,7 @@ def test_the_split_total_is_red_for_an_invalid_value_and_the_error_names_the_fie
     assert "ds.err_sum'" not in JS, "one generic sum error hid which field was wrong"
     assert "ds.err_pct_range" in JS and "ds.err_sum_is" in JS and "ds.err_train_min" in JS
     assert re.search(r"const raw = ", JS) and "Math.max(0, Math.min(100" in JS
-    assert "w.cause === 'video'" in JS and "'_generic'" in JS
+    assert "(cause === 'video' ? ''" in JS and "driftReason(w.cause)" in JS and "'_generic'" in JS
     for lang in ("pt", "en"):
         messages = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         for key in (
