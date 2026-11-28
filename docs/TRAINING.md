@@ -646,8 +646,10 @@ regression), which is then queued right after saving.
     points and up to a few hundredths of a pixel for boxes (the random box regressions of the tests magnify
     rounding). TorchScript gives PyTorch's values. Images without objects give K = 0 in both formats.
     Mask2Former's deformable attention gets its sampling grids cast to float32 in the ONNX file (the exporter
-    leaves them float64, which ONNX Runtime cannot run). The ONNX checks need `onnx` and `onnxruntime` in the
-    test environment and are skipped without them.
+    leaves them float64, which ONNX Runtime cannot run). SegFormer (transformers) is also exported from a saved
+    checkpoint through the segmentation worker and its metadata checked (#661); smp models are checked the
+    same way when segmentation-models-pytorch is installed in the test environment. The ONNX checks need
+    `onnx` and `onnxruntime` in the test environment and are skipped without them.
 
 ## Licences
 
