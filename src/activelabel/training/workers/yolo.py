@@ -67,6 +67,8 @@ OPTIMIZERS = {"sgd": "SGD", "adam": "Adam", "adamw": "AdamW"}
 #: Backbone layers kept frozen when only the head trains (``start`` = ``transfer``).
 FROZEN_LAYERS = 10
 FINAL_LR_FRACTION = 0.01  # Ultralytics' default ``lrf``
+#: Ultralytics' nominal batch (``nbs``): it adds up the gradients of batches until about this many images.
+NOMINAL_BATCH = 64
 UNSUPPORTED_TECHNIQUES = ("blur", "grayscale")
 Scores = dict[str, Any]
 
@@ -645,7 +647,8 @@ def train_args(
         augmentation: the arguments of :func:`augmentation_args`.
 
     Returns:
-        The arguments. Patience is left off here: the worker stops by the selection metric itself.
+        The arguments (``nbs`` only when ``accumulate`` is above 1: :func:`accumulation`). Patience is left
+        off here: the worker stops by the selection metric itself.
     """
     p = spec["params"]
     scheduler, _ = schedule_args(str(p["scheduler"]))
@@ -677,7 +680,29 @@ def train_args(
     }
     if spec["start"] == "transfer":
         args["freeze"] = FROZEN_LAYERS
+    nominal, _ = accumulation(int(p["batch_size"]), int(p.get("accumulate", 1)))
+    if nominal is not None:
+        args["nbs"] = nominal
     return args
+
+
+def accumulation(batch: int, accumulate: int) -> tuple[int | None, int]:
+    """Ultralytics' nominal batch for the ``accumulate`` option (#319), and the effective batch it gives.
+
+    Ultralytics accumulates by itself: it steps the optimizer every ``round(nbs / batch)`` batches. With
+    ``accumulate`` 1 its own nominal batch (:data:`NOMINAL_BATCH`) stays; above 1 the nominal batch becomes
+    ``batch * accumulate``, so it steps every ``accumulate`` batches like the other workers.
+
+    Args:
+        batch: images per batch.
+        accumulate: the run's ``accumulate`` option.
+
+    Returns:
+        ``(nbs, effective batch)``: ``nbs`` is ``None`` when Ultralytics keeps its own.
+    """
+    if accumulate > 1:
+        return batch * accumulate, batch * accumulate
+    return None, batch * max(round(NOMINAL_BATCH / batch), 1)
 
 
 def read_state(out: Path) -> dict[str, Any]:
@@ -906,7 +931,16 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     use_amp, amp_note = options.amp_enabled(str(p["amp"]), device)
     if amp_note:
         emit("warning", message=amp_note, code="amp_needs_cuda", params={})
-    emit("setup", device=device, amp=use_amp, batch_size=int(p["batch_size"]))
+    accumulate = int(p.get("accumulate", 1))
+    _, effective = accumulation(int(p["batch_size"]), accumulate)
+    emit(
+        "setup",
+        device=device,
+        amp=use_amp,
+        batch_size=int(p["batch_size"]),
+        accumulate=accumulate,
+        effective_batch=effective,
+    )
     techniques = spec["augmentations"]
     points = int(spec.get("num_keypoints") or 0)
     augmentation, flip_idx, unsupported = augmentation_args(techniques, bool(p["mosaic"]), task, points)

@@ -566,6 +566,16 @@ def test_digest_ignores_folder_device_and_resume():
     assert runner_module.spec_digest({**spec, "params": {"lr": 0.2}}) != same
 
 
+def test_options_added_later_keep_the_digest_of_older_runs_at_their_default():
+    """A run stopped before an option existed still resumes while the option keeps its default (#319)."""
+    old = {"model": "m", "params": {"lr": 0.1}}
+    neutral = {"accumulate": 1}
+    now = {"model": "m", "params": {"lr": 0.1, "accumulate": 1}}
+    assert runner_module.spec_digest(now, neutral) == runner_module.spec_digest(old)
+    changed = {"model": "m", "params": {"lr": 0.1, "accumulate": 4}}
+    assert runner_module.spec_digest(changed, neutral) != runner_module.spec_digest(old)
+
+
 def test_tool_jobs_share_the_queue_and_unknown_ones_are_ignored(setup):
     _, _, runner = setup
     job_id = runner.enqueue_tool(1, "tool", lambda progress: {"ok": True}, {"what": "x"})

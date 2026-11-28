@@ -620,12 +620,10 @@ def run_epoch(
     torch: Any,
     loss_fn: Any,
     n_classes: int,
-    optimizer: Any = None,
+    stepper: Any = None,
     on_step: ProgressFn = None,
-    schedule: Any = None,
-    precision: Any = None,
 ) -> tuple[float, list[list[int]]]:
-    """One pass over a loader. Trains when ``optimizer`` is given.
+    """One pass over a loader. Trains when ``stepper`` is given.
 
     Args:
         model: The network.
@@ -634,10 +632,9 @@ def run_epoch(
         torch: The torch module.
         loss_fn: Loss function ``(logits, masks)``.
         n_classes: Number of mask values (classes plus the background).
-        optimizer: The optimizer; ``None`` evaluates without gradients.
+        stepper: The training steps (``options.Stepper``: optimizer, schedule, mixed precision, gradient
+            accumulation); ``None`` evaluates without gradients.
         on_step: Called with ``(step, steps)`` after each batch (optional).
-        schedule: The learning rate schedule (``options.LrSchedule``), advanced before each training step.
-        precision: Mixed precision of the training steps (``options.Precision``); float32 by default.
 
     Returns:
         ``(mean loss per image, confusion matrix[true][predicted] of pixel counts)``.
@@ -645,8 +642,8 @@ def run_epoch(
     Raises:
         RuntimeError: A training loss is not finite.
     """
-    training = optimizer is not None
-    amp = precision or options.Precision(False)
+    training = stepper is not None
+    amp = stepper.precision if training else options.Precision(False)
     total, count = 0.0, 0
     matrix = torch.zeros(n_classes * n_classes, dtype=torch.long, device=device)
     with torch.set_grad_enabled(training):
@@ -656,9 +653,7 @@ def run_epoch(
                 output = model(images)
                 loss = segmentation_loss(output, masks, loss_fn)
             if training:
-                if schedule is not None:
-                    schedule.advance()
-                amp.step(loss, optimizer)
+                stepper(loss, step, len(loader))
             total += float(loss) * len(masks)
             count += len(masks)
             predicted = output["out"].argmax(1)
@@ -837,13 +832,16 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         seed_everything(int(spec.get("seed", p["seed"])), torch)  # the probe drew random numbers
         loader = partial(loader, batch_size=batch)
         train_loader, val_loader = loader(parts["train"], techniques, True), loader(parts["val"], None, False)
-    emit("setup", batch_size=batch)
+    accumulate = int(p.get("accumulate", 1))
+    emit("setup", batch_size=batch, accumulate=accumulate, effective_batch=batch * accumulate)
 
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
+    updates = options.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
     schedule = options.LrSchedule(
-        optimizer, str(p["scheduler"]), epochs, len(train_loader), int(p["warmup_epochs"]), lower=lower
+        optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
+    stepper = options.Stepper(optimizer, precision, schedule, accumulate)
     best: dict[str, Any] = {}
     since_best, ran = 0, 0
     if resumed is not None:
@@ -872,9 +870,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             for module in head_modules(model):
                 module.train()
         on_step = partial(report_step, epoch, epochs)
-        train_loss, _ = run_epoch(
-            model, train_loader, device, torch, loss_fn, n_classes, optimizer, on_step, schedule, precision
-        )
+        train_loss, _ = run_epoch(model, train_loader, device, torch, loss_fn, n_classes, stepper, on_step)
         model.eval()
         val_loss, matrix = run_epoch(model, val_loader, device, torch, loss_fn, n_classes)
         scores = evaluation(matrix, classes)

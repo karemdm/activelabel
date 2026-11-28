@@ -618,3 +618,17 @@ def test_a_classification_dataset_has_one_folder_per_class_in_each_part(w, tmp_p
     assert w.prepare_classification(spec, root, ["train", "val"], 64, "stretch") == root
     assert sorted(p.name for p in (root / "train").iterdir()) == ["0000", "0001"]
     assert len(list((root / "val" / "0001").iterdir())) == 1
+
+
+def test_accumulate_becomes_the_nominal_batch_of_ultralytics(w, fake, tmp_path, capsys):
+    """#319: 1 keeps Ultralytics' own nominal batch (64); above 1 it steps every `accumulate` batches."""
+    assert w.accumulation(8, 1) == (None, 64)
+    assert w.accumulation(48, 1) == (None, 48)
+    assert w.accumulation(4, 3) == (12, 12)
+    w.train(make_spec(tmp_path, batch_size=4))
+    assert "nbs" not in FakeYOLO.instances[0].train_kwargs
+    FakeYOLO.instances.clear()
+    w.train(make_spec(tmp_path / "acc", batch_size=4, accumulate=3))
+    assert FakeYOLO.instances[0].train_kwargs["nbs"] == 12
+    setups = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"setup"' in line]
+    assert any(s.get("effective_batch") == 12 and s.get("accumulate") == 3 for s in setups)

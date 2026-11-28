@@ -12,7 +12,9 @@ network and come back to the photo with the same numbers.
 
 The learning rate follows one schedule per step in every worker (:class:`LrSchedule`): an optional linear
 warmup, then ``none``, ``cosine``, ``step``, ``onecycle`` (its own ramp up and down) or ``plateau``
-(divided by ten when the selection metric stops improving).
+(divided by ten when the selection metric stops improving). Every training step goes through a
+:class:`Stepper`, which adds up the gradients of ``accumulate`` batches before each optimizer step (gradient
+accumulation, #319): the schedule counts those steps.
 
 The device (:func:`pick_device`) is the one the run asked for (``auto``, ``cpu``, ``cuda:N`` or ``mps``),
 checked before anything is trained. Automatic mixed precision (:class:`Precision`) runs the training steps
@@ -535,31 +537,116 @@ class Precision:
             return torch.autocast(device_type="cuda", dtype=torch.float16)
         return contextlib.nullcontext()
 
-    def step(self, loss: Any, optimizer: Any) -> None:
-        """Backward pass and optimizer step (scaled with mixed precision).
+    def check(self, loss: Any) -> None:
+        """Refuse a loss that is not finite before it reaches the gradients.
+
+        Args:
+            loss: the loss tensor of a batch.
+
+        Raises:
+            RuntimeError: the loss is NaN or infinite, with a hint about mixed precision when on.
+        """
+        if bool(torch.isfinite(loss)):
+            return
+        if self.enabled:
+            raise RuntimeError(
+                "The loss is not finite (NaN or infinite) with mixed precision: set amp to off or try a "
+                "lower learning rate."
+            )
+        raise RuntimeError("The loss is not finite: try a lower learning rate.")
+
+    def backward(self, loss: Any) -> None:
+        """Backward pass of a loss (scaled with mixed precision): the gradients add up to those already there.
+
+        Args:
+            loss: the loss tensor.
+        """
+        if self.scaler is None:
+            loss.backward()
+        else:
+            self.scaler.scale(loss).backward()
+
+    def update(self, optimizer: Any) -> None:
+        """One optimizer step with the gradients gathered so far (through the scaler with mixed precision).
+
+        Args:
+            optimizer: the optimizer.
+        """
+        if self.scaler is None:
+            optimizer.step()
+            return
+        self.scaler.step(optimizer)
+        self.scaler.update()
+
+
+def updates_per_epoch(batches: int, accumulate: int = 1) -> int:
+    """Optimizer updates in an epoch of ``batches`` batches when ``accumulate`` batches make one (#319).
+
+    Args:
+        batches: batches in the epoch.
+        accumulate: batches whose gradients add up before each update.
+
+    Returns:
+        The number of updates (a last, shorter group of batches is an update too).
+    """
+    return math.ceil(batches / max(1, accumulate))
+
+
+class Stepper:
+    """The training steps of an epoch: a backward pass every batch, an optimizer update every ``accumulate``.
+
+    With gradient accumulation (#319) the gradients of ``accumulate`` batches add up before the optimizer
+    moves, so the update is the one of a batch ``accumulate`` times larger (each loss is divided by the
+    number of batches of its group). The learning rate schedule counts updates, not batches.
+    """
+
+    def __init__(
+        self, optimizer: Any, precision: Precision, schedule: LrSchedule | None = None, accumulate: int = 1
+    ) -> None:
+        """Keep what a step needs.
+
+        Args:
+            optimizer: the optimizer.
+            precision: the mixed precision of the training.
+            schedule: the learning rate schedule, advanced before each update (``None``: a fixed rate).
+            accumulate: batches whose gradients add up before each update (1 = every batch).
+
+        Raises:
+            ValueError: ``accumulate`` below 1.
+        """
+        if accumulate < 1:
+            raise ValueError(f"accumulate must be at least 1, not {accumulate}.")
+        self.optimizer, self.precision, self.schedule = optimizer, precision, schedule
+        self.accumulate = accumulate
+        self.updates = 0
+
+    def __call__(self, loss: Any, step: int, steps: int) -> bool:
+        """Take the loss of batch ``step`` of ``steps``: backward, and an update at the end of its group.
 
         Args:
             loss: the loss tensor of the batch.
-            optimizer: the optimizer.
+            step: the batch, from 1.
+            steps: batches in the epoch.
+
+        Returns:
+            Whether the optimizer moved (the last batch of a group, or of the epoch).
 
         Raises:
-            RuntimeError: the loss is not finite (NaN or infinite), with a hint about mixed precision when on.
+            RuntimeError: the loss is not finite.
         """
-        if not bool(torch.isfinite(loss)):
-            if self.enabled:
-                raise RuntimeError(
-                    "The loss is not finite (NaN or infinite) with mixed precision: set amp to off or try a "
-                    "lower learning rate."
-                )
-            raise RuntimeError("The loss is not finite: try a lower learning rate.")
-        optimizer.zero_grad()
-        if self.scaler is None:
-            loss.backward()
-            optimizer.step()
-            return
-        self.scaler.scale(loss).backward()
-        self.scaler.step(optimizer)
-        self.scaler.update()
+        self.precision.check(loss)
+        first = (step - 1) // self.accumulate * self.accumulate  # batches before this group
+        group = min(self.accumulate, steps - first)
+        if step == first + 1:
+            self.optimizer.zero_grad()
+        self.precision.backward(loss / group if group > 1 else loss)
+        if step < first + group:
+            return False
+        if self.schedule is not None:
+            self.schedule.advance()
+        self.precision.update(self.optimizer)
+        self.updates += 1
+        return True
 
 
 def pick_device(torch: Any, choice: str = "auto") -> str:

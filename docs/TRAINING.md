@@ -169,7 +169,7 @@ Options chosen on the screen and saved in `config.yaml`:
 | Data | dataset version; for K-fold versions, all folds or one fold |
 | Model | model; start: **transfer learning** (pretrained, backbone frozen, only the head trains) / **fine-tuning** (pretrained, everything trains; backbone learning rate × factor) / **from scratch** |
 | Mode | **single run**, **grid search** (lists of values for some hyperparameters: every combination is a run; at most 50). The values are separated by commas (`0.01, 0.001`); in Portuguese, where the comma is the decimal sign, by `;` or a comma followed by a space (`0,01; 0,001`), and a list of whole numbers by any comma. Thousands may be grouped the way the language writes them (`1.000` in Portuguese, `1,000` in English; `0.001` stays a decimal), and `0,1,0,2` in Portuguese is answered with the separator to use |
-| Hyperparameters | from the catalogue: epochs, batch size, learning rate, optimizer (SGD, Adam, AdamW), weight decay, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, loss and focal gamma, trainable backbone layers, score threshold) |
+| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, loss and focal gamma, trainable backbone layers, score threshold) |
 | Device | *Automatic*, *CPU*, *GPU n* or *Apple GPU (MPS)*: where this run trains (see *Principles*); not part of the saved configuration |
 | Selection | metric that chooses the best epoch / best run, per type: classification accuracy (default) or macro F1; detection, instance segmentation and keypoints mAP50-95 (default) or mAP50; semantic segmentation mIoU (default) or pixel accuracy. Higher is better, except for the error metrics (RMSE and MAE, `catalog.LOWER_IS_BETTER`): the best epoch, the plateau schedule, the ranking of a grid and the comparison then take the lowest value (the spec says `lower_is_better`) |
 
@@ -229,6 +229,15 @@ the batch is **halved**, again and again, down to the smallest batch the model a
 segmentation), and each halving is a warning saying which batch size the training went on with (`warnings` in
 `run.json`, and a `warning:` line in the log). If not even the smallest batch fits, the run fails with a text that
 suggests a smaller image size or the CPU. The CPU and MPS are not probed.
+
+**Gradient accumulation (#319).** `accumulate` (1 to 64, default 1) is the number of batches whose gradients add
+up before each optimizer step: the **effective batch** is `batch_size` × `accumulate`, with the memory of one batch,
+which steadies batch statistics and the updates when only 2 to 8 images fit. Each loss is divided by the batches
+of its group, so the step is the one of the larger batch; a last, shorter group at the end of an epoch is a step
+too. The learning rate schedule (warmup included) counts optimizer steps, not batches. The worker records
+`accumulate` and `effective_batch` in `setup`, and the run's details show the effective batch when it differs
+from the batch. A run made before the option existed resumes as it was: options added later count in the
+`digest` only when they differ from the model's default (`runner.LATER_OPTIONS`).
 
 **Resume, warnings and failures.** A failed or cancelled single run that kept a checkpoint (`checkpoint_epoch` in
 `run.json` and its `last.pt`) shows **Resume** (*Retomar*): it goes on from that epoch with the same number and
@@ -618,6 +627,10 @@ and *Save as model* work as they do for them. The pinned `ultralytics` version i
   `backbone_lr_factor` has no counterpart (one learning rate for the whole network), so the YOLO models do not
   offer it (the catalogue's `without`): an older configuration that still has it is accepted and the factor is
   dropped (the worker's `yolo_backbone_lr_ignored` warning remains for a spec written before this).
+- **Gradient accumulation.** Ultralytics accumulates by itself up to a nominal batch `nbs` (64): it steps
+  every `round(nbs / batch)` batches. `accumulate` 1 keeps that; above 1, `nbs` becomes `batch` × `accumulate`, so
+  it steps every `accumulate` batches like the other workers. The effective batch recorded in `setup` is the one
+  Ultralytics uses in both cases.
 - **Augmentation.** The resolved techniques become Ultralytics hyperparameters: `hflip` and `vflip`
   (`fliplr`, `flipud`), `rotation` (`degrees`), `scale_jitter` (`scale`), `translate` and `color_jitter`
   (`hsv_h`, `hsv_s`, `hsv_v`; contrast has no counterpart); every other augmentation of Ultralytics is off.
