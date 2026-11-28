@@ -1,0 +1,80 @@
+/* Step 4, Data split: the leak report of a split (#609), near-identical images that fall in different parts, in
+ * the preview of a new version and on a saved one, with a dialog that shows the pairs side by side. */
+import { partName } from './names.js';
+import { openModal } from '../shell/dialogs.js';
+import { el, icon } from '../shell/dom.js';
+import { num, t, tn } from '../shell/i18n.js';
+
+/** The name of a part of the report: train, val, test, or `fold<N>` (0-based) for a fold. */
+export function leakPartName(key) {
+  const fold = /^fold(\d+)$/.exec(String(key || ''));
+  return fold ? t('ds.fold', { n: Number(fold[1]) + 1 }) : partName(key);
+}
+
+/** How a pair was found, in words; with its distance when that says something (bits of the hash, cosine on the map). */
+export function kindText(pair) {
+  const kind = t(`leaks.kind_${pair.kind}`);
+  if (pair.kind === 'phash') return `${kind} · ${tn('leaks.bits', pair.distance, { n: num(pair.distance) })}`;
+  if (pair.kind === 'map') return `${kind} · ${t('leaks.distance', { d: num(pair.distance) })}`;
+  return kind;
+}
+
+/** The ways of comparing that ran, joined for a sentence ("same content, perceptual hash"). */
+export const checkedText = (report) => (report.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ');
+
+/** What could not be compared and how to fix it, one sentence per way (none when everything was compared). */
+export function uncheckedNotes(report) {
+  const out = [];
+  const missing = report.unchecked || {};
+  const checked = report.checked || [];
+  if (!checked.includes('phash')) out.push(t('leaks.no_phash'));
+  else if (missing.phash > 0) out.push(tn('leaks.unchecked_phash', missing.phash, { n: num(missing.phash) }));
+  if (!checked.includes('map')) out.push(t('leaks.no_map'));
+  else if (missing.map > 0) out.push(tn('leaks.unchecked_map', missing.map, { n: num(missing.map) }));
+  return out;
+}
+
+const thumb = (projectId, id) => el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' });
+
+/** The dialog with the pairs of the report: each pair side by side, with its parts and how it was found. */
+export function openLeakPairs(report, projectId) {
+  const examples = report.examples || [];
+  const row = (pair) => el('li', { class: 'leak-pair' },
+    ...[[pair.a, pair.parts[0]], [pair.b, pair.parts[1]]].map(([id, part]) => el('figure', null, thumb(projectId, id),
+      el('figcaption', null, el('strong', null, leakPartName(part)), el('span', { class: 'muted' }, ` · ${id}`)))),
+    el('p', { class: 'muted leak-kind' }, kindText(pair), pair.video ? ` · ${t('leaks.same_video')}` : ''));
+  const close = el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.close'));
+  const dlg = el('dialog', { class: 'dialog wide leak-dialog', 'aria-label': t('leaks.title') },
+    el('div', { class: 'dialog-body' },
+      el('h2', null, t('leaks.title')),
+      el('p', null, tn('leaks.found', report.pairs, { n: num(report.pairs), images: num(report.images) })),
+      examples.length < report.pairs ? el('p', { class: 'muted' }, t('leaks.more', { shown: num(examples.length), n: num(report.pairs) })) : null,
+      el('ul', { class: 'leak-pairs' }, ...examples.map(row)),
+      el('p', { class: 'muted' }, t('leaks.fix')),
+      el('div', { class: 'form-actions' }, close)));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.appendChild(dlg);
+  openModal(dlg);
+  close.focus();
+  return dlg;
+}
+
+/** The leak report of a split: an alert with the pairs per part and a button to see them, a line saying none were
+ *  found (with what was compared), or null for a version made before the check existed. `compact` leaves out the
+ *  "none found" line (the cards of the versions only say when there is a leak). */
+export function leakPanel(report, projectId, compact = false) {
+  if (!report || typeof report !== 'object') return null;
+  if (!(report.pairs > 0)) {
+    if (compact) return null;
+    return el('div', { class: 'report-line ds-ok leak-none' }, icon('check'),
+      el('div', null, el('p', null, t('leaks.none')),
+        el('p', { class: 'muted ds-help' }, t('leaks.checked', { list: checkedText(report) }), ...uncheckedNotes(report).map((x) => ` ${x}`))));
+  }
+  const between = (report.by_parts || []).map((x) => el('li', null, `${leakPartName(x.parts[0])} × ${leakPartName(x.parts[1])}: `, el('strong', null, num(x.pairs))));
+  return el('div', { class: 'ds-shared leak-alert', role: 'alert' }, icon('warning', 16),
+    el('div', null,
+      el('p', null, el('strong', null, tn('leaks.found', report.pairs, { n: num(report.pairs), images: num(report.images) }))),
+      between.length ? el('ul', { class: 'leak-between' }, ...between) : null,
+      compact ? null : el('p', { class: 'muted ds-help' }, t('leaks.checked', { list: checkedText(report) }), ...uncheckedNotes(report).map((x) => ` ${x}`)),
+      el('button', { type: 'button', class: 'btn small leak-see', onclick: () => openLeakPairs(report, projectId) }, icon('images', 14), t('leaks.see'))));
+}

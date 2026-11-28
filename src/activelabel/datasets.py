@@ -3,7 +3,10 @@
 A version lives in ``<project>/datasets/v<N>.json`` and never changes once written. The split keeps
 groups of related images (frames of one video, near duplicates) in one part and balances the classes
 across parts with a seeded, deterministic iterative stratification. A regression project (#619) is balanced
-by bins of the values of its first target instead (:func:`regression_strata`).
+by bins of the values of its first target instead (:func:`regression_strata`). On request, the images of one
+task or of one group of the similarity map stay in one part too, or the groups of the map are balanced
+across the parts like the classes; every split reports the near-identical images left in different parts
+(:mod:`activelabel.curation.leaks`, #609).
 """
 
 from __future__ import annotations
@@ -21,6 +24,8 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.curation.issues import curation_path, load_duplicate_of
+from activelabel.curation.leaks import find_leaks
+from activelabel.curation.similarity import SimilarityStore
 from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.video import VideoStore
@@ -47,6 +52,9 @@ MIN_IMAGES = 5  # a part with fewer images gets a warning
 DRIFT = 5.0  # percentage points between requested and real share that trigger a warning
 MAX_NOTE = 1000
 VIDEO_MODES = ("auto", "whole")
+#: What else keeps images together (#609): nothing more than videos and near duplicates, the images of one
+#: task, or the images of one group of the similarity map.
+GROUP_MODES = ("none", "task", "cluster")
 MAX_GAP = 3600.0  # seconds
 MAX_SEED = 2**32 - 1  # what numpy's generators accept
 SEGMENTS_PER_VIDEO = 10  # a split video gives at least about this many segments...
@@ -97,6 +105,10 @@ class DatasetOptions:
             val/test segment of the same video (and val frames that close to a test segment) are left
             out of the version; the gap grows to one frame interval and to the time span of the video's
             near duplicates, up to a tenth of the video (0 = keep every frame).
+        group_by: "none", "task" (the images of one task stay in one part) or "cluster" (the images of one
+            group of the similarity map stay in one part; a video goes with the group of most of its
+            frames). With a group mode videos are never cut.
+        balance_map: balance the groups of the similarity map across the parts, as the classes are.
     """
 
     tasks: list[int] = field(default_factory=list)
@@ -106,6 +118,8 @@ class DatasetOptions:
     seed: int = 42
     videos: str = "auto"
     gap_seconds: float = 0.5
+    group_by: str = "none"
+    balance_map: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
@@ -121,6 +135,8 @@ class DatasetOptions:
             "seed": self.seed,
             "videos": self.videos,
             "gap_seconds": self.gap_seconds,
+            "group_by": self.group_by,
+            "balance_map": self.balance_map,
         }
 
 
@@ -270,12 +286,39 @@ def _parse_tasks(data: dict[str, Any], existing_tasks: list[int]) -> list[int]:
     return list(dict.fromkeys(tasks))
 
 
+def _parse_grouping(data: dict[str, Any]) -> tuple[str, bool]:
+    """Validate what keeps images together and whether the groups of the map are balanced.
+
+    Args:
+        data: The options given by the person.
+
+    Returns:
+        ``(group_by, balance_map)``.
+
+    Raises:
+        CodedError: an unknown group mode, ``balance_map`` not a boolean, or both the map groups kept
+            together and balanced across the parts (they contradict each other).
+    """
+    group_by = data.get("group_by", "none")
+    if group_by not in GROUP_MODES:
+        raise CodedError("group_by_mode", 'Group by must be "none", "task" or "cluster".')
+    balance_map = data.get("balance_map", False)
+    if not isinstance(balance_map, bool):
+        raise CodedError("balance_map_not_bool", "Balance the map groups must be true or false.")
+    if balance_map and group_by == "cluster":
+        raise CodedError(
+            "balance_map_with_cluster",
+            "The groups of the map cannot stay in one part and be spread over the parts at once.",
+        )
+    return group_by, balance_map
+
+
 def parse_options(data: dict[str, Any] | None, existing_tasks: list[int]) -> DatasetOptions:
     """Validate the options given by a person (missing ones take the defaults).
 
     Args:
         data: The options as sent (``split``, ``kfold``, ``seed``, ``background``, ``videos``,
-            ``gap_seconds``, ``tasks``), or ``None``.
+            ``gap_seconds``, ``tasks``, ``group_by``, ``balance_map``), or ``None``.
         existing_tasks: Ids of the tasks the project has.
 
     Returns:
@@ -297,7 +340,8 @@ def parse_options(data: dict[str, Any] | None, existing_tasks: list[int]) -> Dat
         raise CodedError("videos_mode", 'Videos must be "auto" or "whole".')
     gap = _parse_gap(data)
     tasks = _parse_tasks(data, existing_tasks)
-    return DatasetOptions(tasks, split, kfold, background, seed, videos, gap)
+    group_by, balance_map = _parse_grouping(data)
+    return DatasetOptions(tasks, split, kfold, background, seed, videos, gap, group_by, balance_map)
 
 
 @dataclass
@@ -354,8 +398,9 @@ def build_groups(
     duplicate_of: dict[str, str],
     classes_of: dict[str, set[str]],
     segment_of: dict[str, tuple[str, int]] | None = None,
+    bonds: Iterable[tuple[str, str]] = (),
 ) -> list[Group]:
-    """Groups of candidate images: same video, or linked (transitively) as near duplicates.
+    """Groups of candidate images: same video, same bond, or linked (transitively) as near duplicates.
 
     ``videos`` maps image ids (candidates or not) to their video. ``segment_of`` maps the images of
     videos being split to ``(video, segment number)``: those join their segment instead of the whole
@@ -367,6 +412,8 @@ def build_groups(
         duplicate_of: duplicate image id -> id of the image it repeats.
         classes_of: image id -> classes of its labels.
         segment_of: image id -> ``(video, segment number)`` for the videos being split.
+        bonds: ``(image id, key)`` pairs: images with the same key stay together (one task, one group of the
+            similarity map; #609).
 
     Returns:
         The groups, each with its images (in candidate order) and the count of images per class.
@@ -382,6 +429,8 @@ def build_groups(
             sets.union(image_id, f"segment:{video}#{number}")
         elif videos.get(image_id):
             sets.union(image_id, "video:" + videos[image_id])
+    for image_id, key in bonds:
+        sets.union(image_id, "bond:" + key)
     for dup, kept in duplicate_of.items():
         if videos.get(dup) in split_videos and videos.get(dup) == videos.get(kept):
             continue  # neighbouring frames are similar by nature: the safety gap handles the borders
@@ -719,6 +768,8 @@ class Plan:
     videos: list[dict[str, Any]] = field(default_factory=list)
     groups: int = 0
     foldable: int = 0
+    leaks: dict[str, Any] = field(default_factory=dict)
+    map_groups: int = 0
 
     def empty_parts(self) -> list[str]:
         """Parts that were asked to have images (a share above 0) and have none (``fold`` for a fold).
@@ -764,7 +815,8 @@ class Plan:
 
         Returns:
             A JSON-ready dict with the type, options, sizes, stats, warnings, videos, empty parts,
-            number of groups and the largest K-fold.
+            number of groups, the largest K-fold, the leak report (#609) and the number of groups of the
+            similarity map (0 without a map).
         """
         return {
             "type": self.type,
@@ -777,6 +829,8 @@ class Plan:
             "empty_parts": self.empty_parts(),
             "groups": self.groups,
             "max_kfold": self.max_kfold(),
+            "leaks": self.leaks,
+            "map_groups": self.map_groups,
         }
 
 
@@ -1254,6 +1308,7 @@ class _Splitter:
     frames_of: dict[str, list[str]]
     shares: dict[str, float]
     test_share: float
+    bonds: list[tuple[str, str]] = field(default_factory=list)
 
     def smallest(self) -> float:
         """The smallest share a part asks for (a fold's with K-fold).
@@ -1276,7 +1331,8 @@ class _Splitter:
             The parts, folds and numbers of this way of splitting.
 
         Raises:
-            CodedError: K-fold has fewer groups than folds.
+            CodedError: K-fold has fewer groups than folds, or (grouping by task or map group) fewer
+                groups than the parts asked for.
         """
         options, candidates, shares, test_share = self.options, self.candidates, self.shares, self.test_share
         position, frames_of = self.position, self.frames_of
@@ -1286,7 +1342,17 @@ class _Splitter:
             for number, (a, b) in enumerate(_chunks(len(frames_of[video]), pieces)):
                 for i in frames_of[video][a:b]:
                     segment_of[i] = (video, number)
-        groups = build_groups(candidates, self.video_of, self.duplicate_of, self.classes_of, segment_of)
+        groups = build_groups(
+            candidates, self.video_of, self.duplicate_of, self.classes_of, segment_of, self.bonds
+        )
+        if options.group_by != "none" and options.kfold is None and len(groups) < len(shares):
+            raise CodedError(
+                "split_too_few_groups",
+                f"There are only {len(groups)} groups of images for {len(shares)} parts: group differently "
+                "or ask for fewer parts.",
+                groups=len(groups),
+                parts=len(shares),
+            )
         rng = random.Random(options.seed)
         folds: list[list[str]] | None = None
         foldable = len(groups)
@@ -1326,6 +1392,8 @@ class _Splitter:
             slots += [({"part": "fold", "fold": n}, folds[n], k_share) for n in range(options.kfold)]
         largest = max(groups, key=lambda g: len(g.images))
         cause = "video" if any(self.video_of.get(i) for i in largest.images) else "duplicates"
+        if options.group_by != "none":
+            cause = options.group_by
         return _Attempt(
             parts,
             folds,
@@ -1368,6 +1436,62 @@ def _frame_no(record: Any, position: int) -> int:
     return position if record.frame is None else record.frame
 
 
+def map_groups(project_dir: Path) -> dict[str, int]:
+    """The group of each image on the similarity map (images of no group, HDBSCAN noise, are left out).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        Image id -> its group number (empty without a map).
+    """
+    points = SimilarityStore(project_dir).read().get("points") or {}
+    ids, groups = points.get("ids") or [], points.get("group") or []
+    return {str(i): int(g) for i, g in zip(ids, groups, strict=False) if int(g) >= 0}
+
+
+def group_bonds(
+    group_by: str,
+    tasks: list[Any],
+    candidates: list[str],
+    video_of: dict[str, str],
+    groups: dict[str, int],
+) -> list[tuple[str, str]]:
+    """What keeps the candidates together besides videos and near duplicates (see :func:`build_groups`).
+
+    With ``task``, the candidates of one task share a key (an image in two tasks joins them). With
+    ``cluster``, the candidates of one group of the similarity map share a key; the frames of a video all
+    take the group of most of its frames (the smaller group number on a tie), so a video does not glue
+    groups together; an image off the map (or of no group) gets no key.
+
+    Args:
+        group_by: ``none``, ``task`` or ``cluster``.
+        tasks: The tasks of the split (``id`` and ``images``).
+        candidates: The images being split.
+        video_of: Image id -> its video (empty for an image of no video).
+        groups: Image id -> its group on the map (see :func:`map_groups`).
+
+    Returns:
+        ``(image id, key)`` pairs.
+    """
+    chosen = set(candidates)
+    if group_by == "task":
+        return [(i, f"task:{t.id}") for t in tasks for i in t.images if i in chosen]
+    if group_by != "cluster":
+        return []
+    votes: dict[str, Counter[int]] = {}
+    for i in candidates:
+        if video_of.get(i) and i in groups:
+            votes.setdefault(video_of[i], Counter())[groups[i]] += 1
+    majority = {v: min(c.items(), key=lambda kv: (-kv[1], kv[0]))[0] for v, c in votes.items()}
+    out: list[tuple[str, str]] = []
+    for i in candidates:
+        group = majority.get(video_of[i]) if video_of.get(i) else groups.get(i)
+        if group is not None:
+            out.append((i, f"cluster:{group}"))
+    return out
+
+
 def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> Plan:
     """Compute a split (nothing is saved).
 
@@ -1380,7 +1504,8 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         The plan: parts, folds, labels, statistics and warnings.
 
     Raises:
-        CodedError: no image to split, or fewer image groups than K-fold needs.
+        CodedError: no image to split, fewer image groups than K-fold (or, grouping, the parts) need, or
+            the groups of the similarity map asked for without a map.
         ValueError: a split attempt failed (K-fold with too few groups surfaces this way, as a
             ``CodedError``) and no other way of splitting is left to try.
     """
@@ -1427,6 +1552,16 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         )
     video_of = {i: manifest[i].video for i in manifest}
     duplicate_of = load_duplicate_of(project_dir)
+    on_map = map_groups(project_dir)
+    uses_map = options.group_by == "cluster" or options.balance_map
+    if uses_map and not on_map:
+        raise CodedError(
+            "split_no_map", "The groups of the similarity map are needed: compute the map in Curation first."
+        )
+    balance = strata
+    if options.balance_map:  # every group of the map spread over the parts like a class (#609)
+        balance = {i: strata[i] | ({f"map #{on_map[i]}"} if i in on_map else set()) for i in candidates}
+    bonds = group_bonds(options.group_by, [t for t in tasks if t.id in wanted], candidates, video_of, on_map)
     names, fps = _video_meta(project_dir, tasks)
     inf = float("inf")
     frames_of: dict[str, list[str]] = {}
@@ -1452,10 +1587,11 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         ]
 
     big: set[str] = set()
-    if options.videos == "auto" and targets:
+    grouped = options.group_by != "none"  # a task or a map group holds whole videos: none is cut
+    if options.videos == "auto" and targets and not grouped:
         big = {v for v, ids in frames_of.items() if len(ids) >= MIN_SPLIT_FRAMES and len(ids) > min(targets)}
     splitter = _Splitter(
-        options, candidates, position, strata, video_of, duplicate_of, frames_of, shares, test_share
+        options, candidates, position, balance, video_of, duplicate_of, frames_of, shares, test_share, bonds
     )
     final: _Attempt | None
     try:
@@ -1464,7 +1600,9 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         if not big:
             raise
         final = None
-    if options.videos == "auto" and final is not None:  # videos holding a class some part lacks are cut too
+    if (
+        options.videos == "auto" and not grouped and final is not None
+    ):  # videos with a class a part lacks: cut
         every = {c for s in strata.values() for c in s}
         lacking = {
             c
@@ -1566,6 +1704,15 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     analysed = read_json(curation_path(project_dir), {}).get("duplicate_of") is not None
     if not analysed:
         warnings.append({"code": "no_curation"})
+    off_map = sum(1 for i in candidates if i not in on_map)
+    if uses_map and off_map:  # images added after the map, or of no group: they follow no map group
+        warnings.append({"code": "map_incomplete", "images": off_map})
+    part_of = {i: p for p, ids in parts.items() for i in ids}
+    part_of.update({i: f"fold{n}" for n, f in enumerate(folds or []) for i in f})
+    order = list(PARTS) if folds is None else ["test", *[f"fold{n}" for n in range(len(folds))]]
+    leaks = find_leaks(project_dir, manifest, part_of, order)
+    if leaks["pairs"]:  # near-identical images on both sides: the scores are optimistic
+        warnings.append({"code": "split_leaks", "pairs": leaks["pairs"], "images": leaks["images"]})
     unused = [c for c in project.classes if c not in found]
     if unused:  # a class of the project that no image of the split has: the model cannot learn it (#636)
         warnings.append({"code": "classes_unused", "classes": unused})
@@ -1589,6 +1736,8 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         videos=videos,
         groups=final.groups,
         foldable=final.foldable,
+        leaks=leaks,
+        map_groups=len(set(on_map.values())),
     )
 
 
@@ -1655,7 +1804,8 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
         stale: the version's ``stale`` counts (see ``stale_counts``).
 
     Returns:
-        The summary; ``incomplete`` is true when some image of the version is no longer in the project.
+        The summary; ``incomplete`` is true when some image of the version is no longer in the project;
+        ``leaks`` is the leak report frozen with the version (None for a version made before #609).
     """
     folds = data.get("folds")
     if folds is not None:
@@ -1674,6 +1824,7 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
         "stats": data["stats"],
         "warnings": data["warnings"],
         "videos": data.get("videos", []),
+        "leaks": data.get("leaks"),
         "incomplete": bool(ids - manifest_ids),
         "stale": stale,
     }
@@ -1756,6 +1907,7 @@ class DatasetStore:
                 "stats": plan.stats,
                 "warnings": plan.warnings,
                 "videos": plan.videos,
+                "leaks": plan.leaks,
                 "fingerprint": plan.fingerprint(),
                 "excluded_at_creation": sorted(
                     i for i, r in Manifest(self.project_dir).load().items() if r.status != ACTIVE

@@ -2,6 +2,7 @@
  * with its checks, and what changed in the labels since a version was made. */
 import { partBalance } from './distributions.js';
 import { exportRow } from './export.js';
+import { leakPanel } from './leaks.js';
 import { partName, taskBadge } from './names.js';
 import { api, errorParams } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
@@ -49,6 +50,11 @@ export function realSplitText(version) {
   const counts = ['train', 'val', 'test'].filter((p) => sizes[p] != null).map((p) => Number(sizes[p]) || 0);
   return counts.length > 1 && counts.some((n) => n > 0) ? `${sharesOf(counts).join('/')} %` : '';
 }
+/** What keeps images together (#609): only videos and near duplicates, the images of one Task, or one group of the
+ *  similarity map. */
+export const GROUP_MODES = ['none', 'task', 'cluster'];
+/** Why the real split differs from the one asked for, as the suffix of its text: a cut-free video says nothing more. */
+export const driftReason = (cause) => (cause === 'video' ? '' : ['duplicates', 'task', 'cluster'].includes(cause) ? `_${cause}` : '_generic');
 export const staleCount = (v) => { const s = v.stale || {}; return ['changed_images', 'added', 'removed', 'excluded', 'restored'].reduce((n, k) => n + (s[k] || 0), 0); };
 
 export function datasetsPanel(page) {
@@ -112,12 +118,14 @@ export function datasetsPanel(page) {
     const empty = new Set(items.filter((x) => x.n === 0).map((x) => (x.fold != null ? `fold${x.fold}` : x.part)));
     const seen = new Set();
     const out = [];
+    /* why the proportions moved: the largest group that must stay together (a ratio drift alone does not say) */
+    const groupCause = ((warnings || []).find((w) => w.code === 'group_too_big') || {}).cause;
     for (const w of warnings || []) {
       if (w.code === 'video_split') continue;
       const where = w.fold != null ? `fold${w.fold}` : w.part;
       let x = w;
       if (empty.has(where) && /class_missing|few_images/.test(String(w.code))) x = { code: 'part_empty', part: w.part, fold: w.fold };
-      else if (/drift|group/.test(String(w.code))) x = { code: 'drift' };
+      else if (/drift|group/.test(String(w.code))) x = { code: 'drift', cause: groupCause };
       const key = JSON.stringify([x.code, x.part, x.fold, x.class]);
       if (!seen.has(key)) { seen.add(key); out.push(x); }
     }
@@ -213,9 +221,10 @@ export function datasetsPanel(page) {
     if (/drift|group/.test(code)) {
       const total = totalOf(items);
       const real = total > 0 ? pctsOf(items).join('/') : items.map(() => 0).join('/');
-      const why = w.cause === 'video' ? '' : w.cause === 'duplicates' ? '_duplicates' : '_generic';  // only frames of a video talk about videos
-      return short ? t('ds.b_group_drift', { real }) : t(`ds.w_group_drift${why}`, { real });
+      return short ? t('ds.b_group_drift', { real }) : t(`ds.w_group_drift${driftReason(w.cause)}`, { real });   // only frames of a video talk about videos
     }
+    if (code === 'map_incomplete') return tn(short ? 'ds.b_map_incomplete' : 'ds.w_map_incomplete', w.images || 0, { n: num(w.images || 0) });
+    if (code === 'split_leaks') return tn(short ? 'ds.b_split_leaks' : 'ds.w_split_leaks', w.pairs || 0, { n: num(w.pairs || 0), images: num(w.images || 0) });
     if (/dup|curation/.test(code)) return short ? t('ds.b_duplicates') : t('ds.w_duplicates');
     return tr(`ds.w_${code}`, code);
   }
@@ -234,6 +243,7 @@ export function datasetsPanel(page) {
     class_missing: 'classes', classes_missing: 'classes', part_empty: 'size', few_images: 'size',
     labels_without_geometry: 'labels', multiple_classes: 'labels', keypoints_count_mismatch: 'labels',
     classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
+    split_leaks: 'leaks', map_incomplete: 'curation',
   };
   const warnGroup = (w) => WARN_GROUP[w.code] || (/drift|group/.test(String(w.code)) ? 'balance' : 'other');
   function warnSummary(list) {
@@ -247,9 +257,13 @@ export function datasetsPanel(page) {
     const sizes = normSizes(v);
     const items = partItems(sizes, v.options);
     const bg = backgroundOf(v.stats);
-    const cleaned = cleanWarnings(v.warnings, items).filter((w) => w.code !== 'video_parts_shared');
+    const cleaned = cleanWarnings(v.warnings, items).filter((w) => w.code !== 'video_parts_shared' && w.code !== 'split_leaks');
     const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
     const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(w, v.videos) }, icon('video', 14), t('ds.b_video_split', { n: num(w.segments) })));
+    const grouping = (v.options || {}).group_by;
+    if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
+    if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));
+    if (v.leaks && !(v.leaks.pairs > 0)) infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: (v.leaks.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ') }) }, icon('check', 14), t('leaks.badge_none')));
     const id = `ds-v${v.version}`;
     const noTrain = trainBlockReason(sizes);
     const stale = staleCount(v);
@@ -268,6 +282,7 @@ export function datasetsPanel(page) {
         el('summary', null, icon('warning', 14), warnSummary(cleaned)),
         el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,
       sharedAlert(sharedVideos(v.warnings)),
+      leakPanel(v.leaks, projectId, true),
       infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
       noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
       stale ? el('div', { class: 'ds-stale', role: 'status' },
@@ -341,7 +356,7 @@ export function datasetsPanel(page) {
       return;
     }
     const cls = isClassification();
-    const st = { tasks: new Set(tasks.map((x) => x.id)), mode: 'split', bg: false, maxK: null, blocked: false };
+    const st = { tasks: new Set(tasks.map((x) => x.id)), mode: 'split', bg: false, maxK: null, blocked: false, noMap: false };
     let timer = null;
     let token = 0;
 
@@ -358,6 +373,16 @@ export function datasetsPanel(page) {
     const note = el('input', { type: 'text', id: 'ds-note', maxlength: String(MAX_NOTE), autocomplete: 'off' });
     const bgBox = el('input', { type: 'checkbox', id: 'ds-bg', role: 'switch' });
     const videosSel = el('select', { id: 'ds-videos' }, el('option', { value: 'auto' }, t('ds.videos_auto')), el('option', { value: 'whole' }, t('ds.videos_whole')));
+    /* what keeps images together (#609); the map options wait for a preview that says a similarity map exists */
+    const groupSel = el('select', { id: 'ds-group', 'aria-describedby': 'ds-group-help' }, ...GROUP_MODES.map((m) => el('option', { value: m }, t(`ds.group_${m}`))));
+    const balanceBox = el('input', { type: 'checkbox', id: 'ds-balance-map', role: 'switch' });
+    const mapNote = el('p', { class: 'muted ds-help', hidden: true }, t('ds.map_needed'));
+    const syncGroup = () => {
+      const grouped = groupSel.value !== 'none';
+      if (groupSel.value === 'cluster') balanceBox.checked = false;   // one map group cannot stay together and be spread too
+      balanceBox.disabled = groupSel.value === 'cluster' || st.noMap;
+      videosSel.disabled = grouped;   // a Task or a map group holds whole videos
+    };
     const gapInput = el('input', { type: 'text', id: 'ds-gap', inputmode: 'decimal', autocomplete: 'off', value: num(0.5) });   // text: "0,5" in pt
     /* the safety gap is a choice: on by default, off sends 0 seconds (frames of one video may then sit on both sides) */
     const gapBox = el('input', { type: 'checkbox', id: 'ds-gap-on', role: 'switch', checked: true });
@@ -375,6 +400,8 @@ export function datasetsPanel(page) {
       bgBox.checked = st.bg;
       seed.value = String(o.seed != null ? o.seed : 42);
       videosSel.value = o.videos || 'auto';
+      groupSel.value = GROUP_MODES.includes(o.group_by) ? o.group_by : 'none';
+      balanceBox.checked = !!o.balance_map;
       const gapSeconds = o.gap_seconds != null ? Number(o.gap_seconds) : 0.5;
       gapBox.checked = gapSeconds > 0;
       gapInput.value = num(gapSeconds > 0 ? gapSeconds : 0.5);
@@ -465,7 +492,7 @@ export function datasetsPanel(page) {
       const badGap = !(gap >= 0 && gap <= 3600) || (gapBox.checked && gap === 0);
       if (badGap) gapInput.setAttribute('aria-invalid', 'true'); else gapInput.removeAttribute('aria-invalid');
       if (badGap) return { error: t('ds.err_gap') };
-      const body = { tasks: [...st.tasks], background: cls ? false : st.bg, seed: sd, videos: videosSel.value, gap_seconds: gap };
+      const body = { tasks: [...st.tasks], background: cls ? false : st.bg, seed: sd, videos: videosSel.value, gap_seconds: gap, group_by: groupSel.value, balance_map: balanceBox.checked };
       if (st.mode === 'split') {
         const s = { train: raw(train), val: raw(val), test: raw(test) };
         const bad = ['train', 'val', 'test'].find((k) => !validPct({ train, val, test }[k]));
@@ -505,6 +532,7 @@ export function datasetsPanel(page) {
       const items = partItems(sizes, d.options);
       limitK(d.max_kfold);
       videoOpts.hidden = !(Array.isArray(d.videos) && d.videos.length);
+      noMap(!(d.map_groups > 0));
       const blocked = (d.empty_parts || []).filter((p) => p === 'train' || p === 'val');
       st.blocked = blocked.length > 0;
       const reason = trainBlockReason(sizes);
@@ -558,7 +586,7 @@ export function datasetsPanel(page) {
       }
       paint();
       const warns = cleanWarnings(d.warnings, items).filter((w) => !(w.code === 'part_empty' && blocked.includes(w.part)))  // said above, with the choice
-        .filter((w) => w.code !== 'video_parts_shared')
+        .filter((w) => w.code !== 'video_parts_shared' && w.code !== 'split_leaks')   // said by the leak report
         .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, items)));
       const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(w, d.videos)));
       fill(previewBox,
@@ -569,6 +597,7 @@ export function datasetsPanel(page) {
         more,
         balanceBox,
         sharedAlert(sharedVideos(d.warnings)),
+        leakPanel(d.leaks, projectId),
         warns.length || emptyNote ? el('ul', { class: 'ds-warns', 'aria-label': t('ds.warnings') }, emptyNote, ...warns) : el('p', { class: 'report-line ds-ok' }, icon('check'), t('ds.no_warnings')),
         infos.length ? el('ul', { class: 'ds-warns ds-infos' }, ...infos) : null);
     }
@@ -586,6 +615,7 @@ export function datasetsPanel(page) {
         if (mine !== token) return;
         create.disabled = true;  // a version the server refuses to preview cannot be created
         if (err.code === 'kfold_too_few_groups') limitK(err.params.groups);  // that many groups is the most folds
+        if (err.code === 'split_no_map') noMap(true);
         showMsg(err.message || String(err), 'ds-error');
       }
     }
@@ -601,6 +631,16 @@ export function datasetsPanel(page) {
       showMsg(t('ds.previewing'));
       timer = setTimeout(runPreview, 400);
     }
+
+    /* without a similarity map its groups cannot be used: the options say so instead of failing */
+    function noMap(missing) {
+      st.noMap = missing;
+      groupSel.querySelector('option[value="cluster"]').disabled = missing;
+      mapNote.hidden = !missing;
+      syncGroup();
+    }
+    groupSel.addEventListener('change', () => { syncGroup(); changed(); });
+    balanceBox.addEventListener('change', changed);
 
     let kfoldRadio = null;
     const modeOpt = (mode, label) => {
@@ -621,6 +661,10 @@ export function datasetsPanel(page) {
           el('fieldset', { class: 'field' }, el('legend', null, t('ds.split')),
             el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('ds.split') }, modeOpt('split', t('ds.mode_split')), modeOpt('kfold', t('ds.mode_kfold'))),
             modeBox),
+          el('fieldset', { class: 'field ds-group' }, el('legend', null, t('ds.group_by')),
+            field(t('ds.group_label'), groupSel), el('p', { class: 'muted ds-help', id: 'ds-group-help' }, t('ds.group_help')),
+            el('div', { class: 'field ds-switch' }, el('label', { for: 'ds-balance-map', class: 'ds-check' }, balanceBox, el('span', null, t('ds.balance_map'))),
+              el('p', { class: 'muted ds-help' }, t('ds.balance_map_help')), mapNote)),
           bgRow,
           el('details', { class: 'ds-adv field' }, el('summary', null, t('ds.advanced')),
             field(t('ds.seed'), seed), el('p', { class: 'muted ds-help' }, t('ds.seed_help')),
@@ -658,6 +702,7 @@ export function datasetsPanel(page) {
     dlg.addEventListener('close', () => { clearTimeout(timer); token += 1; dlg.remove(); returnFocus(trigger, opener, node.querySelector('.ds-empty-actions .btn')); });
     drawMode();
     syncGap();
+    syncGroup();
     document.body.appendChild(dlg);
     openModal(dlg);
     changed();

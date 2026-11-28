@@ -6,12 +6,15 @@ from collections import Counter
 import pytest
 
 from activelabel.curation.issues import curation_path
+from activelabel.curation.similarity import SimilarityStore
 from activelabel.datasets import (
     MAX_SEED,
     DatasetStore,
     Group,
     assign,
     build_groups,
+    group_bonds,
+    map_groups,
     parse_options,
     plan_split,
     regression_strata,
@@ -1055,3 +1058,173 @@ def test_a_regression_split_leaves_out_images_without_values_and_keeps_one_value
     used = {i for f in p.folds for i in f} | set(p.parts["test"])
     assert "empty" not in used and len(used) == 20
     assert p.labels["i000"] == [{"label": "age", "value": 0.0}]
+
+
+# ---------------------------------------------------------------- grouping and leaks (#609)
+
+
+def save_map(pdir, groups):
+    """A similarity map whose ``groups`` is ``{image id: group number}``."""
+    SimilarityStore(pdir).update(
+        points={"ids": list(groups), "xy": [[0, 0]] * len(groups), "group": list(groups.values())}
+    )
+
+
+def tasks_of(n_tasks, n=100):
+    ids = list(balanced(n))
+    return [ids[k::n_tasks] for k in range(n_tasks)]
+
+
+def assert_whole(groups, where):
+    for members in groups:
+        assert len({where[i] for i in members}) == 1, members
+
+
+def test_grouping_options_validation():
+    ok = parse_options({"group_by": "task", "balance_map": False}, [1])
+    assert (ok.group_by, ok.balance_map) == ("task", False)
+    assert ok.as_dict()["group_by"] == "task" and ok.as_dict()["balance_map"] is False
+    assert parse_options({}, [1]).group_by == "none"
+    for bad, code in (
+        ({"group_by": "folder"}, "group_by_mode"),
+        ({"balance_map": "yes"}, "balance_map_not_bool"),
+        ({"group_by": "cluster", "balance_map": True}, "balance_map_with_cluster"),
+    ):
+        with pytest.raises(CodedError) as caught:
+            parse_options(bad, [1])
+        assert caught.value.code == code
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_group_by_task_keeps_each_task_in_one_part_and_balances_the_classes(tmp_path, seed):
+    chunks = tasks_of(20)
+    pdir, project = build(tmp_path, balanced(), tasks=chunks)
+    p = plan(pdir, project, group_by="task", seed=seed)
+    assert_whole(chunks, part_of(p))
+    for name in ("train", "val", "test"):
+        assert set(p.stats[name]["objects"]) == {"a", "b", "c", "rare"}, name
+    assert p.sizes() == {"train": 70, "val": 20, "test": 10}  # 20 equal tasks reach the shares exactly
+    assert p.options.as_dict()["group_by"] == "task"
+
+
+def test_group_by_task_with_kfold_keeps_each_task_in_one_fold(tmp_path):
+    chunks = tasks_of(12)
+    pdir, project = build(tmp_path, balanced(), tasks=chunks)
+    p = plan(pdir, project, group_by="task", kfold=4, split={"train": 0, "val": 0, "test": 25})
+    where = part_of(p) | {i: f"fold{n}" for n, f in enumerate(p.folds) for i in f}
+    assert_whole(chunks, where)
+    assert all(p.folds) and p.parts["test"]
+
+
+def test_group_by_task_with_too_few_tasks_is_refused_with_a_code(tmp_path):
+    pdir, project = build(tmp_path, balanced(), tasks=tasks_of(2))
+    with pytest.raises(CodedError) as caught:
+        plan(pdir, project, group_by="task")
+    assert caught.value.code == "split_too_few_groups" and caught.value.params == {"groups": 2, "parts": 3}
+    plan(pdir, project, group_by="task", split={"train": 50, "val": 50, "test": 0})  # two parts: fine
+    with pytest.raises(CodedError) as folds:
+        plan(pdir, project, group_by="task", kfold=3, split={"train": 0, "val": 0, "test": 0})
+    assert folds.value.code == "kfold_too_few_groups"
+
+
+def test_group_by_task_keeps_a_big_video_whole(tmp_path):
+    videos = {f"i{k:03d}": "v1" for k in range(0, 80)}
+    rest = [[i for i in chunk if i not in videos] for chunk in tasks_of(5)]
+    pdir, project = build(tmp_path, balanced(), videos=videos, tasks=[list(videos), *rest])
+    p = plan(pdir, project, group_by="task")
+    assert len({part_of(p)[i] for i in videos}) == 1
+    assert not any(v["split"] for v in p.videos)
+    auto = plan(pdir, project)
+    assert any(v["split"] for v in auto.videos)  # without grouping the same video is cut
+
+
+def test_group_by_cluster_keeps_each_map_group_in_one_part(tmp_path):
+    pdir, project = build(tmp_path, balanced())
+    groups = {i: n % 10 for n, i in enumerate(balanced())}
+    save_map(pdir, groups)
+    p = plan(pdir, project, group_by="cluster")
+    assert_whole([[i for i, g in groups.items() if g == k] for k in range(10)], part_of(p))
+    assert p.map_groups == 10 and p.preview()["map_groups"] == 10
+    big = [w for w in p.warnings if w["code"] == "group_too_big"]
+    assert all(w["cause"] == "cluster" for w in big)
+
+
+def test_cluster_bonds_take_the_majority_group_of_a_video_and_skip_images_off_the_map():
+    video_of = {"f1": "v", "f2": "v", "f3": "v", "x": "", "y": ""}
+    groups = {"f1": 2, "f2": 2, "f3": 5, "x": 5}
+    bonds = group_bonds("cluster", [], ["f1", "f2", "f3", "x", "y"], video_of, groups)
+    assert bonds == [("f1", "cluster:2"), ("f2", "cluster:2"), ("f3", "cluster:2"), ("x", "cluster:5")]
+    task = type("T", (), {"id": 4, "images": ["x", "zz"]})()
+    assert group_bonds("task", [task], ["x", "y"], video_of, groups) == [("x", "task:4")]
+    assert group_bonds("none", [task], ["x"], video_of, groups) == []
+
+
+def test_map_groups_leave_out_noise_and_are_empty_without_a_map(tmp_path):
+    assert map_groups(tmp_path) == {}
+    save_map(tmp_path, {"a": 0, "b": -1})
+    assert map_groups(tmp_path) == {"a": 0}
+
+
+def test_the_map_options_without_a_map_are_refused_with_a_code(tmp_path):
+    pdir, project = build(tmp_path, balanced())
+    for options in ({"group_by": "cluster"}, {"balance_map": True}):
+        with pytest.raises(CodedError) as caught:
+            plan(pdir, project, **options)
+        assert caught.value.code == "split_no_map"
+    assert plan(pdir, project).map_groups == 0
+
+
+def test_balance_map_spreads_every_map_group_over_the_parts(tmp_path):
+    spec = {f"i{k:03d}": ["a"] for k in range(100)}  # one class: only the map tells the scenes apart
+    pdir, project = build(tmp_path, spec)
+    groups = {i: (0 if n < 80 else 1) for n, i in enumerate(spec)}  # a scene of 20 images
+    save_map(pdir, groups)
+    where = part_of(plan(pdir, project, balance_map=True))
+    assert Counter(where[i] for i, g in groups.items() if g == 1) == {"train": 14, "val": 4, "test": 2}
+    off = dict(groups)
+    off.pop("i000")
+    save_map(pdir, off)
+    assert {"code": "map_incomplete", "images": 1} in plan(pdir, project, balance_map=True).warnings
+
+
+def test_leaks_of_a_cut_video_are_reported_in_the_preview_and_the_version(tmp_path):
+    videos = dict.fromkeys(balanced(), "v1")
+    pdir, project = build(tmp_path, balanced(), videos=videos, fps=1)
+    Manifest(pdir).update({i: {"phash": "0" * 16} for i in videos})  # every frame looks the same
+    p = plan(pdir, project, gap_seconds=0.5)
+    assert any(v["split"] for v in p.videos)
+    leaks = p.preview()["leaks"]
+    assert leaks["pairs"] > 0 and leaks["checked"] == ["exact", "phash"]
+    assert all(e["video"] and e["parts"][0] != e["parts"][1] for e in leaks["examples"])
+    assert {"code": "split_leaks", "pairs": leaks["pairs"], "images": leaks["images"]} in p.warnings
+    store = DatasetStore(pdir)
+    summary = store.create(p)
+    assert summary["leaks"] == leaks and store.get(summary["version"])["leaks"] == leaks
+    whole = plan(pdir, project, videos="whole", split={"train": 100, "val": 0, "test": 0})
+    assert whole.leaks["pairs"] == 0 and not [w for w in whole.warnings if w["code"] == "split_leaks"]
+
+
+def test_leaks_between_folds_use_fold_names(tmp_path):
+    pdir, project = build(tmp_path, balanced(40))
+    Manifest(pdir).update({"i000": {"phash": "0" * 16}, "i020": {"phash": "0" * 16}})
+    found = False
+    for seed in range(6):
+        p = plan(pdir, project, kfold=4, split={"train": 0, "val": 0, "test": 0}, seed=seed)
+        where = {i: f"fold{n}" for n, f in enumerate(p.folds) for i in f}
+        apart = where.get("i000") != where.get("i020")
+        assert p.leaks["pairs"] == int(apart)
+        if apart:
+            found = True
+            assert set(p.leaks["examples"][0]["parts"]) == {where["i000"], where["i020"]}
+    assert found
+
+
+def test_a_version_made_before_the_leak_check_has_no_report(tmp_path):
+    pdir, project = build(tmp_path, balanced(20))
+    store = DatasetStore(pdir)
+    number = store.create(plan(pdir, project))["version"]
+    path = pdir / "datasets" / f"v{number}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.pop("leaks")
+    write_json(path, data)
+    assert store.get(number)["leaks"] is None

@@ -236,3 +236,31 @@ def test_export_refusals_are_coded_and_a_failed_export_leaves_no_file(tmp_path, 
     assert list((tmp_path / "tmp").iterdir()) == []  # the download leaves nothing behind either
     client.get(f"{BASE}/1/export", params={"format": "yolo"})
     assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_preview_and_version_carry_the_grouping_and_the_leak_report(tmp_path):
+    client, _, _ = _setup(tmp_path)
+    preview = client.post(
+        BASE + "/preview", json={"group_by": "task", "split": {"train": 100, "val": 0, "test": 0}}
+    )
+    assert preview.status_code == 200, preview.text
+    body = preview.json()
+    assert body["options"]["group_by"] == "task" and body["options"]["balance_map"] is False
+    assert body["leaks"]["pairs"] == 0 and "exact" in body["leaks"]["checked"] and body["map_groups"] == 0
+    created = client.post(
+        BASE, json={"group_by": "task", "split": {"train": 100, "val": 0, "test": 0}}
+    ).json()
+    assert created["leaks"] == body["leaks"] and created["options"]["group_by"] == "task"
+
+
+def test_grouping_errors_carry_their_codes(tmp_path):
+    client, _, _ = _setup(tmp_path)
+    for body, code in (
+        ({"group_by": "task"}, "split_too_few_groups"),  # one task for three parts
+        ({"group_by": "cluster"}, "split_no_map"),
+        ({"balance_map": True}, "split_no_map"),
+        ({"group_by": "x"}, "group_by_mode"),
+        ({"group_by": "cluster", "balance_map": True}, "balance_map_with_cluster"),
+    ):
+        reply = client.post(BASE + "/preview", json=body)
+        assert reply.status_code == 400 and reply.json()["code"] == code, (body, reply.text)
