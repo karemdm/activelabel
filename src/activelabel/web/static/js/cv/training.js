@@ -61,6 +61,23 @@ export function effectiveBatch(setup) {
   return t('tr.setup_effective_value', { n: num(n), batch: num(batch), k: num(Math.round(n / batch)) });
 }
 
+/** What a repeated training needs to know (#327), from the worker's `setup.reproducibility` and the run's
+ *  configuration: [label, value] pairs for the seed, the deterministic mode, the dataset version (and its
+ *  fingerprint) and the software. A run made before the record has only the dataset line. */
+export function reproducibilityRows(record, config) {
+  const rec = record || {};
+  const c = config || {};
+  const software = [rec.python && `Python ${rec.python}`, rec.torch && `PyTorch ${rec.torch}`, rec.cuda && `CUDA ${rec.cuda}`, rec.cudnn && `cuDNN ${rec.cudnn}`, rec.numpy && `NumPy ${rec.numpy}`].filter(Boolean).join(' · ');
+  const dataset = c.dataset == null ? '' : [t('tr.dataset_short', { n: c.dataset }), c.dataset_fingerprint ? String(c.dataset_fingerprint).slice(0, 12) : ''].filter(Boolean).join(' · ');
+  return [
+    [t('tr.p.seed'), rec.seed == null ? '' : String(rec.seed)],
+    [t('tr.p.deterministic'), rec.deterministic == null ? '' : t(rec.deterministic ? 'tr.opt.on' : 'tr.opt.off')],
+    [t('tr.dataset'), dataset],
+    [t('tr.repro_software'), software],
+    [t('tr.repro_platform'), rec.platform || ''],
+  ].filter(([, value]) => value);
+}
+
 export function trainingPanel(page) {
   const { ctx, projectId, renderStepper } = page;
   const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
@@ -89,6 +106,8 @@ export function trainingPanel(page) {
   const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
   const choiceName = (c) => tr(`tr.opt.${c}`, String(c));
   const fmtVal = (v) => (typeof v === 'number' ? nf3.format(v) : String(v));
+  /* a hyperparameter value as the details show it: a choice by its name, on/off for a switch (ema, deterministic), a number exactly */
+  const paramText = (v) => (typeof v === 'string' ? choiceName(v) : typeof v === 'boolean' ? choiceName(v ? 'on' : 'off') : plain(v));
   const plain = (v) => nfExact.format(Number(v));   // hyperparameters are shown exactly (no rounding of 0.0001), with the decimal sign of the language
   const foldCount = (v) => Number((v.options || {}).kfold) || (Array.isArray(v.folds) ? v.folds.length : 0) || (v.sizes && Array.isArray(v.sizes.folds) ? v.sizes.folds.length : 0);
   const foldText = (f) => (f == null ? '' : f === 'all' ? t('tr.fold_all') : t('ds.fold', { n: Number(f) + 1 }));
@@ -243,7 +262,7 @@ export function trainingPanel(page) {
         r.status === 'done' && !r.model_number ? saveButton : null,
         ACTIVE(r) ? act('cancel', t('tr.cancel'), () => cancelRun(r), 'danger-outline') : null,
         resumable(r) ? el('button', { type: 'button', class: 'btn small primary', 'data-act': 'resume', title: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: once(() => resumeRun(r)) }, t('tr.resume')) : null,
-        r.config_error ? null : act('again', t('tr.reproduce'), once(() => reproduceRun(r))),
+        r.config_error ? null : repeatButton(r),
         ACTIVE(r) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('tr.delete_aria', { n: r.number }), title: t('tr.delete'), onclick: () => removeRun(r) }, icon('trash', 18))));
   }
 
@@ -358,12 +377,17 @@ export function trainingPanel(page) {
     } catch (err) { toastError(err); }
     await load(true);
   }
-  async function reproduceRun(r) {
-    try {
-      const made = await api('POST', `/projects/${projectId}/runs/${r.number}/reproduce`);
-      toast(t('tr.created', { n: made.number }), 'success', 4000);
-    } catch (err) { toastError(err); }
-    await load(true);
+  /* "Repeat" (#327): the new-run dialog, filled with the configuration of run `r` (model, start, mode, metric,
+     hyperparameters or grid lists, augmentation list, dataset version and fold, device), to start as it is or changed */
+  function repeatButton(r) {
+    const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'again', title: t('tr.repeat_help'), onclick: once(() => repeatRun(r, button)) }, t('tr.reproduce'));
+    return button;
+  }
+  async function repeatRun(r, trigger) {
+    let run;
+    try { run = await api('GET', `/projects/${projectId}/runs/${r.number}`); } catch (err) { toastError(err); return; }
+    if (!run.config) { toast(t('tr.config_error'), 'error'); return; }
+    await openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto' });
   }
   function saveModel(r) {
     const spec = modelOf(r.model);
@@ -453,7 +477,9 @@ export function trainingPanel(page) {
     check.focus();
   }
 
-  async function openNew(trigger, version = null) {
+  /* The new-run dialog. `version`: the dataset version proposed first; `preset`: the configuration of a run to
+     repeat (#327), with its `number` and `device`, whose values fill the form */
+  async function openNew(trigger, version = null, preset = null) {
     const opener = document.activeElement;   // the empty state's own button when the header one is hidden
     let cat;
     let versions;
@@ -473,8 +499,13 @@ export function trainingPanel(page) {
     const firstFamily = (models.find((m) => !blocked(m.family)) || {}).family;
     const first = firstFamily ? defaultModel(models, firstFamily, defaultArch) : null;
     if (!versions.length || !first) { toast(t('tr.no_options'), 'error'); return; }
+    /* the model of a repeated run, unless it left the catalogue or waits for its licence */
+    const presetModel = preset ? models.find((m) => m.id === preset.model && !blocked(m.family)) || null : null;
+    const shown = presetModel || first;
 
-    const st = { dataset: (versions.find((v) => v.version === version) || versions[0]).version, fold: 'all', family: first.family, model: first.id, start: 'transfer', mode: 'single', metric: '', vals: {}, sel: {}, aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null };
+    const st = { dataset: (versions.find((v) => v.version === version) || versions[0]).version, fold: 'all', family: shown.family, model: shown.id,
+      start: presetModel ? preset.start || 'transfer' : 'transfer', mode: presetModel && preset.mode === 'grid' ? 'grid' : 'single', metric: presetModel ? preset.metric || '' : '',
+      vals: {}, sel: {}, aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null };
     const versionOf = () => versions.find((v) => v.version === st.dataset);
     const modelNow = () => models.find((m) => m.id === st.model);
     let active = [];       // parameter specs shown now
@@ -544,7 +575,7 @@ export function trainingPanel(page) {
     /* a very large network on a computer that trains on the CPU (#668): said before it is started */
     const cpuWarning = el('p', { class: 'report-line warn tr-cpu-warning', id: 'tr-cpu-warning', role: 'status', hidden: true });
     let shownModel = null;   // the model the form holds values of
-    let touched = false;     // the person chose a model: the size this computer suits is no longer proposed
+    let touched = !!presetModel;   // the person (or the repeated run) chose a model: the size this computer suits is no longer proposed
     /* architecture (or generation) and size (or variant) of the family (#632); the task is the project's */
     const picker = modelPicker({ models, family: st.family, model: st.model, onChange: (m, sizeOnly) => { st.model = m.id; drawModel(sizeOnly); } });
     picker.archField.addEventListener('change', () => { touched = true; });
@@ -596,7 +627,9 @@ export function trainingPanel(page) {
     const deviceSel = sel('tr-device', ...['auto', 'cpu'].map((d) => el('option', { value: d }, deviceName(d))));
     api('GET', '/training/environment').then((env) => {
       st.env = env;
+      const keep = deviceSel.value !== 'auto' ? deviceSel.value : (preset && preset.device) || 'auto';   // a repeated run keeps its device when it is here
       fill(deviceSel, ...(env.devices || ['auto', 'cpu']).map((d) => el('option', { value: d }, deviceName(d))));
+      if ((env.devices || []).includes(keep)) deviceSel.value = keep;
       if (shownModel) drawModelNote(modelNow());
       if (env.default_size) picker.setSuggested(env.default_size, !touched);
       drawCpuWarning();
@@ -967,6 +1000,36 @@ export function trainingPanel(page) {
       return diffs.length > 3 ? `${diffs.slice(0, 3).join(' · ')} · ${t('tr.params_more', { n: diffs.length - 3 })}` : diffs.join(' · ');
     }
 
+    /* "Repeat" (#327): the values of the repeated run over the defaults its model just set (fixed values, grid
+       lists, the custom augmentation list, the fold and the device), then the form drawn again */
+    function applyPreset() {
+      const m = modelNow();
+      const values = { ...(preset.params || {}), ...(preset.grid || {}) };
+      for (const spec of m.params) {
+        if (spec.name === 'start' || !(spec.name in values)) continue;
+        const list = [].concat(values[spec.name]);
+        if (spec.kind === 'choice') st.sel[spec.name] = list.filter((c) => spec.choices.includes(c));
+        else if (spec.kind === 'bool') st.vals[spec.name] = !!list[0];
+        else st.vals[spec.name] = list.map((v) => fieldText(v, st.mode === 'grid')).join(listSeparator());
+      }
+      if (Array.isArray(preset.augmentations)) {
+        st.sel.augmentation = ['custom'];
+        st.aug = Object.fromEntries(preset.augmentations.map((e) => [e.name, { ...e.params }]));
+        st.augLevel = 'custom';
+      }
+      if (preset.fold != null && foldCount(versionOf())) { st.fold = String(preset.fold); foldSel.value = st.fold; }
+      if ([...deviceSel.options].some((o) => o.value === preset.device)) deviceSel.value = preset.device;
+      setMode(st.mode);
+    }
+    const repeatNote = el('p', { class: 'hint tr-repeat-note', role: 'status', hidden: !preset });
+    if (preset) {
+      fill(repeatNote, icon('info', 14), [
+        t('tr.repeat_note', { n: preset.number }),
+        versions.some((v) => v.version === preset.dataset) ? '' : t('tr.repeat_dataset_gone', { v: preset.dataset, now: st.dataset }),
+        presetModel ? '' : t('tr.repeat_model_gone', { model: preset.model }),
+      ].filter(Boolean).join(' '));
+    }
+
     function requestBody() {
       const params = {};
       const grid = {};
@@ -982,6 +1045,7 @@ export function trainingPanel(page) {
 
     const form = el('form', { class: 'dialog-body form tr-form', method: 'dialog', novalidate: true },
       el('h2', null, t('tr.new_title')),
+      repeatNote,
       el('div', { class: 'tr-form-grid' },
         el('div', { class: 'tr-col' },
           el('div', { class: 'field' }, el('label', { for: 'tr-dataset' }, t('tr.dataset')), datasetSel, staleNote),
@@ -1022,6 +1086,7 @@ export function trainingPanel(page) {
     drawFolds();
     drawStale();
     drawModel();
+    if (presetModel) applyPreset();
     document.body.appendChild(dlg);
     openModal(dlg);
     datasetSel.focus();
@@ -1194,8 +1259,8 @@ export function trainingPanel(page) {
           pkgs ? el('div', { class: 'tr-kv wide' }, el('dt', null, t('tr.packages')), el('dd', { class: 'tr-pkgs' }, pkgs)) : null),
         params.length || grid.length
           ? el('ul', { class: 'tr-chips', 'aria-label': t('tr.params') },
-            ...params.map(([k, v]) => el('li', null, el('span', { class: 'muted' }, `${paramName(k)} `), typeof v === 'string' ? choiceName(v) : plain(v))),
-            ...grid.map(([k, v]) => el('li', { class: 'grid' }, el('span', { class: 'muted' }, `${paramName(k)} `), `[${v.map((x) => (typeof x === 'string' ? choiceName(x) : plain(x))).join(', ')}]`)))
+            ...params.map(([k, v]) => el('li', null, el('span', { class: 'muted' }, `${paramName(k)} `), paramText(v))),
+            ...grid.map(([k, v]) => el('li', { class: 'grid' }, el('span', { class: 'muted' }, `${paramName(k)} `), `[${v.map(paramText).join(', ')}]`)))
           : null,
         el('details', { class: 'tr-yaml' },
           el('summary', null, t('tr.yaml')),
@@ -1225,7 +1290,9 @@ export function trainingPanel(page) {
           row(paramName('ema'), su.ema ? t('tr.setup_ema_on') : ''),
           row(paramName('grad_clip'), su.grad_clip ? plain(su.grad_clip) : ''),
           row(t('tr.setup_sampling'), su.sampling && su.sampling !== 'uniform' ? choiceName(su.sampling) : ''),
-          row(paramName('resize'), r.resize ? choiceName(r.resize) : '')));
+          row(paramName('resize'), r.resize ? choiceName(r.resize) : '')),
+        el('h4', { class: 'tr-subtitle' }, t('tr.repro_title')),
+        el('dl', { class: 'tr-dl' }, ...reproducibilityRows(su.reproducibility, r.config).map(([k, v]) => row(k, v))));
     }
 
     function progressBlock(r) {
@@ -1238,7 +1305,7 @@ export function trainingPanel(page) {
 
     let childSel = null;   // training (child) whose curves and results are shown; null = the run's own
     let childData = null;
-    const valueText = (k, v) => (k === 'start' ? startName(v) : typeof v === 'string' ? choiceName(v) : plain(v));
+    const valueText = (k, v) => (k === 'start' ? startName(v) : paramText(v));
     const childLabel = (c) => [
       Object.entries(c.values || {}).map(([k, v]) => `${k === 'start' ? t('tr.start') : paramName(k)} ${valueText(k, v)}`).join(', '),
       c.fold != null ? t('ds.fold', { n: Number(c.fold) + 1 }) : ''].filter(Boolean).join(' · ') || c.id;

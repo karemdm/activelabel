@@ -320,7 +320,7 @@ running.
 | POST | `/training/licences/{id}/accept` | `{accept: true}` | the acceptance, recorded with its date |
 | GET / POST | `/projects/{id}/runs` | POST: run configuration and optional `device` (docs/TRAINING.md) | runs (each with `model_number` and `has_weights`) / the new run, stored as `queued`; it starts as soon as no other heavy process is running |
 | GET / DELETE | `/projects/{id}/runs/{n}` | DELETE: `{confirm: true}` (409 while running) | config, status, metrics, results / `{deleted}` |
-| POST | `/projects/{id}/runs/{n}/cancel`, `/reproduce`, `/resume` | | the run / a new run with the same configuration / the failed or cancelled run queued again from its checkpoint |
+| POST | `/projects/{id}/runs/{n}/cancel`, `/reproduce`, `/resume` | | the run / a new run with the same configuration (the screen's *Repeat* opens the filled dialog instead) / the failed or cancelled run queued again from its checkpoint |
 | GET | `/projects/{id}/runs/{n}/log`, `/children/{c}` | `lines` (200 by default) | log tail / one child of a grid or all-folds run |
 | GET, POST | `/projects/{id}/models` | see [TRAINING.md](TRAINING.md) | models / save a run |
 | GET, PATCH, DELETE, POST | `/projects/{id}/models/{n}`, `/export`, `/download/{kind}`, `/models/public`, `/models/public-catalog` | see [TRAINING.md](TRAINING.md) | |

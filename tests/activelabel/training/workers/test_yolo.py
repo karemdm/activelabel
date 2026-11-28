@@ -632,3 +632,13 @@ def test_accumulate_becomes_the_nominal_batch_of_ultralytics(w, fake, tmp_path, 
     assert FakeYOLO.instances[0].train_kwargs["nbs"] == 12
     setups = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"setup"' in line]
     assert any(s.get("effective_batch") == 12 and s.get("accumulate") == 3 for s in setups)
+
+
+def test_deterministic_is_ultralytics_own_option_and_is_recorded(w, fake, tmp_path, capsys):
+    """#327: Ultralytics trains deterministically by default; the option maps to its `deterministic`."""
+    assert get_model("yolov8n").param("deterministic").default is True
+    w.train(make_spec(tmp_path, deterministic=False))
+    assert FakeYOLO.instances[0].train_kwargs["deterministic"] is False
+    setups = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"setup"' in line]
+    record = next(s["reproducibility"] for s in setups if "reproducibility" in s)
+    assert record["deterministic"] is False and record["seed"] == make_spec(tmp_path)["seed"]

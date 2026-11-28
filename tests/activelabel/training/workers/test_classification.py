@@ -211,6 +211,23 @@ def test_with_ema_the_saved_model_is_the_average_and_a_resume_ends_alike(worker,
     assert epochs_of(first) + epochs_of(second) == epochs_of(whole)
 
 
+def test_two_deterministic_trainings_give_the_same_metrics(worker, tmp_path, monkeypatch):
+    """#327: the same configuration with deterministic on gives the same results on the CPU, and says so."""
+    events = Events()
+    monkeypatch.setattr(worker, "emit", events)
+    results = []
+    try:
+        for folder in ("one", "two"):
+            spec = small_spec(tmp_path, folder)
+            spec["params"] = {**spec["params"], "deterministic": True}
+            results.append(worker.train(spec))
+    finally:
+        worker.options.make_deterministic(False)
+    assert results[0]["val"] == results[1]["val"] and results[0]["best_epoch"] == results[1]["best_epoch"]
+    record = next(f["reproducibility"] for e, f in events.seen if e == "setup" and "reproducibility" in f)
+    assert record["seed"] == 3 and record["deterministic"] is True
+
+
 # -- class imbalance (#147) ------------------------------------------------------------
 
 

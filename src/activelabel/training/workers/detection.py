@@ -1035,6 +1035,7 @@ def make_loader(
         shuffle=train_mode and sampler is None,
         sampler=sampler,
         num_workers=workers,
+        worker_init_fn=options.seed_worker,
         collate_fn=collate,
         generator=generator if train_mode else None,
     )
@@ -1089,6 +1090,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     out = Path(spec["output_dir"])
     out.mkdir(parents=True, exist_ok=True)
     seed_everything(int(spec.get("seed", p["seed"])), torch)
+    deterministic = bool(p.get("deterministic", False))
+    options.make_deterministic(deterministic)
+    emit("setup", reproducibility=options.reproducibility(int(spec.get("seed", p["seed"])), deterministic))
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     emit("log", message=f"Device: {device}. {split_note(spec)}")
     use_amp, amp_note = options.amp_enabled(str(p["amp"]), device)

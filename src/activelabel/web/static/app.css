@@ -1149,6 +1149,8 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-kv dd.tr-pkgs { font-weight: 400; }
 .tr-kv dt { color: var(--muted); font-size: var(--font-sm); }
 .tr-kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tr-subtitle { margin: var(--space-3) 0 var(--space-2); font-size: var(--font-sm); color: var(--muted); font-weight: 600; }
+.tr-repeat-note { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0 0 var(--space-3); }
 .tr-chips { list-style: none; margin: 0 0 var(--space-3); padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .tr-chips li { border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 0.1rem 0.7rem; font-size: var(--font-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 .tr-chips li.grid { border-color: var(--primary); background: var(--primary-soft); }

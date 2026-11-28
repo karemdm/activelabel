@@ -169,7 +169,7 @@ Options chosen on the screen and saved in `config.yaml`:
 | Data | dataset version; for K-fold versions, all folds or one fold |
 | Model | model; start: **transfer learning** (pretrained, backbone frozen, only the head trains) / **fine-tuning** (pretrained, everything trains; backbone learning rate × factor) / **from scratch** |
 | Mode | **single run**, **grid search** (lists of values for some hyperparameters: every combination is a run; at most 50). The values are separated by commas (`0.01, 0.001`); in Portuguese, where the comma is the decimal sign, by `;` or a comma followed by a space (`0,01; 0,001`), and a list of whole numbers by any comma. Thousands may be grouped the way the language writes them (`1.000` in Portuguese, `1,000` in English; `0.001` stays a decimal), and `0,1,0,2` in Portuguese is answered with the separator to use |
-| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, class-balanced sampling, loss and focal gamma, trainable backbone layers, score threshold) |
+| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, deterministic mode, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, class-balanced sampling, loss and focal gamma, trainable backbone layers, score threshold) |
 | Device | *Automatic*, *CPU*, *GPU n* or *Apple GPU (MPS)*: where this run trains (see *Principles*); not part of the saved configuration |
 | Selection | metric that chooses the best epoch / best run, per type: classification accuracy (default) or macro F1; detection, instance segmentation and keypoints mAP50-95 (default) or mAP50; semantic segmentation mIoU (default) or pixel accuracy. Higher is better, except for the error metrics (RMSE and MAE, `catalog.LOWER_IS_BETTER`): the best epoch, the plateau schedule, the ranking of a grid and the comparison then take the lowest value (the spec says `lower_is_better`) |
 
@@ -233,6 +233,19 @@ run's seeded generator (so the order is the same for the same seed, and a resume
 batches, and so the learning rate schedule, does not change. The training log says the choice and how much more
 often the heaviest image is drawn than the lightest; `setup.sampling` in `run.json` keeps it. It goes well with
 `class_weights` (the two can be combined) and with the per-class metrics to check the rare classes.
+
+**Reproducibility (#327).** The seed (`seed`) seeds Python, NumPy and PyTorch, the generator that shuffles or
+draws the training images, and every data loader process (each seeds `random` and NumPy from the torch seed the
+loader gives it, `options.seed_worker`), so the augmentations repeat too. `deterministic` (off by default) also
+asks PyTorch for deterministic algorithms (`torch.use_deterministic_algorithms` with `warn_only`, deterministic
+cuDNN without benchmark, the cuBLAS workspace on CUDA): two runs with the same configuration on the same computer
+and software then give the same metrics. On the CPU training already repeats with the same seed; on a GPU the
+mode is slower, and an operation without a deterministic version warns in the log instead of failing. YOLO maps
+it to Ultralytics' own `deterministic`, which is on by default there (the catalogue keeps that default). The
+worker records `setup.reproducibility` in `run.json`: `seed`, `deterministic`, `loader_seeds`, `python`,
+`platform`, `torch`, `cuda`, `cudnn` and `numpy`; with the packages, the ActiveLabel version, the `digest` and
+`config.yaml` (dataset version and its fingerprint, augmentation techniques) it is what a run needs to be repeated.
+The run's details show it under *Reproducibility* (*Reprodutibilidade*), and *Repeat* starts from it.
 
 **Mixed precision and batch size.** `amp` (`auto`, `on`, `off`; default `auto`) trains in float16 with a gradient
 scaler on a CUDA GPU, which is faster and lighter; `auto` and `on` use it on CUDA only, and the CPU and Apple
@@ -480,8 +493,12 @@ For a grid / all-folds run, `run.json` lists `children` (`id`, `combo`, `fold`, 
 adds `ranking` (`rank`, `combo`, `values`, `children`, `scores`, `mean`, `std`, `complete`),
 `best_combo`, `best_child`, `best_value`, `folds` and `metric`.
 
-*Repeat* (*Reproduzir*) starts a new run with the same `config.yaml` (409 when the file of the run is
-missing or damaged). A run whose `config.yaml` cannot be read still appears in the list, with a
+*Repeat* (*Repetir*) opens the *New training* dialog filled with the run's `config.yaml` (model, start, mode,
+metric, fixed values or grid lists, the custom augmentation list, dataset version and fold, and the device of the
+run when this computer has it): it can be started as it is or changed first. When the dataset version was deleted
+the newest one is proposed, and a model that left the catalogue (or waits for its licence) is said; both in a line
+at the top of the dialog. `POST /api/projects/{id}/runs/{n}/reproduce` still starts a new run with the same
+`config.yaml` at once, for scripts (409 when the file of the run is missing or damaged). A run whose `config.yaml` cannot be read still appears in the list, with a
 `config_error` instead of its configuration, and can be deleted. `config_error` is a stable code
 (`config_missing` or `config_damaged`) with a plain `config_message`; the detail, which may name a path,
 only goes to the server log.
@@ -721,7 +738,7 @@ To update the versions:
 | GET | `/api/projects/{id}/runs/{n}` | config, status, metrics per epoch (of the child training now, while a grid runs), results |
 | GET | `/api/projects/{id}/runs/{n}/children/{c}` | one child of a grid / all-folds run |
 | GET | `/api/projects/{id}/runs/{n}/log?lines=200` | last lines of the log |
-| POST | `/api/projects/{id}/runs/{n}/cancel`, `/reproduce`, `/resume` | cancel (a queued or running run) / new run with the same configuration / resume a failed or cancelled single run from its checkpoint |
+| POST | `/api/projects/{id}/runs/{n}/cancel`, `/reproduce`, `/resume` | cancel (a queued or running run) / new run with the same configuration at once (the screen's *Repeat* opens the dialog instead) / resume a failed or cancelled single run from its checkpoint |
 | DELETE | `/api/projects/{id}/runs/{n}` | after confirmation |
 | GET/POST | `/api/projects/{id}/models` | list (with results and the current model) / save a run (`{run, note}`) |
 | GET | `/api/projects/{id}/models/public-catalog` | public pretrained models for the project type, with a suggested mapping |
