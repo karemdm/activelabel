@@ -181,6 +181,36 @@ def test_accumulation_trains_and_reports_the_effective_batch(worker, tmp_path, m
     assert setup["accumulate"] == 2 and setup["effective_batch"] == 2 * setup["batch_size"]
 
 
+def test_with_ema_the_saved_model_is_the_average_and_a_resume_ends_alike(worker, tmp_path, monkeypatch):
+    """#330: best.pt holds the averaged weights; a resumed run with EMA and clipping ends like a whole one."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(worker.options, "improves", lambda *a, **k: True)  # every epoch is the best: the last
+    options = {"ema": True, "grad_clip": 1.0}
+    whole = Events()
+    monkeypatch.setattr(worker, "emit", whole)
+    spec = small_spec(tmp_path, "whole")
+    spec["params"] = {**spec["params"], **options}
+    worker.train(spec)
+    last = torch.load(tmp_path / "whole" / "last.pt", weights_only=False)
+    best = torch.load(tmp_path / "whole" / "best.pt", weights_only=False)["state_dict"]
+    average = last["resume"]["ema"]["weights"]
+    assert all(torch.equal(best[k], average[k]) for k in best)
+    assert any(not torch.equal(best[k], last["state_dict"][k]) for k in best)
+    setup = {k: v for e, f in whole.seen if e == "setup" for k, v in f.items()}
+    assert setup["ema"] is True and setup["grad_clip"] == 1.0
+
+    first = Events(stop=2)
+    monkeypatch.setattr(worker, "emit", first)
+    cut = small_spec(tmp_path, "cut")
+    cut["params"] = {**cut["params"], **options}
+    with pytest.raises(Interrupted):
+        worker.train(cut)
+    second = Events()
+    monkeypatch.setattr(worker, "emit", second)
+    worker.train({**cut, "resume": True})
+    assert epochs_of(first) + epochs_of(second) == epochs_of(whole)
+
+
 # -- class imbalance (#147) ------------------------------------------------------------
 
 

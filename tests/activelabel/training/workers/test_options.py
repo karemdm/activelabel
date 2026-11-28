@@ -203,6 +203,77 @@ def test_the_optimizer_steps_every_accumulate_batches_and_the_schedule_counts_up
         o.Stepper(optimizer, o.Precision(False), accumulate=0)
 
 
+def test_ema_decay_starts_low_and_reaches_the_highest(o):
+    """#330: the first updates follow the weights; later ones keep the average."""
+    assert o.ema_decay(1) == 2 / 11
+    assert o.ema_decay(90) == 91 / 100
+    assert o.ema_decay(100_000) == o.EMA_DECAY
+    assert o.ema_decay(100_000, 0.9) == 0.9
+
+
+def test_ema_update_averages_floats_and_copies_counters(o, torch):
+    average = {"w": torch.tensor([1.0, 3.0]), "n": torch.tensor(2)}
+    current = {"w": torch.tensor([3.0, 5.0]), "n": torch.tensor(7)}
+    o.ema_update(average, current, 0.75)
+    assert average["w"].tolist() == [1.5, 3.5] and int(average["n"]) == 7
+    assert current["w"].tolist() == [3.0, 5.0]  # the training weights are not touched
+
+
+def test_the_ema_model_follows_the_steps_and_resumes(o, torch):
+    torch.manual_seed(0)
+    layer = torch.nn.Linear(2, 1)
+    ema = o.Ema(layer)
+    assert not any(p.requires_grad for p in ema.module.parameters()) and not ema.module.training
+    optimizer = torch.optim.SGD(layer.parameters(), lr=0.5)
+    step = o.Stepper(optimizer, o.Precision(False), ema=ema)
+    start = ema.module.weight.detach().clone()
+    for k in range(1, 4):
+        step(layer(torch.ones(1, 2)).sum(), k, 3)
+    assert ema.updates == 3
+    trained = layer.weight.detach()
+    assert not torch.equal(ema.module.weight, start) and not torch.equal(ema.module.weight, trained)
+    again = o.Ema(torch.nn.Linear(2, 1))
+    again.load_state_dict(ema.state_dict())
+    assert again.updates == 3 and torch.equal(again.module.weight, ema.module.weight)
+
+
+def test_gradients_are_clipped_to_the_highest_norm(o, torch):
+    layer = torch.nn.Linear(3, 1, bias=False)
+    optimizer = torch.optim.SGD(layer.parameters(), lr=1.0)
+    (layer(torch.full((1, 3), 100.0)).sum()).backward()
+    before = o.clip_gradients(optimizer, 0.5)
+    assert before > 0.5 and float(layer.weight.grad.norm()) == pytest.approx(0.5, rel=1e-4)
+    assert o.clip_gradients(torch.optim.SGD([torch.nn.Parameter(torch.ones(1))], lr=1.0), 1.0) == 0.0
+    weight = layer.weight.detach().clone()
+    step = o.Stepper(optimizer, o.Precision(False), grad_clip=0.5)
+    step(layer(torch.full((1, 3), 100.0)).sum(), 1, 1)
+    assert float((layer.weight.detach() - weight).norm()) == pytest.approx(
+        0.5, rel=1e-4
+    )  # lr 1: step = gradient
+    with pytest.raises(ValueError, match="negative"):
+        o.Stepper(optimizer, o.Precision(False), grad_clip=-1.0)
+
+
+def test_the_ema_is_saved_for_a_resume_and_put_back(o, torch):
+    layer = torch.nn.Linear(2, 1)
+    optimizer = torch.optim.SGD(layer.parameters(), lr=0.1)
+    schedule = o.LrSchedule(optimizer, "none", epochs=1, steps_per_epoch=1)
+    ema = o.Ema(layer)
+    ema.updates = 5
+    generator = torch.Generator().manual_seed(1)
+    state = o.resume_state(
+        optimizer, schedule, o.Precision(False), generator, ema, epoch=1, best={}, since_best=0, batch=2
+    )
+    assert state["ema"]["updates"] == 5
+    other = o.Ema(torch.nn.Linear(2, 1))
+    o.restore(state, optimizer, schedule, o.Precision(False), generator, other)
+    assert other.updates == 5 and torch.equal(other.module.weight, ema.module.weight)
+    plain = o.resume_state(
+        optimizer, schedule, o.Precision(False), generator, epoch=1, best={}, since_best=0, batch=2
+    )
+    assert plain["ema"] is None
+
+
 def test_accumulated_batches_update_like_one_larger_batch(o, torch):
     """Two batches of two images accumulated give the update of one batch of four (mean losses)."""
     torch.manual_seed(0)

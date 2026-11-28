@@ -169,7 +169,7 @@ Options chosen on the screen and saved in `config.yaml`:
 | Data | dataset version; for K-fold versions, all folds or one fold |
 | Model | model; start: **transfer learning** (pretrained, backbone frozen, only the head trains) / **fine-tuning** (pretrained, everything trains; backbone learning rate × factor) / **from scratch** |
 | Mode | **single run**, **grid search** (lists of values for some hyperparameters: every combination is a run; at most 50). The values are separated by commas (`0.01, 0.001`); in Portuguese, where the comma is the decimal sign, by `;` or a comma followed by a space (`0,01; 0,001`), and a list of whole numbers by any comma. Thousands may be grouped the way the language writes them (`1.000` in Portuguese, `1,000` in English; `0.001` stays a decimal), and `0,1,0,2` in Portuguese is answered with the separator to use |
-| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, loss and focal gamma, trainable backbone layers, score threshold) |
+| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, loss and focal gamma, trainable backbone layers, score threshold) |
 | Device | *Automatic*, *CPU*, *GPU n* or *Apple GPU (MPS)*: where this run trains (see *Principles*); not part of the saved configuration |
 | Selection | metric that chooses the best epoch / best run, per type: classification accuracy (default) or macro F1; detection, instance segmentation and keypoints mAP50-95 (default) or mAP50; semantic segmentation mIoU (default) or pixel accuracy. Higher is better, except for the error metrics (RMSE and MAE, `catalog.LOWER_IS_BETTER`): the best epoch, the plateau schedule, the ranking of a grid and the comparison then take the lowest value (the spec says `lower_is_better`) |
 
@@ -238,6 +238,17 @@ too. The learning rate schedule (warmup included) counts optimizer steps, not ba
 `accumulate` and `effective_batch` in `setup`, and the run's details show the effective batch when it differs
 from the batch. A run made before the option existed resumes as it was: options added later count in the
 `digest` only when they differ from the model's default (`runner.LATER_OPTIONS`).
+
+**Weight EMA and gradient clipping (#330).** Two cheap ways to steady short trainings with little data, both off
+by default. `ema` keeps an exponential moving average of the weights, updated after every optimizer step with a
+decay of `min(0.999, (1 + n) / (10 + n))` after `n` steps (so the average follows the first, fast-changing
+weights); floating-point buffers such as batch-norm statistics are averaged too. With it on, the validation of
+each epoch, the choice of the best epoch, `best.pt` (the model that is saved and exported) and the test part use
+the averaged weights; `last.pt` keeps the training weights and the average (`resume.ema`), so a resumed run goes
+on with both. `grad_clip` (0 to 100, 0 = off) scales the gradients down so that their global norm is at most that
+value before each step (after unscaling them with mixed precision). Both are recorded in `setup` and shown in the
+run's details. Ultralytics always keeps an EMA and clips at a norm of 10 by itself, so the YOLO models do not
+offer the two options (an older configuration that has them is accepted and they are dropped).
 
 **Resume, warnings and failures.** A failed or cancelled single run that kept a checkpoint (`checkpoint_epoch` in
 `run.json` and its `last.pt`) shows **Resume** (*Retomar*): it goes on from that epoch with the same number and
@@ -641,6 +652,8 @@ and *Save as model* work as they do for them. The pinned `ultralytics` version i
   of the boxes), not by the fitness of Ultralytics: `best.pt` is a copy of the checkpoint of that epoch, and
   patience stops the training by the same metric. Instance runs also report the mask mAP, pose runs the
   keypoint mAP.
+- **EMA and gradient clipping.** Built into Ultralytics' trainer (an EMA of the weights, which is what it
+  saves, and a gradient norm clipped at 10): the YOLO models do not offer `ema` and `grad_clip`.
 - **Resume.** `last.pt` is the checkpoint of Ultralytics (optimizer, EMA, learning rate schedule);
   `yolo_state.json` keeps the best epoch and the digest of the run. A failed or cancelled run resumes after its
   last epoch.
