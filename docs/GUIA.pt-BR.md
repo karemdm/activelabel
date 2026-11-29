@@ -312,7 +312,7 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
    padrão e "Restaurar". Inicie. No *Histórico*, *Repetir com estes ajustes* preenche o formulário com os
    ajustes de uma execução.
    Imagens ilegíveis são contadas e puladas. Funciona para classificação, detecção,
-   pontos-chave e segmentação (as máscaras viram polígonos). No cartão de um modelo em *Modelos*,
+   pontos-chave, segmentação (as máscaras viram polígonos) e regressão (veja abaixo). No cartão de um modelo em *Modelos*,
    *Pré-anotar com este* abre esta aba com o modelo escolhido.
 3. Em *Para revisar*, use *Revisar no CVAT* ou *Revisar no FiftyOne*, corrija o que for
    preciso e traga de volta (sincronização com o CVAT, ou sessão de edição do FiftyOne). Ou
@@ -328,6 +328,15 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
    aplicação.
 4. Crie uma nova versão em *Divisão dos dados* e treine de novo. Pré-anotações não revisadas
    nunca entram numa versão do dataset.
+
+**Projeto de regressão.** Um modelo de regressão salvo sugere os **valores** das imagens: em *Pré-anotar*,
+escolha o modelo, a task e as imagens (*Sem valores*, ou as que ainda têm valores sugeridos); nos ajustes só se
+escolhem os alvos (um valor não tem confiança). Um valor dado por uma pessoa nunca é trocado: o modelo preenche
+só os alvos sem valor, e refazer troca só os valores sugeridos. Na tela *Imagens*, cada valor sugerido aparece
+tracejado, com o nome do modelo, e dois botões: aceitar e rejeitar; clicar no valor permite corrigi-lo (Enter
+salva o seu valor). Em *Para revisar*, *Revisar em Imagens* abre a galeria filtrada pela task, *Aceitar como
+estão* aceita todos os valores sugeridos da task e *Rejeitar* remove todos (os valores dados por pessoas ficam).
+Uma imagem com algum valor sugerido conta como *a revisar* e só os valores dados ou aceitos entram num treino.
 
 Sem nenhum treino ainda, dá para começar com um **modelo público**: em *Modelos*, *Adicionar
 modelo público*, escolha um modelo treinado no COCO (detecção ou pontos-chave) e diga qual

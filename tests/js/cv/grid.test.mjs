@@ -163,6 +163,57 @@ test('a regression card shows one value per target; click, type and Enter saves 
   }
 });
 
+test('#712: a suggested value shows its model and is accepted, rejected or edited from its cell', async () => {
+  setMessages({ 'grid.value_suggested': '{target} suggested by {model}', 'grid.value_accept': 'Accept {target}', 'grid.value_reject': 'Reject {target}' }, 'en');
+  const calls = [];
+  let saved = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init && init.method && init.method !== 'GET') {
+      calls.push([init.method, url, JSON.parse(init.body)]);
+      const reply = init.method === 'PUT' ? { values: { height: 1.9 }, suggested: {} } : { accepted: 1, rejected: 1 };
+      return { ok: true, status: 200, text: async () => JSON.stringify(reply) };
+    }
+    const suggested = { age: { value: 41.5, model: 'm3' }, height: { value: 1.8, model: 'm3' }, weight: { value: 70, model: 'm3' } };
+    const item = { id: 'i0', name: 'a.png', issues: [], values: {}, suggested };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items: [item] }) };
+  };
+  try {
+    const grid = imageGrid({ projectId: 5, query: () => ({}), targets: () => ['age', 'height', 'weight'], onValue: () => { saved += 1; } });
+    await grid.reload();
+    const cells = [...grid.node.querySelectorAll('.value-cell')];
+    assert.ok(cells.every((c) => c.classList.contains('is-suggested')));
+    assert.equal(cells[0].querySelector('.value-btn').textContent, 'age 41.5m3');
+    assert.equal(cells[0].querySelector('.value-btn').title, 'age suggested by m3');
+    cells[0].querySelector('[data-act="accept"]').click();
+    await tick(); await tick();
+    assert.equal(cells[0].classList.contains('is-suggested'), false);
+    assert.equal(cells[0].textContent.trim(), 'age 41.5');
+    cells[2].querySelector('[data-act="reject"]').click();
+    await tick(); await tick();
+    assert.equal(cells[2].textContent.trim(), 'weight —');
+    cells[1].querySelector('.value-btn').click();
+    cells[1].querySelector('input').dispatchEvent(new window.FocusEvent('blur'));
+    await tick();
+    assert.ok(cells[1].classList.contains('is-suggested'), 'leaving it unchanged keeps the suggestion');
+    cells[1].querySelector('.value-btn').click();
+    const field = cells[1].querySelector('input');
+    assert.equal(field.value, '1.8');   // the suggestion is edited from its value
+    field.value = '1.9';
+    field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+    await tick(); await tick();
+    assert.equal(cells[1].textContent.trim(), 'height 1.9');
+    assert.deepEqual(calls, [
+      ['POST', '/api/projects/5/preannotations/accept', { images: ['i0'], classes: ['age'] }],
+      ['POST', '/api/projects/5/preannotations/reject', { images: ['i0'], classes: ['weight'] }],
+      ['PUT', '/api/projects/5/images/i0/values', { values: { height: 1.9 } }],
+    ]);
+    assert.equal(saved, 3);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('an image of a project without targets has no value cells', async () => {
   await withImages(1, async () => {
     const grid = imageGrid({ projectId: 1, query: () => ({}) });

@@ -44,6 +44,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   *Restore* brings back only the frames that thinning excluded. API: `GET /curation/video`,
   `GET /curation/video/{video}` and `POST /curation/video/{video}/thin` (a preview without `apply`). FiftyOne's
   `to_frames`/`to_clips` views are not used: the frames already are images with their own scores.
+- **Pre-annotate the values of a regression project (#712).** A saved regression model fills the values of the
+  images without values, in the same run, queue and history as the other pre-annotations (no confidence: only the
+  targets to write are chosen). A predicted value is kept with the model that made it and no score, so it counts
+  as a pre-annotation: on the Images screen each one shows dashed with its model, with accept and reject buttons,
+  and clicking it edits it. *To review* offers *Review in Images*, *Accept as they are* and *Reject* per task
+  (new `POST /preannotations/reject`; accept and reject also take some images and some classes or targets). A
+  value given by a person is never replaced; a dataset version and FiftyOne use only reviewed values.
 
 ### Fixed
 

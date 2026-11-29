@@ -46,7 +46,7 @@ from activelabel.fiftyone_names import record_name, recorded_name
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import image_tags, load_tags
 from activelabel.images.video import VideoStore
-from activelabel.labels import AnnotationSet, Label
+from activelabel.labels import AnnotationSet, Label, image_values
 from activelabel.optional import ActiveFields, F, SidebarGroupDocument, fo, to_slug
 from activelabel.preannotate import is_preannotation
 from activelabel.projects import Project
@@ -348,7 +348,7 @@ def _write_truth(sample: fo.Sample, task: Task, labels: list[Label], fields: dic
         sample[GROUND_TRUTH] = _ground_truth(task, reviewed)
         sample[PREDICTIONS] = _ground_truth(task, predicted)
         return
-    values = {lb.label: lb.value for lb in labels}
+    values, _ = image_values(labels)  # a predicted value waiting for review is not ground truth (#712)
     for target, name in fields.items():
         found = values.get(target)
         sample[name] = None if found is None else float(found)

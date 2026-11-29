@@ -4,7 +4,8 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.labels import load_annotations
+from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.tasks import Task
 
 
 @pytest.fixture
@@ -57,3 +58,75 @@ def test_only_a_regression_project_has_values(tmp_path):
     image_id = state.manifest(1).all()[0].id
     reply = put(client, image_id, {"a": 1})
     assert reply.status_code == 400 and reply.json()["code"] == "values_not_regression"
+
+
+def predict(state, image_id, **values):
+    """Write predicted values of one image, as a pre-annotation run of model m3 does (#712)."""
+    project_dir = state.store.dir(1)
+    found = load_annotations(project_dir) or AnnotationSet(Task.REGRESSION, ["age", "height"], {}, {})
+    found.images[image_id] = [
+        *found.images.get(image_id, []),
+        *(Label(t, value=v, model="m3") for t, v in values.items()),
+    ]
+    save_annotations(project_dir, found)
+
+
+def test_predicted_values_are_listed_as_suggestions(scene):
+    client, state, ids = scene
+    put(client, ids[0], {"age": 30})
+    predict(state, ids[0], height=1.8)
+    predict(state, ids[1], age=41.5)
+    listed = {
+        i["id"]: (i["values"], i["suggested"]) for i in client.get("/api/projects/1/images").json()["items"]
+    }
+    assert listed == {
+        ids[0]: ({"age": 30.0}, {"height": {"value": 1.8, "model": "m3"}}),
+        ids[1]: ({}, {"age": {"value": 41.5, "model": "m3"}}),
+    }
+    summary = client.get("/api/projects/1").json()["counts"]
+    assert (summary["annotated"], summary["preannotated"]) == (0, 2)  # both wait for review
+
+
+def test_typing_a_value_replaces_the_suggestion_of_that_target_only(scene):
+    client, state, ids = scene
+    predict(state, ids[0], age=41.5, height=1.8)
+    reply = put(client, ids[0], {"age": 40}).json()
+    assert reply["values"] == {"age": 40.0} and reply["suggested"] == {
+        "height": {"value": 1.8, "model": "m3"}
+    }
+
+
+def test_a_suggestion_is_accepted_or_rejected_one_by_one(scene):
+    client, state, ids = scene
+    predict(state, ids[0], age=41.5, height=1.8)
+    review = {"images": [ids[0]], "classes": ["age"]}
+    assert client.post("/api/projects/1/preannotations/accept", json=review).json() == {"accepted": 1}
+    review["classes"] = ["height"]
+    assert client.post("/api/projects/1/preannotations/reject", json=review).json() == {"rejected": 1}
+    (item,) = [i for i in client.get("/api/projects/1/images").json()["items"] if i["id"] == ids[0]]
+    assert (item["values"], item["suggested"]) == ({"age": 41.5}, {})
+
+
+def test_the_suggestions_of_a_task_are_accepted_or_rejected_at_once(scene):
+    client, state, ids = scene
+    put(client, ids[0], {"age": 30})
+    predict(state, ids[0], height=1.8)
+    predict(state, ids[1], age=41.5, height=1.6)
+    task = client.get("/api/projects/1/preannotations").json()["tasks"][0]
+    assert (task["unlabeled"], task["unreviewed"], task["models"]) == (0, 2, ["m3"])
+    assert client.post("/api/projects/1/preannotations/reject", json={"task": task["id"]}).json() == {
+        "rejected": 2
+    }
+    saved = load_annotations(state.store.dir(1)).images
+    assert [(lb.label, lb.value, lb.model) for lb in saved[ids[0]]] == [
+        ("age", 30.0, None)
+    ]  # the person's stays
+    assert ids[1] not in saved
+    predict(state, ids[1], age=41.5)
+    assert client.post("/api/projects/1/preannotations/accept", json={"task": task["id"]}).json() == {
+        "accepted": 1
+    }
+    assert (
+        client.post("/api/projects/1/preannotations/accept", json={"task": 99}).json()["code"]
+        == "task_not_found"
+    )

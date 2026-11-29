@@ -160,6 +160,12 @@ same start modes, learning rates and `backbone_lr_factor`). The worker is `regre
   what is counted), no mixup, cutmix or erasing;
 - the selection metric is RMSE (default), MAE or R²: RMSE and MAE are better lower (see *Selection*).
 
+A saved regression model pre-annotates the values of the images (#712, docs/PREANNOTATE.md): the prediction worker
+(`predict.py`) rebuilds the network with `classification.build_model`, reads the photo as in the evaluation (the
+resize policy of the weights) and gives each output back in the target's units with `target_mean` and
+`target_std` of the checkpoint. A predicted value is stored with the `model` that made it and no `score`, and is
+reviewed on the Images screen; a value given by a person is never replaced.
+
 In the details of a run, each part of the results (validation, test) of a regression run shows *Scores per target*:
 a table with RMSE, MAE, R², the images with a value and the range of the real values of each target (taken from
 the sample of `points`), and a predicted × actual chart per target (actual on the x axis, predicted on the y axis,

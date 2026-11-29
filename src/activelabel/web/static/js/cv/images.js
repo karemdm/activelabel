@@ -1028,6 +1028,13 @@ export function imagesPanel(page) {
     drawFilter();
     grid.reload();
   };
+  /** The pre-annotation tab sends the person here to review the values a model suggested for a task (#712). */
+  panel.showTask = (taskId) => {
+    filter = { task: taskId, job: null, dataset: null, ids: null };
+    imageTabs.select('gallery');
+    drawFilter();
+    grid.reload();
+  };
   /** Step 6 sends the person here to see the worst images of a model's evaluation (#611). */
   panel.showIds = (ids, model) => {
     filter = { task: null, job: null, dataset: null, ids: { list: ids, model } };

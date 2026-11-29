@@ -186,3 +186,37 @@ def test_a_classification_sends_its_logits_on_request(module, tmp_path, capsys, 
             assert len(event["logits"]) == 3 and all(isinstance(x, float) for x in event["logits"])
         else:
             assert "logits" not in event
+
+
+def test_regression_labels_give_the_values_back_in_their_units(module):
+    """#712: outputs are normalised targets; a value has no score, only the model."""
+    out = module.regression_labels(
+        [0.5, -1.0, 2.0], ["age", "", "h"], [30.0, 0.0, 1.0], [10.0, 1.0, 0.5], "m4"
+    )
+    assert out == [
+        {"label": "age", "value": 35.0, "model": "m4"},  # 0.5 * 10 + 30
+        {"label": "h", "value": 2.0, "model": "m4"},  # the empty name was not chosen
+    ]
+    assert module.regression_labels([float("nan")], ["age"], [0.0], [1.0], "m4") == []
+
+
+def test_a_regression_model_predicts_one_value_per_target(module, tmp_path, capsys, monkeypatch):
+    """#712: a small untrained regression network (a classifier with one output per target) end to end."""
+    monkeypatch.syspath_prepend(str(WORKERS))  # predict imports the worker that builds the network
+    checkpoint, build, spec = classification_spec(tmp_path, False)
+    build["classes"] = ["age", "h"]
+    spec.update(task="regression", classes=["age", "h"], worker="regression", keep=["h"])
+    model, _head = load_worker("classification").build_model(build, False)
+    meta = {"image_size": 32, "resize": "stretch", "target_mean": [30.0, 1.7], "target_std": [10.0, 0.1]}
+    torch.save({"state_dict": model.state_dict(), **meta}, checkpoint)
+    totals = module.predict(spec)
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    predictions = [e for e in events if e["event"] == "prediction"]
+    assert [e["id"] for e in predictions] == ["i0", "i1"] and totals["objects"] == 2
+    for event in predictions:
+        (label,) = event["labels"]  # only the target chosen
+        assert label["label"] == "h" and label["model"] == "m1" and "score" not in label
+        assert isinstance(label["value"], float)
+    torch.save({"state_dict": model.state_dict(), "image_size": 32}, checkpoint)  # no mean and spread
+    with pytest.raises(ValueError, match="mean and spread"):
+        module.predict(spec)

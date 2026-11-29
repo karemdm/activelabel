@@ -1,4 +1,13 @@
-from activelabel.labels import AnnotationSet, Label, load_annotations, same_value, save_annotations, task_of
+from activelabel.labels import (
+    AnnotationSet,
+    Label,
+    image_values,
+    is_preannotation,
+    load_annotations,
+    same_value,
+    save_annotations,
+    task_of,
+)
 from activelabel.tasks import Task
 
 
@@ -47,3 +56,14 @@ def test_tags_in_dict_round_trip(tmp_path):
     assert Label.from_dict({"label": "cat", "tags": []}).tags is None
     save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["cat"], {"a": [label]}, {}))
     assert load_annotations(tmp_path).images["a"][0].tags == ["check", "hard"]
+
+
+def test_a_pre_annotation_has_a_score_or_a_model():
+    assert is_preannotation(Label("cat", score=0.4)) and is_preannotation(Label("age", value=3.0, model="m1"))
+    assert not is_preannotation(Label("cat")) and not is_preannotation(Label("age", value=3.0))
+
+
+def test_image_values_keep_the_predicted_values_apart():
+    labels = [Label("age", value=30.0), Label("h", value=1.7, model="m2"), Label("cat")]
+    assert image_values(labels) == ({"age": 30.0}, {"h": {"value": 1.7, "model": "m2"}})
+    assert image_values([]) == ({}, {})

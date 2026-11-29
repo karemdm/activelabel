@@ -2,7 +2,8 @@
 
 The loop that improves a model with new data: a saved model (step 6) suggests labels for new images,
 a person reviews them in CVAT or FiftyOne, the reviewed images go into a new version of the data split
-and a new training.
+and a new training. In a regression project the model suggests the **values** of the images, reviewed on the
+Images screen ([Regression: predicted values](#regression-predicted-values)).
 
 The label check of the curation (possible label errors and hard images, README) reuses this prediction worker on
 the images that have labels, with the raw outputs (`logits`) for a classification model.
@@ -40,12 +41,13 @@ trained elsewhere and checked here.
 ## Rules
 
 - A pre-annotation is a label with a `score` (the model's confidence) and the `model` that made it
-  (`m1`…).
+  (`m1`…). A predicted regression value has no confidence: it is a value with only its `model`
+  ([below](#regression-predicted-values)).
 - It **never replaces a label made by a person**. *Without annotations* fills only images without labels;
   *Pre-annotated, not reviewed* redoes only images whose labels are all pre-annotations (for example with a better
   model). An image a person labelled while the run was going is left as it is.
-- It **never trains a model by accident**: a dataset version ignores labels with a score, so an image
-  with only pre-annotations counts as unlabelled until it is reviewed.
+- It **never trains a model by accident**: a dataset version ignores pre-annotations (labels with a score or a
+  model), so an image with only pre-annotations counts as unlabelled until it is reviewed.
 - **Reviewed** means: the labels came back from CVAT (sync) or were accepted in FiftyOne (edit session, see
   below), or the person chose *Accept as they are* (labels kept, score and model removed). Sync compares labels by
   class and geometry only, so accepting does not send anything to CVAT by itself.
@@ -78,7 +80,7 @@ X and Y* and disables the start button.
 
 | Parameter | Kinds | Default (range) | What it does |
 | --- | --- | --- | --- |
-| `confidence` (minimum confidence) | all | 0.5 classification, 0.25 the others (0.001–0.999) | detections, segments and classes below it are left out; a classified image below it stays without a label |
+| `confidence` (minimum confidence) | all but regression | 0.5 classification, 0.25 the others (0.001–0.999) | detections, segments and classes below it are left out; a classified image below it stays without a label |
 | `margin` | classification | 0 (0–0.9) | no label when the two most likely classes are closer than this |
 | `nms_iou` | detection, keypoints, instance | 0.5 (0.05–0.95) | boxes of a class overlapping more than this become one |
 | `max_detections` | detection, keypoints, instance | 100 (1–1000) | the most confident objects kept per image |
@@ -88,7 +90,8 @@ X and Y* and disables the start button.
 | `min_region` | instance, semantic | 0.0002 (0–0.05) | mask regions smaller than this share of the image are noise |
 | `simplify` | instance, semantic | 0.004 (0–0.05) | outline simplification, as a share of its perimeter (at least one pixel) |
 
-A kind added later (a regression model, for example) gets the common parameters and its own. The confidence
+A regression model has no parameter: it gives one value per target, with no confidence to filter by; its
+settings only choose the targets to write. The confidence
 default follows the model kind (a reviewer corrects a few extra boxes faster than drawing missing ones), except
 for a model whose validation suggested a threshold (#323: detection, instance and keypoint models trained since
 then; `suggested_threshold` on its card, the confidence of the best F1, see docs/TRAINING.md): its confidence
@@ -103,6 +106,36 @@ visibility torchvision gives its points is not a probability.
 The settings of each model are remembered in this browser (per project). Each run stores the values it used
 (`options`, every parameter of the kind, and `classes`), so it can be repeated exactly; a run stored before the
 settings existed is repeated with its `threshold` and the defaults.
+
+## Regression: predicted values
+
+A regression model (docs/TRAINING.md) fills the values of a regression project with the same run, queue and
+history as the other kinds. The network gives one output per target, normalised during training with the mean
+and standard deviation of the training part (both kept with the weights); the worker turns each output back
+into the target's units (`output × std + mean`). A value that is not a finite number is not written.
+
+- **How a predicted value is told apart.** A value has no confidence, so it is stored as the `value` of its
+  target with only the `model` that made it (`m1`…) and no `score`: a label with a score **or** a model is a
+  pre-annotation. Accepting it removes the model; it then counts like a value typed by a person.
+- **Which images.** *Without values* fills the images that have no value at all; *Not reviewed* redoes the
+  images that still have a predicted value. An image that has some values typed by a person and none predicted
+  is not touched (its missing values are typed on the Images screen).
+- **Never over a person's value.** A run writes a value only for the targets that have no value given or
+  accepted by a person; a redo replaces only the predicted values (the ones kept are counted in
+  `counts.kept_reviewed`). The settings choose the targets to write (all by default). Typing a value in a cell
+  is the person's choice: it replaces the suggestion of that target.
+- **Review.** On the Images screen every card shows each suggested value apart (dashed, in the accent colour,
+  with the model's name) and two small buttons: accept (the value is kept as it is) and reject (the suggestion
+  goes). Clicking the value edits it, starting from the suggestion; Enter saves the person's value. The image
+  window lists the suggested values apart from the values. Under *To review* each task has *Review in Images*
+  (*Revisar em Imagens*, the gallery filtered by that task), *Accept as they are* (every suggested value of the
+  task) and *Reject* (*Rejeitar*: every suggestion of the task; the values people gave stay). An image left with
+  no value after a rejection is again an image without values.
+- A regression image is **waiting for review while any of its values is a prediction**: it is counted *a
+  revisar*, not *anotada*, until every suggestion is accepted, rejected or replaced. A dataset version uses only
+  the values people gave or accepted, so a suggestion never trains a model. FiftyOne shows only those values
+  too.
+- CVAT has no place for a number per image, so there is no review in CVAT (as for every regression project).
 
 ## How it runs
 
@@ -125,7 +158,8 @@ is skipped and counted (`counts.unreadable`). A run interrupted by a restart end
 error `interrupted`; it can be started again. Logs:
 `<project>/preannotations/p<N>.log`; runs: `<project>/preannotations.json`.
 
-Supported: classification, detection, keypoints, **instance segmentation and semantic segmentation**
+Supported: classification, detection, keypoints, **regression** (the values of the targets, see below),
+**instance segmentation and semantic segmentation**
 (torchvision; semantic segmentation also with the segmentation_models_pytorch family; Hugging Face transformers: SegFormer, DETR, RT-DETR
 and Mask2Former). A segmentation model predicts masks; the worker (which has no OpenCV) sends each mask as a
 run-length code of at most a fixed size on its longer side, and ActiveLabel turns it into polygons: the
@@ -281,7 +315,8 @@ models adds to an own model its `check`, `settings` (filled from what the files 
 | GET | `/api/projects/{id}/preannotations` | models that can pre-annotate (each with `classes`: `[{name, in_project}]`, `options`: its parameters, see *Settings*, where the confidence has `suggested` when its default is the model's suggestion, and `suggested_threshold`: that suggestion or null), tasks with counts (images, unlabeled, unreviewed), runs |
 | POST | `/api/projects/{id}/preannotations` | start: `{model, task, scope: "unlabeled"\|"unreviewed", device, options, classes}`; `options` omitted or partial: the defaults of the model's kind (the confidence: the model's suggested threshold when it has one); `classes` omitted: every class of the model the project has; `threshold` is still accepted as the older name of `options.confidence` (0.001–0.999); `device` is `auto` when omitted, see *Device*. The run keeps `options` (every parameter), `classes` and `threshold` (the confidence) |
 | POST | `/api/projects/{id}/preannotations/{n}/cancel` | cancel a queued or running run |
-| POST | `/api/projects/{id}/preannotations/accept` | accept the pre-annotations of a task (`{task}`) or of every task |
+| POST | `/api/projects/{id}/preannotations/accept` | accept the pre-annotations of a task (`{task}`), of every task (`{}`) or of some images (`{images: [ids]}`); `classes` (optional) accepts only those classes, the targets of a regression project. Answer `{accepted}`: the images that changed |
+| POST | `/api/projects/{id}/preannotations/reject` | remove pre-annotations, with the same body as accept; the labels people made or accepted stay, and an image left with no label is again an image without labels. Answer `{rejected}`: the images that changed |
 
 Errors (each with a `code`, docs/DESIGN.md): 404 for an unknown model, run or task (`model_not_found`,
 `preannotation_not_found`, `task_not_found`); 400 for a model that is not in this version's catalogue
@@ -294,14 +329,16 @@ class the model cannot write into the project (`class_not_in_model`) or no class
 `device_unavailable`), an unknown scope (`scope_invalid`) or no image to fill
 (`no_images_for_choice`); 409 when the same task and scope are already being pre-annotated
 (`preannotation_running`). The result of a run has `counts` with `images`, `objects`, `skipped`,
-`unreadable`, `empty`, `dropped_class`, `dropped_unchosen`, `dropped_geometry` and `removed_classes`.
+`unreadable`, `empty`, `dropped_class`, `dropped_unchosen`, `dropped_geometry`, `kept_reviewed` (regression:
+predicted values not written because a person's value of that target is there) and `removed_classes`. A
+regression run has no `threshold` (null) and its `options` are empty.
 
 Edit sessions accept the image scope `preannotated` (images whose labels are all pre-annotations).
 
 ## Counts
 
-Images whose labels are all pre-annotations are counted apart, as *a revisar*, in the step bar, the task
-progress and the annotation summary; "anotadas" counts reviewed images only. An image listed with no
+Images whose labels are all pre-annotations (regression: with any predicted value) are counted apart, as *a
+revisar*, in the step bar, the task progress and the annotation summary; "anotadas" counts reviewed images only. An image listed with no
 labels was reviewed as empty (a background image) and is never pre-annotated again.
 
 ## Writes

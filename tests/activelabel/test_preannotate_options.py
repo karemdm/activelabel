@@ -35,7 +35,8 @@ def test_each_kind_lists_only_the_parameters_that_apply_to_it() -> None:
         "simplify",
     ]
     assert names("semantic") == ["confidence", "min_region", "simplify"]
-    assert names("regression") == ["confidence"]  # a future kind gets the common parameters
+    assert names("regression") == []  # a predicted value has no confidence (#712)
+    assert names("future") == ["confidence"]  # an unknown kind gets the common parameters
 
 
 def test_the_schema_describes_every_parameter() -> None:
@@ -144,3 +145,17 @@ def test_a_suggested_confidence_becomes_the_default() -> None:
     assert plain["default"] == 0.25 and plain["suggested"] is False
     assert po.resolve("detection", {}, 0.42)["confidence"] == 0.42
     assert po.resolve("detection", {"confidence": 0.6}, 0.42)["confidence"] == 0.6  # the person still chooses
+
+
+def test_a_regression_model_has_no_parameter_and_writes_targets() -> None:
+    """#712: a predicted value has no confidence; only the targets to write are chosen."""
+    assert po.specs_for("regression") == [] and po.schema("regression") == []
+    assert po.resolve("regression", None) == {}
+    with pytest.raises(CodedError) as caught:
+        po.resolve("regression", {"confidence": 0.5})
+    assert caught.value.code == "option_unknown"
+    card = {"model": "reg_resnet18", "classes": ["age", "h"]}
+    assert po.model_classes(card, ["age"]) == [
+        {"name": "age", "in_project": True},
+        {"name": "h", "in_project": False},
+    ]

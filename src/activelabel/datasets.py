@@ -38,6 +38,7 @@ from activelabel.labels import (
     Label,
     annotations_path,
     geometry_problem,
+    is_preannotation,
     load_annotations,
     validate_labels,
 )
@@ -1515,7 +1516,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     manifest = Manifest(project_dir).load()
     annotations = load_annotations(project_dir)
     people = {
-        k: [lb for lb in v if lb.score is None]
+        k: [lb for lb in v if not is_preannotation(lb)]
         for k, v in (annotations.images if annotations else {}).items()
     }
     labelled_only = project.task in (Task.CLASSIFICATION, Task.REGRESSION)  # no background images
@@ -1958,7 +1959,7 @@ class DatasetStore:
             return dict(cached[1])
         annotations = load_annotations(self.project_dir)
         people = {
-            k: [lb for lb in v if lb.score is None]
+            k: [lb for lb in v if not is_preannotation(lb)]
             for k, v in (annotations.images if annotations else {}).items()
         }
         status = {i: r.status for i, r in manifest.load().items()}

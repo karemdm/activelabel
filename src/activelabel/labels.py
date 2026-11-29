@@ -112,6 +112,43 @@ def same_value(a: float | None, b: float | None) -> bool:
     return math.isclose(float(a), float(b), rel_tol=1e-9, abs_tol=1e-12)
 
 
+def is_preannotation(label: Label) -> bool:
+    """True for a label made by a model and not reviewed yet (see docs/PREANNOTATE.md).
+
+    A pre-annotated class or object has the model's confidence (``score``); a predicted regression value has
+    no confidence, only the ``model`` that made it (#712). Reviewing a label removes both.
+
+    Args:
+        label: the label to check.
+
+    Returns:
+        Whether the label has a ``score`` or a ``model``.
+    """
+    return label.score is not None or label.model is not None
+
+
+def image_values(labels: list[Label]) -> tuple[dict[str, float], dict[str, dict[str, Any]]]:
+    """The values of one regression image, apart from the values a model predicted (#712).
+
+    Args:
+        labels: the labels of the image.
+
+    Returns:
+        ``(values, suggested)``: ``{target: number}`` of the values a person gave or accepted, and
+        ``{target: {"value", "model"}}`` of the predicted values waiting for review.
+    """
+    values: dict[str, float] = {}
+    suggested: dict[str, dict[str, Any]] = {}
+    for lb in labels:
+        if lb.value is None:
+            continue
+        if is_preannotation(lb):
+            suggested[lb.label] = {"value": lb.value, "model": lb.model}
+        else:
+            values[lb.label] = lb.value
+    return values, suggested
+
+
 def task_of(labels: list[Label]) -> Task | None:
     """Task these labels fit best (None when there are no labels).
 
