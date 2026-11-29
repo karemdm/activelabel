@@ -84,9 +84,10 @@ export const valueLine = (projectId, img, targets, saved) => (targets && targets
 /**
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
  * has a checkbox and `selected` (a Set of ids) is kept up to date. In a regression project `targets()` names its targets and
- * every card shows an editable value for each (#619); `onValue()` is called after one is saved.
+ * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total)` after a
+ * page is drawn, with the number of images of the filter.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue }) {
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad }) {
   const showUniqueness = () => !!(query().sort || query().uniqueBelow != null);  // the value on the card only when it is what the grid is about
   const selected = new Set();
   const items = [];
@@ -186,6 +187,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
       ? t('grid.range', { from: num(from), to: num(from + items.length - 1), total: num(total) })
       : (query().emptyText || t('grid.empty'));
     renderPager();
+    if (onLoad) onLoad(total);
   }
 
   /** Ids of every image of the current filter (all pages). */

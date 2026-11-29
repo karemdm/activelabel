@@ -13,6 +13,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **Curation limits next to the histograms (#340).** The limits of brightness, contrast and sharpness sit under
+  their histogram, with a dashed line on the chart; one *Apply thresholds* button (on once a limit changes);
+  the rest are under *Other thresholds*. Before the analysis only *Analyze images* and *Open in FiftyOne* show.
+  The filters are one radio group (one Tab stop; arrow keys, Home and End move between them), and the selection
+  buttons say what they select with the count (*Select all (N)*, *Select suggested (N)*).
 - **A K-fold value says which one it is (#257).** The run card labels its headline value as the mean over the
   folds; the model card shows the validation value of the best fold (where the weights come from) labelled as
   such, with the mean beside it; a comparison with a K-fold column tags it *best fold* and explains it.

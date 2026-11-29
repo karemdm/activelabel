@@ -22,6 +22,38 @@ export const contradictoryLimits = (values) => ORDERED.find(([low, high]) => val
 /** A filter chip is off when no image has the issue (the chip "all" and the filter now chosen stay on). */
 export const chipIsOff = (key, count, current) => key !== '' && key !== current && !(count > 0);
 
+/** The limits shown under each histogram (#340); the others (size, aspect, duplicates) stay in "Other limits". */
+export const HIST_LIMITS = {
+  brightness: ['dark', 'bright'],
+  contrast: ['low_contrast'],
+  sharpness: ['blur_floor', 'blur_ceiling', 'blur_relative'],
+};
+/** The limits that are a value of the measured metric itself, so they are drawn as a line on the chart
+ *  (`blur_relative` is a fraction of the project's typical sharpness: no line). */
+const LINED = ['dark', 'bright', 'low_contrast', 'blur_floor', 'blur_ceiling'];
+
+/** The vertical lines of a histogram: each limit of the metric that falls inside the range of the chart, as
+ *  `{ key, at }` with `at` from 0 (left edge) to 1 (right edge). */
+export function limitMarkers(metric, edges, thresholds) {
+  const lo = edges && edges.length ? edges[0] : null;
+  const hi = edges && edges.length ? edges[edges.length - 1] : null;
+  if (lo == null || !(hi > lo)) return [];
+  return (HIST_LIMITS[metric] || []).filter((k) => LINED.includes(k) && typeof (thresholds || {})[k] === 'number'
+    && thresholds[k] >= lo && thresholds[k] <= hi).map((k) => ({ key: k, at: (thresholds[k] - lo) / (hi - lo) }));
+}
+
+/** The filter to go to when an arrow key is pressed on the chip `current` (the chips are one radio group):
+ *  `keys` are the chips that can be chosen, in order; the arrows wrap around. Null for any other key. */
+export function nextChip(keys, current, key) {
+  if (!keys.length) return null;
+  const i = keys.indexOf(current);
+  if (key === 'Home') return keys[0];
+  if (key === 'End') return keys[keys.length - 1];
+  if (key === 'ArrowRight' || key === 'ArrowDown') return keys[(i + 1) % keys.length];
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return keys[(i < 0 ? 0 : i - 1 + keys.length) % keys.length];
+  return null;
+}
+
 export function curationPanel(page) {
   const { ctx, jobStarted, kindActive, projectId, refreshProject, renderStepper } = page;
   const node = el('section', { class: 'panel', id: 'panel-curation', hidden: true, 'aria-labelledby': 'h-curation' });
@@ -35,16 +67,19 @@ export function curationPanel(page) {
   let firstLoad = true;
   const ANY = '*';  // the quick filter "only with issues": the server filter issue=any
   const noticeBox = el('div', { class: 'cur-notice' });
-  const chipsBox = el('div', { class: 'issue-chips', role: 'group', 'aria-label': t('cur.filter') });
-  const histBox = el('div', { class: 'hists' });
+  const chipsBox = el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') });
+  const histBox = el('div', { class: 'cur-limits-box' });
+  let limitsSig = '';  // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
+  let suggestedCount = null;
   const distBox = el('div', { class: 'dist-box' });
-  const advBox = el('div', { class: 'advanced', id: 'cur-limits', hidden: true });
+  const advBox = el('div', { class: 'advanced', id: 'cur-limits', hidden: true });  // the limits that have no histogram
   const actionsBar = el('div', { class: 'cur-actions' });
   const toolbar = el('div', { class: 'toolbar' });
   const tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
   const countText = el('span', { class: 'muted', 'aria-live': 'polite' });
   const mapBox = el('div', { class: 'cur-map-filter' });  // the filter of the images the map left without a group (#667)
   let noGroup = false;
+  let filterTotal = 0;  // the images of the filter now shown
   let noise = 0;
   const uniq = uniquenessBlock({ projectId, onChange: () => grid.reload() });
   const sim = similarityBlock({
@@ -62,6 +97,7 @@ export function curationPanel(page) {
       ? { status: 'active', similar: similar.id, emptyText: t('cur.no_match') }
       : { ...uniq.query(), group: noGroup ? NO_GROUP : null, status: view, issue: view === 'active' ? (issue === ANY ? 'any' : issue) : '', emptyText: view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { countText.textContent = sel.size ? tn('cur.selected', sel.size) : ''; drawToolbar(); },
+    onLoad: (total) => { filterTotal = total; drawToolbar(); },
     onOpen: (items, i) => openLightbox(projectId, items, i, { similar: sim.ready() ? showSimilar : null }),
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshProject(),
@@ -140,6 +176,10 @@ export function curationPanel(page) {
                 ctx.project.counts = { ...(ctx.project.counts || {}), analyzed: (summary.totals || {}).measured || 0, with_issues: ids.size };
       renderStepper();
     }
+    suggestedCount = null;
+    if (analyzed()) {
+      try { suggestedCount = suggestedIds(await api('GET', `/projects/${projectId}/curation/suggested`)).length; } catch { suggestedCount = null; }
+    }
     if (firstLoad && analyzed()) { firstLoad = false; if (flaggedIds()) issue = ANY; }  // problems first
     else if (issue === ANY && !flaggedIds()) issue = '';
     draw();
@@ -158,14 +198,13 @@ export function curationPanel(page) {
     drawNotice();
     drawActions();
     drawChips();
-    drawHists();
-    drawAdvanced();
+    drawLimits();
     drawTabs();
     drawToolbar();
     drawNoGroup();
     histBox.hidden = !analyzed();
     chipsBox.hidden = !analyzed() || view !== 'active';
-    advBox.hidden = !limitsOpen || !summary || !summary.thresholds;
+    advBox.hidden = !limitsOpen;
   }
 
   function drawNotice() {
@@ -180,23 +219,25 @@ export function curationPanel(page) {
 
   /* the actions of the step, at the top: the safe ones together, "reset" apart and quiet */
   function drawActions() {
-    const limitsBtn = summary && summary.thresholds ? el('button', {
+    const limitsBtn = analyzed() && summary.thresholds ? el('button', {
       type: 'button', class: 'btn', 'aria-expanded': String(limitsOpen), 'aria-controls': 'cur-limits',
-      onclick: () => { limitsOpen = !limitsOpen; draw(); },
+      onclick: (e) => { limitsOpen = !limitsOpen; advBox.hidden = !limitsOpen; e.currentTarget.setAttribute('aria-expanded', String(limitsOpen)); },
     }, t('cur.limits')) : null;
+    /* before the analysis only what works without it is offered (#340) */
     redraw(actionsBar,
-      analyzed() ? analyzeBtn(true) : null, openFoBtn, pullFoBtn, limitsBtn,
+      analyzed() ? analyzeBtn(true) : null, openFoBtn, analyzed() ? pullFoBtn : null, limitsBtn,
       analyzed() ? el('button', { type: 'button', class: 'btn quiet-danger cur-reset', onclick: resetAnalysis }, t('cur.reset')) : null);
   }
 
   function drawChips() {
     const totals = (summary && summary.totals) || {};
     const counts = (summary && summary.issues) || {};
+    /* one radio group: a single Tab stop (the chosen chip) and the arrow keys move between the chips (#340) */
     const mk = (key, label, n, help) =>
       el('button', {
-        type: 'button', class: `chip-btn${issue === key ? ' active' : ''}`, 'aria-pressed': issue === key ? 'true' : 'false',
-        title: help || null, 'data-issue': key, 'data-act': key, disabled: chipIsOff(key, n, issue),
-        onclick: () => { issue = key; similar = null; drawSimilar(); drawChips(); grid.reload(); },
+        type: 'button', role: 'radio', class: `chip-btn${issue === key ? ' active' : ''}`, 'aria-checked': issue === key ? 'true' : 'false',
+        tabindex: issue === key ? '0' : '-1', title: help || null, 'data-issue': key, 'data-act': key, disabled: chipIsOff(key, n, issue),
+        onclick: () => choose(key),
       }, el('span', null, label), el('span', { class: 'count' }, num(n)));
     const flagged = flaggedIds();
     redraw(chipsBox,
@@ -205,13 +246,22 @@ export function curationPanel(page) {
       ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).map((k) => mk(k, issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
   }
 
-  function drawHists() {
-    const h = (summary && summary.histograms) || {};
-    const shown = ['brightness', 'contrast', 'sharpness'].filter((m) => h[m] && (h[m].counts || []).length);
-    fill(histBox, ...shown.map((m) => histogram(m, h[m])), shown.length ? el('p', { class: 'muted hist-legend' }, t('cur.hist_legend')) : null);
+  function choose(key) {
+    issue = key; similar = null; drawSimilar(); drawChips(); grid.reload();
+    const chosen = chipsBox.querySelector(`[data-issue="${key}"]`);
+    if (chosen && chipsBox.contains(document.activeElement)) chosen.focus();
   }
+  chipsBox.addEventListener('keydown', (e) => {
+    const keys = [...chipsBox.querySelectorAll('button:not(:disabled)')].map((b) => b.dataset.issue);
+    const at = document.activeElement && chipsBox.contains(document.activeElement) ? document.activeElement.dataset.issue : issue;
+    const to = nextChip(keys, at, e.key);
+    if (to == null) return;
+    e.preventDefault();
+    choose(to);
+  });
 
-  function histogram(metric, data) {
+  /** One histogram: the bars, the lines of the limits that belong to the metric, and the axis. */
+  function histogram(metric, data, thresholds) {
     const counts = data.counts;
     const edges = data.edges || [];
     const max = Math.max(1, ...counts);
@@ -222,6 +272,10 @@ export function curationPanel(page) {
       const bh = Math.round((c / max) * (hgt - 4));
       return `<rect x="${(i * bw + 0.5).toFixed(1)}" y="${hgt - bh}" width="${(bw - 1).toFixed(1)}" height="${bh}" rx="1"></rect>`;
     }).join('');
+    const lines = limitMarkers(metric, edges, thresholds).map((m) => {
+      const x = (m.at * w).toFixed(1);
+      return `<line class="hist-limit" x1="${x}" x2="${x}" y1="0" y2="${hgt}" vector-effect="non-scaling-stroke"></line>`;
+    }).join('');
     const lo = edges.length ? edges[0] : null;
     const hi = edges.length ? edges[edges.length - 1] : null;
     const fmt = (x) => (x == null ? '' : nf1.format(x));
@@ -229,20 +283,42 @@ export function curationPanel(page) {
     const label = `${name}: ${fmt(lo)} – ${fmt(hi)}; ${t('cur.hist_count', { n: num(max) })}`;
     return el('figure', { class: 'hist' },
       el('figcaption', null, el('strong', null, name), el('span', { class: 'muted' }, t('cur.hist_count', { n: num(max) }))),
-      el('div', { html: `<svg viewBox="0 0 ${w} ${hgt}" width="100%" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${bars}</svg>` }),
+      el('div', { html: `<svg viewBox="0 0 ${w} ${hgt}" width="100%" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${bars}${lines}</svg>` }),
       el('div', { class: 'hist-axis', 'aria-hidden': 'true' }, el('span', null, fmt(lo)), el('span', null, lo != null ? fmt((lo + hi) / 2) : ''), el('span', null, fmt(hi))));
   }
 
-  function drawAdvanced() {
-    const th = summary && summary.thresholds;
-    if (!th) { fill(advBox); return; }
-    const inputs = Object.entries(th).map(([k, v]) => {
-      const id = `th-${k}`;
-      return el('div', { class: 'field inline' }, el('label', { for: id }, tr(`threshold.${k}`, k)), el('input', { id, name: k, type: 'number', step: 'any', value: String(v) }));
-    });
+  const limitField = (k, v) => {
+    const id = `th-${k}`;
+    return el('div', { class: 'field inline' }, el('label', { for: id }, tr(`threshold.${k}`, k)),
+      el('input', { id, name: k, type: 'number', inputmode: 'decimal', step: 'any', value: String(v) }));
+  };
+
+  /** The histograms, each with the limits of its metric under it (a line on the chart marks them), the other
+   *  limits behind the Limits button, and one Apply button (#340). Drawn again only when the data changed. */
+  function drawLimits() {
+    const h = (summary && summary.histograms) || {};
+    const th = (summary && summary.thresholds) || {};
+    const shown = Object.keys(HIST_LIMITS).filter((m) => h[m] && (h[m].counts || []).length);
+    const sig = JSON.stringify([h, th]);
+    if (sig === limitsSig) return;
+    limitsSig = sig;
+    if (!shown.length && !Object.keys(th).length) { fill(histBox); return; }
+    const inFigures = new Set(shown.flatMap((m) => HIST_LIMITS[m]));
+    const figure = (m) => {
+      const node = histogram(m, h[m], th);
+      HIST_LIMITS[m].filter((k) => k in th).forEach((k) => node.appendChild(limitField(k, th[k])));
+      return node;
+    };
+    fill(advBox, el('div', { class: 'th-grid' }, ...Object.entries(th).filter(([k]) => !inFigures.has(k)).map(([k, v]) => limitField(k, v))));
+    advBox.hidden = !limitsOpen;
     const formError = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
-    const form = el('form', { class: 'th-form', novalidate: true }, el('p', { class: 'muted' }, t('cur.thresholds_help')), el('div', { class: 'th-grid' }, ...inputs), formError,
-      el('div', { class: 'form-actions' }, el('button', { type: 'submit', class: 'btn primary' }, t('cur.thresholds_apply'))));
+    const apply = el('button', { type: 'submit', class: 'btn', disabled: true }, t('cur.thresholds_apply'));
+    const form = el('form', { class: 'th-form', novalidate: true },
+      el('div', { class: 'hists' }, ...shown.map(figure)),
+      shown.length ? el('p', { class: 'muted hist-legend' }, t('cur.hist_legend')) : null,
+      advBox, formError,
+      el('div', { class: 'form-actions' }, apply, el('span', { class: 'muted' }, t('cur.thresholds_help'))));
+    form.addEventListener('input', () => { apply.disabled = false; });
     const fail = (message) => { formError.textContent = message; formError.hidden = false; };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -253,6 +329,7 @@ export function curationPanel(page) {
         const value = input.value.trim();
         if (value === '' || !Number.isFinite(Number(value))) {  /* Number('') is 0: an emptied field must not become a threshold */
           input.setAttribute('aria-invalid', 'true');
+          if (!inFigures.has(input.name)) { limitsOpen = true; advBox.hidden = false; }
           input.focus();
           fail(t('cur.threshold_number', { name: tr(`threshold.${input.name}`, input.name) }));
           return;
@@ -276,7 +353,7 @@ export function curationPanel(page) {
         fail(err.message);  /* the server explains a refused value (out of range) next to the fields */
       }
     });
-    fill(advBox, form);
+    fill(histBox, form);
   }
 
   function drawNoGroup() {
@@ -302,15 +379,15 @@ export function curationPanel(page) {
     /* the actions on a selection appear once something is selected (no greyed-out buttons) */
     if (view === 'active') {
       buttons.push(
-        el('button', { type: 'button', class: 'btn', 'data-act': 'all', title: t('cur.select_all'), onclick: selectAll }, t('cur.select_all_short')),
-        el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(), 'aria-describedby': analyzed() ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: selectSuggested }, t('cur.select_suggested_short')));
+        el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !filterTotal, title: t('cur.select_all'), onclick: selectAll }, t('cur.select_all_n', { n: num(filterTotal) })),
+        el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed() || suggestedCount === 0, 'aria-describedby': analyzed() ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: selectSuggested }, suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(suggestedCount) })));
       if (n) {
         buttons.push(
           el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => grid.setSelected([]) }, t('cur.clear')),
           el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(exclude) }, t('cur.exclude')));
       }
     } else {
-      buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', onclick: selectAll }, t('cur.select_all_excluded')));
+      buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !filterTotal, onclick: selectAll }, t('cur.select_all_n', { n: num(filterTotal) })));
       if (n) {
         buttons.push(
           el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => grid.setSelected([]) }, t('cur.clear')),
@@ -327,10 +404,10 @@ export function curationPanel(page) {
   async function selectAll() {
     try { grid.setSelected(await grid.allIds()); } catch (err) { toastError(err); }
   }
+  const suggestedIds = (data) => (Array.isArray(data) ? data : (data && data.ids) || []);
   async function selectSuggested() {
     try {
-      const data = await api('GET', `/projects/${projectId}/curation/suggested`);
-      const ids = Array.isArray(data) ? data : (data && data.ids) || [];
+      const ids = suggestedIds(await api('GET', `/projects/${projectId}/curation/suggested`));
       grid.setSelected(ids);
       toast(ids.length ? tn('cur.suggested_n', ids.length) : t('cur.suggested_none'), 'info', 4000);
     } catch (err) { toastError(err); }
@@ -393,7 +470,6 @@ export function curationPanel(page) {
     el('h2', { id: 'h-curation' }, t('step.curation')),
     noticeBox,
     actionsBar,
-    advBox,
     histBox,
     uniq.node,
     distBox,
