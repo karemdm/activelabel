@@ -291,7 +291,10 @@ npx playwright install chromium     # Linux CI also needs --with-deps
   `git pull` under a running server is enough). The modules that `main.js` imports have no version in their address
   (a relative import inherits no query string), so `/static` answers with `Cache-Control: no-cache` and the ETag
   (`RevalidatedStaticFiles`): the browser asks before each use and gets a 304 when the file is unchanged. A plain
-  reload therefore never mixes old and new modules, and nothing beyond the local server is needed.
+  reload therefore never mixes old and new modules. Going back or forward is different: a browser then reuses
+  everything it has cached without asking the server, so pages answer with `Cache-Control: no-store` (the page is
+  fetched again and carries the current `?v=`), and `base.html` has an import map (`pages.js_import_map()`) that gives
+  every module the same `?v=`, so a changed module is a new address even for the imports.
 - CI runs both in the job `ui (node + playwright)`, with the runner's Google Chrome.
 
 ## Versions and releases
