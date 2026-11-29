@@ -37,4 +37,5 @@ repos:
         entry: python tests/helpers/changed_tests.py
         language: system
         pass_filenames: true
+        require_serial: true  # one pytest process with all the files, never several in parallel
         always_run: true
