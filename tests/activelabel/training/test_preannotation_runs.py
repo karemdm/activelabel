@@ -11,6 +11,7 @@ from sample_images import make_image
 from training_fakes import FAKE_PREDICT, FakeEnv, tmp_dirs, wait_for
 
 from activelabel import jobs, preannotate
+from activelabel.active_learning import signals
 from activelabel.annotate.sessions import select_images
 from activelabel.datasets import DatasetOptions, plan_split
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
@@ -659,3 +660,39 @@ def test_redoing_values_keeps_what_people_gave(values):
         {"label": "age", "value": 20.0},
         {"label": "h", "model": "m1", "value": 11.0},
     ]
+
+
+# the fake prediction worker, made to send the summary of its confidence with each image (active learning)
+SIGNALS = {"p1": 0.9, "p2": 0.1, "entropy": 0.3}
+FAKE_PREDICT_WITH_SIGNALS = FAKE_PREDICT.replace(
+    'extra = {"logits": [2.0, 0.0]} if spec.get("logits") else {}', f"extra = {{'signals': {SIGNALS!r}}}"
+)
+
+
+def test_a_finished_run_keeps_the_confidence_of_each_image(pre, tmp_path):
+    client, state, runner, empty = pre
+    assert FAKE_PREDICT_WITH_SIGNALS != FAKE_PREDICT
+    (tmp_path / "predict.py").write_text(FAKE_PREDICT_WITH_SIGNALS)
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, "threshold": 0.4})
+    assert resp.status_code == 200, resp.text
+    number = resp.json()["number"]
+    run = wait_for(
+        lambda: (
+            (r := client.get("/api/projects/1/preannotations").json()["runs"][0])["status"] == "done" and r
+        )
+    )
+    kept = signals.load(state.store.dir(1), number)
+    assert run["number"] == number and kept is not None
+    assert kept["kind"] == "classification" and kept["threshold"] == 0.4
+    assert kept["images"] == dict.fromkeys(empty, SIGNALS)  # also the image where the model found nothing
+
+
+def test_a_run_whose_worker_sends_no_confidence_keeps_no_file(pre):
+    client, state, runner, empty = pre
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id, "threshold": 0.4})
+    number = resp.json()["number"]
+    wait_for(lambda: client.get("/api/projects/1/preannotations").json()["runs"][0]["status"] == "done")
+    assert signals.load(state.store.dir(1), number) is None
+    assert not signals.path(state.store.dir(1), number).exists()

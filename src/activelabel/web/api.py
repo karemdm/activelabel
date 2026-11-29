@@ -730,7 +730,7 @@ def list_images(
         project_id: Id of the project.
         status: ``active``, ``excluded`` or ``all``.
         issue: Keep the images flagged with this issue.
-        ids: Comma-separated image ids to keep.
+        ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins).
         task: Keep the images of this task.
         job: Keep the images of this job (1-based; needs ``task``).
         dataset: Keep the images of this dataset version.
@@ -795,9 +795,9 @@ def list_images(
         records = [r for r in records if r.issues]
     elif issue:
         records = [r for r in records if issue in r.issues]
-    if ids:
-        wanted = set(ids.split(","))
-        records = [r for r in records if r.id in wanted]
+    if ids:  # in the order given (the worst images of an evaluation, the next images to annotate)
+        wanted = {image_id: k for k, image_id in enumerate(ids.split(","))}
+        records = sorted((r for r in records if r.id in wanted), key=lambda r: wanted[r.id])
     if group is not None:
         in_group = _map_group(state, project_id)
         records = [r for r in records if in_group.get(r.id) == group]

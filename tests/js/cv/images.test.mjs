@@ -275,6 +275,33 @@ test('the worst images of a model filter the gallery by id, with a chip that cle
   }
 });
 
+test('a list of ids named by its own text (a round of the next images, #149) shows that text on the chip', async () => {
+  const { page, selected } = makePage(true);
+  page.tabsView = (id, label, tabs) => {
+    const node = document.createElement('div');
+    for (const tab of tabs) node.append(...tab.nodes);
+    return { node, remembered: true, select: (tab) => selected.push(tab), setCount: () => {}, current: () => 'gallery' };
+  };
+  const panel = imagesPanel(page);
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    panel.showIds(['b', 'a'], null, 'Round 2: 2 images');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.ok(asked.some((u) => u.includes('ids=b%2Ca')));
+    assert.equal(document.getElementById('filter-ids-chip').textContent, 'Round 2: 2 images');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
 test('#342: a name the server rejects is said once, under the field; the files wait; the cancelled form starts empty', async () => {
   const { page } = withTabs(makePage(true));
   page.ctx.panels = { curation: { mounted: false } };

@@ -329,6 +329,32 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
 4. Crie uma nova versão em *Divisão dos dados* e treine de novo. Pré-anotações não revisadas
    nunca entram numa versão do dataset.
 
+### Próximas imagens: o que anotar primeiro
+
+Em *Anotações*, aba *Próximas imagens*, fica o ciclo de aprendizado ativo:
+
+1. **Próximas imagens para anotar.** Escolha a pré-anotação cuja incerteza ordena as imagens (ou *Nenhuma: só
+   diversidade*, na primeira rodada, antes de existir um modelo), a estratégia, a diversidade e quantas imagens.
+   Estratégias: em classificação, *Entropia* (padrão), *Diferença entre as duas primeiras* (as duas classes mais prováveis estão próximas) e
+   *Menor confiança*; em detecção, pontos-chave e instâncias, *Confiança média das caixas* (padrão), *Confiança
+   mínima das caixas* e *Desacordo na contagem* (quantos objetos existem depende do limiar); em segmentação
+   semântica, *Confiança média dos pixels*. Regressão não tem confiança: só a diversidade escolhe.
+   A diversidade usa os embeddings do mapa de semelhança (Curadoria): *k-center* pega a cada vez a imagem mais
+   distante das já anotadas e das já escolhidas; *Grupos equilibrados* divide as candidatas em grupos e pega a
+   mais incerta de cada um. Com uma pré-anotação, a diversidade escolhe entre as 3 × N mais incertas.
+   *Sugerir imagens* mostra o batch da mais incerta à menos incerta; clique numa imagem para vê-la.
+2. *Começar rodada em Imagens* abre a galeria só com essas imagens, na ordem da sugestão; *Começar rodada no
+   FiftyOne* abre uma sessão de edição com elas. As duas guardam o batch como uma **rodada**. Para anotar no CVAT,
+   envie essas imagens como uma task nova (uma imagem fica numa só task).
+3. **Revisão assistida**: *Revisar em Imagens, menor confiança primeiro* abre as imagens pré-anotadas que
+   aguardam revisão, a de menor confiança primeiro.
+4. **Rodadas**: cada rodada com o modelo usado e a métrica dele, quantas das imagens já foram anotadas e o modelo
+   salvo depois dela, com a métrica e a diferença. Anote, crie uma versão nova, treine, salve o modelo e
+   pré-anote de novo: a próxima rodada usa o modelo novo.
+
+A pré-anotação guarda a confiança de cada imagem a partir desta versão; uma pré-anotação mais antiga precisa
+rodar de novo para ordenar as imagens. Detalhes: [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md).
+
 **Projeto de regressão.** Um modelo de regressão salvo sugere os **valores** das imagens: em *Pré-anotar*,
 escolha o modelo, a task e as imagens (*Sem valores*, ou as que ainda têm valores sugeridos); nos ajustes só se
 escolhem os alvos (um valor não tem confiança). Um valor dado por uma pessoa nunca é trocado: o modelo preenche

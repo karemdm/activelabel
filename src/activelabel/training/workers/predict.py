@@ -20,7 +20,10 @@ for the check run of the model).
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), one ``prediction`` per image
 (``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image; a regression model
-gives one label per target with its ``value`` and ``model`` and no ``score``, #712), then
+gives one label per target with its ``value`` and ``model`` and no ``score``, #712; every other model adds
+``signals``, the summary of its confidence that ranks the images to annotate next: see
+``activelabel/active_learning/uncertainty.py``, :func:`classification_signals` and :func:`detection_signals`),
+then
 ``done`` (``{"images", "objects"}``), or ``error``. Instance and semantic segmentation models give
 every label a ``mask`` (``size`` and run-length ``counts`` of a binary mask of at most
 ``MAX_MASK_SIDE`` pixels on its longer side, relative to the whole image): this process has no
@@ -59,6 +62,10 @@ KINDS = ("classification", "detection", "keypoints", "instance", "semantic", "re
 DETECTION_KINDS = ("detection", "keypoints", "instance")
 MAX_MASK_SIDE = 512
 MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object
+SIGNAL_FLOOR = (
+    0.5  # the confidence summary keeps candidate objects down to this share of the minimum confidence
+)
+SIGNAL_DIGITS = 4
 
 
 def emit(event: str, **fields: Any) -> None:
@@ -107,6 +114,61 @@ def classification_labels(
     if score < threshold or score - second < margin or best >= len(classes) or not classes[best]:
         return []
     return [{"label": classes[best], "score": round(score, 4), "model": model}]
+
+
+def classification_signals(probabilities: list[float]) -> dict[str, float]:
+    """The confidence summary of a classification: the two highest probabilities and the normalised entropy.
+
+    Args:
+        probabilities: Probability of each class of the network (they add up to 1).
+
+    Returns:
+        ``{"p1", "p2", "entropy"}``: ``entropy`` is divided by its largest possible value (``log`` of the
+        number of classes), so it goes from 0 (one class is certain) to 1 (every class as likely).
+    """
+    ordered = sorted((float(p) for p in probabilities), reverse=True)
+    p1 = ordered[0] if ordered else 0.0
+    p2 = ordered[1] if len(ordered) > 1 else 0.0
+    entropy = -sum(p * math.log(p) for p in ordered if p > 0)
+    spread = entropy / math.log(len(ordered)) if len(ordered) > 1 else 0.0
+    return {
+        "p1": round(_clamp(p1), SIGNAL_DIGITS),
+        "p2": round(_clamp(p2), SIGNAL_DIGITS),
+        "entropy": round(_clamp(spread), SIGNAL_DIGITS),
+    }
+
+
+def detection_signals(
+    boxes: list[list[float]],
+    labels: list[int],
+    scores: list[float],
+    width: int,
+    height: int,
+    classes: list[str | None],
+    threshold: float,
+    opts: dict[str, Any] | None = None,
+) -> dict[str, list[float]]:
+    """The confidence summary of a detection: the confidence of the candidate objects, weaker ones included.
+
+    The candidates are chosen like the labels (:func:`select_detections`: chosen classes, smallest size, NMS,
+    the most per image) but down to ``SIGNAL_FLOOR`` times the minimum confidence, so the summary also sees
+    the objects the model hesitated about.
+
+    Args:
+        boxes: Boxes ``[x1, y1, x2, y2]`` in pixels.
+        labels: Class index of each box (0 is background).
+        scores: Confidence of each box.
+        width: Image width in pixels.
+        height: Image height in pixels.
+        classes: Project class names (index 0 of the list is class 1); ``None`` marks a class not to write.
+        threshold: Minimum confidence of the run.
+        opts: The inference parameters of the run (see :func:`select_detections`).
+
+    Returns:
+        ``{"scores": [...]}``, the highest first.
+    """
+    picked = select_detections(boxes, labels, scores, width, height, classes, threshold * SIGNAL_FLOOR, opts)
+    return {"scores": [round(float(scores[i]), SIGNAL_DIGITS) for i in picked]}
 
 
 def regression_labels(
@@ -562,6 +624,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
             ran = engine.run(image) if engine is not None else {}
             if task == "semantic" and engine is not None:
                 labels = semantic_labels(ran["classes_map"], ran["confidence"], classes, threshold, name)
+                extra["signals"] = {"confidence": round(float(np.mean(ran["confidence"])), SIGNAL_DIGITS)}
             elif task == "semantic":
                 classes_map, confidence = semantic_map(
                     model,
@@ -573,6 +636,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                     policy,
                 )
                 labels = semantic_labels(classes_map, confidence, classes, threshold, name)
+                extra["signals"] = {"confidence": round(float(np.mean(confidence)), SIGNAL_DIGITS)}
             elif task in DETECTION_KINDS:
                 found = ran or detect(
                     model,
@@ -598,6 +662,9 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                     None if found["keypoints"] is None else [found["keypoints"][i] for i in picked],
                     None if found["masks"] is None else [found["masks"][i] for i in picked],
                 )
+                extra["signals"] = detection_signals(
+                    found["boxes"], found["labels"], found["scores"], width, height, classes, threshold, opts
+                )
             elif task == "regression":
                 outputs = model(transform(image).unsqueeze(0).to(device))[0].cpu().tolist()
                 labels = regression_labels(
@@ -621,6 +688,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                     name,
                     float(opts.get("margin", 0.0)),
                 )
+                extra["signals"] = classification_signals(ran["probabilities"])
                 if spec.get("logits"):  # the label checks (mistakenness, hardness) read the raw outputs
                     extra["logits"] = [float(x) for x in ran["logits"]]
             totals["images"] += 1 if labels else 0
