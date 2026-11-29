@@ -98,7 +98,7 @@ export function curationPanel(page) {
       : { ...uniq.query(), group: noGroup ? NO_GROUP : null, status: view, issue: view === 'active' ? (issue === ANY ? 'any' : issue) : '', emptyText: view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { countText.textContent = sel.size ? tn('cur.selected', sel.size) : ''; drawToolbar(); },
     onLoad: (total) => { filterTotal = total; drawToolbar(); },
-    onOpen: (items, i) => openLightbox(projectId, items, i, { similar: sim.ready() ? showSimilar : null }),
+    onOpen: (items, i, where) => openLightbox(projectId, items, i, { ...where, similar: sim.ready() ? showSimilar : null, changed: () => after() }),
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshProject(),
   });

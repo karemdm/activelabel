@@ -137,7 +137,8 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
      get a preview of the classes and *Use folder names as classes* (see [IMPORT.md](IMPORT.md)). Paged grid of thumbnails;
      a click opens the image window, which draws the image's annotations over it
      (read-only: class colours from the project's class list, legend, *Show annotations*, pre-annotations dashed with their
-     score; one `GET .../labels` per image opened, docs/ANNOTATION.md).
+     score; one `GET .../labels` per image opened, docs/ANNOTATION.md); it also says the position ("9 of 105") and the Task of the image,
+     and *Exclude from the dataset* / *Include again* (the exclude and restore calls) in Images and Curation.
    - **Annotations**: the tab *Summary* shows tiles (images annotated, annotations, classes with
      annotations, to review), the top classes with *Search class* and *Show all ({n})*. Tab
      *Import annotations*: upload files or a .zip → validation report (it takes the place of the drop zone;
@@ -249,7 +250,7 @@ running.
 | DELETE | `/projects/{id}` | `{confirm_name}` | `{deleted: id}` |
 | POST | `/projects/{id}/images` | multipart `files` (images and/or .zip); creates a new task with the next automatic name ("Task <n>", docs/TASKS.md) | ingest report (+ `task`) |
 | POST | `/projects/{id}/images/folder` | `{path}`; needs `ACTIVELABEL_IMPORT_ROOT` (400 otherwise), the path must be inside it; API only, the interface has no button for it | job (folder import) |
-| GET | `/projects/{id}/images` | `status` (`active` default, `excluded`, `all`), `issue` (a flag, or `any` for every flagged image), `ids` (comma separated), `task`, `job` (needs `task`), `dataset`, `part` and `fold` (need `dataset`), `sort` (`uniqueness_desc` or `uniqueness_asc`, by the saved uniqueness; unscored images last), `unique_below` (0..1: only scored images below it), `group` (a group of the similarity map; `-1` the images HDBSCAN left without one; #667), `similar_to` (an image: it and the `similar_count` images closest to it on the similarity map, 24 by default, nearest first, ahead of `sort`; #613), `offset`, `limit` (60 by default, at most 500) | `{total, items}` (classification projects: each item has `classes`; regression projects: each item has `values`; a scored image has `uniqueness`; with `similar_to` each item has `distance`); 409 `similarity_map_needed`, 404 `image_not_on_map` |
+| GET | `/projects/{id}/images` | `status` (`active` default, `excluded`, `all`), `issue` (a flag, or `any` for every flagged image), `ids` (comma separated), `task`, `job` (needs `task`), `dataset`, `part` and `fold` (need `dataset`), `sort` (`uniqueness_desc` or `uniqueness_asc`, by the saved uniqueness; unscored images last), `unique_below` (0..1: only scored images below it), `group` (a group of the similarity map; `-1` the images HDBSCAN left without one; #667), `similar_to` (an image: it and the `similar_count` images closest to it on the similarity map, 24 by default, nearest first, ahead of `sort`; #613), `offset`, `limit` (60 by default, at most 500) | `{total, items}` (classification projects: each item has `classes`; regression projects: each item has `values`; a scored image has `uniqueness`; with `similar_to` each item has `distance`; an image held by a task has `task: {id, name}`); 409 `similarity_map_needed`, 404 `image_not_on_map` |
 | GET | `/projects/{id}/images/{image_id}/thumb` | | JPEG |
 | GET | `/projects/{id}/images/{image_id}/file` | | original file |
 | GET, PUT | `/projects/{id}/images/{image_id}/labels` (GET also feeds the image viewer's drawing) | PUT: `{labels, revision, add_classes?}` (docs/ANNOTATION.md) | `{labels, classes, revision, tags}` / `{labels, revision, classes}` |

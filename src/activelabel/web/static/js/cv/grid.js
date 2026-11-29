@@ -119,7 +119,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
           }))
       : null;
     const li = el('li', { class: `thumb${selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
-      el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => onOpen && onOpen(items, index) },
+      el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => onOpen && onOpen(items, index, { offset: page * size, total }) },
         el('img', { src: `/api/projects/${projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
       box,
       el('div', { class: 'thumb-meta' },
@@ -222,10 +222,21 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
 
 let lightbox = null;  // one lightbox dialog, reused
 
-/** Opens image `index` of `items` in the lightbox. `edit(img)`, when given, adds "Edit in FiftyOne" for that image
+/** The position the lightbox says ("9 of 105"): `items` is one page of the grid, which starts at `offset` among
+ *  `total` images (all of them when `total` is not given). */
+export const lightboxPosition = (offset, index, count, total = null) => ({ n: (offset || 0) + index + 1, total: total ?? count });
+const lightboxPositionText = (offset, index, count, total) => {
+  const p = lightboxPosition(offset, index, count, total);
+  return { n: num(p.n), total: num(p.total) };
+};
+
+/** Opens image `index` of `items` in the lightbox, which says its position (`offset` and `total` place the page in
+ *  the whole list) and the name of its Task. `edit(img)`, when given, adds "Edit in FiftyOne" for that image
  *  (the App opens on it, ready to edit); it is left out for an excluded image. `similar(img)`, when given, adds
- *  "Show similar" (#613): the images closest to it on the similarity map. */
-export function openLightbox(projectId, items, index, { edit = null, similar = null } = {}) {
+ *  "Show similar" (#613): the images closest to it on the similarity map. `changed()`, when given, adds
+ *  Exclude / Include (the exclude and restore calls of the Curation step) and is called after one is done. */
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null } = {}) {
+  const items = pageItems.slice();   // the grid redraws its own list when the filter changes: the window keeps this page
   if (!lightbox) {
     lightbox = el('dialog', { class: 'lightbox', 'aria-label': t('lightbox.title') });
     document.body.appendChild(lightbox);
@@ -234,6 +245,17 @@ export function openLightbox(projectId, items, index, { edit = null, similar = n
   let i = index;
   let reading = null;  // the request for the labels of the image shown: one per image opened
   const go = (step) => { i += step; draw(step < 0 ? 'prev' : 'next'); };
+  /** Leaves the image out of the project, or brings it back (the same calls as the Curation toolbar). */
+  async function toggleExclusion(img) {
+    const out = img.status !== 'excluded';
+    try {
+      await api('POST', `/projects/${projectId}/images/${out ? 'exclude' : 'restore'}`, { json: out ? { ids: [img.id], reason: 'manual' } : { ids: [img.id] } });
+      img.status = out ? 'excluded' : 'active';
+      if (!out) img.excluded_reason = '';
+      draw('exclusion');
+      changed();
+    } catch (err) { toastError(err); }
+  }
   /* `focus` names the button that was used: the body is rebuilt, so focus is put back on it (or on the other
      one at the ends) and the arrow keys, which listen on the dialog, keep working */
   function draw(focus = null) {
@@ -252,7 +274,10 @@ export function openLightbox(projectId, items, index, { edit = null, similar = n
           el('div', { class: 'lightbox-head' },
             el('h2', { title: img.name }, ...breakableName(img.name)),
             el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => lightbox.close() }, icon('close'))),
-          (edit && img.status !== 'excluded') || similar
+          el('p', { class: 'muted lb-where' },
+            el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(offset, i, items.length, total))),
+            img.task ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
+          (edit && img.status !== 'excluded') || similar || changed
             ? el('p', { class: 'lightbox-actions' },
               edit && img.status !== 'excluded'
                 ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); edit(img); } },
@@ -261,6 +286,10 @@ export function openLightbox(projectId, items, index, { edit = null, similar = n
               similar
                 ? el('button', { type: 'button', class: 'btn', 'data-action': 'similar', onclick: () => { lightbox.close(); similar(img); } },
                   t('lightbox.similar'))
+                : null,
+              changed
+                ? el('button', { type: 'button', class: 'btn', 'data-action': 'exclusion', onclick: () => toggleExclusion(img) },
+                  img.status === 'excluded' ? t('lightbox.include') : t('lightbox.exclude'))
                 : null)
             : null,
           typeof img.distance === 'number' && img.distance > 0
@@ -290,7 +319,9 @@ export function openLightbox(projectId, items, index, { edit = null, similar = n
     followImage(photo, host, { w: img.width, h: img.height });
     if (reading) reading.abort();
     reading = mountAnnotations(projectId, img.id, host, annots);
-    if (focus) {
+    if (focus === 'exclusion') {
+      lightbox.querySelector('[data-action="exclusion"]').focus();
+    } else if (focus) {
       const target = [focus, focus === 'prev' ? 'next' : 'prev'].map((k) => lightbox.querySelector(`[data-nav="${k}"]:not(:disabled)`)).find(Boolean);
       (target || lightbox.querySelector('.icon-btn')).focus();
     }

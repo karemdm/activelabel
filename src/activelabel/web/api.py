@@ -731,7 +731,7 @@ def list_images(
 
     Returns:
         ``{total, items}``: how many images match and the requested page; an item has ``uniqueness`` when
-        it was scored, and ``distance`` with ``similar_to``.
+        it was scored, ``distance`` with ``similar_to`` and ``task`` (``{id, name}``) when a task holds it.
 
     Raises:
         ApiError: 409 ``similarity_map_needed`` without the embeddings of a similarity map, 404
@@ -799,6 +799,13 @@ def list_images(
     duplicate_of = issues.load_duplicate_of(state.store.dir(project_id))
     names = {r.id: r.name for r in manifest.all()} if duplicate_of else {}
     page = records[offset : offset + limit]
+    wanted_on_page = {r.id for r in page}
+    task_of = {  # the task of each image of the page, for the image window (#339)
+        image_id: {"id": found.id, "name": found.name}
+        for found in TaskStore(state.store.dir(project_id)).load()
+        for image_id in found.images
+        if image_id in wanted_on_page
+    }
     items = []
     for record in page:
         item = _image_item(record, counts.get(record.id, 0))
@@ -815,6 +822,8 @@ def list_images(
             item["duplicate_of"], item["duplicate_of_name"] = original, names.get(original, "")
         if record.id in distance:
             item["distance"] = distance[record.id]
+        if record.id in task_of:
+            item["task"] = task_of[record.id]
         items.append(item)
     return {"total": len(records), "items": items}
 

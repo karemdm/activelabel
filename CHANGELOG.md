@@ -13,6 +13,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **Image window: position, Task and exclusion (#339).** The window says "9 of 105" (among the images of the
+  filter, across pages) and the Task of the image (the image list now returns `task`), and offers *Exclude from the
+  dataset* / *Include again* in Images and Curation with the existing exclude and restore calls. The lines between
+  keypoints are still out: the project stores no skeleton.
 - **New-task job size and missing project (#342).** A wrong *Images per job* (negative, text, above 100,000) is
   said under the field instead of in a toast that goes away; a project address that never existed says "Project not
   found" with the likely causes instead of "no longer exists".

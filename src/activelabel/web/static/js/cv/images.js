@@ -247,7 +247,7 @@ export function imagesPanel(page) {
       ids: filter.ids ? filter.ids.list : null,
       emptyText: filter.task != null || filter.dataset || filter.ids ? t('tasks.filter_empty') : t('grid.no_images'),
     }),
-    onOpen: (items, i) => openLightbox(projectId, items, i, { edit: canEditInApp() ? editImage : null }),
+    onOpen: (items, i, where) => openLightbox(projectId, items, i, { ...where, edit: canEditInApp() ? editImage : null, changed: () => { refreshCounts(); grid.reload(); } }),
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshCounts(),
   });
