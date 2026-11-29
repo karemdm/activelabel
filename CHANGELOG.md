@@ -11,6 +11,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+## 0.4.0 - 2026-11-29
+
 ### Added
 
 - **Pre-annotate with your own model (#728).** *Models → Send your own model* adds a model trained elsewhere — the
