@@ -60,6 +60,10 @@ export function mixedVersions(cols, versionOf) {
   return seen.length > 1 ? seen : [];
 }
 
+/** Whether the validation values of a run or model are those of the best fold of a K-fold version, not the mean
+ *  over the folds (#257): the weights of a run over every fold come from its best fold, and so do `results.val`. */
+export const isBestFold = (col) => !!col && col.fold === 'all';
+
 /** The comparison table of the chosen columns. `cols` are the runs or models, `head(col)` the nodes of a column
  *  header, `resultsOf` and `sizeOf` as in comparisonRows, `id` the id of the section, `title` its heading and
  *  `help` the line under it; `versionOf(col)`, when given, shows a warning if the columns come from different
@@ -79,13 +83,14 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
   return el('section', { class: 'tr-section md-compare', id, 'aria-labelledby': `${id}-t` },
     el('h3', { id: `${id}-t`, class: 'section-title' }, title),
     el('p', { class: 'muted tr-note' }, help),
+    cols.some(isBestFold) ? el('p', { class: 'muted tr-note cmp-kfold' }, icon('info', 14), ` ${t('cmp.kfold_note')}`) : null,
     versions.length
       ? el('ul', { class: 'tr-warnings cmp-mixed' }, el('li', null, icon('warning', 14),
           el('span', null, t('cmp.mixed_splits', { versions: versions.map((v) => `v${v}`).join(', ') }))))
       : null,
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table md-table' },
       el('caption', { class: 'sr-only' }, title),
-      el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.metric')), ...cols.map((c) => el('th', { scope: 'col' }, ...head(c))))),
+      el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.metric')), ...cols.map((c) => el('th', { scope: 'col' }, ...head(c), isBestFold(c) ? el('span', { class: 'muted cmp-fold-tag' }, t('md.best_fold')) : null)))),
       el('tbody', null, ...body))),
     zeroClasses.length
       ? el('details', { class: 'cmp-zero' },

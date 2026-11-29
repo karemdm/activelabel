@@ -1,6 +1,6 @@
 /* Step 6, Models: the saved models (from training runs and public ones), comparing the chosen ones, downloading,
  * choosing the current one and pre-annotating with one. */
-import { compareBar, compareCheck, compareTable } from './compare.js';
+import { compareBar, compareCheck, compareTable, isBestFold } from './compare.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp } from './model_evaluation.js';
 import { modelName } from './model_picker.js';
 import { api } from '../shell/api.js';
@@ -153,6 +153,8 @@ export function modelsPanel(page) {
             Object.entries(m.mapping || {}).map(([from, to]) => (from === to ? from : `${from} → ${to}`)).join(', ')))
         : el('p', { class: 'tr-facts' },
           val != null ? el('strong', null, `${metricName(m.metric)} ${nf3.format(val)}`) : null,
+          val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
+          isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted' }, ` · ${t('md.mean_folds_value', { v: nf3.format(m.value) })}`) : null,
           test != null ? el('span', null, ` · ${t('md.test_value', { v: nf3.format(test) })}`) : null,
           el('span', { class: 'muted' }, ` · ${fmtBytes(m.size || 0)}`)),
       renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,

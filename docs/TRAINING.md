@@ -364,7 +364,9 @@ selection metric on validation over their folds (± standard deviation); the bes
 combination is the run's result: its curves, results and weights are copied to the run's folder, and
 the other children keep their curves and results but no weights. The ranking value (the mean over folds)
 is the run's headline value; the weights of a model saved from such a run are those of the best fold,
-not an average. The screen shows the ranking (or,
+not an average. So the run card shows the headline value labelled *mean over the folds*, while the
+validation values of its results, of the model card (*best fold*, with the mean beside it) and of the
+comparison tables are those of the best fold; the table says so. The screen shows the ranking (or,
 while running, every child with its status) and the curves of any child.
 
 ## Metrics

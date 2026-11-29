@@ -7,13 +7,14 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { LOWER_IS_BETTER, bestOf, mixedVersions, compareBar, compareCheck, compareTable, comparisonRows } = await import('../../../src/activelabel/web/static/js/cv/compare.js');
+const { LOWER_IS_BETTER, bestOf, isBestFold, mixedVersions, compareBar, compareCheck, compareTable, comparisonRows } = await import('../../../src/activelabel/web/static/js/cv/compare.js');
 
 setMessages({
   'tr.val': 'Validation', 'tr.test': 'Test', 'tr.metric.f1': 'F1', 'tr.metric.accuracy': 'Accuracy', 'md.size': 'Size', 'md.metric': 'Metric',
   'cmp.per_class': 'Per class · {metric}', 'cmp.zero_classes_one': '{n} class with 0', 'cmp.zero_classes_other': '{n} classes with 0',
   'cmp.choose': 'Compare {name}', 'cmp.bar': 'Comparison', 'cmp.select_all': 'Select all ({n})',
   'cmp.chosen_one': '{n} chosen', 'cmp.chosen_other': '{n} chosen', 'cmp.need_one_more': 'One more', 'cmp.need_two': 'Two or more', 'cmp.clear': 'Clear', 'cmp.mixed_splits': 'Different dataset versions: {versions}',
+  'cmp.kfold_note': 'K-fold values are the best fold', 'md.best_fold': 'best fold',
 }, 'en');
 
 const A = { n: 1, results: { val: { accuracy: 0.8, loss: 0.5, images: 10, per_class: { cat: { f1: 0.9 }, dog: { f1: 0 }, owl: { f1: 0 } } }, test: { accuracy: 0.7 } }, size: 2048 };
@@ -86,4 +87,17 @@ test('the table warns about models of different dataset versions and only then (
   });
   assert.equal(mk(3).querySelector('.cmp-mixed').textContent, 'Different dataset versions: v2, v3');
   assert.equal(mk(2).querySelector('.cmp-mixed'), null);
+});
+
+test('a K-fold column is labelled as the best fold and the table says so (#257)', () => {
+  assert.equal(isBestFold({ fold: 'all' }), true);
+  assert.equal(isBestFold({ fold: 1 }), false);
+  assert.equal(isBestFold({ fold: null }), false);
+  assert.equal(isBestFold(null), false);
+  const mk = (fold) => compareTable({ id: 'x', title: 'T', help: 'h', cols: [{ ...A, fold }, B], head: (c) => [`m${c.n}`], resultsOf: (c) => c.results });
+  const node = mk('all');
+  assert.equal(node.querySelector('.cmp-kfold').textContent.trim(), 'K-fold values are the best fold');
+  assert.equal(node.querySelectorAll('.cmp-fold-tag').length, 1);
+  assert.match(node.querySelector('.cmp-fold-tag').textContent, /best fold/);
+  assert.equal(mk(null).querySelector('.cmp-kfold'), null);
 });
