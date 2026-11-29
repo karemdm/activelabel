@@ -458,6 +458,28 @@ select { max-width: 100%; min-height: 40px; font: inherit; color: var(--text); b
 .uniq-below label { font-weight: 600; }
 .uniq-below input { width: 5rem; min-height: 44px; }
 .thumb-uniq { font-size: var(--font-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* video clips (#628) */
+.vclips { margin: var(--space-5) 0; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.vclips h3 { margin: 0 0 var(--space-2); }
+.vclip-distance, .vclip-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; }
+.vclip-distance label, .vclip-controls label { font-weight: 600; }
+.vclip-distance input { width: 6rem; min-height: 44px; }
+.vclip-controls .vclip-every { width: 5rem; flex: none; min-height: 44px; }
+.vclip-controls .tr-select { width: auto; }
+.vclip-card { margin: var(--space-4) 0 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.vclip-card h4 { margin: 0; overflow-wrap: anywhere; }
+.vclip-stats { margin: var(--space-1) 0 var(--space-2); }
+.vclip-details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.vstrip { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: stretch; margin: var(--space-2) 0; }
+.vstrip-clip { display: flex; gap: 1px; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.vcell { width: 8px; height: 28px; background: color-mix(in srgb, var(--brand) calc(var(--u, 0) * 100%), var(--surface-2)); }
+.vcell.no-score { background: var(--surface-2); outline: 1px solid var(--border); outline-offset: -1px; }
+.vcell.has-issue { box-shadow: inset 0 3px 0 var(--warn); }
+.vcell.is-excluded { opacity: 0.35; background-image: repeating-linear-gradient(45deg, transparent 0 3px, var(--surface) 3px 5px); }
+.vclip-table { width: 100%; border-collapse: collapse; margin-top: var(--space-2); }
+.vclip-table th, .vclip-table td { padding: var(--space-2); text-align: left; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; vertical-align: middle; }
+.vclip-thumb { width: 64px; height: 64px; object-fit: cover; border-radius: var(--radius-sm); background: var(--surface-2); display: block; }
+.vclip-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .cur-map-filter:empty { display: none; }
 .cur-map-filter { margin: var(--space-2) 0; }
 @media (max-width: 760px) { .sim-body { grid-template-columns: 1fr; } }

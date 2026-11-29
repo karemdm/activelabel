@@ -175,6 +175,14 @@ project is its *type*.)
    while one of them is on, and in the image detail. A notice says when the images changed since the scores.
    Each analysis is also recorded as a FiftyOne run (with its parameters and time) that the App lists next to FiftyOne's own.
 
+   *Videos* (only when the project has video tasks) groups the frames of each video into **clips**, runs of
+   consecutive frames that look alike (from the embeddings of the similarity map, else from the perceptual hash;
+   the distance that ends a clip can be changed). Each video shows its frames, excluded frames, near duplicates and
+   mean uniqueness, a *Timeline* with one square per frame coloured by uniqueness (hatched: excluded; yellow bar:
+   has issues), and a table of its clips. *Keep 1 frame in every N* keeps the first frame of every block of N
+   (or the most unique one) and excludes the rest of a clip or of every clip, after a confirmation that says how
+   many frames stay and how many go; *Restore* brings back only the frames that this action excluded.
+
    *Possible label errors and hard images* compares a saved model's predictions with the labels (API for now;
    a job of the global queue, on the lane of the device you choose): FiftyOne Brain's mistakenness says how
    likely each label is wrong (for objects, also the objects the model finds that have no label and the labels

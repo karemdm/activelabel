@@ -34,6 +34,27 @@ task will have**, and a strip of thumbnails at the chosen step.
 Frames are images for everything else: annotations, curation, jobs, sync, FiftyOne, dataset versions and
 training. Nothing has to know about video formats except the extraction (and the data split, below).
 
+## Curation of the frames
+
+In the Curation step a project with video frames has a *Videos* block (API in docs/DESIGN.md, `/curation/video`).
+It reuses what the frames already carry (`video`, `frame`, `time`), the embeddings of the similarity map, the
+perceptual hash, the uniqueness scores and the issues; nothing else is computed or stored.
+
+- **Clips.** The frames of a video, in order, are cut where two consecutive frames are farther apart than a distance:
+  the cosine distance of the embeddings when every frame of the video is on the similarity map (default 0.1), else
+  the Hamming distance of the perceptual hashes as a fraction of 64 bits (default 0.2), else the video is one clip.
+  The distance can be changed in the block.
+- **Statistics.** Per video and per clip: frames, active and excluded frames, near duplicates (the flag of the
+  analysis) and the mean uniqueness. The *Timeline* draws one square per frame (a group of frames in videos of
+  more than 400 frames) in the order of the video, coloured by uniqueness.
+- **Thinning.** *Keep 1 frame in every N* works on the active frames of a clip (or of every clip): it keeps the
+  first frame of every block of N, or the most unique one of each block, and excludes the others with the reason
+  `video_thin`, so they are in the *Excluded* tab and can be restored like any excluded image. *Restore* in the
+  block brings back only the frames excluded by thinning. The request without `apply` previews the counts.
+
+FiftyOne's video views (`to_frames`, `to_clips`) are not used: they need the video as a FiftyOne video sample,
+while here every frame already is an image with its own scores, so the same clips work with or without FiftyOne.
+
 ## Frames in a data split
 
 Frames of the same video are almost identical to their neighbours, so a dataset version (docs/DATASETS.md) does

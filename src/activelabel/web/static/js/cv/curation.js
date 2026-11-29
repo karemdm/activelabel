@@ -6,6 +6,7 @@ import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/feat
 import { ISSUES, issueName } from './names.js';
 import { NO_GROUP, similarityBlock } from './similarity.js';
 import { uniquenessBlock } from './uniqueness.js';
+import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, once } from '../shell/dialogs.js';
 import { add, el, esc, fill, icon, redraw } from '../shell/dom.js';
@@ -81,7 +82,8 @@ export function curationPanel(page) {
   let noGroup = false;
   let filterTotal = 0;  // the images of the filter now shown
   let noise = 0;
-  const uniq = uniquenessBlock({ projectId, onChange: () => grid.reload() });
+  const uniq = uniquenessBlock({ projectId, onChange: () => { grid.reload(); videoClips.load(); } });
+  const videoClips = videoClipsBlock({ projectId, onChange: () => after() });
   const sim = similarityBlock({
     ...page,
     onMap: ({ ready, noise: n }) => {
@@ -472,11 +474,12 @@ export function curationPanel(page) {
     actionsBar,
     histBox,
     uniq.node,
+    videoClips.node,
     distBox,
     sim.node,
     el('div', { class: 'cur-main' },
       tabs, similarBox, chipsBox, uniq.controls, mapBox, toolbar, grid.node));
-  panel.mount = () => { load(); sim.load(); uniq.load(); };
-  panel.refresh = () => { load(); sim.load(); uniq.load(); };
+  panel.mount = () => { load(); sim.load(); uniq.load(); videoClips.load(); };
+  panel.refresh = () => { load(); sim.load(); uniq.load(); videoClips.load(); };
   return panel;
 }
