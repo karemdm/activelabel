@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from activelabel.errors import CodedError
@@ -55,3 +57,51 @@ def test_class_spelling_refuses_a_comma_and_the_background_names():
 
 def test_clean_classes():
     assert clean_classes([" a ", "", "b", "A"]) == ["a", "b"]
+
+
+def test_a_project_made_before_the_keypoint_schema_still_opens(tmp_path):
+    """An old project.json (no keypoint fields) reads with no names, undefined pairs, no skeleton (#315)."""
+    store = ProjectStore(tmp_path)
+    project = store.create("Poses", "", "keypoints")
+    path = store.dir(project.id) / "project.json"
+    old = {k: v for k, v in json.loads(path.read_text()).items() if not k.startswith("keypoint_")}
+    path.write_text(json.dumps(old))
+    again = store.get(project.id)
+    assert (again.keypoint_names, again.keypoint_flip_pairs, again.keypoint_skeleton) == ([], None, [])
+    assert again.keypoint_schema() == {"names": [], "flip_pairs": None, "skeleton": []}
+    assert store.update(project.id, description="x").keypoint_flip_pairs is None
+
+
+def test_keypoint_schema_is_stored_and_changed(tmp_path):
+    store = ProjectStore(tmp_path)
+    project = store.create(
+        "Poses", "", "keypoints", [], ["nose", "l_eye", "r_eye"], [[1, 2]], [[0, 1], [0, 2]]
+    )
+    again = store.get(project.id)
+    assert again.keypoint_names == ["nose", "l_eye", "r_eye"]
+    assert again.keypoint_flip_pairs == [[1, 2]] and again.keypoint_skeleton == [[0, 1], [0, 2]]
+    store.update(project.id, keypoint_flip_pairs=None)  # not defined again
+    assert store.get(project.id).keypoint_flip_pairs is None
+    store.update(project.id, keypoint_flip_pairs=[])  # defined: no point has a twin
+    assert store.get(project.id).keypoint_flip_pairs == []
+    store.update(
+        project.id, keypoint_names=["a", "b", "c", "d"]
+    )  # the lines and pairs that stay are rechecked
+    assert store.get(project.id).keypoint_skeleton == [[0, 1], [0, 2]]
+    store.update(project.id, keypoint_names=[], keypoint_flip_pairs=None, keypoint_skeleton=[])
+    assert store.get(project.id).keypoint_names == []
+
+
+def test_a_keypoint_schema_that_does_not_fit_is_refused_and_nothing_changes(tmp_path):
+    store = ProjectStore(tmp_path)
+    project = store.create("Poses", "", "keypoints", [], ["a", "b", "c"], [[0, 1]], [[0, 2]])
+    with pytest.raises(CodedError) as info:
+        store.update(project.id, keypoint_names=["a", "b"])  # the line 0-2 names a point that is gone
+    assert info.value.code == "keypoint_skeleton_invalid"
+    with pytest.raises(CodedError) as info:
+        store.update(project.id, keypoint_names=["a", "A", "c"])
+    assert info.value.code == "keypoint_name_repeated"
+    with pytest.raises(CodedError):
+        store.create("Other", "", "keypoints", [], ["a"], [[0, 1]])
+    assert store.get(project.id).keypoint_names == ["a", "b", "c"]
+    assert [p.name for p in store.list()] == ["Poses"]

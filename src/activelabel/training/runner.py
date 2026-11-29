@@ -40,6 +40,7 @@ from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Job, JobFunction, JobManager, Progress
+from activelabel.keypoints import schema_for
 from activelabel.labels import Label, geometry_problem
 from activelabel.projects import ProjectStore
 from activelabel.scheduler import CPU, Scheduler, device_lane
@@ -377,7 +378,8 @@ def build_spec(
         config: configuration of the single training (not a grid or an all-folds run).
         model: catalogue entry of the model.
         run_dir: folder where the worker writes its outputs.
-        version: the dataset version (``classes``, ``parts``, ``folds``, ``labels``, ``type``).
+        version: the dataset version (``classes``, ``parts``, ``folds``, ``labels``, ``type``, and for pose
+            ``keypoints``: the schema whose left/right pairs are the default of a keypoint flip).
         device: the device the run asked for (``auto``, ``cpu``, ``cuda:N`` or ``mps``).
 
     Returns:
@@ -472,8 +474,12 @@ def build_spec(
             if not extra["num_keypoints"]:
                 raise RunnerError("The labels have no keypoints.")
     params = config.effective_params(model)
-    techniques = augmentations.resolve(params["augmentation"], config.augmentations, model.task_kind)
-    highest, points = augmentations.max_flip_index(techniques), extra.get("num_keypoints", 0)
+    points = extra.get("num_keypoints", 0)
+    default_pairs = schema_for(version.get("keypoints"), points)["flip_pairs"] if points else None
+    techniques = augmentations.resolve(
+        params["augmentation"], config.augmentations, model.task_kind, default_pairs
+    )
+    highest = augmentations.max_flip_index(techniques)
     if highest >= points:
         raise RunnerError(
             f"The keypoint flip pairs name point {highest}, but the labels have {points} points "

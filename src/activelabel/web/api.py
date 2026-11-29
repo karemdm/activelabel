@@ -63,6 +63,9 @@ class NewProject(BaseModel):
     description: str = ""
     task: Task
     classes: list[str] = Field(default_factory=list)
+    keypoint_names: list[str] = Field(default_factory=list)
+    keypoint_flip_pairs: list[list[int]] | None = None
+    keypoint_skeleton: list[list[int]] = Field(default_factory=list)
 
 
 class ProjectChanges(BaseModel):
@@ -72,6 +75,11 @@ class ProjectChanges(BaseModel):
     description: str | None = None
     task: Task | None = None
     classes: list[str] | None = None
+    keypoint_names: list[str] | None = None
+    keypoint_flip_pairs: list[list[int]] | None = (
+        None  # None given explicitly: the pairs are not defined (again)
+    )
+    keypoint_skeleton: list[list[int]] | None = None
     annotations: Literal["convert", "discard"] | None = (
         None  # what to do with the ground truth on a task change
     )
@@ -285,7 +293,7 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
     """Create a project (the id is automatic).
 
     Args:
-        body: Name, description, task and classes of the new project.
+        body: Name, description, task, classes and keypoint schema of the new project.
         state: The shared state of the application.
 
     Returns:
@@ -293,7 +301,15 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
     """
     try:
         check_class_spelling(body.classes)
-        project = state.store.create(body.name, body.description, body.task, body.classes)
+        project = state.store.create(
+            body.name,
+            body.description,
+            body.task,
+            body.classes,
+            body.keypoint_names,
+            body.keypoint_flip_pairs,
+            body.keypoint_skeleton,
+        )
     except DamagedFile:
         raise  # a damaged file is not the caller's mistake: answered by the error handler
     except ValueError as exc:
@@ -370,7 +386,7 @@ def _with_classes(annotations: AnnotationSet, project: Project) -> AnnotationSet
 
 @router.patch("/projects/{project_id}")
 def update_project(project_id: int, body: ProjectChanges, state: AppState = STATE) -> dict[str, Any]:
-    """Change name, description, task or classes.
+    """Change name, description, task, classes or the keypoint schema (names, left/right pairs, skeleton).
 
     Changing the task of a project whose ground truth is of another task needs ``annotations``:
     ``convert`` (when possible) or ``discard`` (a backup copy is kept). Without it the answer is
@@ -387,7 +403,8 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
 
     Args:
         project_id: Id of the project.
-        body: The fields to change (name, description, task, classes and what to do with the annotations).
+        body: The fields to change (name, description, task, classes, keypoint schema and what to do with the
+            annotations).
         state: The shared state of the application.
 
     Returns:
@@ -420,6 +437,8 @@ def _update_project_locked(project_id: int, body: ProjectChanges, state: AppStat
     """
     project = state.project(project_id)
     changes = body.model_dump(exclude_none=True, exclude={"annotations", "classes_action"})
+    if "keypoint_flip_pairs" in body.model_fields_set:  # null is a value here: the pairs are not defined
+        changes["keypoint_flip_pairs"] = body.keypoint_flip_pairs
     project_dir = state.store.dir(project_id)
     ground_truth = load_annotations(project_dir) if "task" in changes else None
     result: dict[str, Any] | None = None

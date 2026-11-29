@@ -47,3 +47,25 @@ def test_keypoints_are_flat_triples_and_the_categories_name_them():
 def test_an_object_without_a_box_or_polygon_is_left_out():
     doc = coco_document(Task.DETECTION, [("a.jpg", 10, 10, [Label("cat")])], CLASSES)
     assert doc["annotations"] == []
+
+
+SCHEMA = {"names": ["nose", "left_eye"], "flip_pairs": [[0, 1]], "skeleton": [[0, 1]]}
+
+
+def test_the_categories_carry_the_schema_names_and_a_one_based_skeleton():
+    label = Label("cat", bbox=[0.1, 0.1, 0.5, 0.5], keypoints=[[0.2, 0.2, 2], [0.4, 0.4, 2]])
+    doc = coco_document(Task.KEYPOINTS, [("a.jpg", 100, 50, [label])], CLASSES, keypoints=2, schema=SCHEMA)
+    assert [c["keypoints"] for c in doc["categories"]] == [["nose", "left_eye"]] * 2
+    assert [c["skeleton"] for c in doc["categories"]] == [[[1, 2]]] * 2
+
+
+def test_a_schema_for_another_number_of_points_is_not_used():
+    doc = coco_document(Task.KEYPOINTS, [], CLASSES, keypoints=3, schema=SCHEMA)
+    assert (
+        doc["categories"][0]["keypoints"] == ["kp1", "kp2", "kp3"] and doc["categories"][0]["skeleton"] == []
+    )
+
+
+def test_without_a_schema_the_names_are_kp_and_the_skeleton_is_empty():
+    doc = coco_document(Task.KEYPOINTS, [], CLASSES, keypoints=2)
+    assert doc["categories"][0]["keypoints"] == ["kp1", "kp2"] and doc["categories"][0]["skeleton"] == []

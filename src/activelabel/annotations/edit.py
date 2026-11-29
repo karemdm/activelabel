@@ -90,21 +90,23 @@ def revision(labels: list[Label]) -> str:
 
 
 def image_labels(project: Project, project_dir: Any, image_id: str) -> dict[str, Any]:
-    """The labels of one image with the project's classes, their revision and the image's tags.
+    """The labels of one image with the project's classes, keypoint schema, revision and the image's tags.
 
     Args:
-        project: the project (its classes).
+        project: the project (its classes and keypoint schema).
         project_dir: the project folder.
         image_id: id of the image (an image without labels gives an empty list).
 
     Returns:
-        ``{labels, classes, revision, tags}`` (``tags``: the image's own tags).
+        ``{labels, classes, keypoints, revision, tags}`` (``keypoints``: names, flip pairs and skeleton of the
+        project, see :meth:`activelabel.projects.Project.keypoint_schema`; ``tags``: the image's own tags).
     """
     annotations = load_annotations(project_dir)
     labels = annotations.images.get(image_id, []) if annotations else []
     return {
         "labels": [lb.as_dict() for lb in labels],
         "classes": list(project.classes),
+        "keypoints": project.keypoint_schema(),
         "revision": revision(labels),
         "tags": load_tags(project_dir).get(image_id, []),
     }

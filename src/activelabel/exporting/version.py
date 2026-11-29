@@ -257,13 +257,15 @@ def _yolo_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> di
     folds = [g for g in groups if g.startswith("fold_")]
     test = {"test": "images/test"} if "test" in groups else {}
     if not folds:
-        files["data.yaml"] = data_yaml({g: f"images/{g}" for g in groups}, classes, points)
+        files["data.yaml"] = data_yaml(
+            {g: f"images/{g}" for g in groups}, classes, points, data.get("keypoints")
+        )
     for fold in folds:
         train = [f"images/{g}" for g in folds if g != fold]
         parts: dict[str, str | list[str]] = {"val": f"images/{fold}", **test}
         if train:
             parts = {"train": train if len(train) > 1 else train[0], **parts}
-        files[f"data_{fold}.yaml"] = data_yaml(parts, classes, points)
+        files[f"data_{fold}.yaml"] = data_yaml(parts, classes, points, data.get("keypoints"))
     return files
 
 
@@ -282,7 +284,7 @@ def _coco_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> di
     files = {}
     for group in groups_of(data):
         rows = [(it.name, it.record.width, it.record.height, it.labels) for it in items if it.group == group]
-        document = coco_document(task, rows, data["classes"], points)
+        document = coco_document(task, rows, data["classes"], points, data.get("keypoints"))
         files[f"annotations/instances_{group}.json"] = json.dumps(document, ensure_ascii=False, indent=1)
     return files
 

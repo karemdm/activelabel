@@ -56,3 +56,23 @@ def test_data_yaml_keeps_names_with_accents_and_spaces():
     assert data["path"] == "." and data["train"] == "images/train" and data["val"] == ["images/a", "images/b"]
     assert data["names"] == {0: "gato preto", 1: "cão"} and data["kpt_shape"] == [3, 3]
     assert "kpt_shape" not in yaml.safe_load(data_yaml({}, CLASSES))
+
+
+def test_the_flip_idx_swaps_the_left_right_pairs_of_the_schema():
+    schema = {"names": ["a", "b", "c", "d"], "flip_pairs": [[1, 2]], "skeleton": []}
+    data = yaml.safe_load(data_yaml({}, CLASSES, keypoints=4, schema=schema))
+    assert data["kpt_shape"] == [4, 3] and data["flip_idx"] == [0, 2, 1, 3]
+
+
+def test_pairs_defined_as_none_write_the_identity_and_undefined_pairs_write_nothing():
+    none = {"names": ["a", "b"], "flip_pairs": [], "skeleton": []}
+    assert yaml.safe_load(data_yaml({}, CLASSES, keypoints=2, schema=none))["flip_idx"] == [0, 1]
+    undefined = {"names": ["a", "b"], "flip_pairs": None, "skeleton": []}
+    assert "flip_idx" not in yaml.safe_load(data_yaml({}, CLASSES, keypoints=2, schema=undefined))
+    assert "flip_idx" not in yaml.safe_load(data_yaml({}, CLASSES, keypoints=2))
+
+
+def test_a_schema_for_another_number_of_points_writes_no_flip_idx():
+    schema = {"names": ["a", "b"], "flip_pairs": [[0, 1]], "skeleton": []}
+    assert "flip_idx" not in yaml.safe_load(data_yaml({}, CLASSES, keypoints=3, schema=schema))
+    assert "flip_idx" not in yaml.safe_load(data_yaml({}, CLASSES, schema=schema))

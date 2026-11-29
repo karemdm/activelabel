@@ -490,7 +490,7 @@ export function trainingPanel(page) {
     try {
       cat = await ensureCatalog();
       licences = (await api('GET', '/training/licences')).licences || [];
-      augCat = await api('GET', `/training/augmentations?type=${encodeURIComponent(ctx.project.task)}`);
+      augCat = await api('GET', `/training/augmentations?type=${encodeURIComponent(ctx.project.task)}&project_id=${projectId}`);
       versions = ((await api('GET', `/projects/${projectId}/datasets`)).versions || []).filter((v) => !v.incomplete).sort((a, b) => b.version - a.version);
     } catch (err) { toastError(err); return; }
     const models = cat.models || [];
@@ -739,7 +739,7 @@ export function trainingPanel(page) {
     function toggleAug(tq, on) {
       if (on) {
         st.aug[tq.name] = Object.fromEntries(tq.params.map((p) => [p.name, p.default]));
-        if (tq.needs_flip_pairs) st.aug[tq.name].flip_pairs = [];
+        if (tq.needs_flip_pairs) st.aug[tq.name].flip_pairs = (projectPairs() || []).map((pair) => [...pair]);
         for (const other of tq.conflicts) delete st.aug[other];
       } else {
         delete st.aug[tq.name];
@@ -767,7 +767,10 @@ export function trainingPanel(page) {
       });
       return el('label', { for: id, class: 'tr-aug-set-item' }, el('span', null, tr(`tr.augp.${spec.name}`, spec.name)), input);
     }
-    /* keypoints: the left/right pairs a horizontal flip swaps, written "0-1, 2-3" (points numbered from 0) */
+    /* the project's left/right pairs (#315): the default of a flip; null while the project has not defined them */
+    const projectPairs = () => ctx.project.keypoint_flip_pairs ?? null;
+    /* keypoints: the left/right pairs a horizontal flip swaps, written "0-1, 2-3" (points numbered from 0); they
+       start as the project's pairs and can be changed for this training */
     function augPairs(tq) {
       const id = `tr-aug-${tq.name}-pairs`;
       const key = `${tq.name}.flip_pairs`;
@@ -781,7 +784,7 @@ export function trainingPanel(page) {
         toCustom();
         changed();
       });
-      return el('div', { class: 'tr-aug-set-item wide' }, el('label', { for: id }, t('tr.aug_pairs')), input, el('p', { class: 'hint', id: `${id}-hint` }, t('tr.aug_pairs_help')));
+      return el('div', { class: 'tr-aug-set-item wide' }, el('label', { for: id }, t('tr.aug_pairs')), input, el('p', { class: 'hint', id: `${id}-hint` }, t(projectPairs() === null ? 'tr.aug_pairs_help' : 'tr.aug_pairs_from_project')));
     }
     function augItem(tq) {
       const on = !!st.aug[tq.name];
@@ -793,6 +796,8 @@ export function trainingPanel(page) {
           el('input', { type: 'checkbox', id, checked: on, 'aria-describedby': `${id}-hint`, onchange: (e) => toggleAug(tq, e.target.checked) }),
           el('span', null, tr(`tr.aug.${tq.name}`, tq.name))),
         el('p', { class: 'hint', id: `${id}-hint` }, tr(`tr.augh.${tq.name}`, tq.help)),
+        /* said before the flip is turned on: without pairs it would not swap the left and right points (#315) */
+        tq.needs_flip_pairs && projectPairs() === null ? el('p', { class: 'hint tr-aug-warn', id: `${id}-nopairs` }, t('tr.aug_pairs_missing')) : null,
         settings.length ? el('div', { class: 'tr-aug-set' }, ...settings) : null);
     }
     function drawAug() {

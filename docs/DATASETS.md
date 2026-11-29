@@ -308,7 +308,7 @@ fold (`fold_1`...) and `test`.
 | --- | --- | --- |
 | Detection | `images/<group>/`, `labels/<group>/<image>.txt` (`class cx cy w h`), `data.yaml` | `images/<group>/`, `annotations/instances_<group>.json` (boxes in pixels) |
 | Segmentation | the same, one line per polygon ring (`class x1 y1 x2 y2 ...`) | the same, with `segmentation` and `area` |
-| Keypoints | the same, `class cx cy w h x y v ...` and `kpt_shape: [n, 3]` | the same, with `keypoints` (x, y, v in pixels) named `kp1`... |
+| Keypoints | the same, `class cx cy w h x y v ...`, `kpt_shape: [n, 3]` and, when the pairs are defined, `flip_idx` | the same, with `keypoints` (x, y, v in pixels) and the `skeleton` (1-based) |
 | Classification | `<group>/<class>/<image>`, the folders YOLO classification reads | refused (`export_coco_classification`) |
 | Regression | refused (`export_regression`) | refused (`export_regression`) |
 
@@ -320,7 +320,11 @@ fold (`fold_1`...) and `test`.
   Classes become folder names the same way in classification, so a class called `a/b` is the folder `a_b`.
 - **What is not kept**: score, track, tags and the model of a label. A segmentation object with several
   rings becomes one YOLO object per ring (the same as importing it again). YOLO classification has no
-  class list: the classes are the folders. COCO keypoints have no skeleton.
+  class list: the classes are the folders. A pose export uses the keypoint schema frozen in the version
+  (docs/DESIGN.md): the COCO categories carry its point names and skeleton, and a YOLO `data.yaml` its `flip_idx`
+  (the left/right pairs; omitted while they are undefined). A version made before the schema, or one whose schema
+  names another number of points than the labels have, is exported as before: points named `kp1`..., no skeleton,
+  no `flip_idx`.
 - **Round trip**: importing the labels of the zip back (docs/IMPORT.md) gives the same annotations (coordinates
   to six decimals), per task and format; the tests do it.
 - Refused (400): `export_format_invalid`, `export_regression`, `export_coco_classification`, `export_empty` (the

@@ -315,3 +315,36 @@ def test_each_listed_image_names_its_task(tmp_path):
     assert len(items) == 3 and len(tasks) == 2
     assert all(i["task"] == {"id": i["task"]["id"], "name": tasks[i["task"]["id"]]} for i in items)
     assert {i["task"]["id"] for i in items} == set(tasks)
+
+
+def test_keypoint_schema_is_set_when_creating_and_changed_by_patch(tmp_path):
+    client, _ = make_client(tmp_path)
+    body = {"name": "Poses", "task": "keypoints", "keypoint_names": ["nose", "left_eye", "right_eye"]}
+    made = client.post("/api/projects", json=body).json()
+    assert made["keypoint_names"] == ["nose", "left_eye", "right_eye"]
+    assert made["keypoint_flip_pairs"] is None and made["keypoint_skeleton"] == []
+    patch = {"keypoint_flip_pairs": [[1, 2]], "keypoint_skeleton": [[0, 1], [0, 2]]}
+    done = client.patch("/api/projects/1", json=patch).json()
+    assert done["keypoint_flip_pairs"] == [[1, 2]] and done["keypoint_skeleton"] == [[0, 1], [0, 2]]
+    assert client.patch("/api/projects/1", json={"description": "x"}).json()["keypoint_flip_pairs"] == [
+        [1, 2]
+    ]
+    cleared = client.patch("/api/projects/1", json={"keypoint_flip_pairs": None}).json()
+    assert cleared["keypoint_flip_pairs"] is None  # null is a value: the pairs are not defined again
+    assert (
+        client.patch("/api/projects/1", json={"keypoint_flip_pairs": []}).json()["keypoint_flip_pairs"] == []
+    )
+    assert client.get("/api/projects/1").json()["keypoint_names"] == ["nose", "left_eye", "right_eye"]
+
+
+def test_a_bad_keypoint_schema_is_refused_with_a_code(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Poses", "task": "keypoints", "keypoint_names": ["a", "b"]})
+    wrong = client.patch("/api/projects/1", json={"keypoint_flip_pairs": [[0, 5]]})
+    assert wrong.status_code == 400 and wrong.json()["code"] == "keypoint_pairs_invalid"
+    twice = client.patch("/api/projects/1", json={"keypoint_names": ["a", "A"]})
+    assert twice.status_code == 400 and twice.json()["code"] == "keypoint_name_repeated"
+    created = client.post(
+        "/api/projects", json={"name": "B", "task": "keypoints", "keypoint_skeleton": [[0, 1]]}
+    )
+    assert created.status_code == 400 and created.json()["code"] == "keypoint_skeleton_invalid"

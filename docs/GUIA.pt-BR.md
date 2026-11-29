@@ -78,7 +78,12 @@ host padrão `127.0.0.1`, a não ser numa rede confiável.
 
 Na lista de projetos, *Novo projeto*: nome, descrição e **tipo** (classificação, detecção,
 segmentação ou pontos-chave). O número do projeto é automático. As classes são opcionais;
-podem vir dos arquivos de anotação, ser digitadas (Enter ou vírgula adiciona uma classe) ou coladas como lista. Um projeto que já existe no CVAT pode
+podem vir dos arquivos de anotação, ser digitadas (Enter ou vírgula adiciona uma classe) ou coladas como lista. Num
+projeto de pontos-chave, *Editar* tem a seção *Pontos-chave*: os nomes dos pontos (um por linha, na ordem dos pontos),
+os *pares esquerda/direita* (pontos que trocam de lugar quando a imagem é espelhada; *Sugerir pelos nomes* usa nomes
+como `left_eye` e `right_eye`, e *Nenhum ponto tem par esquerda/direita* marca que não há pares) e as linhas do
+*Esqueleto*. Eles vêm também dos arquivos que você importa (COCO, YOLO com `flip_idx` e o esqueleto de um projeto do
+CVAT), vão para as exportações COCO e YOLO e são o padrão do espelhamento no aumento de dados. Um projeto que já existe no CVAT pode
 ser importado em vez de criado (veja [IMPORT.md](IMPORT.md), em inglês). A página do projeto
 mostra uma barra compacta com os seis passos, em dois grupos; cada passo tem um marcador (feito,
 pede atenção, em andamento) e o seu estado. Dentro de um projeto a cor de destaque é a do seu tipo
@@ -96,7 +101,8 @@ interface chama de *Tipo*.
 - *Galeria*, visualizador: ao clicar numa imagem, a janela desenha as anotações sobre ela (só leitura; a edição
   continua no CVAT e no FiftyOne): caixas, polígonos, pontos-chave e, em classificação, a classe no canto, cada uma
   com a cor da sua classe. O painel lista as classes com a quantidade, e *Mostrar anotações* liga e desliga o desenho
-  (fica lembrado). Pré-anotações ainda não revisadas aparecem tracejadas, com a confiança (por exemplo "cat 87%").
+  (fica lembrado). Num projeto de pontos-chave com esqueleto definido, as linhas entre os pontos também são desenhadas
+  e o nome de cada ponto aparece ao passar o mouse. Pré-anotações ainda não revisadas aparecem tracejadas, com a confiança (por exemplo "cat 87%").
 - *Tasks e jobs*: as tasks do projeto (cada envio de imagens, ou cada vídeo, é uma task),
   divididas em jobs do tamanho que você escolher, como no CVAT. Em *Nova task* solte
   arquivos, uma pasta, um .zip ou um vídeo. Os arquivos são guardados sem alteração (o tipo da imagem vem do conteúdo, não da extensão); imagens
@@ -253,7 +259,9 @@ central*, o mesmo na avaliação, na pré-anotação e no ONNX), o agendamento d
 (*Cosseno*, *Em degraus*, *Ciclo único*, *Platô*) com epochs de aquecimento (nunca mais que as epochs do treino; a
 paciência da parada antecipada também fica abaixo delas), a precisão mista (numa GPU
 CUDA) e as *Técnicas de aumento de dados* do nível escolhido; mudar uma técnica passa o nível para
-*Personalizado*. Trocar de modelo mantém os valores que você mudou, quando o novo modelo os aceita, e
+*Personalizado*. Nos pontos-chave, o espelhamento horizontal troca os pares esquerda/direita do projeto (você pode
+trocá-los neste treinamento); se o projeto ainda não os definiu, o diálogo avisa antes de ligar a técnica, e os níveis
+prontos só espelham quando há pares definidos. Trocar de modelo mantém os valores que você mudou, quando o novo modelo os aceita, e
 diz o que mudou. Se a GPU ficar sem memória, o batch é reduzido à metade até caber. Com pouca memória, a *Acumulação de gradiente* soma os gradientes de vários batches antes de cada passo do otimizador: o batch efetivo (batch × acumulação) aparece em *O que o treino usou*; no YOLO, 1 mantém o batch nominal do Ultralytics (64). *EMA dos pesos* guarda uma média móvel dos pesos, que é a usada na avaliação e no modelo salvo, e o *Corte de gradiente* limita a norma dos gradientes (0 = desligado); o YOLO já faz os dois sozinho e não os oferece. Contra classes raras, além dos pesos na perda, a *Amostragem do treino* (nas opções do modelo) pode ser *Balanceada por classe* ou por *Fator de repetição*: só as imagens de treino são sorteadas assim. Os pacotes
 necessários são instalados sob demanda, em versões fixas e testadas, num ambiente separado. Nos resultados de detecção, instâncias e pontos-chave, *Curvas por limiar de confiança* mostra precision × recall e F1 × confiança de cada classe (ou a média das classes), também como tabela (*Ver como tabela*), e o
 *limiar de confiança sugerido* (o de melhor F1 na validação), que vira a confiança inicial da pré-anotação com o

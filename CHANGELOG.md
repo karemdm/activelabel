@@ -26,6 +26,14 @@ the release notes, generated from the merged pull requests and grouped by label 
   listings, with size limits and checked zip paths), and the training environment opens it with
   `torch.load(weights_only=True)` (Ultralytics: only network layer classes allowed), safetensors, onnxruntime
   (now pinned) or `transformers` without remote code.
+- **Keypoint names, left/right pairs and skeleton in the project (#315).** A keypoints project stores the name of
+  each point, the pairs that swap places when an image is mirrored and the skeleton lines, set in the project's
+  *Edit* dialog (with a suggestion of pairs from names such as `left_eye`/`right_eye`) and read from COCO
+  (`keypoints`, `skeleton`), YOLO (`flip_idx`) and the skeleton label of a CVAT project. The exports write them
+  (COCO names and 1-based `skeleton`, YOLO `flip_idx`), a dataset version freezes them, and the horizontal flip of
+  the data augmentation uses the pairs by default (the per-training pairs still override them; the keypoint
+  presets flip once the pairs are defined; the dialog warns when they are not). The image viewer draws the skeleton
+  and names the points. Projects made before have no schema and keep working as they were.
 
 ### Fixed
 

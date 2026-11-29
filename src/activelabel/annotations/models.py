@@ -109,6 +109,8 @@ class ParseResult:
         unmatched: up to 20 examples of those names.
         problems: problems found while reading.
         keypoint_names: names of the keypoints, when the format has them.
+        keypoint_skeleton: 0-based point pairs joined by a line, when the format has them.
+        keypoint_flip_pairs: 0-based left/right point pairs (YOLO ``flip_idx``), None when it has none.
     """
 
     format: str
@@ -120,6 +122,8 @@ class ParseResult:
     unmatched: list[str] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)
     keypoint_names: list[str] = field(default_factory=list)
+    keypoint_skeleton: list[list[int]] = field(default_factory=list)
+    keypoint_flip_pairs: list[list[int]] | None = None
 
     @property
     def images_matched(self) -> int:
@@ -151,6 +155,8 @@ class ParseResult:
             "unmatched": self.unmatched,
             "problems": [p.as_dict() for p in self.problems],
             "keypoint_names": self.keypoint_names,
+            "keypoint_skeleton": self.keypoint_skeleton,
+            "keypoint_flip_pairs": self.keypoint_flip_pairs,
         }
 
 

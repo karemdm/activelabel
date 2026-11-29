@@ -549,6 +549,8 @@ dialog::backdrop { background: rgba(10, 14, 20, 0.6); }
 .lb-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--c); border: 2px solid var(--mark-edge); box-shadow: 0 0 0 1px var(--mark-ink); box-sizing: border-box; }
 .lb-dot.is-hidden { background: transparent; border-color: var(--c); box-shadow: 0 0 0 1px var(--mark-edge); }
 .lb-dot.is-pre { border-radius: 2px; }
+.lb-line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linecap: round; opacity: 0.85; }
+.lb-line.is-pre { stroke-dasharray: 5 3; }
 .lb-chip { position: absolute; transform: translateY(-100%); max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 0.3rem; font-size: 0.75rem; line-height: 1.3; font-weight: 600; background: var(--c); color: var(--mark-ink); border: 1px solid var(--mark-edge); border-radius: 3px; }
 .lb-chip.is-low { transform: none; }
 .lb-chip.is-right { transform: translate(-100%, -100%); }
@@ -1129,6 +1131,21 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-aug .tr-aug-set-item input.tr-aug-pairs { width: 100%; max-width: 16rem; }
 @media (max-width: 480px) { .tr-aug { padding: var(--space-2) var(--space-3); } }   /* phone (#524): more room for the list inside the dialog */
 .tr-aug .tr-aug-set-item .hint { margin: var(--space-1) 0 0; }
+
+/* project dialog: keypoint names, left/right pairs and skeleton lines (#315) */
+.kp-grid { display: grid; gap: var(--space-4); }
+@media (min-width: 900px) { .kp-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; } }
+.kp-editor textarea { width: 100%; }
+.kp-details { display: grid; gap: var(--space-4); }
+@media (min-width: 900px) { .kp-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+.kp-block h4 { margin: 0 0 var(--space-1); }
+.kp-rows { list-style: none; margin: var(--space-2) 0; padding: 0; display: grid; gap: var(--space-2); }
+.kp-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.kp-row select { flex: 1 1 0; min-width: 0; }
+.kp-between { color: var(--muted); }
+.kp-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.kp-none { margin-top: var(--space-2); }
+.kp-state, .tr-aug-warn { color: var(--warn); }
 .tr-more summary { cursor: pointer; font-weight: 600; margin-bottom: var(--space-3); }
 .tr-more summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .tr-combos { margin: 0.4rem 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }

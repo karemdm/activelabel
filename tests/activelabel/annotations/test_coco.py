@@ -113,3 +113,30 @@ def test_coco_damaged_geometry_is_reported_never_imported_as_is(env):
         assert all(math.isfinite(v) and 0 <= v <= 1 for v in lb.bbox)
         assert all(math.isfinite(v) for ring in lb.polygons or [] for point in ring for v in point)
     assert len(res.labels[recs["a.png"].id]) == 1  # only the clipped box
+
+
+def _pose_file(folder, category):
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": [{"id": 1, "name": "person", **category}],
+        "annotations": [{"image_id": 1, "category_id": 1, "keypoints": [10, 10, 2, 20, 20, 2, 30, 30, 2]}],
+    }
+    return write(folder, "pose.json", data)
+
+
+def test_coco_category_gives_the_point_names_and_the_skeleton_zero_based(env):
+    folder, images, _ = env
+    path = _pose_file(
+        folder, {"keypoints": ["nose", "left_eye", "right_eye"], "skeleton": [[1, 2], [1, 3], [3, 9]]}
+    )
+    res = parse([path], "coco", images)
+    assert res.keypoint_names == ["nose", "left_eye", "right_eye"]
+    assert res.keypoint_skeleton == [[0, 1], [0, 2]]  # the line to a point the category lacks is left out
+    assert res.keypoint_flip_pairs is None  # COCO has no pairs: the importer infers them from the names
+    assert res.as_dict()["keypoint_names"] == ["nose", "left_eye", "right_eye"]
+
+
+def test_coco_without_point_names_leaves_the_schema_empty(env):
+    folder, images, _ = env
+    res = parse([_pose_file(folder, {})], "coco", images)
+    assert res.keypoint_names == [] and res.keypoint_skeleton == []

@@ -9,11 +9,13 @@ from __future__ import annotations
 import builtins
 import shutil
 import threading
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from activelabel.errors import CodedError
+from activelabel.keypoints import check_schema
 from activelabel.storage import DamagedFile, known_fields, now, read_json, write_json
 from activelabel.tasks import Task
 from activelabel.textcheck import has_control_characters
@@ -22,6 +24,7 @@ MAX_NAME = 100
 MAX_DESCRIPTION = 2000
 MAX_CLASS_NAME = 100
 MAX_CLASSES = 1000
+KEYPOINT_FIELDS = frozenset({"keypoint_names", "keypoint_flip_pairs", "keypoint_skeleton"})
 RESERVED_CLASS_NAMES = frozenset({"background", "__background__"})  # the detectors' own name for "no object"
 
 
@@ -39,6 +42,10 @@ class Project:
         description: free text.
         task: classification, detection, segmentation or keypoints.
         classes: class names, in order (the order is the class index in trained models).
+        keypoint_names: the name of each point of a pose, in the order of the points (empty: not named).
+        keypoint_flip_pairs: ``[left, right]`` point indexes that swap places when an image is mirrored; None
+            when the pairs were never defined, an empty list when no point has a twin.
+        keypoint_skeleton: ``[a, b]`` point indexes joined by a line (the viewer draws them).
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
@@ -50,6 +57,23 @@ class Project:
     classes: list[str] = field(default_factory=list)
     created: str = ""
     updated: str = ""
+    keypoint_names: list[str] = field(default_factory=list)
+    keypoint_flip_pairs: list[list[int]] | None = None
+    keypoint_skeleton: list[list[int]] = field(default_factory=list)
+
+    def keypoint_schema(self) -> dict[str, Any]:
+        """The keypoint names, left/right pairs and skeleton, as the API and the dataset versions carry them.
+
+        Returns:
+            ``{"names", "flip_pairs", "skeleton"}`` (see :mod:`activelabel.keypoints`).
+        """
+        return {
+            "names": list(self.keypoint_names),
+            "flip_pairs": None
+            if self.keypoint_flip_pairs is None
+            else [list(p) for p in self.keypoint_flip_pairs],
+            "skeleton": [list(e) for e in self.keypoint_skeleton],
+        }
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
@@ -288,6 +312,9 @@ class ProjectStore:
         description: str,
         task: Task | str,
         classes: builtins.list[str] | tuple[str, ...] = (),
+        keypoint_names: Sequence[str] = (),
+        keypoint_flip_pairs: Sequence[Sequence[int]] | None = None,
+        keypoint_skeleton: Sequence[Sequence[int]] = (),
     ) -> Project:
         """Create a project with the next free id.
 
@@ -296,41 +323,63 @@ class ProjectStore:
             description: free text.
             task: the task, or its value (``detection``...).
             classes: the class names, in order.
+            keypoint_names: the point names of a pose (see :mod:`activelabel.keypoints`).
+            keypoint_flip_pairs: the left/right point pairs, or None when not defined.
+            keypoint_skeleton: the lines of the skeleton, as pairs of point indexes.
 
         Returns:
             The new project.
 
         Raises:
-            CodedError: empty, too long or repeated name, or a bad class list.
+            CodedError: empty, too long or repeated name, a bad class list or a bad keypoint schema.
             ValueError: unknown task.
         """
         with self._lock:
             name, description = self._check(name, description)
             check_classes(classes)
+            names, pairs, skeleton = check_schema(
+                list(keypoint_names),
+                None if keypoint_flip_pairs is None else list(keypoint_flip_pairs),
+                list(keypoint_skeleton),
+            )
             counter = self.root / "next_id.json"
             next_id = int(read_json(counter, 1))
             project_id = max([next_id, *(i + 1 for i in self._folders())])  # damaged folders keep their id
             stamp = now()
-            project = Project(project_id, name, description, Task(task), clean_classes(classes), stamp, stamp)
+            project = Project(
+                project_id,
+                name,
+                description,
+                Task(task),
+                clean_classes(classes),
+                stamp,
+                stamp,
+                names,
+                pairs,
+                skeleton,
+            )
             write_json(self._file(project_id), project.as_dict())
             write_json(counter, project_id + 1)
             return project
 
     def update(self, project_id: int, **changes: Any) -> Project:
-        """Change name, description, task or classes.
+        """Change name, description, task, classes or the keypoint schema.
 
         Args:
             project_id: the project.
-            **changes: any of ``name``, ``description``, ``task``, ``classes``.
+            **changes: any of ``name``, ``description``, ``task``, ``classes``, ``keypoint_names``,
+                ``keypoint_flip_pairs`` and ``keypoint_skeleton``; the three keypoint fields are checked
+                together with the ones that stay.
 
         Returns:
             The project after the change.
 
         Raises:
             ProjectNotFound: when it does not exist.
+            CodedError: a bad keypoint schema.
             ValueError: invalid values or an unknown field.
         """
-        allowed = {"name", "description", "task", "classes"}
+        allowed = {"name", "description", "task", "classes", *KEYPOINT_FIELDS}
         unknown = set(changes) - allowed
         if unknown:
             raise ValueError(f"These fields cannot be changed: {', '.join(sorted(unknown))}")
@@ -345,6 +394,12 @@ class ProjectStore:
             if "classes" in changes:
                 check_classes(changes["classes"])
                 project.classes = clean_classes(changes["classes"])
+            if KEYPOINT_FIELDS & set(changes):
+                project.keypoint_names, project.keypoint_flip_pairs, project.keypoint_skeleton = check_schema(
+                    changes.get("keypoint_names", project.keypoint_names),
+                    changes.get("keypoint_flip_pairs", project.keypoint_flip_pairs),
+                    changes.get("keypoint_skeleton", project.keypoint_skeleton),
+                )
             project.updated = now()
             write_json(self._file(project_id), project.as_dict())
             return project

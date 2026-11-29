@@ -38,15 +38,20 @@ function boxOf(bbox) {
 /** The shapes to draw for the labels of one image (the API's `labels`), in percent of the image: `kind` is
  *  `box`, `polygon`, `keypoints` or `class` (a class of the whole image); regression values are not drawn.
  *  A label with a `score` is a pre-annotation (`pre`). `bbox` is `{x, y, w, h}`, `rings` lists of `[x, y]`, `points`
- *  `{x, y, v}` (v: 1 hidden, 2 visible; points not labeled, v 0, are left out). */
-export function shapesOf(labels, classes) {
+ *  `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labeled, v 0, are left out; `name` when the project names
+ *  its points) and `lines` of a keypoints shape `{from: {x, y}, to: {x, y}}`: the project's skeleton lines whose two
+ *  points are both labeled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). */
+export function shapesOf(labels, classes, schema) {
+  const names = (schema && schema.names) || [];
+  const skeleton = (schema && schema.skeleton) || [];
   const shapes = [];
   for (const lb of labels || []) {
     if (typeof lb.value === 'number') continue;
     const shape = { label: lb.label, colour: classColour(classes, lb.label), pre: typeof lb.score === 'number', score: lb.score ?? null };
     if (Array.isArray(lb.keypoints) && lb.keypoints.length) {
-      shapes.push({ ...shape, kind: 'keypoints', points: lb.keypoints.filter((p) => p[2] > 0).map((p) => ({ x: pct(p[0]), y: pct(p[1]), v: p[2] })),
-        bbox: boxOf(lb.bbox) });
+      const placed = lb.keypoints.map((p, i) => (p[2] > 0 ? { x: pct(p[0]), y: pct(p[1]), v: p[2], ...(names[i] ? { name: names[i] } : {}) } : null));
+      const lines = skeleton.filter(([a, b]) => placed[a] && placed[b]).map(([a, b]) => ({ from: placed[a], to: placed[b] }));
+      shapes.push({ ...shape, kind: 'keypoints', points: placed.filter(Boolean), lines, bbox: boxOf(lb.bbox) });
     } else if (Array.isArray(lb.polygons) && lb.polygons.length) {
       shapes.push({ ...shape, kind: 'polygon', rings: lb.polygons.map((ring) => ring.map((p) => [pct(p[0]), pct(p[1])])) });
     } else if (Array.isArray(lb.bbox) && lb.bbox.length === 4) {
@@ -112,7 +117,10 @@ export function annotationLayer(shapes) {
       for (const ring of s.rings) drawing.appendChild(svg('polygon', { ...common, points: ringPoints(ring) }));
     } else if (s.kind === 'keypoints') {
       if (s.bbox) drawing.appendChild(svg('rect', { ...common, x: s.bbox.x, y: s.bbox.y, width: s.bbox.w, height: s.bbox.h }));
-      s.points.forEach((p) => layer.appendChild(el('span', { class: `lb-dot${p.v === 1 ? ' is-hidden' : ''}${s.pre ? ' is-pre' : ''}`, style: `${style};left:${p.x}%;top:${p.y}%` })));
+      for (const line of s.lines || []) {
+        drawing.appendChild(svg('line', { class: `lb-line${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke', x1: line.from.x, y1: line.from.y, x2: line.to.x, y2: line.to.y }));
+      }
+      s.points.forEach((p) => layer.appendChild(el('span', { class: `lb-dot${p.v === 1 ? ' is-hidden' : ''}${s.pre ? ' is-pre' : ''}`, title: p.name || null, style: `${style};left:${p.x}%;top:${p.y}%` })));
     }
     const at = anchorOf(s);
     if (at) layer.appendChild(el('span', { class: `lb-chip${s.pre ? ' is-pre' : ''}${at.y < 8 ? ' is-low' : ''}${at.x > 70 ? ' is-right' : ''}`, style: `${style};left:${at.x}%;top:${at.y}%` }, chipText(s)));
@@ -172,7 +180,7 @@ const toggleButton = (host) => {
 export function mountAnnotations(projectId, imageId, host, panel) {
   const controller = new AbortController();
   api('GET', `/projects/${projectId}/images/${imageId}/labels`, { signal: controller.signal }).then((data) => {
-    const shapes = shapesOf(data.labels, data.classes);
+    const shapes = shapesOf(data.labels, data.classes, data.keypoints);
     if (!shapes.length) {
       fill(panel, (data.labels || []).length ? null : el('p', { class: 'muted' }, t('lightbox.annot_none')));
       return;

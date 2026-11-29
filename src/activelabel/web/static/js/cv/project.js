@@ -6,6 +6,7 @@ import { curationPanel } from './curation.js';
 import { datasetsPanel } from './datasets.js';
 import { openLightbox } from './grid.js';
 import { imagesPanel } from './images.js';
+import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
 import { createStepper } from './stepper.js';
@@ -191,6 +192,8 @@ export function initProject() {
     const descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, p.description || '');
     const picker = taskPicker('e-task', p.task);
     const chips = chipsInput('e-classes', p.classes || []);
+    /* a keypoints project also names its points and says which ones mirror each other (#315) */
+    const kp = keypointEditor({ names: p.keypoint_names || [], flip_pairs: p.keypoint_flip_pairs ?? null, skeleton: p.keypoint_skeleton || [] });
     /* a regression project names its classes targets (#619); the label follows the type chosen here */
     const classesLabel = el('label', { for: 'e-classes' }, '');
     const wording = () => {
@@ -198,6 +201,7 @@ export function initProject() {
       classesLabel.textContent = t(targets ? 'field.targets' : 'field.classes');
       const input = chips.node.querySelector('input');
       if (input) input.placeholder = t(targets ? 'targets.placeholder' : 'classes.placeholder');
+      kp.node.hidden = picker.get() !== 'keypoints';
     };
     picker.node.addEventListener('change', wording);
     wording();
@@ -213,13 +217,15 @@ export function initProject() {
             el('div', { class: 'field' }, el('label', { for: 'e-desc' }, t('field.description')), descInput),
             el('div', { class: 'field' }, classesLabel, chips.node)),
           el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node)),
+        kp.node,
         el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
     dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameInput.focus(); return; }
       save.disabled = true;
-      const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get() };
+      const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get(),
+        ...(picker.get() === 'keypoints' ? kp.get() : {}) };
       try {
         /* the server may ask for decisions (task change, classes still in use); ask them one by one */
         let updated = null;

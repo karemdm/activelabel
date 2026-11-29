@@ -1,4 +1,4 @@
-"""COCO JSON: boxes, polygons, RLE (box only) and keypoints.
+"""COCO JSON: boxes, polygons, RLE (box only) and keypoints (with their names and skeleton).
 
 RLE masks are not decoded: the object is counted (problem ``rle_bbox_only``) and imported with its
 ``bbox`` only, so a file with only RLE objects is read as detection.
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations.context import ParseContext, bbox_of_points, declared_size
+from activelabel.keypoints import from_coco_skeleton
 from activelabel.labels import Label
 
 
@@ -49,6 +50,9 @@ def _parse_one(ctx: ParseContext, data: dict[str, Any]) -> None:
     for cat in data.get("categories") or []:
         cats[cat["id"]] = cat
         ctx.add_class(str(cat["name"]))
+        points = cat.get("keypoints")
+        if isinstance(points, list) and points:
+            ctx.set_keypoints([str(n) for n in points], from_coco_skeleton(cat.get("skeleton"), len(points)))
     images: dict[Any, tuple[Any, float, float]] = {}
     for im in data["images"]:
         name = str(im["file_name"])

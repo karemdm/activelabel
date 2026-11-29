@@ -770,6 +770,7 @@ class Plan:
     foldable: int = 0
     leaks: dict[str, Any] = field(default_factory=dict)
     map_groups: int = 0
+    keypoints: dict[str, Any] | None = None
 
     def empty_parts(self) -> list[str]:
         """Parts that were asked to have images (a share above 0) and have none (``fold`` for a fold).
@@ -1738,6 +1739,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         foldable=final.foldable,
         leaks=leaks,
         map_groups=len(set(on_map.values())),
+        keypoints=project.keypoint_schema() if project.task is Task.KEYPOINTS else None,
     )
 
 
@@ -1900,6 +1902,7 @@ class DatasetStore:
                 "note": note,
                 "type": plan.type,
                 "classes": plan.classes,
+                "keypoints": plan.keypoints,
                 "options": plan.options.as_dict(),
                 "parts": plan.parts,
                 "folds": plan.folds,

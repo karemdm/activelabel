@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 
 from activelabel.annotations.context import bbox_of_points
+from activelabel.keypoints import flip_idx, schema_for
 from activelabel.labels import Label, clamp01
 from activelabel.tasks import Task
 
@@ -80,7 +81,12 @@ def label_lines(task: Task, labels: list[Label], classes: list[str]) -> list[str
     return lines
 
 
-def data_yaml(parts: dict[str, str | list[str]], classes: list[str], keypoints: int = 0) -> str:
+def data_yaml(
+    parts: dict[str, str | list[str]],
+    classes: list[str],
+    keypoints: int = 0,
+    schema: dict[str, Any] | None = None,
+) -> str:
     """The text of a ``data.yaml``.
 
     Args:
@@ -88,11 +94,16 @@ def data_yaml(parts: dict[str, str | list[str]], classes: list[str], keypoints: 
             several folders.
         classes: class names, in class number order.
         keypoints: points per object (pose); 0 for the other tasks.
+        schema: the keypoint names, flip pairs and skeleton of the project (see :mod:`activelabel.keypoints`).
 
     Returns:
-        The YAML text, with the dataset folder ``.`` (the folder of the file).
+        The YAML text, with the dataset folder ``.`` (the folder of the file); a pose file also has the
+        ``flip_idx`` of the schema's left/right pairs when they are defined.
     """
     data: dict[str, Any] = {"path": ".", **parts, "names": dict(enumerate(classes))}
     if keypoints:
         data["kpt_shape"] = [keypoints, 3]
+        pairs = schema_for(schema, keypoints)["flip_pairs"]
+        if pairs is not None:
+            data["flip_idx"] = flip_idx(keypoints, pairs)
     return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)

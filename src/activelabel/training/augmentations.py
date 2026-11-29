@@ -7,7 +7,8 @@ hands the worker the resolved list (:func:`resolve`) and the worker applies exac
 order of :data:`TECHNIQUES`, to the training images only.
 
 Geometric techniques move boxes, masks and keypoints with the image; a horizontal flip of keypoints also swaps
-the left/right pairs (``flip_pairs``), which therefore must be given.
+the left/right pairs (``flip_pairs``). The pairs come from the project (its keypoint schema, #315) unless the
+run's own entry gives others: without either, the flip is refused, and the presets leave it out.
 """
 
 from __future__ import annotations
@@ -239,8 +240,9 @@ _OBJECT_PRESETS: dict[str, list[tuple[str, dict[str, Any]]]] = {
     "standard": [("hflip", {}), ("color_jitter", {"brightness": 0.2, "contrast": 0.2, "saturation": 0.0})],
     "strong": [("hflip", {}), ("color_jitter", {"brightness": 0.4, "contrast": 0.4, "saturation": 0.0})],
 }
-#: Keypoints have no flip in the presets: which points swap places is only known from ``flip_pairs``. Without
-#: the flip, "light" would be empty (the same as "none"), so it varies the light a little instead (#635).
+#: Keypoints have the flip in the presets only when the project defines the left/right pairs (:func:`preset`
+#: puts it back then): which points swap places is only known from ``flip_pairs``. Without the flip, "light"
+#: would be empty (the same as "none"), so it varies the light a little instead (#635).
 _KEYPOINT_PRESETS = {k: [e for e in v if e[0] != "hflip"] for k, v in _OBJECT_PRESETS.items()}
 _KEYPOINT_PRESETS["light"] = [("color_jitter", {"brightness": 0.1, "contrast": 0.1, "saturation": 0.0})]
 _SEMANTIC_PRESETS: dict[str, list[tuple[str, dict[str, Any]]]] = {
@@ -307,12 +309,14 @@ def _entry(technique: Technique, given: dict[str, Any]) -> dict[str, Any]:
     return {"name": technique.name, "params": {**{p.name: p.default for p in technique.params}, **given}}
 
 
-def preset(level: str, kind: str) -> list[dict[str, Any]]:
+def preset(level: str, kind: str, flip_pairs: list[list[int]] | None = None) -> list[dict[str, Any]]:
     """The techniques of a preset level for a kind of task.
 
     Args:
         level: ``none``, ``light``, ``standard`` or ``strong``.
         kind: kind of task.
+        flip_pairs: the project's left/right keypoint pairs (``keypoints`` only): the preset then flips
+            horizontally and swaps them; None leaves the flip out.
 
     Returns:
         The entries ``{"name", "params"}`` with every parameter filled in.
@@ -326,21 +330,28 @@ def preset(level: str, kind: str) -> list[dict[str, Any]]:
             f"The augmentation level must be one of: {', '.join(PRESETS_NAMES)}.",
             choices=list(PRESETS_NAMES),
         )
-    return [_entry(_BY_NAME[name], given) for name, given in _PRESETS[kind][level]]
+    flipping = kind == "keypoints" and flip_pairs is not None
+    pairs = {"flip_pairs": [list(p) for p in flip_pairs or []]}
+    return [
+        _entry(_BY_NAME[name], {**given, **(pairs if flipping and name == "hflip" else {})})
+        for name, given in (_OBJECT_PRESETS[level] if flipping else _PRESETS[kind][level])
+    ]
 
 
-def catalogue(kind: str) -> dict[str, Any]:
+def catalogue(kind: str, flip_pairs: list[list[int]] | None = None) -> dict[str, Any]:
     """What the form needs for a kind of task: its techniques and the lists of the presets.
 
     Args:
         kind: kind of task.
+        flip_pairs: the project's left/right keypoint pairs, for the presets of ``keypoints`` (see
+            :func:`preset`).
 
     Returns:
         ``{"techniques": [...], "presets": {level: [entries]}}``.
     """
     return {
         "techniques": [t.as_dict(kind) for t in techniques_for(kind)],
-        "presets": {level: preset(level, kind) for level in PRESETS_NAMES},
+        "presets": {level: preset(level, kind, flip_pairs) for level in PRESETS_NAMES},
     }
 
 
@@ -386,8 +397,8 @@ def _check_entry(entry: Any, kind: str) -> dict[str, Any]:
         The entry with every parameter in its right type (defaults filled in).
 
     Raises:
-        AugmentationError: not a mapping, a technique this kind of task does not offer, an unknown or invalid
-            parameter, or missing keypoint flip pairs.
+        AugmentationError: not a mapping, a technique this kind of task does not offer, or an unknown or
+            invalid parameter (the keypoint flip pairs may be left out: see :func:`with_default_pairs`).
     """
     if (
         not isinstance(entry, dict)
@@ -428,13 +439,7 @@ def _check_entry(entry: Any, kind: str) -> dict[str, Any]:
         except CodedError as error:
             params_ = {**error.params, "name": f"{name}.{spec.name}"}
             raise AugmentationError(error.code, message_of(error), **params_) from None
-    if technique.needs_flip_pairs(kind):
-        if "flip_pairs" not in given:
-            raise AugmentationError(
-                "augmentation_flip_pairs_required",
-                "Flipping keypoints needs the left/right pairs "
-                "(an empty list when no point has a mirror twin).",
-            )
+    if technique.needs_flip_pairs(kind) and "flip_pairs" in given:
         params["flip_pairs"] = _flip_pairs(given["flip_pairs"])
     return {"name": name, "params": params}
 
@@ -447,7 +452,8 @@ def validate(entries: Any, kind: str) -> list[dict[str, Any]]:
         kind: kind of task of the model.
 
     Returns:
-        The checked entries in the order the workers apply them (an empty list trains without augmentation).
+        The checked entries in the order the workers apply them (an empty list trains without augmentation); a
+        keypoint flip without ``flip_pairs`` takes the project's pairs later (:func:`with_default_pairs`).
 
     Raises:
         AugmentationError: not a list, an invalid entry, a technique given twice, or two that conflict.
@@ -472,19 +478,55 @@ def validate(entries: Any, kind: str) -> list[dict[str, Any]]:
     return sorted(checked, key=lambda e: _ORDER[e["name"]])
 
 
-def resolve(level: str, entries: list[dict[str, Any]] | None, kind: str) -> list[dict[str, Any]]:
+def with_default_pairs(
+    entries: list[dict[str, Any]], kind: str, flip_pairs: list[list[int]] | None
+) -> list[dict[str, Any]]:
+    """Give the keypoint flips that name no pairs the project's pairs.
+
+    Args:
+        entries: checked entries (:func:`validate`).
+        kind: kind of task of the model.
+        flip_pairs: the project's left/right keypoint pairs, or None when it has not defined them.
+
+    Returns:
+        The entries, each flip with the pairs of its own or the project's (the given ones are not changed).
+
+    Raises:
+        AugmentationError: ``augmentation_flip_pairs_required``: a flip without pairs and no project pairs.
+    """
+    out = []
+    for entry in entries:
+        params = entry["params"]
+        if _BY_NAME[entry["name"]].needs_flip_pairs(kind) and "flip_pairs" not in params:
+            if flip_pairs is None:
+                raise AugmentationError(
+                    "augmentation_flip_pairs_required",
+                    "Flipping keypoints needs the left/right pairs: define them in the project, or give them "
+                    "to the technique (an empty list when no point has a mirror twin).",
+                )
+            entry = {**entry, "params": {**params, "flip_pairs": [list(p) for p in flip_pairs]}}
+        out.append(entry)
+    return out
+
+
+def resolve(
+    level: str, entries: list[dict[str, Any]] | None, kind: str, flip_pairs: list[list[int]] | None = None
+) -> list[dict[str, Any]]:
     """The techniques a training applies.
 
     Args:
         level: the ``augmentation`` hyperparameter (a preset or ``custom``).
         entries: the checked ``augmentations`` of the configuration (used with ``custom``).
         kind: kind of task of the model.
+        flip_pairs: the left/right keypoint pairs of the project (as frozen in the dataset version), the
+            default of every keypoint flip; None when they are not defined.
 
     Returns:
         The entries ``{"name", "params"}``, in the order the workers apply them.
 
     Raises:
-        AugmentationError: ``custom`` without a list, or an unknown level.
+        AugmentationError: ``custom`` without a list, an unknown level, or a keypoint flip without pairs
+            (neither its own nor the project's).
     """
     if level == CUSTOM:
         if entries is None:
@@ -492,8 +534,8 @@ def resolve(level: str, entries: list[dict[str, Any]] | None, kind: str) -> list
                 "augmentation_custom_needs_list",
                 "The augmentation level 'custom' needs the list of techniques.",
             )
-        return validate(entries, kind)
-    return preset(level, kind)
+        return with_default_pairs(validate(entries, kind), kind, flip_pairs)
+    return preset(level, kind, flip_pairs)
 
 
 def max_flip_index(entries: list[dict[str, Any]]) -> int:
