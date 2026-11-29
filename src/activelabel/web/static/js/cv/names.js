@@ -19,6 +19,17 @@ export const issueTag = (issue) => tr(`tag.${issue}`, issueName(issue));
 
 /** The number in the automatic name of the next task, as the server gives it (`default_name` in tasks_store.py):
  *  one more than the highest "Task N" among the names of the tasks, not among their ids. */
+/** The most images per job the server accepts (tasks_store.MAX_JOB_SIZE). */
+export const JOB_SIZE_MAX = 100000;
+
+/** Whether the text of "Images per job" is wrong: it may be empty (one job), else a whole number from 1 to
+ *  JOB_SIZE_MAX. `badInput` is the browser saying a number field holds text it could not read ("abc" reads as empty). */
+export const jobSizeProblem = (raw, badInput = false) => {
+  const text = String(raw || '').trim();
+  if (badInput) return true;
+  return text !== '' && !(/^[1-9]\d*$/.test(text) && Number(text) <= JOB_SIZE_MAX);
+};
+
 export const nextTaskNumber = (tasks) =>
   tasks.reduce((highest, x) => {
     const match = /^task (\d+)$/i.exec(x.name || '');
