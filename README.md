@@ -131,14 +131,16 @@ project is its *type*.)
    Review in CVAT goes only through the synchronisation (docs/SYNC.md).
 3. **Curation**: *Analyze images* measures brightness, contrast, sharpness, size and a
    perceptual hash of each image. Filters per issue (blurry, dark, bright, low contrast, small, odd
-   aspect ratio, grayscale, near duplicate) show the flagged images; *Select suggested* picks the
-   ones that are probably worth excluding; select and *Exclude selected* (reversible, *Excluded*
-   tab, *Restore selected*) or *Delete permanently* (asks first). The limits of each issue can be
-   changed under *Thresholds* without measuring again, and *Reset analysis* forgets the
+   aspect ratio, grayscale, near duplicate) show the flagged images; *Select suggested (N)* picks the
+   ones that are probably worth excluding (*Select all (N)* picks the filter); select and *Exclude selected* (reversible, *Excluded*
+   tab, *Restore selected*) or *Delete permanently* (asks first). The limits of brightness, contrast and
+   sharpness sit under their histogram (a dashed line marks them on the chart), the others under
+   *Other thresholds*; they change without measuring again (before the analysis only *Analyze images* and
+   *Open in FiftyOne* are offered), and *Reset analysis* forgets the
    measures, flags and near-duplicate groups (images, exclusions and annotations stay).
    With a similarity map, pairs of images the network sees as almost the same (crops, brightness
    changes, neighbouring video frames the hash misses) are near duplicates too; the limit is
-   *Near duplicate from the similarity map* under *Thresholds* (0 turns it off).
+   *Near duplicate from the similarity map* under *Other thresholds* (0 turns it off).
    *Open in FiftyOne* opens the same filter in the FiftyOne App; images tagged `exclude` there can
    be brought back with *Bring exclusions from FiftyOne*. *Distribution of the annotations* shows, as bars,
    the objects and images per class, the images by number of objects and the size of the boxes (#623); the FiftyOne

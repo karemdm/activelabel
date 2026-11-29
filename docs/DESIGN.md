@@ -149,11 +149,13 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
      has video tasks, a *For task* selector matches files made for a video by frame number
      (docs/VIDEO.md, *Loading annotations of a video*).
    - **Curation**: the actions are at the top of the step: *Analyze images* (job), *Reset analysis*,
-     *Open in FiftyOne*, *Bring exclusions from FiftyOne*; then chips with counts per issue (filter the
+     *Open in FiftyOne*, *Bring exclusions from FiftyOne* (the last two, and *Other thresholds*, only after the analysis); then chips with
+     counts per issue (one radio group: one Tab stop, arrow keys move between them; filter the
      grid; a chip whose count is 0 is disabled; *Only with issues* shows the flagged images first), histograms with an axis legend,
-     thumbnails with issue tags and checkboxes, a compact selection row (*All in filter*, *Suggested*,
+     each with the limits of its metric under it (brightness, contrast, sharpness) and a dashed line of them on the chart,
+     thumbnails with issue tags and checkboxes, a compact selection row (*Select all (N)*, *Select suggested (N)*,
      *Exclude selected*, *Restore selected*, *Delete permanently* with confirmation; *Select suggested*
-     needs the analysis); *Excluded* tab; thresholds (*Thresholds*, collapsed; changing them re-flags
+     needs the analysis); *Excluded* tab; the other thresholds (*Other thresholds*, collapsed; one *Apply thresholds* button for all; changing them re-flags
      without measuring again; contradictory limits such as dark above bright are refused). *Reset analysis* forgets measures, flags and duplicate groups; *Open in
      FiftyOne* opens the saved view of the current filter. The issues are: blurry, dark, bright, low
      contrast, small, odd aspect ratio, grayscale, near duplicate. (Corrupt files are rejected at

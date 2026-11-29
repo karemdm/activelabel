@@ -1428,10 +1428,14 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .btn[aria-controls="cur-limits"]::after { content: ""; width: 0.45em; height: 0.45em; margin-left: 0.15rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-0.15em) rotate(45deg); transition: transform var(--area-fade); }
 .btn[aria-controls="cur-limits"][aria-expanded="true"] { background: var(--area-soft); border-color: var(--area); }
 .btn[aria-controls="cur-limits"][aria-expanded="true"]::after { transform: translateY(0.1em) rotate(-135deg); }
-@media (max-width: 760px) {
-  .hists { flex-wrap: nowrap; gap: var(--space-2); }
-  .hist { flex: 1 1 0; }
-}
+/* #340: each histogram carries the limits of its metric (a dashed line marks them on the chart); one Apply button */
+.hist svg line.hist-limit { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 4 3; }
+.hist .field.inline { margin-top: var(--space-2); }
+.hist .field.inline label { font-size: var(--font-sm); }
+.hist .field.inline input { width: 100%; }
+.cur-limits-box .advanced { margin: var(--space-2) 0; }
+.cur-limits-box .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
+.cur-limits-box .hists { margin-bottom: var(--space-2); }
 
 /* #341: run, version and model cards share the whole row (auto-fit: two cards no longer leave a third of
    the width empty); on a phone the delete button sits beside the first action instead of on a line alone */
