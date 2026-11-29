@@ -1,3 +1,4 @@
+import pytest
 from sync_fakes import box
 
 from activelabel.images.manifest import ImageRecord
@@ -201,3 +202,37 @@ def test_edited_here_only_while_the_labels_are_the_marked_ones():
     assert not links.edited_here(None, edited)
     same_as_base = {"key": "1:0", "base": links.label_hash(edited), "edited": links.label_hash(edited)}
     assert not links.edited_here(same_as_base, edited)
+
+
+def _ring(x: float) -> list[list[float]]:
+    """A small triangle starting at ``x``.
+
+    Args:
+        x: Left side, relative.
+
+    Returns:
+        The ring.
+    """
+    return [[x, 0.1], [x + 0.2, 0.1], [x + 0.1, 0.4]]
+
+
+def test_rejoin_parts_joins_loose_rings_of_an_object_of_the_reference() -> None:
+    """Loose single-ring objects that are all the rings of a project's object are that object (#649)."""
+    whole = Label("dog", bbox=[0.1, 0.1, 0.7, 0.3], polygons=[_ring(0.1), _ring(0.6)])
+    loose = [
+        Label("dog", bbox=[0.6, 0.1, 0.2, 0.3], polygons=[_ring(0.6)]),
+        Label("cat", bbox=[0.0, 0.0, 0.1, 0.1], polygons=[[[0, 0], [0.1, 0], [0, 0.1]]]),
+        Label("dog", bbox=[0.1, 0.1, 0.2, 0.3], polygons=[_ring(0.1)]),
+    ]
+    out = links.rejoin_parts([whole], loose)
+    assert [lb.label for lb in out] == ["cat", "dog"]
+    assert out[1].polygons == [_ring(0.1), _ring(0.6)] and out[1].bbox == pytest.approx([0.1, 0.1, 0.7, 0.3])
+    assert links.same_labels([whole, out[0]], out)  # as the project has them
+
+
+def test_rejoin_parts_leaves_alone_what_is_not_all_the_parts() -> None:
+    whole = Label("dog", bbox=[0.1, 0.1, 0.7, 0.3], polygons=[_ring(0.1), _ring(0.6)])
+    only_one = [Label("dog", bbox=[0.1, 0.1, 0.2, 0.3], polygons=[_ring(0.1)])]
+    other_class = [Label("cat", polygons=[_ring(0.1)]), Label("cat", polygons=[_ring(0.6)])]
+    assert links.rejoin_parts([whole], only_one) == only_one
+    assert links.rejoin_parts([whole], other_class) == other_class

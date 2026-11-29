@@ -255,6 +255,8 @@ def _theirs(
 
     Pose objects whose points did not change take the box this side has for them (the tool may have no
     box for a pose, see :func:`links.carry_pose_boxes`): the project's box first, then the last sync's.
+    Parts of an object the tool has as separate objects (sent before objects of several parts were
+    grouped) are joined like the project's object (:func:`links.rejoin_parts`).
 
     Args:
         project: The project whose classes and task apply.
@@ -265,7 +267,8 @@ def _theirs(
     Returns:
         The cleaned labels, with the boxes of unchanged poses carried over.
     """
-    return links.carry_pose_boxes([*mine, *(base or [])], _clean(project, labels))
+    cleaned = links.rejoin_parts(mine, _clean(project, labels))
+    return links.carry_pose_boxes([*mine, *(base or [])], cleaned)
 
 
 def _before_renames(labels: dict[str, list[Label]], renames: list[dict[str, str]]) -> dict[str, list[Label]]:
@@ -770,6 +773,8 @@ def make_plan(
         if here and there:
             action = _decide(None if base_removed else entry, mine, theirs)
             kind = "labels" if action == CONFLICT else ""
+            if action == SAME and item is not None and len(theirs) < len(_clean(project, item.labels)):
+                action = PUSH  # parts the tool has loose are sent again to be grouped there (#649)
         elif not here and not there:
             action = SAME if base_removed else GONE
         elif here:  # missing in the tool

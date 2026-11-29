@@ -332,6 +332,21 @@ def rect(frame: int, label_id: int, pts: list[float], **extra: Any) -> dict[str,
     return {"type": "rectangle", "frame": frame, "label_id": label_id, "points": pts, **extra}
 
 
+def poly(frame: int, label_id: int, pts: list[float], **extra: Any) -> dict[str, Any]:
+    """A CVAT polygon shape.
+
+    Args:
+        frame: task frame.
+        label_id: the label.
+        pts: ``[x0, y0, x1, y1, ...]`` in pixels.
+        **extra: more fields (``group``, ``occluded`` ...).
+
+    Returns:
+        The shape.
+    """
+    return {"type": "polygon", "frame": frame, "label_id": label_id, "points": pts, **extra}
+
+
 def same_without_ids(a: dict[str, Any], b: dict[str, Any]) -> bool:
     """Whether two CVAT objects are equal apart from their ids.
 
@@ -541,6 +556,118 @@ def test_two_part_polygon_object_stays_one_object_after_a_roundtrip(
     (back,) = local(env, 1)
     assert back.label == "dog" and len(back.polygons) == 2
     assert back.bbox == pytest.approx(px(20, 10, 180, 80), abs=TOL)
+
+
+RING_A = [(20, 10), (100, 10), (60, 80)]
+RING_B = [(120, 20), (180, 20), (180, 60), (120, 60)]
+RING_C = [(5, 60), (40, 60), (40, 95)]
+
+
+def rel_ring(ring: list[tuple[float, float]]) -> list[list[float]]:
+    """A ring of pixel vertices as relative points.
+
+    Args:
+        ring: ``(x, y)`` in pixels.
+
+    Returns:
+        The relative points.
+    """
+    return [[x / W, y / H] for x, y in ring]
+
+
+def two_part_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    """A segmentation project whose image 1 has one dog of two parts, already sent to CVAT.
+
+    Args:
+        tmp_path: pytest temp dir.
+        monkeypatch: pytest monkeypatch.
+
+    Returns:
+        The linked environment.
+    """
+    dog = Label("dog", bbox=px(20, 10, 180, 80), polygons=[rel_ring(RING_A), rel_ring(RING_B)])
+    env = make_env(tmp_path, monkeypatch, Task.SEGMENTATION, labels={0: [rel_poly("cat", RING_A)], 1: [dog]})
+    first_push(env)
+    return env
+
+
+def test_parts_sent_before_grouping_are_grouped_by_the_next_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Parts CVAT has as loose objects (an older version) are one object here: sync groups them (#649)."""
+    env = two_part_env(tmp_path, monkeypatch)
+    for s in shapes(env, 1):
+        env.server.edit_shape(env.tid, s["id"], group=0)  # as an older ActiveLabel sent them
+    p = plan(env)
+    assert (p["pull"], p["push"], p["conflicts"]) == (0, 1, [])
+    apply(env, p["plan_id"])
+    groups = [s["group"] for s in shapes(env, 1)]
+    assert len(groups) == 2 and groups[0] == groups[1] > 0
+    assert len(local(env, 1)) == 1 and len(local(env, 1)[0].polygons or []) == 2
+    p2 = plan(env)
+    assert (p2["pull"], p2["push"], p2["conflicts"]) == (0, 0, [])
+
+
+def test_one_part_moved_in_cvat_stays_in_the_object(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    env = two_part_env(tmp_path, monkeypatch)
+    moved = shapes(env, 1)[1]
+    env.server.edit_shape(env.tid, moved["id"], points=[130, 20, 190, 20, 190, 60, 130, 60])
+    p, _ = sync(env)
+    assert p["pull"] == 1
+    (dog,) = local(env, 1)
+    assert len(dog.polygons or []) == 2 and dog.bbox == pytest.approx(px(20, 10, 190, 80), abs=TOL)
+    assert len({s["group"] for s in shapes(env, 1)}) == 1
+    p2 = plan(env)
+    assert (p2["pull"], p2["push"]) == (0, 0)
+
+
+def test_one_part_deleted_in_cvat_leaves_a_one_part_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = two_part_env(tmp_path, monkeypatch)
+    env.server.delete_shape(env.tid, shapes(env, 1)[1]["id"])
+    sync(env)
+    (dog,) = local(env, 1)
+    assert len(dog.polygons or []) == 1
+    assert plan(env)["push"] == 0
+
+
+def test_part_added_in_cvat_joins_its_group_or_stays_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = two_part_env(tmp_path, monkeypatch)
+    group = shapes(env, 1)[0]["group"]
+    dog = env.label_id("dog")
+    ring = [5, 60, 40, 60, 40, 95]
+    env.server.add_shape(env.tid, {**poly(1, dog, ring), "group": group})  # a third part, same group
+    env.server.add_shape(env.tid, poly(1, dog, [60, 60, 90, 60, 90, 90]))  # a loose dog, no group
+    sync(env)
+    found = sorted(len(lb.polygons or []) for lb in local(env, 1))
+    assert found == [1, 3]
+    assert plan(env)["push"] == 0
+    set_local(env, 1, local(env, 1))  # an edit here keeps both groupings in CVAT
+    sync(env)
+    assert sorted(s["group"] for s in shapes(env, 1)).count(group) == 3
+
+
+def test_a_group_made_in_cvat_keeps_its_other_shapes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dog polygons grouped by hand with a cat: one dog; a part added here joins the group."""
+    env = make_env(tmp_path, monkeypatch, Task.SEGMENTATION, labels={0: [rel_poly("cat", RING_A)]})
+    first_push(env)
+    dog, cat = env.label_id("dog"), env.label_id("cat")
+    for ring in (RING_A, RING_B):
+        env.server.add_shape(env.tid, {**poly(1, dog, [v for p in ring for v in p]), "group": 7})
+    env.server.add_shape(env.tid, {**poly(1, cat, [60, 60, 90, 60, 90, 90]), "group": 7})
+    sync(env)
+    by_class = {lb.label: lb for lb in local(env, 1)}
+    assert len(by_class["dog"].polygons or []) == 2 and len(by_class["cat"].polygons or []) == 1
+    by_class["dog"].polygons = [*(by_class["dog"].polygons or []), rel_ring(RING_C)]
+    by_class["dog"].bbox = px(5, 10, 180, 95)
+    set_local(env, 1, list(by_class.values()))
+    sync(env)
+    assert [s["group"] for s in shapes(env, 1)] == [7, 7, 7, 7]
+    (back,) = [lb for lb in local(env, 1) if lb.label == "dog"]
+    assert len(back.polygons or []) == 3
 
 
 def test_push_keypoints_payload_with_missing_points(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

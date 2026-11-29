@@ -60,6 +60,7 @@ import re
 import shutil
 import time
 import zipfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -1088,6 +1089,30 @@ def _visible(task: Task, label: Label) -> bool:
     return False
 
 
+def _group_parts(shapes: list[dict[str, Any]], members: dict[int, list[int]]) -> None:
+    """Make the parts of every multi-part object share one CVAT ``group``, in place (#649).
+
+    The group the parts already have in CVAT is kept (the one most of them have, so a group made in CVAT,
+    with other shapes in it, stays whole); parts that have none, or another one (parts sent before
+    objects of several parts were grouped, a part added here), join it. When no part has a group, the
+    fresh one given by :func:`labels_to_cvat` stays. A shape that changes group is a copy: it is sent as
+    an update.
+
+    Args:
+        shapes: The shapes of the frame after the write; changed in place.
+        members: For each object with several parts, keyed by its fresh group (0: not grouped), the
+            positions of its parts in ``shapes``.
+    """
+    for fresh, where in members.items():
+        if not fresh:
+            continue
+        have = Counter(g for i in where if (g := int(shapes[i].get("group") or 0)) and g != fresh)
+        target = have.most_common(1)[0][0] if have else fresh
+        for i in where:
+            if int(shapes[i].get("group") or 0) != target:
+                shapes[i] = {**shapes[i], "group": target}
+
+
 def _merge_frame(
     old_shapes: list[dict[str, Any]],
     old_tags: list[dict[str, Any]],
@@ -1141,6 +1166,7 @@ def _merge_frame(
         mine = converted is not None and _visible(task, converted)
         (convertible if mine else kept_shapes).append(s)
     unmatched: list[dict[str, Any]] = []
+    members: dict[int, list[int]] = {}  # object (its fresh group) -> positions of its parts in kept_shapes
     for shape in new_shapes:
         spec = vis.get(shape["label_id"])
         match = next(
@@ -1149,14 +1175,17 @@ def _merge_frame(
         if match is None:
             unmatched.append(shape)
         else:
+            members.setdefault(int(shape.get("group") or 0), []).append(len(kept_shapes))
             kept_shapes.append(convertible.pop(match))
     for shape in unmatched:
         scores = [_overlap(o, shape, aliases) for o in convertible]
         best = max(range(len(scores)), key=scores.__getitem__, default=None)
+        members.setdefault(int(shape.get("group") or 0), []).append(len(kept_shapes))
         if best is not None and scores[best] > MATCH_IOU:
             kept_shapes.append(_edited(convertible.pop(best), shape, w, h, vis.get(shape["label_id"])))
         else:
             kept_shapes.append(shape)
+    _group_parts(kept_shapes, members)
     # what is left in ``convertible`` is gone from the labels: it is deleted
     old_known = [t for t in old_tags if classification and t.get("label_id") in known]
     kept_tags = [t for t in old_tags if not any(t is o for o in old_known)]
