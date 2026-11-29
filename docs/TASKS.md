@@ -212,7 +212,8 @@ project with that one task, linked to the task's project in CVAT when it has one
 - *New task* dialog: the footer button reads *Cancel* until something was created and *Close* afterwards; while
   files are being sent it is hidden and the upload has its own *Cancel* (see *Chunked upload*). The name field
   shows "Task <n>" as its placeholder (the name is optional), and the *Images per job* hint says it cannot change after
-  creation. A task that adds no image reports no success: the dialog goes back to the form and the report says
+  creation. A wrong *Images per job* (not a whole number from 1 to 100,000) is said under that field, which is marked
+  invalid, before anything is sent. A task that adds no image reports no success: the dialog goes back to the form and the report says
   why each file was rejected.
 - **Annotations** step, tabs *CVAT* and *FiftyOne*: tool + scope (project / task / job). For CVAT the
   button is *Compare with CVAT* (*Comparar com o CVAT*): it makes the plan, you review it, and *Apply

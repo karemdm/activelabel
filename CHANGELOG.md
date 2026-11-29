@@ -13,6 +13,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **New-task job size and missing project (#342).** A wrong *Images per job* (negative, text, above 100,000) is
+  said under the field instead of in a toast that goes away; a project address that never existed says "Project not
+  found" with the likely causes instead of "no longer exists".
 - **Curation limits next to the histograms (#340).** The limits of brightness, contrast and sharpness sit under
   their histogram, with a dashed line on the chart; one *Apply thresholds* button (on once a limit changes);
   the rest are under *Other thresholds*. Before the analysis only *Analyze images* and *Open in FiftyOne* show.

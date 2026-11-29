@@ -85,3 +85,11 @@ test('breakableName lets a long image name wrap after "_", "-", "." and "/" and 
   assert.deepEqual(names.breakableName('x'), ['x']);
   assert.deepEqual(names.breakableName(null), ['']);
 });
+
+test('#342: images per job may be empty or a whole number from 1 to the server limit', () => {
+  const { jobSizeProblem, JOB_SIZE_MAX } = names;
+  assert.equal(JOB_SIZE_MAX, 100000);
+  for (const ok of ['', '  ', '1', '25', '100000']) assert.equal(jobSizeProblem(ok), false, ok);
+  for (const bad of ['0', '-5', 'abc', '2.5', '100001', '99999999999999999999', '1e3']) assert.equal(jobSizeProblem(bad), true, bad);
+  assert.equal(jobSizeProblem('', true), true);   // a number field holding text the browser could not read ("abc" reads as empty)
+});

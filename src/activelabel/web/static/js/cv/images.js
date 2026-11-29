@@ -2,7 +2,7 @@
  * new-task dialog) and the videos. */
 import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './class_folders.js';
 import { imageGrid, openLightbox } from './grid.js';
-import { CHUNK, SKIP_FILES, nextTaskNumber, partName } from './names.js';
+import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem, nextTaskNumber, partName } from './names.js';
 import { CVAT_FIXABLE, cvatTarget } from '../integrations/open.js';
 import { jobMessage, toolName } from '../integrations/tools.js';
 import { api, errorMessage } from '../shell/api.js';
@@ -89,14 +89,8 @@ export function imagesPanel(page) {
   async function startUpload(entries) {
     const files = usable(entries);
     if (!files.length || uploading) return;
-    const jobSize = jobSizeInput.value.trim();
-    if (jobSize && !/^[1-9]\d*$/.test(jobSize)) {
-      jobSizeInput.setAttribute('aria-invalid', 'true');
-      jobSizeInput.focus();
-      toast(t('tasks.job_size_invalid'), 'error');
-      return;
-    }
-    jobSizeInput.removeAttribute('aria-invalid');
+    const jobSize = readJobSize();
+    if (jobSize == null) return;
     uploading = true;
     ctx.busy.add('upload');
     controller = new AbortController();
@@ -588,7 +582,23 @@ export function imagesPanel(page) {
   // ---- "new task" dialog (name, images per job, then the files; upload progress and report)
   const nameInput = el('input', { type: 'text', id: 'task-name', autocomplete: 'off', maxlength: '100' });  // the server's limit
   const jobSizeInput = el('input', { type: 'number', id: 'task-job-size', min: '1', step: '1', inputmode: 'numeric', 'aria-describedby': 'task-job-size-hint' });
-  jobSizeInput.addEventListener('input', () => jobSizeInput.removeAttribute('aria-invalid'));
+  /* a wrong "images per job" is said under the field, not in a toast that goes away (#342) */
+  const jobSizeError = el('p', { class: 'field-error', id: 'task-job-size-error', role: 'alert', hidden: true });
+  const showJobSizeError = (message) => {
+    jobSizeError.textContent = message || '';
+    jobSizeError.hidden = !message;
+    if (message) jobSizeInput.setAttribute('aria-invalid', 'true'); else jobSizeInput.removeAttribute('aria-invalid');
+    jobSizeInput.setAttribute('aria-describedby', message ? 'task-job-size-hint task-job-size-error' : 'task-job-size-hint');
+  };
+  jobSizeInput.addEventListener('input', () => showJobSizeError(''));
+  /** The images per job typed in the form: '' for none, the text when it is valid, null (with the message and the focus) when not. */
+  function readJobSize() {
+    const raw = jobSizeInput.value.trim();
+    if (!jobSizeProblem(raw, !!(jobSizeInput.validity && jobSizeInput.validity.badInput))) { showJobSizeError(''); return raw; }
+    showJobSizeError(t('tasks.job_size_invalid', { max: num(JOB_SIZE_MAX) }));
+    jobSizeInput.focus();
+    return null;
+  }
   /* a rejected name is said once, under the field (#342); typing a new name clears it */
   const nameError = el('p', { class: 'field-error', id: 'task-name-error', role: 'alert', hidden: true });
   const showNameError = (message) => {
@@ -607,7 +617,7 @@ export function imagesPanel(page) {
     el('div', { class: 'field' }, el('label', { for: 'task-name' }, t('tasks.name')), nameInput, nameError),
     el('div', { class: 'field' },
       el('label', { for: 'task-job-size' }, t('tasks.job_size')), jobSizeInput,
-      el('p', { class: 'hint', id: 'task-job-size-hint' }, t('tasks.job_size_hint'))));
+      el('p', { class: 'hint', id: 'task-job-size-hint' }, t('tasks.job_size_hint')), jobSizeError));
   const formBox = el('div', { class: 'nt-form' }, modeTabs, fieldsBox, imagesBox, videoBox);
   let mode = 'images';
   function setMode(m) {
@@ -847,13 +857,8 @@ export function imagesPanel(page) {
     if (vid.busy || !vid.video) return;
     const sel = selection(true);
     if (!sel) return;
-    const jobSize = jobSizeInput.value.trim();
-    if (jobSize && !/^[1-9]\d*$/.test(jobSize)) {
-      jobSizeInput.setAttribute('aria-invalid', 'true');
-      jobSizeInput.focus();
-      toast(t('tasks.job_size_invalid'), 'error');
-      return;
-    }
+    const jobSize = readJobSize();
+    if (jobSize == null) return;
     const body = { video: vid.video.id, name: nameInput.value.trim(), ...sel };
     if (jobSize) body.job_size = Number(jobSize);
     vid.busy = true;
@@ -995,7 +1000,7 @@ export function imagesPanel(page) {
       setStage('form');
       nameInput.value = '';   // a form that was cancelled starts empty again (#342)
       jobSizeInput.value = '';
-      jobSizeInput.removeAttribute('aria-invalid');
+      showJobSizeError('');
       showNameError('');
     }
     if (!newDlg.open) newDlg.showModal();
