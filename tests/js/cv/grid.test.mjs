@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { imageGrid, openLightbox } = await import('../../../src/activelabel/web/static/js/cv/grid.js');
+const { imageGrid, openLightbox, lightboxPosition } = await import('../../../src/activelabel/web/static/js/cv/grid.js');
 
 setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
   'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'grid.value_invalid': '{target} needs a number.' }, 'en');
@@ -229,6 +229,52 @@ test('#339: the lightbox reads the labels of each image it shows, once, and draw
     box.querySelector('[data-nav="next"]').click();
     await tick(); await tick();
     assert.deepEqual(asked, ['/api/projects/3/images/i0/labels', '/api/projects/3/images/i1/labels']);
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#339: the lightbox says the position among all the images and the Task of the image', () => {
+  assert.deepEqual(lightboxPosition(60, 8, 60, 105), { n: 69, total: 105 });   // the second page, the ninth image
+  assert.deepEqual(lightboxPosition(0, 2, 5), { n: 3, total: 5 });              // no total given: the images it holds
+  setMessages({ 'lightbox.position': '{n} of {total}', 'lightbox.task': 'Task' }, 'en');
+  const items = images(2).map((x) => ({ ...x, task: { id: 4, name: 'Streets' } }));
+  openLightbox(3, items, 1, { offset: 60, total: 105 });
+  const box = document.querySelector('dialog.lightbox');
+  assert.equal(box.querySelector('.lb-position').textContent, '62 of 105');
+  assert.match(box.querySelector('.lb-task').textContent, /Task: Streets/);
+  box.close();
+  openLightbox(3, images(2), 0);
+  assert.equal(box.querySelector('.lb-position').textContent, '1 of 2');
+  assert.equal(box.querySelector('.lb-task'), null);
+  box.close();
+});
+
+test('#339: Exclude and Include in the lightbox use the exclude and restore calls, then tell the panel', async () => {
+  setMessages({ 'lightbox.exclude': 'Exclude', 'lightbox.include': 'Include again' }, 'en');
+  const calls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/labels')) calls.push([url, init && init.body]);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ changed: 1, labels: [], classes: [], revision: 'r', tags: [] }) };
+  };
+  let told = 0;
+  try {
+    openLightbox(3, images(2), 0);
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(box.querySelector('[data-action="exclusion"]'), null);   // only where the panel can follow the change
+    box.close();
+    openLightbox(3, images(2), 0, { changed: () => { told += 1; } });
+    const button = () => box.querySelector('[data-action="exclusion"]');
+    assert.equal(button().textContent, 'Exclude');
+    button().click();
+    await tick(); await tick();
+    assert.deepEqual(calls[0], ['/api/projects/3/images/exclude', JSON.stringify({ ids: ['i0'], reason: 'manual' })]);
+    assert.equal(button().textContent, 'Include again');
+    button().click();
+    await tick(); await tick();
+    assert.deepEqual(calls[1], ['/api/projects/3/images/restore', JSON.stringify({ ids: ['i0'] })]);
+    assert.equal(button().textContent, 'Exclude');
+    assert.equal(told, 2);
     box.close();
   } finally { globalThis.fetch = real; }
 });

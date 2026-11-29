@@ -301,3 +301,17 @@ def test_a_class_renamed_by_its_case_is_renamed_in_the_saved_models_too():
         assert client.patch("/api/projects/1", json={"classes": ["Cat", "dog", "bird"]}).status_code == 200
         card = models.get(1)
         assert card["classes"] == ["Cat", "dog"] and card["trained_classes"] == ["cat", "dog"]
+
+
+def test_each_listed_image_names_its_task(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification"})
+    first = [make_image(tmp_path / "a" / f"{k}.png", seed=k, fmt="PNG") for k in range(2)]
+    second = [make_image(tmp_path / "b" / f"{k}.png", seed=k + 10, fmt="PNG") for k in range(1)]
+    assert upload(client, 1, first).status_code == 200
+    assert upload(client, 1, second).status_code == 200
+    items = client.get("/api/projects/1/images").json()["items"]
+    tasks = {t["id"]: t["name"] for t in client.get("/api/projects/1/tasks").json()["tasks"]}
+    assert len(items) == 3 and len(tasks) == 2
+    assert all(i["task"] == {"id": i["task"]["id"], "name": tasks[i["task"]["id"]]} for i in items)
+    assert {i["task"]["id"] for i in items} == set(tasks)
