@@ -1,7 +1,8 @@
 /* Evaluating a saved model on one part of a dataset version (#611): the "Evaluate" button of a model card, the
  * progress while it runs and, once done, the metrics, the metrics of each class, the confusion matrix and the way
  * to the worst images and to the FiftyOne App (Model Evaluation panel). The job runs in the global queue like the
- * similarity map; the result is kept per model. */
+ * similarity map; the result is kept per model. Test-time augmentation (#325) is a choice next to the button: the
+ * model also predicts on the mirror image of every image (about twice as long), and the result says so. */
 import { api } from '../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -82,6 +83,7 @@ export function confusionTable(confusion, kind = 'detection') {
 /** The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws. */
 export function evaluationStore(projectId, onChange) {
   const states = new Map();
+  const tta = new Set();  // the models whose next evaluation uses test-time augmentation
   let activeModel = null;
   const url = (n, tail = '') => `/projects/${projectId}/models/${n}/evaluation${tail}`;
 
@@ -110,9 +112,12 @@ export function evaluationStore(projectId, onChange) {
       for (const n of [...states.keys()]) if (!numbers.includes(n)) states.delete(n);
       await Promise.all(numbers.filter((n) => !states.has(n) || running(states.get(n))).map(loadOne));
     },
+    /** Whether the next evaluation of model `n` uses test-time augmentation (off until chosen). */
+    tta: (n) => tta.has(n),
+    setTta(n, on) { if (on) tta.add(n); else tta.delete(n); },
     async start(n) {
       try {
-        keep(n, await api('POST', url(n), { json: { device: 'auto' } }));
+        keep(n, await api('POST', url(n), { json: tta.has(n) ? { device: 'auto', tta: true } : { device: 'auto' } }));
         toast(t('md.eval_started'), 'info', 4000);
       } catch (err) { toastError(err); await loadOne(n); }
       onChange();
@@ -139,6 +144,16 @@ export function evaluateControl(m, store) {
   }, icon('check', 14), hasResult ? t('md.eval_again') : t('md.evaluate'));
 }
 
+/** The test-time augmentation choice next to the "Evaluate" button (null while the model is being evaluated). */
+export function ttaControl(m, store) {
+  if (running(store.get(m.number))) return null;
+  const id = `md-eval-tta-${m.number}`;
+  const busyOther = store.active() != null && store.active() !== m.number;
+  return el('label', { class: 'ds-check md-eval-tta', for: id, title: t('md.eval_tta_help') },
+    el('input', { type: 'checkbox', id, 'data-act': 'eval-tta', checked: store.tta(m.number), disabled: busyOther, onchange: (e) => store.setTta(m.number, e.target.checked) }),
+    t('md.eval_tta'));
+}
+
 /** What an evaluation left: the failure or cancellation, or the result with its metrics, tables and ways on.
  *  `ways` gives `{worst(ids, model), openApp(result, model)}`. Returns null when there is nothing to show. */
 export function evaluationResult(m, state, ways) {
@@ -151,7 +166,7 @@ export function evaluationResult(m, state, ways) {
   return el('div', { class: 'md-eval', 'aria-label': t('md.eval_title', { n: m.number }) },
     ...notes,
     el('h4', null, t('md.eval_title', { n: m.number })),
-    el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), fmtDateTime(r.evaluated)].join(' · '),
+    el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) })) : null,

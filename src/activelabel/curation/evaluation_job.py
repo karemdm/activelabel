@@ -8,8 +8,10 @@ labels; cancelling kills it) and ``fiftyone``.
 
 The state is one file, ``evaluations.json``: ``{"models": {"<N>": entry}}``, an entry per model with the
 job's fields (``status``, ``job``, ``device``, ``phase``, ``done``, ``total``, ``version``, ``part``,
-``fold``, ``error``...) and, once one finished, its ``result``. A new run that is cancelled or fails leaves
-the previous ``result``. Only one evaluation runs at a time in a project.
+``fold``, ``tta``, ``error``...) and, once one finished, its ``result``. A new run that is cancelled or fails
+leaves the previous ``result``. Only one evaluation runs at a time in a project. With ``tta`` (test-time
+augmentation, #325; off by default and absent from older entries) the model also predicts on the mirror image
+of every image and the answers are merged, as in a pre-annotation; the result records it.
 """
 
 from __future__ import annotations
@@ -266,6 +268,7 @@ def start(
     version: int | None = None,
     part: str | None = None,
     fold: int | None = None,
+    tta: bool = False,
 ) -> dict[str, Any]:
     """Queue the evaluation of a model (one at a time in a project).
 
@@ -278,6 +281,7 @@ def start(
         version: The dataset version to evaluate on (default: the one the model was trained on).
         part: ``train``, ``val`` or ``test`` (default: ``test`` when it has images, else ``val``).
         fold: The fold of a K-fold version (default 0 for ``val``).
+        tta: Predict with test-time augmentation (the image and its mirror image, merged).
 
     Returns:
         The model's entry in ``evaluations.json``, queued.
@@ -314,6 +318,7 @@ def start(
             version=version,
             part=part,
             fold=fold,
+            tta=tta,
             images=images,
             created=now(),
             started="",
@@ -400,7 +405,9 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         if not items:
             raise CodedError("no_images_in_part", "No image of this part has labels a person reviewed.")
         events = _Events(project_dir, model, progress)
-        options = {**preannotate_options.resolve(predictor.kind, None), "confidence": CONFIDENCE}
+        tta = bool(entry.get("tta"))
+        given = {"tta": True} if tta else None  # an entry saved before #325 has none: no augmentation
+        options = {**preannotate_options.resolve(predictor.kind, given), "confidence": CONFIDENCE}
         runner.predict(
             project.id,
             predictor,
@@ -417,7 +424,9 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         _patch(project_dir, model, phase="fiftyone", done=len(items))
         dataset = fiftyone_bridge.sync_dataset(project, Manifest(project_dir), load_annotations(project_dir))
         result = evaluation_fiftyone.evaluate(dataset, project.task, model, events.predictions)
-        result.update(version=version, part=part, fold=fold, evaluated=now(), unreadable=events.unreadable)
+        result.update(
+            version=version, part=part, fold=fold, tta=tta, evaluated=now(), unreadable=events.unreadable
+        )
         _record(dataset, model, entry, result)
         _patch(project_dir, model, status=DONE, finished=now(), phase="", result=result)
     except Cancelled:

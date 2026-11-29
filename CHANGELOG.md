@@ -16,6 +16,7 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Going back or forward in the browser no longer shows an old page running old JavaScript after an update: pages are
   fetched again and every imported module has the current version in its address (#752).
 - The gallery filter chip no longer repeats the word "task" ("Filter: Task 1" instead of "Filter: task Task 1").
+
 ### Added
 
 - **Next images: the active-learning cycle (#149).** A new tab of *Annotations* ranks the images nobody annotated
@@ -27,6 +28,16 @@ the release notes, generated from the merged pull requests and grouped by label 
   confident; *Rounds* shows each round with the model used and the model saved after it, with the change of the
   metric. Pre-annotation runs now keep the confidence of each image (`preannotations/p<N>.signals.json`); the
   gallery keeps the order of the ids it is given. See [docs/ACTIVE_LEARNING.md](docs/ACTIVE_LEARNING.md).
+- **Test-time augmentation in pre-annotation and evaluation (#325).** An optional *Test-time augmentation (TTA)*
+  (*Aumento de dados na previsão (TTA)*) setting of a pre-annotation, and a *TTA (mirror)* choice next to
+  *Evaluate* on a model card: the model also predicts on the mirror image of every image and the two answers are
+  merged per kind of task — the probabilities averaged (classification), the boxes, masks and keypoints flipped
+  back and joined by weighted boxes fusion (detection, instance segmentation, keypoints, with the project's
+  left/right pairs swapping the points; a keypoint model without the pairs is refused with
+  `tta_needs_flip_pairs`), the logits of each pixel averaged (semantic segmentation). A YOLO detection
+  checkpoint sent as an own model uses Ultralytics' own `augment=True` (flips and scales). Off by default; it
+  takes about twice as long. The run and the evaluation record it; older ones are read as without it. The
+  confidence summary of each image (active learning, #149) is computed from the merged answer.
 
 ## 0.4.0 - 2026-11-29
 

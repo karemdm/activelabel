@@ -1700,6 +1700,9 @@ class TrainingRunner:
             "items": items,
             "device": device,
         }
+        if predictor.kind == "keypoints":  # a flip test-time augmentation swaps left and right points (#325)
+            schema = predictor.project.keypoint_schema()
+            spec["flip_pairs"] = preannotate_options.flip_pairs(schema, card.get("num_keypoints"))
         if card.get("source") == "own":
             spec["own"] = self._own_spec(predictor)
         elif predictor.public is not None:

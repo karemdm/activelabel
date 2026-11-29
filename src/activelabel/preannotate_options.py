@@ -12,6 +12,11 @@ NMS, objects per image, smallest object, mask threshold and classification margi
 parameters of the mask outlines (``min_region``, ``simplify``) and, again, the class filter, so a class that
 was not chosen is never written.
 
+Test-time augmentation (``tta``, #325; off by default) runs the model on every image and on its mirror image
+and merges the two answers (``training/workers/tta.py``): it takes about twice as long. A keypoint model needs
+the project's left/right pairs for it (:func:`flip_pairs`, :func:`check_tta`): a flipped left wrist is a right
+one.
+
 A saved model whose validation suggested a confidence threshold (the best F1, #323: ``suggested_threshold`` on
 its card) starts from that confidence instead of the kind's default (:func:`suggested_confidence`); the person
 can still change it.
@@ -24,6 +29,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from activelabel.errors import CodedError
+from activelabel.keypoints import schema_for
 
 DETECTION_KINDS = ("detection", "keypoints", "instance")
 MASK_KINDS = ("instance", "semantic")
@@ -67,6 +73,7 @@ OPTIONS: tuple[OptionSpec, ...] = (
         "confidence", "float", CONFIDENCE_DEFAULT, CONFIDENCE_MIN, CONFIDENCE_MAX, 0.01, level="basic"
     ),
     OptionSpec("mask_threshold", "float", 0.5, 0.1, 0.9, 0.05, ("instance",), "basic"),
+    OptionSpec("tta", "bool", False, kinds=ALL_KINDS, level="basic"),
     OptionSpec("margin", "float", 0.0, 0.0, 0.9, 0.05, ("classification",)),
     OptionSpec("nms_iou", "float", 0.5, 0.05, 0.95, 0.05, DETECTION_KINDS),
     OptionSpec("max_detections", "int", 100, 1, 1000, 1, DETECTION_KINDS),
@@ -213,6 +220,40 @@ def resolve(kind: str, given: dict[str, Any] | None, suggested: float | None = N
     return {
         s.name: _check(s, given[s.name]) if s.name in given else default_of(s, kind, suggested) for s in specs
     }
+
+
+def flip_pairs(schema: dict[str, Any], points: int | None) -> list[list[int]] | None:
+    """The left/right keypoint pairs a flip test-time augmentation of a keypoint model uses.
+
+    Args:
+        schema: the project's keypoint schema (``names``, ``flip_pairs``, ``skeleton``).
+        points: keypoints per object of the model (None when its card does not say: the project's count).
+
+    Returns:
+        The pairs (``[]``: defined, no point has a twin), or None when the project has not defined them for
+        that many points.
+    """
+    count = points or len(schema.get("names") or [])
+    return schema_for(schema, count)["flip_pairs"] if count else None
+
+
+def check_tta(kind: str, options: dict[str, Any], pairs: list[list[int]] | None) -> None:
+    """Refuse a test-time augmentation that cannot flip the model's labels.
+
+    Args:
+        kind: the kind of model.
+        options: the run's options (:func:`resolve`).
+        pairs: the project's left/right keypoint pairs (:func:`flip_pairs`).
+
+    Raises:
+        CodedError: ``tta_needs_flip_pairs`` for a keypoint model without the pairs.
+    """
+    if options.get("tta") and kind == "keypoints" and pairs is None:
+        raise CodedError(
+            "tta_needs_flip_pairs",
+            "Test-time augmentation of a keypoint model needs the left/right pairs of the project's "
+            "keypoints: define them in the project first.",
+        )
 
 
 def model_classes(card: dict[str, Any], project_classes: list[str]) -> list[dict[str, Any]]:

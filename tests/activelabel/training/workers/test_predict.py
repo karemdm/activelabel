@@ -274,3 +274,164 @@ def test_detection_signals_follow_the_run_options(module):
 
 def test_detection_signals_without_candidates_are_empty(module):
     assert module.detection_signals([], [], [], 100, 100, ["car"], 0.5) == {"scores": []}
+
+
+# -- test-time augmentation (#325) ---------------------------------------------------------------------------
+
+
+class _BoxAt:
+    """A detector that always finds one box (with keypoints and a full mask) at the given photo pixels."""
+
+    def __init__(self, box, points=None):
+        self.box, self.points = box, points
+
+    def to(self, device):
+        return self
+
+    def eval(self):
+        return self
+
+    def __call__(self, images):
+        shape = tuple(images[0].shape)
+        out = {
+            "boxes": torch.tensor([self.box]),
+            "labels": torch.tensor([1]),
+            "scores": torch.tensor([0.8]),
+            "masks": torch.ones(1, 1, *shape[1:]),
+        }
+        if self.points is not None:
+            out["keypoints"] = torch.tensor([self.points])
+        return [out]
+
+
+def _detector_run(module, model, task="detection", pairs=None):
+    return module.Inference(task, model, None, "cpu", 0, "", flip=True, pairs=pairs, iou=0.5)
+
+
+def test_tta_on_a_symmetric_input_does_not_change_a_centred_box(module):
+    """The acceptance test of #325: a flip TTA on a symmetric image leaves the box where it was."""
+    if torch is None:
+        pytest.skip("needs torch")
+    image = Image.new("RGB", (400, 200), (90, 90, 90))
+    model = _BoxAt([150.0, 35.0, 250.0, 45.0])  # symmetric about the vertical middle line
+    run = _detector_run(module, model, "instance")
+    plain = module.infer(run, image)
+    merged = module.infer_views(run, image)
+    assert merged["boxes"] == [pytest.approx(plain["boxes"][0])]
+    assert merged["scores"] == [pytest.approx(plain["scores"][0])] and merged["labels"] == [1]
+    assert merged["masks"][0].all() and merged["masks"][0].shape == plain["masks"][0].shape
+
+
+def test_tta_halves_an_off_centre_box_only_one_view_agrees_with(module):
+    if torch is None:
+        pytest.skip("needs torch")
+    run = _detector_run(module, _BoxAt([10.0, 35.0, 30.0, 45.0]))
+    merged = module.infer_views(run, Image.new("RGB", (400, 200)))
+    assert sorted(merged["boxes"]) == [pytest.approx([10, 35, 30, 45]), pytest.approx([370, 35, 390, 45])]
+    assert merged["scores"] == pytest.approx([0.4, 0.4])
+
+
+def test_tta_swaps_the_left_and_right_keypoints_back(module):
+    if torch is None:
+        pytest.skip("needs torch")
+    # a centred box whose point 0 (left) is at x=180 and point 1 (right) at x=220, on any photo
+    model = _BoxAt([150.0, 35.0, 250.0, 45.0], [[180.0, 40.0, 1.0], [220.0, 40.0, 1.0]])
+    image = Image.new("RGB", (400, 200))
+    swapped = module.infer_views(_detector_run(module, model, "keypoints", [[0, 1]]), image)
+    assert swapped["keypoints"][0] == [pytest.approx([180, 40, 1]), pytest.approx([220, 40, 1])]
+    # without swapping, the mirrored left point would land on the right one: both averaged to the middle
+    kept = module.infer_views(_detector_run(module, model, "keypoints", []), image)
+    assert kept["keypoints"][0] == [pytest.approx([200, 40, 1]), pytest.approx([200, 40, 1])]
+
+
+class _ConstantSegmenter:
+    """A segmentation network whose logits are the same at every pixel (class 1 wins)."""
+
+    def __call__(self, batch):
+        logits = torch.zeros(1, 3, *batch.shape[-2:])
+        logits[:, 1] = 2.0
+        return {"out": logits}
+
+
+def test_tta_of_semantic_logits_on_a_flip_invariant_answer_equals_plain_inference(module):
+    if torch is None:
+        pytest.skip("needs torch")
+    run = module.Inference(
+        "semantic", _ConstantSegmenter(), None, "cpu", 16, "stretch", None, (0, 0, 0), (1, 1, 1)
+    )
+    image = Image.new("RGB", (30, 20), (10, 200, 10))
+    plain = module.infer(run, image)
+    run.flip = True
+    merged = module.infer_views(run, image)
+    assert torch.allclose(merged["logits"], plain["logits"])
+    assert (merged["classes_map"] == plain["classes_map"]).all() and (merged["classes_map"] == 1).all()
+    assert np.allclose(merged["confidence"], plain["confidence"])
+
+
+def test_flips_decides_where_the_augmentation_runs(module):
+    class Native:
+        native_tta, augment = True, False
+
+    engine = Native()
+    assert module.flips(True, "detection", engine, None) is False and engine.augment is True
+    assert module.flips(False, "detection", None, None) is False
+    assert module.flips(True, "regression", None, None) is False  # a value has no mirror image
+    assert module.flips(True, "classification", None, None) is True
+    assert module.flips(True, "keypoints", None, []) is True  # defined, no point has a twin
+    with pytest.raises(ValueError, match="left/right"):
+        module.flips(True, "keypoints", None, None)
+
+
+def test_a_classification_with_tta_on_a_symmetric_image_equals_plain_inference(
+    module, tmp_path, capsys, monkeypatch
+):
+    """A small untrained classifier end to end: one-colour images are their own mirror image."""
+    monkeypatch.syspath_prepend(str(WORKERS))
+    checkpoint, build, spec = classification_spec(tmp_path, True)
+    model, _head = load_worker("classification").build_model(build, False)
+    torch.save({"state_dict": model.state_dict(), "image_size": 32}, checkpoint)
+    runs = []
+    for tta in (False, True):
+        module.predict({**spec, "options": {"tta": tta}})
+        events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+        runs.append([e for e in events if e["event"] == "prediction"])
+    for plain, merged in zip(*runs, strict=True):
+        assert merged["logits"] == pytest.approx(plain["logits"], abs=1e-5)
+        assert [lb["label"] for lb in merged["labels"]] == [lb["label"] for lb in plain["labels"]]
+        assert merged["signals"] == plain["signals"]  # the confidence summary of the merged answer (#149)
+
+
+def test_the_signals_of_a_detection_with_tta_summarise_the_merged_boxes(
+    module, tmp_path, capsys, monkeypatch
+):
+    """#325 + #149: a box only one view found keeps half its score, and the summary sees that score."""
+    if torch is None:
+        pytest.skip("needs torch")
+    monkeypatch.setattr(
+        module.torchvision.models.detection,
+        "fake_builder",
+        lambda weights: _BoxAt([10.0, 35.0, 30.0, 45.0]),
+        raising=False,
+    )
+    path = tmp_path / "a.png"
+    Image.new("RGB", (400, 200)).save(path)
+    public = {
+        "builder": "fake_builder",
+        "categories": ["bg", "car"],
+        "mapping": {"car": "car"},
+        "task": "detection",
+    }
+    items = [{"id": "i0", "path": str(path)}]
+    spec = {
+        "public": public,
+        "task": "detection",
+        "threshold": 0.3,
+        "model": "m1",
+        "items": items,
+        "device": "cpu",
+    }
+    for tta, scores in ((False, [0.8]), (True, [0.4, 0.4])):
+        module.predict({**spec, "options": {"tta": tta, "nms_iou": 0.5}})
+        events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+        (prediction,) = [e for e in events if e["event"] == "prediction"]
+        assert prediction["signals"] == {"scores": scores}

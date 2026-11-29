@@ -417,12 +417,13 @@ def test_the_settings_of_a_run_are_stored_sent_and_only_the_chosen_classes_writt
     client, state, runner, empty = pre
     model = client.get("/api/projects/1/preannotations").json()["models"][0]
     assert model["classes"] == [{"name": "a", "in_project": True}, {"name": "b", "in_project": True}]
-    assert [o["name"] for o in model["options"]] == ["confidence", "margin"]
+    assert [o["name"] for o in model["options"]] == ["confidence", "tta", "margin"]
     task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
     body = {"model": 1, "task": task_id, "classes": ["b"], "options": {"confidence": 0.3, "margin": 0.1}}
     resp = client.post("/api/projects/1/preannotations", json=body)
     assert resp.status_code == 200, resp.text
-    assert resp.json()["options"] == {"confidence": 0.3, "margin": 0.1} and resp.json()["classes"] == ["b"]
+    assert resp.json()["options"] == {"confidence": 0.3, "tta": False, "margin": 0.1}
+    assert resp.json()["classes"] == ["b"]
     assert resp.json()["threshold"] == 0.3
     run = wait_for(
         lambda: (
@@ -430,7 +431,8 @@ def test_the_settings_of_a_run_are_stored_sent_and_only_the_chosen_classes_writt
         )
     )
     spec = json.loads((state.store.dir(1) / "models" / "m1" / "predict_spec.json").read_text())
-    assert spec["keep"] == ["b"] and spec["options"] == {"confidence": 0.3, "margin": 0.1}
+    assert spec["keep"] == ["b"] and spec["options"] == {"confidence": 0.3, "tta": False, "margin": 0.1}
+    assert "flip_pairs" not in spec  # only a keypoint model needs them
     # the fake model answers "a" anyway: ActiveLabel drops it too, nothing is written
     assert run["counts"]["dropped_unchosen"] == 5 and run["counts"]["images"] == 0
     assert client.get("/api/projects/1/preannotations").json()["tasks"][0]["unreviewed"] == 0
@@ -456,11 +458,42 @@ def test_without_settings_the_defaults_of_the_kind_are_used(pre):
     client, state, runner, empty = pre
     task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
     resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id})
-    assert resp.json()["options"] == {"confidence": 0.5, "margin": 0.0} and resp.json()["classes"] == [
+    assert resp.json()["options"] == {"confidence": 0.5, "tta": False, "margin": 0.0}
+    assert resp.json()["classes"] == [
         "a",
         "b",
     ]
     wait_for(lambda: client.get("/api/projects/1/preannotations").json()["runs"][0]["status"] == "done")
+
+
+def test_a_keypoint_tta_needs_the_left_right_pairs_of_the_project(pre):
+    """#325: a flipped left point is a right one; without the pairs the run is refused before it starts."""
+    client, state, runner, empty = pre
+    card_file = ModelStore(state.store.dir(1)).path(1) / "model.json"
+    card = json.loads(card_file.read_text(encoding="utf-8"))
+    card_file.write_text(json.dumps({**card, "task_kind": "keypoints", "num_keypoints": 2}), encoding="utf-8")
+    state.store.update(1, task="keypoints", keypoint_names=["left", "right"])
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    body = {"model": 1, "task": task_id, "options": {"tta": True}}
+    resp = client.post("/api/projects/1/preannotations", json=body)
+    assert (resp.status_code, resp.json()["code"]) == (400, "tta_needs_flip_pairs")
+    assert client.get("/api/projects/1/preannotations").json()["runs"] == []
+    plain = client.post("/api/projects/1/preannotations", json={**body, "options": {"tta": False}})
+    assert plain.status_code == 200, plain.text
+
+
+def test_a_keypoint_prediction_spec_carries_the_pairs_of_the_project(pre):
+    client, state, runner, _ = pre
+    state.store.update(1, keypoint_names=["left", "right", "nose"], keypoint_flip_pairs=[[0, 1]])
+    predictor = runner.predictor(1, 1)
+    keypoints = replace(predictor, kind="keypoints", project=state.project(1))
+    spec = runner.prediction_spec(
+        keypoints, predict_items(state), {"confidence": 0.3, "tta": True}, None, "cpu"
+    )
+    assert spec["flip_pairs"] == [[0, 1]] and spec["options"]["tta"] is True
+    state.store.update(1, keypoint_flip_pairs=None)
+    keypoints = replace(keypoints, project=state.project(1))
+    assert runner.prediction_spec(keypoints, [], {"confidence": 0.3}, None, "cpu")["flip_pairs"] is None
 
 
 def predict_items(state, count=3):

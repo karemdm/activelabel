@@ -36,6 +36,7 @@ class StartBody(BaseModel):
     version: int | None = None
     part: str | None = None
     fold: int | None = None
+    tta: bool = False  # test-time augmentation (#325): the image and its mirror image, merged
 
 
 def _model_dir(state: AppState, project_id: int, model: int) -> Any:
@@ -92,7 +93,8 @@ def start_evaluation(
         model: Number of the saved model.
         body: The device (``auto``, ``cpu``, ``cuda:N`` or ``mps``) and, to change what is evaluated, the
             dataset version, its part (``train``, ``val`` or ``test``) and fold. Without them: the version
-            the model was trained on, its ``test`` part (``val`` when that is empty).
+            the model was trained on, its ``test`` part (``val`` when that is empty). ``tta`` asks for
+            test-time augmentation (off by default).
         state: The shared state of the application.
 
     Returns:
@@ -116,7 +118,7 @@ def start_evaluation(
         raise bad_request(error) from None
     try:
         return evaluation_job.start(
-            state.runner, project, project_dir, model, device, body.version, body.part, body.fold
+            state.runner, project, project_dir, model, device, body.version, body.part, body.fold, body.tta
         )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None

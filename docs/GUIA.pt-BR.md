@@ -297,7 +297,9 @@ um trabalho da fila (um de cada vez; dá para cancelar). O cartão passa a mostr
 revocação, F1 e mAP (acurácia e F1 macro numa classificação), as métricas de cada classe, a matriz de confusão e
 *Ver as piores imagens* (até 50, que filtram *Imagens*). *Abrir no FiftyOne* abre o App nas imagens avaliadas:
 lá, abra o painel *Model Evaluation* (o **+** ao lado das abas da amostra) e escolha `eval_m<N>` (por exemplo
-`eval_m1`) para ver a matriz e comparar dois modelos. Não vale para projetos de pontos-chave nem de regressão;
+`eval_m1`) para ver a matriz e comparar dois modelos. Marcando *TTA (espelhar)* ao lado de *Avaliar*, o modelo
+também prevê na imagem espelhada e as respostas são juntadas (aumento de dados na previsão, desligado por padrão;
+leva cerca do dobro do tempo), e o resultado diz *com TTA*. Não vale para projetos de pontos-chave nem de regressão;
 avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyone]`.
 
 ### Pré-anotar imagens novas com um modelo
@@ -309,7 +311,12 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
    e ajustar os parâmetros do tipo de modelo: confiança mínima (padrão 0,5 em classificação e 0,25 nos
    demais; num modelo de detecção, instâncias ou pontos-chave treinado aqui, o limiar sugerido pela validação do
    treino, indicado no formulário), IoU do NMS, máximo de objetos, tamanho mínimo, limiar da máscara e outros, cada um com seu
-   padrão e "Restaurar". Inicie. No *Histórico*, *Repetir com estes ajustes* preenche o formulário com os
+   padrão e "Restaurar". *Aumento de dados na previsão (TTA)*, desligado por padrão, roda o modelo também na
+   imagem espelhada e junta as respostas: médias das probabilidades (classificação) ou dos logits de cada pixel
+   (segmentação semântica), caixas e máscaras desespelhadas e fundidas (weighted boxes fusion) em detecção e
+   instâncias. Em pontos-chave os pontos trocam de lado com os pares esquerda/direita do projeto, sem os quais o
+   TTA é recusado. Um YOLO de detecção enviado como modelo próprio usa o `augment=True` do Ultralytics
+   (espelhamento e escalas). Leva cerca do dobro do tempo. Inicie. No *Histórico*, *Repetir com estes ajustes* preenche o formulário com os
    ajustes de uma execução.
    Imagens ilegíveis são contadas e puladas. Funciona para classificação, detecção,
    pontos-chave, segmentação (as máscaras viram polígonos) e regressão (veja abaixo). No cartão de um modelo em *Modelos*,

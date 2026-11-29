@@ -129,7 +129,8 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         project_id: Id of the project.
         body: The task, the model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
             (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
-            ``classes`` to write.
+            ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
+            project's left/right pairs: ``tta_needs_flip_pairs``).
         state: The shared state of the application.
 
     Returns:
@@ -180,9 +181,11 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             raise ApiError(400, "threshold_range", "The minimum confidence must be between 0.001 and 0.999.")
         given["confidence"] = threshold
     try:
-        options = preannotate_options.resolve(
-            str(info.get("task_kind") or ""), given, info.get("suggested_threshold")
-        )
+        kind = str(info.get("task_kind") or "")
+        options = preannotate_options.resolve(kind, given, info.get("suggested_threshold"))
+        points = (effective(card) if card.get("source") == "own" else card).get("num_keypoints")
+        schema = state.project(project_id).keypoint_schema()
+        preannotate_options.check_tta(kind, options, preannotate_options.flip_pairs(schema, points))
         classes = preannotate_options.resolve_classes(info.get("classes") or [], body.classes)
     except CodedError as error:
         raise bad_request(error) from None

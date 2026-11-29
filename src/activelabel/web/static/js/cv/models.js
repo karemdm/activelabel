@@ -2,7 +2,7 @@
  * chosen ones, downloading, choosing the current one and pre-annotating with one. */
 import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold } from './compare.js';
-import { evaluateControl, evaluationResult, evaluationStore, openApp } from './model_evaluation.js';
+import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
 import { modelName } from './model_picker.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
 import { api } from '../shell/api.js';
@@ -170,6 +170,7 @@ export function modelsPanel(page) {
       el('div', { class: 'tr-actions' },
         busy(m) || m.blocker ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'preannotate', onclick: () => { showTab('annotations'); ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
         busy(m) || m.blocker ? null : evaluateControl(m, evals),
+        busy(m) || m.blocker ? null : ttaControl(m, evals),
         ...(isOwn(m) ? ownActions(m) : []),
         isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
         isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),

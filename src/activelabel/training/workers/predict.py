@@ -8,15 +8,16 @@ reads), ``classes`` (in the order of the network's outputs), ``threshold`` (lowe
 ``model`` (the saved model's name, e.g. ``m1``), ``items`` (``[{"id", "path"}]``) and ``device`` (``auto``,
 ``cpu``, ``cuda:N`` or ``mps``; ``auto`` when absent). Optional: ``options`` (the inference parameters of the
 run, see ``activelabel/preannotate_options.py``: ``nms_iou``, ``max_detections``, ``class_agnostic_nms``,
-``min_size``, ``mask_threshold``, ``margin``; the defaults when absent) and ``keep`` (the project classes to
-write; the others are treated like categories the project does not use) and ``logits`` (true: a
-classification ``prediction`` event also carries the raw ``logits``, for the label checks). For a public
-pretrained model the spec has ``public`` (``builder``, ``categories``, ``mapping``, ``task``) instead
-of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and categories missing
-from the mapping are dropped. For a model trained elsewhere (an own model, #728) the spec has ``own`` instead
-(see ``own_model.py``): the file is read safely, an ``inspected`` event (``found``, ``needs``) says what it
-holds, and its ``mapping`` turns its categories into project classes (no ``mapping``: its own category names,
-for the check run of the model).
+``min_size``, ``mask_threshold``, ``margin``, ``tta``; the defaults when absent), ``keep`` (the project
+classes to write; the others are treated like categories the project does not use), ``logits`` (true: a
+classification ``prediction`` event also carries the raw ``logits``, for the label checks) and
+``flip_pairs`` (the left/right keypoint pairs of the project, which a keypoint model's test-time augmentation
+needs). For a public pretrained model the spec has ``public`` (``builder``, ``categories``, ``mapping``,
+``task``) instead of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and
+categories missing from the mapping are dropped. For a model trained elsewhere (an own model, #728) the spec
+has ``own`` instead (see ``own_model.py``): the file is read safely, an ``inspected`` event (``found``,
+``needs``) says what it holds, and its ``mapping`` turns its categories into project classes (no ``mapping``:
+its own category names, for the check run of the model).
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), one ``prediction`` per image
 (``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image; a regression model
@@ -33,6 +34,12 @@ input size, with ImageNet normalisation for classification and segmentation and 
 boxes, keypoints and masks are taken back to the photo with the same policy. A model saved before the policy
 existed is read as it was trained: stretched (classification, segmentation), or the photo as it is
 (detection, which resized inside the network), like a public model.
+
+With the ``tta`` option (test-time augmentation, #325) every photo is also run flipped left to right and the
+two answers are merged (``tta.py``: probabilities and logits averaged, boxes fused, keypoints swapped with
+``flip_pairs``); the ``signals`` then summarise the merged answer. A detection checkpoint of Ultralytics
+uses Ultralytics' own augmentation instead (``augment=True``, flips and scales). A regression model has no
+test-time augmentation.
 """
 
 from __future__ import annotations
@@ -43,6 +50,7 @@ import math
 import os
 import sys
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -53,10 +61,11 @@ from PIL import Image, ImageOps
 from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import options, own_model
+    from activelabel.training.workers import options, own_model, tta
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
+    import tta  # type: ignore[no-redef]
 
 KINDS = ("classification", "detection", "keypoints", "instance", "semantic", "regression")
 DETECTION_KINDS = ("detection", "keypoints", "instance")
@@ -443,7 +452,7 @@ def instance_masks(probabilities: Any, width: int, height: int, cut: float = MAS
     return [m[::step, ::step] for m in (probabilities[:, 0] > cut).cpu().numpy()]
 
 
-def semantic_map(
+def semantic_logits(
     model: Any,
     image: Any,
     size: int,
@@ -451,11 +460,12 @@ def semantic_map(
     std: Any,
     device: str,
     policy: str = options.LEGACY_RESIZE,
-) -> tuple[Any, Any]:
-    """Per-pixel ``(class map, confidence)`` of an image, at most ``MAX_MASK_SIDE`` pixels wide.
+) -> Any:
+    """Per-pixel logits of an image, at most ``MAX_MASK_SIDE`` pixels wide.
 
     The image is resized to the training size by the resize policy, like in evaluation, and the logits are
-    taken back to the (reduced) size of the photo before the argmax (pixels a centre crop cut are background).
+    taken back to the (reduced) size of the photo, where the argmax is made (``own_model.semantic_maps``;
+    pixels a centre crop cut are background).
 
     Args:
         model: The segmentation network, already on ``device`` and in eval mode.
@@ -467,7 +477,7 @@ def semantic_map(
         policy: The resize policy the model was trained with (one of ``options.RESIZE_POLICIES``).
 
     Returns:
-        ``(class map, confidence)`` as 2-D ``numpy`` arrays.
+        The ``(1, classes, height, width)`` logits tensor on the (reduced) photo.
     """
     width, height = image.size
     step = mask_step(width, height)
@@ -477,10 +487,7 @@ def semantic_map(
     )
     batch = torch.from_numpy(array.transpose(2, 0, 1).copy()).unsqueeze(0).to(device)
     logits = model(batch)["out"]
-    logits = options.unfit_map(logits, width, height, size, policy, (-(-width // step), -(-height // step)))
-    probabilities = torch.softmax(logits, dim=1)[0]
-    confidence, classes_map = probabilities.max(0)
-    return classes_map.cpu().numpy(), confidence.cpu().numpy()
+    return options.unfit_map(logits, width, height, size, policy, (-(-width // step), -(-height // step)))
 
 
 def detect(
@@ -533,6 +540,120 @@ def detect(
     }
 
 
+@dataclass
+class Inference:
+    """How one run predicts on a photo (the network or engine and what it needs).
+
+    Attributes:
+        task: kind of task.
+        model: the network trained here (or built for an own checkpoint), or None for an engine.
+        engine: the engine of an own model (``own_model``), or None.
+        device: torch device name.
+        size: side of the network's input (0: the photo as it is, for a detector saved before the policy).
+        policy: the resize policy.
+        transform: the evaluation transform of a classification or regression network, or None.
+        mean: per-channel mean of a segmentation network.
+        std: per-channel standard deviation of a segmentation network.
+        mask_threshold: probability from which a pixel is inside an instance's mask.
+        flip: whether every photo is also run flipped (test-time augmentation done here).
+        pairs: the left/right keypoint pairs (None when not known).
+        iou: overlap from which boxes of the two views are one object.
+    """
+
+    task: str
+    model: Any
+    engine: Any
+    device: str
+    size: int
+    policy: str
+    transform: Any = None
+    mean: Any = None
+    std: Any = None
+    mask_threshold: float = MASK_THRESHOLD
+    flip: bool = False
+    pairs: list[list[int]] | None = None
+    iou: float = 0.5
+
+
+def flips(tta: bool, task: str, engine: Any, pairs: list[list[int]] | None) -> bool:
+    """How a run does its test-time augmentation: here by flipping, or inside Ultralytics.
+
+    A YOLO detection checkpoint whose engine has Ultralytics' own augmentation gets it switched on
+    (``engine.augment``); every other model is flipped here.
+
+    Args:
+        tta: whether the run asked for test-time augmentation.
+        task: kind of task (a regression model is never flipped).
+        engine: the engine of an own model, or None.
+        pairs: the project's left/right keypoint pairs (None when not known).
+
+    Returns:
+        Whether each photo is also run flipped here.
+
+    Raises:
+        ValueError: a keypoint model to flip without the left/right pairs.
+    """
+    if not tta or task == "regression":
+        return False
+    if getattr(engine, "native_tta", False):
+        engine.augment = True  # Ultralytics' own test-time augmentation (flips and scales)
+        return False
+    if task == "keypoints" and pairs is None:
+        raise ValueError("Test-time augmentation of a keypoint model needs the project's left/right pairs.")
+    return True
+
+
+def infer(run: Inference, image: Any) -> dict[str, Any]:
+    """The raw answer of the model on one photo.
+
+    Args:
+        run: how the run predicts.
+        image: RGB ``PIL`` image.
+
+    Returns:
+        ``probabilities`` and ``logits`` (classification); ``outputs`` (regression); ``boxes``, ``labels``,
+        ``scores``, ``keypoints`` and ``masks`` in photo pixels (detection kinds); ``logits``, ``shown``,
+        ``classes_map`` and ``confidence`` (semantic segmentation).
+    """
+    if run.engine is not None:
+        return dict(run.engine.run(image))
+    if run.task == "semantic":
+        logits = semantic_logits(run.model, image, run.size, run.mean, run.std, run.device, run.policy)
+        return {"logits": logits, "shown": None, **own_model.semantic_maps(logits)}
+    if run.task in DETECTION_KINDS:
+        return detect(run.model, image, run.task, run.device, run.size, run.policy, run.mask_threshold)
+    outputs = run.model(run.transform(image).unsqueeze(0).to(run.device))
+    if run.task == "regression":
+        return {"outputs": outputs[0].cpu().tolist()}
+    probabilities = torch.softmax(outputs, dim=1)[0].cpu().tolist()
+    return {"probabilities": probabilities, "logits": outputs[0].cpu().tolist()}
+
+
+def infer_views(run: Inference, image: Any) -> dict[str, Any]:
+    """The answer on one photo, merged with the answer on its mirror image when the run flips (#325).
+
+    Args:
+        run: how the run predicts.
+        image: RGB ``PIL`` image.
+
+    Returns:
+        The answer as :func:`infer` gives it.
+    """
+    found = infer(run, image)
+    if not run.flip:
+        return found
+    flipped = infer(run, ImageOps.mirror(image))
+    if run.task in DETECTION_KINDS:
+        points = flipped.get("keypoints")
+        order = None if run.pairs is None else tta.flip_order(len(points[0]) if points else 0, run.pairs)
+        back = tta.mirror_detections(flipped, image.size[0], order)
+        return tta.fuse_detections([found, back], run.iou)
+    if run.task == "semantic":
+        logits = tta.mean_maps(found["logits"], flipped["logits"])
+        return {"logits": logits, "shown": found["shown"], **own_model.semantic_maps(logits, found["shown"])}
+    return tta.mean_scores(found, flipped)
+
+
 def predict(spec: dict[str, Any]) -> dict[str, int]:
     """Run the model over every item, emitting one ``prediction`` per image.
 
@@ -544,8 +665,9 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         files that could not be read.
 
     Raises:
-        ValueError: The task is not supported, the weights do not match the network, or a regression model
-            has no mean and spread of its targets.
+        ValueError: The task is not supported, the weights do not match the network, a regression model
+            has no mean and spread of its targets, or a keypoint model's test-time augmentation has no
+            left/right pairs.
     """
     task, own, public = str(spec.get("task") or ""), spec.get("own"), spec.get("public")
     if not own and task not in KINDS:
@@ -599,13 +721,16 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
     # the resize policy saved with the weights; a model saved before it existed has none
     policy = str(checkpoint.get("resize") or "")
     size = int(checkpoint.get("image_size") or 0) if policy else 0
+    run = Inference(task, None if engine is not None else model, engine, device, size, policy)
     if engine is None and task not in DETECTION_KINDS:
-        size = int(checkpoint.get("image_size") or spec["build"]["params"]["image_size"])
-        policy = policy or options.LEGACY_RESIZE
+        run.size = int(checkpoint.get("image_size") or spec["build"]["params"]["image_size"])
+        run.policy = policy or options.LEGACY_RESIZE
+        run.mean, run.std = checkpoint.get("mean") or worker.MEAN, checkpoint.get("std") or worker.STD
         if task in ("classification", "regression"):
-            transform = worker.eval_transform(
-                size, policy, checkpoint.get("mean") or worker.MEAN, checkpoint.get("std") or worker.STD
-            )
+            run.transform = worker.eval_transform(run.size, run.policy, run.mean, run.std)
+    run.mask_threshold = float(opts.get("mask_threshold", MASK_THRESHOLD))
+    run.iou, run.pairs = float(opts.get("nms_iou", 0.5)), spec.get("flip_pairs")
+    run.flip = flips(bool(opts.get("tta")), task, engine, run.pairs)
     items = spec["items"]
     totals = {"images": 0, "objects": 0, "unreadable": 0}
     with torch.no_grad():
@@ -621,32 +746,11 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                 emit("progress", step=step, steps=len(items))
                 continue
             width, height = image.size
-            ran = engine.run(image) if engine is not None else {}
-            if task == "semantic" and engine is not None:
-                labels = semantic_labels(ran["classes_map"], ran["confidence"], classes, threshold, name)
-                extra["signals"] = {"confidence": round(float(np.mean(ran["confidence"])), SIGNAL_DIGITS)}
-            elif task == "semantic":
-                classes_map, confidence = semantic_map(
-                    model,
-                    image,
-                    size,
-                    checkpoint.get("mean") or worker.MEAN,
-                    checkpoint.get("std") or worker.STD,
-                    device,
-                    policy,
-                )
-                labels = semantic_labels(classes_map, confidence, classes, threshold, name)
-                extra["signals"] = {"confidence": round(float(np.mean(confidence)), SIGNAL_DIGITS)}
+            found = infer_views(run, image)  # with TTA: the merged answer, which the signals summarise too
+            if task == "semantic":
+                labels = semantic_labels(found["classes_map"], found["confidence"], classes, threshold, name)
+                extra["signals"] = {"confidence": round(float(np.mean(found["confidence"])), SIGNAL_DIGITS)}
             elif task in DETECTION_KINDS:
-                found = ran or detect(
-                    model,
-                    image,
-                    task,
-                    device,
-                    size,
-                    policy,
-                    float(opts.get("mask_threshold", MASK_THRESHOLD)),
-                )
                 picked = select_detections(
                     found["boxes"], found["labels"], found["scores"], width, height, classes, threshold, opts
                 )
@@ -666,31 +770,24 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                     found["boxes"], found["labels"], found["scores"], width, height, classes, threshold, opts
                 )
             elif task == "regression":
-                outputs = model(transform(image).unsqueeze(0).to(device))[0].cpu().tolist()
                 labels = regression_labels(
-                    outputs,
+                    found["outputs"],
                     [c or "" for c in classes],
                     checkpoint["target_mean"],
                     checkpoint["target_std"],
                     name,
                 )
             else:
-                if not ran:
-                    logits = model(transform(image).unsqueeze(0).to(device))
-                    ran = {
-                        "probabilities": torch.softmax(logits, dim=1)[0].cpu().tolist(),
-                        "logits": logits[0].cpu().tolist(),
-                    }
                 labels = classification_labels(
-                    ran["probabilities"],
+                    found["probabilities"],
                     [c or "" for c in classes],
                     threshold,
                     name,
                     float(opts.get("margin", 0.0)),
                 )
-                extra["signals"] = classification_signals(ran["probabilities"])
+                extra["signals"] = classification_signals(found["probabilities"])
                 if spec.get("logits"):  # the label checks (mistakenness, hardness) read the raw outputs
-                    extra["logits"] = [float(x) for x in ran["logits"]]
+                    extra["logits"] = [float(x) for x in found["logits"]]
             totals["images"] += 1 if labels else 0
             totals["objects"] += len(labels)
             emit("prediction", id=item["id"], labels=labels, **extra)

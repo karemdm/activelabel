@@ -57,9 +57,13 @@ class DetectionModel(torch.nn.Module):
         # one anchor per row: cx, cy, w, h (input pixels) and one score per category
         self.boxes = boxes if boxes is not None else torch.tensor([[32.0, 32.0, 20.0, 20.0, 0.9, 0.1]])
 
-    def forward(self, x):
+    def forward(self, x, augment=False):
         assert x.shape[1:] == (3, 64, 64)
-        return (self.boxes.T.unsqueeze(0) * self.scale, None)
+        out = self.boxes.T.unsqueeze(0) * self.scale
+        if augment:  # Ultralytics' test-time augmentation (#325): told apart here by a lower score
+            out = out.clone()
+            out[:, 4] = 0.8
+        return (out, None)
 
 
 class Evil:
@@ -207,6 +211,41 @@ def test_an_ultralytics_checkpoint_is_read_and_run(own, predict, tmp_path, capsy
     assert label["label"] == "gato" and label["bbox"][2] == pytest.approx(40 / 128, abs=0.01)
 
 
+def test_an_ultralytics_detector_uses_its_own_test_time_augmentation(
+    own, predict, tmp_path, capsys, fake_ultralytics
+):
+    """#325: a YOLO detection checkpoint runs with Ultralytics' ``augment=True`` (not flipped here)."""
+    path = tmp_path / "yolo.pt"
+    torch.save({"model": DetectionModel(), "train_args": {"imgsz": 64, "task": "detect"}}, path)
+    items = [{"id": "i0", "path": str(image(tmp_path, size=(64, 64)))}]
+    own_spec = {
+        "format": "ultralytics",
+        "path": str(path),
+        "task": "",
+        "categories": [],
+        "mapping": {"cat": "cat"},
+    }
+    spec = {"own": own_spec, "threshold": 0.5, "model": "m2", "items": items, "device": "cpu"}
+    for tta, score in ((False, 0.9), (True, 0.8)):
+        predict.predict({**spec, "options": {"tta": tta}})
+        (label,) = next(e for e in events_of(capsys) if e["event"] == "prediction")["labels"]
+        assert label["score"] == pytest.approx(score)
+
+
+def test_only_a_detection_network_without_an_end_to_end_head_has_native_augmentation(own):
+    assert own.native_augment(DetectionModel())
+    end_to_end = DetectionModel()
+    end_to_end.end2end = True
+    assert not own.native_augment(end_to_end)
+    with_head = DetectionModel()
+    with_head.model = torch.nn.Sequential(torch.nn.Identity())
+    with_head.model[-1].end2end = True
+    assert not own.native_augment(with_head)
+    assert not own.native_augment(torch.nn.Linear(1, 1))
+    engine = own.YoloEngine(lambda a: a, "detection", 1, 8, 0, 0.5)
+    assert not engine.native_tta and not engine.augment
+
+
 def test_an_ultralytics_checkpoint_that_names_other_code_is_refused(own, tmp_path, fake_ultralytics):
     marker = tmp_path / "ran.txt"
     path = tmp_path / "yolo.pt"
@@ -278,6 +317,17 @@ def test_semantic_maps_leave_what_the_input_did_not_show_empty(own):
     out = own.semantic_of(logits, 40, 20, 8, "center_crop")
     assert out["classes_map"].shape == (20, 40)
     assert (out["classes_map"][:, 0] == 0).all() and (out["classes_map"][:, 20] == 2).all()
+    assert out["logits"].shape == (1, 2, 20, 40) and out["shown"].shape == (20, 40)
+    again = own.semantic_maps(out["logits"], out["shown"])  # what a test-time augmentation recomputes (#325)
+    assert (again["classes_map"] == out["classes_map"]).all()
+
+
+def test_semantic_maps_of_a_model_trained_here_are_the_channels(own):
+    logits = torch.zeros(1, 3, 2, 2)
+    logits[:, 2, 0] = 4.0
+    out = own.semantic_maps(logits)
+    assert out["classes_map"].tolist() == [[2, 2], [0, 0]]
+    assert out["confidence"][0, 0] > 0.9
 
 
 # -- ONNX (onnx and onnxruntime) ---------------------------------------------------------------------------
