@@ -68,3 +68,78 @@ test('a project that does not exist (404) shows the "no longer exists" card', as
   root.remove();
   if (page) page.id = 'project-root';
 });
+
+/* the project page with a stand-in API: the project answers, everything else is empty */
+async function openEditDialog(project, sent) {
+  const page = document.getElementById('project-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'project-root';
+  document.body.appendChild(root);
+  window.VL = { ...(window.VL || {}), projectId: project.id };
+  window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+  window.HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+  for (const name of ['ResizeObserver', 'IntersectionObserver']) {
+    if (!globalThis[name]) globalThis[name] = class { observe() {} unobserve() {} disconnect() {} };
+  }
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (method === 'PATCH') sent.push(JSON.parse(init.body));
+    const body = url === `/api/projects/${project.id}` ? { ...project, counts: {}, steps: {} } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  initProject();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  const edit = [...root.querySelectorAll('.project-head-actions .btn')].find((b) => b.textContent === 'Edit');
+  edit.click();
+  return { root, restore: () => { globalThis.fetch = real; root.remove(); document.querySelectorAll('dialog').forEach((d) => d.remove()); if (page) page.id = 'project-root'; } };
+}
+
+const KEYPOINT_TEXTS = {
+  'project.edit': 'Edit', 'common.save': 'Save', 'common.cancel': 'Cancel', 'field.name': 'Name', 'field.description': 'Description', 'field.classes': 'Classes',
+  'field.task': 'Type', 'project.saved': 'Saved', 'kp.title': 'Keypoints', 'kp.names': 'Point names', 'kp.pairs_title': 'Pairs', 'kp.skeleton_title': 'Skeleton',
+  'task.keypoints': 'Keypoints', 'task.detection': 'Detection', 'task.classification': 'Classification', 'task.segmentation': 'Segmentation', 'task.regression': 'Regression',
+};
+
+test('#315: the project dialog of a keypoints project shows the names, pairs and skeleton and sends them on save', async () => {
+  setMessages(KEYPOINT_TEXTS, 'en');
+  const project = { id: 21, name: 'Faces', description: '', task: 'keypoints', classes: ['face'], keypoint_names: ['nose', 'left_eye', 'right_eye'], keypoint_flip_pairs: [[1, 2]], keypoint_skeleton: [[0, 1]] };
+  const sent = [];
+  const { root, restore } = await openEditDialog(project, sent);
+  try {
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    const editor = dialog.querySelector('#e-kp');
+    assert.equal(editor.hidden, false);
+    assert.equal(dialog.querySelector('#e-kp-names').value, 'nose\nleft_eye\nright_eye');
+    dialog.querySelector('#e-kp-names').value = 'nose\nleft_eye\nright_eye\nmouth';
+    dialog.querySelector('#e-kp-names').dispatchEvent(new window.Event('input'));
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(sent.length, 1);
+    assert.deepEqual([sent[0].keypoint_names, sent[0].keypoint_flip_pairs, sent[0].keypoint_skeleton], [['nose', 'left_eye', 'right_eye', 'mouth'], [[1, 2]], [[0, 1]]]);
+  } finally { restore(); }
+  assert.ok(root);
+});
+
+test('#315: the keypoint editor is hidden for other types, and nothing about it is sent', async () => {
+  setMessages(KEYPOINT_TEXTS, 'en');
+  const project = { id: 22, name: 'Cars', description: '', task: 'detection', classes: ['car'], keypoint_names: [], keypoint_flip_pairs: null, keypoint_skeleton: [] };
+  const sent = [];
+  const { restore } = await openEditDialog(project, sent);
+  try {
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    assert.equal(dialog.querySelector('#e-kp').hidden, true);
+    const keypoints = dialog.querySelector('#e-task-keypoints');   // choosing the type shows the editor
+    keypoints.checked = true;
+    keypoints.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(dialog.querySelector('#e-kp').hidden, false);
+    dialog.querySelector('#e-task-detection').checked = true;
+    dialog.querySelector('#e-task-detection').dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(dialog.querySelector('#e-kp').hidden, true);
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(sent.length, 1);
+    assert.equal('keypoint_names' in sent[0], false);
+  } finally { restore(); }
+});

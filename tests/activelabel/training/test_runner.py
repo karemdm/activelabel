@@ -17,7 +17,7 @@ from activelabel.preannotate import PreannotationStore
 from activelabel.scheduler import Scheduler
 from activelabel.tasks import Task
 from activelabel.training import runner as runner_module
-from activelabel.training.augmentations import preset
+from activelabel.training.augmentations import AugmentationError, preset
 from activelabel.training.catalog import get_model
 from activelabel.training.config import RunConfig, validate
 from activelabel.training.licences import LICENCES, LicenceNotAccepted, LicenceStore, licences_of_packages
@@ -1153,3 +1153,81 @@ def test_the_spec_of_other_own_formats_has_no_architecture(setup):
     )["own"]
     assert own["hub"] == "org/vit" and own["path"] is None and "worker" not in own and "build" not in own
     assert own["input"]["resize"] == "stretch" and own["input"]["mean"] == [0.485, 0.456, 0.406]
+
+
+def _pose_version(project_dir, keypoints):
+    version = copy.deepcopy(DatasetStore(project_dir).read(1))
+    images = [i for part in version["parts"].values() for i in part]
+    pose = {
+        "label": "a",
+        "bbox": [0.1, 0.1, 0.5, 0.5],
+        "keypoints": [[0.2, 0.2, 2], [0.4, 0.4, 2], [0.5, 0.5, 2]],
+    }
+    version["labels"] = {i: [dict(pose)] for i in images}
+    version["keypoints"] = keypoints
+    return version
+
+
+def _flips(spec):
+    return [e["params"]["flip_pairs"] for e in spec["augmentations"] if e["name"] == "hflip"]
+
+
+def test_build_spec_flips_with_the_pairs_of_the_dataset_version(setup):
+    """Presets and flips without pairs of their own use the project's pairs frozen in the version (#315)."""
+    _, state, _ = setup
+    project_dir = state.store.dir(1)
+    model = get_model("keypointrcnn_resnet50_fpn")
+    run_dir = project_dir / "runs" / "r1"
+    schema = {"names": ["a", "b", "c"], "flip_pairs": [[0, 2]], "skeleton": []}
+    version = _pose_version(project_dir, schema)
+
+    preset = validate(
+        RunConfig(dataset=1, model="keypointrcnn_resnet50_fpn", params={"augmentation": "standard"}),
+        "keypoints",
+    )
+    assert _flips(build_spec(project_dir, preset, model, run_dir, version)) == [[[0, 2]]]
+
+    bare = [{"name": "hflip"}]
+    custom = validate(
+        RunConfig(dataset=1, model="keypointrcnn_resnet50_fpn", augmentations=bare), "keypoints"
+    )
+    assert _flips(build_spec(project_dir, custom, model, run_dir, version)) == [[[0, 2]]]
+
+    own = [{"name": "hflip", "params": {"flip_pairs": [[0, 1]]}}]
+    override = validate(
+        RunConfig(dataset=1, model="keypointrcnn_resnet50_fpn", augmentations=own), "keypoints"
+    )
+    assert _flips(build_spec(project_dir, override, model, run_dir, version)) == [[[0, 1]]]
+
+
+def test_build_spec_without_project_pairs_leaves_the_preset_flip_out_and_refuses_a_bare_flip(setup):
+    _, state, _ = setup
+    project_dir = state.store.dir(1)
+    model = get_model("keypointrcnn_resnet50_fpn")
+    run_dir = project_dir / "runs" / "r1"
+    for keypoints in (None, {"names": ["a", "b", "c"], "flip_pairs": None, "skeleton": []}):
+        version = _pose_version(project_dir, keypoints)
+        preset = validate(
+            RunConfig(dataset=1, model="keypointrcnn_resnet50_fpn", params={"augmentation": "strong"}),
+            "keypoints",
+        )
+        assert _flips(build_spec(project_dir, preset, model, run_dir, version)) == []
+        custom = validate(
+            RunConfig(dataset=1, model="keypointrcnn_resnet50_fpn", augmentations=[{"name": "hflip"}]),
+            "keypoints",
+        )
+        with pytest.raises(AugmentationError) as caught:
+            build_spec(project_dir, custom, model, run_dir, version)
+        assert caught.value.code == "augmentation_flip_pairs_required"
+
+
+def test_build_spec_ignores_a_schema_that_names_another_number_of_points(setup):
+    _, state, _ = setup
+    project_dir = state.store.dir(1)
+    version = _pose_version(project_dir, {"names": ["a", "b"], "flip_pairs": [[0, 1]], "skeleton": []})
+    model = get_model("keypointrcnn_resnet50_fpn")
+    preset = validate(
+        RunConfig(dataset=1, model="keypointrcnn_resnet50_fpn", params={"augmentation": "standard"}),
+        "keypoints",
+    )
+    assert _flips(build_spec(project_dir, preset, model, project_dir / "runs" / "r1", version)) == []

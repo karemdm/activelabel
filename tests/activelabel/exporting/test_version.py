@@ -267,3 +267,46 @@ def test_images_gone_from_the_project_are_refused_and_counted(tmp_path):
     with pytest.raises(CodedError) as again:
         check_export(project_dir, 1, "yolo", with_images=False)
     assert again.value.params == {"count": 1}  # the deleted record is gone; the file check is for images only
+
+
+EYES = {
+    "names": ["nose", "left_eye", "right_eye"],
+    "flip_pairs": [[1, 2]],
+    "skeleton": [[0, 1], [0, 2]],
+}
+
+
+def _pose_export(tmp_path, fmt, schema):
+    project_dir, manifest, ids = _setup(tmp_path, ["a.png"])
+    extra = {} if schema is None else {"keypoints": schema}
+    _version(project_dir, "keypoints", {"train": ids}, {ids[0]: KEYPOINTS}, **extra)
+    archive = tmp_path / "out.zip"
+    export_version(project_dir, 1, fmt, archive)
+    return archive, manifest
+
+
+def test_a_pose_export_writes_the_names_skeleton_and_flip_idx_and_they_read_back(tmp_path):
+    archive, manifest = _pose_export(tmp_path, "coco", EYES)
+    with zipfile.ZipFile(archive) as zf:
+        category = json.loads(zf.read("annotations/instances_train.json"))["categories"][0]
+    assert category["keypoints"] == EYES["names"] and category["skeleton"] == [[1, 2], [1, 3]]
+    files = [p for p in _extract(archive, tmp_path / "x") if p.suffix == ".json"]
+    result = parse(files, "coco", manifest.active())
+    assert result.keypoint_names == EYES["names"] and result.keypoint_skeleton == EYES["skeleton"]
+
+    archive, manifest = _pose_export(tmp_path / "y", "yolo", EYES)
+    with zipfile.ZipFile(archive) as zf:
+        data = yaml.safe_load(zf.read("data.yaml"))
+    assert data["kpt_shape"] == [3, 3] and data["flip_idx"] == [0, 2, 1]
+    files = [p for p in _extract(archive, tmp_path / "z") if p.suffix in {".yaml", ".txt"}]
+    assert parse(files, "yolo", manifest.active()).keypoint_flip_pairs == [[1, 2]]
+
+
+def test_a_version_made_before_the_schema_exports_as_it_always_did(tmp_path):
+    archive, _ = _pose_export(tmp_path, "coco", None)
+    with zipfile.ZipFile(archive) as zf:
+        category = json.loads(zf.read("annotations/instances_train.json"))["categories"][0]
+    assert category["keypoints"] == ["kp1", "kp2", "kp3"] and category["skeleton"] == []
+    archive, _ = _pose_export(tmp_path / "y", "yolo", None)
+    with zipfile.ZipFile(archive) as zf:
+        assert "flip_idx" not in yaml.safe_load(zf.read("data.yaml"))

@@ -39,8 +39,10 @@ stays in CVAT and FiftyOne): boxes, polygons, keypoints (a hidden point is hollo
 class in the corner. Each class has a colour from the project's class list (its place in the list, the same in every
 image); the panel lists the classes with how many, and *Show annotations* turns the drawing off (remembered).
 Pre-annotations not reviewed yet are dashed and carry their confidence ("cat 87%"), so they are told apart from
-ground truth. The window reads the labels with one request per image (`GET .../labels`). A skeleton (the lines
-between keypoints) is not drawn: the project does not store one.
+ground truth. The window reads the labels with one request per image (`GET .../labels`, which also carries the
+project's keypoint schema). When the project has a skeleton (docs/DESIGN.md), the lines between the labeled points
+are drawn in the colour of the class (dashed for a pre-annotation) and each point shows its name when hovered; a
+project without a skeleton draws the points alone.
 
 **Back to the project in one click.** The App has *Send to ActiveLabel* (*Enviar ao ActiveLabel*) in the image
 window's toolbar (no dialog) and in the grid toolbar (with a dialog to pick the session). It reads the edits

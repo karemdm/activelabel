@@ -6,12 +6,15 @@ from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any
 
+from activelabel.annotations.models import ParseResult
 from activelabel.annotations.parsing import detect_format, parse
 from activelabel.annotations.staging import discard_staged, get_target, load_staged
 from activelabel.annotations.target import build_target
 from activelabel.annotations.validation import CHANGE_TASK, CONVERT, DISCARD, IMPORT, to_detection, validate
 from activelabel.backups import make_backup
+from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.keypoints import check_schema, infer_pairs
 from activelabel.labels import (
     AnnotationSet,
     Label,
@@ -21,7 +24,7 @@ from activelabel.labels import (
     load_annotations,
     save_annotations,
 )
-from activelabel.projects import ProjectStore, check_classes
+from activelabel.projects import Project, ProjectStore, check_classes
 from activelabel.storage import now
 from activelabel.tasks import Task
 
@@ -81,6 +84,39 @@ def _with_new_classes(
             classes.append(canon.get(name.lower(), name))
             seen.add(name.lower())
     return classes
+
+
+def _schema_changes(
+    project: Project, task: Task, result: ParseResult, labels: dict[str, list[Label]]
+) -> dict[str, Any]:
+    """The keypoint schema the files declare, when the project has none yet and it fits the imported points.
+
+    The left/right pairs are the file's own (YOLO ``flip_idx``) or else the ones the names suggest
+    (``left_eye``/``right_eye``); they stay undefined when the names say nothing about sides.
+
+    Args:
+        project: the project; one that already has point names keeps its schema.
+        task: the task the labels are imported as.
+        result: what the files hold.
+        labels: the labels that are imported, per image id.
+
+    Returns:
+        The fields to change on the project (``keypoint_names``, ``keypoint_flip_pairs`` and
+        ``keypoint_skeleton``); empty when there is nothing to take.
+    """
+    count = common_keypoint_count(labels)
+    if task is not Task.KEYPOINTS or project.keypoint_names or not result.keypoint_names:
+        return {}
+    if count != len(result.keypoint_names):
+        return {}
+    pairs = result.keypoint_flip_pairs
+    if pairs is None:
+        pairs = infer_pairs(result.keypoint_names) or None
+    try:
+        names, pairs, skeleton = check_schema(result.keypoint_names, pairs, result.keypoint_skeleton)
+    except CodedError:
+        return {}  # a schema the project would refuse (repeated names...): the points stay unnamed
+    return {"keypoint_names": names, "keypoint_flip_pairs": pairs, "keypoint_skeleton": skeleton}
 
 
 def apply(
@@ -219,6 +255,7 @@ def apply(
             changes["task"] = task
         if new_classes != project.classes:
             changes["classes"] = new_classes
+        changes.update(_schema_changes(project, task, result, labels))
         updated = store.update(project_id, **changes) if changes else project
     discard_staged(project_dir, token)
     return {

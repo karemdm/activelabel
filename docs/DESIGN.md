@@ -59,7 +59,7 @@ Principles (from what went wrong in the previous tool):
     tmp/                           temporary folder of a run; removed when the run ends
 
 <workspace>/projects/<id>/
-  project.json        name, description, task (the project type), classes, dates
+  project.json        name, description, task (the project type), classes, dates; for poses the keypoint schema (below)
   images.json         one record per image (id = content hash, status, metrics, issues)
   tasks.json          tasks: packages of images, split into jobs (docs/TASKS.md)
   links.json          link with a remote project per tool, with the state at the last sync (docs/SYNC.md)
@@ -85,6 +85,17 @@ Principles (from what went wrong in the previous tool):
   thumbs/<id>.jpg     thumbnails (cache)
   staging/<token>/    annotation files waiting for a decision (+ <token>.report.json: their report; <token>.target.json: the video task)
 ```
+
+**Keypoint schema (#315).** `project.json` of a pose project can also hold `keypoint_names` (one name per point,
+in the order of the points of a label; distinct ignoring case; empty when the points are unnamed),
+`keypoint_flip_pairs` (`[left, right]` point indexes that swap places when an image is mirrored; `null` when the
+pairs were never defined, `[]` when no point has a twin) and `keypoint_skeleton` (`[a, b]` point indexes joined by
+a line). Indexes are 0-based here and everywhere in the API (only a COCO `skeleton` is 1-based, converted on
+import and export); the pairs and the lines may only name listed points, and a point is in one pair at most. A
+project made before the schema has no such fields and reads as unnamed, pairs undefined and no skeleton, so nothing
+changes for it. The schema is set in the project's *Edit* dialog (the *Keypoints* section, shown for the keypoints
+type), taken from the files an import reads (docs/IMPORT.md) and written by the exports (docs/DATASETS.md); a
+dataset version freezes the schema it was made with (`keypoints`), which is what its training and its export use.
 
 **Format version.** Every JSON object the workspace writes starts with `"format_version": N` (now 1), except
 `project.json`, `links.json` and `pulled.json`, which code from before the field read strictly; those, the
@@ -244,9 +255,9 @@ running.
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
 | GET | `/projects` | | list of projects with counts |
-| POST | `/projects` | `{name, description, task, classes}` (`task` is the project type: `classification`, `detection`, `segmentation`, `keypoints`) | project |
+| POST | `/projects` | `{name, description, task, classes, keypoint_names?, keypoint_flip_pairs?, keypoint_skeleton?}` (`task` is the project type: `classification`, `detection`, `segmentation`, `keypoints`; the keypoint fields are the schema in "Data on disk") | project |
 | GET | `/projects/{id}` | | project + counts + step status |
-| PATCH | `/projects/{id}` | any of `name, description, task, classes`; `annotations` (`convert`/`discard`) and `classes_action` (`remove_annotations`) answer a 409 (`task_change_annotations`, `classes_in_use`) | project (+ `annotations_result`, `classes_result`) |
+| PATCH | `/projects/{id}` | any of `name, description, task, classes, keypoint_names, keypoint_flip_pairs, keypoint_skeleton` (`keypoint_flip_pairs: null` makes the pairs undefined again; a schema that does not fit answers 400 `keypoint_name_invalid`, `keypoint_name_too_long`, `keypoint_name_repeated`, `too_many_keypoints`, `keypoint_pairs_invalid` or `keypoint_skeleton_invalid`); `annotations` (`convert`/`discard`) and `classes_action` (`remove_annotations`) answer a 409 (`task_change_annotations`, `classes_in_use`) | project (+ `annotations_result`, `classes_result`) |
 | DELETE | `/projects/{id}` | `{confirm_name}` | `{deleted: id}` |
 | POST | `/projects/{id}/images` | multipart `files` (images and/or .zip); creates a new task with the next automatic name ("Task <n>", docs/TASKS.md) | ingest report (+ `task`) |
 | POST | `/projects/{id}/images/folder` | `{path}`; needs `ACTIVELABEL_IMPORT_ROOT` (400 otherwise), the path must be inside it; API only, the interface has no button for it | job (folder import) |

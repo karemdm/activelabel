@@ -131,6 +131,8 @@ class ParseContext:
         self.classes: list[str] = []
         self.files: list[str] = []
         self.keypoint_names: list[str] = []
+        self.keypoint_skeleton: list[list[int]] = []
+        self.keypoint_flip_pairs: list[list[int]] | None = None
         self.unmatched: list[str] = []
         self.unmatched_count = 0
         self._problems: dict[str, Problem] = {}
@@ -173,6 +175,24 @@ class ParseContext:
         if name not in self._class_seen:
             self._class_seen.add(name)
             self.classes.append(name)
+
+    def set_keypoints(
+        self,
+        names: list[str],
+        skeleton: list[list[int]] | None = None,
+        flip_pairs: list[list[int]] | None = None,
+    ) -> None:
+        """Remember the keypoint schema a file declares (the first one declared stays).
+
+        Args:
+            names: the point names, in the order of the points.
+            skeleton: 0-based point pairs joined by a line.
+            flip_pairs: 0-based left/right point pairs, or None when the file has none.
+        """
+        if not self.keypoint_names and names:
+            self.keypoint_names = list(names)
+            self.keypoint_skeleton = [list(e) for e in skeleton or []]
+            self.keypoint_flip_pairs = None if flip_pairs is None else [list(p) for p in flip_pairs]
 
     # -- image lookup ----------------------------------------------------------
     def _find(self, name: str) -> tuple[ImageRecord | None, bool]:
@@ -439,4 +459,6 @@ class ParseContext:
             unmatched=self.unmatched,
             problems=list(self._problems.values()),
             keypoint_names=self.keypoint_names,
+            keypoint_skeleton=self.keypoint_skeleton,
+            keypoint_flip_pairs=self.keypoint_flip_pairs,
         )

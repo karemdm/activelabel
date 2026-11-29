@@ -406,3 +406,40 @@ def test_a_finished_run_without_stored_alerts_gets_them_from_its_results(tmp_pat
     assert client.get(f"{RUNS}/1").json()["alerts"] == expected
     store.update(1, alerts=[])  # stored alerts win (the runner wrote them)
     assert client.get(f"{RUNS}/1").json()["alerts"] == []
+
+
+def _pose_setup(tmp_path, schema):
+    client, state = make_client(tmp_path)
+    body = {"name": "P", "task": "keypoints", "classes": ["a"], **schema}
+    assert client.post("/api/projects", json=body).status_code == 200
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(20)]
+    assert upload(client, 1, paths).status_code == 200
+    ids = [r.id for r in state.manifest(1).all()]
+    pose = Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1, 0.1, 2], [0.2, 0.2, 2], [0.3, 0.3, 2]])
+    save_annotations(state.store.dir(1), AnnotationSet(Task.KEYPOINTS, ["a"], {i: [pose] for i in ids}, {}))
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    return client
+
+
+def test_the_keypoint_presets_flip_with_the_pairs_of_the_project(tmp_path):
+    client = _pose_setup(tmp_path, {"keypoint_names": ["a", "l", "r"], "keypoint_flip_pairs": [[1, 2]]})
+    plain = client.get("/api/training/augmentations", params={"type": "keypoints"}).json()
+    assert all(e["name"] != "hflip" for e in plain["kinds"]["keypoints"]["presets"]["standard"])
+    named = client.get("/api/training/augmentations", params={"type": "keypoints", "project_id": 1}).json()
+    flip = [e for e in named["kinds"]["keypoints"]["presets"]["standard"] if e["name"] == "hflip"]
+    assert flip and flip[0]["params"]["flip_pairs"] == [[1, 2]]
+    assert client.get("/api/training/augmentations", params={"project_id": 9}).status_code == 404
+
+
+def test_a_flip_without_pairs_is_refused_when_the_project_has_none_and_accepted_when_it_has(tmp_path):
+    custom = {"dataset": 1, "model": "keypointrcnn_resnet50_fpn", "augmentations": [{"name": "hflip"}]}
+    client = _pose_setup(tmp_path / "none", {})
+    refused = client.post(RUNS, json=custom)
+    assert refused.status_code == 400 and refused.json()["code"] == "augmentation_flip_pairs_required"
+    own = {**custom, "augmentations": [{"name": "hflip", "params": {"flip_pairs": []}}]}
+    assert client.post(RUNS, json=own).status_code == 200
+
+    client = _pose_setup(
+        tmp_path / "pairs", {"keypoint_names": ["a", "l", "r"], "keypoint_flip_pairs": [[1, 2]]}
+    )
+    assert client.post(RUNS, json=custom).status_code == 200

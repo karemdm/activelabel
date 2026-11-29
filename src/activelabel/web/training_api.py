@@ -180,6 +180,13 @@ def _checked(state: AppState, project: Project, config: RunConfig) -> RunConfig:
     except ConfigError as error:
         raise bad_request(error) from None
     model = get_model(checked.model)
+    if checked.augmentations is not None and project.task.value == "keypoints":
+        try:  # a flip with no pairs of its own takes the ones of the dataset version (#315)
+            augmentations.with_default_pairs(
+                checked.augmentations, "keypoints", (version.get("keypoints") or {}).get("flip_pairs")
+            )
+        except augmentations.AugmentationError as error:
+            raise bad_request(error) from None
     licence = licence_of_model(model) if model is not None else None
     if licence is not None:
         try:
@@ -279,11 +286,20 @@ def catalog(type: str | None = None) -> dict[str, Any]:  # noqa: A002 - the quer
 
 
 @router.get("/training/augmentations")
-def augmentation_catalog(type: str | None = None) -> dict[str, Any]:  # noqa: A002 - the query parameter is named type
+def augmentation_catalog(
+    type: str | None = None,  # noqa: A002 - the query parameter is named type
+    project_id: int | None = None,
+    state: AppState = STATE,
+) -> dict[str, Any]:
     """Augmentation techniques and preset lists per kind of task (of the type's models; all without a type).
+
+    With ``project_id`` the keypoint presets flip horizontally with the project's left/right pairs (when it
+    defined them).
 
     Args:
         type: project type, or ``None`` for every kind of task.
+        project_id: the project whose keypoint pairs the presets use, or ``None`` for presets without a flip.
+        state: The shared state of the application.
 
     Returns:
         ``{"levels": [...], "kinds": {kind: {"techniques": [...], "presets": {level: [entries]}}}}``.
@@ -299,7 +315,11 @@ def augmentation_catalog(type: str | None = None) -> dict[str, Any]:  # noqa: A0
             choices=list(ASKED_TYPES),
         )
     kinds = sorted({m.task_kind for m in models_for(type)})
-    return {"levels": list(augmentations.LEVELS), "kinds": {k: augmentations.catalogue(k) for k in kinds}}
+    pairs = state.project(project_id).keypoint_flip_pairs if project_id is not None else None
+    return {
+        "levels": list(augmentations.LEVELS),
+        "kinds": {k: augmentations.catalogue(k, pairs) for k in kinds},
+    }
 
 
 @router.get("/training/environment")

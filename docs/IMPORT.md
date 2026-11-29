@@ -119,6 +119,13 @@ confirmation first.
   leaves out labels whose number of points differs from the most common one
   (`keypoints_count_mismatch`). When the project is a detection project and the file has polygons or
   keypoints, *Convert to {task} and import* turns them into boxes (`converted_to_box`).
+- **Keypoint names, left/right pairs and skeleton (#315)** are taken into a keypoints project that has no point
+  names yet, when the file's names are as many as the points of the labels: from a COCO category (`keypoints`
+  and `skeleton`, 1-based in the file), from a YOLO `data.yaml` (`flip_idx` gives the pairs, the points are named
+  `kp1`...) and from the skeleton label of a CVAT project (its sublabels, in the order the sync reads them, and
+  the lines of its drawing). The pairs are the file's own or, when it has none, the ones the names suggest
+  (`left_eye`/`right_eye`, `eye_L`/`eye_R`); names that say nothing about sides leave them undefined. A project
+  that already has names keeps its schema, and names a project would refuse (repeated ones) are ignored.
 - **YOLO lines that cannot be read are reported with their place**: the example is `<file>:<line>: <start of
   the line>` (an unknown class id, a polygon with too few points, a wrong number of keypoints, ...). A file
   called `labels.txt`, `classes.txt` or `names.txt` that holds label lines is the label file of an image of

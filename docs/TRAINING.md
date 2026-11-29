@@ -305,8 +305,12 @@ TrivialAugment, colour jitter, blur, greyscale, random erasing, mixup and cutmix
 segmentation — flips, rotation, zoom (scale jitter), shift, colour jitter, blur, greyscale; keypoints — the
 same without the vertical flip; semantic segmentation — the same as detection plus random resized crop.
 Geometric techniques move boxes, masks and keypoints with the image; a horizontal flip of keypoints needs the
-left/right `flip_pairs` (an empty list when no point has a mirror twin), which is why the keypoint presets do
-not include it (their `light` varies brightness and contrast slightly instead, so it is not the same as `none`). The runner resolves the level into `spec.json` (`augmentations`) and records it in `run.json`;
+left/right `flip_pairs`. The default pairs are the project's (its keypoint schema, docs/DESIGN.md, frozen in the
+dataset version): a flip that gives no `flip_pairs` takes them, a flip that gives its own keeps them (an empty
+list when no point has a mirror twin), and without either the run is refused (`augmentation_flip_pairs_required`).
+The keypoint presets include the flip only when the project has defined its pairs (without them their `light`
+varies brightness and contrast slightly instead, so it is not the same as `none`; `GET /api/training/augmentations`
+takes `project_id` to answer the presets with the project's pairs). The runner resolves the level into `spec.json` (`augmentations`) and records it in `run.json`;
 the worker applies exactly that list, in catalogue order, to the training images only, and writes it to the log.
 Configurations made before techniques could be chosen have no list and keep their preset.
 
@@ -314,7 +318,8 @@ In the *New run* dialog the level is a choice and, under it, **Augmentation tech
 the chosen level with their settings (chance, angle, zoom range and so on, each with a hint) and a one-line
 description; ticking or unticking a technique or changing a setting makes the level *Custom*, and choosing a
 preset again reloads its list (for keypoints, a *Left-right pairs* field takes the points that swap places in a
-mirror image, such as `0-1, 2-3`). In a grid search, *Custom* cannot be compared with other levels: choose it
+mirror image, such as `0-1, 2-3`, starting from the project's pairs; when the project has not defined them, the
+dialog says so before the flip is turned on). In a grid search, *Custom* cannot be compared with other levels: choose it
 alone, or compare only presets.
 
 There is no label conversion step. The runner writes a `spec.json` in the run's temporary folder (absolute

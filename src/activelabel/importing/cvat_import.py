@@ -24,11 +24,13 @@ import requests
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.annotate.fo_labels import labels_from_fo
 from activelabel.annotations.models import Problem
+from activelabel.errors import CodedError
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing import common
 from activelabel.importing.common import MAX_ITEMS, Origin, RemoteNotFound
 from activelabel.jobs import Progress
+from activelabel.keypoints import check_schema, cvat_schema, infer_pairs
 from activelabel.labels import Label, load_annotations
 from activelabel.optional import fo, fouc, require_fiftyone
 from activelabel.projects import Project, ProjectStore, clean_classes
@@ -502,6 +504,30 @@ def _left_behind(project_dir: Path, plan: common.TaskPlan, skipped: dict[str, in
     return out
 
 
+def _keypoint_fields(settings: ToolSettings, rid: str) -> dict[str, Any]:
+    """The point names, left/right pairs and skeleton of a CVAT project with a skeleton label (#315).
+
+    Failing to read them never stops the import: the points stay unnamed and can be named in the project.
+
+    Args:
+        settings: Connection settings of CVAT.
+        rid: Id of the remote project.
+
+    Returns:
+        The project fields (``keypoint_names``, ``keypoint_flip_pairs``, ``keypoint_skeleton``), or an empty
+        dict when the project has no usable skeleton label.
+    """
+    try:
+        rows = _Http(settings).paged("/api/labels", {"project_id": rid}, MAX_TASKS)
+        names, edges = cvat_schema(rows)
+        names, pairs, skeleton = check_schema(names, infer_pairs(names) or None, edges)
+    except (ToolError, CodedError):
+        return {}
+    if not names:
+        return {}
+    return {"keypoint_names": names, "keypoint_flip_pairs": pairs, "keypoint_skeleton": skeleton}
+
+
 def _import_with_tasks(
     store: ProjectStore,
     settings: ToolSettings,
@@ -547,7 +573,8 @@ def _import_with_tasks(
         names += [lb.label for lb in items]
     progress.check()
     with common.new_project(store, origin, name, description, hint) as project:
-        store.update(project.id, task=plan.task, classes=clean_classes(names))
+        schema = _keypoint_fields(settings, rid) if plan.task is Task.KEYPOINTS else {}
+        store.update(project.id, task=plan.task, classes=clean_classes(names), **schema)
         summary = sync_engine.make_plan(
             store,
             project.id,

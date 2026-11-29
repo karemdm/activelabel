@@ -114,13 +114,50 @@ def test_scale_jitter_bounds_cannot_cross():
     _raises("param_max", aug.validate, [bad], "detection")
 
 
-def test_keypoint_flip_needs_pairs():
-    _raises("augmentation_flip_pairs_required", aug.validate, [{"name": "hflip"}], "keypoints")
-    entry = {"name": "hflip", "params": {"p": 0.5}}
-    _raises("augmentation_flip_pairs_required", aug.validate, [entry], "keypoints")
+def test_keypoint_flip_without_pairs_takes_the_project_pairs():
+    """A flip may leave the pairs out: the project's pairs are the default; with none it is refused (#315)."""
+    checked = aug.validate([{"name": "hflip"}], "keypoints")
+    assert checked[0]["params"] == {"p": 0.5}
+    _raises("augmentation_flip_pairs_required", aug.with_default_pairs, checked, "keypoints", None)
+    given = aug.with_default_pairs(checked, "keypoints", [[1, 2]])
+    assert given[0]["params"] == {"p": 0.5, "flip_pairs": [[1, 2]]}
+    assert checked[0]["params"] == {"p": 0.5}  # the entries given are not changed
+    assert aug.with_default_pairs(checked, "keypoints", [])[0]["params"]["flip_pairs"] == []
     assert aug.validate([{"name": "hflip"}], "detection")[0]["params"] == {"p": 0.5}
     entry = {"name": "hflip", "params": {"flip_pairs": []}}
     _raises("augmentation_param_unknown", aug.validate, [entry], "detection")
+
+
+def test_own_pairs_win_over_the_project_pairs():
+    entry = {"name": "hflip", "params": {"flip_pairs": [[0, 3]]}}
+    resolved = aug.resolve("custom", [entry], "keypoints", [[1, 2]])
+    assert resolved[0]["params"]["flip_pairs"] == [[0, 3]]
+    assert aug.resolve("custom", [entry], "keypoints")[0]["params"]["flip_pairs"] == [[0, 3]]
+    _raises("augmentation_flip_pairs_required", aug.resolve, "custom", [{"name": "hflip"}], "keypoints")
+    assert aug.resolve("custom", [{"name": "hflip"}], "keypoints", [[1, 2]])[0]["params"]["flip_pairs"] == [
+        [1, 2]
+    ]
+
+
+@pytest.mark.parametrize("level", ["light", "standard", "strong"])
+def test_keypoint_presets_flip_with_the_project_pairs(level):
+    assert "hflip" not in _names(aug.preset(level, "keypoints"))
+    assert "hflip" not in _names(aug.preset(level, "keypoints", None))
+    flipped = aug.preset(level, "keypoints", [[1, 2]])
+    flip = next(e for e in flipped if e["name"] == "hflip")
+    assert flip["params"]["flip_pairs"] == [[1, 2]]
+    assert aug.validate(flipped, "keypoints") == flipped
+    assert aug.resolve(level, None, "keypoints", [[1, 2]]) == flipped
+    assert aug.catalogue("keypoints", [[1, 2]])["presets"][level] == flipped
+    assert aug.preset("none", "keypoints", [[1, 2]]) == []
+    assert (
+        "hflip" in _names(aug.preset(level, "detection"))
+        and "flip_pairs" not in aug.preset(level, "detection")[0]["params"]
+    )
+
+
+def test_project_pairs_do_not_touch_other_kinds():
+    assert aug.preset("light", "detection", [[0, 1]]) == aug.preset("light", "detection")
 
 
 @pytest.mark.parametrize(

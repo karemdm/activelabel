@@ -20,6 +20,7 @@ from typing import Any
 import yaml
 
 from activelabel.annotations.context import ParseContext, bbox_of_points, stem_parts
+from activelabel.keypoints import default_names, pairs_from_flip_idx
 from activelabel.labels import Label
 
 NAME_FILES = {"classes.txt", "obj.names", "names.txt", "labels.txt"}
@@ -117,8 +118,10 @@ def read_names(data: Any) -> dict[int, str] | None:
 def load_names(ctx: ParseContext, files: list[Path]) -> tuple[dict[int, str] | None, tuple[int, int] | None]:
     """Class names (and ``kpt_shape``) from data.yaml or classes.txt files; declares them in ``ctx``.
 
+    A ``flip_idx`` next to the ``kpt_shape`` gives the left/right pairs (the points are named ``kp1``...).
+
     Args:
-        ctx: parse context; receives the class names, the files read and problems.
+        ctx: parse context; receives the class names, the left/right pairs, the files read and problems.
         files: staged files: ``data.yaml`` (preferred) or a names file.
 
     Returns:
@@ -138,6 +141,9 @@ def load_names(ctx: ParseContext, files: list[Path]) -> tuple[dict[int, str] | N
                         kpt = (int(shape[0]), int(shape[1]))
                         if kpt[0] < 1 or kpt[1] not in (2, 3):
                             raise ValueError(f"kpt_shape must be [points, 2 or 3], not {shape}")
+                        pairs = pairs_from_flip_idx(data.get("flip_idx"))
+                        if pairs is not None and len(data["flip_idx"]) == kpt[0]:
+                            ctx.set_keypoints(default_names(kpt[0]), None, pairs)
                     ctx.files.append(path.name)
             except (OSError, ValueError, TypeError, OverflowError, yaml.YAMLError) as exc:
                 ctx.problem("invalid_file", f"{path.name}: {exc}")

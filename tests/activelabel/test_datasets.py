@@ -1228,3 +1228,26 @@ def test_a_version_made_before_the_leak_check_has_no_report(tmp_path):
     data.pop("leaks")
     write_json(path, data)
     assert store.get(number)["leaks"] is None
+
+
+def test_a_pose_version_freezes_the_keypoint_schema_of_the_project(tmp_path):
+    def pose():
+        return [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(3)])]
+
+    pdir, project = build_with(tmp_path, "keypoints", {f"p{k:02d}": pose() for k in range(14)})
+    schema = {"names": ["nose", "l", "r"], "flip_pairs": [[1, 2]], "skeleton": [[0, 1]]}
+    named = ProjectStore(pdir.parent).update(
+        project.id, keypoint_names=schema["names"], keypoint_flip_pairs=[[1, 2]], keypoint_skeleton=[[0, 1]]
+    )
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, named))
+    ProjectStore(pdir.parent).update(
+        project.id, keypoint_flip_pairs=[]
+    )  # later changes leave the version alone
+    assert store.read(1)["keypoints"] == schema
+
+
+def test_a_version_of_another_task_has_no_keypoint_schema(tmp_path):
+    pdir, project = build(tmp_path, balanced(30))
+    DatasetStore(pdir).create(plan(pdir, project))
+    assert DatasetStore(pdir).read(1)["keypoints"] is None

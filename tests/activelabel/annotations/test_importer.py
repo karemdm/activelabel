@@ -227,3 +227,65 @@ def test_regression_import_keeps_the_first_value_of_a_repeated_column(tmp_path):
     first = annotations.images[manifest.all()[0].id]
     assert [(lb.label, lb.value) for lb in first] == [("age", 1.0)]
     assert [p["code"] for p in summary["problems"]] == ["repeated_target"]
+
+
+def _coco_pose(names=None, skeleton=None, points=3):
+    category = {"id": 1, "name": "person"}
+    if names:
+        category.update(keypoints=names, skeleton=skeleton or [])
+    flat = [v for k in range(points) for v in (10 + k, 10 + k, 2)]
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": [category],
+        "annotations": [{"image_id": 1, "category_id": 1, "keypoints": flat}],
+    }
+    return ("pose.json", io.BytesIO(json.dumps(data).encode()))
+
+
+def _import_pose(proj, entry, project_names=()):
+    store, project, manifest = proj
+    store.update(project.id, task="keypoints", keypoint_names=list(project_names))
+    token = stage(store.dir(project.id), [entry])
+    apply(store, project.id, manifest, token, "import")
+    return store.get(project.id)
+
+
+def test_a_pose_import_sets_names_skeleton_and_pairs_from_the_names(proj):
+    names = ["nose", "left_eye", "right_eye"]
+    done = _import_pose(proj, _coco_pose(names, [[1, 2], [1, 3]]))
+    assert done.keypoint_names == names and done.keypoint_skeleton == [[0, 1], [0, 2]]
+    assert done.keypoint_flip_pairs == [[1, 2]]
+
+
+def test_names_without_sides_leave_the_pairs_undefined(proj):
+    done = _import_pose(proj, _coco_pose(["a", "b", "c"]))
+    assert done.keypoint_names == ["a", "b", "c"] and done.keypoint_flip_pairs is None
+
+
+def test_a_project_that_has_names_keeps_them(proj):
+    done = _import_pose(proj, _coco_pose(["nose", "left_eye", "right_eye"]), project_names=["x", "y", "z"])
+    assert done.keypoint_names == ["x", "y", "z"] and done.keypoint_flip_pairs is None
+
+
+def test_names_for_another_number_of_points_are_not_used(proj):
+    done = _import_pose(proj, _coco_pose(["nose", "left_eye", "right_eye"], points=2))
+    assert done.keypoint_names == []
+
+
+def test_repeated_names_of_a_file_do_not_stop_the_import(proj):
+    done = _import_pose(proj, _coco_pose(["a", "a", "b"]))
+    assert done.keypoint_names == [] and load_annotations(proj[0].dir(proj[1].id)) is not None
+
+
+def test_a_yolo_pose_import_takes_the_flip_idx_as_pairs(proj):
+    entries = {
+        "data.yaml": "names: [person]\nkpt_shape: [4, 3]\nflip_idx: [1, 0, 3, 2]\n",
+        "labels/a.txt": "0 0.5 0.5 0.4 0.4 0.1 0.1 2 0.2 0.2 2 0.3 0.3 2 0.4 0.4 2\n",
+    }
+    done = _import_pose(proj, ("pose.zip", zip_bytes(entries)))
+    assert done.keypoint_flip_pairs == [[0, 1], [2, 3]] and done.keypoint_names == [
+        "kp1",
+        "kp2",
+        "kp3",
+        "kp4",
+    ]

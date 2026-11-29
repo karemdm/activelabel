@@ -113,3 +113,23 @@ def test_yolo_ambiguous_line_follows_the_other_lines_and_is_reported(env):
     polygon = write(folder, "b.txt", ambiguous + "0 0.1 0.1 0.9 0.1 0.9 0.9 0.5 0.95 0.1 0.9 0.2 0.5\n")
     res = parse([write(folder, "data.yaml", "names: [p]\n"), polygon], "yolo", images)
     assert all(lb.polygons is not None for lb in res.labels[recs["b.png"].id])
+
+
+def test_yolo_flip_idx_gives_the_left_right_pairs(env):
+    folder, images, _ = env
+    files = [
+        write(folder, "data.yaml", "names: [person]\nkpt_shape: [4, 3]\nflip_idx: [0, 2, 1, 3]\n"),
+        write(folder, "labels/a.txt", "0 0.5 0.5 0.4 0.4 0.1 0.1 2 0.2 0.2 2 0.3 0.3 2 0.4 0.4 2\n"),
+    ]
+    res = parse(files, "yolo", images)
+    assert res.keypoint_flip_pairs == [[1, 2]]
+    assert res.keypoint_names == ["kp1", "kp2", "kp3", "kp4"]
+
+
+@pytest.mark.parametrize("flip_idx", ["[0, 1, 2, 3]", "[0, 2, 1]", "[1, 2, 3, 0]", "x"])
+def test_yolo_flip_idx_that_is_no_swap_of_the_points(env, flip_idx):
+    folder, images, _ = env
+    yaml = f"names: [person]\nkpt_shape: [4, 3]\nflip_idx: {flip_idx}\n"
+    res = parse([write(folder, "data.yaml", yaml)], "yolo", images)
+    assert res.keypoint_flip_pairs in (None, [])  # identity: no twins; anything else: not usable
+    assert (res.keypoint_flip_pairs == []) == (flip_idx == "[0, 1, 2, 3]")

@@ -168,3 +168,41 @@ test('#339: a failed request is said in the panel, a cancelled one is silent', a
   try { mountAnnotations(4, 'abc', host, quiet).abort(); await tick(); await tick(); } finally { globalThis.fetch = real; }
   assert.equal(quiet.textContent, '');
 });
+
+const FACE = { names: ['nose', 'left_eye', 'right_eye'], flip_pairs: [[1, 2]], skeleton: [[0, 1], [0, 2], [1, 2]] };
+
+test('#315: the skeleton lines join the labeled points the project says, and a line to a missing point is left out', () => {
+  const [kp] = shapesOf([{ label: 'cat', keypoints: [[0.2, 0.2, 2], [0.4, 0.2, 1], [0.9, 0.9, 0]] }], CLASSES, FACE);
+  assert.deepEqual(kp.lines, [{ from: { x: 20, y: 20, v: 2, name: 'nose' }, to: { x: 40, y: 20, v: 1, name: 'left_eye' } }]);
+  assert.deepEqual(kp.points.map((p) => p.name), ['nose', 'left_eye']);   // the point not labeled is not drawn
+});
+
+test('#315: without a schema (an old project) there are no lines and no names, as before', () => {
+  const labels = [{ label: 'cat', keypoints: [[0.2, 0.2, 2], [0.4, 0.2, 1]] }];
+  for (const schema of [undefined, null, { names: [], skeleton: [] }]) {
+    const [kp] = shapesOf(labels, CLASSES, schema);
+    assert.deepEqual(kp.lines, []);
+    assert.deepEqual(kp.points, [{ x: 20, y: 20, v: 2 }, { x: 40, y: 20, v: 1 }]);
+  }
+});
+
+test('#315: the layer draws one line per skeleton line (dashed for a pre-annotation) and names the dots', () => {
+  const layer = annotationLayer(shapesOf([
+    { label: 'cat', keypoints: [[0.2, 0.2, 2], [0.4, 0.2, 2], [0.3, 0.5, 2]] },
+    { label: 'dog', keypoints: [[0.6, 0.6, 2], [0.7, 0.6, 2], [0.65, 0.8, 2]], score: 0.8 }], CLASSES, FACE));
+  const lines = [...layer.querySelectorAll('line.lb-line')];
+  assert.equal(lines.length, 6);
+  assert.deepEqual(['x1', 'y1', 'x2', 'y2'].map((a) => lines[0].getAttribute(a)), ['20', '20', '40', '20']);
+  assert.equal(lines[0].getAttribute('style'), '--c:var(--cls-1)');
+  assert.ok(lines.slice(3).every((l) => l.getAttribute('class').includes('is-pre')));
+  assert.equal(lines[0].getAttribute('vector-effect'), 'non-scaling-stroke');
+  assert.deepEqual([...layer.querySelectorAll('.lb-dot')].slice(0, 3).map((d) => d.getAttribute('title')), ['nose', 'left_eye', 'right_eye']);
+});
+
+test('#315: the viewer reads the schema from the labels answer and draws the skeleton', async () => {
+  const { host } = await mountWith({ labels: [{ label: 'cat', keypoints: [[0.2, 0.2, 2], [0.4, 0.2, 2], [0.3, 0.5, 2]] }], classes: CLASSES, keypoints: FACE });
+  assert.equal(host.querySelectorAll('line.lb-line').length, 3);
+  const old = await mountWith({ labels: [{ label: 'cat', keypoints: [[0.2, 0.2, 2], [0.4, 0.2, 2]] }], classes: CLASSES });
+  assert.equal(old.host.querySelectorAll('line.lb-line').length, 0);
+  assert.equal(old.host.querySelectorAll('.lb-dot').length, 2);
+});

@@ -633,3 +633,47 @@ def test_download_without_fiftyone_stops_before_reading(monkeypatch, tmp_path):
     with pytest.raises(optional.FeatureMissing) as caught:
         ci._download(settings, "project", "7", tmp_path)
     assert caught.value.code == "fiftyone_not_installed"
+
+
+SKELETON_SVG = (
+    '<line data-type="edge" data-node-from="1" data-node-to="2"></line>'
+    '<circle data-type="element node" data-node-id="1" data-label-name="left_eye"></circle>'
+    '<circle data-type="element node" data-node-id="2" data-label-name="right_eye"></circle>'
+)
+
+
+def _label_rows(cvat, rows):
+    cvat.routes[("GET", "/api/labels")] = FakeResp(200, {"results": rows})
+
+
+def test_the_cvat_skeleton_label_gives_the_point_names_pairs_and_lines(cvat):
+    _label_rows(
+        cvat,
+        [
+            {"id": 1, "name": "face", "type": "skeleton", "svg": SKELETON_SVG},
+            {"id": 2, "name": "left_eye", "type": "points", "parent_id": 1},
+            {"id": 3, "name": "right_eye", "type": "points", "parent_id": 1},
+        ],
+    )
+    assert ci._keypoint_fields(SETTINGS, "1") == {
+        "keypoint_names": ["left_eye", "right_eye"],
+        "keypoint_flip_pairs": [[0, 1]],
+        "keypoint_skeleton": [[0, 1]],
+    }
+    assert ("GET", "/api/labels") in [(m, p) for m, p, _ in cvat.calls]
+
+
+def test_a_cvat_project_without_a_usable_skeleton_gives_no_fields(cvat):
+    _label_rows(cvat, [{"id": 1, "name": "car", "type": "rectangle"}])
+    assert ci._keypoint_fields(SETTINGS, "1") == {}
+    _label_rows(
+        cvat,
+        [
+            {"id": 1, "name": "face", "type": "skeleton"},
+            {"id": 2, "name": "eye", "parent_id": 1},
+            {"id": 3, "name": "Eye", "parent_id": 1},  # repeated name: the project would refuse it
+        ],
+    )
+    assert ci._keypoint_fields(SETTINGS, "1") == {}
+    cvat.routes[("GET", "/api/labels")] = FakeResp(500)  # a failure never stops the import
+    assert ci._keypoint_fields(SETTINGS, "1") == {}

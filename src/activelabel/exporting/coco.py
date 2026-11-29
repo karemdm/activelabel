@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from activelabel.annotations.context import bbox_of_points
+from activelabel.keypoints import schema_for, skeleton_for_coco
 from activelabel.labels import Label
 from activelabel.tasks import Task
 
@@ -74,6 +75,7 @@ def coco_document(
     images: list[tuple[str, int, int, list[Label]]],
     classes: list[str],
     keypoints: int = 0,
+    schema: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The COCO file of one group of images.
 
@@ -83,19 +85,21 @@ def coco_document(
             the group.
         classes: class names; category ``i + 1`` is ``classes[i]``.
         keypoints: points per object (pose); 0 for the other tasks.
+        schema: the keypoint names, flip pairs and skeleton of the project (see :mod:`activelabel.keypoints`).
 
     Returns:
-        The document: ``images``, ``annotations`` and ``categories`` (with the keypoint names ``kp1``... when
-        the task is ``keypoints``).
+        The document: ``images``, ``annotations`` and ``categories`` (with the keypoint names and the
+        ``skeleton`` of the schema when the task is ``keypoints``; ``kp1``... and no skeleton without one).
     """
     category = {name: i + 1 for i, name in enumerate(classes)}
-    names = [f"kp{k + 1}" for k in range(keypoints)]
+    used = schema_for(schema, keypoints)
+    names, skeleton = used["names"], skeleton_for_coco(used["skeleton"])
     cats = [
         {
             "id": i + 1,
             "name": name,
             "supercategory": "",
-            **({"keypoints": names, "skeleton": []} if keypoints else {}),
+            **({"keypoints": names, "skeleton": skeleton} if keypoints else {}),
         }
         for i, name in enumerate(classes)
     ]

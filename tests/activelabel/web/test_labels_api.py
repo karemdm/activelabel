@@ -62,6 +62,7 @@ def test_get_without_labels_and_with_labels(tmp_path):
     assert empty.json() == {
         "labels": [],
         "classes": ["cat", "dog"],
+        "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
         "revision": edit.revision([]),
         "tags": [],
     }
@@ -257,3 +258,14 @@ def test_get_returns_the_image_tags_and_put_keeps_the_label_tags(tmp_path):
     assert client.get(url(ids[0])).json()["labels"][0]["tags"] == ["hard"]
     plain = save(client, ids[1], [{"label": "dog", "bbox": BOX}]).json()
     assert "tags" not in plain["labels"][0]
+
+
+def test_get_labels_carries_the_keypoint_schema_for_the_viewer(tmp_path):
+    client, _, ids = setup(tmp_path, "keypoints")
+    patch = {"keypoint_names": ["a", "b"], "keypoint_flip_pairs": [[0, 1]], "keypoint_skeleton": [[0, 1]]}
+    assert client.patch("/api/projects/1", json=patch).status_code == 200
+    assert client.get(url(ids[0])).json()["keypoints"] == {
+        "names": ["a", "b"],
+        "flip_pairs": [[0, 1]],
+        "skeleton": [[0, 1]],
+    }
