@@ -7,7 +7,8 @@ import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 
-/* A saved model suggests labels for new images; a person reviews them in CVAT or FiftyOne.
+/* A saved model suggests labels for new images; a person reviews them in CVAT or FiftyOne. A regression model (#712)
+   suggests values, reviewed one by one on the Images screen (or all of a task at once here).
    Three blocks, in the order of the work: pre-annotate, to review, history. */
 
 /** The text of a model in the model list: its number and "Current" come first, so a narrow list that cuts the end
@@ -18,11 +19,35 @@ export function modelOptionText(m) {
   return [m.current ? `m${m.number} (${t('md.current')})` : `m${m.number}`, m.label].filter(Boolean).join(' · ');
 }
 
+/* the texts that say "values" instead of "labels" or "classes" in a regression project (#712) */
+const VALUE_TEXTS = {
+  'pre.accept_text': 'pre.accept_text_values',
+  'pre.classes_count': 'pre.classes_count_values',
+  'pre.classes_none': 'pre.classes_none_values',
+  'pre.classes_title': 'pre.classes_title_values',
+  'pre.form_intro': 'pre.form_intro_values',
+  'pre.pending': 'pre.pending_values',
+  'pre.result': 'pre.result_values',
+  'pre.result_done': 'pre.result_done_values',
+  'pre.review_help': 'pre.review_help_values',
+  'pre.scope_unlabeled': 'pre.scope_unlabeled_values',
+  'pre.set_classes': 'pre.set_classes_values',
+  'pre.task_unlabeled': 'pre.task_unlabeled_values',
+};
+
+/** The key of a text, or of its variant for regression projects, whose pre-annotations are values (#712).
+ *  @param {string} key A text key of the pre-annotation tab.
+ *  @param {boolean} values Whether the project is a regression project.
+ *  @returns {string} The key to use. */
+export const textKey = (key, values) => (values && VALUE_TEXTS[key]) || key;
+
 /** The pre-annotation tab. `hooks` are the callbacks of the Annotations step: `changed()` after a run ends or
- *  is accepted, `reviewCvat(taskId)` and `reviewFiftyone()`. Returns {node, load, choose}. */
+ *  is accepted or rejected, `reviewCvat(taskId)`, `reviewFiftyone()` and `reviewImages(taskId)` (regression: the
+ *  suggested values are reviewed on the Images screen). Returns {node, load, choose}. */
 export function preannotateBlock(page, hooks) {
   const { projectId } = page;
-  const regression = () => !!(page.ctx && page.ctx.project) && page.ctx.project.task === 'regression';   // #619
+  const regression = () => !!(page.ctx && page.ctx.project) && page.ctx.project.task === 'regression';   // #619, #712
+  const tk = (key) => textKey(key, regression());
   const node = el('div', { class: 'pre' });
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   const form = { model: null, task: null, scope: 'unlabeled', device: 'auto', open: false, more: false, query: '' };
@@ -108,11 +133,23 @@ export function preannotateBlock(page, hooks) {
   }
 
   async function acceptTask(task) {
-    const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: tn('pre.accept_text', task.unreviewed), confirmLabel: t('pre.accept'), danger: false });
+    const ok = await confirmDialog({ title: t('pre.accept_title', { task: task.name }), text: tn(tk('pre.accept_text'), task.unreviewed), confirmLabel: t('pre.accept'), danger: false });
     if (!ok) return;
     try {
       const r = await api('POST', `/projects/${projectId}/preannotations/accept`, { json: { task: task.id } });
       toast(tn('pre.accepted', r.accepted), 'success', 3500);
+    } catch (err) { toastError(err); }
+    hooks.changed();
+    await load();
+  }
+
+  /* regression (#712): the suggested values of a task go; the values people gave stay */
+  async function rejectTask(task) {
+    const ok = await confirmDialog({ title: t('pre.reject_title', { task: task.name }), text: tn('pre.reject_text', task.unreviewed), confirmLabel: t('pre.reject'), danger: true });
+    if (!ok) return;
+    try {
+      const r = await api('POST', `/projects/${projectId}/preannotations/reject`, { json: { task: task.id } });
+      toast(tn('pre.rejected', r.rejected), 'success', 3500);
     } catch (err) { toastError(err); }
     hooks.changed();
     await load();
@@ -132,7 +169,7 @@ export function preannotateBlock(page, hooks) {
         modelOptionText(m))),
       ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
     const taskSel = el('select', { id: 'pre-task', class: 'tr-select', onchange: (e) => { form.task = Number(e.target.value); draw(true); } },
-      ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === form.task }, `${x.name} · ${tn('pre.task_unlabeled', x.unlabeled)}`)));
+      ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === form.task }, `${x.name} · ${tn(tk('pre.task_unlabeled'), x.unlabeled)}`)));
     const scopeOpt = (scope, label, count) => {
       const id = `pre-scope-${scope}`;
       const input = el('input', { type: 'radio', name: 'pre-scope', id, class: 'sr-only', checked: form.scope === scope, disabled: !count, onchange: () => { form.scope = scope; draw(true); } });
@@ -142,14 +179,14 @@ export function preannotateBlock(page, hooks) {
     const go = el('button', { type: 'button', class: 'btn primary', id: 'pre-start', disabled: !n || !!running || !!blocked, 'aria-describedby': !n && !running ? 'pre-start-hint' : blocked ? 'pre-set-problem' : null, onclick: (e) => start(e.currentTarget) }, icon('star', 16), tn('pre.start', n));
     return el('section', { class: 'pre-section', 'aria-labelledby': 'pre-h-form' },
       el('h3', { id: 'pre-h-form' }, t('pre.form_title')),
-      el('p', { class: 'muted' }, t('pre.form_intro')),
+      el('p', { class: 'muted' }, t(tk('pre.form_intro'))),
       el('div', { class: 'pre-form' },
         el('div', { class: 'field' }, el('label', { for: 'pre-model' }, t('pre.model')), modelSel,
           model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: nf3.format(model.value) })) : null,
           gone.length ? el('p', { class: 'hint', id: 'pre-model-hint' }, t('pre.model_missing_hint')) : null),
         el('div', { class: 'field' }, el('label', { for: 'pre-task' }, t('pre.task')), taskSel),
         el('fieldset', { class: 'field pre-scope' }, el('legend', null, t('pre.images')),
-          el('div', { class: 'seg' }, scopeOpt('unlabeled', t('pre.scope_unlabeled'), task ? task.unlabeled : 0), scopeOpt('unreviewed', t('pre.scope_unreviewed_short'), task ? task.unreviewed : 0))),
+          el('div', { class: 'seg' }, scopeOpt('unlabeled', t(tk('pre.scope_unlabeled')), task ? task.unlabeled : 0), scopeOpt('unreviewed', t('pre.scope_unreviewed_short'), task ? task.unreviewed : 0))),
         el('div', { class: 'field' }, el('label', { for: 'pre-device' }, t('tr.device_label')),
           el('select', { id: 'pre-device', class: 'tr-select', 'aria-describedby': 'pre-device-hint', onchange: (e) => { form.device = e.target.value; } },
             ...(devices || ['auto', 'cpu']).map((d) => el('option', { value: d, selected: d === form.device }, deviceName(d)))),
@@ -212,13 +249,13 @@ export function preannotateBlock(page, hooks) {
   }
   function settingsProblem(model) {
     const s = settingsOf(model);
-    if (usableClasses(model).length && !chosenClasses(model).length) return t('pre.classes_none');
+    if (usableClasses(model).length && !chosenClasses(model).length) return t(tk('pre.classes_none'));
     return (model.options || []).some((o) => o.name in s.options && optionError(o, s.options[o.name])) ? t('pre.opt_fix') : null;
   }
   /* one line: what differs from the defaults (the first three, then "+n") */
   function summaryParts(options, schema, classes, total) {
     const parts = [];
-    if (classes != null && classes < total) parts.push(t('pre.set_classes', { n: num(classes), total: num(total) }));
+    if (classes != null && classes < total) parts.push(t(tk('pre.set_classes'), { n: num(classes), total: num(total) }));
     for (const o of schema) {
       if (o.name in options && Number(options[o.name]) !== Number(o.default) && !optionError(o, options[o.name])) parts.push(`${optLabel(o.name)} ${fmtValue(o, options[o.name])}`);
     }
@@ -281,14 +318,14 @@ export function preannotateBlock(page, hooks) {
         !ordered.length ? el('p', { class: 'hint' }, t('pre.classes_no_match')) : null);
     }
     return el('div', { class: 'pre-set-block' },
-      el('h4', { id: 'pre-classes-h' }, t('pre.classes_title')),
+      el('h4', { id: 'pre-classes-h' }, t(tk('pre.classes_title'))),
       el('div', { class: 'pre-set-tools' },
-        el('span', { class: 'muted' }, t('pre.classes_count', { n: num(chosen.length), total: num(usable.length) })),
+        el('span', { class: 'muted' }, t(tk('pre.classes_count'), { n: num(chosen.length), total: num(usable.length) })),
         el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(model, usable) }, t('pre.classes_all')),
         el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(model, []) }, t('pre.classes_none_btn')),
         el('button', { type: 'button', class: 'btn small', onclick: () => setClasses(model, usable.filter((c) => !chosen.includes(c))) }, t('pre.classes_invert'))),
       picker,
-      !chosen.length && usable.length ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), t('pre.classes_none')) : null,   // the Start button points here
+      !chosen.length && usable.length ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), t(tk('pre.classes_none'))) : null,   // the Start button points here
       outside.length ? el('p', { class: 'hint' }, t('pre.classes_outside', { names: outside.slice(0, 10).join(', ') + (outside.length > 10 ? '…' : '') })) : null);
   }
   function settingsBlock(model) {
@@ -316,7 +353,7 @@ export function preannotateBlock(page, hooks) {
           more.length ? el('details', { class: 'pre-more', open: form.more || moreChanged, ontoggle: (e) => { form.more = e.currentTarget.open; } },
             el('summary', null, t('pre.params_more')),
             el('div', { class: 'pre-opts' }, ...more.map((o) => optionField(model, o)))) : null) : null,
-        problem && problem !== t('pre.classes_none') ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), problem) : null,   // no classes: said once, under them (#663)
+        problem && problem !== t(tk('pre.classes_none')) ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), problem) : null,   // no classes: said once, under them (#663)
         anyChanged ? el('div', { class: 'pre-set-foot' }, el('button', { type: 'button', class: 'btn small', onclick: () => { settings[model.number] = { options: {}, classes: null }; remember(); draw(true); } }, t('pre.set_reset_all'))) : null));
   }
   /* the settings a run used, in one line, and a way to fill the form with them */
@@ -324,9 +361,10 @@ export function preannotateBlock(page, hooks) {
     const model = (data.models || []).find((m) => m.number === r.model);
     const schema = model ? model.options || [] : [];
     const options = r.options || { confidence: r.threshold };
-    const conf = `${t('pre.threshold')} ${nf3.format(options.confidence != null ? options.confidence : r.threshold || 0)}`;
+    const confidence = options.confidence != null ? options.confidence : r.threshold;
+    const conf = confidence != null ? `${t('pre.threshold')} ${nf3.format(confidence)}` : null;   // a regression model has none (#712)
     const rest = summaryParts(options, schema.filter((o) => o.name !== 'confidence'), r.classes ? r.classes.length : null, model ? usableClasses(model).length : (r.classes || []).length);
-    return [conf, ...rest].join(' · ');
+    return [conf, ...rest].filter(Boolean).join(' · ') || t('pre.set_default');
   }
   function repeatRun(r) {
     const model = (data.models || []).find((m) => m.number === r.model && m.supported);
@@ -349,8 +387,8 @@ export function preannotateBlock(page, hooks) {
     const r = (data.runs || [])[0];
     if (!r || r.status !== 'done' || r.number <= seenRun) return null;
     const c = r.counts || {};
-    if (!c.images && c.empty) return el('p', { class: 'pre-note warn' }, icon('warning', 16), t('pre.result_none_long', { v: nf3.format(r.threshold || 0) }));
-    return el('p', { class: 'pre-note ok' }, icon('check', 16), t('pre.result_done', { images: num(c.images || 0), objects: num(c.objects || 0) }));
+    if (!c.images && c.empty && !regression()) return el('p', { class: 'pre-note warn' }, icon('warning', 16), t('pre.result_none_long', { v: nf3.format(r.threshold || 0) }));
+    return el('p', { class: 'pre-note ok' }, icon('check', 16), t(tk('pre.result_done'), { images: num(c.images || 0), objects: num(c.objects || 0) }));
   }
 
   function liveLine(run) {
@@ -362,6 +400,22 @@ export function preannotateBlock(page, hooks) {
       el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => cancel(run) }, t('jobs.stop')));
   }
 
+  /* the buttons of a task waiting for review: the tools, or the Images screen for suggested values (#712) */
+  function reviewActions(x) {
+    if (regression()) {
+      return [
+        el('button', { type: 'button', class: 'btn small', onclick: () => hooks.reviewImages(x.id) }, icon('images', 14), t('pre.review_images')),
+        el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(x) }, icon('check', 14), t('pre.accept')),
+        el('button', { type: 'button', class: 'btn small danger-outline', onclick: () => rejectTask(x) }, icon('close', 14), t('pre.reject')),
+      ];
+    }
+    return [
+      el('button', { type: 'button', class: 'btn small', onclick: () => hooks.reviewCvat(x.id) }, icon('cvat', 14), t('pre.review_cvat')),
+      el('button', { type: 'button', class: 'btn small', onclick: () => hooks.reviewFiftyone() }, icon('fiftyone', 14), t('pre.review_fiftyone')),
+      el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(x) }, icon('check', 14), t('pre.accept')),
+    ];
+  }
+
   function reviewBlock() {
     const pending = (data.tasks || []).filter((x) => x.unreviewed > 0);
     return el('section', { class: 'pre-section', 'aria-labelledby': 'pre-h-review' },
@@ -370,13 +424,10 @@ export function preannotateBlock(page, hooks) {
         ? el('ul', { class: 'pre-review' }, ...pending.map((x) => el('li', { class: 'pre-row' },
           el('div', { class: 'pre-row-text' },
             el('strong', null, x.name),
-            el('span', { class: 'muted' }, tn('pre.pending', x.unreviewed, { models: (x.models || []).join(', ') }))),
-          el('div', { class: 'pre-row-actions' },
-            el('button', { type: 'button', class: 'btn small', onclick: () => hooks.reviewCvat(x.id) }, icon('cvat', 14), t('pre.review_cvat')),
-            el('button', { type: 'button', class: 'btn small', onclick: () => hooks.reviewFiftyone() }, icon('fiftyone', 14), t('pre.review_fiftyone')),
-            el('button', { type: 'button', class: 'btn small', onclick: () => acceptTask(x) }, icon('check', 14), t('pre.accept'))))))
+            el('span', { class: 'muted' }, tn(tk('pre.pending'), x.unreviewed, { models: (x.models || []).join(', ') }))),
+          el('div', { class: 'pre-row-actions' }, ...reviewActions(x)))))
         : el('p', { class: 'muted' }, t('pre.review_none')),
-      pending.length ? el('p', { class: 'hint' }, t('pre.review_help')) : null);
+      pending.length ? el('p', { class: 'hint' }, t(tk('pre.review_help'))) : null);
   }
 
   function historyBlock() {
@@ -386,8 +437,8 @@ export function preannotateBlock(page, hooks) {
       if (ACTIVE(r)) return t(r.status === 'queued' ? 'pre.queued' : 'pre.running', { done: num(r.done || 0), total: num(r.total || 0) });
       if (r.status === 'done') {
         const c = r.counts || {};
-        if (!c.images && c.empty) return t('pre.result_none', { v: nf3.format(r.threshold || 0) });   // the model was never that sure
-        return t('pre.result', { images: num(c.images || 0), objects: num(c.objects || 0) });
+        if (!c.images && c.empty && r.threshold != null) return t('pre.result_none', { v: nf3.format(r.threshold) });   // the model was never that sure
+        return t(tk('pre.result'), { images: num(c.images || 0), objects: num(c.objects || 0) });
       }
       if (r.status === 'failed') return `${t('tr.st_failed')}: ${r.error === 'interrupted' ? t('md.interrupted') : r.error}`;
       return t('tr.st_cancelled');
@@ -399,7 +450,7 @@ export function preannotateBlock(page, hooks) {
         el('tbody', null, ...runs.map((r) => el('tr', null,
           el('th', { scope: 'row' }, String(r.number)),
           el('td', null, `m${r.model} · ${r.model_label || ''}`),
-          el('td', null, `${r.task_name || r.task} · ${t(r.scope === 'unlabeled' ? 'pre.scope_unlabeled' : 'pre.scope_unreviewed')}`),
+          el('td', null, `${r.task_name || r.task} · ${t(r.scope === 'unlabeled' ? tk('pre.scope_unlabeled') : 'pre.scope_unreviewed')}`),
           el('td', null, runSettings(r)),
           el('td', { class: r.status === 'failed' ? 'pre-fail' : null }, status(r)),
           el('td', null, fmtDateTime(r.finished || r.created)),
@@ -420,10 +471,6 @@ export function preannotateBlock(page, hooks) {
       return;
     }
     sig = s2;
-    if (regression()) {   // no model fills values yet: one line instead of a form that cannot work
-      fill(node, el('p', { class: 'report-line' }, icon('info'), t('pre.regression_later')));
-      return;
-    }
     if (!(data.models || []).length) {
       loadPublic();
       fill(node, el('div', { class: 'ds-empty' }, icon('star', 28), el('p', { class: 'muted' }, t(publicAvailable ? 'pre.no_models' : 'pre.no_models_train')),

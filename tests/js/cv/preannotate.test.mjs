@@ -7,9 +7,9 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { modelOptionText, preannotateBlock } = await import('../../../src/activelabel/web/static/js/cv/preannotate.js');
+const { modelOptionText, preannotateBlock, textKey } = await import('../../../src/activelabel/web/static/js/cv/preannotate.js');
 
-setMessages({ 'pre.none_supported': 'No model can pre-annotate this project yet', 'pre.regression_later': 'Pre-annotation for regression is coming later.' }, 'en');
+setMessages({ 'pre.none_supported': 'No model can pre-annotate this project yet' }, 'en');
 
 /** Runs fn with the API answering `body`; returns the URLs asked. */
 async function withApi(body, fn) {
@@ -37,11 +37,35 @@ test('the tab reads the pre-annotations of the project and says when no model fi
   assert.equal(typeof pre.choose, 'function');
 });
 
-test('a regression project says pre-annotation is coming later, with no form (#619)', async () => {
-  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'regression' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
-  await withApi({ models: [], runs: [] }, () => pre.load());
-  assert.match(pre.node.textContent, /coming later/);
-  assert.equal(pre.node.querySelector('select, button'), null);
+test('#712: a regression project pre-annotates values: targets, no confidence, review in Images', async () => {
+  setMessages({
+    'pre.form_intro_values': 'Suggests values', 'pre.classes_title_values': 'Targets of the model', 'pre.scope_unlabeled_values': 'Without values',
+    'pre.pending_values_one': '{n} image with values by {models}', 'pre.pending_values_other': '{n} images with values by {models}',
+    'pre.review_images': 'Review in Images', 'pre.accept': 'Accept', 'pre.reject': 'Reject', 'pre.review_cvat': 'Review in CVAT',
+    'pre.result_values': 'Images: {images}, values: {objects}', 'pre.set_default': 'default',
+  }, 'en');
+  assert.equal(textKey('pre.pending', true), 'pre.pending_values');
+  assert.equal(textKey('pre.pending', false), 'pre.pending');
+  assert.equal(textKey('pre.model', true), 'pre.model');   // a text that says the same in both
+  const model = { number: 2, supported: true, current: true, label: 'ResNet-18', task_kind: 'regression', options: [], classes: [{ name: 'age', in_project: true }, { name: 'h', in_project: true }] };
+  const task = { id: 1, name: 'T1', images: 3, unlabeled: 1, unreviewed: 2, models: ['m2'] };
+  const run = { number: 1, model: 2, model_label: 'ResNet-18', task: 1, task_name: 'T1', scope: 'unlabeled', status: 'done', threshold: null, options: {}, counts: { images: 2, objects: 4 } };
+  const reviewed = [];
+  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'regression' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {}, reviewImages: (id) => reviewed.push(id) });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], tasks: [task], runs: [run] }, () => pre.load());
+  const text = pre.node.textContent;
+  assert.match(text, /Suggests values/);
+  assert.match(text, /Targets of the model/);
+  assert.match(text, /2 images with values by m2/);
+  assert.match(text, /Images: 2, values: 4/);
+  assert.equal(pre.node.querySelector('#pre-opt-confidence'), null);   // no confidence for a value
+  assert.doesNotMatch(text, /Review in CVAT/);
+  const button = [...pre.node.querySelectorAll('button')].find((x) => x.textContent === 'Review in Images');
+  button.click();
+  assert.deepEqual(reviewed, [1]);
+  assert.ok([...pre.node.querySelectorAll('button')].some((x) => x.textContent === 'Reject'));
+  pre.node.remove();
 });
 
 test('the confidence field counts its steps from a multiple of the step, and "no class" is said once (#663)', async () => {

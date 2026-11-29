@@ -1,22 +1,25 @@
 import importlib.util
 import json
+import textwrap
 from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
-from training_fakes import FAKE_PREDICT, tmp_dirs, wait_for
+from api_client import make_client, upload
+from sample_images import make_image
+from training_fakes import FAKE_PREDICT, FakeEnv, tmp_dirs, wait_for
 
 from activelabel import jobs, preannotate
 from activelabel.annotate.sessions import select_images
 from activelabel.datasets import DatasetOptions, plan_split
-from activelabel.labels import Label, load_annotations, save_annotations
+from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.training import runs
 from activelabel.training.config import RunConfig
 from activelabel.training.models import ModelNotFound, ModelStore
-from activelabel.training.runner import Predictor, RunnerError
+from activelabel.training.runner import Predictor, RunnerError, TrainingRunner
 from activelabel.training.runs import RunStore
 
 
@@ -95,6 +98,7 @@ def test_rules_never_overwrite_people(pre):
         "dropped_class": 1,
         "dropped_unchosen": 0,
         "dropped_geometry": 0,
+        "kept_reviewed": 0,
     }
     images = load_annotations(project_dir).images
     assert images[labelled][0].score is None and empty[4] not in images and empty[5] not in images
@@ -149,6 +153,7 @@ def test_preannotate_end_to_end(pre):
             "dropped_class": 0,
             "dropped_unchosen": 0,
             "dropped_geometry": 0,
+            "kept_reviewed": 0,
             "unreadable": 0,
             "removed_classes": [],
         }
@@ -542,3 +547,115 @@ def test_predict_without_logits_and_a_failing_worker_still_clean_up(pre):
     wait_for(lambda: runner.tool_job(job).status == "done")
     assert [e for e in seen if e["event"] == "prediction"] and all("logits" not in e for e in seen)
     assert tmp_dirs(runner) == []
+
+
+# a saved regression model (#712) predicts, per image, the value of each target it is asked for
+FAKE_VALUES = textwrap.dedent(
+    """
+    import json, sys
+    from pathlib import Path
+
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    Path(spec["checkpoint"]).with_name("values_spec.json").write_text(json.dumps(spec))
+    for step, item in enumerate(spec["items"], start=1):
+        keep = spec["keep"]
+        labels = [
+            {"label": c, "value": 10.0 * step + k, "model": spec["model"]}
+            for k, c in enumerate(spec["classes"])
+            if keep is None or c in keep
+        ]
+        print(json.dumps({"event": "prediction", "id": item["id"], "labels": labels}), flush=True)
+        print(json.dumps({"event": "progress", "step": step, "steps": len(spec["items"])}), flush=True)
+    print(json.dumps({"event": "done", "results": {"images": len(spec["items"])}}), flush=True)
+    """
+)
+
+
+@pytest.fixture
+def values(tmp_path):
+    """A regression project (age, h) of 3 images: the first has both values, the second age, the third none.
+
+    Its saved model m1 is a regression model (its files are fakes, the fake predict script reads none).
+    """
+    client, state = make_client(tmp_path)
+    body = {"name": "R", "task": "regression", "classes": ["age", "h"]}
+    assert client.post("/api/projects", json=body).status_code == 200
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(3)]
+    assert upload(client, 1, paths).status_code == 200
+    ids = [r.id for r in state.manifest(1).all()]
+    project_dir = state.store.dir(1)
+    images = {ids[0]: [Label("age", value=30.0), Label("h", value=1.7)], ids[1]: [Label("age", value=20.0)]}
+    save_annotations(project_dir, AnnotationSet(Task.REGRESSION, ["age", "h"], images, {}))
+    folder = ModelStore(project_dir).path(1)
+    folder.mkdir(parents=True)
+    card = {"number": 1, "model": "reg_resnet18", "task_kind": "regression", "classes": ["age", "h"]}
+    (folder / "model.json").write_text(json.dumps({**card, "metric": "rmse", "value": 2.5}))
+    config = RunConfig(dataset=1, model="reg_resnet18", metric="rmse")
+    (folder / "config.yaml").write_text(config.to_yaml())
+    (folder / "best.pt").write_bytes(b"weights")
+    (tmp_path / "predict.py").write_text(FAKE_VALUES)
+    runner = TrainingRunner(
+        tmp_path / "ws",
+        state.store.dir,
+        lambda: [1],
+        environment=FakeEnv(tmp_path / "ws"),
+        scripts=lambda kind: tmp_path / "worker.py",
+        poll=0.05,
+    )
+    state.runner = runner
+    yield client, state, ids
+    runner.shutdown()
+
+
+def finished(client):
+    return wait_for(
+        lambda: (
+            (r := client.get("/api/projects/1/preannotations").json()["runs"][0])["status"]
+            in ("done", "failed")
+            and r
+        )
+    )
+
+
+def test_a_regression_model_pre_annotates_the_images_without_values(values):
+    client, state, ids = values
+    overview = client.get("/api/projects/1/preannotations").json()
+    (model,) = overview["models"]
+    assert model["supported"] and model["options"] == [] and model["suggested_threshold"] is None
+    assert [c["name"] for c in model["classes"]] == ["age", "h"]
+    started = client.post("/api/projects/1/preannotations", json={"task": 1, "model": 1})
+    assert started.status_code == 200, started.text
+    assert (started.json()["threshold"], started.json()["options"]) == (None, {})
+    run = finished(client)
+    assert run["status"] == "done", run
+    assert (run["counts"]["images"], run["counts"]["objects"]) == (1, 2)
+    spec = json.loads((state.store.dir(1) / "models" / "m1" / "values_spec.json").read_text())
+    assert (spec["task"], spec["worker"], spec["threshold"], spec["options"]) == (
+        "regression",
+        "worker",
+        0.0,
+        {},
+    )
+    saved = load_annotations(state.store.dir(1)).images
+    assert [lb.as_dict() for lb in saved[ids[2]]] == [
+        {"label": "age", "model": "m1", "value": 10.0},
+        {"label": "h", "model": "m1", "value": 11.0},
+    ]
+    assert [lb.as_dict() for lb in saved[ids[1]]] == [{"label": "age", "value": 20.0}]  # a person's image
+
+
+def test_redoing_values_keeps_what_people_gave(values):
+    client, state, ids = values
+    project_dir = state.store.dir(1)
+    annotations = load_annotations(project_dir)
+    annotations.images[ids[1]].append(Label("h", value=1.5, model="m1"))  # waiting: its h is predicted
+    save_annotations(project_dir, annotations)
+    body = {"task": 1, "model": 1, "scope": "unreviewed", "classes": ["age", "h"]}
+    assert client.post("/api/projects/1/preannotations", json=body).status_code == 200
+    run = finished(client)
+    assert run["status"] == "done" and run["counts"]["kept_reviewed"] == 1, run
+    saved = load_annotations(project_dir).images
+    assert [lb.as_dict() for lb in saved[ids[1]]] == [
+        {"label": "age", "value": 20.0},
+        {"label": "h", "model": "m1", "value": 11.0},
+    ]

@@ -1,16 +1,21 @@
 """Pre-annotation: labels made by a saved model, to be reviewed by a person (see docs/PREANNOTATE.md).
 
 A pre-annotated label is an ordinary label with a ``score`` (the model's confidence) and the
-``model`` that made it (``m1``…). It stays a pre-annotation until a person reviews it: anything that
-comes back from CVAT or FiftyOne replaces it, and *accept* keeps it as it is but marks it reviewed
-(score and model removed). Dataset versions ignore labels with a score, so a pre-annotation never
-trains a model by accident.
+``model`` that made it (``m1``…). A predicted regression value (#712) has no confidence: it is the
+``value`` of its target with only the ``model`` (see :func:`activelabel.labels.is_preannotation`). It stays
+a pre-annotation until a person reviews it: anything that comes back from CVAT or FiftyOne replaces it,
+*accept* keeps it as it is but marks it reviewed (score and model removed) and *reject* removes it.
+Dataset versions ignore pre-annotations, so a pre-annotation never trains a model by accident.
 
 Rules that keep people's work safe:
 
 - a pre-annotation never replaces a label made by a person;
 - ``unlabeled`` fills only images without labels; ``unreviewed`` redoes only images whose labels are
   all pre-annotations (for example with a better model).
+
+A regression image is reviewed value by value (the Images screen accepts or rejects each suggestion): it
+waits for review while ANY of its values is a prediction, and redoing it replaces only the predicted values,
+never a value typed or accepted by a person.
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ from activelabel.labels import (
     Label,
     annotations_lock,
     geometry_problem,
+    is_preannotation,
     load_annotations,
     save_annotations,
 )
@@ -42,8 +48,9 @@ from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 
 SCOPES = ("unlabeled", "unreviewed")
-#: Kinds of task a model can pre-annotate now (segmentation masks become polygons: see ``mask_labels``).
-KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
+#: Kinds of task a model can pre-annotate now (segmentation masks become polygons: see ``mask_labels``;
+#: regression models predict values, #712).
+KINDS = ("classification", "detection", "keypoints", "instance", "semantic", "regression")
 #: The project type whose labels each kind of model makes.
 KIND_TASK = {
     "classification": Task.CLASSIFICATION,
@@ -51,6 +58,7 @@ KIND_TASK = {
     "keypoints": Task.KEYPOINTS,
     "instance": Task.SEGMENTATION,
     "semantic": Task.SEGMENTATION,
+    "regression": Task.REGRESSION,
 }
 MIN_REGION = 0.0002  # a mask region smaller than this share of the image is noise, not an object
 SIMPLIFY = 0.004  # polygon simplification: tolerance as a share of the region's perimeter (min. 1 pixel)
@@ -72,23 +80,12 @@ def _lock(path: Path) -> threading.RLock:
         return _LOCKS.setdefault(path.resolve(), threading.RLock())
 
 
-def is_preannotation(label: Label) -> bool:
-    """True for a label made by a model and not reviewed yet.
-
-    Args:
-        label: the label to check.
-
-    Returns:
-        Whether the label has a ``score``.
-    """
-    return label.score is not None
-
-
 def image_state(images: dict[str, list[Label]], image_id: str) -> str:
     """``none`` (not in the annotations), ``pre`` (only pre-annotations) or ``human``.
 
     An image listed with no labels is ``human``: a person reviewed it and found nothing (a background
-    image), for example after deleting a model's wrong box; it is never pre-annotated again.
+    image), for example after deleting a model's wrong box; it is never pre-annotated again. An image
+    with values (regression) is ``pre`` while any of its values is a prediction: they are reviewed one by one.
 
     Args:
         images: image id -> its labels (the annotations of the project).
@@ -100,7 +97,8 @@ def image_state(images: dict[str, list[Label]], image_id: str) -> str:
     if image_id not in images:
         return "none"
     labels = images[image_id]
-    if labels and all(is_preannotation(lb) for lb in labels):
+    waiting = any if any(lb.value is not None for lb in labels) else all
+    if labels and waiting(is_preannotation(lb) for lb in labels):
         return "pre"
     return "human"
 
@@ -245,7 +243,7 @@ def project_keypoints(project_dir: Path) -> int | None:
     """
     annotations = load_annotations(project_dir)
     labels = (lb for items in (annotations.images if annotations else {}).values() for lb in items)
-    return common_count(len(lb.keypoints or []) for lb in labels if lb.score is None)
+    return common_count(len(lb.keypoints or []) for lb in labels if not is_preannotation(lb))
 
 
 def fits(kind: str, project_task: Task) -> bool:
@@ -339,7 +337,8 @@ def apply_predictions(
     labelled (or reviewed as empty) meanwhile, with ``unreviewed`` an image that now has a reviewed
     label, and an image deleted or excluded meanwhile. Only labels of the project's CURRENT classes and
     with the shape its task needs are kept, and only of the classes chosen for the run; the others are
-    counted, not written.
+    counted, not written. In a regression project the values a person typed or accepted stay as they are:
+    only the targets without one get the model's value (the old predicted values are replaced).
 
     Args:
         project_dir: folder of the project.
@@ -352,7 +351,8 @@ def apply_predictions(
         ``{"images": written, "objects": labels written, "skipped": images left as they were,
         "empty": images the model found nothing in, "dropped_class": labels of a class the project does
         not have, "dropped_unchosen": labels of a class not chosen for the run, "dropped_geometry": labels
-        without the shape of the task}``.
+        without the shape of the task, "kept_reviewed": predicted values not written because a person's value
+        of that target is there (regression)}``.
     """
     manifest = Manifest(project_dir).load()
     with annotations_lock(project_dir):
@@ -369,16 +369,21 @@ def apply_predictions(
             "dropped_class": 0,
             "dropped_unchosen": 0,
             "dropped_geometry": 0,
+            "kept_reviewed": 0,
         }
         wanted = "none" if scope == "unlabeled" else "pre"
+        order = {name: i for i, name in enumerate(project.classes)}
         for image_id, labels in predictions.items():
             gone = image_id not in manifest or manifest[image_id].status != ACTIVE
             if gone or image_state(annotations.images, image_id) != wanted:
                 counts["skipped"] += 1
                 continue
+            # only a regression image can be waiting with reviewed labels: the values a person gave
+            reviewed = [lb for lb in annotations.images.get(image_id, []) if not is_preannotation(lb)]
+            taken = {lb.label for lb in reviewed}
             kept = []
             for lb in labels:
-                if lb.score is None:
+                if not is_preannotation(lb):
                     continue
                 if lb.label not in classes:
                     counts["dropped_class"] += 1
@@ -386,41 +391,90 @@ def apply_predictions(
                     counts["dropped_unchosen"] += 1
                 elif geometry_problem(project.task, lb):
                     counts["dropped_geometry"] += 1
+                elif lb.label in taken:
+                    counts["kept_reviewed"] += 1
                 else:
                     kept.append(lb)
             if kept:
-                annotations.images[image_id] = kept
+                merged = reviewed + kept
+                if project.task is Task.REGRESSION:  # the values in the order of the targets
+                    merged.sort(key=lambda lb: order.get(lb.label, len(order)))
+                annotations.images[image_id] = merged
                 counts["images"] += 1
                 counts["objects"] += len(kept)
             else:
-                annotations.images.pop(image_id, None)  # an old pre-annotation goes, nothing replaces it
+                if reviewed:
+                    annotations.images[image_id] = reviewed  # the old predicted values go
+                else:
+                    annotations.images.pop(image_id, None)  # an old pre-annotation goes, nothing replaces it
                 counts["empty"] += 1
         save_annotations(project_dir, annotations)
     return counts
 
 
-def accept(project_dir: Path, image_ids: list[str]) -> int:
+def accept(project_dir: Path, image_ids: list[str], classes: Iterable[str] | None = None) -> int:
     """Mark the pre-annotations of these images as reviewed (kept as they are).
 
     Args:
         project_dir: folder of the project.
         image_ids: the images to accept (those without pre-annotations are ignored).
+        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
 
     Returns:
         How many images changed.
     """
+    only = None if classes is None else set(classes)
     with annotations_lock(project_dir):
         annotations = load_annotations(project_dir)
         if not annotations:
             return 0
         changed = 0
         for image_id in image_ids:
-            labels = annotations.images.get(image_id)
-            if not labels or not any(is_preannotation(lb) for lb in labels):
-                continue
-            for lb in labels:
+            picked = [
+                lb
+                for lb in annotations.images.get(image_id) or []
+                if is_preannotation(lb) and (only is None or lb.label in only)
+            ]
+            for lb in picked:
                 lb.score = None
                 lb.model = None
+            changed += 1 if picked else 0
+        if changed:
+            save_annotations(project_dir, annotations)
+    return changed
+
+
+def reject(project_dir: Path, image_ids: list[str], classes: Iterable[str] | None = None) -> int:
+    """Remove the pre-annotations of these images; the labels a person made or accepted stay.
+
+    An image left with no label leaves the annotations, as if it had never been pre-annotated: it can be
+    pre-annotated again (it is not an image reviewed as empty).
+
+    Args:
+        project_dir: folder of the project.
+        image_ids: the images whose pre-annotations go (those without pre-annotations are ignored).
+        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
+
+    Returns:
+        How many images changed.
+    """
+    only = None if classes is None else set(classes)
+    with annotations_lock(project_dir):
+        annotations = load_annotations(project_dir)
+        if not annotations:
+            return 0
+        changed = 0
+        for image_id in image_ids:
+            labels = annotations.images.get(image_id) or []
+            left = [
+                lb for lb in labels if not is_preannotation(lb) or (only is not None and lb.label not in only)
+            ]
+            if len(left) == len(labels):
+                continue
+            if left:
+                annotations.images[image_id] = left
+            else:
+                annotations.images.pop(image_id, None)
             changed += 1
         if changed:
             save_annotations(project_dir, annotations)

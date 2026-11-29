@@ -1524,8 +1524,9 @@ class TrainingRunner:
             self.tmp_root.mkdir(parents=True, exist_ok=True)
             tmp = Path(tempfile.mkdtemp(prefix=f"p{number}-", dir=self.tmp_root))
             # a run stored before the settings existed has only its threshold: the defaults for the rest
+            stored = run.get("options")
             options = preannotate_options.resolve(
-                kind, run.get("options") or {"confidence": float(run["threshold"])}
+                kind, stored if stored is not None else {"confidence": float(run["threshold"])}
             )
             keep = run.get("classes")
             spec = self.prediction_spec(predictor, items, options, keep, str(run.get("device") or "auto"))
@@ -1673,8 +1674,9 @@ class TrainingRunner:
         Args:
             predictor: the checked model (:meth:`predictor`).
             items: ``[{"id", "path"}]`` of the images to predict.
-            options: inference settings (``preannotate_options.resolve``; ``confidence`` is the threshold).
-            keep: the classes to keep (None: every class).
+            options: inference settings (``preannotate_options.resolve``; ``confidence`` is the threshold,
+                absent for a regression model).
+            keep: the classes to keep (None: every class; regression: the targets).
             device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
 
         Returns:
@@ -1684,7 +1686,7 @@ class TrainingRunner:
         spec: dict[str, Any] = {
             "task": predictor.kind,
             "classes": list(card.get("classes") or []),
-            "threshold": float(options["confidence"]),
+            "threshold": float(options.get("confidence", 0.0)),  # a regression model has no confidence
             "options": options,
             "keep": keep,
             "model": f"m{card['number']}",

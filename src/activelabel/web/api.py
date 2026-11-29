@@ -31,6 +31,7 @@ from activelabel.labels import (
     AnnotationSet,
     annotations_lock,
     annotations_path,
+    image_values,
     load_annotations,
     save_annotations,
 )
@@ -832,10 +833,8 @@ def list_images(
             item["classes"] = sorted({lb.label for lb in annotations.images.get(record.id, [])})
         if record.id in scores:
             item["uniqueness"] = scores[record.id]
-        if measured and annotations:
-            item["values"] = {
-                lb.label: lb.value for lb in annotations.images.get(record.id, []) if lb.value is not None
-            }
+        if measured and annotations:  # the values, and the predicted ones waiting for review (#712)
+            item["values"], item["suggested"] = image_values(annotations.images.get(record.id, []))
         original = duplicate_of.get(record.id)
         if original and "near_duplicate" in record.issues:
             item["duplicate_of"], item["duplicate_of_name"] = original, names.get(original, "")

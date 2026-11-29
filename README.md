@@ -109,7 +109,8 @@ project is its *type*.)
      annotations, to review) and the top classes, with a search and *Show all*.
    - *Pre-annotate* (*Pré-anotar*): a saved model, or a public pretrained one (COCO), suggests
      labels for the images of a task; in the FiftyOne App they show in their own field (`predictions`),
-     are fixed with the mouse and accepted into the ground truth (*Aceitar pré-anotações*); see
+     are fixed with the mouse and accepted into the ground truth (*Aceitar pré-anotações*). A regression
+     model suggests values, accepted or rejected one by one in the Images cards; see
      [docs/PREANNOTATE.md](docs/PREANNOTATE.md).
    - *CVAT*: link the project to CVAT and synchronise annotations in both directions with
      *Compare with CVAT* (*Comparar com o CVAT*), a review, and *Apply synchronisation*
@@ -228,8 +229,8 @@ project is its *type*.)
    `.pt`, ONNX or a Hugging Face model), checked on a few images first; the file is never run in the app
    ([docs/PREANNOTATE.md](docs/PREANNOTATE.md)). The
    current model pre-annotates new images (*Annotations*, *Pre-annotate*, or *Pre-annotate with this
-   one* on its card) for classification, detection, keypoints and both kinds of segmentation (masks
-   become polygons).
+   one* on its card) for classification, detection, keypoints, both kinds of segmentation (masks
+   become polygons) and regression (values, reviewed on the Images screen).
 
 ### Activities
 

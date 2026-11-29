@@ -9,7 +9,6 @@ from pydantic import BaseModel
 
 from activelabel import preannotate, preannotate_options
 from activelabel.errors import CodedError
-from activelabel.tasks import Task, refuse_regression
 from activelabel.training import devices
 from activelabel.training.catalog import get_model
 from activelabel.training.models import ModelNotFound, ModelStore
@@ -34,10 +33,19 @@ class StartBody(BaseModel):
     classes: list[str] | None = None  # classes to write; None: every class of the model the project has
 
 
-class AcceptBody(BaseModel):
-    """Body of POST /projects/{id}/preannotations/accept: one task, or every task when omitted."""
+class ReviewBody(BaseModel):
+    """Body of POST /projects/{id}/preannotations/accept and /reject.
+
+    Attributes:
+        task: the task whose pre-annotations are reviewed (every task when omitted).
+        images: these images instead of a task (for example one image of the Images screen).
+        classes: only the pre-annotations of these classes (regression: of these targets); every one when
+            omitted.
+    """
 
     task: int | None = None
+    images: list[str] | None = None
+    classes: list[str] | None = None
 
 
 def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
@@ -99,17 +107,15 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        ``{models, tasks, runs}`` (no models for a regression project: none fills values yet, #619);
-        each model has its ``classes`` (``name``, ``in_project``), the
+        ``{models, tasks, runs}``; each model has its ``classes`` (``name``, ``in_project``; the targets of a
+        regression model, #712), the
         ``options`` its kind takes (see :func:`activelabel.preannotate_options.schema`) and the confidence its
         validation suggested (``suggested_threshold``, the default confidence; ``None`` without one).
     """
-    project = state.project(project_id)
+    state.project(project_id)
     project_dir = state.store.dir(project_id)
     return {
-        "models": []
-        if project.task is Task.REGRESSION
-        else _models(state, project_id),  # none fills values yet
+        "models": _models(state, project_id),
         "tasks": preannotate.task_counts(project_dir),
         "runs": preannotate.PreannotationStore(project_dir).list(),
     }
@@ -129,10 +135,6 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
     Returns:
         The queued pre-annotation run.
     """
-    try:
-        refuse_regression(state.project(project_id).task)
-    except CodedError as error:
-        raise bad_request(error) from None
     project_dir = state.store.dir(project_id)
     try:
         card = ModelStore(project_dir).get(body.model)
@@ -203,7 +205,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         task=body.task,
         task_name=task_name,
         scope=body.scope,
-        threshold=options["confidence"],
+        threshold=options.get("confidence"),  # a regression model has none
         options=options,
         classes=classes,
         total=len(images),
@@ -234,22 +236,56 @@ def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, A
         raise ApiError(404, "preannotation_not_found", "This pre-annotation does not exist.") from None
 
 
+def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:
+    """The images a review of pre-annotations applies to.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        body: The images, or the task (every task when neither is given).
+
+    Returns:
+        The image ids: those named, or the images of the task waiting for review.
+
+    Raises:
+        ApiError: ``task_not_found`` (404) for an unknown task.
+    """
+    state.project(project_id)
+    if body.images is not None:
+        return list(body.images)  # an image without pre-annotations is left as it is
+    try:
+        return preannotate.unreviewed_images(state.store.dir(project_id), body.task)
+    except CodedError as error:
+        raise ApiError(404, error.code, str(error), **error.params) from None
+
+
 @router.post("/projects/{project_id}/preannotations/accept")
-def accept(project_id: int, body: AcceptBody, state: AppState = STATE) -> dict[str, Any]:
-    """Keep the pre-annotations of a task (or of every task) as they are, marked as reviewed.
+def accept(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[str, Any]:
+    """Keep pre-annotations as they are, marked as reviewed: of a task, of every task or of some images.
 
     Args:
         project_id: Id of the project.
-        body: The task to accept (every task when omitted).
+        body: The task or images to accept and, optionally, only some classes (regression: targets).
         state: The shared state of the application.
 
     Returns:
-        ``{accepted}``: how many images were marked as reviewed.
+        ``{accepted}``: how many images changed.
     """
-    state.project(project_id)
-    project_dir = state.store.dir(project_id)
-    try:
-        images = preannotate.unreviewed_images(project_dir, body.task)
-    except CodedError as error:
-        raise ApiError(404, error.code, str(error), **error.params) from None
-    return {"accepted": preannotate.accept(project_dir, images)}
+    images = _reviewed(state, project_id, body)
+    return {"accepted": preannotate.accept(state.store.dir(project_id), images, body.classes)}
+
+
+@router.post("/projects/{project_id}/preannotations/reject")
+def reject(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[str, Any]:
+    """Remove pre-annotations (the labels people made or accepted stay): of a task, every task or some images.
+
+    Args:
+        project_id: Id of the project.
+        body: The task or images to reject and, optionally, only some classes (regression: targets).
+        state: The shared state of the application.
+
+    Returns:
+        ``{rejected}``: how many images changed.
+    """
+    images = _reviewed(state, project_id, body)
+    return {"rejected": preannotate.reject(state.store.dir(project_id), images, body.classes)}

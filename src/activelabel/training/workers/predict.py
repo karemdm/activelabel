@@ -1,8 +1,9 @@
 """Labels from a saved model for new images (run by ActiveLabel in the training environment).
 
 Usage: ``python predict.py spec.json``. The spec has ``checkpoint`` (``best.pt``), ``worker`` (the
-training worker module that builds the network: ``classification`` or ``detection``), ``task``
-(``classification``, ``detection`` or ``keypoints``), ``build`` (what that worker's ``build_model``
+training worker module that builds the network: ``classification`` or ``detection``; a regression network is
+built by ``classification``), ``task`` (``classification``, ``detection``, ``keypoints``, ``instance``,
+``semantic`` or ``regression``), ``build`` (what that worker's ``build_model``
 reads), ``classes`` (in the order of the network's outputs), ``threshold`` (lowest confidence kept),
 ``model`` (the saved model's name, e.g. ``m1``), ``items`` (``[{"id", "path"}]``) and ``device`` (``auto``,
 ``cpu``, ``cuda:N`` or ``mps``; ``auto`` when absent). Optional: ``options`` (the inference parameters of the
@@ -18,7 +19,8 @@ holds, and its ``mapping`` turns its categories into project classes (no ``mappi
 for the check run of the model).
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), one ``prediction`` per image
-(``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image), then
+(``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image; a regression model
+gives one label per target with its ``value`` and ``model`` and no ``score``, #712), then
 ``done`` (``{"images", "objects"}``), or ``error``. Instance and semantic segmentation models give
 every label a ``mask`` (``size`` and run-length ``counts`` of a binary mask of at most
 ``MAX_MASK_SIDE`` pixels on its longer side, relative to the whole image): this process has no
@@ -34,6 +36,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import os
 import sys
 import traceback
@@ -52,7 +55,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
 
-KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
+KINDS = ("classification", "detection", "keypoints", "instance", "semantic", "regression")
 DETECTION_KINDS = ("detection", "keypoints", "instance")
 MAX_MASK_SIDE = 512
 MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object
@@ -104,6 +107,34 @@ def classification_labels(
     if score < threshold or score - second < margin or best >= len(classes) or not classes[best]:
         return []
     return [{"label": classes[best], "score": round(score, 4), "model": model}]
+
+
+def regression_labels(
+    outputs: list[float], targets: list[str], means: list[float], stds: list[float], model: str
+) -> list[dict[str, Any]]:
+    """The value of each target from the outputs of a regression network (#712).
+
+    The network was trained on targets normalised with the mean and standard deviation of the training part
+    (kept in its checkpoint): the value is ``output * std + mean``. A regression value has no confidence, so
+    the label has no ``score``; the ``model`` tells it is a prediction waiting for review.
+
+    Args:
+        outputs: One output per target, in the order of ``targets``.
+        targets: Target names, in the order of the network's outputs (``""``: a target not to write).
+        means: Mean of each target in the training part.
+        stds: Standard deviation of each target in the training part.
+        model: Name of the saved model, stored in the label.
+
+    Returns:
+        One label (``label``, ``value``, ``model``) per target written; a value that is not a finite number
+        is left out.
+    """
+    labels = []
+    for output, target, mean, std in zip(outputs, targets, means, stds, strict=True):
+        value = float(output) * float(std) + float(mean)
+        if target and math.isfinite(value):
+            labels.append({"label": target, "value": value, "model": model})
+    return labels
 
 
 def encode_mask(mask: Any) -> dict[str, Any]:
@@ -451,7 +482,8 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         files that could not be read.
 
     Raises:
-        ValueError: The task is not supported, or the weights do not match the network.
+        ValueError: The task is not supported, the weights do not match the network, or a regression model
+            has no mean and spread of its targets.
     """
     task, own, public = str(spec.get("task") or ""), spec.get("own"), spec.get("public")
     if not own and task not in KINDS:
@@ -478,7 +510,8 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         model = getattr(torchvision.models.detection, public["builder"])(weights="DEFAULT")
         classes = [public["mapping"].get(c) for c in public["categories"][1:]]
     else:
-        worker = importlib.import_module(spec["worker"])
+        # a regression network is a classification network with one output per target (#619)
+        worker = importlib.import_module("classification" if task == "regression" else spec["worker"])
         # weights_only=False: best.pt is written by ActiveLabel's own training (never a downloaded file)
         checkpoint = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
         build = {**spec["build"], "num_keypoints": checkpoint.get("num_keypoints") or 0}
@@ -489,6 +522,8 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         if bad or [k for k in result.unexpected_keys if not k.startswith("aux_classifier.")]:
             raise ValueError("The weights do not match the network.")
         classes = list(spec["classes"])
+        if task == "regression" and not (checkpoint.get("target_mean") and checkpoint.get("target_std")):
+            raise ValueError("This regression model has no mean and spread of its targets: train it again.")
     keep = spec.get("keep")
     if (
         keep is not None
@@ -505,7 +540,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
     if engine is None and task not in DETECTION_KINDS:
         size = int(checkpoint.get("image_size") or spec["build"]["params"]["image_size"])
         policy = policy or options.LEGACY_RESIZE
-        if task == "classification":
+        if task in ("classification", "regression"):
             transform = worker.eval_transform(
                 size, policy, checkpoint.get("mean") or worker.MEAN, checkpoint.get("std") or worker.STD
             )
@@ -562,6 +597,15 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                     name,
                     None if found["keypoints"] is None else [found["keypoints"][i] for i in picked],
                     None if found["masks"] is None else [found["masks"][i] for i in picked],
+                )
+            elif task == "regression":
+                outputs = model(transform(image).unsqueeze(0).to(device))[0].cpu().tolist()
+                labels = regression_labels(
+                    outputs,
+                    [c or "" for c in classes],
+                    checkpoint["target_mean"],
+                    checkpoint["target_std"],
+                    name,
                 )
             else:
                 if not ran:

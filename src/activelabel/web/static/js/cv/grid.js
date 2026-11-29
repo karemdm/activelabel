@@ -31,13 +31,47 @@ function filterParams(q, offset, limit) {
 /** A regression value as people read it: up to four decimals, in the decimal sign of the language (#619). */
 export const shown = (value) => nf4.format(value);
 
+/** Accepts (`accept` true) or rejects the value a model suggested for one target of one image (#712): `img.values` and
+ *  `img.suggested` are updated when the server agrees. Returns whether it did. */
+export async function reviewValue(projectId, img, target, accept) {
+  const suggestion = (img.suggested || {})[target];
+  if (!suggestion) return false;
+  try {
+    await api('POST', `/projects/${projectId}/preannotations/${accept ? 'accept' : 'reject'}`, { json: { images: [img.id], classes: [target] } });
+  } catch (err) { toastError(err); return false; }
+  const rest = { ...img.suggested };
+  delete rest[target];
+  img.suggested = rest;
+  if (accept) img.values = { ...(img.values || {}), [target]: suggestion.value };
+  return true;
+}
+
 /** One value of a regression image on its card: a button that becomes a number field when clicked (Enter or leaving
- *  the field saves it, Escape cancels, an empty field clears the value). `img.values` is kept up to date. */
+ *  the field saves it, Escape cancels, an empty field clears the value). A value a model suggested (#712) is shown apart,
+ *  with its model and buttons to accept or reject it; editing it saves the person's value. `img.values` and
+ *  `img.suggested` are kept up to date. */
 function valueCell(projectId, img, target, saved) {
   const cell = el('span', { class: 'value-cell' });
   let leaving = false;   // Enter, Escape or a failed save already settled the field: the blur that follows does nothing
+  const review = async (accept) => {
+    if (!(await reviewValue(projectId, img, target, accept))) return;
+    show();
+    cell.querySelector('button').focus();
+    if (saved) saved();
+  };
   const show = () => {
     const found = (img.values || {})[target];
+    const suggestion = found == null ? (img.suggested || {})[target] : null;
+    if (suggestion) {
+      cell.classList.add('is-suggested');
+      fill(cell,
+        el('button', { type: 'button', class: 'value-btn', title: t('grid.value_suggested', { target, model: suggestion.model || '' }), onclick: edit },
+          el('span', { class: 'muted' }, `${target} `), shown(suggestion.value), el('span', { class: 'value-model' }, suggestion.model || '')),
+        el('button', { type: 'button', class: 'value-act', 'data-act': 'accept', 'aria-label': t('grid.value_accept', { target }), title: t('grid.value_accept', { target }), onclick: () => review(true) }, icon('check', 14)),
+        el('button', { type: 'button', class: 'value-act', 'data-act': 'reject', 'aria-label': t('grid.value_reject', { target }), title: t('grid.value_reject', { target }), onclick: () => review(false) }, icon('close', 14)));
+      return;
+    }
+    cell.classList.remove('is-suggested');
     fill(cell, el('button', { type: 'button', class: 'value-btn', title: t('grid.value_edit', { target }), onclick: edit },
       el('span', { class: 'muted' }, `${target} `), found == null ? el('span', { class: 'muted' }, '—') : shown(found)));
   };
@@ -48,13 +82,15 @@ function valueCell(projectId, img, target, saved) {
     try {
       const reply = await api('PUT', `/projects/${projectId}/images/${img.id}/values`, { json: { values: { [target]: number } } });
       img.values = reply.values;
+      img.suggested = reply.suggested || {};
       if (saved) saved();
     } catch (err) { toastError(err); }
     return true;
   };
   function edit() {
     leaving = false;
-    const found = (img.values || {})[target];
+    const suggestion = (img.suggested || {})[target];
+    const found = (img.values || {})[target] ?? (suggestion ? suggestion.value : null);   // a suggestion is edited from its value
     const field = el('input', { type: 'text', inputmode: 'decimal', class: 'value-input', 'aria-label': t('grid.value_edit', { target }),
       value: found == null ? '' : nfExact.format(found), autocomplete: 'off' });
     const finish = async (keep) => {
@@ -67,7 +103,13 @@ function valueCell(projectId, img, target, saved) {
     field.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
     });
-    field.addEventListener('blur', () => { if (!leaving) { leaving = true; save(field.value).then(show); } });
+    /* leaving a field unchanged saves nothing: a suggestion stays a suggestion until accepted or typed over (#712) */
+    const typed = field.value;
+    field.addEventListener('blur', () => {
+      if (leaving) return;
+      leaving = true;
+      if (field.value === typed) show(); else save(field.value).then(show);
+    });
     fill(cell, el('span', { class: 'muted' }, `${target} `), field);
     field.focus();
     field.select();
@@ -303,6 +345,10 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
           Object.keys(img.values || {}).length ? el('h3', null, t('lightbox.values')) : null,
           Object.keys(img.values || {}).length
             ? el('dl', { class: 'facts compact' }, ...Object.entries(img.values).map(([k, v]) => el('div', null, el('dt', null, k), el('dd', null, shown(v)))))
+            : null,
+          Object.keys(img.suggested || {}).length ? el('h3', null, t('lightbox.suggested')) : null,
+          Object.keys(img.suggested || {}).length
+            ? el('dl', { class: 'facts compact' }, ...Object.entries(img.suggested).map(([k, s]) => el('div', null, el('dt', null, k), el('dd', null, `${shown(s.value)} · ${s.model || ''}`))))
             : null,
           el('h3', null, t('lightbox.issues')),
           (img.issues || []).length

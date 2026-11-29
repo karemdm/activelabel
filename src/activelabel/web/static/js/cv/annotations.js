@@ -311,6 +311,7 @@ export function annotationsPanel(page) {
   const pre = preannotateBlock(page, {
     reviewCvat: (taskId) => { annTabs.select('cvat'); annotate.focusCvatTask(taskId); },
     reviewFiftyone: () => { annTabs.select('fiftyone'); annotate.focusScope('preannotated'); },
+    reviewImages: (taskId) => { ctx.panels.images.showTask(taskId); page.showTab('images', true); },   // suggested values (#712)
     changed: () => { loadGt(); refreshProject(); },
   });
   const annTabs = tabsView('annotations', t('step.annotations'), [

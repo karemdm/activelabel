@@ -4,8 +4,8 @@ Every kind of model describes its own parameters (:func:`schema`): name, type, d
 whether it is ``basic`` (shown first) or ``advanced``. A parameter that does not apply to a kind is not
 listed, so the interface never shows it. :func:`resolve` checks the values a person sent against that
 description and fills the rest with the defaults: the result is what the run stores and uses, so it can be
-repeated exactly. A kind not listed here (a future regression model, for example) has only the parameters
-that apply to every kind.
+repeated exactly. A regression model (#712) has no parameter: it predicts one value per target, with no
+confidence to filter by (only the targets to write are chosen).
 
 The model process (``training/workers/predict.py``) applies the parameters of the network: confidence,
 NMS, objects per image, smallest object, mask threshold and classification margin. ActiveLabel applies the
@@ -28,6 +28,8 @@ from activelabel.errors import CodedError
 DETECTION_KINDS = ("detection", "keypoints", "instance")
 MASK_KINDS = ("instance", "semantic")
 ALL_KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
+#: Kinds of model without inference parameters: a regression model predicts a value per target, no confidence.
+NO_OPTIONS = ("regression",)
 #: Default minimum confidence: a classifier's top class needs more than a detector's box.
 CONFIDENCE_DEFAULTS = {"classification": 0.5}
 CONFIDENCE_DEFAULT = 0.25
@@ -110,11 +112,14 @@ def specs_for(kind: str) -> list[OptionSpec]:
     """Parameters that apply to a kind of model.
 
     Args:
-        kind: the kind of model (``classification``, ``detection``…; any other name gets the common ones).
+        kind: the kind of model (``classification``, ``detection``…; any other name gets the common ones;
+            ``regression`` gets none).
 
     Returns:
         The parameters, in display order.
     """
+    if kind in NO_OPTIONS:
+        return []
     return [s for s in OPTIONS if not s.kinds or kind in s.kinds]
 
 

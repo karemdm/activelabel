@@ -8,7 +8,14 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from activelabel.labels import AnnotationSet, Label, annotations_lock, load_annotations, save_annotations
+from activelabel.labels import (
+    AnnotationSet,
+    Label,
+    annotations_lock,
+    image_values,
+    load_annotations,
+    save_annotations,
+)
 from activelabel.tasks import Task
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
@@ -32,6 +39,9 @@ class ImageValues(BaseModel):
 def set_values(project_id: int, image_id: str, body: ImageValues, state: AppState = STATE) -> dict[str, Any]:
     """Set (or clear) the values of some targets of one image of a regression project.
 
+    A value set here is a person's value: it replaces the model's predicted value of that target, if any
+    (#712); the predicted values of the other targets stay as suggestions.
+
     Args:
         project_id: Id of the project.
         image_id: Id of the image.
@@ -39,7 +49,8 @@ def set_values(project_id: int, image_id: str, body: ImageValues, state: AppStat
         state: The shared state of the application.
 
     Returns:
-        ``{image_id, values}``: all the values of the image after the change, ``{target: number}``.
+        ``{image_id, values, suggested}``: the values of the image after the change, ``{target: number}``,
+        and the predicted values still waiting for review, ``{target: {value, model}}``.
 
     Raises:
         ApiError: ``values_not_regression`` (the project has no values), ``image_not_found``,
@@ -69,4 +80,5 @@ def set_values(project_id: int, image_id: str, body: ImageValues, state: AppStat
         found.images[image_id] = kept
         found.classes = list(project.classes)
         save_annotations(project_dir, found)
-    return {"image_id": image_id, "values": {lb.label: lb.value for lb in kept}}
+    values, suggested = image_values(kept)
+    return {"image_id": image_id, "values": values, "suggested": suggested}
