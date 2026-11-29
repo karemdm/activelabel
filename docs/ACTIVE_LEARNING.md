@@ -24,7 +24,10 @@ for review. Images reviewed as empty count as annotated.
 The uncertainty comes from a **pre-annotation run**. While a run predicts, the worker sends with each image a
 small summary of the model's confidence, kept in `preannotations/p<N>.signals.json` (next to the run's log) when
 the run ends well. Its images are those of the run (its task and scope); a run made before this summary existed
-has none and has to run again. Every value goes from 0 (the model is sure) to 1 (as unsure as it gets).
+has none and has to run again. Every value goes from 0 (the model is sure) to 1 (as unsure as it gets). A run
+with test-time augmentation (docs/PREANNOTATE.md, #325) summarises the merged answer of the image and its mirror
+image: averaged probabilities and pixel confidences, fused boxes (an object only one view found counts with half
+its score, so the two views disagreeing raises the uncertainty).
 
 | Kind of model | Strategy | Uncertainty |
 | --- | --- | --- |

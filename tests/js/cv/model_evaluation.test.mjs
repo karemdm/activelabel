@@ -261,3 +261,26 @@ test('a classification matrix with unpredicted images explains its (none) column
   assert.match(table.textContent, /no class given/);
   assert.match(ev.confusionTable({ classes: ['a'], other: false, missing: true, matrix: [[1, 0], [0, 0]] }).textContent, /objects/);
 });
+
+test('#325: test-time augmentation is chosen per model next to Evaluate, sent with the start and told in the result', async () => {
+  setMessages({ 'md.eval_tta': 'TTA (mirror)', 'md.eval_tta_help': 'Twice as long', 'md.eval_with_tta': 'with TTA', 'md.evaluate': 'Evaluate', 'md.eval_started': 'Started', 'md.eval_where': '{part} of version {version}', 'md.eval_title': 'Evaluation of m{n}', 'md.eval_images_n_other': '{n} images', 'ds.part_test': 'Test' }, 'en');
+  const store = ev.evaluationStore(5, () => {});
+  const box = ev.ttaControl({ number: 1 }, store);
+  const input = box.querySelector('input[data-act="eval-tta"]');
+  assert.equal(input.checked, false);
+  assert.equal(box.title, 'Twice as long');
+  assert.match(box.textContent, /TTA \(mirror\)/);
+  input.checked = true;
+  input.dispatchEvent(new window.Event('change'));
+  assert.ok(store.tta(1) && !store.tta(2));
+  assert.equal(ev.ttaControl({ number: 1 }, store).querySelector('input').checked, true);  // kept on redraw
+  const asked = await withApi(() => ({ status: 'running', active: 1 }), () => store.start(1));
+  assert.deepEqual(asked[0][2], { device: 'auto', tta: true });
+  assert.equal(ev.ttaControl({ number: 1 }, store), null);  // not while it runs
+  store.setTta(1, false);
+  const plain = await withApi(() => ({ status: 'queued', active: 2 }), () => store.start(2));
+  assert.deepEqual(plain[0][2], { device: 'auto' });
+  assert.equal(ev.ttaControl({ number: 3 }, store).querySelector('input').disabled, true);  // m2 is being evaluated
+  const node = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, tta: true } }, {});
+  assert.match(text(node), /Test of version 3 · 12 images · with TTA/);
+});

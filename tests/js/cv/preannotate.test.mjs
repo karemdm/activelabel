@@ -122,3 +122,42 @@ test('#342: without a saved model the empty state offers Models only when the ca
     }
   }
 });
+
+test('#325: test-time augmentation is a checkbox of the settings, off by default, sent only when ticked', async () => {
+  setMessages({ 'pre.opt.tta': 'Test-time augmentation (TTA)', 'pre.opt_hint.tta': 'About twice as long.', 'pre.opt_default': 'Default: {v}', 'pre.no': 'no', 'pre.yes': 'yes' }, 'en');
+  const model = {
+    number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection',
+    options: [
+      { name: 'confidence', type: 'float', default: 0.25, min: 0.001, max: 0.999, step: 0.01, level: 'basic' },
+      { name: 'tta', type: 'bool', default: false, min: null, max: null, step: null, level: 'basic' },
+    ],
+    classes: [{ name: 'cat', in_project: true }],
+  };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }];
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
+  };
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const box = pre.node.querySelector('#pre-opt-tta');
+    assert.equal(box.type, 'checkbox');
+    assert.equal(box.checked, false);
+    assert.match(pre.node.querySelector(`#${box.getAttribute('aria-describedby')}`).textContent, /About twice as long\. Default: no/);
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[0].options, {});   // the default is the server's: nothing sent
+    pre.node.querySelector('#pre-opt-tta').click();
+    assert.equal(pre.node.querySelector('#pre-opt-tta').checked, true);
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[1].options, { tta: true });
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});

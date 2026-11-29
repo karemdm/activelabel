@@ -28,7 +28,10 @@ Every engine (:class:`YoloEngine`, :class:`OnnxEngine`, :class:`HfEngine`) answe
 code of ``predict.py`` for the models trained here: ``probabilities`` (and ``logits``) for a classifier;
 ``boxes`` (photo pixels ``[x1, y1, x2, y2]``), ``labels`` (from 1: the position of the category plus one),
 ``scores``, ``keypoints`` and ``masks`` for a detector; ``classes_map`` (category position plus one, 0 for
-nothing) and ``confidence`` for semantic segmentation.
+nothing), ``confidence``, ``logits`` and ``shown`` for semantic segmentation (the last two let a test-time
+augmentation average the logits of the photo and of its mirror image, #325). A detection checkpoint of
+Ultralytics also runs with Ultralytics' own test-time augmentation (``augment=True``: flips and scales) when
+:attr:`YoloEngine.augment` is set (:func:`native_augment` tells whether the network has it).
 """
 
 from __future__ import annotations
@@ -366,6 +369,25 @@ def _softmax(values: Any) -> Any:
     return shifted / shifted.sum()
 
 
+def semantic_maps(logits: Any, shown: Any = None) -> dict[str, Any]:
+    """Class map and confidence of per-pixel logits ``(1, C, h, w)`` already on the photo.
+
+    Args:
+        logits: the logits tensor.
+        shown: boolean ``(h, w)`` array of the pixels the input showed, for an own model (its map then
+            counts categories from 1, 0 for a pixel not shown); None for a model trained here, whose channel
+            0 is the background (the map is the channel).
+
+    Returns:
+        ``classes_map`` and ``confidence`` as 2-D numpy arrays.
+    """
+    confidence, classes_map = torch.softmax(logits.float(), dim=1)[0].max(0)
+    classes = classes_map.cpu().numpy()
+    if shown is not None:
+        classes = (classes + 1) * np.asarray(shown)
+    return {"classes_map": classes, "confidence": confidence.cpu().numpy()}
+
+
 def semantic_of(logits: Any, width: int, height: int, size: int, policy: str) -> dict[str, Any]:
     """Class map and confidence of per-category logits ``(1, C, h, w)`` of the input, over the photo.
 
@@ -378,7 +400,8 @@ def semantic_of(logits: Any, width: int, height: int, size: int, policy: str) ->
 
     Returns:
         ``classes_map`` (category position plus one; 0 where the input did not show the photo) and
-        ``confidence``, at most ``MASK_SIDE`` pixels on the longer side.
+        ``confidence``, at most ``MASK_SIDE`` pixels on the longer side, with the ``logits`` on the photo and
+        the ``shown`` pixels they come from (see :func:`semantic_maps`).
     """
     if tuple(logits.shape[-2:]) != (size, size):
         logits = torch.nn.functional.interpolate(
@@ -391,8 +414,8 @@ def semantic_of(logits: Any, width: int, height: int, size: int, policy: str) ->
         options.unfit_map(torch.ones_like(logits[:, :1]).float(), width, height, size, policy, grid)[0, 0]
         > 0.5
     )
-    confidence, classes_map = torch.softmax(back, dim=1)[0].max(0)
-    return {"classes_map": ((classes_map + 1) * shown).cpu().numpy(), "confidence": confidence.cpu().numpy()}
+    shown_pixels = shown.cpu().numpy()
+    return {"logits": back, "shown": shown_pixels, **semantic_maps(back, shown_pixels)}
 
 
 def to_array(image: Any, size: int, policy: str, mean: Any, std: Any) -> Any:
@@ -413,10 +436,43 @@ def to_array(image: Any, size: int, policy: str, mean: Any, std: Any) -> Any:
     return np.ascontiguousarray(normalised.transpose(2, 0, 1)[None])
 
 
-class YoloEngine:
-    """A YOLO network (an Ultralytics checkpoint) or a YOLO ONNX export, through a ``forward`` function."""
+def native_augment(network: Any) -> bool:
+    """Whether an Ultralytics network runs Ultralytics' own test-time augmentation (``augment=True``).
 
-    def __init__(self, forward: Any, kind: str, count: int, size: int, points: int, threshold: float) -> None:
+    Ultralytics flips and rescales the input of a detection network and merges the boxes before the NMS; other
+    networks (classification, pose) and end-to-end heads (such as YOLO26) fall back to one plain run there,
+    so ActiveLabel flips them itself.
+
+    Args:
+        network: the Ultralytics network object.
+
+    Returns:
+        True for a detection network without an end-to-end head.
+    """
+    layers = getattr(network, "model", None)
+    head = layers[-1] if isinstance(layers, torch.nn.Sequential) and len(layers) else None
+    end_to_end = bool(getattr(network, "end2end", False) or getattr(head, "end2end", False))
+    return type(network).__name__ == "DetectionModel" and not end_to_end
+
+
+class YoloEngine:
+    """A YOLO network (an Ultralytics checkpoint) or a YOLO ONNX export, through a ``forward`` function.
+
+    Attributes:
+        augment: run ``augmented`` instead of ``forward`` (Ultralytics' test-time augmentation; off by
+            default).
+    """
+
+    def __init__(
+        self,
+        forward: Any,
+        kind: str,
+        count: int,
+        size: int,
+        points: int,
+        threshold: float,
+        augmented: Any = None,
+    ) -> None:
         """Keep how to run it.
 
         Args:
@@ -426,9 +482,21 @@ class YoloEngine:
             size: input side (letterbox, values 0..1, as Ultralytics prepares images).
             points: keypoints per object.
             threshold: lowest score kept.
+            augmented: the same as ``forward`` with Ultralytics' test-time augmentation, or None when the
+                network has none (see :func:`native_augment`).
         """
         self.forward, self.kind, self.count = forward, kind, count
         self.size, self.points, self.threshold = size, points, threshold
+        self.augmented, self.augment = augmented, False
+
+    @property
+    def native_tta(self) -> bool:
+        """Whether this network has Ultralytics' own test-time augmentation.
+
+        Returns:
+            True when :attr:`augment` can be set.
+        """
+        return self.augmented is not None
 
     @torch.no_grad()
     def run(self, image: Any) -> dict[str, Any]:
@@ -442,7 +510,8 @@ class YoloEngine:
         """
         width, height = image.size
         policy = "letterbox" if self.kind != "classification" else "center_crop"
-        out = _first_tensor(self.forward(to_array(image, self.size, policy, (0, 0, 0), (1, 1, 1))))
+        forward = self.augmented if self.augment and self.augmented is not None else self.forward
+        out = _first_tensor(forward(to_array(image, self.size, policy, (0, 0, 0), (1, 1, 1))))
         if self.kind == "classification":
             values = np.asarray(out.detach().cpu().numpy() if isinstance(out, torch.Tensor) else out)[0]
             return {"probabilities": _softmax(values).tolist(), "logits": values.tolist()}
@@ -690,6 +759,9 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
             size,
             int(shape[0]),
             threshold,
+            (lambda array: network(torch.from_numpy(array).to(device), augment=True))
+            if kind == "detection" and native_augment(network)
+            else None,
         )
     return opened
 

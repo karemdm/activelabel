@@ -87,6 +87,7 @@ X and Y* and disables the start button.
 | `class_agnostic_nms` | detection, keypoints, instance | no | the NMS also merges boxes of different classes |
 | `min_size` | detection, keypoints, instance | 0 (0–0.5) | objects whose shorter side is below this share of the image's are left out |
 | `mask_threshold` | instance | 0.5 (0.1–0.9) | pixels with a higher mask probability are inside the object |
+| `tta` (test-time augmentation) | all but regression | no | the model also predicts on the mirror image of each image and the answers are merged (see *Test-time augmentation*); about twice as long |
 | `min_region` | instance, semantic | 0.0002 (0–0.05) | mask regions smaller than this share of the image are noise |
 | `simplify` | instance, semantic | 0.004 (0–0.05) | outline simplification, as a share of its perimeter (at least one pixel) |
 
@@ -106,6 +107,27 @@ visibility torchvision gives its points is not a probability.
 The settings of each model are remembered in this browser (per project). Each run stores the values it used
 (`options`, every parameter of the kind, and `classes`), so it can be repeated exactly; a run stored before the
 settings existed is repeated with its `threshold` and the defaults.
+
+**Test-time augmentation** (`tta`, #325). Off by default. With it every image is run twice, as it is and
+flipped left to right, and the second answer is taken back to the image before the two are merged, the way the
+kind of model allows:
+
+| Kind | Merge |
+| --- | --- |
+| classification | the probabilities (and the logits a label check reads) are averaged |
+| detection, instance segmentation | the boxes are flipped back and joined by weighted boxes fusion: boxes of a class that overlap more than the NMS IoU become one, its corners averaged with the scores as weights and its score the mean over the two views (an object only one view found keeps half its score, so the confidence then filters it more); the masks are flipped back and joined by a weighted vote |
+| keypoints | as detection, and the points are flipped back and swapped with the project's **left/right pairs** (a flipped left wrist is a right one) before they are averaged: without the pairs the run is refused (`tta_needs_flip_pairs`; a schema whose pairs are defined as empty, no point with a twin, is fine) |
+| semantic segmentation | the logits of each pixel are flipped back and averaged before the class of the pixel is chosen |
+
+Every family that pre-annotates supports it (torchvision, timm, segmentation_models_pytorch, Hugging Face,
+public models and own models). A YOLO detection checkpoint sent as an own model uses Ultralytics' own
+`augment=True` instead (flips and scales, merged by Ultralytics before the NMS); a YOLO pose or classification
+checkpoint, an end-to-end YOLO head and a YOLO ONNX export are flipped by ActiveLabel as above. Several scales are
+not offered for the other models: torchvision detectors resize every photo to their own size, and a classifier
+or segmentation network sees the size it was trained with. Regression models have no test-time augmentation.
+The confidence summary each image keeps for active learning (`p<N>.signals.json`, see
+[ACTIVE_LEARNING.md](ACTIVE_LEARNING.md)) is computed from the merged answer: the averaged probabilities or pixel
+confidences, and the fused boxes with their scores (an object only one view found counts with half its score).
 
 ## Regression: predicted values
 
@@ -327,7 +349,7 @@ cannot pre-annotate (`preannotation_kind_unsupported`: today only the YOLO famil
 an own model that is not ready (`own_model_not_ready`, with its `blocker`), a threshold outside
 0.001–0.999 (`threshold_range`), a setting the model's kind does not have (`option_unknown`) or with a wrong
 value (`option_range`, `option_not_number`, `option_not_whole`, `option_not_bool`, each with the `option`), a
-class the model cannot write into the project (`class_not_in_model`) or no class chosen (`no_class_selected`), a device that is not valid or not on this computer (`device_invalid`,
+class the model cannot write into the project (`class_not_in_model`) or no class chosen (`no_class_selected`), a test-time augmentation of a keypoint model without the project's left/right pairs (`tta_needs_flip_pairs`), a device that is not valid or not on this computer (`device_invalid`,
 `device_unavailable`), an unknown scope (`scope_invalid`) or no image to fill
 (`no_images_for_choice`); 409 when the same task and scope are already being pre-annotated
 (`preannotation_running`). The result of a run has `counts` with `images`, `objects`, `skipped`,

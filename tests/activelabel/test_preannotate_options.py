@@ -15,9 +15,10 @@ def names(kind: str) -> list[str]:
 
 
 def test_each_kind_lists_only_the_parameters_that_apply_to_it() -> None:
-    assert names("classification") == ["confidence", "margin"]
+    assert names("classification") == ["confidence", "tta", "margin"]
     assert names("detection") == [
         "confidence",
+        "tta",
         "nms_iou",
         "max_detections",
         "class_agnostic_nms",
@@ -27,6 +28,7 @@ def test_each_kind_lists_only_the_parameters_that_apply_to_it() -> None:
     assert names("instance") == [
         "confidence",
         "mask_threshold",
+        "tta",
         "nms_iou",
         "max_detections",
         "class_agnostic_nms",
@@ -34,7 +36,7 @@ def test_each_kind_lists_only_the_parameters_that_apply_to_it() -> None:
         "min_region",
         "simplify",
     ]
-    assert names("semantic") == ["confidence", "min_region", "simplify"]
+    assert names("semantic") == ["confidence", "tta", "min_region", "simplify"]
     assert names("regression") == []  # a predicted value has no confidence (#712)
     assert names("future") == ["confidence"]  # an unknown kind gets the common parameters
 
@@ -57,6 +59,7 @@ def test_resolve_fills_the_defaults_and_keeps_the_values_sent() -> None:
     got = po.resolve("detection", {"nms_iou": 0.7, "max_detections": 20.0, "class_agnostic_nms": True})
     assert got == {
         "confidence": 0.25,
+        "tta": False,
         "nms_iou": 0.7,
         "max_detections": 20,
         "class_agnostic_nms": True,
@@ -78,6 +81,7 @@ def test_resolve_fills_the_defaults_and_keeps_the_values_sent() -> None:
         ("detection", {"nms_iou": math.nan}, "option_not_number"),
         ("detection", {"class_agnostic_nms": 1}, "option_not_bool"),
         ("instance", {"mask_threshold": 0.95}, "option_range"),
+        ("semantic", {"tta": "yes"}, "option_not_bool"),
     ],
 )
 def test_resolve_refuses_wrong_values_with_a_code(kind: str, given: dict, code: str) -> None:
@@ -159,3 +163,33 @@ def test_a_regression_model_has_no_parameter_and_writes_targets() -> None:
         {"name": "age", "in_project": True},
         {"name": "h", "in_project": False},
     ]
+
+
+def test_test_time_augmentation_is_off_by_default_and_basic() -> None:
+    """#325: an option of every kind that pre-annotates, shown first, never on unless chosen."""
+    for kind in po.ALL_KINDS:
+        (tta,) = [o for o in po.schema(kind) if o["name"] == "tta"]
+        assert tta["type"] == "bool" and tta["default"] is False and tta["level"] == "basic"
+        assert po.resolve(kind, None)["tta"] is False
+        assert po.resolve(kind, {"tta": True})["tta"] is True
+    with pytest.raises(CodedError) as error:
+        po.resolve("regression", {"tta": True})
+    assert error.value.code == "option_unknown"
+
+
+def test_the_flip_pairs_come_from_the_project_schema_of_that_many_points() -> None:
+    schema = {"names": ["left_eye", "right_eye", "nose"], "flip_pairs": [[0, 1]], "skeleton": []}
+    assert po.flip_pairs(schema, 3) == [[0, 1]]
+    assert po.flip_pairs(schema, None) == [[0, 1]]  # the card does not say: the project's points
+    assert po.flip_pairs(schema, 5) is None  # the schema names other points
+    assert po.flip_pairs({**schema, "flip_pairs": None}, 3) is None
+    assert po.flip_pairs({"names": [], "flip_pairs": None, "skeleton": []}, None) is None
+
+
+def test_a_keypoint_tta_needs_the_pairs() -> None:
+    with pytest.raises(CodedError) as error:
+        po.check_tta("keypoints", {"tta": True}, None)
+    assert error.value.code == "tta_needs_flip_pairs"
+    po.check_tta("keypoints", {"tta": True}, [])  # defined: no point has a twin
+    po.check_tta("keypoints", {"tta": False}, None)
+    po.check_tta("detection", {"tta": True}, None)

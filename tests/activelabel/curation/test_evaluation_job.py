@@ -1,3 +1,4 @@
+import json
 import uuid
 from types import SimpleNamespace
 
@@ -174,6 +175,24 @@ def test_the_evaluation_predicts_then_evaluates_the_part(setup):
     wait_for(lambda: tmp_dirs(runner) == [])
     shown = evaluation_job.state_of(runner, state.store.dir(1), 1)
     assert shown["status"] == "done" and shown["active"] is None
+
+
+def test_test_time_augmentation_is_asked_for_and_recorded(setup):
+    """#325: off by default (older entries have none), sent to the worker and kept in the result."""
+    client, state, runner, evaluate = setup
+    spec_file = state.store.dir(1) / "models" / "m1" / "predict_spec.json"
+    start(state, runner)
+    plain = wait_for(finished(state))
+    assert plain["tta"] is False and plain["result"]["tta"] is False
+    assert json.loads(spec_file.read_text())["options"]["tta"] is False
+    queued = start(state, runner, tta=True)
+    assert queued["tta"] is True
+    done = wait_for(
+        lambda: (e := entry(state)).get("status") in FINISHED and e.get("job") == queued["job"] and e
+    )
+    assert done["status"] == "done" and done["result"]["tta"] is True
+    options = json.loads(spec_file.read_text())["options"]
+    assert options["tta"] is True and options["confidence"] == evaluation_job.CONFIDENCE
 
 
 def test_the_part_and_the_device_lane_can_be_chosen(setup):

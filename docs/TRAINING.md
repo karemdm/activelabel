@@ -598,7 +598,11 @@ regression), which is then queued right after saving.
   name of its own so that cancelling an evaluation never stops a label check, with a low confidence of 0.05
   so that the doubtful predictions count) and *fiftyone*. Only the
   active images of the part that a person reviewed are evaluated (an image reviewed with no objects counts);
-  the API can also choose the version, part and fold. The predictions go to the field `eval_m<N>` of the
+  the API can also choose the version, part and fold. *TTA (mirror)* (*TTA (espelhar)*) next to the button,
+  or `tta: true` in the API, evaluates with test-time augmentation (#325, off by default: the model also
+  predicts on the mirror image of every image and the answers are merged as in a pre-annotation, see
+  docs/PREANNOTATE.md; about twice as long); the entry and the result keep `tta`, and the result line says
+  *with TTA*. The predictions go to the field `eval_m<N>` of the
   project's FiftyOne dataset (`eval_m<N>_pred` for a classification, because FiftyOne's own `eval_m<N>` is
   there the field that says whether the image was right), and FiftyOne runs `evaluate_detections` (with the
   mean average precision; polygons are compared as polylines by their IoU, which needs `shapely`) or

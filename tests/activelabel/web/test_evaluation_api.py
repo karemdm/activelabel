@@ -60,9 +60,11 @@ def test_the_evaluation_runs_and_its_result_is_shown(client):
 
 def test_the_body_is_optional_and_can_choose_the_part(client):
     test_client, _ = client
-    assert test_client.post(URL, json={"part": "val", "version": 1}).json()["part"] == "val"
+    chosen = test_client.post(URL, json={"part": "val", "version": 1, "tta": True}).json()
+    assert chosen["part"] == "val" and chosen["tta"] is True
     assert wait_for(finished(test_client))["status"] == "done"
-    assert test_client.post(URL).json()["part"] == "test"  # no body: the defaults
+    defaults = test_client.post(URL).json()  # no body: the defaults
+    assert defaults["part"] == "test" and defaults["tta"] is False
     assert wait_for(lambda: (s := test_client.get(URL).json())["status"] == "done" and s["part"] == "test")
 
 
