@@ -28,6 +28,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **A K-fold value says which one it is (#257).** The run card labels its headline value as the mean over the
   folds; the model card shows the validation value of the best fold (where the weights come from) labelled as
   such, with the mean beside it; a comparison with a K-fold column tags it *best fold* and explains it.
+- **Objects of several parts in CVAT (#649).** A project sent before the parts of an object were grouped has them
+  in CVAT as loose polygons: the next sync recognises them as the object the project has (it no longer shows
+  as a difference or splits the object) and groups them in CVAT. A group that exists in CVAT is kept when the
+  object is written back, so a part added here joins it and a group made by hand, with other shapes, stays whole.
 
 ## 0.3.0 - 2026-11-29
 

@@ -153,6 +153,68 @@ def same_labels(a: list[Label], b: list[Label], tol: float = TOLERANCE) -> bool:
     return True
 
 
+def _enclosing(rings: list[Any]) -> list[float]:
+    """The relative box ``[x, y, width, height]`` around some polygon rings.
+
+    Args:
+        rings: Rings of ``[x, y]`` points (relative).
+
+    Returns:
+        The box that encloses every point.
+    """
+    xs = [p[0] for ring in rings for p in ring]
+    ys = [p[1] for ring in rings for p in ring]
+    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+def rejoin_parts(reference: list[Label], labels: list[Label], tol: float = TOLERANCE) -> list[Label]:
+    """``labels`` with the loose parts of an object of ``reference`` joined into that object.
+
+    A project sent to CVAT before objects of several parts were grouped has those parts there as separate
+    objects. When every ring of an object of ``reference`` (two rings or more) is one of such objects of
+    the same class (within ``tol``), they are the same object: it is returned as one object, so the two
+    sides are compared as objects and not as loose parts (#649). Each label is used once.
+
+    Args:
+        reference: Labels that already have the object as one (the project's).
+        labels: Labels read from the tool.
+        tol: Largest relative difference accepted between two coordinates.
+
+    Returns:
+        The labels in order, a joined object standing where its first found part was.
+    """
+    rings = [
+        lb.polygons[0] if lb.polygons and len(lb.polygons) == 1 and lb.track is None else None
+        for lb in labels
+    ]
+    free = {i for i, ring in enumerate(rings) if ring is not None}
+    joined: dict[int, Label] = {}
+    absorbed: set[int] = set()
+    for ref in reference:
+        wanted = ref.polygons or []
+        found: list[int] = []
+        for ring in wanted if len(wanted) > 1 else []:
+            hit = next(
+                (
+                    i
+                    for i in sorted(free - set(found))
+                    if labels[i].label == ref.label and _close(rings[i], ring, tol)
+                ),
+                None,
+            )
+            if hit is None:
+                break
+            found.append(hit)
+        if found and len(found) == len(wanted):
+            parts = [part for i in found if (part := rings[i]) is not None]
+            joined[found[0]] = Label(
+                **{**labels[found[0]].__dict__, "polygons": parts, "bbox": _enclosing(parts)}
+            )
+            absorbed.update(found[1:])
+            free.difference_update(found)
+    return [joined.get(i, lb) for i, lb in enumerate(labels) if i not in absorbed]
+
+
 def _geometry_close(a: Label, b: Label, tol: float) -> bool:
     """Whether two labels have the same class, value and geometry within ``tol`` (track id ignored).
 
