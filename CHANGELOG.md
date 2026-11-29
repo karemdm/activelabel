@@ -15,6 +15,7 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 - Going back or forward in the browser no longer shows an old page running old JavaScript after an update: pages are
   fetched again and every imported module has the current version in its address (#752).
+- The gallery filter chip no longer repeats the word "task" ("Filter: Task 1" instead of "Filter: task Task 1").
 
 ## 0.4.0 - 2026-11-29
 
