@@ -1,6 +1,6 @@
 /* Step 5, Training: the runs of the project (list, progress, charts, detail), the new-run dialog (family,
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
-import { compareBar, compareCheck, compareTable } from './compare.js';
+import { compareBar, compareCheck, compareTable, isBestFold } from './compare.js';
 import { realSplitText, staleCount } from './datasets.js';
 import { axisTop } from './chart_scale.js';
 import { regressionBlock } from './regression_results.js';
@@ -229,7 +229,7 @@ export function trainingPanel(page) {
     const metric = (m && m.default_metric) || '';
     const pct = percentOf(r);
     const id = `run-${r.number}`;
-    const best = r.best && r.best.value != null ? `${metricName(metric)} ${fmtVal(r.best.value)}` : '';
+    const best = r.best && r.best.value != null ? `${metricName(metric)} ${fmtVal(r.best.value)}${isBestFold(r) ? ` (${t('tr.mean_of_folds')})` : ''}` : '';
     const meta = r.config_error ? [] : [datasetText(r), startName(r.start), r.mode === 'grid' ? t('tr.mode_grid') : null, r.trainings ? tn('tr.trainings', r.trainings) : null].filter(Boolean);
     const facts = [durationOf(r), deviceOf(r)].filter(Boolean);
     const act = (name, label, fn, cls = '') => el('button', { type: 'button', class: `btn small ${cls}`, 'data-act': name, onclick: fn }, label);

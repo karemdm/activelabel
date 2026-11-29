@@ -1238,7 +1238,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .md-table td.num { text-align: right; white-space: nowrap; }
 .md-table th[scope="row"] { max-width: 28ch; white-space: normal; }
 .md-table td.best { font-weight: 700; background: var(--area-soft); }
-.md-table th .md-arch { display: block; font-weight: 400; font-size: var(--font-xs); color: var(--muted); }
+.md-table th .md-arch, .md-table th .cmp-fold-tag { display: block; font-weight: 400; font-size: var(--font-xs); color: var(--muted); }
 .md-table tr.sub th { font-weight: 400; color: var(--muted); }
 .md-compare .md-table { width: 100%; }
 .md-table tr.cmp-group th { text-align: left; background: var(--surface-2); font-size: var(--font-xs); font-weight: 600; color: var(--muted); }

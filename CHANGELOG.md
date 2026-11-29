@@ -11,6 +11,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Fixed
+
+- **A K-fold value says which one it is (#257).** The run card labels its headline value as the mean over the
+  folds; the model card shows the validation value of the best fold (where the weights come from) labelled as
+  such, with the mean beside it; a comparison with a K-fold column tags it *best fold* and explains it.
+
 ## 0.3.0 - 2026-11-29
 
 ### Added
