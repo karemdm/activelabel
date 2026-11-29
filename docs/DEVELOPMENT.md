@@ -286,6 +286,12 @@ npx playwright install chromium     # Linux CI also needs --with-deps
 - Python tests that read the interface's JavaScript use `js_source()` (`tests/helpers/frontend.py`), which
   joins every `.js` file under `web/static` (subfolders included), so they keep working as `static/js/` is
   split into more modules.
+- **Static files and the browser cache.** `base.html` links `app.css` and `js/main.js` with `?v=<hash>` of the
+  content of every file under `web/static` (`pages.asset_version()`, recomputed when a file changes, so a
+  `git pull` under a running server is enough). The modules that `main.js` imports have no version in their address
+  (a relative import inherits no query string), so `/static` answers with `Cache-Control: no-cache` and the ETag
+  (`RevalidatedStaticFiles`): the browser asks before each use and gets a 304 when the file is unchanged. A plain
+  reload therefore never mixes old and new modules, and nothing beyond the local server is needed.
 - CI runs both in the job `ui (node + playwright)`, with the runner's Google Chrome.
 
 ## Versions and releases

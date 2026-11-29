@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import mimetypes
+import re
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -52,3 +53,16 @@ def test_static_files_are_revalidated_by_the_browser(tmp_path: Path) -> None:
     assert first.headers["cache-control"] == "no-cache"
     assert again.status_code == 304
     assert again.headers["cache-control"] == "no-cache"
+
+
+def test_entry_module_and_imported_modules_are_revalidated(tmp_path: Path) -> None:
+    """The versioned entry module and a module it imports (no version in its address) both revalidate."""
+    with TestClient(create_app(Settings(workspace=tmp_path / "ws"))) as client:
+        html = client.get("/").text
+        entry = re.search(r'src="(/static/js/main\.js\?v=[0-9a-f]{10})"', html)
+        assert entry is not None
+        lines = client.get("/static/js/main.js").text.splitlines()
+        imported = next(line.split("'")[1] for line in lines if "from './" in line)
+        responses = [client.get(entry.group(1)), client.get(f"/static/js/{imported.removeprefix('./')}")]
+    assert [r.status_code for r in responses] == [200, 200]
+    assert all(r.headers["cache-control"] == "no-cache" and "etag" in r.headers for r in responses)
