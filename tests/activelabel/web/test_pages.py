@@ -78,6 +78,35 @@ def test_asset_version_in_urls(client):
     assert client.get("/static/js/main.js").status_code == 200
 
 
+def test_pages_are_not_reused_when_going_back(client):
+    """Going back must ask the server again, or the old page and its old modules come from the cache."""
+    assert client.get("/").headers["cache-control"] == "no-store"
+
+
+def test_import_map_versions_every_module(client):
+    """Going back reuses imported modules without asking: their address must change with the code."""
+    html = client.get("/").text
+    version = pages.asset_version()
+    imports = json.loads(re.search(r'<script type="importmap">(.*?)</script>', html, re.S).group(1))[
+        "imports"
+    ]
+    modules = {
+        f"/static/{p.relative_to(pages.STATIC_DIR).as_posix()}"
+        for p in (pages.STATIC_DIR / "js").rglob("*.js")
+    }
+    assert set(imports) == modules
+    assert all(address == f"{module}?v={version}" for module, address in imports.items())
+    assert html.index('type="importmap"') < html.index('type="module"')  # the map must come first
+
+
+def test_import_map_lists_only_js_modules(tmp_path, monkeypatch):
+    (tmp_path / "js").mkdir()
+    (tmp_path / "js" / "a.js").write_text("one", encoding="utf-8")
+    (tmp_path / "app.css").write_text("x", encoding="utf-8")
+    monkeypatch.setattr(pages, "STATIC_DIR", tmp_path)
+    assert pages.js_import_map("abc") == {"imports": {"/static/js/a.js": "/static/js/a.js?v=abc"}}
+
+
 def test_asset_version_follows_changed_files(tmp_path, monkeypatch):
     """After an update under a running server, the URLs change so browsers fetch the new files."""
     (tmp_path / "app.js").write_text("one", encoding="utf-8")

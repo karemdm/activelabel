@@ -64,6 +64,26 @@ def asset_version() -> str:
         return str(_VERSION["value"])
 
 
+def js_import_map(version: str) -> dict[str, dict[str, str]]:
+    """Import map that gives every JavaScript module the version in its address.
+
+    The modules import each other with plain relative paths. A browser going back or forward reuses
+    its cached copies of those without asking the server, so after an edit it would keep running the
+    old code; with a versioned address a changed module is a different resource.
+
+    Args:
+        version: The version stamp of the static files (:func:`asset_version`).
+
+    Returns:
+        ``{"imports": {"/static/js/x.js": "/static/js/x.js?v=<version>", ...}}``.
+    """
+    imports = {}
+    for path in sorted(STATIC_DIR.joinpath("js").rglob("*.js")):
+        address = f"/static/{path.relative_to(STATIC_DIR).as_posix()}"
+        imports[address] = f"{address}?v={version}"
+    return {"imports": imports}
+
+
 def _translate_in(lang: str, key: str, **values: Any) -> str:
     """:func:`~activelabel.i18n.translate` with the language first, so it can be bound with ``partial``.
 
@@ -108,16 +128,19 @@ def render(request: Request, template: str, status_code: int = 200, **extra: Any
     lang = pick_language(
         query, request.cookies.get(LANG_COOKIE), request.headers.get("accept-language"), default
     )
+    version = asset_version()
     context = {
         "lang": lang,
         "languages": SUPPORTED,
         "t": _bound_translate(lang),
         "messages": messages(lang),
-        "asset_version": asset_version(),
+        "asset_version": version,
+        "import_map": js_import_map(version),
         "vl": {"lang": lang, "locale": "pt-BR" if lang == "pt" else "en", **extra.pop("vl", {})},
         **extra,
     }
     response = templates.TemplateResponse(request, template, context, status_code=status_code)
+    response.headers["Cache-Control"] = "no-store"  # going back must ask the server, not reuse an old page
     if query and query.lower() in SUPPORTED:
         response.set_cookie(LANG_COOKIE, lang, max_age=ONE_YEAR, samesite="lax")
     return response
