@@ -271,7 +271,8 @@ treinamento (a política de redimensionamento fica nos metadados); os detectores
 valores de 0 a 1 e devolvem `boxes`, `labels`, `scores` (e `masks` ou `keypoints`), com zero detecções
 quando não há objetos. Os modelos YOLO são exportados pelo próprio Ultralytics, no formato dele. Detalhes de
 entrada, saídas, opset e da conferência com o PyTorch: [TRAINING.md](TRAINING.md) (Export). *Adicionar modelo público* inclui um modelo já treinado no COCO, sem treinar nada (projetos
-de detecção e de pontos-chave; nos outros tipos o botão não aparece).
+de detecção e de pontos-chave; nos outros tipos o botão não aparece); *Enviar modelo próprio* inclui um modelo
+treinado em outro lugar (veja *Pré-anotar*).
 
 *Avaliar* no cartão de um modelo roda o modelo nas imagens de **teste** da versão dos dados em que ele foi
 treinado (nas de validação, se a versão não tem teste) e o FiftyOne compara as respostas com os seus rótulos. É
@@ -317,6 +318,21 @@ categoria dele vira cada classe do projeto (a tela sugere quando os nomes batem,
 `gato` para `cat`, `cachorro` para `dog`). Ele aparece
 como mais um modelo e pode ser usado em *Pré-anotar* (o modelo salvo ou o modelo público).
 Os pesos são baixados a cada uso, numa pasta temporária apagada no fim; é preciso internet.
+
+Um modelo treinado em **outro lugar** (por exemplo no projeto de pesquisa separado, num notebook ou por um
+colega) também pode pré-anotar: em *Modelos*, *Enviar modelo próprio*. É a ponte para os modelos treinados fora
+do ActiveLabel. Aceita um checkpoint ou `state_dict` PyTorch de uma arquitetura do catálogo (`.pt`, `.pth`,
+`.ckpt`, `.safetensors`), um YOLO `.pt` do Ultralytics, um `.onnx` ou um modelo do Hugging Face (um `.zip` da
+pasta, com `config.json` e pesos `.safetensors`, ou o id no Hub), de até 2 GB. Informe a licença dos pesos e a
+origem (quem treinou, com quais dados). O ActiveLabel confere o modelo em 4 imagens do projeto: o cartão mostra o
+que ele encontrou ou o que falta escolher em *Configurações* (tipo de modelo, arquitetura, categorias na ordem das
+saídas, entrada e a ligação das categorias às classes, como num modelo público). Depois de conferido, com uma
+categoria ligada e a licença informada, ele aparece em *Pré-anotar*.
+
+O arquivo é tratado como não confiável: o ActiveLabel nunca o executa; o ambiente de treino abre só os pesos
+(`torch.load(weights_only=True)`, safetensors, onnxruntime, ou `transformers` sem código remoto), e um `.zip` só
+pode ter arquivos JSON, de texto e `.safetensors`. Detalhes, formatos aceitos e o que ainda não é aceito:
+[PREANNOTATE.md](PREANNOTATE.md) (Your own model).
 
 ### Atividades
 

@@ -22,6 +22,7 @@ from activelabel.training.catalog import get_model
 from activelabel.training.config import RunConfig, validate
 from activelabel.training.licences import LICENCES, LicenceNotAccepted, LicenceStore, licences_of_packages
 from activelabel.training.models import ModelStore
+from activelabel.training.own_models import effective, new_card, run_digest
 from activelabel.training.runner import (
     RunnerError,
     TrainingRunner,
@@ -1052,3 +1053,103 @@ def test_build_spec_flip_pair_must_name_a_point_the_labels_have(setup):
     assert spec["num_keypoints"] == 2
     with pytest.raises(RunnerError, match="name point 5, but the labels have 2 points"):
         build_spec(project_dir, config([[0, 5]]), model, run_dir, version)
+
+
+def add_own_model(state, mapping=None, **changes):
+    """An own checkpoint of a catalogue architecture, with the settings a person gave; returns its number."""
+    card = new_card({"format": "checkpoint", "file": "weights.pt"}, {"licence": "MIT"})
+    card.update(model="resnet18", task_kind="classification", categories=["a", "b"], input={"size": 160})
+    card.update(mapping=mapping or {}, classes=sorted(set((mapping or {}).values())), **changes)
+    return ModelStore(state.store.dir(1)).add_own(card, None)["number"]
+
+
+def check_done(state, number):
+    """Record a successful check of the settings the model has now."""
+    store = ModelStore(state.store.dir(1))
+    store.set_check(number, status="done", digest=run_digest(effective(store.get(number))))
+
+
+def test_the_predictor_of_an_own_model_that_is_not_ready_is_refused(setup):
+    _, state, runner = setup
+    number = add_own_model(state, {"a": "a"})
+    with pytest.raises(RunnerError, match=r"not ready to pre-annotate \(check\)"):
+        runner.predictor(1, number)
+
+
+def test_the_check_of_an_own_model_may_use_it_before_it_is_ready(setup):
+    _, state, runner = setup
+    number = add_own_model(state)  # no mapping, no check
+    predictor = runner.predictor(1, number, checking=True)
+    assert predictor.checking and predictor.kind == "classification" and predictor.removed == []
+    assert predictor.model.id == "resnet18" and predictor.public is None
+    assert predictor.card["categories"] == ["a", "b"] and "torch" in predictor.packages
+
+
+def test_an_own_model_that_is_ready_is_a_predictor(setup):
+    _, state, runner = setup
+    number = add_own_model(state, {"a": "a", "b": "b"}, categories=["a", "b"])
+    check_done(state, number)
+    predictor = runner.predictor(1, number)
+    assert predictor.checking is False and predictor.removed == []
+
+
+def test_an_own_model_tells_the_classes_the_project_lost(setup):
+    _, state, runner = setup
+    number = add_own_model(state, {"a": "a", "b": "gone"})
+    check_done(state, number)
+    assert runner.predictor(1, number).removed == ["gone"]
+    ModelStore(state.store.dir(1)).update(number, mapping={"a": "x", "b": "y"}, classes=["x", "y"])
+    with pytest.raises(RunnerError, match="None of the classes"):
+        runner.predictor(1, number)
+
+
+def test_an_own_model_of_another_kind_than_the_project_is_refused(setup):
+    _, state, runner = setup
+    number = add_own_model(state)
+    state.store.update(1, task="detection")
+    with pytest.raises(RunnerError, match="the project is now"):
+        runner.predictor(1, number, checking=True)
+
+
+def test_the_spec_of_an_own_checkpoint_rebuilds_its_architecture(setup):
+    _, state, runner = setup
+    number = add_own_model(state, {"a": "a"})
+    predictor = runner.predictor(1, number, checking=True)
+    items = [{"id": "i", "path": "p"}]
+    spec = runner.prediction_spec(predictor, items, {"confidence": 0.3}, None, "cpu")
+    own = spec["own"]
+    assert spec["model"] == f"m{number}" and spec["items"] == items and "public" not in spec
+    assert (own["format"], own["task"], own["categories"]) == ("checkpoint", "classification", ["a", "b"])
+    assert own["path"].endswith("weights.pt") and own["hub"] is None
+    assert own["worker"] == "fake_worker"
+    assert own["build"]["model"] == "resnet18" and own["build"]["family"] == "torchvision"
+    assert own["build"]["start"] == "scratch" and own["build"]["params"]["image_size"] == 160
+    assert own["mapping"] is None  # the check predicts the model's own category names
+
+
+def test_the_spec_of_an_own_model_that_is_ready_carries_its_mapping(setup):
+    _, state, runner = setup
+    number = add_own_model(state, {"a": "a"})
+    check_done(state, number)
+    spec = runner.prediction_spec(runner.predictor(1, number), [], {"confidence": 0.3}, ["a"], "cpu")
+    assert spec["own"]["mapping"] == {"a": "a"} and spec["classes"] == ["a"] and spec["keep"] == ["a"]
+
+
+def test_the_image_size_of_an_own_checkpoint_defaults_to_the_architectures(setup):
+    _, state, runner = setup
+    number = add_own_model(state, input={})
+    predictor = runner.predictor(1, number, checking=True)
+    own = runner.prediction_spec(predictor, [], {"confidence": 0.3}, None, "cpu")["own"]
+    assert own["build"]["params"]["image_size"] == get_model("resnet18").image_size
+
+
+def test_the_spec_of_other_own_formats_has_no_architecture(setup):
+    _, state, runner = setup
+    card = new_card({"format": "hf", "hub": "org/vit"}, {})
+    card.update(task_kind="classification", categories=["a", "b"])
+    number = ModelStore(state.store.dir(1)).add_own(card, None)["number"]
+    own = runner.prediction_spec(
+        runner.predictor(1, number, checking=True), [], {"confidence": 0.3}, None, "cpu"
+    )["own"]
+    assert own["hub"] == "org/vit" and own["path"] is None and "worker" not in own and "build" not in own
+    assert own["input"]["resize"] == "stretch" and own["input"]["mean"] == [0.485, 0.456, 0.406]

@@ -11,6 +11,22 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Added
+
+- **Pre-annotate with your own model (#728).** *Models → Send your own model* adds a model trained elsewhere — the
+  bridge for models trained outside ActiveLabel, for example in a separate research project: a PyTorch checkpoint
+  or `state_dict` of an architecture of the catalogue (`.pt`, `.pth`, `.ckpt`, `.safetensors`), a YOLO `.pt` of
+  Ultralytics (detection, pose, classification), an `.onnx` file (an Ultralytics export, or a classifier or
+  semantic segmentation network with one output) or a Hugging Face model (a zip of its folder or a Hub id). The
+  person declares its licence and source; a check on 4 images of the project reads what the files say (kind of
+  task, categories, input size, architecture) and runs the model, and the settings complete the rest (kind,
+  architecture, categories, input size and normalisation, and the mapping of its categories to the project's
+  classes, with the editor of the public models). Only a model checked with its current settings, with a mapping
+  and a licence, pre-annotates. The file is untrusted: the app never unpickles it (it reads bytes, JSON and zip
+  listings, with size limits and checked zip paths), and the training environment opens it with
+  `torch.load(weights_only=True)` (Ultralytics: only network layer classes allowed), safetensors, onnxruntime
+  (now pinned) or `transformers` without remote code.
+
 ### Fixed
 
 - **Image window: position, Task and exclusion (#339).** The window says "9 of 105" (among the images of the

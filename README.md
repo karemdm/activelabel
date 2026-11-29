@@ -216,7 +216,9 @@ project is its *type*.)
    compared the same way in Training), choose the current one
    (*Make current*), download the weights and export ONNX or TorchScript (every kind of model but
    regression). *Add a public model* adds a pretrained COCO model that needs no training (detection
-   and keypoints projects). The
+   and keypoints projects). *Send your own model* adds one trained elsewhere (a PyTorch checkpoint, a YOLO
+   `.pt`, ONNX or a Hugging Face model), checked on a few images first; the file is never run in the app
+   ([docs/PREANNOTATE.md](docs/PREANNOTATE.md)). The
    current model pre-annotates new images (*Annotations*, *Pre-annotate*, or *Pre-annotate with this
    one* on its card) for classification, detection, keypoints and both kinds of segmentation (masks
    become polygons).

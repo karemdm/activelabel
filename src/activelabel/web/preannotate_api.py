@@ -13,6 +13,7 @@ from activelabel.tasks import Task, refuse_regression
 from activelabel.training import devices
 from activelabel.training.catalog import get_model
 from activelabel.training.models import ModelNotFound, ModelStore
+from activelabel.training.own_models import blocker, effective
 from activelabel.training.public_models import get_public
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
@@ -47,16 +48,20 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
         project_id: Id of the project.
 
     Returns:
-        The models of the project that can pre-annotate, each with its details.
+        The models of the project that can pre-annotate, each with its details (an own model that is not
+        ready yet, #728, is listed with ``supported`` false and its ``blocker``).
     """
     project = state.project(project_id)
     project_task = project.task
     out = []
-    for card in ModelStore(state.store.dir(project_id)).list():
+    for saved in ModelStore(state.store.dir(project_id)).list():
+        own = saved.get("source") == "own"
+        card = effective(saved) if own else saved
         public = card.get("source") == "public"
-        spec = None if public else get_model(card["model"])
+        spec = None if public or own else get_model(card["model"])
         # a model this version no longer knows (catalogue changed): listed, but it cannot run
-        missing = get_public(str(card.get("public") or "")) is None if public else spec is None
+        missing = get_public(str(card.get("public") or "")) is None if public else spec is None and not own
+        reason = blocker(saved) if own else ""
         kind = card.get("task_kind") or (spec.task_kind if spec else "")
         suggested = preannotate_options.suggested_confidence(card)
         out.append(
@@ -65,6 +70,8 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 "model": card["model"],
                 "label": card.get("label") or (spec.label if spec else card["model"]),
                 "public": public,
+                "own": own,
+                "blocker": reason,
                 "missing": missing,
                 "task_kind": kind,
                 "current": card.get("current", False),
@@ -74,6 +81,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 "suggested_threshold": suggested,
                 "value": card.get("value"),
                 "supported": not missing
+                and not reason
                 and kind in preannotate.KINDS
                 and preannotate.fits(kind, project_task)
                 and not (spec is not None and spec.family == "ultralytics"),
@@ -136,6 +144,13 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             400,
             "model_not_in_catalogue",
             "This model is not in the catalogue of this version of ActiveLabel.",
+        )
+    if info and info.get("blocker"):
+        raise ApiError(
+            400,
+            "own_model_not_ready",
+            "This own model cannot pre-annotate yet: finish its settings and check it.",
+            blocker=info.get("blocker"),
         )
     if not info or not info["supported"]:
         kind = card.get("task_kind") or "these"

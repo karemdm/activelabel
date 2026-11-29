@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from activelabel.curation import evaluation_job
+from activelabel.errors import CodedError
 from activelabel.jobs import QUEUED, RUNNING
 from activelabel.preannotate import PreannotationStore
 from activelabel.textcheck import message_of
+from activelabel.training import own_checks, own_models
 from activelabel.training.models import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
-from activelabel.training.public_models import get_public, public_for, suggest_mapping
+from activelabel.training.public_models import get_public, public_for, suggest_mapping, suggest_names
+from activelabel.training.runner import RunnerError
 from activelabel.training.runs import RunNotFound
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
@@ -58,6 +64,24 @@ class ExportModel(BaseModel):
     format: str = "onnx"
 
 
+class OwnSettings(BaseModel):
+    """Body of PATCH /projects/{id}/models/{n}/own: only the fields given change."""
+
+    label: str | None = None
+    licence: str | None = None
+    origin: str | None = None
+    task_kind: str | None = None
+    model: str | None = None
+    categories: list[str] | None = None
+    input: dict[str, Any] | None = None
+    num_keypoints: int | None = None
+    mapping: dict[str, str] | None = None
+
+
+UPLOAD = Annotated[UploadFile | None, File()]
+TEXT = Annotated[str, Form()]
+
+
 def _store(state: AppState, project_id: int) -> ModelStore:
     """The model store of a project.
 
@@ -93,8 +117,40 @@ def list_models(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         ``{models, current}``.
     """
     store = _store(state, project_id)
-    models = [{**card, "results": store.results(card["number"])} for card in store.list()]
+    classes = list(state.project(project_id).classes)
+    models = [
+        {**card, "results": store.results(card["number"]), **_own_view(state, project_id, card, classes)}
+        for card in store.list()
+    ]
     return {"models": models, "current": store.current()}
+
+
+def _own_view(state: AppState, project_id: int, card: dict[str, Any], classes: list[str]) -> dict[str, Any]:
+    """What the interface shows of an own model besides its card (nothing for the others).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        card: The model's card.
+        classes: The project's classes.
+
+    Returns:
+        ``check`` (an interrupted one marked so), ``settings`` (the card's settings filled from what its files
+        told), ``blocker`` (why it cannot pre-annotate yet, ``""`` when it can), ``kinds`` (the kinds of task
+        it may have here) and ``suggested`` (category → class for names that match); empty for another model.
+    """
+    if card.get("source") != "own":
+        return {}
+    check = own_checks.state_of(state.runner, state.store.dir(project_id), card["number"])
+    full = own_models.effective({**card, "check": check})
+    keys = ("task_kind", "model", "categories", "input", "num_keypoints")
+    return {
+        "check": check,
+        "settings": {k: full[k] for k in keys},
+        "blocker": own_models.blocker(full),
+        "kinds": own_models.kinds_for(state.project(project_id).task, str(card.get("format"))),
+        "suggested": suggest_names(list(full["categories"]), classes),
+    }
 
 
 @router.get("/projects/{project_id}/models/public-catalog")
@@ -144,6 +200,146 @@ def add_public_model(project_id: int, body: PublicModelBody, state: AppState = S
         )
     except ModelError as error:
         raise bad_request(error) from None
+
+
+@router.post("/projects/{project_id}/models/own")
+def add_own_model(
+    project_id: int,
+    file: UPLOAD = None,
+    hub: TEXT = "",
+    label: TEXT = "",
+    licence: TEXT = "",
+    origin: TEXT = "",
+    note: TEXT = "",
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """Add a model trained elsewhere (a weights file, or a Hugging Face Hub id) and queue its check (#728).
+
+    The file is untrusted: it is checked and kept, never unpickled nor run here (see own_models).
+
+    Args:
+        project_id: Id of the project.
+        file: The weights (``.pt``, ``.pth``, ``.ckpt``, ``.safetensors``, ``.onnx``, or a ``.zip`` of a
+            Hugging Face model folder); none with ``hub``.
+        hub: A Hugging Face Hub id (``organisation/name``) instead of a file.
+        label: The name shown.
+        licence: The licence of the model, as the person declares it.
+        origin: Where the model comes from (who trained it, on what).
+        note: Free text.
+        state: The shared state of the application.
+
+    Returns:
+        The new model (its check queued when the project has images).
+    """
+    project = state.project(project_id)
+    store = ModelStore(state.store.dir(project_id))
+    store.dir.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".upload-", dir=store.dir))
+    try:
+        name = file.filename if file is not None and file.filename else ""
+        if file is not None and name:
+            fields = own_models.stage_upload(file.file, name, staging)
+            files: Path | None = staging / "files"
+        elif hub.strip():
+            fields, files = {"format": "hf", "hub": own_models.check_hub_id(hub)}, None
+        else:
+            raise ApiError(400, "own_model_no_file", "Send a weights file or a Hugging Face model id.")
+        given = {"label": label, "licence": licence, "origin": origin, "note": note, "original_name": name}
+        kinds = own_models.kinds_for(project.task, str(fields["format"]))
+        card = store.add_own(own_models.new_card(fields, given, kinds), files)
+    except CodedError as error:
+        raise bad_request(error) from None
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    try:
+        own_checks.start(state.runner, project, state.store.dir(project_id), card["number"])
+    except (CodedError, RunnerError):
+        pass  # no image yet, or a kind that does not fit: the card says it and the check can run later
+    return store.get(card["number"])
+
+
+@router.patch("/projects/{project_id}/models/{number}/own")
+def change_own_model(
+    project_id: int, number: int, body: OwnSettings, state: AppState = STATE
+) -> dict[str, Any]:
+    """Change the settings of an own model; a change of how it runs asks for a new check.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the model.
+        body: The fields to change.
+        state: The shared state of the application.
+
+    Returns:
+        The model.
+    """
+    project = state.project(project_id)
+    store = _store(state, project_id)
+    try:
+        card = store.get(number)
+    except ModelNotFound:
+        raise _missing() from None
+    if card.get("source") != "own":
+        raise ApiError(400, "own_model_not_own", "Only a model sent as a file or Hub id has these settings.")
+    given = body.model_dump(exclude_unset=True)
+    try:
+        fields = own_models.check_settings(card, given, project.task, list(project.classes))
+    except CodedError as error:
+        raise bad_request(error) from None
+    before = own_models.run_digest(own_models.effective(card))
+    with store.lock:
+        changed = store.update(number, **fields)
+        if own_models.run_digest(own_models.effective(changed)) != before:
+            if (
+                own_checks.state_of(state.runner, state.store.dir(project_id), number).get("status")
+                in own_checks.ACTIVE
+            ):
+                raise ApiError(409, "own_check_running", "This model is being checked: wait for it to end.")
+            store.set_check(number, status="pending", digest="")
+    return store.get(number)
+
+
+@router.post("/projects/{project_id}/models/{number}/check")
+def check_own_model(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """Queue the check of an own model: read its files, run it on a few images of the project.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the model.
+        state: The shared state of the application.
+
+    Returns:
+        The model, its check queued.
+    """
+    project = state.project(project_id)
+    try:
+        return own_checks.start(state.runner, project, state.store.dir(project_id), number)
+    except ModelNotFound:
+        raise _missing() from None
+    except CodedError as error:
+        status = 409 if error.code == "own_check_running" else 400
+        raise ApiError(status, error.code, message_of(error), **error.params) from None
+    except RunnerError as error:
+        raise ApiError(400, "own_check_refused", str(error), detail=str(error)) from None
+
+
+@router.post("/projects/{project_id}/models/{number}/check/cancel")
+def cancel_own_check(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """Cancel the queued or running check of an own model.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the model.
+        state: The shared state of the application.
+
+    Returns:
+        The model's ``check``.
+    """
+    state.project(project_id)
+    try:
+        return own_checks.cancel(state.runner, project_id, state.store.dir(project_id), number)
+    except ModelNotFound:
+        raise _missing() from None
 
 
 @router.post("/projects/{project_id}/models")
@@ -306,6 +502,8 @@ def download_model(project_id: int, number: int, kind: str, state: AppState = ST
             "public_model_no_weights",
             "A public model has no weights here: they are downloaded when it is used.",
         )
+    if card.get("source") == "own":
+        raise ApiError(404, "own_model_no_download", "An own model is kept as it was sent: use your copy.")
     try:
         path = store.file(number, name)
     except ModelNotFound:

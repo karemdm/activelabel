@@ -157,11 +157,31 @@ def public_for(project_type: str | None) -> list[PublicModel]:
     return [m for m in PUBLIC_MODELS if project_type is None or PROJECT_TYPE.get(m.task_kind) == project_type]
 
 
-def suggest_mapping(model: PublicModel, project_classes: list[str]) -> dict[str, str]:
-    """Public category → project class for names that match.
+def suggest_names(categories: list[str], project_classes: list[str]) -> dict[str, str]:
+    """Model category → project class for names that match (public and own models).
 
     A name matches ignoring case, accents, spaces and underscores, or as the Portuguese name of a COCO
     category (``gato`` for ``cat``). An exact name wins over a translation.
+
+    Args:
+        categories: The model's categories.
+        project_classes: The classes of the project.
+
+    Returns:
+        ``{category: project class}`` for every category that a class stands for.
+    """
+    exact = {name_key(c): c for c in project_classes}
+    translated = {coco: c for c in project_classes if (coco := coco_name(c))}
+    mapping = {}
+    for category in categories:
+        chosen = exact.get(name_key(category)) or translated.get(category)
+        if chosen:
+            mapping[category] = chosen
+    return mapping
+
+
+def suggest_mapping(model: PublicModel, project_classes: list[str]) -> dict[str, str]:
+    """Public category → project class for names that match (see :func:`suggest_names`).
 
     Args:
         model: The public model.
@@ -170,11 +190,4 @@ def suggest_mapping(model: PublicModel, project_classes: list[str]) -> dict[str,
     Returns:
         ``{category: project class}`` for every category of the model that a class stands for.
     """
-    exact = {name_key(c): c for c in project_classes}
-    translated = {coco: c for c in project_classes if (coco := coco_name(c))}
-    mapping = {}
-    for category in model.classes():
-        chosen = exact.get(name_key(category)) or translated.get(category)
-        if chosen:
-            mapping[category] = chosen
-    return mapping
+    return suggest_names(model.classes(), project_classes)

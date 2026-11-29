@@ -1,8 +1,10 @@
-/* Step 6, Models: the saved models (from training runs and public ones), comparing the chosen ones, downloading,
- * choosing the current one and pre-annotating with one. */
+/* Step 6, Models: the saved models (from training runs, public ones and own ones sent as a file, #728), comparing the
+ * chosen ones, downloading, choosing the current one and pre-annotating with one. */
+import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold } from './compare.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp } from './model_evaluation.js';
 import { modelName } from './model_picker.js';
+import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
@@ -17,6 +19,7 @@ export function modelsPanel(page) {
   const box = el('div', { class: 'md-body' });
   const announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   const labels = {};
+  let catalog = [];
   let models = [];
   let timer = null;
   let sig = '';
@@ -32,8 +35,8 @@ export function modelsPanel(page) {
   };
   const metricName = (m) => tr(`tr.metric.${m}`, String(m).replace(/_/g, ' '));
   const startName = (s) => tr(`tr.start_${s}`, s);
-  /* the catalogue's name first, in the one style of every screen (#668); a public model keeps its own */
-  const archName = (m) => labels[m.model] || m.label || m.model;
+  /* the catalogue's name first, in the one style of every screen (#668); a public or own model keeps its own */
+  const archName = (m) => (isOwn(m) ? m.label : labels[m.model]) || m.label || m.model;
   const isPublic = (m) => m.source === 'public';
   const busy = (m) => Object.values(m.exports || {}).some((e) => e && (e.status === 'queued' || e.status === 'running'));
   const download = (m, kind) => `/api/projects/${projectId}/models/${m.number}/download/${kind}`;
@@ -51,7 +54,8 @@ export function modelsPanel(page) {
     if (Object.keys(labels).length) return;
     try {
       const cat = await api('GET', `/training/catalog?type=${encodeURIComponent(ctx.project.task)}`);
-      (cat.models || []).forEach((x) => { labels[x.id] = modelName(x); });
+      catalog = cat.models || [];
+      catalog.forEach((x) => { labels[x.id] = modelName(x); });
     } catch (err) { /* the catalogue ids are shown instead */ }
   }
 
@@ -91,7 +95,7 @@ export function modelsPanel(page) {
   }
 
   async function removeModel(m) {
-    const text = [isPublic(m) ? t('md.delete_text_public') : t('md.delete_text'), m.current ? t('md.delete_text_current') : null].filter(Boolean).join(' ');
+    const text = [isPublic(m) ? t('md.delete_text_public') : isOwn(m) ? t('md.delete_text_own') : t('md.delete_text'), m.current ? t('md.delete_text_current') : null].filter(Boolean).join(' ');
     const ok = await confirmDialog({ title: t('md.delete_title', { n: m.number }), text, confirmLabel: t('md.delete') });
     if (!ok) return;
     try {
@@ -138,20 +142,22 @@ export function modelsPanel(page) {
     const evaluated = evaluationResult(m, evals.get(m.number), evalWays);
     return el('li', { class: `tr-run card md-model${m.current ? ' current' : ''}${evaluated ? ' has-eval' : ''}`, id, 'aria-labelledby': `${id}-t` },
       el('div', { class: 'tr-run-head' },
-        isPublic(m) ? null : compareCheck({ id: `${id}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => choose([m.number], on) }),
+        isPublic(m) || isOwn(m) ? null : compareCheck({ id: `${id}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => choose([m.number], on) }),
         el('h3', { id: `${id}-t` }, `m${m.number}`),
         el('span', { class: 'tr-model' }, archName(m)),
         m.current
           ? el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'))
           : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', onclick: () => change(m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current'))),
-      isPublic(m)
+      isOwn(m) ? ownMeta(m) : isPublic(m)
         ? el('p', { class: 'muted tr-meta' }, el('span', { class: 'md-public' }, t('md.public_badge')), ` ${t('md.public_meta', { date: fmtDateTime(m.created) })}`)
         : el('p', { class: 'muted tr-meta' }, [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)].join(' · ')),
-      isPublic(m)
+      isOwn(m) ? checkLine(m) : null,
+      isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
+      (isPublic(m) || isOwn(m)) && Object.keys(m.mapping || {}).length
         ? el('details', { class: 'md-mapping' }, el('summary', null, tn('md.classes_n', new Set(Object.values(m.mapping || {})).size)),
           el('p', null, el('span', { class: 'muted' }, `${t('md.mapping')}: `),
             Object.entries(m.mapping || {}).map(([from, to]) => (from === to ? from : `${from} → ${to}`)).join(', ')))
-        : el('p', { class: 'tr-facts' },
+        : isPublic(m) || isOwn(m) ? null : el('p', { class: 'tr-facts' },
           val != null ? el('strong', null, `${metricName(m.metric)} ${nf3.format(val)}`) : null,
           val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
           isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted' }, ` · ${t('md.mean_folds_value', { v: nf3.format(m.value) })}`) : null,
@@ -162,18 +168,19 @@ export function modelsPanel(page) {
         m.note ? el('span', null, m.note) : el('span', { class: 'muted' }, t('md.no_note')),
         el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: () => editNote(m) }, icon('edit', 16))),
       el('div', { class: 'tr-actions' },
-        busy(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'preannotate', onclick: () => { showTab('annotations'); ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
-        busy(m) ? null : evaluateControl(m, evals),
+        busy(m) || m.blocker ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'preannotate', onclick: () => { showTab('annotations'); ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
+        busy(m) || m.blocker ? null : evaluateControl(m, evals),
+        ...(isOwn(m) ? ownActions(m) : []),
         isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
-        isPublic(m) ? null : el('a', { class: 'btn small', href: download(m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
-        ...(isPublic(m) ? [] : exportBlocks(m)),
+        isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
+        ...(isPublic(m) || isOwn(m) ? [] : exportBlocks(m)),
         busy(m) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('md.delete_aria', { n: m.number }), title: t('md.delete'), onclick: () => removeModel(m) }, icon('trash', 18))),
       evaluated);
   }
 
   /* the models chosen for the comparison (#214): only trained ones have metrics to compare */
   const chosen = new Set();
-  const comparable = () => models.filter((m) => !isPublic(m));
+  const comparable = () => models.filter((m) => !isPublic(m) && !isOwn(m));
   function choose(numbers, on) {
     numbers.forEach((n) => (on ? chosen.add(n) : chosen.delete(n)));
     sig = '';
@@ -186,6 +193,26 @@ export function modelsPanel(page) {
       id: 'md-compare', title: t('md.compare'), help: t('md.compare_help'), cols, resultsOf: (m) => m.results, sizeOf: (m) => m.size, versionOf: (m) => m.dataset,
       head: (m) => [`m${m.number}`, m.current ? el('span', { class: 'md-star', title: t('md.current') }, icon('star', 12)) : null, el('span', { class: 'md-arch' }, archName(m))],
     });
+  }
+
+  /* an own model (#728): what it is, its licence and where it comes from */
+  function ownMeta(m) {
+    const facts = [t(`md.own_format_${m.format}`), m.licence ? t('md.own_licence_is', { licence: m.licence }) : t('md.own_no_licence'), m.origin || null, fmtDateTime(m.created)];
+    return el('p', { class: 'muted tr-meta' }, el('span', { class: 'md-public md-own' }, t('md.own_badge')), ` ${facts.filter(Boolean).join(' · ')}`);
+  }
+  function ownActions(m) {
+    if (checking(m)) {
+      return [el('button', { type: 'button', class: 'btn small', 'data-act': 'own-cancel', onclick: async () => { await cancelCheck(projectId, m); await load(true); } }, t('md.own_check_cancel'))];
+    }
+    const settings = el('button', { type: 'button', class: m.blocker === 'settings' || m.blocker === 'mapping' || m.blocker === 'licence' ? 'btn small primary' : 'btn small', 'data-act': 'own-settings',
+      onclick: (e) => ownSettingsDialog({ projectId, model: m, catalog, projectClasses: (ctx.project.classes || []), archName: (x) => labels[x.id] || x.id, trigger: e.currentTarget, onSaved: () => load(true) }) },
+    icon('edit', 14), t('md.own_settings'));
+    const check = el('button', { type: 'button', class: m.blocker === 'check' ? 'btn small primary' : 'btn small', 'data-act': 'own-check',
+      onclick: async () => { await startCheck(projectId, m); await load(true); } }, t((m.check || {}).status === 'done' ? 'md.own_check_again' : 'md.own_check'));
+    return [settings, check];
+  }
+  function addOwn(trigger) {
+    ownUploadDialog({ projectId, trigger, onAdded: () => load(true) });
   }
 
   /* a redraw keeps the keyboard focus on the same button of the same model */
@@ -205,95 +232,31 @@ export function modelsPanel(page) {
     let data;
     try { data = await api('GET', `/projects/${projectId}/models/public-catalog`); } catch (err) { toastError(err); return; }
     if (!(data.models || []).length) { toast(t('md.public_none'), 'info', 5000); return; }
-    const st = { id: data.models[0].id, map: {} };
+    const st = { id: data.models[0].id };
     const modelOf = () => data.models.find((x) => x.id === st.id);
     const choices = el('div', { class: 'md-public-list', role: 'radiogroup', 'aria-label': t('md.public_model') });
-    const mapBox = el('div', { class: 'md-map' });
     const note = el('textarea', { id: 'md-public-note', rows: '2', maxlength: '500' });
     const save = el('button', { type: 'submit', class: 'btn primary' }, t('md.public_add'));
     const err = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
-    /* st.map: project class -> the public categories chosen for it (several may name one class). Returns the first category chosen for two project classes ({category, classes}), or null: a category goes to one class only */
-    function clash() {
-      const by = {};
-      for (const [cls, froms] of Object.entries(st.map)) for (const from of froms) (by[from] = by[from] || []).push(cls);
-      const found = Object.entries(by).find(([, classes]) => classes.length > 1);
-      return found ? { category: found[0], classes: found[1] } : null;
-    }
+    /* a category goes to one class only: the first one chosen for two classes is said */
     function showClash() {
-      const c = clash();
+      const c = editor.clash();
       err.textContent = c ? t('md.mapping_duplicate', { category: c.category, classes: c.classes.join(', ') }) : '';
       err.hidden = !c;
       return !!c;
     }
-    function suggested() {
-      /* project class -> the public categories suggested for it (same name) */
-      const out = {};
-      for (const [from, to] of Object.entries(modelOf().suggested || {})) (out[to] = out[to] || []).push(from);
-      return out;
-    }
+    const editor = mappingEditor({ categories: modelOf().classes, projectClasses: data.project_classes, initial: modelOf().suggested, onChange: showClash });
     function drawChoices() {
       fill(choices, ...data.models.map((m) => {
         const id = `md-pub-${m.id}`;
-        const input = el('input', { type: 'radio', name: 'md-pub', id, value: m.id, checked: m.id === st.id, onchange: () => { st.id = m.id; st.map = suggested(); drawMap(); showClash(); } });
+        const input = el('input', { type: 'radio', name: 'md-pub', id, value: m.id, checked: m.id === st.id, onchange: () => { st.id = m.id; drawChoices(); editor.reset(m.classes, m.suggested); showClash(); } });
         return el('label', { class: `md-public-choice${m.id === st.id ? ' selected' : ''}`, for: id }, input,
           el('span', { class: 'md-public-text' }, el('strong', null, m.label),
             el('span', { class: 'muted' }, `${tr(`md.pub.${m.id}`, m.note)} · ${t('md.public_stats', { map: nf3.format(m.box_map), mb: num(m.size_mb) })}`)));
       }));
     }
-    let mapOpen = false;
-    const linked = () => data.project_classes.filter((cls) => (st.map[cls] || []).length).length;
-    const mapLine = () => t('md.mapping_summary', { n: num(linked()), total: num(data.project_classes.length) });
-    /* one row per project class (#650): its categories as chips, each with its own remove button, a list and Add
-       for one more (a category another class has is shown, disabled, with that class) and Clear. No Ctrl needed,
-       and the list adds nothing by itself: typing or arrowing through it only moves the choice. */
-    function owner(category) {
-      return Object.keys(st.map).find((cls) => st.map[cls].includes(category)) || null;
-    }
-    function setCategories(cls, list, focusId) {
-      st.map[cls] = list;
-      drawRows();
-      showClash();
-      const again = document.getElementById(focusId);
-      if (again) again.focus();
-    }
-    let rows = null;
-    let line = null;
-    function mapRow(cls, k) {
-      const id = `md-map-${k}`;
-      const mine = st.map[cls] || [];
-      const adder = el('select', { id, class: 'tr-select md-map-add' },
-        el('option', { value: '' }, t('md.mapping_add')),
-        ...modelOf().classes.filter((c) => !mine.includes(c)).map((c) => {
-          const other = owner(c);
-          return el('option', { value: c, disabled: !!other }, other ? t('md.mapping_used', { category: c, cls: other }) : c);
-        }));
-      const chips = mine.length
-        ? el('ul', { class: 'chips md-map-chips', 'aria-label': t('md.mapping_of', { cls }) }, ...mine.map((c) => el('li', { class: 'chip' }, c,
-          el('button', { type: 'button', class: 'chip-x', 'aria-label': t('md.mapping_remove', { category: c, cls }), onclick: () => setCategories(cls, mine.filter((x) => x !== c), id) }, icon('close', 12)))))
-        : el('p', { class: 'muted md-map-none' }, t('md.mapping_unused'));
-      const clear = mine.length
-        ? el('button', { type: 'button', class: 'btn small md-map-clear', 'aria-label': t('md.mapping_clear_label', { cls }), onclick: () => setCategories(cls, [], id) }, t('md.mapping_clear'))
-        : null;
-      const addBtn = el('button', { type: 'button', class: 'btn small md-map-addbtn', 'aria-label': t('md.mapping_add_label', { cls }),
-        onclick: () => { if (adder.value) setCategories(cls, [...mine, adder.value], id); else adder.focus(); } }, t('md.mapping_add_button'));
-      return el('div', { class: 'md-map-row' }, el('label', { for: id }, cls), el('div', { class: 'md-map-cell' }, el('div', { class: 'md-map-chipline' }, chips, clear), el('div', { class: 'md-map-tools' }, adder, addBtn)));
-    }
-    function drawRows() {
-      fill(rows, ...data.project_classes.map(mapRow));
-      line.textContent = mapLine();
-    }
-    function drawMap() {
-      drawChoices();
-      line = el('span', null, mapLine());
-      rows = el('div', { class: 'md-map-rows' });
-      drawRows();
-      const box = el('details', { class: 'md-map', open: mapOpen || !linked() },
-        el('summary', null, line, el('span', { class: 'md-map-review' }, t('md.mapping_review'))), rows);
-      box.addEventListener('toggle', () => { mapOpen = box.open; });
-      fill(mapBox, el('p', { class: 'hint' }, t('md.mapping_help')), box);
-    }
-    st.map = suggested();
-    drawMap();
+    drawChoices();
+    const mapBox = editor.node;
     const dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'md-pub-t' },
       el('form', { class: 'dialog-body form', method: 'dialog' },
         el('h2', { id: 'md-pub-t' }, t('md.public_title')),
@@ -307,8 +270,7 @@ export function modelsPanel(page) {
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (showClash()) return;
-      const mapping = {};
-      for (const [cls, froms] of Object.entries(st.map)) for (const from of froms) mapping[from] = cls;
+      const mapping = editor.mapping();
       if (!Object.keys(mapping).length) { err.textContent = t('md.mapping_empty'); err.hidden = false; return; }
       save.disabled = true;
       try {
@@ -332,6 +294,7 @@ export function modelsPanel(page) {
       mdActions.hidden = true;  // the two ways to get a model are offered in the empty state instead
       fill(box, emptyState('star', publicAvailable === false ? t('md.empty_no_public') : t('md.empty'),
         publicAvailable === false ? null : el('button', { type: 'button', class: 'btn primary', onclick: (e) => addPublic(e.currentTarget) }, t('md.public_add_button')),
+        el('button', { type: 'button', class: 'btn', onclick: (e) => addOwn(e.currentTarget) }, t('md.own_add_button')),
         el('a', { class: publicAvailable === false ? 'btn primary' : 'btn', href: '#training' }, t('md.go_training'))));
       return;
     }
@@ -360,12 +323,13 @@ export function modelsPanel(page) {
       renderStepper();
       draw();
     } catch (err) { if (!quiet) toastError(err); }
-    if (!node.hidden && (models.some(busy) || evals.busy())) timer = setTimeout(() => load(true), 2000);
+    if (!node.hidden && (models.some(busy) || models.some(checking) || evals.busy())) timer = setTimeout(() => load(true), 2000);
   }
 
   const publicBtn = el('button', { type: 'button', class: 'btn', onclick: (e) => addPublic(e.currentTarget) }, t('md.public_add_button'));
   const mdActions = el('div', { class: 'md-head-actions' },
     publicBtn,
+    el('button', { type: 'button', class: 'btn', 'data-act': 'own-add', onclick: (e) => addOwn(e.currentTarget) }, icon('upload', 14), t('md.own_add_button')),
     el('a', { class: 'btn', href: '#training' }, t('md.go_training')));
   add(node,
     el('div', { class: 'ds-head' },

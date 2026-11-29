@@ -1,0 +1,243 @@
+"""The check run of an own model (#728): read its files and run it on a few images before it can pre-annotate.
+
+An own model (:mod:`activelabel.training.own_models`) pre-annotates only after a check of its current settings
+worked. The check is a job of the global queue: the worker ``predict.py`` opens the model in the training
+environment (safely, see ``workers/own_model.py``), reports what its files say (kind of task, categories,
+input size, architecture...), which is kept in the card's ``detected``, and runs it on ``CHECK_IMAGES`` images
+of the project with its own category names. Nothing is written to the annotations: the card's ``check`` keeps
+the outcome (``status``, ``images``, ``objects``, ``found``: objects per category, ``needs``: settings still
+missing, ``error``) and the ``digest`` of the settings it ran with (``own_models.run_digest``).
+
+States of ``check.status``: ``pending`` (never run, or the settings changed), ``queued``, ``running``,
+``done``, ``needs`` (the files did not say everything: the person must choose the rest), ``failed`` and
+``cancelled``.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import Counter
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from activelabel import preannotate_options
+from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.errors import CodedError
+from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
+from activelabel.images.manifest import Manifest
+from activelabel.jobs import Cancelled, Progress, readable_error
+from activelabel.projects import Project
+from activelabel.storage import now
+from activelabel.training.models import ModelStore
+from activelabel.training.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
+from activelabel.training.runner import TrainingRunner
+
+LOG = logging.getLogger(__name__)
+KIND = "own_check"
+WORKER = "own-check"  # name of the worker process (what cancelling kills)
+NEEDS = "needs"
+ACTIVE = (QUEUED, RUNNING)
+
+
+def sample(project_dir: Path, count: int = CHECK_IMAGES) -> list[dict[str, str]]:
+    """Images of the project to check a model on, spread over the project.
+
+    Args:
+        project_dir: folder of the project.
+        count: how many.
+
+    Returns:
+        ``[{"id", "path"}]`` of up to ``count`` active images whose file exists, evenly spaced.
+    """
+    manifest = Manifest(project_dir)
+    records = manifest.load()
+    found = []
+    for image_id, record in records.items():
+        path = manifest.file_path(record) if record.status == ACTIVE_IMAGE else None
+        if path is not None and path.exists():
+            found.append({"id": image_id, "path": str(path.resolve())})
+    if len(found) <= count:
+        return found
+    step = len(found) / count
+    return [found[int(i * step)] for i in range(count)]
+
+
+class _Events:
+    """Takes the worker's events: what the files say, the labels per image and the unreadable images."""
+
+    def __init__(self) -> None:
+        """Start empty."""
+        self.found: dict[str, Any] = {}
+        self.needs: list[str] = []
+        self.counts: Counter[str] = Counter()
+        self.images = 0
+        self.with_objects = 0
+        self.unreadable = 0
+
+    def __call__(self, event: dict[str, Any]) -> None:
+        """Take one event of the worker (``inspected``, ``prediction`` or ``skipped``; others are ignored).
+
+        Args:
+            event: A JSON event of the worker.
+        """
+        kind = event.get("event")
+        if kind == "inspected":
+            self.found = dict(event.get("found") or {})
+            self.needs = [str(n) for n in event.get("needs") or []]
+        elif kind == "prediction":
+            labels = event.get("labels") or []
+            self.images += 1
+            self.with_objects += 1 if labels else 0
+            self.counts.update(str(lb.get("label")) for lb in labels)
+        elif kind == "skipped":
+            self.unreadable += 1
+
+
+def start(runner: TrainingRunner, project: Project, project_dir: Path, number: int) -> dict[str, Any]:
+    """Queue the check of an own model (one at a time per model).
+
+    Args:
+        runner: The training runner (its queue holds the heavy jobs of every project).
+        project: The project.
+        project_dir: Folder of the project.
+        number: Number of the saved model.
+
+    Returns:
+        The card, its check queued.
+
+    Raises:
+        ModelNotFound: unknown model.
+        CodedError: ``own_model_not_own`` (another kind of model), ``own_check_running``,
+            ``own_check_no_images`` (the project has no image to run it on).
+        RunnerError: a model whose kind does not fit the project (see ``TrainingRunner.predictor``).
+    """
+    store = ModelStore(project_dir)
+    card = store.get(number)
+    if card.get("source") != "own":
+        raise CodedError("own_model_not_own", "Only a model sent as a file or Hub id is checked this way.")
+    if state_of(runner, project_dir, number).get("status") in ACTIVE:
+        raise CodedError("own_check_running", "This model is being checked.")
+    runner.predictor(project.id, number, checking=True)  # refused now rather than in the queue
+    if not sample(project_dir, 1):
+        raise CodedError(
+            "own_check_no_images", "Add images to the project first: the check runs the model on a few."
+        )
+    with store.lock:  # the job starts only after its id is saved (it reads the state first)
+        store.set_check(number, status=QUEUED, created=now(), started="", finished="", error="", message="")
+        job_id = runner.enqueue_tool(
+            project.id,
+            KIND,
+            partial(run, runner, project, project_dir, number),
+            {"model": number},
+            on_cancel=partial(cancel, runner, project.id, project_dir, number),
+        )
+        return store.set_check(number, job=job_id)
+
+
+def state_of(runner: TrainingRunner, project_dir: Path, number: int) -> dict[str, Any]:
+    """The check as the interface shows it (one left queued or running by a previous start is interrupted).
+
+    Args:
+        runner: The training runner.
+        project_dir: Folder of the project.
+        number: Number of the saved model.
+
+    Returns:
+        The card's ``check``.
+    """
+    store = ModelStore(project_dir)
+    check = dict(store.get(number).get("check") or {})
+    if check.get("status") in ACTIVE and runner.tool_job(str(check.get("job") or "")) is None:
+        check = store.set_check(number, status=FAILED, error="interrupted", finished=now())["check"]
+    return check
+
+
+def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, number: int) -> dict[str, Any]:
+    """Cancel a queued or running check (its worker is killed).
+
+    Args:
+        runner: The training runner.
+        project_id: Id of the project.
+        project_dir: Folder of the project.
+        number: Number of the saved model.
+
+    Returns:
+        The card's ``check``.
+    """
+    store = ModelStore(project_dir)
+    check = dict(store.get(number).get("check") or {})
+    if check.get("status") not in ACTIVE:
+        return check
+    runner.cancel_tool(project_id, str(check.get("job") or ""), WORKER)
+    if check.get("status") == QUEUED:
+        return store.set_check(number, status=CANCELLED, finished=now())["check"]
+    return check
+
+
+def _tell(project_dir: Path, number: int, message: str) -> None:
+    """Show what the environment set-up is doing.
+
+    Args:
+        project_dir: Folder of the project.
+        number: Number of the saved model.
+        message: The step being done (a code the interface translates, such as ``train_env_install:torch``).
+    """
+    ModelStore(project_dir).set_check(number, message=message)
+
+
+def run(runner: TrainingRunner, project: Project, project_dir: Path, number: int, progress: Progress) -> None:
+    """Body of the job: open the model, keep what its files say, run it on a few images.
+
+    Args:
+        runner: The training runner (environment, worker processes).
+        project: The project.
+        project_dir: Folder of the project.
+        number: Number of the saved model.
+        progress: Progress handle of the job (checked for cancellation).
+    """
+    store = ModelStore(project_dir)
+    if (store.get(number).get("check") or {}).get("status") != QUEUED:  # cancelled while waiting
+        return
+    store.set_check(number, status=RUNNING, started=now())
+    events = _Events()
+    try:
+        predictor = runner.predictor(project.id, number, checking=True)
+        items = sample(project_dir)
+        options = preannotate_options.resolve(predictor.kind or "classification", None)
+        runner.predict(
+            project.id,
+            predictor,
+            items,
+            options,
+            "auto",
+            progress,
+            events,
+            store.path(number) / "check.log",
+            partial(_tell, project_dir, number),
+            worker=WORKER,
+        )
+        progress.check()
+        card = store.update(number, detected=detected_fields(store.get(number), events.found))
+        fields: dict[str, Any] = {"finished": now(), "message": "", "needs": events.needs}
+        if events.needs:
+            store.set_check(number, status=NEEDS, **fields)
+            return
+        store.set_check(
+            number,
+            status=DONE,
+            digest=run_digest(effective(card)),
+            images=events.images,
+            with_objects=events.with_objects,
+            objects=sum(events.counts.values()),
+            found=dict(events.counts.most_common(20)),
+            unreadable=events.unreadable,
+            **fields,
+        )
+    except Cancelled:
+        store.set_check(number, status=CANCELLED, finished=now())
+    except Exception as exc:  # noqa: BLE001 - shown to the person
+        LOG.exception("The check of model %s of project %s failed", number, project.id)
+        if events.found:  # what the files said is kept, even when the model could not run
+            store.update(number, detected=detected_fields(store.get(number), events.found))
+        store.set_check(number, status=FAILED, error=readable_error(exc), finished=now(), message="")

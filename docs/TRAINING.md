@@ -539,6 +539,15 @@ regression), which is then queued right after saving.
   API answers 404 and 400). Only detection and keypoint projects have public models today; for any other
   project type the *Add a public model* button is hidden and an empty step says to save a finished training run
   (there are no public models for this project type yet). See docs/PREANNOTATE.md (Public models).
+- **Own models** (#728): *Send your own model* (*Enviar modelo próprio*) adds a model trained elsewhere — the
+  bridge for models trained outside ActiveLabel, for example in a separate research project: a PyTorch checkpoint
+  or `state_dict` of an architecture of the catalogue (`.pt`, `.pth`, `.ckpt`, `.safetensors`), a YOLO `.pt` of
+  Ultralytics, an `.onnx` file, or a Hugging Face model (a zip of its folder, or a Hub id). The card keeps its
+  format, the declared licence and source, what its files told (`detected`) and the person's settings (kind of
+  task, architecture, categories, input, mapping), and a check on 4 images of the project (`check`) must work
+  before it pre-annotates. The file is untrusted: the app never unpickles it, and the training environment opens
+  it with `torch.load(weights_only=True)`, safetensors, onnxruntime or `transformers` without remote code. It has
+  no download, no export and no comparison. See docs/PREANNOTATE.md (Your own model).
 - **Current model**: one model of the project is marked current (`models/current.json`, button *Make
   current*); the first
   saved model becomes current. Later steps use it to pre-annotate new tasks (see docs/PREANNOTATE.md), which are reviewed (in
@@ -748,8 +757,8 @@ from scratch and checks the events and files.
 
 A new release of PyTorch or timm must not change results or break a first install (#160), so the training
 packages are installed at fixed, tested versions: `PINNED_VERSIONS` in
-`src/activelabel/training/environment.py` (torch, torchvision, timm, segmentation-models-pytorch, transformers, onnx and
-ultralytics). A package that
+`src/activelabel/training/environment.py` (torch, torchvision, timm, segmentation-models-pytorch, transformers, onnx,
+onnxruntime, for own ONNX models, and ultralytics). A package that
 is already in the training environment at another version is installed again at the pinned one, as the
 same visible step of the run. A requirement written with its own specifier (`timm>=1.0`) is left as it is.
 The versions actually used are recorded in each run's `run.json`.
@@ -790,6 +799,9 @@ To update the versions:
 | GET/POST | `/api/projects/{id}/models` | list (with results and the current model) / save a run (`{run, note}`) |
 | GET | `/api/projects/{id}/models/public-catalog` | public pretrained models for the project type, with a suggested mapping |
 | POST | `/api/projects/{id}/models/public` | add a public model (`{public, mapping, note}`) |
+| POST | `/api/projects/{id}/models/own` | add an own model (multipart: `file` or `hub`, `label`, `licence`, `origin`, `note`) and queue its check (docs/PREANNOTATE.md, *Your own model*) |
+| PATCH | `/api/projects/{id}/models/{n}/own` | its settings (`task_kind`, `model`, `categories`, `input`, `num_keypoints`, `mapping`, `label`, `licence`, `origin`); a change of how it runs sets its check back to `pending` |
+| POST | `/api/projects/{id}/models/{n}/check`, `.../check/cancel` | queue the check of an own model (4 images of the project) / cancel it |
 | GET/PATCH/DELETE | `/api/projects/{id}/models/{n}` | card and results / note, `current` / delete (after confirmation) |
 | POST | `/api/projects/{id}/models/{n}/export` | queue an export (`{"format": "onnx"}` or `"torchscript"`; `export_not_available` for a kind that cannot be exported) |
 | GET/POST | `/api/projects/{id}/models/{n}/evaluation`, `.../evaluation/cancel` | the evaluation in FiftyOne: state and result / queue it (`{device, version?, part?, fold?}`) / cancel (docs/DESIGN.md has the answers and errors) |
