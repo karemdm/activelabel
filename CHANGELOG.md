@@ -35,6 +35,16 @@ the release notes, generated from the merged pull requests and grouped by label 
   presets flip once the pairs are defined; the dialog warns when they are not). The image viewer draws the skeleton
   and names the points. Projects made before have no schema and keep working as they were.
 
+- **Video frames in Curation: clips, timeline and thinning (#628).** For a project with video tasks, Curation
+  has a *Videos* block: the frames of each video are cut into **clips** (runs of consecutive frames that look
+  alike, from the similarity map's embeddings, else from the perceptual hashes, with an adjustable distance), with
+  per-video and per-clip statistics (frames, excluded, near duplicates, mean uniqueness) and a timeline strip
+  coloured by each frame's uniqueness. *Keep 1 frame in every N* (the first of each block, or the most unique one)
+  excludes the rest of one clip or of every clip in a single confirmed action, with the reason `video_thin`, and
+  *Restore* brings back only the frames that thinning excluded. API: `GET /curation/video`,
+  `GET /curation/video/{video}` and `POST /curation/video/{video}/thin` (a preview without `apply`). FiftyOne's
+  `to_frames`/`to_clips` views are not used: the frames already are images with their own scores.
+
 ### Fixed
 
 - **Image window: position, Task and exclusion (#339).** The window says "9 of 105" (among the images of the

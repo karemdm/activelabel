@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+proto.showModal = function showModal() { this.setAttribute('open', ''); };
+proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { MAX_CELLS, buckets, byClip, cellTitle, clock, frameRange, parseDistance, videoClipsBlock } =
+  await import('../../../src/activelabel/web/static/js/cv/video_clips.js');
+
+const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+setMessages(en, 'en');
+
+const row = (n, clip, extra = {}) => ({ id: `i${n}`, frame: n * 5, time: n / 6, status: 'active', uniqueness: null, issues: [], clip, ...extra });
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test('buckets keeps one cell per frame while the video is short', () => {
+  const frames = [row(0, 0, { uniqueness: 1 }), row(1, 0, { uniqueness: 0.5 }), row(2, 1, { status: 'excluded', issues: ['blurry'] })];
+  const cells = buckets(frames);
+  assert.equal(cells.length, 3);
+  assert.deepEqual(cells.map((c) => c.clip), [0, 0, 1]);
+  assert.equal(cells[2].excluded, 1);
+  assert.equal(cells[2].issues, true);
+  assert.equal(cells[2].uniqueness, null);
+  assert.equal(cells[0].image, 'i0');
+});
+
+test('buckets merges long videos into at most MAX_CELLS cells and averages the scores', () => {
+  const frames = Array.from({ length: MAX_CELLS * 3 }, (_, n) => row(n, 0, { uniqueness: n % 2 ? 1 : 0 }));
+  const cells = buckets(frames);
+  assert.ok(cells.length <= MAX_CELLS);
+  assert.equal(cells[0].count, 3);
+  assert.equal(cells[0].first, 0);
+  assert.equal(cells[0].last, 10);
+  assert.ok(Math.abs(cells[0].uniqueness - 1 / 3) < 1e-9);
+  assert.deepEqual(buckets([]), []);
+});
+
+test('byClip groups the cells of each clip', () => {
+  const cells = buckets([row(0, 0), row(1, 0), row(2, 1), row(3, 2), row(4, 2)]);
+  assert.deepEqual(byClip(cells).map((g) => [g.clip, g.cells.length]), [[0, 2], [1, 1], [2, 2]]);
+  assert.deepEqual(byClip([]), []);
+});
+
+test('clock, frameRange and parseDistance read as people write them', () => {
+  assert.equal(clock(65), '1:05');
+  assert.equal(clock(3725), '1:02:05');
+  assert.equal(clock(null), '');
+  assert.equal(frameRange({ first: 10, last: 40 }), '10 – 40');
+  assert.equal(frameRange({ first: 7, last: 7 }), '7');
+  assert.equal(frameRange({ first: null, last: null }), '');
+  assert.equal(parseDistance(''), null);
+  assert.equal(parseDistance('0.25'), 0.25);
+  assert.ok(Number.isNaN(parseDistance('0')));
+  assert.ok(Number.isNaN(parseDistance('2')));
+  assert.ok(Number.isNaN(parseDistance('abc')));
+});
+
+test('cellTitle says the frames, the score, what is excluded and the issues', () => {
+  const text = cellTitle({ first: 0, last: 5, count: 2, uniqueness: 0.5, excluded: 1, issues: true });
+  assert.match(text, /frames 0 – 5 \(2\)/);
+  assert.match(text, /0\.50/);
+  assert.match(text, /1 excluded/);
+  assert.match(text, /has issues/);
+  assert.match(cellTitle({ first: 3, last: 3, count: 1, uniqueness: null, excluded: 0, issues: false }), /no uniqueness/);
+});
+
+const VIDEO = {
+  id: 'v1', name: 'street.mp4', fps: 30, frames: 12, active: 10, excluded: 2, near_duplicates: 3, uniqueness: 0.4, basis: 'embeddings', distance: 0.1,
+  clips: [
+    { index: 0, image: 'i0', first: 0, last: 25, start: 0, count: 6, active: 4, excluded: 2, near_duplicates: 2, uniqueness: 0.3 },
+    { index: 1, image: 'i6', first: 30, last: 55, start: 1, count: 6, active: 6, excluded: 0, near_duplicates: 1, uniqueness: 0.5 },
+  ],
+};
+
+/** Runs fn with an API that answers by URL; `plan` is what the dry run of a thin says. Returns what was asked. */
+async function withApi(fn, { overview = { videos: [VIDEO], scored: true }, plan = { keep: 3, drop: 3, changed: 0 }, done = { keep: 3, drop: 3, changed: 3 } } = {}) {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || 'GET';
+    const body = opts && opts.body ? JSON.parse(opts.body) : undefined;
+    asked.push([method, url, body]);
+    let answer = overview;
+    if (method === 'POST') answer = body.apply ? done : plan;
+    else if (url.includes('/curation/video/v1')) answer = { ...VIDEO, frames: [row(0, 0, { uniqueness: 0.9 }), row(1, 1)] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  try { await fn(asked); } finally { globalThis.fetch = real; }
+  return asked;
+}
+
+/** jsdom does not submit a method=dialog form: closing the dialog with the value of its OK button does the same. */
+const confirmOk = () => ({ click: () => document.querySelector('dialog').close('ok') });
+
+test('a project without video frames shows nothing', async () => {
+  await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    assert.equal(block.node.hidden, true);
+    assert.equal(block.node.children.length, 0);
+  }, { overview: { videos: [], scored: false } });
+});
+
+test('each video shows its stats and a row per clip', async () => {
+  await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    assert.equal(block.node.hidden, false);
+    const text = block.node.textContent;
+    assert.match(text, /street\.mp4/);
+    assert.match(text, /12 frames \(10 active, 2 excluded\) · 2 clips · 3 near duplicates/);
+    assert.equal(block.node.querySelectorAll('tbody tr').length, 2);
+    assert.equal(block.node.querySelector('.vclip-thumb').getAttribute('src'), '/api/projects/1/images/i0/thumb');
+  });
+});
+
+test('opening the timeline loads the frames and draws one cell per frame inside its clip', async () => {
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    const details = block.node.querySelector('details');
+    details.open = true;
+    details.dispatchEvent(new window.Event('toggle'));
+    await tick();
+    assert.equal(block.node.querySelectorAll('.vstrip-clip').length, 2);
+    assert.equal(block.node.querySelectorAll('.vcell').length, 2);
+    assert.equal(block.node.querySelector('.vcell').style.getPropertyValue('--u'), '0.9');
+    assert.ok(block.node.querySelector('.vcell.no-score'));
+  });
+  assert.ok(asked.some(([, url]) => url === '/api/projects/1/curation/video/v1'));
+});
+
+test('thinning a clip asks for a preview, confirms, then applies and tells the grid', async () => {
+  let changed = 0;
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1, onChange: () => { changed += 1; } });
+    await block.load();
+    block.node.querySelector('.vclip-every').value = '3';
+    block.node.querySelector('.vclip-every').dispatchEvent(new window.Event('input'));
+    const button = [...block.node.querySelectorAll('tbody button')].find((b) => b.textContent === 'Thin');
+    button.click();
+    await tick(); await tick();
+    assert.match(document.querySelector('dialog').textContent, /Keep 1 frame in every 3: 3 frames stay and 3 are excluded/);
+    confirmOk().click();
+    await tick(); await tick(); await tick();
+  });
+  const posts = asked.filter(([m]) => m === 'POST').map(([, url, body]) => [url, body.apply, body.clip, body.every, body.restore]);
+  assert.deepEqual(posts, [
+    ['/api/projects/1/curation/video/v1/thin', false, 0, 3, false],
+    ['/api/projects/1/curation/video/v1/thin', true, 0, 3, false],
+  ]);
+  assert.equal(changed, 1);
+});
+
+test('cancelling the confirmation applies nothing', async () => {
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    [...block.node.querySelectorAll('.vclip-controls button')].find((b) => b.textContent === 'Thin every clip').click();
+    await tick(); await tick();
+    [...document.querySelectorAll('dialog button')].find((b) => b.textContent === en['common.cancel']).click();
+    await tick(); await tick();
+  });
+  assert.deepEqual(asked.filter(([m, , body]) => m === 'POST' && body.apply), []);
+});
+
+test('when there is nothing to exclude it says so without asking', async () => {
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    [...block.node.querySelectorAll('.vclip-controls button')].find((b) => b.textContent === 'Thin every clip').click();
+    await tick(); await tick();
+    assert.equal(document.querySelector('dialog'), null);
+  }, { plan: { keep: 6, drop: 0, changed: 0 } });
+  assert.equal(asked.filter(([m]) => m === 'POST').length, 1);
+});
+
+test('the restore button of a clip appears only when the clip has excluded frames and restores', async () => {
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    const rows = block.node.querySelectorAll('tbody tr');
+    assert.ok([...rows[0].querySelectorAll('button')].some((b) => b.textContent === 'Restore'));
+    assert.ok(![...rows[1].querySelectorAll('button')].some((b) => b.textContent === 'Restore'));
+    [...rows[0].querySelectorAll('button')].find((b) => b.textContent === 'Restore').click();
+    await tick(); await tick();
+    assert.match(document.querySelector('dialog').textContent, /3 frames excluded by thinning come back/);
+    confirmOk().click();
+    await tick(); await tick(); await tick();
+  });
+  assert.deepEqual(asked.filter(([m]) => m === 'POST').map(([, , body]) => [body.restore, body.apply, body.clip]), [[true, false, 0], [true, true, 0]]);
+});
+
+test('a wrong distance is explained and not sent; a right one reloads the clips with it', async () => {
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    const field = block.node.querySelector('#vclip-distance');
+    field.value = '5';
+    block.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(block.node.querySelector('#vclip-distance').getAttribute('aria-invalid'), 'true');
+    block.node.querySelector('#vclip-distance').value = '0.3';
+    block.node.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await tick(); await tick();
+  });
+  const gets = asked.filter(([m]) => m === 'GET').map(([, url]) => url);
+  assert.deepEqual(gets, ['/api/projects/1/curation/video', '/api/projects/1/curation/video?distance=0.3']);
+});

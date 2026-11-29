@@ -211,6 +211,15 @@ atividades pesadas, mostra o andamento e tem Cancelar. Com as notas, a grid pode
 valor, o que acha as quase repetidas; a nota aparece em cada cartão enquanto um dos dois está ligado e no
 detalhe da imagem. Um aviso diz quando as imagens mudaram desde as notas.
 
+O bloco *Vídeos* (só aparece quando o projeto tem Tasks de vídeo) agrupa os frames de cada vídeo em **clips**:
+trechos seguidos de frames parecidos, separados pela distância entre frames vizinhos no mapa de semelhança (ou,
+sem mapa, pelo hash perceptual; a distância pode ser ajustada). Cada vídeo mostra quantos frames tem, quantos foram
+excluídos, quantos são quase duplicados e a unicidade média, uma *Linha do tempo* com um quadrado por frame (mais
+azul = mais único; riscado = excluído; barra amarela = com problemas) e uma tabela de clips. *Manter 1 frame a
+cada N* deixa o primeiro frame de cada bloco de N (ou o mais único) e exclui o resto de um clip ou de todos, numa
+só ação, depois de uma confirmação que diz quantos frames ficam e quantos saem. *Restaurar* traz de volta só os
+frames que essa ação excluiu.
+
 ### Grupo Modelo
 
 **4. Divisão dos dados.** Cria uma *versão do dataset*: partes de treino, validação e teste
