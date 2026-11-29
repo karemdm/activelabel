@@ -50,6 +50,8 @@ from activelabel.training.catalog import ModelSpec, get_model, lower_is_better
 from activelabel.training.config import RunConfig
 from activelabel.training.environment import TrainingEnvironment, kill_tree, remove_tree
 from activelabel.training.models import EXPORT_FILES, FORMATS, ModelError, ModelNotFound, ModelStore
+from activelabel.training.own_models import blocker, effective
+from activelabel.training.own_models import packages as own_packages
 from activelabel.training.public_models import get_public
 from activelabel.training.quality import quality_alerts
 from activelabel.training.runs import (
@@ -684,6 +686,8 @@ class Predictor:
         project: the project, as it is now.
         removed: classes of the model the project does not have.
         packages: packages the worker needs in the training environment.
+        checking: an own model run by its check (#728): its settings may still be incomplete and it predicts
+            its own category names (no mapping).
     """
 
     card: dict[str, Any]
@@ -694,6 +698,7 @@ class Predictor:
     project: Any
     removed: list[str]
     packages: tuple[str, ...]
+    checking: bool = False
 
 
 def saved_key(entry: dict[str, Any]) -> QueueKey | None:
@@ -1564,12 +1569,14 @@ class TrainingRunner:
             if tmp is not None:
                 self._record_downloads(lambda **f: runs.update(number, **f), tmp)
 
-    def predictor(self, project_id: int, model_number: int) -> Predictor:
+    def predictor(self, project_id: int, model_number: int, checking: bool = False) -> Predictor:
         """A saved model of a project, checked for making predictions on the project's images now.
 
         Args:
             project_id: id of the project.
             model_number: number of the saved model.
+            checking: for the check run of an own model (#728): it may have no kind of task, mapping or
+                successful check yet.
 
         Returns:
             The model, its kind of task and the classes of the model the project no longer has.
@@ -1577,12 +1584,15 @@ class TrainingRunner:
         Raises:
             ModelNotFound: unknown model.
             RunnerError: a public model gone from the catalogue, an unknown model, a kind not supported,
-                a model whose labels do not fit the project, no class in common or another skeleton.
+                a model whose labels do not fit the project, no class in common or another skeleton, or an
+                own model that is not ready (see ``own_models.blocker``).
         """
         project_dir = self._project_dir(project_id)
         models = ModelStore(project_dir)
         card = models.get(model_number)
         folder = models.path(model_number)
+        if card.get("source") == "own":
+            return self._own_predictor(project_id, card, folder, checking)
         public = get_public(str(card.get("public") or "")) if card.get("source") == "public" else None
         if card.get("source") == "public" and public is None:
             raise RunnerError("This public model is no longer in the catalogue.")
@@ -1609,6 +1619,40 @@ class TrainingRunner:
             )
         packages = PUBLIC_PACKAGES if public else model.packages  # type: ignore[union-attr]
         return Predictor(card, folder, public, model, kind, project, removed, tuple(packages))
+
+    def _own_predictor(
+        self, project_id: int, card: dict[str, Any], folder: Path, checking: bool
+    ) -> Predictor:
+        """An own model (#728), checked for predicting on the project's images.
+
+        Args:
+            project_id: id of the project.
+            card: the model's card.
+            folder: the model's folder.
+            checking: for its check run (see :meth:`predictor`).
+
+        Returns:
+            The model, its card filled with what its files told (``own_models.effective``).
+
+        Raises:
+            RunnerError: not ready to pre-annotate (outside a check), a kind of task that does not fit the
+                project, or no class of its mapping left in the project.
+        """
+        reason = "" if checking else blocker(card)
+        if reason:
+            raise RunnerError(f"This own model is not ready to pre-annotate ({reason}): check it first.")
+        full = effective(card)
+        kind = str(full.get("task_kind") or "")
+        project = self._project(project_id)
+        if kind and not preannotate.fits(kind, project.task):
+            raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
+        removed = [] if checking else [c for c in full.get("classes") or [] if c not in project.classes]
+        if full.get("classes") and len(removed) == len(full["classes"]):
+            raise RunnerError(
+                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}."
+            )
+        model = get_model(str(full.get("model") or "")) if full.get("format") == "checkpoint" else None
+        return Predictor(full, folder, None, model, kind, project, removed, own_packages(full), checking)
 
     def prediction_spec(
         self,
@@ -1641,7 +1685,9 @@ class TrainingRunner:
             "items": items,
             "device": device,
         }
-        if predictor.public is not None:
+        if card.get("source") == "own":
+            spec["own"] = self._own_spec(predictor)
+        elif predictor.public is not None:
             spec["public"] = {
                 "builder": predictor.public.builder,
                 "categories": list(predictor.public.categories),
@@ -1662,6 +1708,41 @@ class TrainingRunner:
                 "start": config.start,
             }
         return spec
+
+    def _own_spec(self, predictor: Predictor) -> dict[str, Any]:
+        """The ``own`` part of the prediction spec of an own model (see ``workers/own_model.py``).
+
+        Args:
+            predictor: the checked own model (its card already filled by ``own_models.effective``).
+
+        Returns:
+            Its format, file or Hub id, settings and mapping (``None`` while it is checked); a checkpoint of a
+            known architecture also has the ``worker`` and ``build`` that rebuild the network.
+        """
+        card = predictor.card
+        name = card.get("file")
+        own: dict[str, Any] = {
+            "format": card["format"],
+            "path": str((predictor.folder / name).resolve()) if name else None,
+            "hub": card.get("hub"),
+            "task": predictor.kind,
+            "categories": list(card.get("categories") or []),
+            "input": dict(card.get("input") or {}),
+            "num_keypoints": card.get("num_keypoints"),
+            "mapping": None if predictor.checking else dict(card.get("mapping") or {}),
+        }
+        model = predictor.model
+        if model is not None and model.task_kind == predictor.kind:
+            params = {p.name: p.default for p in model.param_specs()}
+            params["image_size"] = int(own["input"].get("size") or model.image_size)
+            own["worker"] = self._scripts(model.task_kind).stem
+            own["build"] = {
+                "model": model.library_name,
+                "family": model.family,
+                "params": params,
+                "start": "scratch",
+            }
+        return own
 
     def predict(
         self,
@@ -1701,7 +1782,7 @@ class TrainingRunner:
             spec = {**self.prediction_spec(predictor, items, options, None, device), "logits": logits}
             spec_file = tmp / "spec.json"
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
-            script = self._scripts(predictor.kind).parent / PREDICT_SCRIPT.name
+            script = self._scripts(predictor.kind or "classification").parent / PREDICT_SCRIPT.name
             cmd = [str(self.environment.python()), str(script), str(spec_file)]
             log_file.parent.mkdir(parents=True, exist_ok=True)
             self._run_export(project_id, 0, worker, cmd, tmp, log_file, progress, events, "prediction")

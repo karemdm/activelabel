@@ -327,6 +327,7 @@ running.
 | GET | `/projects/{id}/runs/{n}/log`, `/children/{c}` | `lines` (200 by default) | log tail / one child of a grid or all-folds run |
 | GET, POST | `/projects/{id}/models` | see [TRAINING.md](TRAINING.md) | models / save a run |
 | GET, PATCH, DELETE, POST | `/projects/{id}/models/{n}`, `/export`, `/download/{kind}`, `/models/public`, `/models/public-catalog` | see [TRAINING.md](TRAINING.md) | |
+| POST, PATCH | `/projects/{id}/models/own`, `/models/{n}/own`, `/models/{n}/check`, `/models/{n}/check/cancel` | own models sent as a file or Hub id, their settings and check (#728): see [PREANNOTATE.md](PREANNOTATE.md) | the model card, with its `check` |
 | GET, POST | `/projects/{id}/preannotations`, `/accept`, `/{n}/cancel` | see [PREANNOTATE.md](PREANNOTATE.md) | |
 
 ### Annotation tools, sync and import

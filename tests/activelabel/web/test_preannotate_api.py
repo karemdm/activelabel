@@ -9,7 +9,9 @@ from api_client import make_client
 from fastapi.testclient import TestClient
 
 from activelabel.preannotate import PreannotationStore
+from activelabel.training import own_models
 from activelabel.training.environment import TrainingEnvironment
+from activelabel.training.models import ModelStore
 from activelabel.web import preannotate_api
 
 
@@ -136,3 +138,66 @@ def test_start_uses_the_suggested_confidence_unless_one_is_sent(
     assert _start(client, pid).json()["options"]["confidence"] == 0.42
     sent = _start(client, pid, scope="unreviewed", options={"confidence": 0.7})
     assert sent.json()["options"]["confidence"] == 0.7, sent.text
+
+
+def add_own(client: TestClient, pid: int, **changes) -> int:
+    """An own ONNX classifier of the project, its kind and categories told by its files."""
+    card = own_models.new_card({"format": "onnx", "file": "model.onnx"}, {"licence": "MIT"})
+    card["detected"] = {"task_kind": "classification", "categories": ["cat"]}
+    store = ModelStore(client.app.state.activelabel.store.dir(pid))
+    return store.add_own({**card, **changes}, None)["number"]
+
+
+def listed(client: TestClient, pid: int, number: int) -> dict:
+    models = client.get(f"/api/projects/{pid}/preannotations").json()["models"]
+    return next(m for m in models if m["number"] == number)
+
+
+def test_an_own_model_that_is_not_ready_is_listed_but_not_supported(env: tuple[TestClient, int]) -> None:
+    client, pid = env
+    number = add_own(client, pid)
+    model = listed(client, pid, number)
+    assert (model["own"], model["blocker"], model["supported"], model["missing"]) == (
+        True,
+        "check",
+        False,
+        False,
+    )
+    assert model["task_kind"] == "classification" and model["public"] is False
+
+
+def test_an_own_model_with_nothing_set_is_blocked_by_its_settings(env: tuple[TestClient, int]) -> None:
+    client, pid = env
+    number = add_own(client, pid, detected={})
+    assert listed(client, pid, number)["blocker"] == "settings"
+
+
+def test_an_own_model_that_is_ready_is_supported(env: tuple[TestClient, int]) -> None:
+    client, pid = env
+    number = add_own(client, pid, mapping={"cat": "cat"}, classes=["cat"])
+    store = ModelStore(client.app.state.activelabel.store.dir(pid))
+    full = own_models.effective(store.get(number))
+    store.set_check(number, status="done", digest=own_models.run_digest(full))
+    model = listed(client, pid, number)
+    assert (model["own"], model["blocker"], model["supported"]) == (True, "", True)
+    assert model["classes"] == [{"name": "cat", "in_project": True}]
+
+
+def test_the_other_models_are_not_own(env: tuple[TestClient, int]) -> None:
+    client, pid = env
+    ModelStore(client.app.state.activelabel.store.dir(pid)).add_own(
+        {"source": "trained", "model": "resnet18", "task_kind": "classification", "classes": ["cat"]}, None
+    )
+    model = listed(client, pid, 1)
+    assert (model["own"], model["blocker"], model["supported"]) == (False, "", True)
+
+
+@pytest.mark.parametrize("changes", [{}, {"detected": {}}])
+def test_starting_with_an_own_model_that_is_not_ready_is_refused(
+    env: tuple[TestClient, int], changes: dict
+) -> None:
+    client, pid = env
+    number = add_own(client, pid, **changes)
+    response = _start(client, pid, model=number)
+    assert (response.status_code, response.json()["code"]) == (400, "own_model_not_ready"), response.text
+    assert client.get(f"/api/projects/{pid}/preannotations").json()["runs"] == []

@@ -2,8 +2,9 @@
 
 A model is the best weights of a finished training run, with the run's configuration and results
 and a card (``model.json``); a public pretrained model (training.public_models) is only a card, with
-``source: "public"`` and the mapping of its categories to the project's classes. Numbers are never
-reused. One model of the project can be marked *current* (``models/current.json``); exports (ONNX,
+``source: "public"`` and the mapping of its categories to the project's classes; an own model (a file
+trained elsewhere, training.own_models) is its uploaded weights and a card with ``source: "own"``. Numbers
+are never reused. One model of the project can be marked *current* (``models/current.json``); exports (ONNX,
 TorchScript) are files next to the weights.
 """
 
@@ -20,12 +21,14 @@ from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
 from activelabel.errors import CodedError
 from activelabel.storage import now, read_json, write_json
 from activelabel.training.catalog import EXPORT_FORMATS, get_model
+from activelabel.training.own_models import FILES as OWN_FILE_NAMES
 from activelabel.training.public_models import get_public
 from activelabel.training.runs import DONE, RunStore
 
 FORMATS = EXPORT_FORMATS
 EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}
 WEIGHTS = "best.pt"
+OWN_FILES = frozenset(OWN_FILE_NAMES.values())  # what an own model's weights may be called in its folder
 
 _LOCKS: dict[Path, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -59,11 +62,11 @@ def export_formats(card: dict[str, Any]) -> list[str]:
         card: the model's card (``model.json``).
 
     Returns:
-        The catalogue's export formats of the model; none for a public model (it has no weights here) or a
-        model the catalogue no longer has.
+        The catalogue's export formats of the model; none for a public model (it has no weights here), an own
+        model (its file stays as it was sent) or a model the catalogue no longer has.
     """
     spec = get_model(str(card.get("model") or ""))
-    if card.get("source") == "public" or spec is None:
+    if card.get("source") in ("public", "own") or spec is None:
         return []
     return list(spec.export_formats)
 
@@ -115,6 +118,15 @@ class ModelStore:
         self.dir = project_dir / "models"
         self._lock = _lock_for(self.dir)
 
+    @property
+    def lock(self) -> threading.RLock:
+        """The lock of the project's models (re-entrant), for a change made of several steps.
+
+        Returns:
+            The lock every store object of this project shares.
+        """
+        return self._lock
+
     def path(self, number: int) -> Path:
         """Folder of a model.
 
@@ -152,6 +164,29 @@ class ModelStore:
         if not (folder / "model.json").exists():
             raise ModelNotFound(number)
         return folder
+
+    def _reserve(self) -> tuple[int, Path]:
+        """Create the folder of the next model (call with the lock held).
+
+        Returns:
+            The new number and its (empty) folder; the counter is moved past it.
+        """
+        counter_file = self.dir / "counter.json"
+        counter = int((read_json(counter_file, {}) or {}).get("next", 1))
+        number = max([counter, *[n + 1 for n in self._numbers()]])
+        folder = self.path(number)
+        folder.mkdir(parents=True)
+        write_json(counter_file, {"next": number + 1})
+        return number, folder
+
+    def _first_is_current(self, number: int) -> None:
+        """Make a new model the current one when the project has none (call with the lock held).
+
+        Args:
+            number: number of the new model.
+        """
+        if self.current() is None:
+            write_json(self.dir / "current.json", {"model": number})
 
     def current(self) -> int | None:
         """Number of the current model, or ``None``.
@@ -221,11 +256,7 @@ class ModelStore:
                         f"This training run is already saved as model m{existing['number']}.",
                         model=existing["number"],
                     )
-            counter_file = self.dir / "counter.json"
-            counter = int((read_json(counter_file, {}) or {}).get("next", 1))
-            number = max([counter, *[n + 1 for n in self._numbers()]])
-            folder = self.path(number)
-            folder.mkdir(parents=True)
+            number, folder = self._reserve()
             shutil.copy2(run_dir / "config.yaml", folder / "config.yaml")
             write_json(folder / "results.json", results)
             card: dict[str, Any] = {
@@ -255,9 +286,7 @@ class ModelStore:
             }
             (run_dir / WEIGHTS).replace(folder / WEIGHTS)
             write_json(folder / "model.json", card)
-            write_json(counter_file, {"next": number + 1})
-            if self.current() is None:
-                write_json(self.dir / "current.json", {"model": number})
+            self._first_is_current(number)
         (run_dir / "last.pt").unlink(missing_ok=True)
         return self.get(number)
 
@@ -321,11 +350,7 @@ class ModelStore:
                 classes=missing,
             )
         with self._lock:
-            counter_file = self.dir / "counter.json"
-            counter = int((read_json(counter_file, {}) or {}).get("next", 1))
-            number = max([counter, *[n + 1 for n in self._numbers()]])
-            folder = self.path(number)
-            folder.mkdir(parents=True)
+            number, folder = self._reserve()
             card: dict[str, Any] = {
                 "number": number,
                 "created": now(),
@@ -345,10 +370,49 @@ class ModelStore:
                 "exports": {},
             }
             write_json(folder / "model.json", card)
-            write_json(counter_file, {"next": number + 1})
-            if self.current() is None:
-                write_json(self.dir / "current.json", {"model": number})
+            self._first_is_current(number)
         return self.get(number)
+
+    def add_own(self, card: dict[str, Any], staged: Path | None) -> dict[str, Any]:
+        """Add a model trained elsewhere (training.own_models) as the next model.
+
+        Args:
+            card: its card fields (``own_models.new_card``); ``number``, ``created`` and ``size`` are added.
+            staged: a folder whose files become the model's (moved), or ``None`` (a Hugging Face Hub id).
+
+        Returns:
+            The card of the new model.
+        """
+        with self._lock:
+            number, folder = self._reserve()
+            if staged is not None:
+                for item in staged.iterdir():
+                    shutil.move(str(item), folder / item.name)
+            size = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+            write_json(
+                folder / "model.json", {"number": number, "created": now(), **card, "size": size or None}
+            )
+            self._first_is_current(number)
+        return self.get(number)
+
+    def own_path(self, number: int) -> Path:
+        """The weights (a file, or a Hugging Face folder) of an own model.
+
+        Args:
+            number: number of the model.
+
+        Returns:
+            The path of its file or folder (it exists).
+
+        Raises:
+            ModelNotFound: unknown model, not an own model, a Hub id (no file here) or the file is gone.
+        """
+        card = self.get(number)
+        name = str(card.get("file") or "")
+        path = self.path(number) / name
+        if card.get("source") != "own" or name not in OWN_FILES or not path.exists():
+            raise ModelNotFound(f"{number}/{name}")
+        return path
 
     def get(self, number: int) -> dict[str, Any]:
         """The card of a model, with ``current``.
@@ -410,6 +474,26 @@ class ModelStore:
             folder = self._require(number)
             card = dict(read_json(folder / "model.json"))
             card.update({k: v for k, v in fields.items() if k not in ("number", "created", "run", "current")})
+            write_json(folder / "model.json", card)
+        return self.get(number)
+
+    def set_check(self, number: int, **fields: Any) -> dict[str, Any]:
+        """Change the state of the check of an own model (``status``, ``error``, ``found``…; #728).
+
+        Args:
+            number: number of the model.
+            **fields: fields merged into its ``check``.
+
+        Returns:
+            The card after the change.
+
+        Raises:
+            ModelNotFound: unknown number.
+        """
+        with self._lock:
+            folder = self._require(number)
+            card = dict(read_json(folder / "model.json"))
+            card["check"] = {**(card.get("check") or {}), **fields}
             write_json(folder / "model.json", card)
         return self.get(number)
 

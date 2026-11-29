@@ -258,3 +258,32 @@ test('a K-fold model card says its value is the best fold and shows the mean ove
     panel.node.remove();
   }
 });
+
+test('an own model card offers its settings and check, no download, and pre-annotates only when ready (#728)', async () => {
+  setMessages({ 'md.own_badge': 'Own', 'md.own_settings': 'Settings', 'md.own_check': 'Check', 'md.own_check_again': 'Check again', 'md.preannotate': 'Pre-annotate' }, 'en');
+  const ctx = { project: { id: 6, task: 'detection', classes: ['car'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  const ownCard = (number, blocker, status) => ({ number, source: 'own', format: 'onnx', model: '', licence: 'MIT', mapping: { car: 'car' }, check: { status }, blocker, settings: {}, kinds: ['detection'] });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let body = { models: [] };
+    if (String(url).endsWith('/models')) body = { models: [ownCard(1, 'check', 'pending'), ownCard(2, '', 'done')], current: 1 };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const first = panel.node.querySelector('#model-1');
+    const second = panel.node.querySelector('#model-2');
+    assert.ok(first.querySelector('[data-act="own-settings"]') && first.querySelector('[data-act="own-check"]'));
+    assert.equal(first.querySelector('[data-act="preannotate"]'), null, 'not checked: no pre-annotation yet');
+    assert.ok(second.querySelector('[data-act="preannotate"]'));
+    assert.equal(second.querySelector('[data-act="own-check"]').textContent, 'Check again');
+    assert.equal(panel.node.querySelector('[data-act="pt"]'), null, 'nothing to download');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

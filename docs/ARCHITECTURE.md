@@ -125,7 +125,8 @@ flowchart TB
 
 Pre-annotations (labels with a score) are ignored by a dataset version until they are reviewed, so
 the loop never trains on unchecked labels. Without any training, a public model (*Add a public model*)
-can start the loop.
+or a model trained elsewhere (*Send your own model*, checked on a few images first; its file is opened only in
+the training environment, never unpickled by the app) can start the loop.
 
 ## 4. Synchronisation with CVAT (three-way)
 

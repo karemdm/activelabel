@@ -12,7 +12,10 @@ write; the others are treated like categories the project does not use) and ``lo
 classification ``prediction`` event also carries the raw ``logits``, for the label checks). For a public
 pretrained model the spec has ``public`` (``builder``, ``categories``, ``mapping``, ``task``) instead
 of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and categories missing
-from the mapping are dropped.
+from the mapping are dropped. For a model trained elsewhere (an own model, #728) the spec has ``own`` instead
+(see ``own_model.py``): the file is read safely, an ``inspected`` event (``found``, ``needs``) says what it
+holds, and its ``mapping`` turns its categories into project classes (no ``mapping``: its own category names,
+for the check run of the model).
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), one ``prediction`` per image
 (``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image), then
@@ -44,9 +47,10 @@ from PIL import Image, ImageOps
 from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import options
-except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    from activelabel.training.workers import options, own_model
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import options  # type: ignore[no-redef]
+    import own_model  # type: ignore[no-redef]
 
 KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
 DETECTION_KINDS = ("detection", "keypoints", "instance")
@@ -449,17 +453,30 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
     Raises:
         ValueError: The task is not supported, or the weights do not match the network.
     """
-    task = spec["task"]
-    if task not in KINDS:
+    task, own, public = str(spec.get("task") or ""), spec.get("own"), spec.get("public")
+    if not own and task not in KINDS:
         raise ValueError(f"Pre-annotation with {task} models is not available yet.")
-    public = spec.get("public")
+    device = options.pick_device(torch, str(spec.get("device") or "auto"))
+    threshold, name = float(spec["threshold"]), str(spec["model"])
     checkpoint: dict[str, Any] = {}
-    if public:
+    engine: Any = None
+    if own:  # a model trained elsewhere (#728): read safely, then run by its engine or a training worker
+        loaded = own_model.open_model(own, device, threshold)
+        emit("inspected", found=loaded.found, needs=loaded.needs)
+        if loaded.needs:  # the person must say more about the model first: nothing runs
+            return {"images": 0, "objects": 0, "unreadable": 0}
+        task, engine, worker = loaded.kind, loaded.engine, loaded.worker
+        model, checkpoint = loaded.network, loaded.meta
+        mapping = own.get("mapping")  # none while the model is checked: its own category names
+        classes: list[str | None] = [c if mapping is None else mapping.get(c) for c in loaded.categories]
+        if task not in KINDS:
+            raise ValueError(f"Pre-annotation with {task} models is not available yet.")
+    elif public:
         # a public pretrained model: torchvision downloads its weights (into the run's temporary
         # folder, removed afterwards); its categories become project classes through the mapping
 
         model = getattr(torchvision.models.detection, public["builder"])(weights="DEFAULT")
-        classes: list[str | None] = [public["mapping"].get(c) for c in public["categories"][1:]]
+        classes = [public["mapping"].get(c) for c in public["categories"][1:]]
     else:
         worker = importlib.import_module(spec["worker"])
         # weights_only=False: best.pt is written by ActiveLabel's own training (never a downloaded file)
@@ -478,15 +495,14 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
     ):  # classes not chosen for the run are dropped like categories the project does not use
         classes = [c if c in keep else None for c in classes]
     opts = dict(spec.get("options") or {})
-    device = options.pick_device(torch, str(spec.get("device") or "auto"))
-    model.to(device).eval()
-    threshold, name = float(spec["threshold"]), str(spec["model"])
-    if task in DETECTION_KINDS:
-        tune_detector(model, threshold, opts)
+    if engine is None:
+        model.to(device).eval()
+        if task in DETECTION_KINDS:
+            tune_detector(model, threshold, opts)
     # the resize policy saved with the weights; a model saved before it existed has none
     policy = str(checkpoint.get("resize") or "")
     size = int(checkpoint.get("image_size") or 0) if policy else 0
-    if task not in DETECTION_KINDS:
+    if engine is None and task not in DETECTION_KINDS:
         size = int(checkpoint.get("image_size") or spec["build"]["params"]["image_size"])
         policy = policy or options.LEGACY_RESIZE
         if task == "classification":
@@ -508,7 +524,10 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                 emit("progress", step=step, steps=len(items))
                 continue
             width, height = image.size
-            if task == "semantic":
+            ran = engine.run(image) if engine is not None else {}
+            if task == "semantic" and engine is not None:
+                labels = semantic_labels(ran["classes_map"], ran["confidence"], classes, threshold, name)
+            elif task == "semantic":
                 classes_map, confidence = semantic_map(
                     model,
                     image,
@@ -520,7 +539,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                 )
                 labels = semantic_labels(classes_map, confidence, classes, threshold, name)
             elif task in DETECTION_KINDS:
-                found = detect(
+                found = ran or detect(
                     model,
                     image,
                     task,
@@ -545,13 +564,21 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                     None if found["masks"] is None else [found["masks"][i] for i in picked],
                 )
             else:
-                logits = model(transform(image).unsqueeze(0).to(device))
-                probabilities = torch.softmax(logits, dim=1)[0].cpu().tolist()
+                if not ran:
+                    logits = model(transform(image).unsqueeze(0).to(device))
+                    ran = {
+                        "probabilities": torch.softmax(logits, dim=1)[0].cpu().tolist(),
+                        "logits": logits[0].cpu().tolist(),
+                    }
                 labels = classification_labels(
-                    probabilities, [c or "" for c in classes], threshold, name, float(opts.get("margin", 0.0))
+                    ran["probabilities"],
+                    [c or "" for c in classes],
+                    threshold,
+                    name,
+                    float(opts.get("margin", 0.0)),
                 )
                 if spec.get("logits"):  # the label checks (mistakenness, hardness) read the raw outputs
-                    extra["logits"] = [float(x) for x in logits[0].cpu().tolist()]
+                    extra["logits"] = [float(x) for x in ran["logits"]]
             totals["images"] += 1 if labels else 0
             totals["objects"] += len(labels)
             emit("prediction", id=item["id"], labels=labels, **extra)

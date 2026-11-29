@@ -9,8 +9,9 @@ the images that have labels, with the raw outputs (`logits`) for a classificatio
 
 Everything happens in one place: **Annotations → Pre-annotate** (*Anotações → Pré-anotar*), in the order
 of the work. The model must
-be one of the project's models (step 6, docs/TRAINING.md): a training saved as a model, or a
-[public pretrained model](#public-models) added without any local training.
+be one of the project's models (step 6, docs/TRAINING.md): a training saved as a model, a
+[public pretrained model](#public-models) added without any local training, or [your own model](#your-own-model)
+trained elsewhere and checked here.
 
 1. **Pre-annotate with a model** (*Pré-anotar com um modelo*): model (the current one by default; only the
    models that can pre-annotate this project are listed, and a model saved with an architecture this version no
@@ -191,6 +192,88 @@ mapping, and the project's classes); `POST /api/projects/{id}/models/public` wit
 mapping is empty, or names a category or class that does not exist). For a project type without public
 models the catalogue answer has an empty `models` list.
 
+## Your own model
+
+A model trained somewhere else (for example in a separate research project, in a notebook or by a colleague) can
+pre-annotate too: **Models → Send your own model** (*Modelos → Enviar modelo próprio*, #728). This is the bridge
+for models trained outside ActiveLabel: the weights become the next model of the project (`m<N>`, `source:
+"own"`), and once a check on a few images of the project worked, it pre-annotates, evaluates and checks labels
+like a model trained here.
+
+**What can be sent** (one file of at most 2 GB, or a Hugging Face Hub id):
+
+| Format | File | Kinds of task | What ActiveLabel reads in it |
+| --- | --- | --- | --- |
+| PyTorch checkpoint | `.pt`, `.pth`, `.ckpt` or `.safetensors`: a `state_dict`, `{"state_dict": ...}` (also `model_state_dict`, `model`, `ema`) or a `best.pt` saved by ActiveLabel, of an architecture of the catalogue (torchvision, timm, segmentation-models-pytorch) | classification, detection, keypoints, instance and semantic segmentation | a checkpoint saved by ActiveLabel names its architecture, classes, input size and normalisation; a bare `state_dict` only tells the number of outputs of its head (and the points of a keypoint head): the architecture and the categories are chosen in the settings |
+| YOLO from Ultralytics | `.pt` (YOLOv8, YOLO11, YOLO26) | detection, keypoints, classification | the kind of task, the categories (`names`) and the input size |
+| ONNX | `.onnx` exported by Ultralytics, or a network with one output: `(N, C)` scores of a classifier or `(N, C, H, W)` of semantic segmentation | detection and keypoints (Ultralytics), classification, semantic segmentation | the metadata of an Ultralytics export (task, categories, input size); the fixed input side and the number of outputs of the others |
+| Hugging Face | a `.zip` of the model folder (`config.json`, `preprocessor_config.json`, `.safetensors` weights) or a Hub id such as `organisation/model` | classification (`…ForImageClassification`), detection (`…ForObjectDetection`), semantic segmentation (`…ForSemanticSegmentation`) | `architectures`, `id2label` and the image processor (size, mean and standard deviation) |
+
+Not supported yet: YOLO segmentation and oriented boxes, ONNX files with other outputs (for example a torchvision
+detector exported by ActiveLabel, whose outputs depend on the export), Hugging Face weights that are not
+safetensors (`pytorch_model.bin`), architectures outside the catalogue sent as a bare `state_dict` (send them as
+ONNX), models with their own code (`trust_remote_code`) and regression.
+
+**The flow.**
+
+1. *Send your own model*: a file, or a Hugging Face Hub id; a name, the **licence** of the weights and their
+   **source** (who trained them, on what data), as the person declares them. The licence is needed before the
+   model pre-annotates; ActiveLabel does not check it.
+2. The **check** starts by itself (a job of the global queue, *own_check*): the training environment opens the
+   model, says what its files hold (kept as `detected` on the card: kind of task, categories, input, architecture,
+   number of outputs) and runs it on 4 images of the project with its own category names. The card shows *Checked
+   on 4 images: N labels found · cat 3, dog 1*, or what is still missing (*choose the architecture, the
+   categories*), or why it failed (for example *the weights do not match mobilenet_v3_small with 3 categories*).
+   Nothing is written to the annotations.
+3. **Settings** (*Configurações*): what the files said is filled in; the person corrects or completes the kind of
+   task (only those the format and the project take; when only one fits it is chosen), the architecture (a
+   checkpoint: the catalogue's torchvision, timm and segmentation-models-pytorch networks of that kind), the
+   categories in the order of the outputs (one per line; a torchvision detector's without the background), the
+   points per object of a keypoint model, the input (side of the square, resize policy, mean and standard
+   deviation; Ultralytics prepares images itself and a Hugging Face detector uses its image processor), the
+   **mapping** of the categories to the project's classes (the same editor as a public model, with the names that
+   match suggested) and the licence and source. Changing how the model runs (format, architecture, kind,
+   categories, input, points) asks for a new check; the mapping, the licence and the note do not.
+4. When the check of the current settings worked, a category is mapped and a licence is given, the card offers
+   *Pre-annotate with this one* and *Evaluate*; until then the pre-annotation screen does not list it (the API
+   answers `own_model_not_ready` with the `blocker`: `settings`, `check`, `mapping` or `licence`).
+
+**Safety.** An uploaded file is untrusted, and it is never unpickled nor run in the app's process:
+
+- the app reads only bytes, JSON and zip listings: the kind of a `.pt` is told by searching its pickle bytes for
+  Ultralytics module names, a `.safetensors` file by its JSON header, a Hugging Face folder by its `config.json`
+  and `preprocessor_config.json`;
+- uploads are limited to 2 GB and written in chunks (the partial file is removed); a zip may hold at most 200
+  files and 4 GB once extracted, and every entry is checked before anything is written: no absolute path, drive
+  or `..`, no link, and only `.json`, `.txt`, `.md` and `.safetensors` files (no code and no pickled weights);
+- the training environment opens PyTorch files with `torch.load(weights_only=True)` (tensors and plain values
+  only; a file that holds Python objects is refused with a readable message) and `.safetensors` with
+  safetensors; an Ultralytics checkpoint holds the network object, so the names it needs are listed first and
+  only network layer classes of `ultralytics.nn` and `torch.nn` (and numpy's scalar types) are allowed — any other
+  name, a function for example, refuses the file — before it is opened with `weights_only=True`; ONNX runs in
+  onnxruntime (CPU, or CUDA when available) without custom operator libraries; Hugging Face models are loaded
+  with `use_safetensors=True` and `trust_remote_code=False`, so no code of the folder or of the Hub runs;
+- the worker runs with Ultralytics offline (`YOLO_OFFLINE`, `YOLO_AUTOINSTALL=false`), and a Hub model is
+  downloaded into the temporary folder of each use, removed at the end, like a public model.
+
+The file stays in the model's folder (`weights.pt`, `weights.safetensors`, `model.onnx` or `hf/`) and is removed
+with the model; it is not offered for download (`own_model_no_download`: the person has the original) nor
+exported. A YOLO model needs Ultralytics in the training environment, which is installed only after its AGPL-3.0
+licence was accepted (docs/TRAINING.md, *Licences*); ONNX models install `onnxruntime` and Hugging Face models
+`transformers` on their first use.
+
+API (docs/TRAINING.md has the table): `POST /api/projects/{id}/models/own` (multipart: `file` or `hub`, `label`,
+`licence`, `origin`, `note`; the check is queued when the project has images), `PATCH
+/api/projects/{id}/models/{n}/own` (`task_kind`, `model`, `categories`, `input`, `num_keypoints`, `mapping`,
+`label`, `licence`, `origin`), `POST /api/projects/{id}/models/{n}/check` and `.../check/cancel`. The list of
+models adds to an own model its `check`, `settings` (filled from what the files told), `blocker`, `kinds` and
+`suggested` mapping. Errors: `own_model_file_type`, `own_model_too_large`, `own_model_empty`,
+`own_model_unreadable`, `own_model_zip_unsafe`, `own_model_zip_file_type`, `own_model_zip_too_many`,
+`own_model_zip_too_large`, `own_model_zip_not_hf`, `own_model_hub_id`, `own_model_no_file`, `own_model_kind`,
+`own_model_architecture`, `own_model_categories`, `own_model_input_size`, `own_model_normalisation`,
+`own_model_resize`, `own_model_keypoints`, `mapping_unknown_category`, `mapping_unknown_class` (400),
+`own_check_running` (409), `own_check_no_images`, `own_check_refused`, `own_model_not_own`.
+
 ## HTTP API
 
 | Method | Path | What |
@@ -203,7 +286,8 @@ models the catalogue answer has an empty `models` list.
 Errors (each with a `code`, docs/DESIGN.md): 404 for an unknown model, run or task (`model_not_found`,
 `preannotation_not_found`, `task_not_found`); 400 for a model that is not in this version's catalogue
 (`model_not_in_catalogue`), whose labels the project does not use (`model_kind_mismatch`) or whose kind
-cannot pre-annotate (`preannotation_kind_unsupported`: today only the YOLO family, whatever its task), a threshold outside
+cannot pre-annotate (`preannotation_kind_unsupported`: today only the YOLO family trained here, whatever its task),
+an own model that is not ready (`own_model_not_ready`, with its `blocker`), a threshold outside
 0.001–0.999 (`threshold_range`), a setting the model's kind does not have (`option_unknown`) or with a wrong
 value (`option_range`, `option_not_number`, `option_not_whole`, `option_not_bool`, each with the `option`), a
 class the model cannot write into the project (`class_not_in_model`) or no class chosen (`no_class_selected`), a device that is not valid or not on this computer (`device_invalid`,

@@ -910,7 +910,8 @@ def test_the_grid_fields_read_the_decimal_comma_and_show_numbers_in_the_language
 def test_the_public_model_mapping_needs_no_ctrl_to_clear():
     """#650: each class has its categories as chips with a remove button, a list with Add (the list adds
     nothing by itself, so typing in it does not pile up categories) and Clear; no native multiple select."""
-    models_js = (SRC / "web" / "static" / "js" / "cv" / "models.js").read_text(encoding="utf-8")
+    # the editor is shared by the public and the own models (#728)
+    models_js = (SRC / "web" / "static" / "js" / "cv" / "class_mapping.js").read_text(encoding="utf-8")
     assert "multiple: true" not in models_js
     assert "t('md.mapping_remove', { category: c, cls })" in models_js
     assert "class: 'tr-select md-map-add' }," in models_js  # no onchange: Add does it

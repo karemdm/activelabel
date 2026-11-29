@@ -213,17 +213,17 @@ def resolve(kind: str, given: dict[str, Any] | None, suggested: float | None = N
 def model_classes(card: dict[str, Any], project_classes: list[str]) -> list[dict[str, Any]]:
     """Classes a saved model can write, with whether the project still has each one.
 
-    A trained model knows the project's classes at its training; a public model only the project classes
-    its categories are mapped to.
+    A trained model knows the project's classes at its training; a public or own model only the project
+    classes its categories are mapped to.
 
     Args:
-        card: the saved model's card (``classes``, or ``source: public`` and ``mapping``).
+        card: the saved model's card (``classes``, or ``source`` ``public`` or ``own`` and ``mapping``).
         project_classes: the project's current classes.
 
     Returns:
         ``[{"name", "in_project"}]``, without repeats, in the model's order.
     """
-    if card.get("source") == "public":
+    if card.get("source") in ("public", "own"):
         names = list((card.get("mapping") or {}).values())
     else:
         names = list(card.get("classes") or [])

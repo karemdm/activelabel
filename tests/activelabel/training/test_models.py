@@ -5,7 +5,8 @@ import pytest
 from training_fakes import FAKE_WORKER, FakeEnv, tmp_dirs, wait_for
 
 from activelabel.training.config import RunConfig
-from activelabel.training.models import ModelStore, suggested_thresholds
+from activelabel.training.models import ModelNotFound, ModelStore, export_formats, suggested_thresholds
+from activelabel.training.own_models import new_card
 from activelabel.training.runner import TrainingRunner
 from activelabel.training.runs import RunStore
 
@@ -255,3 +256,95 @@ def test_suggested_thresholds_skip_what_is_not_a_number():
     assert suggested_thresholds({}) == {} and suggested_thresholds({"val": None}) == {}
     val = {"suggested_threshold": True, "suggested_thresholds": {"a": 0.5, "b": None, "c": float("inf")}}
     assert suggested_thresholds({"val": val}) == {"suggested_thresholds": {"a": 0.5}}
+
+
+def staged_files(tmp_path):
+    """A staging folder with the weights of an own model."""
+    staged = tmp_path / "staged"
+    staged.mkdir()
+    (staged / "weights.safetensors").write_bytes(b"w" * 12)
+    return staged
+
+
+def own_card_of(file="weights.safetensors", **fields):
+    return new_card({"format": "checkpoint", "file": file, **fields}, {"label": "Mine"})
+
+
+def test_an_own_model_takes_the_next_number_of_the_trained_and_public_ones(models):
+    client, state, runner = models
+    first = finished_run(state, runner)
+    assert client.post("/api/projects/1/models", json={"run": first}).json()["number"] == 1
+    store = ModelStore(state.store.dir(1))
+    second = store.add_own(own_card_of(), None)
+    assert second["number"] == 2 and second["source"] == "own" and second["current"] is False
+    store.delete(2)
+    assert store.add_own(own_card_of(), None)["number"] == 3  # numbers are never reused
+
+
+def test_adding_an_own_model_moves_the_staged_files_and_measures_them(tmp_path):
+    store = ModelStore(tmp_path / "project")
+    staged = staged_files(tmp_path)
+    (staged / "hf").mkdir()
+    (staged / "hf" / "config.json").write_bytes(b"{}")
+    card = store.add_own(own_card_of(), staged)
+    assert card["size"] == 14 and card["created"] and card["label"] == "Mine"
+    assert (store.path(1) / "weights.safetensors").read_bytes() == b"w" * 12
+    assert (store.path(1) / "hf" / "config.json").exists() and list(staged.iterdir()) == []
+
+
+def test_an_own_model_without_files_has_no_size(tmp_path):
+    card = ModelStore(tmp_path / "project").add_own(new_card({"format": "hf", "hub": "org/m"}, {}), None)
+    assert card["size"] is None and card["hub"] == "org/m"
+
+
+def test_the_first_model_of_a_project_becomes_the_current_one_even_an_own_model(tmp_path):
+    store = ModelStore(tmp_path / "project")
+    assert store.add_own(own_card_of(), None)["current"] is True
+    assert store.add_own(own_card_of(), None)["current"] is False and store.current() == 1
+
+
+def test_own_path_gives_the_file_or_the_folder_of_an_own_model(tmp_path):
+    store = ModelStore(tmp_path / "project")
+    number = store.add_own(own_card_of(), staged_files(tmp_path))["number"]
+    assert store.own_path(number) == store.path(number) / "weights.safetensors"
+    (store.path(number) / "hf").mkdir()
+    folder = store.add_own(own_card_of(file="hf"), None)["number"]
+    (store.path(folder) / "hf").mkdir()
+    assert store.own_path(folder).is_dir()
+
+
+def test_own_path_refuses_a_hub_model_a_forged_file_and_a_missing_one(tmp_path):
+    store = ModelStore(tmp_path / "project")
+    hub = store.add_own(new_card({"format": "hf", "hub": "org/m"}, {}), None)["number"]
+    forged = store.add_own(own_card_of(file="../x"), None)["number"]
+    (store.path(forged).parent / "x").write_bytes(b"outside")
+    gone = store.add_own(own_card_of(), None)["number"]
+    other = store.add_own({"source": "trained", "file": "weights.pt"}, None)["number"]
+    (store.path(other) / "weights.pt").write_bytes(b"w")
+    for number in (hub, forged, gone, other, 99):
+        with pytest.raises(ModelNotFound):
+            store.own_path(number)
+
+
+def test_set_check_merges_into_the_check(tmp_path):
+    store = ModelStore(tmp_path / "project")
+    number = store.add_own(own_card_of(), None)["number"]
+    assert store.set_check(number, status="queued", job="j1")["check"] == {"status": "queued", "job": "j1"}
+    assert store.set_check(number, status="done", images=3)["check"] == {
+        "status": "done",
+        "job": "j1",
+        "images": 3,
+    }
+    assert store.get(number)["check"]["images"] == 3
+    with pytest.raises(ModelNotFound):
+        store.set_check(99, status="done")
+
+
+def test_the_lock_of_a_project_is_shared_by_its_stores(tmp_path):
+    first, second = ModelStore(tmp_path / "project"), ModelStore(tmp_path / "project")
+    assert first.lock is second.lock
+
+
+def test_an_own_model_has_no_export_formats(tmp_path):
+    card = ModelStore(tmp_path / "project").add_own(own_card_of(model="resnet18"), None)
+    assert card["export_formats"] == [] and export_formats(card) == []
