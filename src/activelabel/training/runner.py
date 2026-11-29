@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from activelabel import __version__, preannotate, preannotate_options
+from activelabel.active_learning import signals
 from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
@@ -629,7 +630,7 @@ def _update_child(store: RunStore, number: int, index: int, **fields: Any) -> No
 
 
 class _PredictionEvents:
-    """Collects the events of a pre-annotation process: labels per image, unreadable images, progress."""
+    """Collects the events of a pre-annotation process: labels and confidence per image, unreadable images."""
 
     def __init__(
         self,
@@ -651,6 +652,7 @@ class _PredictionEvents:
             simplify: outline simplification of the masks, as a share of the perimeter.
         """
         self.predictions: dict[str, list[Label]] = {}
+        self.signals: dict[str, dict[str, Any]] = {}  # the confidence summary of each image (active learning)
         self.min_region = min_region
         self.simplify = simplify
         self.unreadable: list[str] = []
@@ -671,6 +673,8 @@ class _PredictionEvents:
             self.predictions[str(event["id"])] = preannotate.mask_labels(
                 event.get("labels") or [], self.min_region, self.simplify
             )
+            if isinstance(event.get("signals"), dict):
+                self.signals[str(event["id"])] = event["signals"]
         elif kind == "skipped":
             self.unreadable.append(str(event.get("id")))
         elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
@@ -1481,6 +1485,8 @@ class TrainingRunner:
     def _preannotate(self, project_id: int, number: int, progress: Progress) -> None:
         """Job of a pre-annotation: check the model and project, predict, then write the labels.
 
+        The confidence summary of each image is kept for active learning
+        (:mod:`activelabel.active_learning.signals`).
         Nothing is written when the project's type or classes changed meanwhile. The outcome (done with
         counts, cancelled or failed with a readable error) is written on the pre-annotation run.
 
@@ -1560,6 +1566,7 @@ class TrainingRunner:
             )
             counts["unreadable"] = len(events.unreadable)
             counts["removed_classes"] = removed  # classes of the model the project does not have
+            signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
             runs.update(number, status=DONE, finished=now(), phase="", done=len(items), counts=counts)
         except Cancelled:
             runs.update(number, status=CANCELLED, finished=now(), phase="")

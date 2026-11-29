@@ -1363,6 +1363,12 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .pre-history > summary { cursor: pointer; font-weight: 600; margin-bottom: var(--space-2); }
 .pre-table td, .pre-table th { text-align: left; }
 .pre-fail { color: var(--danger); }
+/* Next images (active learning, #149): the form takes the width of its fields, the scores sit under the names */
+.al-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.al-result { margin-top: var(--space-4); }
+.al-score { font-size: var(--font-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.al-delta.up { color: var(--ok); }
+.al-delta.down { color: var(--danger); }
 .cur-select-hint { align-self: center; font-size: var(--font-sm); }
 /* a button inside a drop zone keeps its own icon colour (it was blue on blue) */
 .dropzone .btn .icon { color: inherit; }

@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { choiceText, gain, nextImagesBlock, parseCount, runText } = await import('../../../src/activelabel/web/static/js/cv/next_images.js');
+
+const EN = JSON.parse(fs.readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+setMessages(EN, 'en');
+
+const RUN = { number: 3, model: 2, model_label: 'ResNet-18', task_name: 'Task 1', finished: '2026-01-01T00:00:00+00:00', kind: 'classification', strategies: ['entropy', 'margin', 'least_confidence'], scored: 5 };
+const OVERVIEW = {
+  pool: 6, annotated: 2, runs: [RUN], embeddings: true, methods: ['kcenter', 'clusters', 'none'], default_count: 20, max_count: 500, review: 2,
+  rounds: [{ number: 1, created: '2026-01-02T00:00:00+00:00', run: 3, model: 2, model_label: 'ResNet-18', metric: 'accuracy', value: 0.7, strategy: 'entropy', diversity: 'kcenter',
+    size: 2, annotated: 1, after: { number: 3, metric: 'accuracy', value: 0.8 }, lower_is_better: false }],
+};
+const SUGGESTION = { items: [{ id: 'a', name: 'a.png', uncertainty: 0.9 }, { id: 'b', name: 'b.png', uncertainty: 0.5 }], pool: 6, candidates: 5, kind: 'classification', strategy: 'entropy' };
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const byText = (root, text) => [...root.querySelectorAll('button')].find((b) => b.textContent.includes(text));
+
+/** Runs fn with the API answering by method and path end; returns the [method, url, body] asked. */
+async function withApi(answers, fn) {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || 'GET';
+    asked.push([method, url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
+    const key = Object.keys(answers).find((k) => `${method} ${url}`.endsWith(k));
+    return { ok: true, status: 200, text: async () => JSON.stringify(key ? answers[key] : {}) };
+  };
+  try { await fn(); } finally { globalThis.fetch = real; }
+  return asked;
+}
+
+function block(opened = []) {
+  const page = { ctx: { project: { task: 'classification' }, openWhenDone: new Map() }, projectId: 1, jobStarted: async () => {} };
+  const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']) };
+  const made = nextImagesBlock(page, ways);
+  document.body.appendChild(made.node);
+  return made;
+}
+
+test('the helpers name a run, read a count, sign the gain and say the choice', () => {
+  assert.equal(runText(RUN), '#3 · m2 ResNet-18 · Task 1');
+  assert.equal(parseCount('20', 500), 20);
+  assert.equal(parseCount('0', 500), null);
+  assert.equal(parseCount('2.5', 500), null);
+  assert.equal(parseCount('501', 500), null);
+  assert.ok(Math.abs(gain({ value: 0.7, after: { value: 0.8 }, lower_is_better: false }) - 0.1) < 1e-9);
+  assert.ok(Math.abs(gain({ value: 3, after: { value: 2 }, lower_is_better: true }) - 1) < 1e-9);
+  assert.equal(gain({ value: 0.7, after: null }), null);
+  assert.equal(choiceText({ run: 3, strategy: 'entropy', diversity: 'kcenter' }), 'Entropy · k-center (cover the map)');
+  assert.equal(choiceText({ run: null, strategy: '', diversity: 'clusters' }), 'Diversity only · Balanced groups');
+});
+
+test('the newest run, its first strategy and k-center are chosen, and the suggestion is asked with them', async () => {
+  const opened = [];
+  const made = block(opened);
+  const asked = await withApi({ '/active-learning': OVERVIEW, '/active-learning/suggest': SUGGESTION, '/active-learning/rounds': { round: { number: 2, images: ['a', 'b'] }, new: true } }, async () => {
+    await made.load();
+    assert.equal(made.node.querySelector('#al-run').value, '3');
+    assert.equal(made.node.querySelector('#al-strategy').value, 'entropy');
+    assert.equal(made.node.querySelector('#al-diversity').value, 'kcenter');
+    assert.equal(made.node.querySelector('#al-count').value, '20');
+    made.node.querySelector('#al-suggest').click();
+    await tick(); await tick();
+    const thumbs = made.node.querySelectorAll('.al-grid .thumb');
+    assert.equal(thumbs.length, 2);
+    assert.match(thumbs[0].textContent, /1\. a\.png/);
+    assert.match(thumbs[0].textContent, /uncertainty 0\.90/);
+    made.node.querySelector('#al-open').click();
+    await tick(); await tick();
+  });
+  const post = asked.find(([m, url]) => m === 'POST' && url.endsWith('/suggest'));
+  assert.deepEqual(post[2], { run: 3, strategy: 'entropy', diversity: 'kcenter', count: 20 });
+  const round = asked.find(([m, url]) => m === 'POST' && url.endsWith('/rounds'));
+  assert.deepEqual(round[2], { images: ['a', 'b'], run: 3, strategy: 'entropy', diversity: 'kcenter' });
+  assert.deepEqual(opened[0], [['a', 'b'], 'Round 2: 2 images']);
+  made.node.remove();
+});
+
+test('without embeddings the diversity is off and without a run nothing can be suggested', async () => {
+  const made = block();
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false, rounds: [] } }, () => made.load());
+  const methods = [...made.node.querySelectorAll('#al-diversity option')];
+  assert.equal(made.node.querySelector('#al-diversity').value, 'none');
+  assert.ok(methods.find((o) => o.value === 'kcenter').disabled);
+  assert.ok(made.node.querySelector('#al-suggest').disabled);
+  assert.equal(made.node.querySelector('#al-stop').textContent, EN['al.needs_something']);
+  assert.ok(made.node.textContent.includes(EN['al.rounds_none']));
+  made.node.remove();
+});
+
+test('a count out of range keeps the button off and says why', async () => {
+  const made = block();
+  await withApi({ '/active-learning': OVERVIEW }, async () => {
+    await made.load();
+    const input = made.node.querySelector('#al-count');
+    input.value = '0';
+    input.dispatchEvent(new window.Event('change'));
+  });
+  assert.ok(made.node.querySelector('#al-suggest').disabled);
+  assert.equal(made.node.querySelector('#al-stop').textContent, 'Choose from 1 to 500 images.');
+  made.node.remove();
+});
+
+test('the review opens the images least confident first, and the rounds show the model after with its gain', async () => {
+  const opened = [];
+  const made = block(opened);
+  await withApi({ '/active-learning': OVERVIEW, '/active-learning/review': { items: [{ id: 'x', confidence: 0.2 }, { id: 'y', confidence: 0.6 }] } }, async () => {
+    await made.load();
+    made.node.querySelector('#al-review').click();
+    await tick(); await tick();
+  });
+  assert.deepEqual(opened[0], [['x', 'y'], 'Review: 2 images, least confident first']);
+  const row = made.node.querySelector('.al-table tbody tr');
+  assert.match(row.textContent, /1 \/ 2/);
+  assert.match(row.textContent, /m3/);
+  assert.ok(row.querySelector('.al-delta.up'));
+  made.node.remove();
+});
+
+test('without runs a link leads to the pre-annotation tab', async () => {
+  const opened = [];
+  const made = block(opened);
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [] } }, () => made.load());
+  byText(made.node, EN['al.go_preannotate']).click();
+  assert.deepEqual(opened, [['preannotate']]);
+  assert.equal(made.node.querySelector('#al-run').value, '');
+  made.node.remove();
+});

@@ -78,7 +78,9 @@ Principles (from what went wrong in the previous tool):
   runs/counter.json   {"next": N+1}
   models/m<N>/        saved models: weights, config.yaml, results.json, model.json, exports (model.onnx, model.torchscript)
   models/current.json the current model: {"model": N}; models/counter.json: {"next": N+1}
-  preannotations.json pre-annotation runs; preannotations/p<N>.log: their logs (docs/PREANNOTATE.md)
+  preannotations.json pre-annotation runs; preannotations/p<N>.log: their logs (docs/PREANNOTATE.md);
+                      preannotations/p<N>.signals.json: the confidence of each image (docs/ACTIVE_LEARNING.md)
+  active_learning.json rounds of active learning: the batches chosen to annotate (docs/ACTIVE_LEARNING.md)
   videos.json         source videos (id, name, fps, frames, duration, size) (docs/VIDEO.md)
   videos/<id>.<ext>   original videos; their selected frames become images
   images/<id>.<ext>   original files (never re-encoded)
@@ -139,9 +141,9 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
    Cancel focused in destructive ones, touch targets of at least 36 px and 44 × 44 px on a phone, text of at
    least 12 px). The steps (the three below,
    then *Data split*, *Training* and *Models*, see [DATASETS.md](DATASETS.md) and
-   [TRAINING.md](TRAINING.md); the *Annotations* step also has the tabs *Pre-annotate*, *CVAT* and
-   *FiftyOne*, see [PREANNOTATE.md](PREANNOTATE.md), [SYNC.md](SYNC.md) and
-   [ANNOTATION.md](ANNOTATION.md)). The first three:
+   [TRAINING.md](TRAINING.md); the *Annotations* step also has the tabs *Pre-annotate*, *Next images*, *CVAT*
+   and *FiftyOne*, see [PREANNOTATE.md](PREANNOTATE.md), [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md),
+   [SYNC.md](SYNC.md) and [ANNOTATION.md](ANNOTATION.md)). The first three:
    - **Images**: tabs *Gallery* and *Tasks and jobs*; drop zone for files, folders and .zip; upload
      in chunks with a progress bar and *Cancel*; result: added, duplicates, rejected with reasons;
      annotation files found in the upload lead to step 2; in a classification project, images in class folders
@@ -261,7 +263,7 @@ running.
 | DELETE | `/projects/{id}` | `{confirm_name}` | `{deleted: id}` |
 | POST | `/projects/{id}/images` | multipart `files` (images and/or .zip); creates a new task with the next automatic name ("Task <n>", docs/TASKS.md) | ingest report (+ `task`) |
 | POST | `/projects/{id}/images/folder` | `{path}`; needs `ACTIVELABEL_IMPORT_ROOT` (400 otherwise), the path must be inside it; API only, the interface has no button for it | job (folder import) |
-| GET | `/projects/{id}/images` | `status` (`active` default, `excluded`, `all`), `issue` (a flag, or `any` for every flagged image), `ids` (comma separated), `task`, `job` (needs `task`), `dataset`, `part` and `fold` (need `dataset`), `sort` (`uniqueness_desc` or `uniqueness_asc`, by the saved uniqueness; unscored images last), `unique_below` (0..1: only scored images below it), `group` (a group of the similarity map; `-1` the images HDBSCAN left without one; #667), `similar_to` (an image: it and the `similar_count` images closest to it on the similarity map, 24 by default, nearest first, ahead of `sort`; #613), `offset`, `limit` (60 by default, at most 500) | `{total, items}` (classification projects: each item has `classes`; regression projects: each item has `values`, the ones given or accepted by a person, and `suggested`, the predicted values to review, `{target: {value, model}}`, #712; a scored image has `uniqueness`; with `similar_to` each item has `distance`; an image held by a task has `task: {id, name}`); 409 `similarity_map_needed`, 404 `image_not_on_map` |
+| GET | `/projects/{id}/images` | `status` (`active` default, `excluded`, `all`), `issue` (a flag, or `any` for every flagged image), `ids` (comma separated; the items keep this order unless `sort` or `similar_to`), `task`, `job` (needs `task`), `dataset`, `part` and `fold` (need `dataset`), `sort` (`uniqueness_desc` or `uniqueness_asc`, by the saved uniqueness; unscored images last), `unique_below` (0..1: only scored images below it), `group` (a group of the similarity map; `-1` the images HDBSCAN left without one; #667), `similar_to` (an image: it and the `similar_count` images closest to it on the similarity map, 24 by default, nearest first, ahead of `sort`; #613), `offset`, `limit` (60 by default, at most 500) | `{total, items}` (classification projects: each item has `classes`; regression projects: each item has `values`, the ones given or accepted by a person, and `suggested`, the predicted values to review, `{target: {value, model}}`, #712; a scored image has `uniqueness`; with `similar_to` each item has `distance`; an image held by a task has `task: {id, name}`); 409 `similarity_map_needed`, 404 `image_not_on_map` |
 | GET | `/projects/{id}/images/{image_id}/thumb` | | JPEG |
 | GET | `/projects/{id}/images/{image_id}/file` | | original file |
 | GET, PUT | `/projects/{id}/images/{image_id}/labels` (GET also feeds the image viewer's drawing) | PUT: `{labels, revision, add_classes?}` (docs/ANNOTATION.md) | `{labels, classes, revision, tags}` / `{labels, revision, classes}` |
@@ -343,6 +345,7 @@ running.
 | GET, PATCH, DELETE, POST | `/projects/{id}/models/{n}`, `/export`, `/download/{kind}`, `/models/public`, `/models/public-catalog` | see [TRAINING.md](TRAINING.md) | |
 | POST, PATCH | `/projects/{id}/models/own`, `/models/{n}/own`, `/models/{n}/check`, `/models/{n}/check/cancel` | own models sent as a file or Hub id, their settings and check (#728): see [PREANNOTATE.md](PREANNOTATE.md) | the model card, with its `check` |
 | GET, POST | `/projects/{id}/preannotations`, `/accept`, `/reject`, `/{n}/cancel` | see [PREANNOTATE.md](PREANNOTATE.md) (`/accept` and `/reject` take a task, some images and some classes or targets) | |
+| GET, POST | `/projects/{id}/active-learning`, `/suggest`, `/rounds`, `/rounds/{n}`, `/review` | see [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md) | the overview / the next images / a new round / one round / the review order |
 
 ### Annotation tools, sync and import
 

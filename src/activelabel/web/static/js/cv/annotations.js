@@ -1,6 +1,7 @@
 /* Step 2, Annotations: the summary of the project's labels, importing annotation files, and the tabs of
- * pre-annotation and of the external tools. */
+ * pre-annotation, of the next images to annotate (active learning, #149) and of the external tools. */
 import { taskName } from './names.js';
+import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
 import { annotateBlock } from '../integrations/external.js';
 import { toolName } from '../integrations/tools.js';
@@ -314,9 +315,14 @@ export function annotationsPanel(page) {
     reviewImages: (taskId) => { ctx.panels.images.showTask(taskId); page.showTab('images', true); },   // suggested values (#712)
     changed: () => { loadGt(); refreshProject(); },
   });
+  const next = nextImagesBlock(page, {
+    openImages: (ids, text) => { ctx.panels.images.showIds(ids, null, text); page.showTab('images', true); },
+    preannotate: () => annTabs.select('preannotate', true),
+  });
   const annTabs = tabsView('annotations', t('step.annotations'), [
     { id: 'summary', label: t('ann.tab_summary'), nodes: [gtBox, backupsBox] },
     { id: 'preannotate', label: t('pre.tab'), nodes: [pre.node], onShow: () => pre.load() },
+    { id: 'next', label: t('al.tab'), nodes: [next.node], onShow: () => next.load() },
     { id: 'cvat', label: toolName('cvat'), nodes: [annotate.cvatSection] },
     { id: 'fiftyone', label: toolName('fiftyone'), nodes: [annotate.fiftyoneSection] },
     { id: 'files', label: t('ann.tab_files'), nodes: [el('section', { class: 'annot-section load-files', 'aria-labelledby': 'h-load' },

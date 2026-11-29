@@ -28,7 +28,7 @@ test('the Annotations step is a hidden panel with its tabs, and it can open pre-
   const panel = annotationsPanel(page);
   assert.equal(panel.node.id, 'panel-annotations');
   assert.equal(panel.node.hidden, true);
-  assert.ok(tabs.includes('preannotate') && tabs.includes('cvat') && tabs.includes('fiftyone'));
+  assert.ok(tabs.includes('preannotate') && tabs.includes('next') && tabs.includes('cvat') && tabs.includes('fiftyone'));
   panel.preannotateWith(3);
   assert.ok(tabs.includes('selected:preannotate'));
 });

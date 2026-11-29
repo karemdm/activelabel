@@ -16,6 +16,17 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Going back or forward in the browser no longer shows an old page running old JavaScript after an update: pages are
   fetched again and every imported module has the current version in its address (#752).
 - The gallery filter chip no longer repeats the word "task" ("Filter: Task 1" instead of "Filter: task Task 1").
+### Added
+
+- **Next images: the active-learning cycle (#149).** A new tab of *Annotations* ranks the images nobody annotated
+  by the uncertainty of a pre-annotation run (entropy, margin or least confidence for classification; mean or
+  lowest box confidence or count disagreement for detection, keypoints and instance segmentation; pixel confidence
+  for semantic segmentation) and spreads the batch over the embeddings of the similarity map (k-center greedy or
+  balanced k-means groups), or uses diversity alone for the first round. *Start round in Images* or *in FiftyOne*
+  opens the batch and keeps it as a round; *Assisted review* opens the pre-annotations to review from the least
+  confident; *Rounds* shows each round with the model used and the model saved after it, with the change of the
+  metric. Pre-annotation runs now keep the confidence of each image (`preannotations/p<N>.signals.json`); the
+  gallery keeps the order of the ids it is given. See [docs/ACTIVE_LEARNING.md](docs/ACTIVE_LEARNING.md).
 
 ## 0.4.0 - 2026-11-29
 

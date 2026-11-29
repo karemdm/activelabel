@@ -227,7 +227,7 @@ export function imagesPanel(page) {
 
   // ---- tasks (cards), and the filter of the grid
   let tasks = [];
-  let filter = { task: null, job: null, dataset: null, ids: null }; // dataset: {n, part|fold} set from step 4; ids: {list, model} the worst images of a model (step 6)
+  let filter = { task: null, job: null, dataset: null, ids: null }; // dataset: {n, part|fold} set from step 4; ids: {list, model, text} the worst images of a model (step 6), or a list named by `text` (next images, #149)
   let renaming = null; // id of the task being renamed
   let renameDraft = null; // text typed so far (kept if the cards are redrawn)
   const expanded = new Set();
@@ -317,7 +317,7 @@ export function imagesPanel(page) {
           : null,
         filter.ids
           ? el('span', { class: 'chip filter-chip', role: 'status', id: 'filter-ids-chip' },
-            t('md.eval_worst_chip', { n: filter.ids.model, count: filter.ids.list.length }),
+            filter.ids.text || t('md.eval_worst_chip', { n: filter.ids.model, count: filter.ids.list.length }),
             el('button', { type: 'button', class: 'chip-x', id: 'filter-ids-clear', 'aria-label': t('md.eval_worst_clear'), title: t('md.eval_worst_clear'), onclick: () => { setFilter(filter.task, filter.job, { dataset: filter.dataset }); const s = document.getElementById('filter-task'); if (s) s.focus(); } }, icon('close', 14)))
           : null));
     if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
@@ -1035,9 +1035,10 @@ export function imagesPanel(page) {
     drawFilter();
     grid.reload();
   };
-  /** Step 6 sends the person here to see the worst images of a model's evaluation (#611). */
-  panel.showIds = (ids, model) => {
-    filter = { task: null, job: null, dataset: null, ids: { list: ids, model } };
+  /** Step 6 sends the person here to see the worst images of a model's evaluation (#611); the Next images tab
+   *  (#149) sends a round or the review order, named by `text` (the images keep the order given). */
+  panel.showIds = (ids, model, text = '') => {
+    filter = { task: null, job: null, dataset: null, ids: { list: ids, model, text } };
     imageTabs.select('gallery');
     drawFilter();
     grid.reload();

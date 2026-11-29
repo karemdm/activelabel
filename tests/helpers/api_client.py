@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from activelabel.config import Settings
 from activelabel.web import (
+    active_learning_api,
     annotate_api,
     api,
     backups_api,
@@ -54,6 +55,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     app.include_router(models_api.router)
     app.include_router(evaluation_api.router)
     app.include_router(preannotate_api.router)
+    app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
     app.include_router(mistakenness_api.router)
     app.include_router(fiftyone_runs_api.router)

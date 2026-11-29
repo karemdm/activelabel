@@ -156,7 +156,9 @@ keeps it; the *Pre-annotate* screen offers the same list as the training dialog 
 devices of the training environment, *Automatic* first). An image that cannot be read
 is skipped and counted (`counts.unreadable`). A run interrupted by a restart ends as failed with the
 error `interrupted`; it can be started again. Logs:
-`<project>/preannotations/p<N>.log`; runs: `<project>/preannotations.json`.
+`<project>/preannotations/p<N>.log`; runs: `<project>/preannotations.json`. A run that ends well also keeps the
+confidence of each image (`<project>/preannotations/p<N>.signals.json`), which ranks the next images to annotate
+([ACTIVE_LEARNING.md](ACTIVE_LEARNING.md)).
 
 Supported: classification, detection, keypoints, **regression** (the values of the targets, see below),
 **instance segmentation and semantic segmentation**

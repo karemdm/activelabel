@@ -20,15 +20,17 @@ flowchart TB
   end
   subgraph G3["Improve the model"]
     direction LR
-    N["New images"] --> P["Pre-annotate"] --> R["Review"]
+    N["New images"] --> P["Pre-annotate"] --> X["Next images"] --> R["Annotate and review"]
   end
   G1 --> G2
   G2 -- "current model" --> G3
   G3 -- "reviewed images" --> G2
 ```
 
-The current model pre-annotates new images, a person reviews them, and the reviewed images go into a new
-split and a new training (the arrows between *Model* and *Improve the model*).
+The current model pre-annotates new images, *Next images* picks the ones worth annotating first (the most
+uncertain for the model, unlike each other), a person annotates and reviews them, and the reviewed images go into
+a new split and a new training (the arrows between *Model* and *Improve the model*). Each batch is a round, and
+the rounds show the metric of the model saved after each one.
 
 Guia em português: [docs/GUIA.pt-BR.md](docs/GUIA.pt-BR.md). Engineering overview with diagrams:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -112,6 +114,14 @@ project is its *type*.)
      are fixed with the mouse and accepted into the ground truth (*Aceitar pré-anotações*). A regression
      model suggests values, accepted or rejected one by one in the Images cards; see
      [docs/PREANNOTATE.md](docs/PREANNOTATE.md).
+   - *Next images* (*Próximas imagens*): the active-learning cycle in one place. It ranks the images nobody
+     annotated by the uncertainty of a pre-annotation run (entropy, margin or least confidence for
+     classification; mean or lowest box confidence or count disagreement for detection, keypoints and
+     instances; pixel confidence for semantic segmentation) and spreads the batch over the similarity map
+     (k-center or balanced groups), or uses diversity alone before any model. *Start round in Images* or
+     *in FiftyOne* opens the batch; *Assisted review* opens the pre-annotations to review from the least
+     confident; *Rounds* shows each round with the model saved after it and its metric. See
+     [docs/ACTIVE_LEARNING.md](docs/ACTIVE_LEARNING.md).
    - *CVAT*: link the project to CVAT and synchronise annotations in both directions with
      *Compare with CVAT* (*Comparar com o CVAT*), a review, and *Apply synchronisation*
      (*Aplicar a sincronização*); see [docs/ANNOTATION.md](docs/ANNOTATION.md) and

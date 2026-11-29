@@ -20,6 +20,7 @@ from activelabel.annotations import cleanup_staging
 from activelabel.config import Settings
 from activelabel.migrations import migrate
 from activelabel.web import (
+    active_learning_api,
     annotate_api,
     api,
     backups_api,
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(models_api.router)
     app.include_router(evaluation_api.router)
     app.include_router(preannotate_api.router)
+    app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
     app.include_router(mistakenness_api.router)
     app.include_router(fiftyone_runs_api.router)

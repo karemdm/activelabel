@@ -69,7 +69,8 @@ Rules that shape the design:
 
 An arrow means "is used by" or "feeds": images come from files or from the frames of a video and are listed
 by tasks; labels belong to images; a dataset version freezes images and labels; runs train on a version;
-a model is saved from a run; pre-annotation runs use a model and write labels for review. A link (sync
+a model is saved from a run; pre-annotation runs use a model and write labels for review, and their confidences
+choose the images of an active-learning round (docs/ACTIVE_LEARNING.md). A link (sync
 with CVAT) and an edit session refer to images.
 
 ```mermaid
@@ -83,6 +84,8 @@ flowchart TB
   RUN --> MOD["Model<br/>models/mN"]
   MOD --> PRE["Pre-annotation run<br/>preannotations.json"]
   PRE --> LAB
+  PRE --> RND["Active-learning round<br/>active_learning.json"]
+  RND --> IMG
   LNK["Link<br/>links.json"] --> IMG
   SES["Edit session<br/>annotate.json"] --> IMG
 ```
