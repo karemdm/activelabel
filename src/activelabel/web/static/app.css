@@ -620,6 +620,13 @@ dialog::backdrop { background: rgba(10, 14, 20, 0.6); }
 .toast-success .icon-check { color: var(--ok); }
 .toast-info { border-left-color: var(--muted); }
 .toast .icon-btn { width: 28px; height: 28px; border: 0; background: transparent; }
+/* inside a dialog the messages sit in a strip under the body, in the flow, so they never cover the dialog's
+   buttons (#790): the dialog is a column, the body shrinks to make room and keeps its sticky head and foot */
+dialog[open] { display: flex; flex-direction: column; }
+dialog > .dialog-body, dialog > .lightbox-body { flex: 1 1 auto; min-height: 0; }
+dialog > .toasts { position: static; flex: none; width: auto; max-height: 35vh; overflow: auto; padding: var(--space-2) 1.25rem var(--space-3); border-top: 1px solid var(--border); background: var(--surface); }
+dialog > .toasts:empty { display: none; }
+dialog > .toasts .toast { box-shadow: none; }
 
 /* ---- small screens ---- */
 @media (max-width: 760px) {

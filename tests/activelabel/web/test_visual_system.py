@@ -107,6 +107,17 @@ def test_the_dialog_head_with_its_close_button_stays_in_view():
     assert "head.append(title, el('button'" in JS  # every dialog opened by openModal gets the head and X
 
 
+def test_messages_in_a_dialog_never_cover_its_buttons():
+    """#790: in a dialog the toasts sit in a strip under the body, in the flow, not floating over the foot."""
+    assert re.search(r"^dialog\[open\] \{ display: flex; flex-direction: column; \}", CSS, re.M)
+    body = re.search(r"^dialog > \.dialog-body, dialog > \.lightbox-body \{([^}]*)\}", CSS, re.M)
+    assert body and "min-height: 0" in body.group(1)
+    strip = re.search(r"^dialog > \.toasts \{([^}]*)\}", CSS, re.M)
+    assert strip and "position: static" in strip.group(1) and "flex: none" in strip.group(1)
+    assert re.search(r"^dialog > \.toasts:empty \{ display: none; \}", CSS, re.M)
+    assert "dialog.appendChild(box)" in JS  # the strip comes after the body, so after the actions
+
+
 def test_phone_targets_are_44_px_wide_as_well_as_high():
     """#334: icon buttons, pager, language, brand, tabs, task names, summaries, checkboxes and chip X."""
     block = CSS[CSS.index("every target is at least 44x44 px (#334)") :]
