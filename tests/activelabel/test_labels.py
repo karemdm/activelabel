@@ -67,3 +67,14 @@ def test_image_values_keep_the_predicted_values_apart():
     labels = [Label("age", value=30.0), Label("h", value=1.7, model="m2"), Label("cat")]
     assert image_values(labels) == ({"age": 30.0}, {"h": {"value": 1.7, "model": "m2"}})
     assert image_values([]) == ({}, {})
+
+
+def test_attributes_in_dict_round_trip(tmp_path):
+    """#702: the attribute values are kept in the dict form; labels made before them read as None."""
+    label = Label("cat", bbox=[0, 0, 1, 1], attributes={"color": "red", "size": 2.5, "ok": True})
+    assert label.as_dict()["attributes"] == {"color": "red", "size": 2.5, "ok": True}
+    assert Label.from_dict(label.as_dict()) == label
+    assert "attributes" not in Label("cat").as_dict() and Label.from_dict({"label": "cat"}).attributes is None
+    assert Label.from_dict({"label": "cat", "attributes": {}}).attributes is None
+    save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["cat"], {"a": [label]}, {}))
+    assert load_annotations(tmp_path).images["a"][0].attributes == {"color": "red", "size": 2.5, "ok": True}

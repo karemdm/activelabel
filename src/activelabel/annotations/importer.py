@@ -11,6 +11,7 @@ from activelabel.annotations.parsing import detect_format, parse
 from activelabel.annotations.staging import discard_staged, get_target, load_staged
 from activelabel.annotations.target import build_target
 from activelabel.annotations.validation import CHANGE_TASK, CONVERT, DISCARD, IMPORT, to_detection, validate
+from activelabel.attributes import clean_label, merge_specs, specs_of
 from activelabel.backups import make_backup
 from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
@@ -119,6 +120,26 @@ def _schema_changes(
     return {"keypoint_names": names, "keypoint_flip_pairs": pairs, "keypoint_skeleton": skeleton}
 
 
+def _attribute_changes(project: Project, task: Task, result: ParseResult) -> list[dict[str, Any]]:
+    """The label attributes of the project after an import: its own plus those the files bring (#702).
+
+    Args:
+        project: the project; its attributes keep their definition.
+        task: the task the labels are imported as (a regression value has no attributes).
+        result: what the files hold.
+
+    Returns:
+        The attributes as ``project.json`` keeps them; the project's own when the files bring none, when the
+        task is regression or when the project could not take them all.
+    """
+    if task is Task.REGRESSION or not result.attributes:
+        return list(project.attributes)
+    try:
+        return merge_specs(project.attributes, result.attributes)
+    except CodedError:
+        return list(project.attributes)
+
+
 def apply(
     store: ProjectStore, project_id: int, manifest: Manifest, token: str, action: str, mode: str = "replace"
 ) -> dict[str, Any]:
@@ -141,7 +162,8 @@ def apply(
         ``labels_dropped`` (``{reason: count}`` of labels without the shape the task needs) and
         ``classes_reduced``
         counts the images that had several classes (classification) or several values of one target
-        (regression) and kept only the first.
+        (regression) and kept only the first; ``attributes_added`` names the label attributes the files
+        brought to the project.
 
     Raises:
         ValueError: unknown action or mode, action not allowed for these files, nothing to import,
@@ -201,6 +223,9 @@ def apply(
     for items in labels.values():
         for lb in items:
             lb.label = canon.get(lb.label.lower(), lb.label)
+    attributes = _attribute_changes(project, task, result)
+    specs = specs_of(attributes)  # the values that fit them are kept, the others dropped
+    labels = {k: [clean_label(specs, lb) for lb in v] for k, v in labels.items()}
     new_classes = _with_new_classes(project.classes, labels.values(), result.classes)
     check_classes(new_classes)  # before anything is written: a list the project would refuse stops the import
 
@@ -256,6 +281,8 @@ def apply(
         if new_classes != project.classes:
             changes["classes"] = new_classes
         changes.update(_schema_changes(project, task, result, labels))
+        if attributes != project.attributes:
+            changes["attributes"] = attributes
         updated = store.update(project_id, **changes) if changes else project
     discard_staged(project_dir, token)
     return {
@@ -273,5 +300,8 @@ def apply(
         "labels_dropped": dropped,
         "backup": backup,
         "classes_added": [c for c in updated.classes if c not in project.classes],
+        "attributes_added": [
+            a["name"] for a in attributes if a["name"] not in {b["name"] for b in project.attributes}
+        ],
         "problems": [p.as_dict() for p in report.problems],
     }

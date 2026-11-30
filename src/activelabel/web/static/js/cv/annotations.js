@@ -1,5 +1,6 @@
 /* Step 2, Annotations: the summary of the project's labels, importing annotation files, and the tabs of
  * pre-annotation, of the next images to annotate (active learning, #149) and of the external tools. */
+import { valueLabel } from './attributes.js';
 import { taskName } from './names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
@@ -279,13 +280,23 @@ export function annotationsPanel(page) {
         tile(t('ann.tile_images'), images), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
         waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention') : null),
       waitingNote,
-      classes.length ? classBars(classes) : el('span'));
+      classes.length ? classBars(classes) : el('span'),
+      attributeBars(data.attribute_counts || {}));
+  }
+
+  /* how many labels have each value of each label attribute (#702), with the class bars' look */
+  function attributeBars(counts) {
+    const used = Object.entries(counts).filter(([, values]) => Object.keys(values).length);
+    if (!used.length) return null;
+    return el('div', { class: 'ann-attrs', id: 'ann-attr-counts' }, el('h4', null, t('ann.attributes')),
+      ...used.map(([name, values]) => el('div', { class: 'ann-attr' },
+        classBars(Object.entries(values).map(([value, count]) => ({ name: valueLabel(value), count })), name))));
   }
 
   /* the classes with their counts: the biggest few, a search and "see all" when there are many */
   const BARS_SHOWN = 8;
   const BARS_SEARCH_FROM = 12;
-  function classBars(classes) {
+  function classBars(classes, title = t('ann.classes_title')) {
     const max = Math.max(1, ...classes.map((c) => c.count || 0));
     let all = false;
     let query = '';
@@ -306,7 +317,7 @@ export function annotationsPanel(page) {
       more.textContent = all ? t('ann.show_less') : t('ann.show_all', { n: num(classes.length) });
     }
     draw();
-    return el('div', { class: 'class-bars' }, el('div', { class: 'row-between' }, el('h4', null, t('ann.classes_title')), search), list, more);
+    return el('div', { class: 'class-bars' }, el('div', { class: 'row-between' }, el('h4', null, title), search), list, more);
   }
 
   const pre = preannotateBlock(page, {

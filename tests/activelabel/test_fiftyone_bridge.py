@@ -13,7 +13,8 @@ from sample_images import make_image
 
 from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate import sessions
-from activelabel.annotate.fo_labels import fingerprint
+from activelabel.annotate.fo_labels import fingerprint, labels_from_fo
+from activelabel.attributes import AttributeSpec, check_attributes
 from activelabel.fiftyone_bridge import resolve_view
 from activelabel.fiftyone_names import recorded_name
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
@@ -949,3 +950,156 @@ def test_a_change_of_project_type_drops_the_predictions_of_the_old_type(tmp_path
     dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.REGRESSION, ["cat"], {}, {}))
     assert bridge.PREDICTIONS not in dataset.get_field_schema()
     assert bridge.prediction_values(dataset, Task.REGRESSION) == [None]
+
+
+def test_the_edit_panel_offers_each_attribute_by_its_type():
+    """#702: a checkbox, a dropdown of the options, or a text box (also for a number, as a float)."""
+    assert bridge.attribute_schema(AttributeSpec("ok", "bool", [], True)) == {
+        "name": "ok",
+        "type": "bool",
+        "component": "checkbox",
+        "default": True,
+    }
+    assert bridge.attribute_schema(AttributeSpec("size", "number", [], 2)) == {
+        "name": "size",
+        "type": "float",
+        "component": "text",
+        "default": 2.0,
+    }
+    assert bridge.attribute_schema(AttributeSpec("color", "choice", ["red", "blue"], "blue")) == {
+        "name": "color",
+        "type": "str",
+        "component": "dropdown",
+        "values": ["red", "blue"],
+        "default": "blue",
+    }
+    assert bridge.attribute_schema(AttributeSpec("note", "text", [], "hi")) == {
+        "name": "note",
+        "type": "str",
+        "component": "text",
+        "default": "hi",
+    }
+
+
+def test_the_schema_attributes_of_the_project_replace_the_generated_ones():
+    specs = [AttributeSpec("color", "text"), AttributeSpec("ok", "bool")]
+    others = [{"name": "closed", "type": "bool", "default": True}, {"name": "color", "type": "int"}]
+    out = bridge._with_attributes(others, specs)
+    assert [a["name"] for a in out] == ["closed", "color", "ok"]
+    assert out[1]["type"] == "str" and out[0] == others[0]
+    assert bridge._with_attributes(out, specs) == out  # a second call changes nothing
+    assert bridge._with_attributes(others, []) == others
+
+
+def test_the_values_of_a_label_are_a_copy_of_its_attributes():
+    label = Label("cat", attributes={"color": "red"})
+    values = bridge._values(label)
+    assert values == {"color": "red"}
+    values["x"] = 1
+    assert label.attributes == {"color": "red"}
+    assert bridge._values(Label("cat")) == {}
+
+
+def attribute_project(project, task=Task.DETECTION):
+    """The project with a text, a number, a bool and a choice attribute."""
+    project.task = task
+    project.attributes = check_attributes(
+        [
+            {"name": "color", "type": "choice", "options": ["red", "blue"]},
+            {"name": "age", "type": "number"},
+            {"name": "ok", "type": "bool"},
+            {"name": "note", "type": "text"},
+        ]
+    )
+    return project
+
+
+def test_the_attributes_are_declared_with_their_types_on_both_label_fields(tmp_path, project):
+    manifest = build(tmp_path, 1)
+    attribute_project(project)
+    dataset = bridge.sync_dataset(project, manifest, None)
+    kinds = {"color": fo.StringField, "age": fo.FloatField, "ok": fo.BooleanField, "note": fo.StringField}
+    for field_name in bridge.LABEL_FIELDS:
+        for name, kind in kinds.items():
+            assert isinstance(dataset.get_field(f"{field_name}.detections.{name}"), kind)
+    assert dataset.info[bridge.ATTRIBUTES_INFO] == {
+        "color": "choice",
+        "age": "number",
+        "ok": "bool",
+        "note": "text",
+    }
+
+
+@pytest.mark.parametrize(
+    ("task", "path", "label"),
+    [
+        (Task.CLASSIFICATION, "", Label("cat")),
+        (Task.SEGMENTATION, ".polylines", Label("cat", polygons=[[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]])),
+        (Task.KEYPOINTS, ".keypoints", Label("cat", keypoints=[[0.1, 0.2, 2]])),
+    ],
+)
+def test_the_attributes_are_declared_below_the_labels_of_every_task(tmp_path, project, task, path, label):
+    manifest = build(tmp_path, 1)
+    attribute_project(project, task)
+    dataset = bridge.sync_dataset(project, manifest, None)
+    for field_name in bridge.LABEL_FIELDS:
+        assert isinstance(dataset.get_field(f"{field_name}{path}.age"), fo.FloatField)
+    values = {"age": 3.0, "ok": True}
+    labelled = Label(**{**label.__dict__, "attributes": values})
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(task, ["cat"], {"i0": [labelled]}, {}))
+    (read,) = labels_from_fo(dataset.first()[bridge.GROUND_TRUTH], task)
+    assert read.attributes == values
+
+
+def test_the_values_are_written_and_a_default_is_an_empty_field(tmp_path, project):
+    manifest = build(tmp_path, 1)
+    attribute_project(project)
+    labels = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], attributes={"color": "blue", "age": 2.5})]}
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    det = dataset.first().ground_truth.detections[0]
+    assert (det.color, det.age) == ("blue", 2.5)
+    assert getattr(det, "ok", None) is None and getattr(det, "note", None) is None
+    (read,) = labels_from_fo(dataset.first().ground_truth, Task.DETECTION)
+    assert read.attributes == {"color": "blue", "age": 2.5}
+
+
+def test_the_label_schema_offers_the_attributes_in_the_edit_panel(tmp_path, project):
+    manifest = build(tmp_path, 1)
+    attribute_project(project)
+    cat = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], cat, {}))
+    for field_name in bridge.LABEL_FIELDS:
+        offered = {a["name"]: a for a in dataset.label_schemas[field_name]["attributes"]}
+        assert {"color", "age", "ok", "note"} <= set(offered)
+        assert offered["ok"]["component"] == "checkbox" and offered["color"]["values"] == ["red", "blue"]
+        assert not set(offered) & bridge.HIDDEN_ATTRIBUTES
+
+
+def test_an_attribute_whose_type_changed_is_declared_again_and_a_removed_one_goes(tmp_path, project):
+    manifest = build(tmp_path, 1)
+    attribute_project(project)
+    labels = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], attributes={"note": "hello", "age": 2.0})]}
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    assert dataset.first().ground_truth.detections[0].note == "hello"
+    project.attributes = check_attributes(
+        [
+            {"name": "note", "type": "bool"},
+            {"name": "age", "type": "number"},
+        ]  # note: text -> bool; color, ok gone
+    )
+    labels = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], attributes={"note": "hello", "age": 2.0})]}
+    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    for field_name in bridge.LABEL_FIELDS:
+        assert isinstance(dataset.get_field(f"{field_name}.detections.note"), fo.BooleanField)
+        assert not dataset.has_field(f"{field_name}.detections.color")
+        assert not dataset.has_field(f"{field_name}.detections.ok")
+        assert isinstance(dataset.get_field(f"{field_name}.detections.age"), fo.FloatField)
+    det = dataset.first().ground_truth.detections[0]
+    assert (
+        getattr(det, "note", None) is None and det.age == 2.0
+    )  # "hello" does not fit a bool: dropped by the clean-up
+    assert dataset.info[bridge.ATTRIBUTES_INFO] == {"note": "bool", "age": "number"}
+    project.attributes = []
+    dataset = bridge.sync_dataset(project, manifest, None)
+    assert dataset.info[bridge.ATTRIBUTES_INFO] == {}
+    assert not dataset.has_field("ground_truth.detections.note")

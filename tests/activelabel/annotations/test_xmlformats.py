@@ -66,3 +66,50 @@ def test_voc_without_filename_uses_the_xml_name(env):
     )
     res = parse([write(folder, "b.xml", xml)], "voc", images)
     assert len(res.labels[recs["b.png"].id]) == 1 and res.unmatched_count == 0
+
+
+CVAT_ATTRIBUTES = """<annotations><meta><job><labels>
+  <label><name>car</name><attributes>
+    <attribute><name>color</name><mutable>False</mutable><input_type>select</input_type>
+      <default_value>red</default_value><values>red
+blue</values></attribute>
+    <attribute><name>parked</name><mutable>True</mutable><input_type>checkbox</input_type>
+      <default_value>false</default_value><values>false</values></attribute>
+  </attributes></label>
+  <label><name>dog</name></label></labels></job></meta>
+<image id="0" name="a.png" width="100" height="50">
+  <box label="car" xtl="10" ytl="5" xbr="30" ybr="15"><attribute name="color">blue</attribute>
+    <attribute name="parked">true</attribute></box>
+  <box label="dog" xtl="1" ytl="1" xbr="9" ybr="9"/>
+</image></annotations>"""
+
+
+@pytest.mark.parametrize("section", ["job", "task", "project"])
+def test_cvat_declared_attributes_become_the_result_attributes(env, section):
+    folder, images, recs = env
+    xml = CVAT_ATTRIBUTES.replace("job>", f"{section}>")
+    res = parse([write(folder, "annotations.xml", xml)], "cvat", images)
+    color, parked = res.attributes
+    assert (color["name"], color["type"], color["options"], color["default"]) == (
+        "color",
+        "choice",
+        ["red", "blue"],
+        "red",
+    )
+    assert color["classes"] == ["car"] and color["mutable"] is False
+    assert (parked["type"], parked["default"], parked["mutable"]) == ("bool", False, True)
+
+
+def test_cvat_shape_attribute_values_are_kept_as_text_on_the_label(env):
+    folder, images, recs = env
+    res = parse([write(folder, "annotations.xml", CVAT_ATTRIBUTES)], "cvat", images)
+    car, dog = res.labels[recs["a.png"].id]
+    assert car.attributes == {"color": "blue", "parked": "true"} and dog.attributes is None
+
+
+def test_a_cvat_file_without_attributes_has_none(env):
+    folder, images, recs = env
+    xml = """<annotations><image id="0" name="a.png" width="100" height="50">
+      <box label="cat" xtl="10" ytl="5" xbr="30" ybr="15"/></image></annotations>"""
+    res = parse([write(folder, "a.xml", xml)], "cvat", images)
+    assert res.attributes == [] and res.labels[recs["a.png"].id][0].attributes is None

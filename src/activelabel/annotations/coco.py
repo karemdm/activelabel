@@ -2,6 +2,11 @@
 
 RLE masks are not decoded: the object is counted (problem ``rle_bbox_only``) and imported with its
 ``bbox`` only, so a file with only RLE objects is read as detection.
+
+The ``attributes`` object of an annotation (as CVAT's COCO export and ActiveLabel's write it) gives the
+values of the label's attributes (#702); the ones CVAT adds of its own (``occluded``, ``rotation``,
+``track_id``, ``keyframe``) are left out. COCO does not define attributes, so their types come from the values
+(see :func:`activelabel.attributes.infer_specs`).
 """
 
 from __future__ import annotations
@@ -13,6 +18,8 @@ from typing import Any
 from activelabel.annotations.context import ParseContext, bbox_of_points, declared_size
 from activelabel.keypoints import from_coco_skeleton
 from activelabel.labels import Label
+
+CVAT_EXTRAS = frozenset({"occluded", "rotation", "track_id", "keyframe", "z_order"})  # not label attributes
 
 
 def parse_coco(ctx: ParseContext, files: list[Path]) -> None:
@@ -115,7 +122,35 @@ def _annotation(
         if not ann.get("bbox") and not ann.get("segmentation") and not ann.get("keypoints"):
             ctx.problem("unsupported_annotation", where)
         return None
-    return Label(name, bbox=bbox, polygons=polygons or None, keypoints=keypoints or None)
+    return Label(
+        name,
+        bbox=bbox,
+        polygons=polygons or None,
+        keypoints=keypoints or None,
+        attributes=_attribute_values(ann.get("attributes")),
+    )
+
+
+def _attribute_values(raw: Any) -> dict[str, str | float | bool] | None:
+    """The attribute values of a COCO annotation (its ``attributes`` object).
+
+    Args:
+        raw: the ``attributes`` value, or None.
+
+    Returns:
+        ``{name: value}`` of the texts, numbers and bools, without :data:`CVAT_EXTRAS`; None for none.
+    """
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, str | float | bool] = {}
+    for name, value in raw.items():
+        if str(name).lower() in CVAT_EXTRAS:
+            continue
+        if isinstance(value, (bool, str)):
+            out[str(name)] = value
+        elif isinstance(value, (int, float)):
+            out[str(name)] = float(value)
+    return out or None
 
 
 def _polygons(

@@ -28,7 +28,15 @@ Conversions (relative 0..1 <-> pixels of the frame, from ``GET /api/tasks/{id}/d
   touched when writing (tracks of those types, and skeleton tracks, are kept as they are). Each item
   counts what it could not convert in :attr:`RemoteItem.not_converted`, by type (plus ``tracks`` and
   ``rotated_rectangle``, see :func:`_not_converted`), so the plan can say it.
-* Attributes are never invented (CVAT rejects attribute specs of another label): a new shape has none.
+* Label attributes (#702): the values of the CVAT attributes of a shape, tag or track (the immutable ones of
+  the track plus the ones of the keyframe) are read as raw text into ``Label.attributes`` (the engine
+  coerces and cleans them with the project's attributes); the ``visibility`` one is not an attribute. When
+  the project has attributes, :meth:`CvatRemote.write` first adds to each CVAT label of a written class the
+  attribute specs it lacks (existing specs with the same name, ignoring case, are reused and never changed),
+  then writes on every new shape and tag a value for each attribute of its class (defaults filled in, as
+  CVAT keeps a value for each). A shape that matches a label keeps its other attributes; one whose values
+  differ from the label's is updated, keeping its id (see :class:`AttributeMap`). Immutable attributes of a
+  track go in the track, mutable ones in its keyframes. A project without attributes touches none.
 * Class names are matched ignoring case, like the project's classes (:func:`class_id`): a shape of the
   CVAT label ``Cat`` is the class ``cat`` and stays on its own label when it is written back.
 
@@ -38,7 +46,8 @@ object it does not change keeps its id, and only objects it has just read can be
 
 * shapes of the converted types (rectangle, polygon, points; skeletons in keypoints projects) of a known
   class are compared with the new labels by type, class and geometry (:data:`SAME_SHAPE` of the image
-  side; points and skeletons also by visibility). One that matches is kept
+  side; points and skeletons also by visibility, and every shape by the values of the project's
+  attributes). One that matches is kept
   as CVAT has it, with its attributes, occluded, rotation, group, z_order and source. A label without
   such a match takes the old shape of the same class and type it overlaps most (IoU above
   :data:`MATCH_IOU`): that shape is updated with the new points and keeps its id and everything else.
@@ -61,11 +70,21 @@ import shutil
 import time
 import zipfile
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.annotations.geometry import enclosing_box
+from activelabel.attributes import (
+    AttributeSpec,
+    AttributeValue,
+    as_text,
+    effective_values,
+    find,
+    for_class,
+    is_attribute_name,
+)
 from activelabel.images.manifest import ImageRecord
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.importing import common
@@ -302,6 +321,253 @@ def visibility_specs(rows: list[dict[str, Any]]) -> dict[int, int]:
     return out
 
 
+NUMBER_RANGE = ["-1000000", "1000000", "0.001"]  # the ``values`` of a CVAT number attribute: min, max, step
+INPUT_TYPES = {"text": "text", "number": "number", "bool": "checkbox", "choice": "select"}
+
+
+def attribute_spec(spec: AttributeSpec) -> dict[str, Any]:
+    """The CVAT attribute spec of a project attribute, as CVAT takes it in the ``attributes`` of a label.
+
+    Args:
+        spec: The attribute of the project.
+
+    Returns:
+        ``name``, ``mutable``, ``input_type`` (text, number, checkbox, select), ``default_value`` and
+        ``values`` (the options of a choice, the default of a text or a checkbox, ``[min, max, step]`` of a
+        number: :data:`NUMBER_RANGE`).
+    """
+    default = as_text(spec.default)
+    values = {"choice": list(spec.options), "number": list(NUMBER_RANGE)}.get(spec.type, [default])
+    return {
+        "name": spec.name,
+        "mutable": spec.mutable,
+        "input_type": INPUT_TYPES[spec.type],
+        "default_value": default,
+        "values": values,
+    }
+
+
+def attribute_names(rows: list[dict[str, Any]]) -> dict[int, str]:
+    """The name of each attribute spec of the CVAT labels that can be a project attribute.
+
+    Args:
+        rows: Labels as ``GET /api/labels`` lists them (with their ``attributes``).
+
+    Returns:
+        ``{attribute spec id: name}`` for the attributes of top-level labels, without :data:`VISIBILITY` and
+        the names a project attribute cannot have (:func:`activelabel.attributes.is_attribute_name`).
+    """
+    return {
+        int(a["id"]): str(a["name"])
+        for row in rows
+        if not row.get("parent_id")
+        for a in row.get("attributes") or []
+        if a.get("id") is not None and is_attribute_name(str(a.get("name", "")))
+    }
+
+
+def read_attributes(
+    attributes: list[dict[str, Any]] | None, names: dict[int, str] | None
+) -> dict[str, AttributeValue] | None:
+    """The attribute values of a CVAT shape, tag or track as ``{name: text}``.
+
+    Args:
+        attributes: The ``attributes`` of the object (``spec_id`` and ``value``).
+        names: The name of each attribute spec (:func:`attribute_names`); None for no attributes.
+
+    Returns:
+        The raw values (CVAT keeps text) of the attributes in ``names``, or None when there is none.
+    """
+    known = names or {}
+    out: dict[str, AttributeValue] = {
+        known[a["spec_id"]]: str(a.get("value", "")) for a in attributes or [] if a.get("spec_id") in known
+    }
+    return out or None
+
+
+class AttrRef(NamedTuple):
+    """One attribute of a CVAT label: the id of its spec and whether its value may change in a track."""
+
+    spec_id: int
+    mutable: bool
+
+
+@dataclass
+class AttributeMap:
+    """The project attributes as the CVAT labels have them, and what is needed to write their values.
+
+    Attributes:
+        specs: The attributes of the project.
+        refs: For each top-level CVAT label id the spec of each project attribute that applies to its class
+            and that the label has, by project attribute name.
+    """
+
+    specs: list[AttributeSpec]
+    refs: dict[int, dict[str, AttrRef]]
+
+    @classmethod
+    def build(cls, rows: list[dict[str, Any]], specs: list[AttributeSpec]) -> AttributeMap:
+        """The map for the labels CVAT has (an attribute is found by name, ignoring case).
+
+        Args:
+            rows: Labels as ``GET /api/labels`` lists them (with their ``attributes``).
+            specs: The attributes of the project.
+
+        Returns:
+            The map.
+        """
+        refs: dict[int, dict[str, AttrRef]] = {}
+        for row in rows:
+            if row.get("parent_id") or not row.get("name"):
+                continue
+            have = {
+                str(a.get("name", "")).casefold(): a
+                for a in row.get("attributes") or []
+                if a.get("id") is not None
+            }
+            found: dict[str, AttrRef] = {}
+            for spec in for_class(specs, str(row["name"])):
+                attr = have.get(spec.name.casefold())
+                if attr is not None:
+                    found[spec.name] = AttrRef(int(attr["id"]), bool(attr.get("mutable", True)))
+            refs[int(row["id"])] = found
+        return cls(specs, refs)
+
+    def effective(
+        self, lid: Any, attributes: list[dict[str, Any]], mutable: bool | None = None
+    ) -> dict[str, AttributeValue]:
+        """The values a CVAT object of a label has for the project attributes, defaults filled in.
+
+        Args:
+            lid: The CVAT label id of the object.
+            attributes: The ``attributes`` of the object (a value that is missing or does not fit the type
+                counts as the default).
+            mutable: Only the attributes that are mutable (True) or immutable (False) in CVAT; None for all.
+
+        Returns:
+            ``{attribute name: value}`` for the project attributes the label has.
+        """
+        out: dict[str, AttributeValue] = {}
+        for name, ref in self.refs.get(lid, {}).items():
+            spec = find(self.specs, name)
+            if spec is None or (mutable is not None and ref.mutable != mutable):
+                continue
+            raw = next((a.get("value") for a in attributes if a.get("spec_id") == ref.spec_id), None)
+            value = spec.coerce(raw)
+            out[name] = spec.default if value is None else value
+        return out
+
+    def payload(self, lid: Any, label: Label) -> list[dict[str, Any]]:
+        """The attribute values to write on the CVAT object of a label.
+
+        Args:
+            lid: The CVAT label id the object gets.
+            label: The label (its values and its class decide).
+
+        Returns:
+            One ``{spec_id, value}`` per project attribute of the class that the CVAT label has, with the
+            label's value or the default, as text.
+        """
+        refs = self.refs.get(lid, {})
+        values = effective_values(self.specs, label.label, label.attributes)
+        return [{"spec_id": refs[n].spec_id, "value": as_text(v)} for n, v in values.items() if n in refs]
+
+    def differs(
+        self, old_lid: Any, old: list[dict[str, Any]], new_lid: Any, new: list[dict[str, Any]]
+    ) -> bool:
+        """Whether two CVAT objects have other values for the project attributes both labels have.
+
+        Args:
+            old_lid: The label id of the first object.
+            old: Its ``attributes``.
+            new_lid: The label id of the second object.
+            new: Its ``attributes``.
+
+        Returns:
+            True when a value differs (a missing value is the default).
+        """
+        a, b = self.effective(old_lid, old), self.effective(new_lid, new)
+        return any(a[n] != b[n] for n in a.keys() & b.keys())
+
+    def retarget(self, attributes: list[dict[str, Any]], source: Any, target: Any) -> list[dict[str, Any]]:
+        """Attribute values of one CVAT label put on another label (same names, the spec ids of the target).
+
+        Args:
+            attributes: The values, with the spec ids of ``source``.
+            source: The label they belong to.
+            target: The label that takes them.
+
+        Returns:
+            The values of the project attributes both labels have, with the spec ids of ``target``.
+        """
+        names = {r.spec_id: n for n, r in self.refs.get(source, {}).items()}
+        to = self.refs.get(target, {})
+        return [
+            {"spec_id": to[names[a["spec_id"]]].spec_id, "value": a["value"]}
+            for a in attributes
+            if names.get(a["spec_id"]) in to
+        ]
+
+    def merged(
+        self, old_lid: Any, old: list[dict[str, Any]], new_lid: Any, new: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """The attributes of an object CVAT has with the project attribute values of ``new``.
+
+        Args:
+            old_lid: The label id of the object CVAT has.
+            old: Its ``attributes``; the ones that are not project attributes of its class are kept.
+            new_lid: The label id of the object built from the label.
+            new: Its ``attributes`` (see :meth:`payload`).
+
+        Returns:
+            The kept ``old`` attributes followed by the values of ``new`` (with the spec ids of ``old_lid``).
+        """
+        mine = {r.spec_id for r in self.refs.get(old_lid, {}).values()}
+        return [a for a in old if a.get("spec_id") not in mine] + self.retarget(new, new_lid, old_lid)
+
+    def split(
+        self, lid: Any, attributes: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Attribute values divided into the ones of a track and the ones of its keyframes.
+
+        Args:
+            lid: The CVAT label id.
+            attributes: Values with the spec ids of ``lid``.
+
+        Returns:
+            ``(immutable, rest)``: the values of attributes that are immutable in CVAT (they belong to the
+            track) and every other value (mutable attributes and attributes that are not the project's).
+        """
+        fixed = {r.spec_id for r in self.refs.get(lid, {}).values() if not r.mutable}
+        return (
+            [a for a in attributes if a.get("spec_id") in fixed],
+            [a for a in attributes if a.get("spec_id") not in fixed],
+        )
+
+    def keyframe(
+        self,
+        lid: Any,
+        wanted: list[dict[str, Any]],
+        current: list[dict[str, Any]],
+        visibility: int | None,
+    ) -> list[dict[str, Any]]:
+        """The attributes of a keyframe written from a label: the current ones that stay, then ``wanted``.
+
+        Args:
+            lid: The CVAT label id of the track.
+            wanted: The values the keyframe must have (mutable project attributes, :data:`VISIBILITY`).
+            current: The ``attributes`` the track shows on that frame; the ones that are neither project
+                attributes of the label, nor :data:`VISIBILITY`, nor in ``wanted`` are kept.
+            visibility: Id of the :data:`VISIBILITY` attribute of the label, or None.
+
+        Returns:
+            The attributes of the keyframe.
+        """
+        taken = {a.get("spec_id") for a in wanted} | {r.spec_id for r in self.refs.get(lid, {}).values()}
+        taken.add(visibility)
+        return [a for a in current if a.get("spec_id") not in taken] + wanted
+
+
 def _mixed(label: Label) -> bool:
     """Whether a pose has labeled points of both visibilities (1 and 2): only an attribute keeps that.
 
@@ -443,6 +709,7 @@ def shape_to_label(
     h: int,
     spec: int | None = None,
     parts: list[int] | None = None,
+    names: dict[int, str] | None = None,
 ) -> Label | None:
     """One CVAT shape -> internal label (None for unsupported types).
 
@@ -453,6 +720,30 @@ def shape_to_label(
         h: Height of the frame in pixels.
         spec: Id of the :data:`VISIBILITY` attribute of the shape's label (points), or None.
         parts: The sublabel ids of the shape's label when it is a skeleton (:func:`skeleton_parts`).
+        names: The name of each attribute spec (:func:`attribute_names`); the label gets the values of the
+            shape's own attributes (not those of a skeleton's elements) in ``Label.attributes``.
+
+    Returns:
+        The label with relative 0..1 geometry, or None for a type that is not converted or too few points.
+    """
+    label = _shape_geometry(shape, name, w, h, spec, parts)
+    if label is not None and names:
+        label.attributes = read_attributes(shape.get("attributes"), names)
+    return label
+
+
+def _shape_geometry(
+    shape: dict[str, Any], name: str, w: int, h: int, spec: int | None, parts: list[int] | None
+) -> Label | None:
+    """The label of a CVAT shape without its attributes (see :func:`shape_to_label`).
+
+    Args:
+        shape: A CVAT shape.
+        name: The class name to give the label.
+        w: Width of the frame in pixels.
+        h: Height of the frame in pixels.
+        spec: Id of the :data:`VISIBILITY` attribute of the shape's label (points), or None.
+        parts: The sublabel ids of the shape's label when it is a skeleton.
 
     Returns:
         The label with relative 0..1 geometry, or None for a type that is not converted or too few points.
@@ -621,6 +912,7 @@ def labels_to_cvat(
     specs: dict[int, int] | None = None,
     skeletons: dict[int, list[int]] | None = None,
     first_group: int = 1,
+    attrs: AttributeMap | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Internal labels -> ``(shapes, tags)`` of one frame, in pixels (unknown classes are skipped).
 
@@ -639,6 +931,8 @@ def labels_to_cvat(
             is written as a skeleton.
         first_group: The ``group`` of the first multi-part object of the frame (the next ones follow);
             it must not be used by another shape of the frame.
+        attrs: The attributes of the project on the CVAT labels, or None when the project has none: every
+            shape and tag then carries a value for each attribute of its class (:meth:`AttributeMap.payload`).
 
     Returns:
         The CVAT shapes and the CVAT tags (labels without geometry) of the frame.
@@ -651,15 +945,18 @@ def labels_to_cvat(
         lid = class_id(ids, lb.label)
         if lid is None:
             continue
+        mine = attrs.payload(lid, lb) if attrs is not None else []
         if lb.polygons:
             rings = [ring for ring in lb.polygons if len(ring) >= 3]
             for ring in rings:
-                shape = _shape_payload("polygon", frame, lid, [v for p in ring for v in (p[0] * w, p[1] * h)])
+                points = [v for p in ring for v in (p[0] * w, p[1] * h)]
+                shape = {**_shape_payload("polygon", frame, lid, points), "attributes": list(mine)}
                 shapes.append({**shape, "group": group} if len(rings) > 1 else shape)
             group += len(rings) > 1
         elif lb.keypoints and lid in (skeletons or {}):
             pixels = [[kp[0] * w, kp[1] * h, kp[2] if len(kp) > 2 else 2.0] for kp in lb.keypoints]
-            shapes.append(_skeleton_payload(frame, lid, (skeletons or {})[lid], pixels))
+            skeleton = _skeleton_payload(frame, lid, (skeletons or {})[lid], pixels)
+            shapes.append({**skeleton, "attributes": mine})
         elif lb.keypoints:
             flat: list[float] = []
             for kp in lb.keypoints:
@@ -667,13 +964,18 @@ def labels_to_cvat(
                 flat += list(MISSING_CORNER) if missing else [kp[0] * w, kp[1] * h]
             occluded, attributes = _visibility_attrs(lb, (specs or {}).get(lid))
             shapes.append(
-                {**_shape_payload("points", frame, lid, flat), "occluded": occluded, "attributes": attributes}
+                {
+                    **_shape_payload("points", frame, lid, flat),
+                    "occluded": occluded,
+                    "attributes": attributes + mine,
+                }
             )
         elif lb.bbox:
             x, y, bw, bh = lb.bbox
-            shapes.append(_shape_payload("rectangle", frame, lid, [x * w, y * h, (x + bw) * w, (y + bh) * h]))
+            rect = _shape_payload("rectangle", frame, lid, [x * w, y * h, (x + bw) * w, (y + bh) * h])
+            shapes.append({**rect, "attributes": mine})
         else:
-            tags.append({"frame": frame, "label_id": lid, "group": 0, "source": "manual", "attributes": []})
+            tags.append({"frame": frame, "label_id": lid, "group": 0, "source": "manual", "attributes": mine})
     return shapes, tags
 
 
@@ -817,6 +1119,7 @@ def _write_tracks(
     ids: dict[str, int],
     frames: list[dict[str, Any]],
     specs: dict[int, int] | None = None,
+    attrs: AttributeMap | None = None,
 ) -> dict[int, list[Label]]:
     """Write the tracked labels of the updated frames into ``tracks`` (in place).
 
@@ -826,6 +1129,7 @@ def _write_tracks(
         ids: CVAT label id of each class name.
         frames: The frames of the task (``width`` and ``height`` in pixels), see :func:`_meta_frames`.
         specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
 
     Returns:
         The labels of every updated frame that are left to write as plain shapes (no track, a track
@@ -838,6 +1142,9 @@ def _write_tracks(
       keyframe there (and a keyframe on the frame before when that one was interpolated).
     * When such an edit changes whether the next frame shows the object, a keyframe at the next frame
       (outside, or the shape it had) keeps the rest of the track as it was.
+    * Attributes (#702): a value of an attribute that is immutable in CVAT goes in the ``attributes`` of the
+      track (the label's value wins for the whole track); one that is mutable differs on a frame like a
+      geometry does, and makes that frame a keyframe holding the new value.
     """
     count = len(frames)
     names = {v: k for k, v in ids.items()}
@@ -854,7 +1161,7 @@ def _write_tracks(
         rest: list[Label] = []
         for lb in labels:
             found = info.get(lb.track) if lb.track is not None and lb.track not in attached else None
-            shapes = labels_to_cvat([lb], ids, frame, w, h, specs)[0] if found else []
+            shapes = labels_to_cvat([lb], ids, frame, w, h, specs, attrs=attrs)[0] if found else []
             if found is None or not shapes:
                 rest.append(lb)
                 continue
@@ -866,8 +1173,21 @@ def _write_tracks(
             current = shown.get(frame)
             spec = (specs or {}).get(tr["label_id"])
             old = shape_to_label(current[0], lb.label, w, h, spec) if current else None
-            if old is None or not _same_geometry(old, lb):
-                edits[lb.track][frame] = {k: v for k, v in shapes[0].items() if k not in _NOT_TRACK_FIELDS}
+            keyframe = {k: v for k, v in shapes[0].items() if k not in _NOT_TRACK_FIELDS}
+            changed = old is None or not _same_geometry(old, lb)
+            if attrs is not None and shapes[0]["label_id"] == tr["label_id"]:
+                lid = tr["label_id"]
+                fixed, movable = attrs.split(lid, shapes[0]["attributes"])
+                shown_attrs = current[0].get("attributes") or [] if current else []
+                if attrs.effective(lid, fixed, False) != attrs.effective(
+                    lid, tr.get("attributes") or [], False
+                ):
+                    tr["attributes"] = attrs.merged(lid, tr.get("attributes") or [], lid, fixed)
+                if attrs.effective(lid, movable, True) != attrs.effective(lid, shown_attrs, True):
+                    changed = True
+                keyframe["attributes"] = attrs.keyframe(lid, movable, shown_attrs, spec)
+            if changed:
+                edits[lb.track][frame] = keyframe
         plain[frame] = rest
         for tid, (_, _, shown) in info.items():
             if tid not in attached and frame in shown:
@@ -921,6 +1241,7 @@ def _same_shape(
     h: int,
     spec: int | None = None,
     aliases: dict[int, int] | None = None,
+    attrs: AttributeMap | None = None,
 ) -> bool:
     """Whether a shape CVAT has and a shape built from a label are the same (type, class, geometry).
 
@@ -931,14 +1252,20 @@ def _same_shape(
         h: Height of the frame in pixels.
         spec: Id of the :data:`VISIBILITY` attribute of the label, or None.
         aliases: The class of each label id (:func:`class_aliases`); None compares the label ids.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
 
     Returns:
         True when type and class match and every coordinate differs by at most ``SAME_SHAPE`` of the side
         (a turned rectangle is compared by its enclosing box, which is what the project has of it); points
-        must also have the same visibility (:func:`visibility_of`), skeletons the same parts.
+        must also have the same visibility (:func:`visibility_of`), skeletons the same parts, and with
+        ``attrs`` the values of the project attributes must be the same (:meth:`AttributeMap.differs`).
     """
     if old.get("type") != new.get("type") or not _same_class(
         old.get("label_id"), new.get("label_id"), aliases
+    ):
+        return False
+    if attrs is not None and attrs.differs(
+        old.get("label_id"), old.get("attributes") or [], new.get("label_id"), new.get("attributes") or []
     ):
         return False
     sides = (max(w, 1), max(h, 1))
@@ -1006,6 +1333,39 @@ def _overlap(old: dict[str, Any], new: dict[str, Any], aliases: dict[int, int] |
 
 
 def _edited(
+    old: dict[str, Any],
+    new: dict[str, Any],
+    w: int,
+    h: int,
+    spec: int | None = None,
+    attrs: AttributeMap | None = None,
+) -> dict[str, Any]:
+    """The old shape with the geometry (and project attribute values) of the new one; the rest is kept.
+
+    The geometry is taken as :func:`_moved` says. With ``attrs`` the values of the project attributes are
+    the new shape's too, the other attributes of the old shape stay (:meth:`AttributeMap.merged`).
+
+    Args:
+        old: A shape CVAT has.
+        new: The shape built from the edited label.
+        w: Width of the frame in pixels.
+        h: Height of the frame in pixels.
+        spec: Id of the :data:`VISIBILITY` attribute of the label, or None.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+
+    Returns:
+        A copy of ``old`` with the geometry of ``new``.
+    """
+    moved = _moved(old, new, w, h, spec)
+    if attrs is None:
+        return moved
+    kept = attrs.merged(
+        old.get("label_id"), moved.get("attributes") or [], new.get("label_id"), new.get("attributes") or []
+    )
+    return {**moved, "attributes": kept}
+
+
+def _moved(
     old: dict[str, Any], new: dict[str, Any], w: int, h: int, spec: int | None = None
 ) -> dict[str, Any]:
     """The old shape with the geometry of the new one: id, attributes, occluded, z_order... are kept.
@@ -1123,6 +1483,7 @@ def _merge_frame(
     task: Task,
     specs: dict[int, int] | None = None,
     skeletons: dict[int, list[int]] | None = None,
+    attrs: AttributeMap | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Shapes and tags of one frame after writing ``labels``: what CVAT has, changed only where needed.
 
@@ -1144,6 +1505,8 @@ def _merge_frame(
         specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
         skeletons: The sublabels of each skeleton label (:func:`skeleton_parts`); skeletons of those labels
             are converted (keypoints projects).
+        attrs: The project attributes on the CVAT labels, or None when the project has none. A shape or tag
+            whose values for them differ from the label's is an update (it keeps its id).
 
     Returns:
         The shapes and the tags the frame has after the write.
@@ -1152,7 +1515,9 @@ def _merge_frame(
     w, h = size
     parts = skeletons or {}
     used = [int(s.get("group") or 0) for s in old_shapes]
-    new_shapes, new_tags = labels_to_cvat(labels, ids, frame, w, h, specs, parts, max(used, default=0) + 1)
+    new_shapes, new_tags = labels_to_cvat(
+        labels, ids, frame, w, h, specs, parts, max(used, default=0) + 1, attrs
+    )
     vis = specs or {}
     aliases = class_aliases(ids)
     known = set(ids.values())
@@ -1170,7 +1535,7 @@ def _merge_frame(
     for shape in new_shapes:
         spec = vis.get(shape["label_id"])
         match = next(
-            (i for i, o in enumerate(convertible) if _same_shape(o, shape, w, h, spec, aliases)), None
+            (i for i, o in enumerate(convertible) if _same_shape(o, shape, w, h, spec, aliases, attrs)), None
         )
         if match is None:
             unmatched.append(shape)
@@ -1182,7 +1547,8 @@ def _merge_frame(
         best = max(range(len(scores)), key=scores.__getitem__, default=None)
         members.setdefault(int(shape.get("group") or 0), []).append(len(kept_shapes))
         if best is not None and scores[best] > MATCH_IOU:
-            kept_shapes.append(_edited(convertible.pop(best), shape, w, h, vis.get(shape["label_id"])))
+            edited = _edited(convertible.pop(best), shape, w, h, vis.get(shape["label_id"]), attrs)
+            kept_shapes.append(edited)
         else:
             kept_shapes.append(shape)
     _group_parts(kept_shapes, members)
@@ -1199,10 +1565,31 @@ def _merge_frame(
                 ),
                 None,
             )
-            kept_tags.append(old_known.pop(match) if match is not None else tag)
+            kept_tags.append(_updated_tag(old_known.pop(match), tag, attrs) if match is not None else tag)
         elif not any(_same_class(o.get("label_id"), tag["label_id"], aliases) for o in kept_tags):
             kept_tags.append(tag)
     return kept_shapes, kept_tags
+
+
+def _updated_tag(old: dict[str, Any], new: dict[str, Any], attrs: AttributeMap | None) -> dict[str, Any]:
+    """The tag CVAT has, with the project attribute values of the tag built from the label.
+
+    Args:
+        old: A tag CVAT has.
+        new: The tag built from the label.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+
+    Returns:
+        ``old`` itself when its values are the label's, else a copy with the label's (same id).
+    """
+    if attrs is None or not attrs.differs(
+        old.get("label_id"), old.get("attributes") or [], new.get("label_id"), new.get("attributes") or []
+    ):
+        return old
+    merged = attrs.merged(
+        old.get("label_id"), old.get("attributes") or [], new.get("label_id"), new.get("attributes") or []
+    )
+    return {**old, "attributes": merged}
 
 
 def _empty_patch() -> dict[str, dict[str, list[dict[str, Any]]]]:
@@ -1323,16 +1710,18 @@ def _split_key(key: str) -> tuple[int, int]:
     return int(task), int(frame)
 
 
-def _label_payload(name: str) -> dict[str, Any]:
-    """A CVAT label of type ``any`` without attributes.
+def _label_payload(name: str, specs: list[AttributeSpec] | None = None) -> dict[str, Any]:
+    """A CVAT label of type ``any`` with the attributes of the project that apply to its class.
 
     Args:
         name: The class name.
+        specs: The attributes of the project (None for none).
 
     Returns:
         The label as CVAT takes it when creating or patching a project.
     """
-    return {"name": name, "type": "any", "attributes": []}
+    mine = [attribute_spec(s) for s in for_class(specs or [], name)]
+    return {"name": name, "type": "any", "attributes": mine}
 
 
 class CvatRemote:
@@ -1672,6 +2061,46 @@ class CvatRemote:
             specs = visibility_specs(self._label_rows(api, rid))
         return specs
 
+    def _attribute_map(
+        self, api: _Api, rid: str, ids: dict[str, int], specs: list[AttributeSpec], classes: list[str]
+    ) -> AttributeMap | None:
+        """The project attributes on the CVAT labels, adding first the specs the labels of ``classes`` lack.
+
+        An attribute spec the CVAT label already has (the same name, ignoring case) is reused and never
+        changed; the missing ones are added with ``PATCH /api/projects/{id}`` (:func:`attribute_spec`), the
+        other attributes of the label are not touched.
+
+        Args:
+            api: The REST client.
+            rid: The CVAT project id.
+            ids: CVAT label id of each class name.
+            specs: The attributes of the project; none: nothing is read or sent and the result is None.
+            classes: The classes of the labels about to be written.
+
+        Returns:
+            The map, or None when the project has no attributes.
+        """
+        if not specs:
+            return None
+        rows = self._label_rows(api, rid)
+        names = {int(r["id"]): str(r.get("name", "")) for r in rows}
+        have = {
+            int(r["id"]): {str(a.get("name", "")).casefold() for a in r.get("attributes") or []} for r in rows
+        }
+        body: list[dict[str, Any]] = []
+        for lid in sorted({lid for c in classes if (lid := class_id(ids, c)) is not None}):
+            lacking = [
+                attribute_spec(s)
+                for s in for_class(specs, names.get(lid, ""))
+                if s.name.casefold() not in have.get(lid, set())
+            ]
+            if lacking:
+                body.append({"id": lid, "name": names.get(lid, ""), "attributes": lacking})
+        if body:
+            api.request("PATCH", f"/api/projects/{rid}", json={"labels": body})
+            rows = self._label_rows(api, rid)
+        return AttributeMap.build(rows, specs)
+
     @classmethod
     def _labels(cls, api: _Api, rid: str) -> dict[str, int]:
         """The top-level labels of a project.
@@ -1722,17 +2151,20 @@ class CvatRemote:
     def create(self, settings: ToolSettings, project: Project) -> RemoteInfo:
         """Create the project with the classes of the ActiveLabel project (labels of type "any").
 
+        Each label has the attributes of the project that apply to its class (:func:`attribute_spec`).
+
         Args:
             settings: Address and login of the CVAT server.
-            project: The ActiveLabel project (its id, name and classes).
+            project: The ActiveLabel project (its id, name, classes and attributes).
 
         Returns:
             The CVAT project that was created.
         """
         api = self._api(settings)
+        specs = project.attribute_specs()
         body = {
             "name": f"ActiveLabel {project.id} - {project.name}",
-            "labels": [_label_payload(c) for c in project.classes],
+            "labels": [_label_payload(c, specs) for c in project.classes],
         }
         return self._info(api, api.request("POST", "/api/projects", json=body))
 
@@ -1861,6 +2293,7 @@ class CvatRemote:
         names = {int(r["id"]): str(r["name"]) for r in rows if r.get("name") and not r.get("parent_id")}
         specs = visibility_specs(rows)
         parts = skeleton_parts(rows)
+        attr_names = attribute_names(rows)
         out: list[RemoteItem] = []
         for t in api.paged("/api/tasks", {"project_id": remote_id, "sort": "id"}, ALL):
             tid = t["id"]
@@ -1881,7 +2314,7 @@ class CvatRemote:
                 if why:
                     skipped.setdefault(f, {})[why] = skipped.get(f, {}).get(why, 0) + 1
                 size = int(frames[f]["width"]), int(frames[f]["height"])
-                label = shape_to_label(s, name, *size, specs.get(lid), parts.get(lid))
+                label = shape_to_label(s, name, *size, specs.get(lid), parts.get(lid), attr_names)
                 shapes_of, labels_of = seen.setdefault(f, ([], []))
                 shapes_of.append(s)
                 labels_of.append(label)
@@ -1897,7 +2330,8 @@ class CvatRemote:
                     continue
                 for f, (s, _) in sorted(track_frames(tr, len(frames)).items()):
                     size = int(frames[f]["width"]), int(frames[f]["height"])
-                    label = shape_to_label(s, name, *size, specs.get(tr.get("label_id")))
+                    both = {**s, "attributes": [*(tr.get("attributes") or []), *(s.get("attributes") or [])]}
+                    label = shape_to_label(both, name, *size, specs.get(tr.get("label_id")), None, attr_names)
                     if label:
                         label.track = int(tr["id"])
                         per_frame.setdefault(f, []).append(label)
@@ -1905,7 +2339,9 @@ class CvatRemote:
                 for tag in ann.get("tags") or []:
                     f, name = int(tag.get("frame", -1)), names.get(tag.get("label_id"))
                     if name and 0 <= f < len(frames) and f not in per_frame:
-                        per_frame[f] = [Label(name)]
+                        per_frame[f] = [
+                            Label(name, attributes=read_attributes(tag.get("attributes"), attr_names))
+                        ]
             deleted = {int(d) for d in meta.get("deleted_frames") or []}
             for f, fr in enumerate(frames):
                 if f in deleted:
@@ -1966,6 +2402,7 @@ class CvatRemote:
         wanted = [lb.label for per in by_task.values() for labels in per.values() for lb in labels]
         ids = self._ensure(api, remote_id, wanted)
         every = [lb for per in by_task.values() for labels in per.values() for lb in labels]
+        attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), wanted)
         pose = project.task is Task.KEYPOINTS
         specs = self._pose_specs(api, remote_id, ids, every) if pose else {}
         skeletons = skeleton_parts(self._label_rows(api, remote_id)) if pose else {}
@@ -1981,7 +2418,7 @@ class CvatRemote:
             old_tracks = ann.get("tracks") or []
             tracks = copy.deepcopy(old_tracks)
             if project.task is not Task.CLASSIFICATION:
-                per = _write_tracks(tracks, per, ids, frames, specs)
+                per = _write_tracks(tracks, per, ids, frames, specs, attrs)
             patch["update"]["tracks"] = [
                 new for new, old in zip(tracks, old_tracks, strict=True) if new != old
             ]
@@ -1990,7 +2427,7 @@ class CvatRemote:
                 old_shapes = [s for s in ann.get("shapes") or [] if s.get("frame") == frame]
                 old_tags = [t for t in ann.get("tags") or [] if t.get("frame") == frame]
                 new_shapes, new_tags = _merge_frame(
-                    old_shapes, old_tags, labels, ids, frame, size, project.task, specs, skeletons
+                    old_shapes, old_tags, labels, ids, frame, size, project.task, specs, skeletons, attrs
                 )
                 _add_delta(patch, "shapes", old_shapes, new_shapes)
                 _add_delta(patch, "tags", old_tags, new_tags)
@@ -2038,11 +2475,15 @@ class CvatRemote:
             The key ``"<task_id>:<frame>"`` of each image id.
         """
         api = self._api(settings)
-        ids = self._ensure(api, remote_id, [lb.label for _, _, labels in images for lb in labels])
+        classes = [lb.label for _, _, labels in images for lb in labels]
+        ids = self._ensure(api, remote_id, classes)
+        attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), classes)
         keys: dict[str, str] = {}
         for n, start in enumerate(range(0, len(images), BATCH), 1):
             name = f"ActiveLabel {project.id} added {n} ({time.strftime('%Y-%m-%d')})"
-            _, added = self._create_task(api, remote_id, name, None, images[start : start + BATCH], ids)
+            _, added = self._create_task(
+                api, remote_id, name, None, images[start : start + BATCH], ids, None, attrs
+            )
             keys.update(added)
         return keys
 
@@ -2074,8 +2515,10 @@ class CvatRemote:
             The task as CVAT has it and the key ``"<task_id>:<frame>"`` of each image id.
         """
         api = self._api(settings)
-        ids = self._ensure(api, remote_id, [lb.label for _, _, labels in images for lb in labels])
-        tid, keys = self._create_task(api, remote_id, name, job_size, images, ids, video)
+        classes = [lb.label for _, _, labels in images for lb in labels]
+        ids = self._ensure(api, remote_id, classes)
+        attrs = self._attribute_map(api, remote_id, ids, project.attribute_specs(), classes)
+        tid, keys = self._create_task(api, remote_id, name, job_size, images, ids, video, attrs)
         return self._task(api, api.get(f"/api/tasks/{tid}")), keys
 
     def _create_task(
@@ -2087,6 +2530,7 @@ class CvatRemote:
         batch: list[tuple[ImageRecord, Path, list[Label]]],
         ids: dict[str, int],
         video: tuple[Path, dict[str, Any]] | None = None,
+        attrs: AttributeMap | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Create a task in the project and fill it; delete it again when filling fails.
 
@@ -2098,6 +2542,7 @@ class CvatRemote:
             batch: For each image its record, the file to upload and its labels (relative 0..1).
             ids: CVAT label id of each class name.
             video: The video file and its selection, or None for a task made of images.
+            attrs: The project attributes on the CVAT labels, or None when the project has none.
 
         Returns:
             The id of the new task and the key ``"<task_id>:<frame>"`` of each image id.
@@ -2112,7 +2557,7 @@ class CvatRemote:
         task = api.request("POST", "/api/tasks", json=body)
         tid = task["id"]
         try:
-            return self._populate_task(api, tid, job_size, batch, ids, video, specs, skeletons)
+            return self._populate_task(api, tid, job_size, batch, ids, video, specs, skeletons, attrs)
         except Exception:
             self._discard_task(api, tid)  # a retry must not leave empty tasks (they count in the plan)
             raise
@@ -2140,6 +2585,7 @@ class CvatRemote:
         video: tuple[Path, dict[str, Any]] | None,
         specs: dict[int, int] | None = None,
         skeletons: dict[int, list[int]] | None = None,
+        attrs: AttributeMap | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Upload the images (or the video) to an empty task and write the labels.
 
@@ -2152,6 +2598,7 @@ class CvatRemote:
             video: The video file and its selection, or None to upload the images.
             specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
             skeletons: The sublabels of each skeleton label (poses of those classes become skeletons).
+            attrs: The project attributes on the CVAT labels, or None when the project has none.
 
         Returns:
             The task id as text and the key ``"<task_id>:<frame>"`` of each image id.
@@ -2160,7 +2607,7 @@ class CvatRemote:
             ToolError: CVAT did not register an image or changed the order of the images.
         """
         if video is not None:
-            return self._fill_from_video(api, tid, video, job_size, batch, ids, specs, skeletons)
+            return self._fill_from_video(api, tid, video, job_size, batch, ids, specs, skeletons, attrs)
         names: dict[str, str] = {}  # image id -> file name in CVAT (unique inside the task)
         for rec, _, _ in batch:
             name = rec.name if rec.name not in names.values() else f"{rec.id}_{Path(rec.name).name}"
@@ -2211,6 +2658,7 @@ class CvatRemote:
                 int(frames[frame]["height"]),
                 specs,
                 skeletons,
+                attrs=attrs,
             )
             shapes += s
             tags += t
@@ -2232,6 +2680,7 @@ class CvatRemote:
         ids: dict[str, int],
         specs: dict[int, int] | None = None,
         skeletons: dict[int, list[int]] | None = None,
+        attrs: AttributeMap | None = None,
     ) -> tuple[str, dict[str, str]]:
         """Send the original video with the task's selection; map frame *i* to image *i*.
 
@@ -2244,6 +2693,7 @@ class CvatRemote:
             ids: CVAT label id of each class name.
             specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
             skeletons: The sublabels of each skeleton label (poses of those classes become skeletons).
+            attrs: The project attributes on the CVAT labels, or None when the project has none.
 
         Returns:
             The task id as text and the key ``"<task_id>:<frame>"`` of each image id.
@@ -2292,6 +2742,7 @@ class CvatRemote:
                 int(frames[frame]["height"]),
                 specs,
                 skeletons,
+                attrs=attrs,
             )
             shapes += s
             tags += t

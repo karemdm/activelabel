@@ -99,6 +99,23 @@ changes for it. The schema is set in the project's *Edit* dialog (the *Keypoints
 type), taken from the files an import reads (docs/IMPORT.md) and written by the exports (docs/DATASETS.md); a
 dataset version freezes the schema it was made with (`keypoints`), which is what its training and its export use.
 
+**Label attributes (#702).** `project.json` can hold `attributes`: a list of
+`{name, type, options, default, classes, mutable}`. `type` is `text`, `number` (a float), `bool` or `choice`
+(one of `options`); `default` is the value of a label that has none (missing: `""`, `0`, `false` or the first
+option); `classes` lists the classes whose labels have the attribute (empty: every class); `mutable` says whether a
+CVAT track may change the value from frame to frame. A name starts with a letter and has only letters, digits and
+`_`; the names the tools use themselves (`label`, `confidence`, `activelabel_model`, `index`, `tags`, `visibility`,
+`occluded`...) are refused (`attribute_name_reserved`). In `annotations.json` a label keeps its values in
+`attributes` (`{"color": "blue"}`), **only those that differ from the default**: values of attributes the project
+does not define for the label's class, of the wrong type or equal to the default are dropped wherever labels come
+in (review of an edit session, CVAT sync, import). So a label made before attributes existed has none and means
+"every value is the default", and a tool that fills in every default (CVAT does) brings back the same label. The
+values count in the label hash only when there are some, so older hashes, fingerprints and sync bases do not change.
+Pre-annotations keep their `score` and `model` apart: those are never attributes. The attributes are set in the
+project's *Edit* dialog (every type except regression), taken from the files an import reads (CVAT XML declares
+them; COCO `attributes` objects suggest them) and frozen in a dataset version (`attributes`), whose COCO export
+writes each annotation's values.
+
 **Format version.** Every JSON object the workspace writes starts with `"format_version": N` (now 1), except
 `project.json`, `links.json` and `pulled.json`, which code from before the field read strictly; those, the
 lists (`images.json`, `videos.json`) and `projects/next_id.json` have the version of the workspace
@@ -257,16 +274,16 @@ running.
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
 | GET | `/projects` | | list of projects with counts |
-| POST | `/projects` | `{name, description, task, classes, keypoint_names?, keypoint_flip_pairs?, keypoint_skeleton?}` (`task` is the project type: `classification`, `detection`, `segmentation`, `keypoints`; the keypoint fields are the schema in "Data on disk") | project |
+| POST | `/projects` | `{name, description, task, classes, keypoint_names?, keypoint_flip_pairs?, keypoint_skeleton?, attributes?}` (`task` is the project type: `classification`, `detection`, `segmentation`, `keypoints`; the keypoint fields are the schema in "Data on disk") | project |
 | GET | `/projects/{id}` | | project + counts + step status |
-| PATCH | `/projects/{id}` | any of `name, description, task, classes, keypoint_names, keypoint_flip_pairs, keypoint_skeleton` (`keypoint_flip_pairs: null` makes the pairs undefined again; a schema that does not fit answers 400 `keypoint_name_invalid`, `keypoint_name_too_long`, `keypoint_name_repeated`, `too_many_keypoints`, `keypoint_pairs_invalid` or `keypoint_skeleton_invalid`); `annotations` (`convert`/`discard`) and `classes_action` (`remove_annotations`) answer a 409 (`task_change_annotations`, `classes_in_use`) | project (+ `annotations_result`, `classes_result`) |
+| PATCH | `/projects/{id}` | any of `name, description, task, classes, keypoint_names, keypoint_flip_pairs, keypoint_skeleton, attributes` (bad attributes answer 400 `attribute_name_invalid`, `attribute_name_reserved`, `attribute_name_repeated`, `attribute_type_invalid`, `attribute_options_missing`, `attribute_option_invalid`, `attribute_default_invalid` or `too_many_attributes`; `keypoint_flip_pairs: null` makes the pairs undefined again; a schema that does not fit answers 400 `keypoint_name_invalid`, `keypoint_name_too_long`, `keypoint_name_repeated`, `too_many_keypoints`, `keypoint_pairs_invalid` or `keypoint_skeleton_invalid`); `annotations` (`convert`/`discard`) and `classes_action` (`remove_annotations`) answer a 409 (`task_change_annotations`, `classes_in_use`) | project (+ `annotations_result`, `classes_result`) |
 | DELETE | `/projects/{id}` | `{confirm_name}` | `{deleted: id}` |
 | POST | `/projects/{id}/images` | multipart `files` (images and/or .zip); creates a new task with the next automatic name ("Task <n>", docs/TASKS.md) | ingest report (+ `task`) |
 | POST | `/projects/{id}/images/folder` | `{path}`; needs `ACTIVELABEL_IMPORT_ROOT` (400 otherwise), the path must be inside it; API only, the interface has no button for it | job (folder import) |
 | GET | `/projects/{id}/images` | `status` (`active` default, `excluded`, `all`), `issue` (a flag, or `any` for every flagged image), `ids` (comma separated; the items keep this order unless `sort` or `similar_to`), `task`, `job` (needs `task`), `dataset`, `part` and `fold` (need `dataset`), `sort` (`uniqueness_desc` or `uniqueness_asc`, by the saved uniqueness; unscored images last), `unique_below` (0..1: only scored images below it), `group` (a group of the similarity map; `-1` the images HDBSCAN left without one; #667), `similar_to` (an image: it and the `similar_count` images closest to it on the similarity map, 24 by default, nearest first, ahead of `sort`; #613), `offset`, `limit` (60 by default, at most 500) | `{total, items}` (classification projects: each item has `classes`; regression projects: each item has `values`, the ones given or accepted by a person, and `suggested`, the predicted values to review, `{target: {value, model}}`, #712; a scored image has `uniqueness`; with `similar_to` each item has `distance`; an image held by a task has `task: {id, name}`); 409 `similarity_map_needed`, 404 `image_not_on_map` |
 | GET | `/projects/{id}/images/{image_id}/thumb` | | JPEG |
 | GET | `/projects/{id}/images/{image_id}/file` | | original file |
-| GET, PUT | `/projects/{id}/images/{image_id}/labels` (GET also feeds the image viewer's drawing) | PUT: `{labels, revision, add_classes?}` (docs/ANNOTATION.md) | `{labels, classes, revision, tags}` / `{labels, revision, classes}` |
+| GET, PUT | `/projects/{id}/images/{image_id}/labels` (GET also feeds the image viewer's drawing) | PUT: `{labels, revision, add_classes?}` (docs/ANNOTATION.md) | `{labels, classes, keypoints, attributes, revision, tags}` / `{labels, revision, classes}` |
 | PUT | `/projects/{id}/images/{image_id}/values` | `{values}`: `{target: number}`, `null` clears a target, targets not named stay; a value set here replaces the predicted value of that target (#712); regression projects only | `{image_id, values, suggested}` (`suggested`: the predicted values still to review, `{target: {value, model}}`) |
 | POST | `/projects/{id}/images/exclude` | `{ids, reason}` | `{changed}` |
 | POST | `/projects/{id}/images/restore` | `{ids}` | `{changed}` |
@@ -285,7 +302,7 @@ running.
 | POST | `/projects/{id}/images/class-folders` | none; classification projects only (400 `class_folders_not_classification`) | `{found: false}` when the images are not in class folders, else `{found: true, split_folders}` plus the report of an annotation check (format `folders`) and its `token`, to apply (`merge`) or discard with the routes below (#568) |
 | POST | `/projects/{id}/annotations/{token}/apply` | `{action, mode}` (`action`: `import`, `change_task_and_import`, `convert_and_import` or `discard`; `mode`: `replace` by default, or `merge`) | import summary |
 | DELETE | `/projects/{id}/annotations/{token}` | | discard staged files |
-| GET | `/projects/{id}/annotations` | | summary of the ground truth |
+| GET | `/projects/{id}/annotations` | | summary of the ground truth (with `attribute_counts`: `{attribute: {value: labels}}`, a label without a value counted under the default) |
 | GET | `/projects/{id}/annotations/backups` | | safety copies of the annotations, newest first: `name`, `created` (UTC), `images`, `labels`, `reason`, `valid` |
 | POST | `/projects/{id}/annotations/backups/{name}/restore` | | makes that copy the annotations again (the current file is copied first; 409 while an activity runs; 400 `backup_name_invalid` / `backup_unreadable`, 404 `backup_not_found`) |
 | POST | `/projects/{id}/curation/analyze` | `{recompute}` | job |

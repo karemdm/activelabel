@@ -12,7 +12,10 @@ process). It follows the formats of CVAT's REST API:
 * annotations of a task and of a job (``GET``, ``PUT`` replace, ``PATCH ?action=create|update|delete``,
   ``DELETE``) with ids assigned by the server and strict validation: unknown label ids, unknown fields,
   wrong point counts, frames outside the task (or the job), attribute specs of another label and shape
-  types a label does not allow are answered with a 400 and a text, like CVAT.
+  types a label does not allow are answered with a 400 and a text, like CVAT. Attribute specs are checked
+  too (``input_type``, ``values``, ``default_value``, one spec per name in a label) and so are the values of
+  the shapes and tags (a checkbox is ``true``/``false``, a select one of its values, a number a number in
+  its range); in a track the immutable attributes go in the track and the mutable ones in its keyframes.
 
 Every request is recorded in :attr:`FakeCvatServer.requests`. Test helpers (``add_project``, ``add_task``,
 ``edit_shape`` ...) change the server state directly, as another person working in CVAT would.
@@ -92,6 +95,8 @@ ELEMENT_FIELDS = {
     "attributes",
 }
 ANNOTATION_KEYS = {"version", "tags", "shapes", "tracks"}
+SPEC_FIELDS = {"id", "name", "mutable", "input_type", "default_value", "values"}
+INPUT_TYPES = {"text", "number", "checkbox", "select", "radio"}
 POINT_COUNT = {"rectangle": 4, "ellipse": 4, "cuboid": 16}
 POINT_MIN = {"polygon": 6, "polyline": 4, "points": 2, "mask": 5}
 
@@ -205,6 +210,102 @@ def _check_points(kind: str, points: Any, what: str) -> list[float]:
     return pts
 
 
+def _check_spec(attr: Any, label: str, taken: set[str]) -> None:
+    """Validate one attribute spec of a label (as ``POST``/``PATCH`` of a project sends it).
+
+    Args:
+        attr: the spec received.
+        label: the name of the label, for the error text.
+        taken: the lower-case names of the attributes the label already has (the new name is added).
+
+    Raises:
+        BadRequest: unknown fields, a bad ``input_type``, ``mutable``, ``values`` or ``default_value``,
+            or a name the label already has.
+    """
+    what = f"label '{label}' attribute"
+    if not isinstance(attr, dict):
+        raise BadRequest(f"{what}: a spec is an object")
+    _unknown(attr, SPEC_FIELDS, what)
+    for needed in ("name", "mutable", "input_type", "default_value", "values"):
+        if needed not in attr:
+            raise BadRequest(f"{what}: missing {needed}")
+    name = attr["name"]
+    if not isinstance(name, str) or not name:
+        raise BadRequest(f"{what}: name is required")
+    if name.lower() in taken:
+        raise BadRequest(f"{what}: the label already has an attribute named '{name}'")
+    taken.add(name.lower())
+    kind, values, default = attr["input_type"], attr["values"], attr["default_value"]
+    if not isinstance(attr["mutable"], bool) or kind not in INPUT_TYPES:
+        raise BadRequest(f"{what} '{name}': mutable is a boolean and input_type one of {sorted(INPUT_TYPES)}")
+    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+        raise BadRequest(f"{what} '{name}': values is a list of strings")
+    if not isinstance(default, str):
+        raise BadRequest(f"{what} '{name}': default_value is a string")
+    if kind == "number":
+        if len(values) != 3 or any(not _is_number(v) for v in values) or float(values[2]) <= 0:
+            raise BadRequest(f"{what} '{name}': a number has values [min, max, step]")
+        if not _in_range(default, values):
+            raise BadRequest(f"{what} '{name}': the default is not a number in its range")
+    elif kind in ("select", "radio") and (not values or default not in values):
+        raise BadRequest(f"{what} '{name}': the default must be one of the values")
+    elif kind == "checkbox" and (default not in ("true", "false") or values != [default]):
+        raise BadRequest(f"{what} '{name}': a checkbox has the default as its only value")
+
+
+def _is_number(text: str) -> bool:
+    """Whether a text is a finite number.
+
+    Args:
+        text: the text.
+
+    Returns:
+        True when it parses to a finite float.
+    """
+    try:
+        return math.isfinite(float(text))
+    except ValueError:
+        return False
+
+
+def _in_range(text: str, values: list[str]) -> bool:
+    """Whether a text is a number within ``[min, max]`` of a number attribute.
+
+    Args:
+        text: the value.
+        values: the spec's ``[min, max, step]``.
+
+    Returns:
+        True when it is.
+    """
+    return _is_number(text) and float(values[0]) <= float(text) <= float(values[1])
+
+
+def _check_value(spec: dict[str, Any], value: str, what: str) -> None:
+    """Check the value of an attribute against the spec's ``input_type``.
+
+    Args:
+        spec: the attribute spec.
+        value: the value (text).
+        what: where it is, for the error text.
+
+    Raises:
+        BadRequest: the value does not fit the spec.
+    """
+    kind, values = spec.get("input_type", "text"), spec.get("values", [])
+    ok = (
+        value in ("true", "false")
+        if kind == "checkbox"
+        else value in values
+        if kind in ("select", "radio")
+        else _in_range(value, values)
+        if kind == "number"
+        else True
+    )
+    if not ok:
+        raise BadRequest(f"{what}: {value!r} is not a valid {kind} value for '{spec.get('name')}'")
+
+
 class Validator:
     """Checks and normalises annotation objects against one task (and optionally one job's frames)."""
 
@@ -269,23 +370,28 @@ class Validator:
             raise BadRequest(f"{what}: a '{label['type']}' label cannot have a '{kind}'")
         return label
 
-    def attributes(self, value: Any, label: dict[str, Any], what: str) -> list[dict[str, Any]]:
+    def attributes(
+        self, value: Any, label: dict[str, Any], what: str, mutable: bool | None = None
+    ) -> list[dict[str, Any]]:
         """Check the attribute values against the specs of the label.
 
         Args:
             value: the ``attributes`` list.
             label: the label of the object.
             what: where it is, for the error text.
+            mutable: for a track (False) or one of its keyframes (True): only attributes with that
+                ``mutable`` flag may be given; None (plain shapes, tags) allows every attribute.
 
         Returns:
             The attribute values.
 
         Raises:
-            BadRequest: bad shape of the list or a spec that belongs to another label.
+            BadRequest: bad shape of the list, a spec that belongs to another label, a value that does not
+                fit its spec or an attribute on the wrong level of a track.
         """
         if not isinstance(value, list):
             raise BadRequest(f"{what}: attributes must be a list")
-        specs = {a["id"] for a in label.get("attributes", [])}
+        specs = {a["id"]: a for a in label.get("attributes", [])}
         for item in value:
             if not isinstance(item, dict) or set(item) != {"spec_id", "value"}:
                 raise BadRequest(f"{what}: an attribute is {{spec_id, value}}")
@@ -295,6 +401,11 @@ class Validator:
                 )
             if not isinstance(item["value"], str):
                 raise BadRequest(f"{what}: attribute values are strings")
+            spec = specs[item["spec_id"]]
+            _check_value(spec, item["value"], what)
+            if mutable is not None and bool(spec.get("mutable", True)) != mutable:
+                level = "keyframes" if mutable else "the track"
+                raise BadRequest(f"{what}: attribute '{spec.get('name')}' does not belong to {level}")
         return copy.deepcopy(value)
 
     def _common(self, raw: dict[str, Any], what: str) -> tuple[bool, int, int, str]:
@@ -500,7 +611,7 @@ class Validator:
                 "occluded": occluded,
                 "outside": outside,
                 "z_order": z_order,
-                "attributes": self.attributes(item.get("attributes", []), label, where),
+                "attributes": self.attributes(item.get("attributes", []), label, where, True),
             }
             if "keyframe" in item:
                 shape["keyframe"] = bool(item["keyframe"])
@@ -544,7 +655,7 @@ class Validator:
             "group": group,
             "source": source,
             "shapes": shapes,
-            "attributes": self.attributes(raw.get("attributes", []), label, what),
+            "attributes": self.attributes(raw.get("attributes", []), label, what, False),
             "elements": [],
         }
         if shapes[0]["type"] == "skeleton":
@@ -748,7 +859,9 @@ class FakeCvatServer:
             "task_id": None,
             "parent_id": parent,
         }
+        taken: set[str] = set()
         for attr in spec.get("attributes", []):
+            _check_spec(attr, spec["name"], taken)
             label["attributes"].append(
                 {"id": self._new("attr"), **{k: v for k, v in attr.items() if k != "id"}}
             )
@@ -851,8 +964,10 @@ class FakeCvatServer:
                 if label is None or label["project_id"] != project["id"]:
                     raise BadRequest(f"label: id {spec['id']} is not a label of the project")
                 label["name"] = spec.get("name", label["name"])
+                taken = {str(a["name"]).lower() for a in label["attributes"]}
                 for attr in spec.get("attributes", []):  # attributes without an id are added
                     if "id" not in attr:
+                        _check_spec(attr, label["name"], taken)
                         label["attributes"].append({"id": self._new("attr"), **attr})
             else:
                 self._add_label(project["id"], spec)
@@ -1370,6 +1485,31 @@ class FakeCvatServer:
         ann["shapes"][ann["shapes"].index(current)] = item
         ann["version"] += 1
 
+    def spec_id(self, label_id: int, name: str) -> int:
+        """Id of the attribute spec of a label.
+
+        Args:
+            label_id: the label.
+            name: the attribute name.
+
+        Returns:
+            The spec id (``spec_id`` of the values).
+        """
+        return int(next(a["id"] for a in self.labels[label_id]["attributes"] if a["name"] == name))
+
+    def edit_attribute(self, task_id: int, shape_id: int, name: str, value: str) -> None:
+        """Set the value of an attribute of a stored shape, as a person does in the CVAT interface.
+
+        Args:
+            task_id: the task.
+            shape_id: the shape id.
+            name: the attribute name (a spec of the shape's label).
+            value: the new value (text).
+        """
+        spec = self.spec_id(self.shape(task_id, shape_id)["label_id"], name)
+        kept = [a for a in self.shape(task_id, shape_id)["attributes"] if a["spec_id"] != spec]
+        self.edit_shape(task_id, shape_id, attributes=[*kept, {"spec_id": spec, "value": value}])
+
     def delete_shape(self, task_id: int, shape_id: int) -> None:
         """Remove a shape.
 
@@ -1401,6 +1541,35 @@ class FakeCvatServer:
         }
         keys[frame] = {**base, **changes, "frame": frame}
         raw = {**track, "shapes": [keys[f] for f in sorted(keys)], "frame": min(keys)}
+        item = self._validator(task, range(0, task.size), True).track(raw, "track")
+        ann["tracks"][ann["tracks"].index(track)] = item
+        ann["version"] += 1
+
+    def edit_track_attribute(
+        self, task_id: int, track_id: int, name: str, value: str, frame: int | None = None
+    ) -> None:
+        """Set an attribute of a track: on the track when the spec is immutable, else on a keyframe.
+
+        Args:
+            task_id: the task.
+            track_id: the track id.
+            name: the attribute name (a spec of the track's label).
+            value: the new value (text).
+            frame: the task frame of the keyframe that gets a mutable attribute (its other fields stay).
+        """
+        task = self.tasks[task_id]
+        ann = self.anns[task_id]
+        track = next(t for t in ann["tracks"] if t["id"] == track_id)
+        spec = next(a for a in self.labels[track["label_id"]]["attributes"] if a["name"] == name)
+        entry = {"spec_id": spec["id"], "value": value}
+        if spec["mutable"]:
+            keys = {s["frame"]: s for s in track["shapes"]}
+            key = keys[track["shapes"][0]["frame"] if frame is None else frame]
+            key["attributes"] = [a for a in key["attributes"] if a["spec_id"] != spec["id"]] + [entry]
+            raw = {**track, "shapes": [keys[f] for f in sorted(keys)]}
+        else:
+            kept = [a for a in track["attributes"] if a["spec_id"] != spec["id"]]
+            raw = {**track, "attributes": [*kept, entry]}
         item = self._validator(task, range(0, task.size), True).track(raw, "track")
         ann["tracks"][ann["tracks"].index(track)] = item
         ann["version"] += 1

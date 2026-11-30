@@ -14,6 +14,7 @@ from sync_fakes import FakeRemote, box
 from activelabel import fiftyone_bridge as bridge
 from activelabel import optional
 from activelabel.annotate.base import ToolError, ToolSettings
+from activelabel.attributes import from_cvat_labels
 from activelabel.images.manifest import Manifest
 from activelabel.importing import cvat_import as ci
 from activelabel.importing.common import RemoteNotFound, read_origin
@@ -677,3 +678,167 @@ def test_a_cvat_project_without_a_usable_skeleton_gives_no_fields(cvat):
     assert ci._keypoint_fields(SETTINGS, "1") == {}
     cvat.routes[("GET", "/api/labels")] = FakeResp(500)  # a failure never stops the import
     assert ci._keypoint_fields(SETTINGS, "1") == {}
+
+
+# -- label attributes (#702) ------------------------------------------------------------------------
+def attribute(name, kind, **extra):
+    """An attribute of a CVAT label as ``GET /api/labels`` lists it."""
+    return {
+        "id": 1,
+        "name": name,
+        "input_type": kind,
+        "mutable": True,
+        "default_value": "",
+        "values": [],
+        **extra,
+    }
+
+
+def test_cvat_attributes_become_project_attributes():
+    rows = [
+        {
+            "id": 1,
+            "name": "car",
+            "attributes": [
+                attribute("color", "select", values=["red", "blue"], default_value="blue"),
+                attribute("lights", "checkbox", values=["true"], default_value="true"),
+                attribute("seats", "number", values=["0", "9", "1"], default_value="4"),
+                attribute("plate", "text", mutable=False),
+                attribute("kind", "radio", values=["van", "suv"], default_value="suv"),
+                attribute("1bad", "text"),  # not a valid name
+                attribute("label", "text"),  # a name the tools use
+                attribute("empty", "select"),  # a choice without options
+            ],
+        },
+        {
+            "id": 2,
+            "name": "bus",
+            "attributes": [attribute("color", "text"), attribute("seats", "number", default_value="40")],
+        },
+        {"id": 3, "name": "wheel", "parent_id": 1, "attributes": [attribute("inner", "text")]},
+    ]
+    found = {a["name"]: a for a in from_cvat_labels(rows)}
+    assert list(found) == ["color", "lights", "seats", "plate", "kind"]
+    assert (found["color"]["type"], found["color"]["options"], found["color"]["default"]) == (
+        "choice",
+        ["red", "blue"],
+        "blue",
+    )  # the first label's definition wins
+    assert found["color"]["classes"] == []  # on both labels: every class
+    assert found["lights"]["type"] == "bool" and found["lights"]["default"] is True
+    assert found["lights"]["classes"] == ["car"]
+    assert (found["seats"]["type"], found["seats"]["default"]) == ("number", 4.0) and found["seats"][
+        "classes"
+    ] == []
+    assert (found["plate"]["type"], found["plate"]["mutable"], found["plate"]["classes"]) == (
+        "text",
+        False,
+        ["car"],
+    )
+    assert (found["kind"]["type"], found["kind"]["options"]) == ("choice", ["van", "suv"])
+
+
+def test_an_attribute_on_every_label_is_for_every_class_and_a_bad_default_is_the_types():
+    rows = [
+        {"id": 1, "name": "car", "attributes": [attribute("score", "number", default_value="many")]},
+        {"id": 2, "name": "bus", "attributes": [attribute("score", "number")]},
+    ]
+    (score,) = from_cvat_labels(rows)
+    assert score["classes"] == [] and score["default"] == 0.0
+
+
+def test_no_labels_or_no_attributes_give_no_definitions():
+    assert from_cvat_labels([]) == []
+    assert (
+        from_cvat_labels([{"id": 1, "name": "car"}, {"id": 2, "attributes": [attribute("a", "text")]}]) == []
+    )
+
+
+def test_reading_the_attributes_never_stops_the_import(cvat):
+    _label_rows(cvat, [{"id": 1, "name": "car", "attributes": [attribute("color", "text")]}])
+    assert [a["name"] for a in ci._cvat_attributes(SETTINGS, {"project_id": "1"})] == ["color"]
+    assert ("GET", "/api/labels") in [(m, p) for m, p, _ in cvat.calls]
+    cvat.routes[("GET", "/api/labels")] = FakeResp(500)
+    assert ci._cvat_attributes(SETTINGS, {"project_id": "1"}) == []
+
+
+def attributed_car(cvat, tmp_path):
+    """A CVAT project (id 1) with labels that have attributes, and a store."""
+    _label_rows(
+        cvat,
+        [
+            {
+                "id": 1,
+                "name": "car",
+                "attributes": [
+                    attribute("color", "select", values=["red", "blue"], default_value="red"),
+                    attribute("lights", "checkbox", values=["false"], default_value="false"),
+                ],
+            }
+        ],
+    )
+    return ProjectStore(tmp_path / "projects")
+
+
+def test_a_project_import_brings_the_attribute_definitions_and_the_values(cvat, tmp_path, monkeypatch):
+    fake = FakeRemote("cvat")
+    monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
+    fake.seed("Street", classes=("car",))
+    shaped = Label(
+        "car",
+        bbox=[0.1, 0.1, 0.3, 0.3],
+        attributes={"color": "blue", "lights": "true", "other": "x"},  # raw CVAT text; `other` is not defined
+    )
+    filled = Label(
+        "car", bbox=[0.5, 0.5, 0.2, 0.2], attributes={"color": "red", "lights": "false"}
+    )  # defaults
+    fake.new_task("1", "t1", [("a0.png", [shaped]), ("a1.png", [filled])], None, "10")
+    store = attributed_car(cvat, tmp_path)
+    result = run(store, tmp_path, kind="project", remote_id="1")
+    project = store.get(result["project_id"])
+    assert [(a["name"], a["type"], a["classes"]) for a in project.attributes] == [
+        ("color", "choice", []),
+        ("lights", "bool", []),
+    ]
+    saved = load_annotations(store.dir(result["project_id"]))
+    values = sorted(
+        (lb.attributes or {} for labels in saved.images.values() for lb in labels), key=lambda v: sorted(v)
+    )
+    assert values == [{}, {"color": "blue", "lights": True}]  # defaults and unknown names are not kept
+    plan = engine.make_plan(
+        store,
+        result["project_id"],
+        "cvat",
+        SETTINGS,
+        registry.get_remote("cvat"),
+        Progress(Job("j", 0, "sync"), threading.Event()),
+    )
+    assert (plan["pull"], plan["push"], plan["conflicts"]) == (0, 0, [])  # nothing is pending right after
+
+
+def test_a_task_import_cleans_the_values_with_the_definitions(cvat, tmp_path, monkeypatch):
+    store = attributed_car(cvat, tmp_path)
+    car = Detection("car", [0.1, 0.1, 0.3, 0.3])
+    car.color, car.lights, car.extra = "blue", True, "x"
+    other = Detection("car", [0.5, 0.5, 0.2, 0.2])
+    other.color, other.lights = "red", False
+    monkeypatch.setattr(
+        ci, "_download", fake_download({"a.png": [Detections(car)], "b.png": [Detections(other)]})
+    )
+    result = run(store, tmp_path)
+    project = store.get(result["project_id"])
+    assert [a["name"] for a in project.attributes] == ["color", "lights"]
+    saved = load_annotations(store.dir(result["project_id"]))
+    values = [lb.attributes for labels in saved.images.values() for lb in labels]
+    assert {"color": "blue", "lights": True} in values and values.count(None) == 1
+    params = [c[2].get("params") for c in cvat.calls if c[1] == "/api/labels"]
+    assert {"task_id": "12"} in [{k: v for k, v in (p or {}).items() if k == "task_id"} for p in params]
+
+
+def test_a_project_without_attributes_is_imported_as_before(cvat, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        ci, "_download", fake_download({"a.png": [Detections(Detection("car", [0.1, 0.1, 0.3, 0.3]))]})
+    )
+    store = ProjectStore(tmp_path / "projects")
+    result = run(store, tmp_path)
+    assert store.get(result["project_id"]).attributes == []

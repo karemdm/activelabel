@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from activelabel import fiftyone_bridge
 from activelabel.annotations.edit import image_labels, save_image_labels
+from activelabel.attributes import clean_label
 from activelabel.errors import CodedError
 from activelabel.fiftyone_names import recorded_name
 from activelabel.labels import Label
@@ -27,8 +28,9 @@ log = logging.getLogger(__name__)
 class LabelIn(BaseModel):
     """One label of the body of PUT ``/labels``: the class and the shape the project type needs.
 
-    ``track``, ``score``, ``model`` and ``tags`` are sent back as GET gave them, so a tracked object keeps its
-    identity and an untouched pre-annotation stays one.
+    ``track``, ``score``, ``model``, ``tags`` and ``attributes`` are sent back as GET gave them, so a tracked
+    object keeps its identity, an untouched pre-annotation stays one and a label keeps its attribute values
+    (#702; cleaned with the project's attributes, see :func:`activelabel.attributes.clean_label`).
     """
 
     label: str
@@ -39,6 +41,7 @@ class LabelIn(BaseModel):
     score: float | None = None
     model: str | None = None
     tags: list[str] | None = None
+    attributes: dict[str, str | float | bool] | None = None
 
 
 class LabelsBody(BaseModel):
@@ -121,7 +124,8 @@ def put_labels(
     project = state.project(project_id)
     _check_image(state, project_id, image_id)
     state.busy(project_id)
-    labels = [Label.from_dict(item.model_dump()) for item in body.labels]
+    specs = project.attribute_specs()
+    labels = [clean_label(specs, Label.from_dict(item.model_dump())) for item in body.labels]
     try:
         saved = save_image_labels(state.store, project_id, image_id, labels, body.revision, body.add_classes)
     except CodedError as exc:

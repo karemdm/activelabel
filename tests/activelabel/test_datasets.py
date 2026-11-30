@@ -1251,3 +1251,20 @@ def test_a_version_of_another_task_has_no_keypoint_schema(tmp_path):
     pdir, project = build(tmp_path, balanced(30))
     DatasetStore(pdir).create(plan(pdir, project))
     assert DatasetStore(pdir).read(1)["keypoints"] is None
+
+
+def test_a_version_freezes_the_label_attributes_of_the_project(tmp_path):
+    pdir, project = build(tmp_path, balanced(30))
+    attributes = [{"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["a"]}]
+    named = ProjectStore(pdir.parent).update(project.id, attributes=attributes)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, named))
+    ProjectStore(pdir.parent).update(project.id, attributes=[])  # later changes leave the version alone
+    (frozen,) = store.read(1)["attributes"]
+    assert (frozen["name"], frozen["default"], frozen["options"]) == ("color", "red", ["red", "blue"])
+
+
+def test_a_version_of_a_project_without_attributes_has_an_empty_list(tmp_path):
+    pdir, project = build(tmp_path, balanced(30))
+    DatasetStore(pdir).create(plan(pdir, project))
+    assert DatasetStore(pdir).read(1)["attributes"] == []

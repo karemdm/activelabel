@@ -233,6 +233,20 @@ project or the training. The plan says so: `not_converted` counts them by kind (
 "mask": 1, "tracks": 1, ...}`), and `rotated_rectangle` counts the turned rectangles read as their
 enclosing box.
 
+**Label attributes (#702).** The values of the CVAT attributes of a shape, tag or track (the immutable ones
+kept on the track plus the ones of the keyframe) are read into the label's attributes and cleaned with the
+project's attributes (docs/DESIGN.md): values of attributes the project does not define for the class, or equal
+to the default, are dropped, so a CVAT that keeps a value for every attribute brings back the same labels. When
+the project has attributes, a push first adds to each CVAT label of a pushed class the attribute specs it lacks
+(`PATCH /api/projects/{id}`; a spec of the same name, ignoring case, is reused and never changed; specs CVAT has
+and the project does not are left alone): text is `text`, list is `select` (the options), yes/no is `checkbox`,
+number is `number` with `values` `["-1000000", "1000000", "0.001"]` (min, max, step), each with the default and the
+attribute's `mutable` flag. Every new shape and tag gets a value for each attribute of its class (the default when
+the label has none). A shape whose geometry matches but whose values differ is **updated** with the new values,
+keeping its id and its other attributes (`visibility`, attributes the project does not know). In a track,
+immutable values go on the track and a changed mutable value makes that frame a keyframe. A change of a value on
+both sides is a conflict like any other. A project without attributes sends none and touches no CVAT label.
+
 Regression projects (#619) do not sync with CVAT, which keeps no number per image: the sync answers 400 `cvat_not_for_regression`, and their values come from a CSV or JSON file (docs/IMPORT.md).
 
 ## What a push sends to CVAT
@@ -241,12 +255,13 @@ A push never replaces the annotations of a task. For each task it reads the anno
 the differences on the frames being pushed and sends them as `PATCH /api/tasks/{id}/annotations` with
 `action=delete`, then `update`, then `create` (only the non-empty ones):
 
-- a shape that matches a label (same class, type and geometry within the tolerance) is not sent: it
+- a shape that matches a label (same class, type, geometry within the tolerance and values of the project's
+  attributes) is not sent: it
   keeps its id, attributes, `occluded`, `z_order`, `group`, rotation and source;
 - an edited label takes the old shape of the same class and type it overlaps most (IoU of their boxes
   above 0.5): that shape is **updated** with the new points and keeps its id and everything else;
 - a shape left without a label is deleted, and a label left without a shape is created with CVAT's
-  defaults (no attributes);
+  defaults and the values of the project's attributes of its class (none when the project has no attributes);
 - only objects read just before can be deleted: what someone draws in CVAT meanwhile, on any frame,
   stays; shapes of types ActiveLabel does not convert, and frames that are not pushed, are never sent;
 - tags (classification projects) are matched by class.

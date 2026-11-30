@@ -152,6 +152,19 @@ gets the new layout at the next refresh, and its fingerprint is unchanged when i
 
 The FiftyOne App runs on port 5161 (or the one in the environment variable `ACTIVELABEL_FIFTYONE_PORT`; either way, the next free one when it is busy; a port where an App of another program already answers is skipped, so a link never shows another program's App and database). Its links point to `http://localhost:<port>`. Starting the App waits at most 2 minutes and switching it to another dataset at most 30 seconds; an App that does not answer in time is dropped and the activity fails with a message instead of waiting for ever (#525).
 
+**Label attributes (#702).** The attributes defined in the project (docs/DESIGN.md, *Label attributes*) are
+fields of each FiftyOne label (`ground_truth.detections.color`...), declared with their type on both
+`ground_truth` and `predictions`, and the label schema offers them in the App's edit panel: a checkbox (yes/no),
+a dropdown of the options (list), a text box (text, and number). The App has no attributes per class, so every
+attribute is offered for every class; the review keeps only the values of the attributes of the label's class.
+A label keeps only the values that differ from the default, so an empty field in the App means the default, and
+choosing the default empties it. The bring-back reads the values with the labels; a label whose only change is an
+attribute value counts in the review as **attributes changed** (`attributes` in the summary and per example
+image, apart from `edited`). Changing the type of an attribute in the project replaces its field in the dataset at
+the next refresh (values that no longer fit are dropped). The image window lists the values of each object
+(defaults in grey) and the *Annotations* summary counts the labels per value of each attribute. Editing a label in
+ActiveLabel keeps its values. `activelabel_model` and `confidence` are never attributes.
+
 **Images with no objects.** An image can be listed in the project's annotations with an empty list of
 labels: reviewed, with nothing to label (a background image, for example). It is not "annotated", which
 everywhere (step bar, tasks, jobs, summary) means at least one reviewed label; the step status and the
@@ -381,13 +394,13 @@ a result message about an old value is cleared as soon as a field is edited.
 | POST | `/api/projects/{id}/annotate/{session}/discard` | | `{discarded: true}`; puts the session images in FiftyOne back to the project labels; 409 when already applied (apply and discard of one session take the same lock: exactly one wins) |
 | DELETE | `/api/projects/{id}/annotate/{session}` | | `{closed: true}` (a session of a discontinued tool is only forgotten) |
 | GET | `/api/projects/{id}/images/{image_id}/labels` | | `{labels, classes, revision, tags}`; 404 `image_not_found` |
-| PUT | `/api/projects/{id}/images/{image_id}/labels` | `{labels: [{label, bbox?, polygons?, keypoints?, track?, score?, model?, tags?}], revision, add_classes?}` | `{labels, revision, classes}`; 409 `labels_changed`, 409 `classes_new`, 400 `labels_invalid`, 409 `busy` (see *Editing the labels of one image in ActiveLabel*) |
+| PUT | `/api/projects/{id}/images/{image_id}/labels` | `{labels: [{label, bbox?, polygons?, keypoints?, track?, score?, model?, tags?, attributes?}], revision, add_classes?}` | `{labels, revision, classes}`; 409 `labels_changed`, 409 `classes_new`, 400 `labels_invalid`, 409 `busy` (see *Editing the labels of one image in ActiveLabel*) |
 
-`diff` = `{images_changed, added, removed, edited, accepted, per_class: {name: {added, removed, edited,
+`diff` = `{images_changed, added, removed, edited, accepted, attributes, per_class: {name: {added, removed, edited,
 accepted}}, tags: {added, removed}, unknown_classes: [...], problems: [{level, code, message, count, examples}],
-examples: [{image_id, name, added, removed, edited, accepted, tags_added, tags_removed}] (max 20)}`; `accepted`
-counts the pre-annotations that come back reviewed (#701); `applied` has the same `accepted` and `tags`
-counts.
+examples: [{image_id, name, added, removed, edited, accepted, attributes, tags_added, tags_removed}] (max 20)}`;
+`accepted` counts the pre-annotations that come back reviewed (#701), `attributes` the labels whose attribute
+values changed (#702); `applied` has the same `accepted`, `attributes` and `tags` counts.
 
 The project writes its tags back into FiftyOne: the labels carry their tags whenever `ground_truth` is
 written, and a sample created anew (a new image, or the dataset rebuilt) starts with the image's tags from

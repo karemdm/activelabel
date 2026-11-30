@@ -140,3 +140,63 @@ def test_coco_without_point_names_leaves_the_schema_empty(env):
     folder, images, _ = env
     res = parse([_pose_file(folder, {})], "coco", images)
     assert res.keypoint_names == [] and res.keypoint_skeleton == []
+
+
+def _coco_with_attributes():
+    return {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": [{"id": 1, "name": "car"}, {"id": 2, "name": "dog"}],
+        "annotations": [
+            {
+                "image_id": 1,
+                "category_id": 1,
+                "bbox": [10, 5, 20, 10],
+                "attributes": {
+                    "occluded": False,
+                    "rotation": 0.0,
+                    "color": "red",
+                    "parked": True,
+                    "weight": 2,
+                },
+            },
+            {"image_id": 1, "category_id": 1, "bbox": [0, 0, 5, 5], "attributes": {"occluded": True}},
+            {"image_id": 1, "category_id": 2, "bbox": [0, 0, 9, 9], "attributes": {"color": "tan"}},
+        ],
+    }
+
+
+def test_coco_attribute_values_leave_out_the_cvat_extras(env):
+    folder, images, recs = env
+    res = parse([write(folder, "inst.json", _coco_with_attributes())], "coco", images)
+    car, bare, dog = res.labels[recs["a.png"].id]
+    assert car.attributes == {"color": "red", "parked": True, "weight": 2.0}
+    assert isinstance(car.attributes["weight"], float)
+    assert bare.attributes is None and dog.attributes == {"color": "tan"}
+
+
+def test_coco_attributes_are_inferred_from_the_values(env):
+    folder, images, recs = env
+    res = parse([write(folder, "inst.json", _coco_with_attributes())], "coco", images)
+    by_name = {a["name"]: a for a in res.attributes}
+    assert {n: a["type"] for n, a in by_name.items()} == {
+        "color": "text",
+        "parked": "bool",
+        "weight": "number",
+    }
+    assert by_name["color"]["classes"] == ["car", "dog"] and by_name["parked"]["classes"] == ["car"]
+
+
+def test_a_coco_file_without_attributes_or_with_a_reserved_name_has_none(env):
+    folder, images, recs = env
+    data = _coco_with_attributes()
+    data["annotations"] = [
+        {
+            "image_id": 1,
+            "category_id": 1,
+            "bbox": [10, 5, 20, 10],
+            "attributes": {"label": "x", "bad name": 1},
+        },
+        {"image_id": 1, "category_id": 2, "bbox": [0, 0, 9, 9]},
+    ]
+    res = parse([write(folder, "inst.json", data)], "coco", images)
+    assert res.attributes == []

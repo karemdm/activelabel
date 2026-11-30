@@ -63,6 +63,7 @@ def test_get_without_labels_and_with_labels(tmp_path):
         "labels": [],
         "classes": ["cat", "dog"],
         "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
+        "attributes": [],
         "revision": edit.revision([]),
         "tags": [],
     }
@@ -105,6 +106,32 @@ def test_put_detection_is_stored_and_returns_labels_revision_classes(tmp_path, r
     project_dir, project_id, image_id, task, labels = refreshes[0]
     assert (project_id, image_id, task) == (1, ids[0], Task.DETECTION) and labels[0].label == "cat"
     assert project_dir == state.store.dir(1)
+
+
+def test_put_keeps_the_attribute_values_that_fit_the_project(tmp_path):
+    """#702: a label edited in ActiveLabel keeps its attribute values; values that do not fit are dropped."""
+    client, state, ids = setup(tmp_path)
+    attrs = [
+        {"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["cat"]},
+        {"name": "parked", "type": "bool"},
+    ]
+    assert client.patch("/api/projects/1", json={"attributes": attrs}).status_code == 200
+    values = {"color": "BLUE", "parked": True, "unknown": "x"}
+    r = save(
+        client,
+        ids[0],
+        [
+            {"label": "cat", "bbox": BOX, "attributes": values},
+            {"label": "dog", "bbox": BOX, "attributes": {"color": "blue", "parked": False}},
+        ],
+    )
+    assert r.status_code == 200, r.text
+    cat, dog = load_annotations(state.store.dir(1)).images[ids[0]]
+    assert cat.attributes == {"color": "blue", "parked": True}
+    assert dog.attributes is None  # a dog has no color and False is the default
+    got = client.get(url(ids[0])).json()
+    assert got["labels"][0]["attributes"] == {"color": "blue", "parked": True}
+    assert [a["name"] for a in got["attributes"]] == ["color", "parked"]
 
 
 def test_put_empty_list_keeps_the_image_listed(tmp_path):

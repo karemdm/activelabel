@@ -310,3 +310,34 @@ def test_a_version_made_before_the_schema_exports_as_it_always_did(tmp_path):
     archive, _ = _pose_export(tmp_path / "y", "yolo", None)
     with zipfile.ZipFile(archive) as zf:
         assert "flip_idx" not in yaml.safe_load(zf.read("data.yaml"))
+
+
+def test_a_version_with_attributes_writes_them_in_the_coco_file_and_they_read_back(tmp_path):
+    project_dir, manifest, ids = _setup(tmp_path, ["a.png"])
+    attributes = [
+        {"name": "color", "type": "choice", "options": ["red", "blue"], "default": "red", "classes": []}
+    ]
+    labels = [
+        Label("cão", bbox=[0.1, 0.2, 0.3, 0.4], attributes={"color": "blue"}),
+        Label("gato preto", bbox=[0.5, 0.5, 0.2, 0.2]),
+    ]
+    _version(project_dir, "detection", {"train": ids}, {ids[0]: labels}, attributes=attributes)
+    archive = tmp_path / "out.zip"
+    export_version(project_dir, 1, "coco", archive)
+    with zipfile.ZipFile(archive) as zf:
+        annotations = json.loads(zf.read("annotations/instances_train.json"))["annotations"]
+    assert [a["attributes"] for a in annotations] == [{"color": "blue"}, {"color": "red"}]
+    files = [p for p in _extract(archive, tmp_path / "x") if p.suffix == ".json"]
+    result = parse(files, "coco", manifest.active())
+    assert [lb.attributes for lb in result.labels[ids[0]]] == [{"color": "blue"}, {"color": "red"}]
+    assert result.attributes[0]["name"] == "color"
+
+
+def test_a_version_made_before_attributes_exports_without_them(tmp_path):
+    project_dir, _, ids = _setup(tmp_path, ["a.png"])
+    _version(project_dir, "detection", {"train": ids}, {ids[0]: DETECTION})
+    archive = tmp_path / "out.zip"
+    export_version(project_dir, 1, "coco", archive)
+    with zipfile.ZipFile(archive) as zf:
+        annotations = json.loads(zf.read("annotations/instances_train.json"))["annotations"]
+    assert all("attributes" not in a for a in annotations)

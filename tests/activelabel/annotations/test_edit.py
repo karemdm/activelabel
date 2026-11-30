@@ -64,6 +64,7 @@ def test_image_labels_with_and_without_labels(tmp_path):
         "labels": [],
         "classes": ["cat", "dog"],
         "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
+        "attributes": [],
         "revision": edit.revision([]),
         "tags": [],
     }
@@ -71,6 +72,18 @@ def test_image_labels_with_and_without_labels(tmp_path):
     got = edit.image_labels(project, folder, ids[0])
     assert got["labels"][0]["label"] == "cat" and got["revision"] == saved.revision
     assert edit.image_labels(project, folder, ids[1])["labels"] == []
+
+
+def test_image_labels_returns_the_attributes_of_the_project(tmp_path):
+    store, project, ids = make(tmp_path)
+    attributes = [{"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["cat"]}]
+    project = store.update(project.id, attributes=attributes)
+    got = edit.image_labels(project, store.dir(project.id), ids[0])["attributes"]
+    assert [(a["name"], a["type"], a["options"], a["default"]) for a in got] == [
+        ("color", "choice", ["red", "blue"], "red")
+    ]
+    got[0]["name"] = "changed"  # a copy: the project is not touched
+    assert project.attributes[0]["name"] == "color"
 
 
 def test_save_detection_keeps_track_score_model_and_project_spelling(tmp_path):

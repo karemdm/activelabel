@@ -84,7 +84,19 @@ os *pares esquerda/direita* (pontos que trocam de lugar quando a imagem é espel
 como `left_eye` e `right_eye`, e *Nenhum ponto tem par esquerda/direita* marca que não há pares) e as linhas do
 *Esqueleto*. Eles vêm também dos arquivos que você importa (COCO, YOLO com `flip_idx` e o esqueleto de um projeto do
 CVAT), vão para as exportações COCO e YOLO e são o padrão do espelhamento no aumento de dados. Um projeto que já existe no CVAT pode
-ser importado em vez de criado (veja [IMPORT.md](IMPORT.md), em inglês). A página do projeto
+ser importado em vez de criado (veja [IMPORT.md](IMPORT.md), em inglês).
+
+*Editar* também tem a seção *Atributos dos rótulos* (todos os tipos, menos regressão): campos extras de cada rótulo,
+como cor, oculto ou placa. Cada atributo tem nome (letras, dígitos e `_`), tipo (*Texto*, *Número*, *Sim/não* ou
+*Lista de opções*, com as opções separadas por vírgula), um padrão, as classes que o têm (nenhuma marcada: todas) e
+*Pode mudar entre frames* (para tracks no CVAT). Um rótulo guarda só os valores diferentes do padrão; sem valor,
+vale o padrão. No FiftyOne os atributos aparecem no painel de edição do rótulo (caixa de seleção, lista ou texto;
+o FiftyOne oferece todos para todas as classes, e o *Trazer* guarda só os da classe do rótulo); no CVAT eles viram
+atributos dos labels e vão e voltam na sincronização. A revisão conta *Atributos alterados* à parte das edições, a
+janela da imagem lista os valores de cada objeto (padrões em cinza) e o resumo de *Anotações* conta os rótulos por
+valor. Eles vêm também do CVAT XML, do `attributes` do COCO e de um projeto importado do CVAT, e vão para a
+exportação COCO das versões do dataset. Os nomes que as ferramentas já usam (`confidence`, `activelabel_model`,
+`label`...) não podem ser atributos. A página do projeto
 mostra uma barra compacta com os seis passos, em dois grupos; cada passo tem um marcador (feito,
 pede atenção, em andamento) e o seu estado. Dentro de um projeto a cor de destaque é a do seu tipo
 (por exemplo verde-azulado na classificação, violeta na detecção), sempre junto do ícone e do nome do tipo;

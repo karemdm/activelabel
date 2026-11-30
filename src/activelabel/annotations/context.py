@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Sequence
+from typing import Any
 
 from activelabel.annotations.models import PROBLEMS, ParseResult, Problem
 from activelabel.annotations.target import VideoTarget
+from activelabel.attributes import infer_specs, merge_specs
+from activelabel.errors import CodedError
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels import Label, Point, clamp01
 
@@ -133,6 +136,7 @@ class ParseContext:
         self.keypoint_names: list[str] = []
         self.keypoint_skeleton: list[list[int]] = []
         self.keypoint_flip_pairs: list[list[int]] | None = None
+        self.attributes: list[dict[str, Any]] = []
         self.unmatched: list[str] = []
         self.unmatched_count = 0
         self._problems: dict[str, Problem] = {}
@@ -193,6 +197,37 @@ class ParseContext:
             self.keypoint_names = list(names)
             self.keypoint_skeleton = [list(e) for e in skeleton or []]
             self.keypoint_flip_pairs = None if flip_pairs is None else [list(p) for p in flip_pairs]
+
+    def declare_attributes(self, specs: Iterable[dict[str, Any]]) -> None:
+        """Remember label attributes a file declares (an attribute declared again only gains classes).
+
+        Args:
+            specs: checked attributes (see :func:`activelabel.attributes.check_attribute`).
+        """
+        try:
+            self.attributes = merge_specs(self.attributes, specs)
+        except CodedError:  # more attributes than a project can have: the first ones stay
+            pass
+
+    def _found_attributes(self) -> list[dict[str, Any]]:
+        """The declared attributes plus those the values of undeclared names suggest.
+
+        Returns:
+            The attributes as ``project.json`` keeps them (see :attr:`ParseResult.attributes`).
+        """
+        declared = {str(a["name"]).lower() for a in self.attributes}
+        found: dict[str, dict[str, list[Any]]] = {}
+        for items in self.labels.values():
+            for lb in items:
+                for name, value in (lb.attributes or {}).items():
+                    if name.lower() not in declared:
+                        found.setdefault(name, {}).setdefault(lb.label, []).append(value)
+        if not found:
+            return self.attributes
+        try:
+            return merge_specs(self.attributes, infer_specs(found))
+        except CodedError:
+            return self.attributes
 
     # -- image lookup ----------------------------------------------------------
     def _find(self, name: str) -> tuple[ImageRecord | None, bool]:
@@ -461,4 +496,5 @@ class ParseContext:
             keypoint_names=self.keypoint_names,
             keypoint_skeleton=self.keypoint_skeleton,
             keypoint_flip_pairs=self.keypoint_flip_pairs,
+            attributes=self._found_attributes(),
         )

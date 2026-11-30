@@ -69,3 +69,37 @@ def test_a_schema_for_another_number_of_points_is_not_used():
 def test_without_a_schema_the_names_are_kp_and_the_skeleton_is_empty():
     doc = coco_document(Task.KEYPOINTS, [], CLASSES, keypoints=2)
     assert doc["categories"][0]["keypoints"] == ["kp1", "kp2"] and doc["categories"][0]["skeleton"] == []
+
+
+COLOR = {"name": "color", "type": "choice", "options": ["red", "blue"], "default": "red", "classes": ["cat"]}
+PARKED = {"name": "parked", "type": "bool", "default": False, "classes": []}
+
+
+def _attributes_of(attributes, labels):
+    doc = coco_document(Task.DETECTION, [("a.jpg", 100, 100, labels)], CLASSES, attributes=attributes)
+    return [a.get("attributes") for a in doc["annotations"]]
+
+
+def test_every_attribute_of_the_class_is_written_with_the_default_filled():
+    box = [0.1, 0.1, 0.5, 0.5]
+    labels = [
+        Label("cat", bbox=box, attributes={"color": "blue"}),
+        Label("cat", bbox=box),
+        Label("dog", bbox=box, attributes={"parked": True}),
+    ]
+    assert _attributes_of([COLOR, PARKED], labels) == [
+        {"color": "blue", "parked": False},
+        {"color": "red", "parked": False},
+        {"parked": True},  # color is only for cats
+    ]
+
+
+def test_a_class_without_attributes_gets_no_attributes_object():
+    labels = [Label("dog", bbox=[0.1, 0.1, 0.5, 0.5])]
+    assert _attributes_of([COLOR], labels) == [None]
+
+
+def test_no_attributes_write_nothing():
+    labels = [Label("cat", bbox=[0.1, 0.1, 0.5, 0.5], attributes={"color": "blue"})]
+    assert _attributes_of(None, labels) == [None]
+    assert _attributes_of([], labels) == [None]
