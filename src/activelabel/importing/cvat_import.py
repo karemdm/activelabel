@@ -6,6 +6,10 @@ Listing uses CVAT's REST API with basic auth. The import uses FiftyOne's
 project exactly like uploads, and every label field the import created is converted to internal
 labels. The temporary dataset and folder are always removed. The password is only passed to
 FiftyOne as an argument; it is never logged, stored or put in a message.
+
+The attributes of the CVAT labels become the label attributes of the new project (#702, see
+:func:`activelabel.attributes.from_cvat_labels`) and the values of the imported labels are kept when
+they fit them.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import requests
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.annotate.fo_labels import labels_from_fo
 from activelabel.annotations.models import Problem
+from activelabel.attributes import clean_label, from_cvat_labels, specs_of
 from activelabel.errors import CodedError
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
@@ -528,6 +533,24 @@ def _keypoint_fields(settings: ToolSettings, rid: str) -> dict[str, Any]:
     return {"keypoint_names": names, "keypoint_flip_pairs": pairs, "keypoint_skeleton": skeleton}
 
 
+def _cvat_attributes(settings: ToolSettings, params: dict[str, Any]) -> list[dict[str, Any]]:
+    """The label attributes of a CVAT project or task (see :func:`activelabel.attributes.from_cvat_labels`).
+
+    Failing to read them never stops the import: the labels come without attribute values.
+
+    Args:
+        settings: Connection settings of CVAT.
+        params: Which labels to list (``{"project_id": id}`` or ``{"task_id": id}``).
+
+    Returns:
+        The attributes, or an empty list when CVAT could not be asked.
+    """
+    try:
+        return from_cvat_labels(_Http(settings).paged("/api/labels", params, MAX_TASKS))
+    except (ToolError, CodedError):
+        return []
+
+
 def _import_with_tasks(
     store: ProjectStore,
     settings: ToolSettings,
@@ -574,7 +597,10 @@ def _import_with_tasks(
     progress.check()
     with common.new_project(store, origin, name, description, hint) as project:
         schema = _keypoint_fields(settings, rid) if plan.task is Task.KEYPOINTS else {}
-        store.update(project.id, task=plan.task, classes=clean_classes(names), **schema)
+        attributes = _cvat_attributes(settings, {"project_id": rid})
+        store.update(
+            project.id, task=plan.task, classes=clean_classes(names), attributes=attributes, **schema
+        )
         summary = sync_engine.make_plan(
             store,
             project.id,
@@ -692,6 +718,11 @@ def import_project(
             for image_id, items in _walk_labels(samples, manifest, progress):
                 labels.setdefault(image_id, []).extend(items)
             labels = {k: v for k, v in labels.items() if v}  # CVAT does not say "annotated, empty"
+            attributes = _cvat_attributes(settings, {"task_id": str(remote_id)})
+            if attributes:
+                store.update(project.id, attributes=attributes)
+            specs = specs_of(attributes)
+            labels = {k: [clean_label(specs, lb) for lb in v] for k, v in labels.items()}
             problems: list[Problem] = []
             return common.finish(
                 store, project, labels, list(remote["classes"]), origin, report, problems, task

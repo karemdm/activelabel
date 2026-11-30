@@ -19,6 +19,15 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **Label attributes, per class (#702).** A project defines attributes for its labels in *Edit* (name, type text,
+  number, yes/no or a list of options, a default, the classes that have them and whether a CVAT track may change
+  them from frame to frame). Labels keep the values that differ from the default (`attributes` in
+  `annotations.json`; older labels have none and read as the defaults). The values are edited in the FiftyOne App's
+  edit panel and come back with *Bring back* (the review counts *attributes changed* apart from edits), go to CVAT
+  as label attributes and back on sync (immutable ones on the track, mutable ones on keyframes), are kept when a
+  label is edited in ActiveLabel, are shown per object in the image window and counted per value in the
+  *Annotations* summary. Imports take them from CVAT XML, COCO `attributes` and CVAT projects; the COCO export of a
+  dataset version writes them. The pre-annotation's model and confidence stay apart.
 - **Next images: the active-learning cycle (#149).** A new tab of *Annotations* ranks the images nobody annotated
   by the uncertainty of a pre-annotation run (entropy, margin or least confidence for classification; mean or
   lowest box confidence or count disagreement for detection, keypoints and instance segmentation; pixel confidence

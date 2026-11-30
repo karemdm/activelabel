@@ -12,6 +12,7 @@ import pytest
 import requests
 
 from activelabel.annotate.base import ToolError, ToolSettings
+from activelabel.attributes import AttributeSpec
 from activelabel.images.manifest import ImageRecord
 from activelabel.importing import cvat_import
 from activelabel.labels import Label
@@ -1169,3 +1170,290 @@ def test_the_plan_limit_has_its_own_code(cvat: FakeCvat, monkeypatch: pytest.Mon
     with pytest.raises(ToolError) as err:
         CvatRemote().find(SETTINGS, "x")
     assert err.value.code == "cvat_plan_limit"
+
+
+# -- label attributes (#702) --------------------------------------------------------------------------------
+COLOR = AttributeSpec("color", "choice", ["red", "blue"], "red", ["cat"])
+CHECKED = AttributeSpec("checked", "bool", default=False)
+OWNER = AttributeSpec("owner", "text", [], "", ["dog"], mutable=False)
+SIZE = AttributeSpec("size", "number", default=1.0, classes=["cat"])
+CAT_ROWS = {
+    "id": 3,
+    "name": "cat",
+    "attributes": [
+        {"id": 31, "name": "color", "mutable": True},
+        {"id": 32, "name": "checked", "mutable": True},
+        {"id": 33, "name": "visibility", "mutable": True},
+        {"id": 34, "name": "size", "mutable": False},
+    ],
+}
+DOG_ROWS = {"id": 4, "name": "dog", "attributes": [{"id": 41, "name": "owner", "mutable": False}]}
+NUMBER_VALUES = ["-1000000", "1000000", "0.001"]
+
+
+def attr_map() -> cvat_remote.AttributeMap:
+    """The project attributes on a cat label (3) and a dog label (4) with the spec ids of the rows above."""
+    return cvat_remote.AttributeMap.build([CAT_ROWS, DOG_ROWS], [COLOR, CHECKED, OWNER, SIZE])
+
+
+@pytest.mark.parametrize(
+    ("spec", "expected"),
+    [
+        (COLOR, {"input_type": "select", "values": ["red", "blue"], "default_value": "red", "mutable": True}),
+        (CHECKED, {"input_type": "checkbox", "values": ["false"], "default_value": "false", "mutable": True}),
+        (
+            AttributeSpec("on", "bool", default=True),
+            {"input_type": "checkbox", "values": ["true"], "default_value": "true", "mutable": True},
+        ),
+        (OWNER, {"input_type": "text", "values": [""], "default_value": "", "mutable": False}),
+        (
+            AttributeSpec("note", "text", default="n/a"),
+            {"input_type": "text", "values": ["n/a"], "default_value": "n/a", "mutable": True},
+        ),
+        (SIZE, {"input_type": "number", "values": NUMBER_VALUES, "default_value": "1", "mutable": True}),
+        (
+            AttributeSpec("ratio", "number", default=2.5),
+            {"input_type": "number", "values": NUMBER_VALUES, "default_value": "2.5", "mutable": True},
+        ),
+    ],
+)
+def test_the_cvat_spec_of_a_project_attribute(spec: AttributeSpec, expected: dict[str, Any]) -> None:
+    assert cvat_remote.attribute_spec(spec) == {"name": spec.name, **expected}
+
+
+def test_create_labels_carry_the_attributes_of_their_class(cvat: FakeCvat) -> None:
+    mine = Project(
+        id=7,
+        name="Pets",
+        description="",
+        task=Task.DETECTION,
+        classes=["cat", "dog"],
+        attributes=[a.as_dict() for a in (COLOR, CHECKED, OWNER)],
+    )
+    CvatRemote().create(SETTINGS, mine)
+    post = next(c for c in cvat.calls if c[0] == "POST" and c[1] == "/api/projects")
+    cat, dog = post[2]["json"]["labels"]
+    assert [a["name"] for a in cat["attributes"]] == ["color", "checked"]
+    assert [a["name"] for a in dog["attributes"]] == ["checked", "owner"]
+    assert cat["attributes"][0] == cvat_remote.attribute_spec(COLOR)
+
+
+def test_attribute_names_leave_out_the_visibility_sublabels_and_bad_names() -> None:
+    rows = [
+        CAT_ROWS,
+        {"id": 5, "name": "x", "attributes": [{"id": 51, "name": "1bad"}, {"id": 52, "name": "label"}]},
+        {"id": 6, "name": "part", "parent_id": 3, "attributes": [{"id": 61, "name": "inner"}]},
+    ]
+    assert cvat_remote.attribute_names(rows) == {31: "color", 32: "checked", 34: "size"}
+
+
+def test_the_values_of_a_shape_are_read_as_text_by_name() -> None:
+    names = cvat_remote.attribute_names([CAT_ROWS, DOG_ROWS])
+    attributes = [
+        {"spec_id": 31, "value": "blue"},
+        {"spec_id": 32, "value": "true"},
+        {"spec_id": 33, "value": "2,1"},  # the visibility of a pose: not an attribute
+        {"spec_id": 99, "value": "?"},  # a spec of no known label
+    ]
+    assert cvat_remote.read_attributes(attributes, names) == {"color": "blue", "checked": "true"}
+    assert cvat_remote.read_attributes([], names) is None
+    assert cvat_remote.read_attributes(attributes, None) is None
+    shape = {"type": "rectangle", "points": [10, 10, 50, 40], "attributes": attributes}
+    label = cvat_remote.shape_to_label(shape, "cat", 100, 100, None, None, names)
+    assert label is not None and label.attributes == {"color": "blue", "checked": "true"}
+    plain = cvat_remote.shape_to_label(shape, "cat", 100, 100)
+    assert plain is not None and plain.attributes is None  # without the names nothing is read
+
+
+def test_the_attribute_map_finds_specs_by_name_ignoring_case_and_fills_defaults() -> None:
+    rows = [{**CAT_ROWS, "attributes": [{"id": 31, "name": "Color", "mutable": False}]}]
+    attrs = cvat_remote.AttributeMap.build(rows, [COLOR, CHECKED])
+    assert attrs.refs == {3: {"color": cvat_remote.AttrRef(31, False)}}  # `checked` is not on the label
+    full = attr_map()
+    assert full.refs[3] == {
+        "color": cvat_remote.AttrRef(31, True),
+        "checked": cvat_remote.AttrRef(32, True),
+        "size": cvat_remote.AttrRef(34, False),
+    }
+    assert full.refs[4] == {"owner": cvat_remote.AttrRef(41, False)}
+    assert full.effective(3, [{"spec_id": 31, "value": "blue"}, {"spec_id": 34, "value": "2.5"}]) == {
+        "color": "blue",
+        "checked": False,
+        "size": 2.5,
+    }
+    assert full.effective(3, [{"spec_id": 31, "value": "green"}]) == {  # not an option: the default
+        "color": "red",
+        "checked": False,
+        "size": 1.0,
+    }
+    assert full.effective(3, [], mutable=False) == {"size": 1.0}
+
+
+def test_labels_and_tags_are_written_with_every_attribute_of_their_class() -> None:
+    attrs = attr_map()
+    box = Label("cat", bbox=[0.1, 0.1, 0.4, 0.3], attributes={"color": "blue", "size": 2.5})
+    shapes, tags = cvat_remote.labels_to_cvat([box, Label("cat")], {"cat": 3}, 0, 100, 100, attrs=attrs)
+    assert shapes[0]["attributes"] == [
+        {"spec_id": 31, "value": "blue"},
+        {"spec_id": 32, "value": "false"},
+        {"spec_id": 34, "value": "2.5"},
+    ]
+    assert tags[0]["attributes"] == [
+        {"spec_id": 31, "value": "red"},
+        {"spec_id": 32, "value": "false"},
+        {"spec_id": 34, "value": "1"},
+    ]
+    rings = [[[0, 0], [1, 0], [1, 1]], [[0, 0], [0, 1], [1, 1]]]
+    parts, _ = cvat_remote.labels_to_cvat(
+        [Label("cat", bbox=[0, 0, 1, 1], polygons=rings, attributes={"checked": True})],
+        {"cat": 3},
+        0,
+        100,
+        100,
+        attrs=attrs,
+    )
+    assert [p["attributes"][1] for p in parts] == [{"spec_id": 32, "value": "true"}] * 2
+    pose = Label(
+        "cat", bbox=[0, 0, 1, 1], keypoints=[[0.1, 0.1, 2.0], [0.2, 0.2, 1.0]], attributes={"checked": True}
+    )
+    (kp,), _ = cvat_remote.labels_to_cvat([pose], {"cat": 3}, 0, 100, 100, {3: 33}, attrs=attrs)
+    assert kp["attributes"][0] == {"spec_id": 33, "value": "2,1"}  # the visibility first, then the values
+    assert {"spec_id": 32, "value": "true"} in kp["attributes"]
+
+
+def test_a_project_without_attributes_writes_no_attributes() -> None:
+    labels = [Label("cat", bbox=[0, 0, 1, 1], attributes={"color": "blue"}), Label("cat")]
+    shapes, tags = cvat_remote.labels_to_cvat(labels, {"cat": 3}, 0, 100, 100)
+    assert shapes[0]["attributes"] == [] and tags[0]["attributes"] == []
+
+
+def shape_with(*values: tuple[int, str], lid: int = 3, **extra: Any) -> dict[str, Any]:
+    """A CVAT rectangle of label ``lid`` with attribute values ``(spec id, text)``."""
+    return {
+        "id": 9,
+        "type": "rectangle",
+        "label_id": lid,
+        "points": [10, 10, 50, 40],
+        "attributes": [{"spec_id": s, "value": v} for s, v in values],
+        **extra,
+    }
+
+
+def test_a_shape_with_other_attribute_values_is_not_the_same_shape() -> None:
+    attrs = attr_map()
+    new = shape_with((31, "blue"), (32, "false"), (34, "1"), id=None)
+    assert not cvat_remote._same_shape(shape_with((31, "red")), new, 100, 100, attrs=attrs)
+    assert cvat_remote._same_shape(
+        shape_with((31, "blue")), new, 100, 100, attrs=attrs
+    )  # defaults are implied
+    assert cvat_remote._same_shape(shape_with((31, "blue"), (34, "1.0")), new, 100, 100, attrs=attrs)
+    assert cvat_remote._same_shape(
+        shape_with((31, "red")), new, 100, 100
+    )  # without a map values do not count
+
+
+def test_an_edit_sets_the_project_values_and_keeps_the_other_attributes() -> None:
+    attrs = attr_map()
+    old = shape_with((31, "red"), (33, "2,1"), (99, "keep"), occluded=True)
+    new = shape_with((31, "blue"), (32, "true"), (34, "1"), id=None)
+    edited = cvat_remote._edited(old, new, 100, 100, None, attrs)
+    assert edited["id"] == 9 and edited["occluded"] is True
+    assert edited["attributes"] == [
+        {"spec_id": 33, "value": "2,1"},  # the visibility of a pose and unknown attributes stay
+        {"spec_id": 99, "value": "keep"},
+        {"spec_id": 31, "value": "blue"},
+        {"spec_id": 32, "value": "true"},
+        {"spec_id": 34, "value": "1"},
+    ]
+    assert cvat_remote._edited(old, new, 100, 100)["attributes"] == old["attributes"]  # no map: untouched
+
+
+def test_the_values_move_to_the_spec_ids_of_a_label_that_differs_only_in_case() -> None:
+    rows = [
+        {"id": 3, "name": "cat", "attributes": [{"id": 31, "name": "color", "mutable": True}]},
+        {"id": 8, "name": "Cat", "attributes": [{"id": 81, "name": "color", "mutable": True}]},
+    ]
+    attrs = cvat_remote.AttributeMap.build(rows, [COLOR])
+    new = [{"spec_id": 31, "value": "blue"}]
+    assert attrs.retarget(new, 3, 8) == [{"spec_id": 81, "value": "blue"}]
+    assert attrs.merged(8, [{"spec_id": 81, "value": "red"}, {"spec_id": 7, "value": "x"}], 3, new) == [
+        {"spec_id": 7, "value": "x"},
+        {"spec_id": 81, "value": "blue"},
+    ]
+
+
+def test_merge_frame_updates_a_shape_whose_values_changed_and_keeps_the_others_as_they_are() -> None:
+    attrs = attr_map()
+    same = shape_with((31, "red"), id=1)
+    other = {**shape_with((31, "red"), id=2), "points": [60, 60, 90, 90]}
+    label = Label("cat", bbox=[0.6, 0.6, 0.3, 0.3], attributes={"color": "blue"})
+    keep = Label("cat", bbox=[0.1, 0.1, 0.4, 0.3])
+    shapes, _ = cvat_remote._merge_frame(
+        [same, other], [], [keep, label], {"cat": 3}, 0, (100, 100), Task.DETECTION, None, None, attrs
+    )
+    assert shapes[0] is same  # unchanged: the very same object, so it is not sent
+    assert shapes[1]["id"] == 2 and {"spec_id": 31, "value": "blue"} in shapes[1]["attributes"]
+    patch = cvat_remote._empty_patch()
+    cvat_remote._add_delta(patch, "shapes", [same, other], shapes)
+    assert [s["id"] for s in patch["update"]["shapes"]] == [2] and not patch["create"]["shapes"]
+    assert not patch["delete"]["shapes"]
+
+
+def test_a_value_changed_on_a_shape_that_did_not_move_is_still_an_update() -> None:
+    attrs = attr_map()
+    old = shape_with((31, "red"), id=4)
+    label = Label("cat", bbox=[0.1, 0.1, 0.4, 0.3], attributes={"color": "blue"})
+    shapes, _ = cvat_remote._merge_frame(
+        [old], [], [label], {"cat": 3}, 0, (100, 100), Task.DETECTION, None, None, attrs
+    )
+    assert shapes[0] is not old and shapes[0]["id"] == 4 and shapes[0]["points"] == old["points"]
+
+
+def test_a_classification_tag_takes_the_new_values_and_keeps_its_id() -> None:
+    attrs = attr_map()
+    old = {"id": 5, "frame": 0, "label_id": 3, "attributes": [{"spec_id": 31, "value": "red"}]}
+    label = Label("cat", attributes={"color": "blue"})
+    _, tags = cvat_remote._merge_frame(
+        [], [old], [label], {"cat": 3}, 0, (100, 100), Task.CLASSIFICATION, None, None, attrs
+    )
+    assert tags[0]["id"] == 5 and {"spec_id": 31, "value": "blue"} in tags[0]["attributes"]
+    _, again = cvat_remote._merge_frame(
+        [], [tags[0]], [label], {"cat": 3}, 0, (100, 100), Task.CLASSIFICATION, None, None, attrs
+    )
+    assert again[0] is tags[0]
+
+
+def test_the_visibility_attribute_is_never_a_project_value() -> None:
+    attrs = attr_map()
+    old = {
+        "id": 9,
+        "type": "points",
+        "label_id": 3,
+        "points": [10, 10, 20, 20],
+        "occluded": False,
+        "attributes": [{"spec_id": 33, "value": "2,1"}, {"spec_id": 31, "value": "red"}],
+    }
+    blue = [{"spec_id": 33, "value": "2,1"}, {"spec_id": 31, "value": "blue"}]
+    new = {**old, "id": None, "attributes": blue}
+    assert not cvat_remote._same_shape(old, new, 100, 100, 33, None, attrs)
+    edited = cvat_remote._edited(old, new, 100, 100, 33, attrs)
+    assert [a for a in edited["attributes"] if a["spec_id"] == 33] == [{"spec_id": 33, "value": "2,1"}]
+    other_visibility = [{"spec_id": 33, "value": "2,2"}, {"spec_id": 31, "value": "red"}]
+    assert not attrs.differs(3, old["attributes"], 3, other_visibility)  # the visibility is not compared here
+
+
+def test_split_and_keyframe_attributes() -> None:
+    attrs = attr_map()
+    given = [{"spec_id": 31, "value": "blue"}, {"spec_id": 34, "value": "2"}, {"spec_id": 33, "value": "x"}]
+    fixed, rest = attrs.split(3, given)
+    assert fixed == [{"spec_id": 34, "value": "2"}]
+    assert rest == [{"spec_id": 31, "value": "blue"}, {"spec_id": 33, "value": "x"}]
+    shown = [
+        {"spec_id": 31, "value": "red"},
+        {"spec_id": 33, "value": "old"},
+        {"spec_id": 99, "value": "keep"},
+    ]
+    assert attrs.keyframe(3, [{"spec_id": 31, "value": "blue"}], shown, 33) == [
+        {"spec_id": 99, "value": "keep"},
+        {"spec_id": 31, "value": "blue"},
+    ]

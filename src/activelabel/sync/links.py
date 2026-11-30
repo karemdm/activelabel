@@ -56,7 +56,8 @@ def _canonical(label: Label) -> str:
         label: The label to write.
 
     Returns:
-        Compact, key-sorted JSON of the class, geometry (rounded), track id and value (regression).
+        Compact, key-sorted JSON of the class, geometry (rounded), track id, value (regression) and attribute
+        values (#702; only when the label has some, so the hash of a label without them never changed).
     """
     data: dict[str, Any] = {"label": label.label}
     if label.bbox:
@@ -69,14 +70,17 @@ def _canonical(label: Label) -> str:
         data["track"] = label.track
     if label.value is not None:  # a regression value, exact (its scale depends on the target)
         data["value"] = float(label.value)
+    if label.attributes:
+        data["attributes"] = label.attributes
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def label_hash(labels: list[Label]) -> str:
     """Stable SHA-256 (hex) of the labels of one image in the internal format.
 
-    Every label is written as canonical JSON (class, bbox, polygons, keypoints, track id and regression
-    value when there is one; the score is left out) with coordinates rounded to 4 decimals, and the list
+    Every label is written as canonical JSON (class, bbox, polygons, keypoints, track id, regression value
+    and attribute values when there are some; the score is left out) with coordinates rounded to 4
+    decimals, and the list
     is sorted, so the order of the labels and geometry noise below 0.00005 of the image size do not change
     the hash. No labels give the hash of the empty list.
 
@@ -112,7 +116,7 @@ def _close(a: Any, b: Any, tol: float) -> bool:
 
 
 def _label_close(a: Label, b: Label, tol: float) -> bool:
-    """Whether two labels have the same class, track id, value and geometry within ``tol``.
+    """Whether two labels have the same class, track id, value, attribute values and geometry within ``tol``.
 
     The box of a label with polygons is derived from them (a COCO box is a pixel wider than the box the tool
     computes), so only the polygons are compared then.
@@ -126,6 +130,8 @@ def _label_close(a: Label, b: Label, tol: float) -> bool:
         True when the labels match.
     """
     if a.label != b.label or a.track != b.track or not same_value(a.value, b.value):
+        return False
+    if (a.attributes or {}) != (b.attributes or {}):
         return False
     fields = ("polygons", "keypoints") if a.polygons and b.polygons else ("bbox", "polygons", "keypoints")
     return all(_close(getattr(a, f), getattr(b, f), tol) for f in fields)

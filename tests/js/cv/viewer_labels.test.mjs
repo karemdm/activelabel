@@ -11,11 +11,12 @@ for (const [name, value] of Object.entries({
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const {
   classColour, containedRect, shapesOf, anchorOf, legendOf, chipText, annotationLayer, legendList, placeLayer,
-  mountAnnotations, showAnnotations, rememberShow,
+  mountAnnotations, showAnnotations, rememberShow, attributeList,
 } = await import('../../../src/activelabel/web/static/js/cv/viewer_labels.js');
 
 setMessages({
   'lightbox.annots': 'Annotations', 'lightbox.annot_show': 'Show annotations', 'lightbox.annot_none': 'No annotations on this image.',
+  'lightbox.attributes': 'Attributes', 'lightbox.attr_default': 'Default value', 'attr.yes': 'yes', 'attr.no': 'no',
   'lightbox.annot_error': 'Could not load.', 'lightbox.annot_pre': '{n} pre-annotated', 'lightbox.annot_pre_key': 'Dashed means pre-annotation.',
 }, 'en');
 
@@ -205,4 +206,44 @@ test('#315: the viewer reads the schema from the labels answer and draws the ske
   const old = await mountWith({ labels: [{ label: 'cat', keypoints: [[0.2, 0.2, 2], [0.4, 0.2, 2]] }], classes: CLASSES });
   assert.equal(old.host.querySelectorAll('line.lb-line').length, 0);
   assert.equal(old.host.querySelectorAll('.lb-dot').length, 2);
+});
+
+const ATTRIBUTES = [
+  { name: 'color', type: 'choice', options: ['red', 'blue'], default: 'red', classes: ['cat'] },
+  { name: 'parked', type: 'bool', default: false, classes: [] },
+];
+
+test('#702: a shape has the values of the attributes of its class, the defaults filled in', () => {
+  const [cat, dog] = shapesOf([{ label: 'cat', bbox: [0, 0, 0.1, 0.1], attributes: { color: 'blue' } }, { label: 'dog', bbox: [0, 0, 0.1, 0.1] }], CLASSES, null, ATTRIBUTES);
+  assert.deepEqual(cat.values, [{ name: 'color', value: 'blue', isDefault: false }, { name: 'parked', value: false, isDefault: true }]);
+  assert.deepEqual(dog.values, [{ name: 'parked', value: false, isDefault: true }]);
+  assert.deepEqual(shapesOf([{ label: 'cat' }], CLASSES)[0].values, []);   // an old project, or an answer without attributes
+});
+
+test('#702: the attribute list names each object ("cat 1"), writes the values and mutes the default ones', () => {
+  const shapes = shapesOf([
+    { label: 'cat', bbox: [0, 0, 0.1, 0.1], attributes: { color: 'blue', parked: true } },
+    { label: 'dog' },
+    { label: 'cat', bbox: [0, 0.5, 0.1, 0.1] }], CLASSES, null, ATTRIBUTES);
+  const list = attributeList(shapes);
+  assert.equal(list.querySelector('h4').textContent, 'Attributes');
+  const items = [...list.querySelectorAll('li')];
+  assert.deepEqual(items.map((li) => li.querySelector('strong').textContent), ['cat 1', 'dog 1', 'cat 2']);
+  assert.deepEqual([...items[0].querySelectorAll('.lb-attr')].map((n) => n.textContent), ['color: blue', 'parked: yes']);
+  assert.equal(items[0].querySelectorAll('.is-default').length, 0);
+  const last = [...items[2].querySelectorAll('.lb-attr')];
+  assert.deepEqual(last.map((n) => [n.textContent, n.classList.contains('is-default'), n.getAttribute('title')]),
+    [['color: red', true, 'Default value'], ['parked: no', true, 'Default value']]);
+});
+
+test('#702: no attribute list when no object has an attribute', () => {
+  assert.equal(attributeList(shapesOf([{ label: 'cat', bbox: [0, 0, 0.1, 0.1] }], CLASSES, null, [])), null);
+  assert.equal(attributeList([]), null);
+});
+
+test('#702: the viewer shows the attributes the labels answer carries, and nothing without them', async () => {
+  const { panel } = await mountWith({ labels: [{ label: 'cat', bbox: [0, 0, 0.5, 0.5], attributes: { color: 'blue' } }], classes: CLASSES, attributes: ATTRIBUTES });
+  assert.match(panel.querySelector('.lb-attrs').textContent, /cat 1.*color: blue.*parked: no/);
+  const plain = await mountWith({ labels: [{ label: 'cat', bbox: [0, 0, 0.5, 0.5] }], classes: CLASSES });
+  assert.equal(plain.panel.querySelector('.lb-attrs'), null);
 });

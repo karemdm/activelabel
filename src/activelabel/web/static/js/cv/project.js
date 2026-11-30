@@ -2,6 +2,7 @@
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './activities.js';
 import { annotationsPanel } from './annotations.js';
+import { attributeEditor } from './attributes.js';
 import { curationPanel } from './curation.js';
 import { datasetsPanel } from './datasets.js';
 import { openLightbox } from './grid.js';
@@ -63,6 +64,7 @@ export function diffView(projectId, diff) {
       stat('edit', d.edited || 0, t('annotate.diff_edited')),
       stat('del', d.removed || 0, t('annotate.diff_removed')),
       accepted ? stat('accept', d.accepted, t('annotate.diff_accepted')) : null,
+      (d.attributes || 0) > 0 ? stat('attrs', d.attributes, t('annotate.diff_attributes')) : null,  // label attributes (#702)
       tagsChanged ? el('div', { class: 'stat tags' }, el('strong', null, `${sign(tags.added || 0, '+')} ${sign(tags.removed || 0, '−')}`), el('span', null, t('annotate.diff_tags'))) : null),
     !(d.images_changed || 0) ? el('p', { class: 'report-line ok' }, icon('check'), t('annotate.diff_none')) : null,
     el('div', { class: 'diff-cols' },
@@ -78,7 +80,8 @@ export function diffView(projectId, diff) {
                   el('span', { class: 'add', title: t('annotate.diff_added') }, sign(x.added || 0, '+')),
                   el('span', { class: 'edit', title: t('annotate.diff_edited') }, sign(x.edited || 0, '~')),
                   el('span', { class: 'del', title: t('annotate.diff_removed') }, sign(x.removed || 0, '−')),
-                  x.accepted ? el('span', { class: 'accept', title: t('annotate.diff_accepted') }, sign(x.accepted, '✓')) : null))))))
+                  x.accepted ? el('span', { class: 'accept', title: t('annotate.diff_accepted') }, sign(x.accepted, '✓')) : null,
+                  x.attributes ? el('span', { class: 'attrs', title: t('annotate.diff_attributes') }, sign(x.attributes, '≈')) : null))))))
         : null),
     unknown.length
       ? el('div', null,
@@ -194,6 +197,8 @@ export function initProject() {
     const chips = chipsInput('e-classes', p.classes || []);
     /* a keypoints project also names its points and says which ones mirror each other (#315) */
     const kp = keypointEditor({ names: p.keypoint_names || [], flip_pairs: p.keypoint_flip_pairs ?? null, skeleton: p.keypoint_skeleton || [] });
+    /* label attributes (#702): every type but regression, whose values have none */
+    const attrs = attributeEditor(p.attributes || [], () => chips.get());
     /* a regression project names its classes targets (#619); the label follows the type chosen here */
     const classesLabel = el('label', { for: 'e-classes' }, '');
     const wording = () => {
@@ -202,6 +207,7 @@ export function initProject() {
       const input = chips.node.querySelector('input');
       if (input) input.placeholder = t(targets ? 'targets.placeholder' : 'classes.placeholder');
       kp.node.hidden = picker.get() !== 'keypoints';
+      attrs.node.hidden = targets;
     };
     picker.node.addEventListener('change', wording);
     wording();
@@ -218,6 +224,7 @@ export function initProject() {
             el('div', { class: 'field' }, classesLabel, chips.node)),
           el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node)),
         kp.node,
+        attrs.node,
         el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
     dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
     dlg.querySelector('form').addEventListener('submit', async (e) => {
@@ -225,7 +232,7 @@ export function initProject() {
       if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameInput.focus(); return; }
       save.disabled = true;
       const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get(),
-        ...(picker.get() === 'keypoints' ? kp.get() : {}) };
+        ...(picker.get() === 'keypoints' ? kp.get() : {}), ...(picker.get() === 'regression' ? {} : attrs.get()) };
       try {
         /* the server may ask for decisions (task change, classes still in use); ask them one by one */
         let updated = null;

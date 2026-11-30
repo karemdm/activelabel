@@ -105,3 +105,59 @@ def test_a_keypoint_schema_that_does_not_fit_is_refused_and_nothing_changes(tmp_
         store.create("Other", "", "keypoints", [], ["a"], [[0, 1]])
     assert store.get(project.id).keypoint_names == ["a", "b", "c"]
     assert [p.name for p in store.list()] == ["Poses"]
+
+
+def test_attributes_are_checked_stored_and_given_as_specs(tmp_path):
+    """#702: the attributes of a project come back as stored (checked, with their defaults)."""
+    store = ProjectStore(tmp_path)
+    project = store.create("Cars", "", "detection", ["car"])
+    assert project.attributes == [] and project.attribute_specs() == []
+    given = [{"name": "color", "type": "choice", "options": [" red ", "blue"], "classes": ["car"]}]
+    made = store.create("Cars 2", "", "detection", ["car"], attributes=given)
+    assert made.attributes == [
+        {
+            "name": "color",
+            "type": "choice",
+            "options": ["red", "blue"],
+            "default": "red",
+            "classes": ["car"],
+            "mutable": True,
+        }
+    ]
+    assert store.get(made.id).attributes == made.attributes
+    (spec,) = store.get(made.id).attribute_specs()
+    assert (spec.name, spec.type, spec.default, spec.options) == ("color", "choice", "red", ["red", "blue"])
+    changed = store.update(project.id, attributes=[{"name": "ok", "type": "bool", "default": "true"}])
+    assert [(a["name"], a["default"]) for a in store.get(changed.id).attributes] == [("ok", True)]
+    assert (
+        store.update(project.id, description="x").attributes == changed.attributes
+    )  # other updates keep them
+    assert store.update(project.id, attributes=[]).attributes == []
+
+
+def test_attributes_that_do_not_fit_are_refused_and_nothing_changes(tmp_path):
+    store = ProjectStore(tmp_path)
+    project = store.create("Cars", "", "detection", [], attributes=[{"name": "a", "type": "text"}])
+    with pytest.raises(CodedError) as info:
+        store.update(project.id, attributes=[{"name": "a", "type": "text"}, {"name": "A", "type": "bool"}])
+    assert info.value.code == "attribute_name_repeated"
+    with pytest.raises(CodedError) as info:
+        store.update(project.id, description="changed", attributes=[{"name": "id", "type": "text"}])
+    assert info.value.code == "attribute_name_reserved"
+    with pytest.raises(CodedError) as info:
+        store.create("Other", "", "detection", [], attributes=[{"name": "c", "type": "choice"}])
+    assert info.value.code == "attribute_options_missing"
+    assert [a["name"] for a in store.get(project.id).attributes] == ["a"]
+    assert store.get(project.id).description == ""
+    assert [p.name for p in store.list()] == ["Cars"]
+
+
+def test_a_project_made_before_the_attributes_still_opens(tmp_path):
+    store = ProjectStore(tmp_path)
+    project = store.create("Cars", "", "detection", [], attributes=[{"name": "a", "type": "text"}])
+    path = store.dir(project.id) / "project.json"
+    old = {k: v for k, v in json.loads(path.read_text()).items() if k != "attributes"}
+    path.write_text(json.dumps(old))
+    again = store.get(project.id)
+    assert again.attributes == [] and again.attribute_specs() == []
+    assert store.update(project.id, description="x").attributes == []

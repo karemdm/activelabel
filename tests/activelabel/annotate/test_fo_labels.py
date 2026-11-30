@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import fiftyone as fo
 import numpy as np
 import pytest
@@ -5,6 +7,7 @@ from fiftyone import core  # noqa: F401
 
 from activelabel.annotate.fo_labels import (
     MODEL_ATTRIBUTE,
+    _attributes,
     fingerprint,
     labels_and_notes,
     labels_fingerprint,
@@ -283,3 +286,82 @@ def test_labels_fingerprint_is_the_old_one_without_predictions_and_covers_them_o
     pre.detections[0].bounding_box = [0.5, 0.5, 0.2, 0.2]
     pre.detections[0].confidence = 0.1  # the score alone is not an edit
     assert labels_fingerprint(truth, pre, Task.DETECTION) == both
+
+
+def test_attributes_are_read_from_the_fields_of_a_label_that_can_be_project_attributes():
+    """#702: stand-ins with ``field_names`` and plain ones (their own attributes) are both read."""
+    names = ["label", "color", "age", "ok", "confidence", "index", "tags", "box", "empty", "nan", "bad name"]
+    fields = SimpleNamespace(
+        label="cat",
+        color="red",
+        age=3,
+        ok=False,
+        confidence=0.9,
+        index=4,
+        tags=["x"],
+        box=[0, 0, 1, 1],
+        empty=None,
+        nan=float("nan"),
+        field_names=names,
+    )
+    setattr(fields, "bad name", "x")
+    assert _attributes(fields) == {"color": "red", "age": 3.0, "ok": False}
+    assert isinstance(_attributes(fields)["age"], float) and _attributes(fields)["ok"] is False
+    plain = SimpleNamespace(
+        label="cat", size=2.5, activelabel_model="m1", visibility=[2], closed=True, filled=True
+    )
+    assert _attributes(plain) == {"size": 2.5}
+    assert _attributes(SimpleNamespace(label="cat", confidence=0.5, tags=[], empty=None)) is None
+
+
+def test_the_other_fields_of_a_real_label_are_its_attribute_values():
+    det = fo.Detection(label="cat", bounding_box=[0.1, 0.1, 0.2, 0.2], confidence=0.8, index=3, tags=["t"])
+    assert _attributes(det) is None
+    det.color = "red"
+    det["age"] = 2
+    det["ok"] = True
+    det["missing"] = float("nan")
+    assert _attributes(det) == {"color": "red", "age": 2.0, "ok": True}
+    (read,) = labels_from_fo(fo.Detections(detections=[det]), Task.DETECTION)
+    assert read.attributes == {"color": "red", "age": 2.0, "ok": True} and read.tags == ["t"]
+    assert read.track == 3
+
+
+@pytest.mark.parametrize(
+    ("task", "label"),
+    [
+        (Task.CLASSIFICATION, Label("cat")),
+        (Task.DETECTION, Label("cat", bbox=[0.1, 0.1, 0.4, 0.4])),
+        (
+            Task.SEGMENTATION,
+            Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], polygons=[[[0.1, 0.1], [0.5, 0.1], [0.3, 0.5]]]),
+        ),
+        (
+            Task.KEYPOINTS,
+            Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], keypoints=[[0.2, 0.2, 2.0], [0.3, 0.3, 2.0]]),
+        ),
+    ],
+)
+def test_every_kind_of_label_keeps_its_attribute_values_through_fiftyone(task, label):
+    values = {"color": "red", "age": 3.0, "ok": True}
+    with_values = Label(**{**label.__dict__, "attributes": values})
+    value = _ground_truth(task, [with_values])
+    (read,) = labels_from_fo(value, task)
+    assert read.attributes == values
+    (plain,) = labels_from_fo(_ground_truth(task, [label]), task)
+    assert plain.attributes is None
+
+
+def test_the_fingerprint_of_labels_without_attributes_is_the_old_one_and_covers_them_otherwise():
+    labels = [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]
+    value = _ground_truth(Task.DETECTION, labels)
+    assert fingerprint(value, Task.DETECTION) == label_hash(labels)
+    red = _ground_truth(
+        Task.DETECTION, [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], attributes={"color": "red"})]
+    )
+    blue = _ground_truth(
+        Task.DETECTION, [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], attributes={"color": "blue"})]
+    )
+    assert len({fingerprint(x, Task.DETECTION) for x in (value, red, blue)}) == 3
+    red.detections[0].color = "blue"  # edited in the App
+    assert fingerprint(red, Task.DETECTION) == fingerprint(blue, Task.DETECTION)

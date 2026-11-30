@@ -126,6 +126,15 @@ confirmation first.
   the lines of its drawing). The pairs are the file's own or, when it has none, the ones the names suggest
   (`left_eye`/`right_eye`, `eye_L`/`eye_R`); names that say nothing about sides leave them undefined. A project
   that already has names keeps its schema, and names a project would refuse (repeated ones) are ignored.
+- **Label attributes (#702)** come with the labels where the format has them: the CVAT XML `<meta>` declares
+  them (type from `input_type`: `select`/`radio` a list, `checkbox` yes/no, `number`, anything else text; the
+  default, `mutable` and the labels that have them as their classes) and each shape's `<attribute name="...">`
+  gives its values; a COCO annotation's `attributes` object gives values whose type is guessed (all yes/no, all
+  numbers, else text), leaving out the ones CVAT adds of its own (`occluded`, `rotation`, `track_id`,
+  `keyframe`). Attributes the project does not have are added to it (`attributes_added` in the answer); one it has
+  keeps its definition and may gain classes. Values that do not fit an attribute, or equal its default, are not
+  kept. Importing a CVAT project or task takes the attributes of its labels the same way. YOLO and VOC have no
+  attributes.
 - **YOLO lines that cannot be read are reported with their place**: the example is `<file>:<line>: <start of
   the line>` (an unknown class id, a polygon with too few points, a wrong number of keypoints, ...). A file
   called `labels.txt`, `classes.txt` or `names.txt` that holds label lines is the label file of an image of

@@ -12,7 +12,9 @@ from activelabel import fiftyone_bridge, optional
 from activelabel.curation import similarity, uniqueness
 from activelabel.fiftyone_names import record_name
 from activelabel.images.tags import load_tags, set_tags
+from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.storage import write_json
+from activelabel.tasks import Task
 from activelabel.training.models import ModelStore
 from activelabel.web import api
 
@@ -348,3 +350,80 @@ def test_a_bad_keypoint_schema_is_refused_with_a_code(tmp_path):
         "/api/projects", json={"name": "B", "task": "keypoints", "keypoint_skeleton": [[0, 1]]}
     )
     assert created.status_code == 400 and created.json()["code"] == "keypoint_skeleton_invalid"
+
+
+def test_label_attributes_are_created_changed_and_returned(tmp_path):
+    """#702: attributes go in with the project, are checked (400 with the code) and come back."""
+    client, _ = make_client(tmp_path)
+    attributes = [{"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["car"]}]
+    created = client.post(
+        "/api/projects",
+        json={"name": "Cars", "task": "detection", "classes": ["car"], "attributes": attributes},
+    )
+    assert created.status_code == 200
+    stored = created.json()["attributes"]
+    assert [(a["name"], a["type"], a["default"], a["classes"]) for a in stored] == [
+        ("color", "choice", "red", ["car"])
+    ]
+    assert client.get("/api/projects/1").json()["attributes"] == stored
+    assert [p["attributes"] for p in client.get("/api/projects").json()] == [stored]
+    changed = client.patch("/api/projects/1", json={"attributes": [{"name": "ok", "type": "bool"}]})
+    assert changed.status_code == 200 and [a["name"] for a in changed.json()["attributes"]] == ["ok"]
+    assert client.patch("/api/projects/1", json={"description": "d"}).json()["attributes"][0]["name"] == "ok"
+    assert client.patch("/api/projects/1", json={"attributes": []}).json()["attributes"] == []
+
+
+def test_a_project_without_attributes_has_an_empty_list(tmp_path):
+    client, _ = make_client(tmp_path)
+    created = client.post("/api/projects", json={"name": "Cats", "task": "detection"}).json()
+    assert created["attributes"] == []
+
+
+def test_bad_attributes_are_answered_with_a_400_and_the_code(tmp_path):
+    client, _ = make_client(tmp_path)
+    bad = {"name": "Cars", "task": "detection", "attributes": [{"name": "label", "type": "text"}]}
+    answer = client.post("/api/projects", json=bad)
+    assert answer.status_code == 400 and answer.json()["code"] == "attribute_name_reserved"
+    assert client.get("/api/projects").json() == []
+    client.post("/api/projects", json={"name": "Cars", "task": "detection"})
+    answer = client.patch("/api/projects/1", json={"attributes": [{"name": "a", "type": "choice"}]})
+    assert answer.status_code == 400 and answer.json()["code"] == "attribute_options_missing"
+    assert client.get("/api/projects/1").json()["attributes"] == []
+
+
+def _save_labels(state, labels):
+    ids = [r.id for r in state.manifest(1).all()]
+    images = {ids[0]: labels[0], ids[1]: labels[1]}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["car", "dog"], images, {}))
+
+
+def test_the_annotations_summary_counts_the_values_of_each_attribute(tmp_path):
+    """#702: ``attribute_counts`` has the defaults counted and only the labels of the attribute's classes."""
+    client, state = make_client(tmp_path)
+    attributes = [
+        {"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["car"]},
+        {"name": "parked", "type": "bool"},
+    ]
+    client.post(
+        "/api/projects",
+        json={"name": "Cars", "task": "detection", "classes": ["car", "dog"], "attributes": attributes},
+    )
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    box = [0.1, 0.1, 0.3, 0.3]
+    _save_labels(
+        state,
+        [
+            [Label("car", bbox=box, attributes={"color": "blue", "parked": True}), Label("car", bbox=box)],
+            [Label("dog", bbox=box, attributes={"parked": True})],
+        ],
+    )
+    counts = client.get("/api/projects/1/annotations").json()["attribute_counts"]
+    assert counts == {"color": {"red": 1, "blue": 1}, "parked": {"true": 2, "false": 1}}
+
+
+def test_a_project_without_attributes_has_empty_attribute_counts(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cars", "task": "detection", "classes": ["car", "dog"]})
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    _save_labels(state, [[Label("car", bbox=[0.1, 0.1, 0.3, 0.3])], []])
+    assert client.get("/api/projects/1/annotations").json()["attribute_counts"] == {}

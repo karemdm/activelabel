@@ -6,6 +6,10 @@ cheap to import and easy to test with stand-in objects.
 Labels of ``ground_truth`` are read as reviewed labels (no score). Labels of the pre-annotation field
 (``predictions``, #701) are read with ``scored=True``: each keeps its ``confidence`` as the score and the
 saved model that made it (:data:`MODEL_ATTRIBUTE`), so they stay pre-annotations in the project.
+
+The other attributes of a FiftyOne label whose name can be a project attribute (#702, see
+:func:`activelabel.attributes.is_attribute_name`) are read as the label's attribute values, as they are: the
+review keeps only those the project defines (:func:`activelabel.annotate.diff.clean_indexed`).
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ import json
 import math
 from typing import Any
 
+from activelabel.attributes import is_attribute_name
 from activelabel.labels import Label
 from activelabel.sync.links import label_hash
 from activelabel.tasks import Task
@@ -92,6 +97,31 @@ def _tags(value: Any) -> list[str] | None:
     return list(dict.fromkeys(tags)) or None
 
 
+def _attributes(value: Any) -> dict[str, str | float | bool] | None:
+    """The attribute values of a FiftyOne label: its fields that can be project attributes (#702).
+
+    Args:
+        value: a FiftyOne label (its ``field_names``; a stand-in object without them: its own attributes).
+
+    Returns:
+        ``{name: value}`` of the fields holding a text, a number or a bool (an integer is read as a float;
+        None and NaN are left out), or None when there are none.
+    """
+    names = getattr(value, "field_names", None)
+    if names is None:
+        names = list(vars(value))
+    out: dict[str, str | float | bool] = {}
+    for name in names:
+        if not is_attribute_name(name):
+            continue
+        found = getattr(value, name, None)
+        if isinstance(found, (bool, str)):
+            out[name] = found
+        elif isinstance(found, (int, float)) and not _is_nan(found):
+            out[name] = float(found)
+    return out or None
+
+
 def _keep_id(ids: list[str] | None, value: Any) -> None:
     """Note the FiftyOne id of a label that was read (when the caller asked for the ids).
 
@@ -140,7 +170,9 @@ def _classification(value: Any, scored: bool = False) -> list[Label]:
         value = items[0] if items else None
     if value is None or not getattr(value, "label", None):
         return []
-    return [Label(str(value.label), tags=_tags(value), **_scored(value, scored))]
+    return [
+        Label(str(value.label), tags=_tags(value), attributes=_attributes(value), **_scored(value, scored))
+    ]
 
 
 def _detections(
@@ -165,7 +197,14 @@ def _detections(
         if getattr(det, "mask", None) is not None:
             _note(notes, "mask_only")  # kept as a box: masks are not converted
         out.append(
-            Label(str(det.label), bbox=box, track=_track(det), tags=_tags(det), **_scored(det, scored))
+            Label(
+                str(det.label),
+                bbox=box,
+                track=_track(det),
+                tags=_tags(det),
+                attributes=_attributes(det),
+                **_scored(det, scored),
+            )
         )
         _keep_id(ids, det)
     return out
@@ -223,6 +262,7 @@ def _polylines(
                 polygons=rings,
                 track=_track(poly),
                 tags=_tags(poly),
+                attributes=_attributes(poly),
                 **_scored(poly, scored),
             )
         )
@@ -283,6 +323,7 @@ def _keypoints(value: Any, ids: list[str] | None = None, scored: bool = False) -
                 keypoints=points,
                 track=_track(kp),
                 tags=_tags(kp),
+                attributes=_attributes(kp),
                 **_scored(kp, scored),
             )
         )

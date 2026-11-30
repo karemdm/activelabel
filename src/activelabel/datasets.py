@@ -772,6 +772,7 @@ class Plan:
     leaks: dict[str, Any] = field(default_factory=dict)
     map_groups: int = 0
     keypoints: dict[str, Any] | None = None
+    attributes: list[dict[str, Any]] = field(default_factory=list)
 
     def empty_parts(self) -> list[str]:
         """Parts that were asked to have images (a share above 0) and have none (``fold`` for a fold).
@@ -1741,6 +1742,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         leaks=leaks,
         map_groups=len(set(on_map.values())),
         keypoints=project.keypoint_schema() if project.task is Task.KEYPOINTS else None,
+        attributes=[dict(a) for a in project.attributes],
     )
 
 
@@ -1904,6 +1906,7 @@ class DatasetStore:
                 "type": plan.type,
                 "classes": plan.classes,
                 "keypoints": plan.keypoints,
+                "attributes": plan.attributes,
                 "options": plan.options.as_dict(),
                 "parts": plan.parts,
                 "folds": plan.folds,

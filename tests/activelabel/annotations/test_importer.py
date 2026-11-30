@@ -6,6 +6,8 @@ import pytest
 from ann_helpers import make_project
 
 from activelabel.annotations import apply, load_staged, parse, stage, validate
+from activelabel.annotations.importer import _attribute_changes
+from activelabel.annotations.models import ParseResult
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task
 
@@ -289,3 +291,90 @@ def test_a_yolo_pose_import_takes_the_flip_idx_as_pairs(proj):
         "kp3",
         "kp4",
     ]
+
+
+def _coco_attributes(first, second=None):
+    data = {
+        "images": [
+            {"id": 1, "file_name": "a.png", "width": 100, "height": 50},
+            {"id": 2, "file_name": "b.png", "width": 100, "height": 50},
+        ],
+        "categories": [{"id": 1, "name": "cat"}],
+        "annotations": [
+            {"image_id": 1, "category_id": 1, "bbox": [0, 0, 50, 25], "attributes": first},
+            {"image_id": 2, "category_id": 1, "bbox": [0, 0, 10, 10], "attributes": second or {}},
+        ],
+    }
+    return ("labels.json", io.BytesIO(json.dumps(data).encode()))
+
+
+CVAT_COLOR = """<annotations><meta><job><labels><label><name>cat</name><attributes>
+<attribute><name>color</name><mutable>True</mutable><input_type>select</input_type>
+<default_value>red</default_value><values>red
+blue</values></attribute></attributes></label></labels></job></meta>
+<image id="0" name="a.png" width="100" height="50"><box label="cat" xtl="1" ytl="1" xbr="9" ybr="9">
+<attribute name="color">blue</attribute></box></image>
+<image id="1" name="b.png" width="100" height="50"><box label="cat" xtl="1" ytl="1" xbr="9" ybr="9">
+<attribute name="color">red</attribute></box></image></annotations>"""
+
+
+def _stored(store, project, manifest):
+    labels = load_annotations(store.dir(project.id)).images
+    return {r.name: [lb.attributes for lb in labels[r.id]] for r in manifest.all() if r.id in labels}
+
+
+def test_a_coco_import_adds_the_attributes_and_keeps_only_values_off_the_default(proj):
+    store, project, manifest = proj
+    entry = _coco_attributes({"parked": True, "weight": 2, "occluded": False}, {"parked": False})
+    token = stage(store.dir(project.id), [entry])
+    summary = apply(store, project.id, manifest, token, "import")
+    assert summary["attributes_added"] == ["parked", "weight"]
+    added = {a["name"]: a for a in store.get(project.id).attributes}
+    assert (added["parked"]["type"], added["parked"]["default"], added["parked"]["classes"]) == (
+        "bool",
+        False,
+        ["cat"],
+    )
+    assert added["weight"]["type"] == "number"
+    assert _stored(store, project, manifest) == {"a.png": [{"parked": True, "weight": 2.0}], "b.png": [None]}
+
+
+def test_a_cvat_import_adds_the_declared_attribute_and_drops_the_default_value(proj):
+    store, project, manifest = proj
+    token = stage(store.dir(project.id), [("annotations.xml", io.BytesIO(CVAT_COLOR.encode()))])
+    summary = apply(store, project.id, manifest, token, "import")
+    assert summary["attributes_added"] == ["color"]
+    (color,) = store.get(project.id).attributes
+    assert (color["type"], color["options"], color["default"]) == ("choice", ["red", "blue"], "red")
+    assert _stored(store, project, manifest) == {"a.png": [{"color": "blue"}], "b.png": [None]}
+
+
+def test_a_project_keeps_its_own_definition_of_an_attribute(proj):
+    store, project, manifest = proj
+    mine = {"name": "color", "type": "choice", "options": ["red", "green"], "default": "green", "classes": []}
+    store.update(project.id, attributes=[mine])
+    token = stage(store.dir(project.id), [("annotations.xml", io.BytesIO(CVAT_COLOR.encode()))])
+    summary = apply(store, project.id, manifest, token, "import")
+    assert summary["attributes_added"] == []
+    (color,) = store.get(project.id).attributes
+    assert color["options"] == ["red", "green"] and color["default"] == "green"
+    # "blue" is not one of the project's options: dropped; "red" is not its default: kept
+    assert _stored(store, project, manifest) == {"a.png": [None], "b.png": [{"color": "red"}]}
+
+
+def test_an_import_without_attributes_leaves_the_project_as_it_was(proj):
+    store, project, manifest = proj
+    token = stage(store.dir(project.id), [coco_file("det")])
+    assert apply(store, project.id, manifest, token, "import")["attributes_added"] == []
+    assert store.get(project.id).attributes == []
+
+
+def test_a_regression_import_ignores_attributes(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="regression", classes=["age"])
+    token = stage(store.dir(project.id), [regression_file("image;age\na.png;3\n")])
+    summary = apply(store, project.id, manifest, token, "import")
+    assert summary["attributes_added"] == [] and store.get(project.id).attributes == []
+    found = [{"name": "color", "type": "text", "options": [], "default": "", "classes": [], "mutable": True}]
+    result = ParseResult("cvat", {}, ["age"], [], 1, attributes=found)
+    assert _attribute_changes(project, Task.REGRESSION, result) == []
+    assert [a["name"] for a in _attribute_changes(project, Task.DETECTION, result)] == ["color"]

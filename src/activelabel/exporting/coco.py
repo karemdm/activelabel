@@ -1,6 +1,8 @@
 """COCO JSON of an export: boxes, polygons and keypoints.
 
-The inverse of :mod:`activelabel.annotations.coco`: pixel coordinates, categories numbered from 1.
+The inverse of :mod:`activelabel.annotations.coco`: pixel coordinates, categories numbered from 1. The label
+attributes of the dataset version (#702) go in the ``attributes`` object of each annotation, every attribute
+of its class with its value or the default (as CVAT's COCO export does).
 """
 
 from __future__ import annotations
@@ -9,6 +11,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from activelabel.annotations.context import bbox_of_points
+from activelabel.attributes import AttributeSpec, effective_values, specs_of
 from activelabel.keypoints import schema_for, skeleton_for_coco
 from activelabel.labels import Label
 from activelabel.tasks import Task
@@ -28,7 +31,13 @@ def _area(ring: Sequence[Sequence[float]]) -> float:
 
 
 def _annotation(
-    label: Label, category: int, width: int, height: int, number: int, image: int
+    label: Label,
+    category: int,
+    width: int,
+    height: int,
+    number: int,
+    image: int,
+    specs: list[AttributeSpec] | None = None,
 ) -> dict[str, Any] | None:
     """The COCO annotation of one object.
 
@@ -39,6 +48,7 @@ def _annotation(
         height: height of the image in pixels.
         number: the id of the annotation.
         image: the id of the image.
+        specs: the label attributes of the dataset version; None or empty for none.
 
     Returns:
         The annotation, or None when the label has no box or polygon.
@@ -57,6 +67,10 @@ def _annotation(
         "area": w * h,
         "iscrowd": 0,
     }
+    if specs:
+        values = effective_values(specs, label.label, label.attributes)
+        if values:
+            out["attributes"] = values
     if label.polygons:
         rings = [[(p[0] * width, p[1] * height) for p in ring] for ring in label.polygons if len(ring) >= 3]
         out["segmentation"] = [[v for point in ring for v in point] for ring in rings]
@@ -76,6 +90,7 @@ def coco_document(
     classes: list[str],
     keypoints: int = 0,
     schema: dict[str, Any] | None = None,
+    attributes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The COCO file of one group of images.
 
@@ -86,12 +101,15 @@ def coco_document(
         classes: class names; category ``i + 1`` is ``classes[i]``.
         keypoints: points per object (pose); 0 for the other tasks.
         schema: the keypoint names, flip pairs and skeleton of the project (see :mod:`activelabel.keypoints`).
+        attributes: the label attributes of the project (see :mod:`activelabel.attributes`); each annotation
+            gets an ``attributes`` object with the values of the attributes of its class.
 
     Returns:
         The document: ``images``, ``annotations`` and ``categories`` (with the keypoint names and the
         ``skeleton`` of the schema when the task is ``keypoints``; ``kp1``... and no skeleton without one).
     """
     category = {name: i + 1 for i, name in enumerate(classes)}
+    specs = specs_of(attributes)
     used = schema_for(schema, keypoints)
     names, skeleton = used["names"], skeleton_for_coco(used["skeleton"])
     cats = [
@@ -108,7 +126,9 @@ def coco_document(
     for position, (name, width, height, labels) in enumerate(images, 1):
         entries.append({"id": position, "file_name": name, "width": width, "height": height})
         for label in labels:
-            made = _annotation(label, category[label.label], width, height, len(annotations) + 1, position)
+            made = _annotation(
+                label, category[label.label], width, height, len(annotations) + 1, position, specs
+            )
             if made is not None and (task is not Task.KEYPOINTS or "keypoints" in made):
                 annotations.append(made)
     return {"images": entries, "annotations": annotations, "categories": cats}

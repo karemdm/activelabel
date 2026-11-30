@@ -236,3 +236,35 @@ def test_rejoin_parts_leaves_alone_what_is_not_all_the_parts() -> None:
     other_class = [Label("cat", polygons=[_ring(0.1)]), Label("cat", polygons=[_ring(0.6)])]
     assert links.rejoin_parts([whole], only_one) == only_one
     assert links.rejoin_parts([whole], other_class) == other_class
+
+
+def test_the_hash_of_a_label_without_attributes_is_the_one_of_before_them():
+    """#702: the literals were computed with the label_hash of the version before the attributes."""
+    plain = Label("cat", bbox=[0.1, 0.1, 0.3, 0.3])
+    assert links.label_hash([plain]) == "b36d0078fc4b757a85548974e38145e9f2119c7e40655a7efe5ed672e435b858"
+    two = [
+        Label("cat", bbox=[0.1, 0.1, 0.3, 0.3], track=2),
+        Label("dog", polygons=[[[0.1, 0.1], [0.5, 0.1], [0.5, 0.6]]]),
+    ]
+    assert links.label_hash(two) == "76d387bc8a91d52a521e8d344418d736938c7cd3d31f0abe93d61ea4969a8afc"
+    empty = Label("cat", bbox=[0.1, 0.1, 0.3, 0.3], attributes={})
+    assert links.label_hash([empty]) == links.label_hash([plain])
+
+
+def test_the_hash_covers_the_attribute_values():
+    plain = Label("cat", bbox=[0.1, 0.1, 0.3, 0.3])
+    red = Label("cat", bbox=[0.1, 0.1, 0.3, 0.3], attributes={"color": "red"})
+    blue = Label("cat", bbox=[0.1, 0.1, 0.3, 0.3], attributes={"color": "blue"})
+    reordered = Label("cat", bbox=[0.1, 0.1, 0.3, 0.3], attributes={"b": 1.0, "a": True})
+    same = Label("cat", bbox=[0.1, 0.1, 0.3, 0.3], attributes={"a": True, "b": 1.0})
+    assert len({links.label_hash([x]) for x in (plain, red, blue)}) == 3
+    assert links.label_hash([reordered]) == links.label_hash([same])
+
+
+def test_labels_with_other_attribute_values_are_not_the_same():
+    plain = [Label("cat", bbox=[0.1, 0.2, 0.3, 0.4])]
+    red = [Label("cat", bbox=[0.1, 0.2, 0.3, 0.4], attributes={"color": "red"})]
+    blue = [Label("cat", bbox=[0.1, 0.2, 0.3, 0.4], attributes={"color": "blue"})]
+    assert same_labels(red, [Label("cat", bbox=[0.1, 0.2, 0.3, 0.4], attributes={"color": "red"})])
+    assert not same_labels(red, blue) and not same_labels(red, plain) and not same_labels(plain, red)
+    assert same_labels(plain, [Label("cat", bbox=[0.1, 0.2, 0.3, 0.4], attributes=None)])

@@ -22,6 +22,13 @@ A regression project (#619) has no ``ground_truth`` label: each target is a floa
 are only shown: the values are edited in ActiveLabel, so the App gets no label schema for them. Its ground
 truth is then ``{target: value}`` (see :func:`truth_of`), and the fingerprint and the edit detection work on
 that the same way.
+
+The project's label attributes (#702) are fields of each label (``ground_truth.detections.color``...),
+declared
+with their type and offered in the App's edit panel by the label schema (a checkbox, a dropdown or a text
+box). A label keeps only the values that differ from the default (see :mod:`activelabel.attributes`), so an
+empty field in the App means the default. The App has no attributes per class: every attribute is offered for
+every class, and a pull keeps only those of the label's class.
 """
 
 from __future__ import annotations
@@ -40,6 +47,7 @@ from typing import Any
 from activelabel import fiftyone_plugin
 from activelabel.annotate import sessions
 from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
+from activelabel.attributes import AttributeSpec, clean_label
 from activelabel.curation.fiftyone_workspace import save_workspace
 from activelabel.curation.issues import ISSUES, NEAR_DUPLICATE, load_duplicate_of
 from activelabel.fiftyone_names import record_name, recorded_name
@@ -66,6 +74,14 @@ WRITTEN_LABELS = "activelabel_labels"  # label_hash of the project labels it was
 LABEL_REFS = "activelabel_label_refs"  # FiftyOne id of each label -> label_hash of the project label it shows
 EXCLUDED_TAG = "excluded"
 TARGETS_INFO = "activelabel_targets"  # dataset info: the float field of each target (regression projects)
+ATTRIBUTES_INFO = "activelabel_attributes"  # dataset info: {attribute name: type} of the declared attributes
+#: Where the labels of a field are, below the field, for each task (the attributes are declared there).
+LABEL_LIST = {
+    Task.CLASSIFICATION: "",
+    Task.DETECTION: ".detections",
+    Task.SEGMENTATION: ".polylines",
+    Task.KEYPOINTS: ".keypoints",
+}
 VIEW_ALL_ISSUES = "curation - quality issues"
 VIEW_EXCLUDED = "curation - excluded"
 VIEW_DUPLICATES = "curation - near duplicates"
@@ -371,7 +387,12 @@ def _label_type(task: Task) -> type:
     }[task]
 
 
-def _declare_fields(dataset: fo.Dataset, task: Task, targets: list[str] | None = None) -> bool:
+def _declare_fields(
+    dataset: fo.Dataset,
+    task: Task,
+    targets: list[str] | None = None,
+    attributes: list[AttributeSpec] | None = None,
+) -> bool:
     """Make sure every field exists with the right type (also when there are no samples).
 
     Args:
@@ -380,6 +401,7 @@ def _declare_fields(dataset: fo.Dataset, task: Task, targets: list[str] | None =
             another type is dropped).
         targets: the targets of a regression project: one float field each (:func:`target_fields`),
             recorded in the dataset info; the fields of targets it no longer has are dropped.
+        attributes: the label attributes of the project (see :func:`_declare_attributes`).
 
     Returns:
         Whether ground truth was dropped (the task of the project changed, or a target field went away):
@@ -434,7 +456,41 @@ def _declare_fields(dataset: fo.Dataset, task: Task, targets: list[str] | None =
                 dataset.delete_sample_field(name)
                 dropped = True
         dataset.add_sample_field(name, fo.EmbeddedDocumentField, embedded_doc_type=wanted)
+    _declare_attributes(dataset, task, list(attributes or []))
     return dropped
+
+
+_ATTRIBUTE_FIELDS = {
+    "text": "StringField",
+    "choice": "StringField",
+    "number": "FloatField",
+    "bool": "BooleanField",
+}
+
+
+def _declare_attributes(dataset: fo.Dataset, task: Task, attributes: list[AttributeSpec]) -> None:
+    """Declare the label attributes of the project on the labels of both label fields, with their type.
+
+    An attribute declared before with another type, or that the project no longer has, is dropped first (its
+    values go with it: the project's own values are written again right after). The declared ones are
+    recorded in the dataset info (:data:`ATTRIBUTES_INFO`).
+
+    Args:
+        dataset: the project's dataset (its label fields already have the task's type).
+        task: task of the project, other than regression.
+        attributes: the label attributes of the project.
+    """
+    wanted = {a.name: a.type for a in attributes}
+    before = dict((dataset.info or {}).get(ATTRIBUTES_INFO) or {})
+    for field_name in LABEL_FIELDS:
+        prefix = f"{field_name}{LABEL_LIST[task]}"
+        for name, kind in before.items():
+            if wanted.get(name) != kind and dataset.has_field(f"{prefix}.{name}"):
+                dataset.delete_sample_field(f"{prefix}.{name}")
+        for name, kind in wanted.items():
+            if not dataset.has_field(f"{prefix}.{name}"):
+                dataset.add_sample_field(f"{prefix}.{name}", getattr(fo, _ATTRIBUTE_FIELDS[kind]))
+    dataset.info = {**(dataset.info or {}), ATTRIBUTES_INFO: wanted}
 
 
 def _visibility(point: list[float]) -> int:
@@ -447,6 +503,18 @@ def _visibility(point: list[float]) -> int:
         The visibility (0 not labelled, 1 occluded, 2 visible).
     """
     return int(point[2]) if len(point) > 2 else 2
+
+
+def _values(label: Label) -> dict[str, Any]:
+    """The attribute values of a label, as fields of its FiftyOne label (#702).
+
+    Args:
+        label: the internal label.
+
+    Returns:
+        ``{attribute name: value}`` of the values the label keeps (empty when it has none).
+    """
+    return dict(label.attributes or {})
 
 
 def _made_by(label: Label) -> dict[str, str]:
@@ -464,7 +532,9 @@ def _made_by(label: Label) -> dict[str, str]:
 def _ground_truth(task: Task, labels: list[Label]) -> Any:
     """FiftyOne label of one image for the task (None when it has no labels).
 
-    A label's ``score`` becomes the ``confidence`` and its ``model`` the attribute :data:`MODEL_ATTRIBUTE`.
+    A label's ``score`` becomes the ``confidence``, its ``model`` the attribute :data:`MODEL_ATTRIBUTE` and
+    each
+    of its attribute values a field of the same name.
 
     Args:
         task: task of the project.
@@ -480,6 +550,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
             label=labels[0].label,
             confidence=labels[0].score,
             tags=list(labels[0].tags or []),
+            **_values(labels[0]),
             **_made_by(labels[0]),
         )
     if task is Task.DETECTION:
@@ -491,6 +562,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                     index=lb.track,
                     confidence=lb.score,
                     tags=list(lb.tags or []),
+                    **_values(lb),
                     **_made_by(lb),
                 )
                 for lb in labels
@@ -507,6 +579,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                 index=lb.track,
                 confidence=lb.score,  # a prediction's score: the evaluation of polygons needs it (#611)
                 tags=list(lb.tags or []),
+                **_values(lb),
                 **_made_by(lb),
             )
             for lb in labels
@@ -527,6 +600,7 @@ def _ground_truth(task: Task, labels: list[Label]) -> Any:
                 # FiftyOne has no visibility nor box for keypoints: kept aside so an edit does not lose them
                 visibility=[_visibility(p) for p in lb.keypoints],
                 box=list(lb.bbox) if lb.bbox else None,
+                **_values(lb),
                 **_made_by(lb),
             )
             for lb in labels
@@ -1035,7 +1109,14 @@ def sync_dataset(
     name = dataset_name(manifest.project_dir, project.id)
     dataset = fo.load_dataset(name) if fo.dataset_exists(name) else fo.Dataset(name, persistent=True)
     dataset.persistent = True
-    reset = _declare_fields(dataset, project.task, list(project.classes))
+    specs = project.attribute_specs()
+    reset = _declare_fields(dataset, project.task, list(project.classes), specs)
+    if annotations is not None and any(
+        lb.attributes for items in annotations.images.values() for lb in items
+    ):
+        # values of a type the attribute no longer has would not fit its declared field
+        images = {i: [clean_label(specs, lb) for lb in items] for i, items in annotations.images.items()}
+        annotations = AnnotationSet(annotations.task, annotations.classes, images, annotations.source)
     fields = fields_of(dataset)
 
     records = {r.id: r for r in manifest.all()}
@@ -1142,6 +1223,47 @@ def _closed_and_filled(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]
     return [{**a, "default": True} if a.get("name") in ("closed", "filled") else a for a in attributes]
 
 
+def attribute_schema(spec: AttributeSpec) -> dict[str, Any]:
+    """How the App's edit panel offers one label attribute of the project (#702).
+
+    Args:
+        spec: the attribute.
+
+    Returns:
+        A checkbox (bool), a dropdown of the options (choice) or a text box (text, and number as a float),
+        with
+        the attribute's default.
+    """
+    if spec.type == "bool":
+        return {"name": spec.name, "type": "bool", "component": "checkbox", "default": bool(spec.default)}
+    if spec.type == "number":
+        return {"name": spec.name, "type": "float", "component": "text", "default": float(spec.default)}
+    if spec.type == "choice":
+        return {
+            "name": spec.name,
+            "type": "str",
+            "component": "dropdown",
+            "values": list(spec.options),
+            "default": str(spec.default),
+        }
+    return {"name": spec.name, "type": "str", "component": "text", "default": str(spec.default)}
+
+
+def _with_attributes(attributes: list[dict[str, Any]], specs: list[AttributeSpec]) -> list[dict[str, Any]]:
+    """The attributes of a label schema with the project's attributes as :func:`attribute_schema` gives them.
+
+    Args:
+        attributes: the attributes of the label schema so far.
+        specs: the label attributes of the project.
+
+    Returns:
+        ``attributes`` without the generated entries of the project's attributes, then one entry per
+        attribute.
+    """
+    mine = {s.name for s in specs}
+    return [a for a in attributes if a.get("name") not in mine] + [attribute_schema(s) for s in specs]
+
+
 def enable_editing(dataset: fo.Dataset, project: Project) -> bool:
     """Let the App's *Annotate* mode edit ``ground_truth`` and ``predictions``, with the project's classes.
 
@@ -1150,10 +1272,11 @@ def enable_editing(dataset: fo.Dataset, project: Project) -> bool:
 
     The FiftyOne App (1.22) only edits a field that has an active *label schema*; without one its Annotate
     tab only offers to "Add schema". For polygons the schema also makes a new polyline closed and filled
-    (the App's own default is an open, unfilled line). The App can edit classifications, boxes and
-    polygons of images, not
-    keypoints: a keypoints project gets no schema (its labels are shown, not edited, in FiftyOne), and nor
-    does a regression project (its values are edited in ActiveLabel; the float fields only show them).
+    (the App's own default is an open, unfilled line). The project's label attributes are offered for every
+    class (:func:`attribute_schema`; the App has no attributes per class). The App can edit classifications,
+    boxes and polygons of images, not keypoints: a keypoints project gets no schema (its labels are shown,
+    not edited, in FiftyOne), and nor does a regression project (its values are edited in ActiveLabel; the
+    float fields only show them).
 
     Args:
         dataset: the project's dataset (with its samples, so its media type is known).
@@ -1172,6 +1295,7 @@ def enable_editing(dataset: fo.Dataset, project: Project) -> bool:
             schema["attributes"] = _without_noise(schema.get("attributes", []))
             if project.task is Task.SEGMENTATION:
                 schema["attributes"] = _closed_and_filled(schema.get("attributes", []))
+            schema["attributes"] = _with_attributes(schema["attributes"], project.attribute_specs())
             dataset.update_label_schema(name, schema)
         missing = [name for name in LABEL_FIELDS if name not in dataset.active_label_schemas]
         if missing:

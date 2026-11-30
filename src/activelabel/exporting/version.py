@@ -284,7 +284,9 @@ def _coco_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> di
     files = {}
     for group in groups_of(data):
         rows = [(it.name, it.record.width, it.record.height, it.labels) for it in items if it.group == group]
-        document = coco_document(task, rows, data["classes"], points, data.get("keypoints"))
+        document = coco_document(
+            task, rows, data["classes"], points, data.get("keypoints"), data.get("attributes")
+        )
         files[f"annotations/instances_{group}.json"] = json.dumps(document, ensure_ascii=False, indent=1)
     return files
 

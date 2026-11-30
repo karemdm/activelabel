@@ -53,3 +53,25 @@ def test_polygon_and_keypoints_inside_the_image_report_nothing(tmp_path):
     ctx.ring([(0, 0), (100, 0), (100, 50)], 100, 50, "a.png")  # on the border is inside
     ctx.point(100, 50, 2, 100, 50, "a.png")
     assert ctx.result().problems == []
+
+
+def test_declared_and_inferred_attributes_are_merged(tmp_path):
+    ctx = ParseContext("coco", make_manifest(tmp_path, ["a.png"]).all())
+    rec = ctx.match("a.png")
+    declared = {"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["car"]}
+    ctx.declare_attributes([declared])
+    ctx.declare_attributes([{**declared, "classes": ["van"]}])  # declared again: only gains its class
+    ctx.add_label(rec, Label("car", attributes={"color": "red", "weight": 2.0}))
+    ctx.add_label(rec, Label("van", attributes={"weight": 3.0, "mint": True}))
+    by_name = {a["name"]: a for a in ctx.result().attributes}
+    assert list(by_name) == ["color", "weight", "mint"]
+    assert by_name["color"]["type"] == "choice" and by_name["color"]["classes"] == ["car", "van"]
+    assert by_name["weight"]["type"] == "number" and by_name["weight"]["classes"] == ["car", "van"]
+    assert by_name["mint"]["type"] == "bool" and by_name["mint"]["classes"] == ["van"]
+
+
+def test_a_value_of_a_declared_attribute_is_not_inferred_again(tmp_path):
+    ctx = ParseContext("coco", make_manifest(tmp_path, ["a.png"]).all())
+    ctx.declare_attributes([{"name": "Color", "type": "choice", "options": ["red"], "classes": []}])
+    ctx.add_label(ctx.match("a.png"), Label("car", attributes={"color": "blue"}))
+    assert [(a["name"], a["type"]) for a in ctx.result().attributes] == [("Color", "choice")]

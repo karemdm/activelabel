@@ -2,16 +2,20 @@
 
 VOC pixel coordinates are used as written (no 1-pixel shift). CVAT ``points`` shapes become one pose
 object each (class from the label, all points visible unless ``occluded``); ``polyline``, ``ellipse``,
-``mask`` and ``cuboid`` are skipped with ``unsupported_shape``.
+``mask`` and ``cuboid`` are skipped with ``unsupported_shape``. The label attributes declared in the CVAT
+``<meta>`` become the attributes of the result (#702), and the ``<attribute name="...">`` values of each
+shape the values of its label (as text: the import keeps those that fit the project's attributes).
 """
 
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Any
 
 from activelabel.annotations.context import ParseContext, bbox_of_points, declared_size, norm_name, stem_parts
 from activelabel.annotations.geometry import enclosing_box
+from activelabel.attributes import from_cvat_labels
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels import Label
 
@@ -170,10 +174,13 @@ def parse_cvat(ctx: ParseContext, files: list[Path]) -> None:
             ctx.problem("invalid_file", f"{path.name}: {exc}")
             continue
         ctx.files.append(path.name)
+        rows: list[dict[str, Any]] = []
         for labels in root.iter("labels"):
             for label in labels.findall("label"):
                 if _text(label, "name"):
                     ctx.add_class(_text(label, "name"))
+                    rows.append({"name": _text(label, "name"), "attributes": _declared(label)})
+        ctx.declare_attributes(from_cvat_labels(rows))
         for image in root.findall("image"):
             name = image.get("name") or ""
             rec = ctx.match(name)
@@ -183,7 +190,46 @@ def parse_cvat(ctx: ParseContext, files: list[Path]) -> None:
             for shape in image:
                 parsed = _shape(ctx, shape, width, height, name)
                 if parsed is not None:
+                    parsed.attributes = _values(shape)
                     ctx.add_label(rec, parsed)
+
+
+def _declared(label: ET.Element) -> list[dict[str, Any]]:
+    """The attributes a ``<label>`` of the CVAT ``<meta>`` declares, as CVAT's API lists them.
+
+    Args:
+        label: the ``<label>`` element.
+
+    Returns:
+        ``{name, input_type, mutable, default_value, values}`` per ``<attribute>`` (one value per line).
+    """
+    out = []
+    for attr in label.iter("attribute"):
+        out.append(
+            {
+                "name": _text(attr, "name"),
+                "input_type": _text(attr, "input_type"),
+                "mutable": _text(attr, "mutable").lower() != "false",
+                "default_value": _text(attr, "default_value"),
+                "values": [v.strip() for v in _text(attr, "values").splitlines() if v.strip()],
+            }
+        )
+    return out
+
+
+def _values(shape: ET.Element) -> dict[str, str | float | bool] | None:
+    """The ``<attribute name="...">value</attribute>`` children of a CVAT shape.
+
+    Args:
+        shape: the shape element.
+
+    Returns:
+        ``{name: text}``, or None when it has none.
+    """
+    found: dict[str, str | float | bool] = {
+        str(a.get("name")): (a.text or "").strip() for a in shape.findall("attribute") if a.get("name")
+    }
+    return found or None
 
 
 def _shape(ctx: ParseContext, shape: ET.Element, width: float, height: float, where: str) -> Label | None:

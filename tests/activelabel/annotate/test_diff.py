@@ -391,3 +391,95 @@ def test_diff_and_apply_count_the_accepted_pre_annotations(proj):
     assert counts["accepted"] == 1
     saved = load_annotations(folder).images[ids[1]]
     assert [(x.label, x.score, x.model) for x in saved] == [("cat", None, None), ("dog", 0.8, "m1")]
+
+
+@pytest.fixture
+def with_attributes(proj):
+    """The ``proj`` project with a choice for cats and a number for every class."""
+    store, project, manifest, ids, folder = proj
+    attributes = [
+        {"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["cat"]},
+        {"name": "age", "type": "number", "default": 1},
+    ]
+    return store, store.update(project.id, attributes=attributes), manifest, ids, folder
+
+
+def test_clean_indexed_cleans_the_attribute_values(with_attributes):
+    """#702: unknown, other-class, wrongly typed and default values are dropped; the class is respelled."""
+    _, project, _, _, _ = with_attributes
+    labels = [
+        Label("CAT", bbox=[0.1, 0.1, 0.4, 0.4], attributes={"color": "blue", "age": 3, "zzz": "x"}),
+        Label("dog", bbox=[0.6, 0.6, 0.2, 0.2], attributes={"color": "blue", "age": "old"}),
+        Label("cat", bbox=[0.2, 0.2, 0.2, 0.2], attributes={"color": "red", "age": 1.0}),
+        Label("cat", bbox=[0.3, 0.3, 0.2, 0.2]),
+    ]
+    kept, _ = d.clean_indexed(project, labels)
+    assert [(i, x.label, x.attributes) for i, x in kept] == [
+        (0, "cat", {"color": "blue", "age": 3.0}),
+        (1, "dog", None),
+        (2, "cat", None),
+        (3, "cat", None),
+    ]
+
+
+def test_compare_image_notes_the_labels_with_other_attribute_values():
+    old = [Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], attributes={"color": "red"}), box("dog")]
+    new = [Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], attributes={"color": "blue"}), box("dog")]
+    changes = d.compare_image(Task.DETECTION, old, new)
+    assert bool(changes) and changes.attributes == [new[0]] and not changes.edited and not changes.added
+    gained = d.compare_image(Task.DETECTION, [box("cat", 0.1, 0.1, 0.4, 0.4)], [new[0]])
+    assert gained.attributes == [new[0]] and not gained.edited
+    lost = d.compare_image(Task.DETECTION, [old[0]], [box("cat", 0.1, 0.1, 0.4, 0.4)])
+    assert len(lost.attributes) == 1 and lost.attributes[0].attributes is None
+    same = [Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], attributes={"color": "red"}), box("dog")]
+    assert not d.compare_image(Task.DETECTION, old, same)
+
+
+def test_a_label_edited_and_with_new_attributes_is_in_both_lists():
+    new = [Label("cat", bbox=[0.15, 0.1, 0.4, 0.4], attributes={"age": 5.0})]
+    changes = d.compare_image(Task.DETECTION, [box("cat", 0.1, 0.1, 0.4, 0.4)], new)
+    assert changes.edited == new and changes.attributes == new
+
+
+def test_an_attribute_only_change_counts_as_a_changed_image_but_not_as_an_edit(with_attributes):
+    _, project, _, ids, folder = with_attributes
+    blue = Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], attributes={"color": "blue"})
+    new = {ids[0]: [blue, box("dog", 0.6, 0.6, 0.2, 0.2)], ids[1]: []}
+    r = d.diff(folder, ids, new, project)
+    assert (r["images_changed"], r["edited"], r["added"], r["removed"], r["attributes"]) == (1, 0, 0, 0, 1)
+    assert r["examples"][0]["attributes"] == 1 and r["examples"][0]["edited"] == 0
+    assert r["per_class"].get("cat", {}).get("edited", 0) == 0
+
+
+def test_every_default_filled_in_by_a_tool_is_no_change(with_attributes):
+    _, project, _, ids, folder = with_attributes
+    filled = {
+        ids[0]: [
+            Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], attributes={"color": "red", "age": 1.0}),
+            Label("dog", bbox=[0.6, 0.6, 0.2, 0.2], attributes={"color": "red", "age": 1.0}),
+        ],
+        ids[1]: [],
+    }
+    r = d.diff(folder, ids, filled, project)
+    assert r["images_changed"] == 0 and r["attributes"] == 0
+
+
+def test_a_diff_without_attribute_changes_reports_zero(proj):
+    _, project, _, ids, folder = proj
+    r = d.diff(folder, ids, {ids[0]: [box("cat"), box("dog", 0.6, 0.6, 0.2, 0.2)], ids[1]: []}, project)
+    assert r["attributes"] == 0 and r["examples"] == []
+
+
+def test_apply_stores_the_cleaned_attribute_values_and_counts_them(with_attributes):
+    store, project, manifest, ids, folder = with_attributes
+    new = {
+        ids[0]: [
+            Label("cat", bbox=[0.1, 0.1, 0.4, 0.4], attributes={"color": "blue", "age": 1.0, "x": "y"}),
+            Label("dog", bbox=[0.6, 0.6, 0.2, 0.2], attributes={"color": "blue", "age": 4}),
+        ],
+        ids[1]: [],
+    }
+    counts = d.apply(store, project.id, manifest, ids, new)
+    assert counts["attributes"] == 2 and counts["edited"] == 0
+    saved = load_annotations(folder).images[ids[0]]
+    assert [x.attributes for x in saved] == [{"color": "blue"}, {"age": 4.0}]

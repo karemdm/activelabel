@@ -98,8 +98,9 @@ def image_labels(project: Project, project_dir: Any, image_id: str) -> dict[str,
         image_id: id of the image (an image without labels gives an empty list).
 
     Returns:
-        ``{labels, classes, keypoints, revision, tags}`` (``keypoints``: names, flip pairs and skeleton of the
-        project, see :meth:`activelabel.projects.Project.keypoint_schema`; ``tags``: the image's own tags).
+        ``{labels, classes, keypoints, attributes, revision, tags}`` (``keypoints``: names, flip pairs and
+        skeleton of the project, see :meth:`activelabel.projects.Project.keypoint_schema`; ``attributes``: the
+        project's label attributes, #702; ``tags``: the image's own tags).
     """
     annotations = load_annotations(project_dir)
     labels = annotations.images.get(image_id, []) if annotations else []
@@ -107,6 +108,7 @@ def image_labels(project: Project, project_dir: Any, image_id: str) -> dict[str,
         "labels": [lb.as_dict() for lb in labels],
         "classes": list(project.classes),
         "keypoints": project.keypoint_schema(),
+        "attributes": [dict(a) for a in project.attributes],
         "revision": revision(labels),
         "tags": load_tags(project_dir).get(image_id, []),
     }

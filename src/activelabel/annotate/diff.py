@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotate.base import Pulled
+from activelabel.attributes import clean_values
 from activelabel.backups import make_backup
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import image_tags as clean_tags
@@ -154,20 +155,24 @@ class ImageChanges:
         edited: the new version of each label whose class or geometry changed.
         accepted: the new version of each pre-annotation that came back reviewed (#701); it is also in
             ``edited`` when its class or geometry changed too.
+        attributes: the new version of each label whose attribute values changed (#702); it is also in
+            ``edited`` when its class or geometry changed too.
     """
 
     added: list[Label] = field(default_factory=list)
     removed: list[Label] = field(default_factory=list)
     edited: list[Label] = field(default_factory=list)
     accepted: list[Label] = field(default_factory=list)
+    attributes: list[Label] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         """Whether anything changed.
 
         Returns:
-            True when there is an added, removed, edited or accepted label.
+            True when there is an added, removed, edited or accepted label, or one with other attribute
+            values.
         """
-        return bool(self.added or self.removed or self.edited or self.accepted)
+        return bool(self.added or self.removed or self.edited or self.accepted or self.attributes)
 
     def pair(self, old: Label, new: Label) -> None:
         """Note what changed between a project label and the tool's label paired with it.
@@ -180,6 +185,8 @@ class ImageChanges:
             self.edited.append(new)
         if is_preannotation(old) and not is_preannotation(new):
             self.accepted.append(new)
+        if (old.attributes or {}) != (new.attributes or {}):
+            self.attributes.append(new)
 
 
 def _compare_values(old: list[Label], new: list[Label]) -> ImageChanges:
@@ -198,7 +205,7 @@ def _compare_values(old: list[Label], new: list[Label]) -> ImageChanges:
     for target, label in after.items():
         if target not in before:
             changes.added.append(label)
-        elif not same_value(before[target].value, label.value):
+        elif not same_value(before[target].value, label.value):  # regression values have no attributes
             changes.edited.append(label)
     changes.removed = [lb for target, lb in before.items() if target not in after]
     return changes
@@ -288,6 +295,11 @@ def clean_indexed(
 ) -> tuple[list[tuple[int, Label]], dict[str, int]]:
     """Labels that fit the project: class names match the class list ignoring case, usable geometry.
 
+    The attribute values of each label are cleaned too (:func:`activelabel.attributes.clean_values`): values
+    of
+    attributes the project does not define for the class, of the wrong type or equal to the default are left
+    out, so a tool that fills in every default does not count as an edit.
+
     Args:
         project: the project (task and class list).
         labels: labels brought back from the tool.
@@ -301,6 +313,7 @@ def clean_indexed(
         ``polygon_too_few_points``, ``keypoints_count_mismatch``).
     """
     known = {c.lower(): c for c in project.classes}
+    specs = project.attribute_specs()
     dropped = {"no_geometry": 0, "multiple_classes": 0}
     out: list[tuple[int, Label]] = []
     for index, label in enumerate(labels):
@@ -309,7 +322,9 @@ def clean_indexed(
         if problem is not None:
             dropped[problem] = dropped.get(problem, 0) + 1
             continue
-        out.append((index, Label(**{**label.__dict__, "label": known.get(label.label.lower(), label.label)})))
+        name = known.get(label.label.lower(), label.label)
+        values = clean_values(specs, name, label.attributes)
+        out.append((index, Label(**{**label.__dict__, "label": name, "attributes": values})))
     if project.task is Task.CLASSIFICATION and len(out) > 1:
         dropped["multiple_classes"] = len(out) - 1
         out = out[:1]
@@ -483,6 +498,7 @@ def _compare_all(
     known = {c.lower() for c in project.classes}
     tally = _Tally(names)
     totals = dict.fromkeys(KINDS, 0)
+    attribute_total = 0
     tag_totals = {"added": 0, "removed": 0}
     stored_tags = load_tags(project_dir)
     unknown: dict[str, None] = {}
@@ -526,6 +542,7 @@ def _compare_all(
                 totals[kind] += len(items)
                 for label in items:
                     tally.bump(label, kind)
+            attribute_total += len(changes.attributes)
             if len(examples) < MAX_EXAMPLES:
                 examples.append(
                     {
@@ -535,6 +552,7 @@ def _compare_all(
                         "removed": len(changes.removed),
                         "edited": len(changes.edited),
                         "accepted": len(changes.accepted),
+                        "attributes": len(changes.attributes),
                         "tags_added": tags_added,
                         "tags_removed": tags_removed,
                     }
@@ -542,6 +560,7 @@ def _compare_all(
     result = {
         "images_changed": changed,
         **totals,
+        "attributes": attribute_total,
         "per_class": tally.per_class,
         "tags": tag_totals,
         "unknown_classes": list(unknown),
@@ -577,9 +596,10 @@ def diff(
         origins: the project label each label was written from, by image id (``Pulled.origins``), or None.
 
     Returns:
-        ``{images_changed, added, removed, edited, accepted, per_class, tags, unknown_classes, problems,
-        examples}`` (see docs/ANNOTATION.md); ``accepted`` counts the pre-annotations that come back reviewed
-        (#701); ``tags`` is ``{added, removed}``: the tags of the images and of their labels
+        ``{images_changed, added, removed, edited, accepted, attributes, per_class, tags, unknown_classes,
+        problems, examples}`` (see docs/ANNOTATION.md); ``accepted`` counts the pre-annotations that come back
+        reviewed (#701); ``attributes`` the labels whose attribute values changed (#702, also per image in
+        ``examples``); ``tags`` is ``{added, removed}``: the tags of the images and of their labels
         gained and lost, also given per image in ``examples`` (``tags_added``, ``tags_removed``). An image
         whose only change is its tags counts in ``images_changed``.
     """
@@ -701,6 +721,7 @@ def _apply_locked(
         "removed": summary["removed"],
         "edited": summary["edited"],
         "accepted": summary["accepted"],
+        "attributes": summary["attributes"],
         "tags": summary["tags"],
         "images_updated": len(cleaned),
         "new_classes": new_classes,

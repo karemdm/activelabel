@@ -143,3 +143,54 @@ test('#315: the keypoint editor is hidden for other types, and nothing about it 
     assert.equal('keypoint_names' in sent[0], false);
   } finally { restore(); }
 });
+
+test('diffView counts the label attributes changed only when there are some, in the totals and on the image (#702)', () => {
+  setMessages({ 'annotate.diff_attributes': 'Attributes changed' }, 'en');
+  const view = diffView(3, {
+    images_changed: 1, attributes: 3,
+    examples: [{ image_id: 'a', name: 'a.png', added: 0, edited: 0, removed: 0, attributes: 3 }],
+  });
+  assert.match(view.querySelector('.stat.attrs').textContent, /3.*Attributes changed/);
+  assert.match(view.querySelector('.diff-examples .attrs').textContent, /≈3/);
+  const none = diffView(3, { images_changed: 1, attributes: 0, examples: [{ image_id: 'a', name: 'a.png', attributes: 0 }] });
+  assert.equal(none.querySelector('.stat.attrs'), null);
+  assert.equal(none.querySelector('.diff-examples .attrs'), null);
+  assert.equal(diffView(3, { images_changed: 1 }).querySelector('.stat.attrs'), null);
+});
+
+const ATTRIBUTE_TEXTS = { ...KEYPOINT_TEXTS, 'attr.title': 'Attributes', 'attr.add': 'Add attribute', 'attr.name_of': 'Name of attribute {n}' };
+
+test('#702: the project dialog carries the attributes in the save, and the editor is gone for a regression project', async () => {
+  setMessages(ATTRIBUTE_TEXTS, 'en');
+  const attributes = [{ name: 'color', type: 'choice', options: ['red', 'blue'], default: 'blue', classes: ['car'], mutable: true }];
+  const project = { id: 23, name: 'Cars', description: '', task: 'detection', classes: ['car'], attributes };
+  const sent = [];
+  const { restore } = await openEditDialog(project, sent);
+  try {
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    assert.equal(dialog.querySelector('#e-attr').hidden, false);
+    assert.equal(dialog.querySelector('[aria-label="Name of attribute 1"]').value, 'color');
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].attributes, [{ name: 'color', type: 'choice', classes: ['car'], mutable: true, options: ['red', 'blue'], default: 'blue' }]);
+  } finally { restore(); }
+});
+
+test('#702: a regression project hides the attribute editor and sends no attributes', async () => {
+  setMessages(ATTRIBUTE_TEXTS, 'en');
+  const project = { id: 24, name: 'Ages', description: '', task: 'regression', classes: ['age'], attributes: [] };
+  const sent = [];
+  const { restore } = await openEditDialog(project, sent);
+  try {
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    assert.equal(dialog.querySelector('#e-attr').hidden, true);
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(sent.length, 1);
+    assert.equal('attributes' in sent[0], false);
+    dialog.querySelector('#e-task-detection').checked = true;   // another type shows it again
+    dialog.querySelector('#e-task-detection').dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(dialog.querySelector('#e-attr').hidden, false);
+  } finally { restore(); }
+});

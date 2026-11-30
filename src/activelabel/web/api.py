@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import Counter
 from dataclasses import asdict
 from functools import partial
 from pathlib import Path
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from activelabel import annotations as ann
 from activelabel import fiftyone_bridge
+from activelabel.attributes import as_text, effective_values
 from activelabel.backups import make_backup
 from activelabel.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.curation import issues, quality, similarity, uniqueness
@@ -67,6 +69,7 @@ class NewProject(BaseModel):
     keypoint_names: list[str] = Field(default_factory=list)
     keypoint_flip_pairs: list[list[int]] | None = None
     keypoint_skeleton: list[list[int]] = Field(default_factory=list)
+    attributes: list[dict[str, Any]] = Field(default_factory=list)  # see activelabel.attributes (#702)
 
 
 class ProjectChanges(BaseModel):
@@ -81,6 +84,7 @@ class ProjectChanges(BaseModel):
         None  # None given explicitly: the pairs are not defined (again)
     )
     keypoint_skeleton: list[list[int]] | None = None
+    attributes: list[dict[str, Any]] | None = None
     annotations: Literal["convert", "discard"] | None = (
         None  # what to do with the ground truth on a task change
     )
@@ -294,7 +298,7 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
     """Create a project (the id is automatic).
 
     Args:
-        body: Name, description, task, classes and keypoint schema of the new project.
+        body: Name, description, task, classes, keypoint schema and label attributes of the new project.
         state: The shared state of the application.
 
     Returns:
@@ -310,6 +314,7 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
             body.keypoint_names,
             body.keypoint_flip_pairs,
             body.keypoint_skeleton,
+            body.attributes,
         )
     except DamagedFile:
         raise  # a damaged file is not the caller's mistake: answered by the error handler
@@ -387,7 +392,7 @@ def _with_classes(annotations: AnnotationSet, project: Project) -> AnnotationSet
 
 @router.patch("/projects/{project_id}")
 def update_project(project_id: int, body: ProjectChanges, state: AppState = STATE) -> dict[str, Any]:
-    """Change name, description, task, classes or the keypoint schema (names, left/right pairs, skeleton).
+    """Change name, description, task, classes, keypoint schema (names, pairs, skeleton) or label attributes.
 
     Changing the task of a project whose ground truth is of another task needs ``annotations``:
     ``convert`` (when possible) or ``discard`` (a backup copy is kept). Without it the answer is
@@ -404,8 +409,8 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
 
     Args:
         project_id: Id of the project.
-        body: The fields to change (name, description, task, classes, keypoint schema and what to do with the
-            annotations).
+        body: The fields to change (name, description, task, classes, keypoint schema, label attributes and
+            what to do with the annotations).
         state: The shared state of the application.
 
     Returns:
@@ -1295,14 +1300,16 @@ def discard_annotations(project_id: int, token: str, state: AppState = STATE) ->
 
 @router.get("/projects/{project_id}/annotations")
 def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """What the project ground truth has: task, classes, labels per class.
+    """What the project ground truth has: task, classes, labels per class and per attribute value.
 
     Args:
         project_id: Id of the project.
         state: The shared state of the application.
 
     Returns:
-        The task, classes and counts of the ground truth, or ``{loaded: false}``.
+        The task, classes and counts of the ground truth, or ``{loaded: false}``. ``attribute_counts`` is
+        ``{attribute: {value: labels}}`` over the reviewed labels of the classes each attribute is for, a
+        label without a value counted under the default (#702; empty when the project has no attributes).
     """
     project = state.project(project_id)
     ground_truth = load_annotations(state.store.dir(project_id))
@@ -1310,6 +1317,8 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         return {"loaded": False}
     active = {r.id for r in state.manifest(project_id).active()}
     per_class: dict[str, int] = {}
+    specs = project.attribute_specs()
+    per_value: dict[str, Counter[str]] = {s.name: Counter() for s in specs}
     images = 0
     waiting = 0
     empty = 0
@@ -1325,6 +1334,8 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         images += 1
         for label in labels:
             per_class[label.label] = per_class.get(label.label, 0) + 1
+            for name, value in effective_values(specs, label.label, label.attributes).items():
+                per_value[name][as_text(value)] += 1
     return {
         "loaded": True,
         "task": ground_truth.task.value,
@@ -1335,6 +1346,7 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         "images_preannotated": waiting,
         "labels_total": sum(per_class.values()),
         "labels_per_class": dict(sorted(per_class.items(), key=lambda kv: -kv[1])),
+        "attribute_counts": {name: dict(counts.most_common()) for name, counts in per_value.items()},
         "source": {
             k: v for k, v in ground_truth.source.items() if k in ("format", "saved", "files", "last_session")
         },

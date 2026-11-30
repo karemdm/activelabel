@@ -222,3 +222,34 @@ test('the link of the FiftyOne button opens the FiftyOne tab on the session card
     window.history.pushState({}, '', '/');
   }
 });
+
+const summaryOf = (counts) => ({
+  loaded: true, task: 'detection', labels_total: 4, images_annotated: 2, labels_per_class: { car: 3, dog: 1 }, attribute_counts: counts,
+});
+
+test('the summary shows how many labels have each value of an attribute, a bool as yes/no (#702)', async () => {
+  setMessages({ 'ann.attributes': 'Attributes', 'attr.yes': 'yes', 'attr.no': 'no' }, 'en');
+  const counts = { color: { red: 2, blue: 1 }, parked: { true: 1, false: 3 }, empty: {} };
+  await withFetch((url) => (url.endsWith('/annotations') ? summaryOf(counts) : {}), async () => {
+    const panel = await mountPanel();
+    const box = panel.node.querySelector('#ann-attr-counts');
+    assert.equal(box.querySelector('h4').textContent, 'Attributes');
+    // each attribute's bars are titled with its name; one without values is left out
+    assert.deepEqual([...box.querySelectorAll('.ann-attr h4')].map((h) => h.textContent), ['color', 'parked']);
+    const [color, parked] = [...box.querySelectorAll('.ann-attr')].map((a) => a.textContent);
+    assert.match(color, /red.*2.*blue.*1/);
+    assert.match(parked, /yes.*1.*no.*3/);
+    panel.node.remove();
+  });
+});
+
+test('the summary shows no attribute block without attribute values (#702)', async () => {
+  for (const counts of [{}, undefined, { color: {} }]) {
+    await withFetch((url) => (url.endsWith('/annotations') ? summaryOf(counts) : {}), async () => {
+      const panel = await mountPanel();
+      assert.ok(panel.node.querySelector('.stat-tiles'), 'the summary itself is drawn');
+      assert.equal(panel.node.querySelector('#ann-attr-counts'), null);
+      panel.node.remove();
+    });
+  }
+});

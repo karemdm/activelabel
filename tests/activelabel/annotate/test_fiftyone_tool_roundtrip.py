@@ -1712,3 +1712,92 @@ def test_a_polygon_pre_annotation_accepted_keeps_its_shape(tmp_path):
     assert apply(scene, session).status_code == 200
     (got,) = scene.labels()[scene.ids[0]]
     assert got.score is None and got.polygons == [ring]
+
+
+# =====================================================================================
+# Label attributes (#702)
+# =====================================================================================
+ATTRIBUTES = [
+    {"name": "color", "type": "choice", "options": ["red", "blue"], "default": "red", "classes": ["cat"]},
+    {"name": "parked", "type": "bool"},
+    {"name": "note", "type": "text"},
+    {"name": "weight", "type": "number", "default": 1},
+]
+
+
+@pytest.fixture
+def attr_scene(tmp_path):
+    """A detection project with attributes: a choice for cats, a bool, a text and a number for every class."""
+    truth = {
+        0: [
+            Label("cat", bbox=[0.1, 0.125, 0.3, 0.375], attributes={"color": "blue", "weight": 2.5}),
+            Label("dog", bbox=[0.5, 0.25, 0.25, 0.5]),
+        ],
+        1: [Label("cat", bbox=[0.2, 0.1, 0.4, 0.5])],
+    }
+    scene = make_scene(tmp_path, Task.DETECTION, ["cat", "dog"], {})
+    reply = scene.client.patch(f"/api/projects/{scene.pid}", json={"attributes": ATTRIBUTES})
+    assert reply.status_code == 200, reply.text
+    put_truth(scene, truth)
+    return scene
+
+
+def test_attributes_are_sent_declared_and_offered_in_the_app(attr_scene):
+    flow(attr_scene)
+    dets = sample_of(attr_scene, 0).ground_truth.detections
+    assert (dets[0].color, dets[0].weight) == ("blue", 2.5)
+    assert getattr(dets[1], "color", None) is None  # a dog has no color
+    dataset = dataset_of(attr_scene)
+    assert dataset.has_field("ground_truth.detections.parked")
+    assert dataset.has_field("predictions.detections.color")
+    offered = {a["name"]: a for a in dataset.label_schemas["ground_truth"]["attributes"]}
+    assert offered["color"] == {
+        "name": "color",
+        "type": "str",
+        "component": "dropdown",
+        "values": ["red", "blue"],
+        "default": "red",
+    }
+    assert offered["parked"]["component"] == "checkbox"
+    assert offered["weight"]["type"] == "float"
+    assert "activelabel_model" not in offered and "confidence" not in offered
+
+
+def test_an_attribute_edited_in_the_app_comes_back_and_is_applied(attr_scene):
+    session, _ = flow(attr_scene)
+
+    def change(sample: Any) -> None:
+        cat, dog = sample.ground_truth.detections
+        cat.color = "red"  # back to the default: no value is kept
+        dog.parked = True
+        dog.color = "blue"  # cats only: dropped
+
+    edit(attr_scene, 0, change)
+    edit(attr_scene, 1, lambda s: setattr(s.ground_truth.detections[0], "note", "dented"))
+    diff = pull(attr_scene, session)
+    assert diff["attributes"] == 3
+    assert (diff["added"], diff["removed"], diff["edited"]) == (0, 0, 0)
+    assert diff["images_changed"] == 2
+    assert {x["name"]: x["attributes"] for x in diff["examples"]} == {"img0.png": 2, "img1.png": 1}
+    reply = apply(attr_scene, session)
+    assert reply.status_code == 200, reply.text
+    labels = attr_scene.labels()
+    cat, dog = labels[attr_scene.ids[0]]
+    assert cat.attributes == {"weight": 2.5}
+    assert dog.attributes == {"parked": True}
+    assert labels[attr_scene.ids[1]][0].attributes == {"note": "dented"}
+
+
+def test_a_new_attribute_type_replaces_the_declared_field(attr_scene):
+    flow(attr_scene)
+    changed = [*ATTRIBUTES[:3], {"name": "weight", "type": "text"}]
+    reply = attr_scene.client.patch(f"/api/projects/{attr_scene.pid}", json={"attributes": changed})
+    assert reply.status_code == 200, reply.text
+    project = attr_scene.state.project(attr_scene.pid)
+    manifest = attr_scene.state.manifest(attr_scene.pid)
+    dataset = bridge.sync_dataset(project, manifest, load_annotations(attr_scene.folder))
+    field = dataset.get_field("ground_truth.detections.weight")
+    assert type(field).__name__ == "StringField"
+    assert (
+        getattr(sample_of(attr_scene, 0).ground_truth.detections[0], "weight", None) is None
+    )  # 2.5 is no text
