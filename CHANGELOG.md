@@ -11,6 +11,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Fixed
+
+- An error message in a dialog (for example *Edit* of the project) no longer covers the dialog's buttons: messages
+  appear in a strip under the buttons, inside the dialog, on a computer and on a phone (#790).
+
 ## 0.5.0 - 2026-11-30
 
 ### Fixed

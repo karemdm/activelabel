@@ -38,7 +38,8 @@ Principles (from what went wrong in the previous tool):
 - **Touch**: interactive targets are at least 36 px; on a phone every button, tab, chip and field is at least
   44 × 44 px.
 - **Dialogs**: a head with the title and the close button that stays in view while a long dialog scrolls, and
-  a footer with the actions that stays at the bottom.
+  a footer with the actions that stays at the bottom. Messages (toasts) raised while a dialog is open appear in a
+  strip under that footer, inside the dialog, so they never cover its buttons.
 - The contrast of every pair of colour tokens, in light and in dark, is checked by
   `tests/activelabel/web/test_contrast.py`, which also keeps the task colours apart from each other, from the
   brand blue and from the status colours.
