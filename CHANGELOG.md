@@ -11,6 +11,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+## 0.5.0 - 2026-11-30
+
 ### Fixed
 
 - Going back or forward in the browser no longer shows an old page running old JavaScript after an update: pages are
