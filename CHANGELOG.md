@@ -48,6 +48,17 @@ the release notes, generated from the merged pull requests and grouped by label 
   classification, semantic segmentation and regression models refuse tiles (`tiles_kind_unsupported`). With
   test-time augmentation each tile is also flipped. Off by default; older runs, models and evaluations are
   unchanged.
+- **Text search and zero-shot classification in the curation (#624).** The similarity map can be made with an
+  image-text model, OpenCLIP ViT-B/32 (LAION, MIT) or SigLIP base (Apache-2.0), which also reads text. With such a
+  map, *Search by description* ranks the images by a short sentence ("a person partly hidden") and the grid of the
+  Curation step shows the best ones; *Classify without training* suggests one of the project's classes for each image
+  from a sentence per class (`a photo of a {}.`), with its confidence. The suggestions are kept apart from the
+  annotations (`zero_shot.json`), never written over them; the grid filters by suggested class, most confident first,
+  and the card and the image window show the suggestion. Both are CPU jobs of the global queue: the texts are read
+  in the training environment (the weights are downloaded only when you start one) and kept, so asking again needs
+  no model; without the packages of the model a clear message says to compute the map again. In FiftyOne the search
+  goes to the field `text_search` and the saved view *curation - text search*, the suggestions to the field
+  `zero_shot` (a classification with its confidence) and the saved view *curation - zero-shot*, both recorded as runs.
 
 ## 0.5.0 - 2026-11-30
 

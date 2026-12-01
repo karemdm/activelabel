@@ -197,7 +197,9 @@ test('#667: the images without a group have a neutral colour, a row of their own
   const seen = [];
   const block = similarityBlock({ projectId: 3, onMap: (m) => seen.push(m) });
   await withApi(DONE, () => block.load());
-  assert.deepEqual(seen.at(-1), { ready: true, noise: 1 });
+  assert.deepEqual(seen.at(-1), { ready: true, noise: 1, model: '' });
+  await withApi({ ...DONE, backbone: 'clip_vit_b32' }, () => block.load());
+  assert.equal(seen.at(-1).model, 'clip_vit_b32');   // the text search depends on the model of the map (#624)
   const row = block.node.querySelector('.sim-nogroup');
   assert.match(row.textContent, /No group.*1 image/);
   assert.match(row.querySelector('.sim-swatch').getAttribute('style'), /--group-none/);

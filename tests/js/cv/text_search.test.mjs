@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { COUNTS, gridQuery, percent, statusText, textSearchBlock, unavailableText } = await import('../../../src/activelabel/web/static/js/cv/text_search.js');
+
+setMessages({
+  'ts.title': 'Text search',
+  'ts.intro': 'Find images by text.',
+  'ts.needs_map': 'Compute the map with OpenCLIP or SigLIP first.',
+  'ts.needs_text_model': 'The map was made with {model}, which does not read text.',
+  'ts.model_used': 'Model of the map: {model}.',
+  'ts.search_title': 'Search by description',
+  'ts.query_label': 'Describe the images',
+  'ts.query_placeholder': 'a dog at night',
+  'ts.query_hint': 'English works best.',
+  'ts.count_label': 'Images',
+  'ts.search': 'Search',
+  'ts.cancel': 'Cancel',
+  'ts.query_empty': 'Type what the images should show.',
+  'ts.started': 'Search queued.',
+  'ts.search_done': '“{query}”: {n} images ranked.',
+  'ts.show': 'Show in the grid',
+  'ts.open_fo': 'Open in FiftyOne',
+  'ts.filter_query': 'Best images for “{query}”',
+  'ts.filter_class': 'Images suggested as {name}',
+  'ts.filter_clear': 'Show all',
+  'ts.zs_title': 'Classify without training',
+  'ts.template_label': 'Sentence of each class',
+  'ts.template_hint': '{} is the class name. Classes: {classes}.',
+  'ts.zs_start': 'Classify',
+  'ts.zs_started': 'Classification queued.',
+  'ts.zs_done': '{n} images have a suggested class.',
+  'ts.zs_filter': 'Suggested class',
+  'ts.zs_class_help': 'Mean confidence {confidence}',
+  'ts.zs_apart': 'Kept apart from the annotations.',
+  'ts.zs_needs_classes': 'Needs two classes.',
+  'ts.queued': 'Waiting in the queue',
+  'ts.phase.text': 'Reading the texts',
+  'ts.phase.scoring': 'Comparing',
+  'ts.phase.fiftyone': 'Sending to FiftyOne',
+  'ts.search_failed': 'Search failed: {error}',
+  'ts.zs_failed': 'Classification failed: {error}',
+  'ts.interrupted': 'closed',
+  'ts.cancelled': 'Cancelled',
+  'ts.outdated': 'Made with another model.',
+  'ts.fo_failed': 'FiftyOne: {error}',
+  'error.text_environment_needed': 'The training environment lacks {missing}.',
+}, 'en');
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
+const READY = { ready: true, reason: '', model: 'clip_vit_b32', label: 'OpenCLIP ViT-B/32', classes: ['cat', 'dog'], template: 'a photo of a {}.' };
+
+/** Runs fn with the API answering `answer(method, url)` (or the refusal `refuse` to the POSTs); returns what was asked. */
+async function withApi(answer, fn, refuse = null) {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || 'GET';
+    asked.push([method, url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
+    if (refuse && method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer(method, url)) };
+  };
+  try { await fn(); } finally { globalThis.fetch = real; }
+  return asked;
+}
+
+test('the status line follows the job', () => {
+  assert.equal(statusText({ status: 'queued' }, 'search'), 'Waiting in the queue');
+  assert.equal(statusText({ status: 'running', phase: 'scoring' }, 'search'), 'Comparing');
+  assert.equal(statusText({ status: 'running' }, 'zs'), 'Reading the texts');
+  assert.equal(statusText({ status: 'failed', error: 'interrupted' }, 'zs'), 'Classification failed: closed');
+  assert.equal(statusText({ status: 'failed', error: 'boom' }, 'search'), 'Search failed: boom');
+  assert.equal(statusText({ status: 'done' }, 'search'), '');
+  assert.equal(statusText({}, 'search'), '');
+});
+
+test('the grid query of a search or of a class, and the confidence as a percentage', () => {
+  assert.equal(gridQuery(null), null);
+  assert.deepEqual(gridQuery({ textQuery: 'a dog', textCount: 48 }), { status: 'active', textQuery: 'a dog', textCount: 48 });
+  assert.deepEqual(gridQuery({ zeroShot: 'cat' }), { status: 'active', zeroShot: 'cat' });
+  assert.equal(percent(0.874), '87%');
+  assert.ok(COUNTS.includes(48));
+});
+
+test('without a map of an image-text model the block says what to do', async () => {
+  assert.equal(unavailableText(READY), '');
+  assert.match(unavailableText({ ready: false, reason: 'similarity_map_needed' }), /OpenCLIP or SigLIP first/);
+  assert.match(unavailableText({ ready: false, reason: 'text_model_needed', label: 'DINOv2 small' }), /made with DINOv2 small/);
+  const block = textSearchBlock({ projectId: 3 });
+  await withApi(() => ({ available: { ready: false, reason: 'text_model_needed', label: 'MobileNetV3 small', classes: [] }, search: {}, zero_shot: {} }), () => block.load());
+  assert.match(block.node.textContent, /made with MobileNetV3 small, which does not read text/);
+  assert.equal(button(block.node, 'Search'), undefined);
+});
+
+test('a search is posted, followed, and its result filters the grid', async () => {
+  const filters = [];
+  const block = textSearchBlock({ projectId: 3, onFilter: (q) => filters.push(q) });
+  document.body.append(block.node, block.filterLine);   // a form submits only inside the page
+  let state = { available: READY, search: {}, zero_shot: {} };
+  const asked = await withApi((method) => (method === 'POST' ? { status: 'queued', asked: 'a dog' } : state), async () => {
+    await block.load();
+    const input = block.node.querySelector('#ts-query');
+    assert.equal(input.getAttribute('placeholder'), 'a dog at night');
+    assert.equal(button(block.node, 'Search').classList.contains('primary'), false);   // an optional tool: secondary
+    input.value = 'a dog';
+    input.dispatchEvent(new window.Event('input'));
+    button(block.node, 'Search').click();
+    await tick(); await tick();
+    assert.match(block.node.textContent, /Waiting in the queue/);
+    assert.equal(button(block.node, 'Search').disabled, true);
+    state = { available: READY, search: { status: 'done', query: 'a dog', images: 9 }, zero_shot: {} };
+    await block.load();
+  });
+  assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/3/curation/text-search', { query: 'a dog' }]);
+  assert.deepEqual(filters.at(-1), { status: 'active', textQuery: 'a dog', textCount: 48 });
+  assert.match(block.node.textContent, /“a dog”: 9 images ranked\./);
+  assert.equal(block.filterLine.hidden, false);
+  assert.match(block.filterLine.textContent, /Best images for “a dog”/);
+  button(block.filterLine, 'Show all').click();
+  assert.equal(filters.at(-1), null);
+  assert.equal(block.filterLine.hidden, true);
+  button(block.node, 'Show in the grid').click();
+  assert.equal(filters.at(-1).textQuery, 'a dog');
+  block.clear();   // the step chose another filter: no new request of the grid
+  assert.equal(block.filter(), null);
+  assert.equal(filters.at(-1).textQuery, 'a dog');
+});
+
+test('an empty description is not sent', async () => {
+  document.getElementById('toasts').replaceChildren();
+  const block = textSearchBlock({ projectId: 3 });
+  document.body.append(block.node);
+  const asked = await withApi(() => ({ available: READY, search: {}, zero_shot: {} }), async () => {
+    await block.load();
+    button(block.node, 'Search').click();
+    await tick();
+  });
+  assert.equal(asked.filter((a) => a[0] === 'POST').length, 0);
+  assert.match(document.getElementById('toasts').textContent, /Type what the images should show/);
+});
+
+test('the zero-shot classification posts the template and its classes filter the grid', async () => {
+  const filters = [];
+  const block = textSearchBlock({ projectId: 3, onFilter: (q) => filters.push(q) });
+  document.body.append(block.node, block.filterLine);   // a form submits only inside the page
+  const done = { status: 'done', template: 'a photo of a {}.', images: 5, summary: [{ name: 'cat', images: 3, confidence: 0.9 }, { name: 'dog', images: 0, confidence: 0 }], outdated: true };
+  const asked = await withApi((method) => (method === 'POST' ? { status: 'queued' } : { available: READY, search: {}, zero_shot: done }), async () => {
+    await block.load();
+    assert.equal(block.node.querySelector('#ts-template').value, 'a photo of a {}.');
+    assert.match(block.node.textContent, /\{\} is the class name\. Classes: cat, dog\./);
+    button(block.node, 'Classify').click();
+    await tick(); await tick();
+  });
+  assert.deepEqual(asked.find((a) => a[0] === 'POST'), ['POST', '/api/projects/3/curation/zero-shot', { template: 'a photo of a {}.' }]);
+  await withApi(() => ({ available: READY, search: {}, zero_shot: done }), () => block.load());
+  assert.match(block.node.textContent, /5 images have a suggested class\./);
+  assert.match(block.node.textContent, /Made with another model\./);
+  const chips = [...block.node.querySelectorAll('[data-act="ts-class"]')];
+  assert.deepEqual(chips.map((c) => c.dataset.class), ['cat', 'dog']);
+  assert.equal(chips[1].disabled, true);   // no image got this class
+  assert.equal(chips[0].title, 'Mean confidence 90%');
+  chips[0].click();
+  assert.deepEqual(filters.at(-1), { status: 'active', zeroShot: 'cat' });
+  assert.match(block.filterLine.textContent, /Images suggested as cat/);
+  assert.equal(block.node.querySelector('[data-act="ts-class"]').getAttribute('aria-pressed'), 'true');
+});
+
+test('a project without two classes cannot be classified, a refusal is said in plain words', async () => {
+  document.getElementById('toasts').replaceChildren();
+  const block = textSearchBlock({ projectId: 3 });
+  await withApi(() => ({ available: { ...READY, classes: [] }, search: {}, zero_shot: {} }), () => block.load());
+  assert.match(block.node.textContent, /Needs two classes\./);
+  assert.equal(button(block.node, 'Classify'), undefined);
+  const other = textSearchBlock({ projectId: 3 });
+  document.body.append(other.node);
+  await withApi(() => ({ available: READY, search: {}, zero_shot: {} }), async () => {
+    await other.load();
+    const input = other.node.querySelector('#ts-query');
+    input.value = 'x';
+    input.dispatchEvent(new window.Event('input'));
+    button(other.node, 'Search').click();
+    await tick(); await tick();
+  }, { status: 409, body: { code: 'text_environment_needed', params: { missing: ['transformers'] } } });
+  assert.match(document.getElementById('toasts').textContent, /lacks transformers/);
+});

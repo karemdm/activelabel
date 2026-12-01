@@ -2,10 +2,10 @@
 
 FiftyOne keeps, per dataset, the *runs* that computed something on it: brain runs (the similarity map's
 ``compute_visualization``, ``compute_mistakenness``, ``compute_hardness``), evaluations, annotation runs and
-custom runs. ActiveLabel records the analyses it computes itself (uniqueness, regrouping, the label check)
-as custom runs under stable keys (:data:`RUN_KEYS`), with the parameters and the time, so the App and
-:func:`listing` show what was computed and how. A new computation replaces the run of the same key; deleting
-the project deletes its dataset and every run with it.
+custom runs. ActiveLabel records the analyses it computes itself (uniqueness, regrouping, the label check,
+the text search and the zero-shot classification) as custom runs under stable keys (:data:`RUN_KEYS`), with
+the parameters and the time, so the App and :func:`listing` show what was computed and how. A new
+computation replaces the run of the same key; deleting the project deletes its dataset and every run with it.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ RUN_KEYS = {
     "clustering": "activelabel_clustering",
     "mistakenness": "activelabel_label_check",
     "evaluation": "activelabel_evaluation",  # one run per model: the key ends with ``_m<N>`` (#611)
+    "text_search": "activelabel_text_search",  # #624
+    "zero_shot": "activelabel_zero_shot",
 }
 #: Kinds of FiftyOne runs listed, with the collection methods that list them and describe one.
 _KINDS = (
@@ -48,7 +50,7 @@ def record(dataset: Any, analysis: str, suffix: str = "", **params: Any) -> str:
     Args:
         dataset: the project's FiftyOne dataset.
         analysis: a key of :data:`RUN_KEYS` (``uniqueness``, ``clustering``, ``mistakenness``,
-            ``evaluation``).
+            ``evaluation``, ``text_search``, ``zero_shot``).
         suffix: added to the key for an analysis that has one run per item (``_m2`` for model 2).
         **params: the parameters of the computation (JSON-ready), stored in the run's config.
 

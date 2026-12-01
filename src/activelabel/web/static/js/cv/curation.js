@@ -5,6 +5,7 @@ import { imageGrid, openLightbox } from './grid.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { ISSUES, issueName } from './names.js';
 import { NO_GROUP, similarityBlock } from './similarity.js';
+import { textSearchBlock } from './text_search.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
@@ -64,6 +65,8 @@ export function curationPanel(page) {
   let dists = null;
   let issue = '';
   let similar = null;  // {id, name}: the grid shows the images most similar to this one (#613)
+  let textFilter = null;  // the grid shows a text search or the images of one zero-shot class (#624)
+  let mapKey = '';  // the map and its model: the text search depends on them
   let view = 'active';
   let limitsOpen = false;
   let firstLoad = true;
@@ -87,10 +90,22 @@ export function curationPanel(page) {
   let noise = 0;
   const uniq = uniquenessBlock({ projectId, onChange: () => { grid.reload(); videoClips.load(); } });
   const videoClips = videoClipsBlock({ projectId, onChange: () => after() });
+  const txt = textSearchBlock({
+    ...page,
+    onFilter: (q) => {
+      textFilter = q;
+      if (q) { similar = null; drawSimilar(); if (view !== 'active') { view = 'active'; draw(); } }
+      grid.reload();
+    },
+  });
+  /** Leave the text search or zero-shot filter (another filter of the step was chosen). */
+  const leaveText = () => { textFilter = null; txt.clear(); };
+
   const sim = similarityBlock({
     ...page,
-    onMap: ({ ready, noise: n }) => {
+    onMap: ({ ready, noise: n, model }) => {
       uniq.setMap(ready);
+      if (`${ready}|${model || ''}` !== mapKey) { mapKey = `${ready}|${model || ''}`; txt.load(); }
       if (n !== noise) { noise = n; if (!noise && noGroup) { noGroup = false; grid.reload(); } drawNoGroup(); }
     },
   });
@@ -100,6 +115,7 @@ export function curationPanel(page) {
     selectable: true,
     query: () => (similar && view === 'active'
       ? { status: 'active', similar: similar.id, emptyText: t('cur.no_match') }
+      : textFilter && view === 'active' ? { ...textFilter, emptyText: t('cur.no_match') }
       : { ...uniq.query(), group: noGroup ? NO_GROUP : null, status: view, issue: view === 'active' ? (issue === ANY ? 'any' : issue) : '', emptyText: view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { countText.textContent = sel.size ? tn('cur.selected', sel.size) : ''; drawToolbar(); },
     onLoad: (total) => { filterTotal = total; drawToolbar(); },
@@ -112,6 +128,7 @@ export function curationPanel(page) {
   /** "Show similar" (#613): the grid keeps this image and the ones closest to it on the similarity map. */
   function showSimilar(img) {
     similar = { id: img.id, name: img.name };
+    leaveText();
     view = 'active';
     drawSimilar();
     grid.reload();
@@ -257,7 +274,7 @@ export function curationPanel(page) {
   }
 
   function choose(key) {
-    issue = key; similar = null; drawSimilar(); drawChips(); grid.reload();
+    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); grid.reload();
     const chosen = chipsBox.querySelector(`[data-issue="${key}"]`);
     if (chosen && chipsBox.contains(document.activeElement)) chosen.focus();
   }
@@ -379,7 +396,7 @@ export function curationPanel(page) {
       ...['active', 'excluded'].map((v) =>
         el('button', {
           type: 'button', class: `tab${view === v ? ' active' : ''}`, 'aria-pressed': view === v ? 'true' : 'false', 'data-view': v, 'data-act': v,
-          onclick: () => { view = v; similar = null; drawSimilar(); draw(); grid.reload(); },
+          onclick: () => { view = v; similar = null; leaveText(); drawSimilar(); draw(); grid.reload(); },
         }, v === 'active' ? t('cur.tab_active') : `${t('cur.tab_excluded')} (${num(excluded)})`)));
   }
 
@@ -497,9 +514,10 @@ export function curationPanel(page) {
     videoClips.node,
     distBox,
     sim.node,
+    txt.node,
     el('div', { class: 'cur-main' },
-      tabs, similarBox, chipsBox, uniq.controls, mapBox, toolbar, grid.node));
-  panel.mount = () => { load(); sim.load(); uniq.load(); videoClips.load(); };
-  panel.refresh = () => { load(); sim.load(); uniq.load(); videoClips.load(); };
+      tabs, similarBox, txt.filterLine, chipsBox, uniq.controls, mapBox, toolbar, grid.node));
+  panel.mount = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
+  panel.refresh = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
   return panel;
 }

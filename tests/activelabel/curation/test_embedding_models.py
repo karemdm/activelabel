@@ -36,3 +36,16 @@ def test_the_listing_marks_the_default_and_carries_what_the_interface_shows():
     assert [r["key"] for r in rows] == [m.key for m in embedding_models.MODELS]
     assert [r["key"] for r in rows if r["default"]] == [embedding_models.DEFAULT]
     assert {"label", "source", "checkpoint", "licence", "size_mb", "packages"} <= set(rows[0])
+
+
+def test_the_image_text_models_are_open_and_say_how_they_score_texts():
+    clip, siglip = embedding_models.get("clip_vit_b32"), embedding_models.get("siglip_base")
+    assert (clip.licence, clip.text) == ("MIT", "softmax") and clip.checkpoint.startswith("laion/")
+    assert (siglip.licence, siglip.text) == ("Apache-2.0", "sigmoid") and "sentencepiece" in siglip.packages
+    assert [m.key for m in embedding_models.MODELS if m.text] == ["clip_vit_b32", "siglip_base"]
+
+
+def test_only_the_image_text_models_read_text():
+    assert embedding_models.reads_text("clip_vit_b32") and embedding_models.reads_text("siglip_base")
+    assert not embedding_models.reads_text(embedding_models.DEFAULT)
+    assert not embedding_models.reads_text("dinov2_small") and not embedding_models.reads_text("gone")

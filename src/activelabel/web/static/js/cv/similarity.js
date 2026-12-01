@@ -142,8 +142,8 @@ export function mapSvg(points) {
   return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}">${dots}</svg>`;
 }
 
-/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise})` tells the
- *  step whether a map exists and how many images have no group. Returns {node, load}. */
+/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise, model})` tells the
+ *  step whether a map exists, how many images have no group and which model made it. Returns {node, load}. */
 export function similarityBlock(page) {
   const { projectId, ctx, jobStarted, onMap } = page;
   const node = el('section', { class: 'sim', 'aria-labelledby': 'h-sim' });
@@ -273,7 +273,7 @@ export function similarityBlock(page) {
     const active = ACTIVE(state);
     const regrouping = ACTIVE(cluster);
     const done = state.points && (state.points.ids || []).length > 0;
-    if (onMap) onMap({ ready: !!done, noise: done ? noiseCount(state.points) : 0 });
+    if (onMap) onMap({ ready: !!done, noise: done ? noiseCount(state.points) : 0, model: state.backbone || '' });
     /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */
     const startBtn = el('button', { type: 'button', class: 'btn', disabled: active || regrouping, onclick: (e) => start(e.currentTarget) },
       done ? t('sim.recompute') : t('sim.compute'));

@@ -162,7 +162,8 @@ project is its *type*.)
    training refuses such images with `dataset_images_missing` / `dataset_images_changed`.) The *Similarity map* groups similar images: *Compute map* reads every
    active image with a network of your choice in the training environment: the small ImageNet network of
    torchvision (default, BSD-3-Clause) or DINOv2 from Hugging Face (small or base, Apache-2.0), which tells near
-   duplicates and groups apart better but is slower on a CPU and needs the `transformers` package. The list shows
+   duplicates and groups apart better but is slower on a CPU and needs the `transformers` package, or an image-text
+   model, OpenCLIP ViT-B/32 (LAION, MIT) or SigLIP base (Apache-2.0), which also reads text. The list shows
    the licence and the download size of each; the weights go to the temporary folder of the computation and are
    removed afterwards. The first time it asks before installing PyTorch (and `transformers` for DINOv2), as the
    training dialog does; you also choose the device; at least 5 active images. The map records its model: a map
@@ -184,6 +185,18 @@ project is its *type*.)
    FiftyOne. Once scored, the grid can be sorted by it (*Most unique first* or *Most repeated first*) and filtered
    to the images with a uniqueness *below* a value, which finds the near-repeated ones; the value shows on each card
    while one of them is on, and in the image detail. A notice says when the images changed since the scores.
+   *Text search and zero-shot classification* work on a map made by OpenCLIP or SigLIP (the block says so
+   otherwise). *Search by description* ranks the active images by a short sentence, in English for best results
+   ("a person partly hidden", "a photo taken at night"), and the grid shows the best 24 to 200, best first;
+   *Classify without training* gives each image the project class whose sentence fits it best (*Sentence of each
+   class*, `a photo of a {}.` by default, `{}` being the class) with its confidence (a softmax over the classes for
+   CLIP, a sigmoid per class for SigLIP). The suggestions are never written over the annotations: each class is a
+   filter of the grid, most confident first, and the card and the image window show the suggestion. Both are CPU
+   jobs of the global queue that read the texts with the map's model in the training environment (the weights are
+   downloaded only when you start one; texts already read are kept, so asking again is quick); without the packages
+   of the model the block asks to compute the map again. In FiftyOne the search fills the field `text_search` and the
+   saved view *curation - text search* (best 100), the suggestions the field `zero_shot` (a classification with its
+   confidence, apart from the ground truth) and the saved view *curation - zero-shot*.
    Each analysis is also recorded as a FiftyOne run (with its parameters and time) that the App lists next to FiftyOne's own.
 
    *Videos* (only when the project has video tasks) groups the frames of each video into **clips**, runs of

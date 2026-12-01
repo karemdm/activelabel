@@ -1,0 +1,180 @@
+import numpy as np
+import pytest
+from api_client import make_client, upload
+from sample_images import make_image
+from training_fakes import FAKE_EMBED_TEXT, FakeEnv, wait_for
+
+from activelabel.curation import similarity, text_search, text_search_job
+from activelabel.training.runner import TrainingRunner
+
+URL = "/api/projects/1/curation/text-search"
+ZS = "/api/projects/1/curation/zero-shot"
+IMAGES = "/api/projects/1/images"
+FINISHED = ("done", "failed", "cancelled")
+
+
+class ReadyEnv(FakeEnv):
+    """A training environment that has every package."""
+
+    def missing(self, packages):
+        return []
+
+
+class EmptyEnv(FakeEnv):
+    """A training environment that was removed."""
+
+    def missing(self, packages):
+        return list(packages)
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """A project of 6 images and 3 classes, with a runner whose text worker is the fake one (no torch)."""
+    test_client, state = make_client(tmp_path)
+    test_client.post(
+        "/api/projects", json={"name": "P", "task": "classification", "classes": ["c0", "c1", "c2"]}
+    )
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(6)]
+    assert upload(test_client, 1, paths).status_code == 200
+    (tmp_path / "embed_text.py").write_text(FAKE_EMBED_TEXT)
+    state.runner = TrainingRunner(
+        tmp_path / "ws",
+        state.store.dir,
+        lambda: [1],
+        environment=ReadyEnv(tmp_path / "ws"),
+        scripts=lambda kind: tmp_path / "train.py",
+        poll=0.05,
+    )
+    monkeypatch.setattr(text_search_job, "_publish", lambda *args: "")
+    yield test_client, state
+    state.runner.shutdown()
+
+
+def save_map(state, backbone="clip_vit_b32"):
+    """A map whose image k points along axis k % 4 (the fake worker makes one-hot texts on a digit)."""
+    ids = [r.id for r in state.manifest(1).active()]
+    vectors = np.zeros((len(ids), 4), dtype=np.float32)
+    for k in range(len(ids)):
+        vectors[k, k % 4] = 1.0
+    store = similarity.SimilarityStore(state.store.dir(1))
+    store.save_vectors(ids, vectors, backbone)
+    store.update(status="done", backbone=backbone)
+    return ids
+
+
+def finished(test_client, part):
+    return lambda: (s := test_client.get(URL).json()[part]).get("status") in FINISHED and s
+
+
+def test_before_a_map_nothing_can_be_searched(client):
+    test_client, _ = client
+    shown = test_client.get(URL).json()
+    assert shown["search"] == {} and shown["zero_shot"] == {}
+    assert shown["available"]["ready"] is False and shown["available"]["reason"] == "similarity_map_needed"
+    assert shown["available"]["classes"] == ["c0", "c1", "c2"] and "{}" in shown["available"]["template"]
+    response = test_client.post(URL, json={"query": "a dog"})
+    assert response.status_code == 409 and response.json()["code"] == "similarity_map_needed"
+    assert test_client.get("/api/projects/9/curation/text-search").status_code == 404
+
+
+def test_a_map_of_an_image_only_model_says_which_model_is_needed(client):
+    test_client, state = client
+    save_map(state, backbone="mobilenet_v3_small")
+    available = test_client.get(URL).json()["available"]
+    assert available["reason"] == "text_model_needed" and available["label"] == "MobileNetV3 small"
+    response = test_client.post(ZS, json={})
+    assert response.status_code == 409 and response.json()["code"] == "text_model_needed"
+
+
+def test_without_the_training_environment_the_conflict_names_the_packages(client, tmp_path):
+    test_client, state = client
+    save_map(state)
+    state.runner.environment = EmptyEnv(tmp_path / "ws")
+    response = test_client.post(URL, json={"query": "a dog"})
+    assert response.status_code == 409 and response.json()["code"] == "text_environment_needed"
+    assert "transformers" in response.json()["params"]["missing"]
+
+
+def test_a_search_filters_the_gallery_best_first(client):
+    test_client, state = client
+    ids = save_map(state)
+    assert test_client.get(URL).json()["available"]["ready"] is True
+    queued = test_client.post(URL, json={"query": " photo  of 1 "})
+    assert queued.status_code == 200 and queued.json()["asked"] == "photo of 1"
+    done = wait_for(finished(test_client, "search"))
+    assert done["status"] == "done" and done["images"] == 6 and "scores" not in done
+    page = test_client.get(IMAGES, params={"text_query": "photo of 1", "text_count": 2}).json()
+    assert page["total"] == 2 and [i["id"] for i in page["items"]][0] in (ids[1], ids[5])
+    assert {i["id"] for i in page["items"]} == {ids[1], ids[5]}
+    assert page["items"][0]["text_score"] == pytest.approx(1.0)
+    stale = test_client.get(IMAGES, params={"text_query": "another"})
+    assert stale.status_code == 409 and stale.json()["code"] == "text_search_needed"
+    test_client.post(URL, json={"query": "slow"})  # a newer search runs: the finished one is still shown
+    wait_for(lambda: test_client.get(URL).json()["search"].get("status") == "running")
+    assert test_client.get(IMAGES, params={"text_query": "photo of 1"}).json()["total"] == 6
+    test_client.post(f"{URL}/cancel")
+    wait_for(finished(test_client, "search"))
+
+
+def test_an_empty_description_is_refused(client):
+    test_client, state = client
+    save_map(state)
+    response = test_client.post(URL, json={"query": "   "})
+    assert response.status_code == 400 and response.json()["code"] == "text_query_empty"
+
+
+def test_zero_shot_suggestions_filter_the_gallery_and_show_on_the_cards(client):
+    test_client, state = client
+    ids = save_map(state)
+    queued = test_client.post(ZS, json={"template": "class {}"})
+    assert queued.status_code == 200 and queued.json()["asked"] == "class {}"
+    done = wait_for(finished(test_client, "zero_shot"))
+    assert done["classes"] == ["c0", "c1", "c2"]
+    assert done["status"] == "done" and "predictions" not in done
+    assert [row["images"] for row in done["summary"]] == [3, 2, 1]
+    page = test_client.get(IMAGES, params={"zero_shot": "c1"}).json()
+    assert {i["id"] for i in page["items"]} == {ids[1], ids[5]}
+    card = page["items"][0]["zero_shot"]
+    assert card["label"] == "c1" and card["confidence"] > 0.99
+    everyone = test_client.get(IMAGES).json()["items"]
+    assert all("zero_shot" in item for item in everyone)
+    assert not any(item.get("labels") for item in everyone)  # the suggestions are not labels
+
+
+def test_a_bad_template_or_too_few_classes_is_refused(client):
+    test_client, state = client
+    save_map(state)
+    response = test_client.post(ZS, json={"template": "no place"})
+    assert response.status_code == 400 and response.json()["code"] == "zero_shot_template"
+    test_client.post("/api/projects", json={"name": "Q", "task": "classification", "classes": ["only"]})
+    response = test_client.post("/api/projects/2/curation/zero-shot", json={})
+    assert response.status_code == 400 and response.json()["code"] == "zero_shot_needs_classes"
+
+
+def test_one_at_a_time_and_cancel(client):
+    test_client, state = client
+    save_map(state)
+    test_client.post(URL, json={"query": "slow"})
+    wait_for(lambda: test_client.get(URL).json()["search"].get("status") == "running")
+    again = test_client.post(URL, json={"query": "x"})
+    assert again.status_code == 409 and again.json()["code"] == "text_search_running"
+    cancelled = test_client.post(f"{URL}/cancel").json()
+    assert "scores" not in cancelled
+    assert wait_for(finished(test_client, "search"))["status"] == "cancelled"
+    assert test_client.post(f"{ZS}/cancel").json() == {}
+
+
+def test_while_the_map_is_computed_nothing_starts(client):
+    test_client, state = client
+    save_map(state)
+    similarity.SimilarityStore(state.store.dir(1)).update(status="queued", job="j")
+    state.runner.tool_job = lambda job_id: object()  # the map's job is known: it is still queued
+    response = test_client.post(ZS, json={})
+    assert response.status_code == 409 and response.json()["code"] == "similarity_running"
+
+
+def test_the_default_template_is_used_without_a_body(client):
+    test_client, state = client
+    save_map(state)
+    assert test_client.post(ZS).json()["asked"] == text_search.DEFAULT_TEMPLATE
+    wait_for(finished(test_client, "zero_shot"))

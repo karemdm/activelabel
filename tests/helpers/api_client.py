@@ -24,6 +24,7 @@ from activelabel.web import (
     similarity_api,
     sync_api,
     tasks_api,
+    text_search_api,
     training_api,
     uniqueness_api,
     values_api,
@@ -60,6 +61,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     app.include_router(mistakenness_api.router)
     app.include_router(fiftyone_runs_api.router)
     app.include_router(uniqueness_api.router)
+    app.include_router(text_search_api.router)
     app.include_router(values_api.router)
     app.include_router(video_api.router)
     app.include_router(video_curation_api.router)

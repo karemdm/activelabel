@@ -148,8 +148,8 @@ project deletes its recorded dataset (and the plain-named one only when it holds
 
 **Runs.** Each analysis that writes to the dataset is also recorded as a FiftyOne custom run, with its
 parameters and time, under a stable key: `activelabel_uniqueness`, `activelabel_clustering` (the regrouping)
-`activelabel_label_check` (the label check) and `activelabel_evaluation_m<N>` (the evaluation of model N, next to FiftyOne's own
-evaluation `eval_m<N>`); a new computation replaces the run of its key. The similarity
+`activelabel_label_check` (the label check), `activelabel_text_search` and `activelabel_zero_shot` (#624) and
+`activelabel_evaluation_m<N>` (the evaluation of model N, next to FiftyOne's own evaluation `eval_m<N>`); a new computation replaces the run of its key. The similarity
 map itself is FiftyOne's brain run `activelabel_similarity`. `GET .../curation/runs` lists every run of the
 dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/curation/fiftyone_runs.py`).
 
@@ -290,7 +290,7 @@ running.
 | DELETE | `/projects/{id}` | `{confirm_name}` | `{deleted: id}` |
 | POST | `/projects/{id}/images` | multipart `files` (images and/or .zip); creates a new task with the next automatic name ("Task <n>", docs/TASKS.md) | ingest report (+ `task`) |
 | POST | `/projects/{id}/images/folder` | `{path}`; needs `ACTIVELABEL_IMPORT_ROOT` (400 otherwise), the path must be inside it; API only, the interface has no button for it | job (folder import) |
-| GET | `/projects/{id}/images` | `status` (`active` default, `excluded`, `all`), `issue` (a flag, or `any` for every flagged image), `ids` (comma separated; the items keep this order unless `sort` or `similar_to`), `task`, `job` (needs `task`), `dataset`, `part` and `fold` (need `dataset`), `sort` (`uniqueness_desc` or `uniqueness_asc`, by the saved uniqueness; unscored images last), `unique_below` (0..1: only scored images below it), `group` (a group of the similarity map; `-1` the images HDBSCAN left without one; #667), `similar_to` (an image: it and the `similar_count` images closest to it on the similarity map, 24 by default, nearest first, ahead of `sort`; #613), `offset`, `limit` (60 by default, at most 500) | `{total, items}` (classification projects: each item has `classes`; regression projects: each item has `values`, the ones given or accepted by a person, and `suggested`, the predicted values to review, `{target: {value, model}}`, #712; a scored image has `uniqueness`; with `similar_to` each item has `distance`; an image held by a task has `task: {id, name}`); 409 `similarity_map_needed`, 404 `image_not_on_map` |
+| GET | `/projects/{id}/images` | `status` (`active` default, `excluded`, `all`), `issue` (a flag, or `any` for every flagged image), `ids` (comma separated; the items keep this order unless `sort` or `similar_to`), `task`, `job` (needs `task`), `dataset`, `part` and `fold` (need `dataset`), `sort` (`uniqueness_desc` or `uniqueness_asc`, by the saved uniqueness; unscored images last), `unique_below` (0..1: only scored images below it), `group` (a group of the similarity map; `-1` the images HDBSCAN left without one; #667), `similar_to` (an image: it and the `similar_count` images closest to it on the similarity map, 24 by default, nearest first, ahead of `sort`; #613), `text_query` (the description of the last text search: its best `text_count` images, 48 by default, best first; #624), `zero_shot` (a class: the images the last zero-shot classification suggested it for, most confident first), `offset`, `limit` (60 by default, at most 500) | `{total, items}` (classification projects: each item has `classes`; regression projects: each item has `values`, the ones given or accepted by a person, and `suggested`, the predicted values to review, `{target: {value, model}}`, #712; a scored image has `uniqueness`; with `similar_to` each item has `distance`; with `text_query` each item has `text_score` (the cosine); an image with a zero-shot suggestion has `zero_shot: {label, confidence}`; an image held by a task has `task: {id, name}`); 409 `similarity_map_needed`, 404 `image_not_on_map`, 409 `text_search_needed` |
 | GET | `/projects/{id}/images/{image_id}/thumb` | | JPEG |
 | GET | `/projects/{id}/images/{image_id}/file` | | original file |
 | GET, PUT | `/projects/{id}/images/{image_id}/labels` (GET also feeds the image viewer's drawing) | PUT: `{labels, revision, add_classes?}` (docs/ANNOTATION.md) | `{labels, classes, keypoints, attributes, revision, tags}` / `{labels, revision, classes}` |
@@ -327,6 +327,10 @@ running.
 | GET | `/projects/{id}/curation/uniqueness` | | the state of the uniqueness scoring (`{}` before the first one) with the `scores` (image id to 0..1) and `outdated` (the scored images differ from the active ones) |
 | POST | `/projects/{id}/curation/uniqueness` | | the state, queued (CPU lane); 409 `uniqueness_running` while one is queued or running, 409 `similarity_map_needed` without the embeddings of the similarity map; the state has `other_model` when the map now was made with another model than the scores |
 | POST | `/projects/{id}/curation/uniqueness/cancel` | | the state (the previous scores stay) |
+| GET | `/projects/{id}/curation/text-search` | | `{available, search, zero_shot}` (#624): `available` is `{ready, reason, model, label, classes, template}` (`reason` `similarity_map_needed` or `text_model_needed` when the map is not made by an image-text model, `clip_vit_b32` or `siglip_base`; `classes` empty when the project cannot be classified); `search` the search (status, `asked`: what the job queued or running last was asked; the last result: `query`, `images`, the scores staying on the server and shown by the grid until a newer result is ready); `zero_shot` the classification (status, `asked`; the last result: `template`, `classes`, `summary`: `[{name, images, confidence}]`); each with `outdated` when the map's model changed since |
+| POST | `/projects/{id}/curation/text-search` | `{query}` | the search, queued (CPU lane); the texts are embedded by the worker `embed_text.py` with the map's model, or read from `text_vectors.json` when asked before; 409 `text_search_running`, `similarity_running`, `similarity_map_needed`, `text_model_needed`, `text_environment_needed` (`missing` packages), 400 `text_query_empty`, `text_query_long` |
+| POST | `/projects/{id}/curation/zero-shot` | `{template}` (`a photo of a {}.` by default) | the classification with the project's classes, queued (CPU lane); the suggestions go to `zero_shot.json`, never to the annotations; 409 as the search (`zero_shot_running`), 400 `zero_shot_needs_classes` (fewer than 2 classes, or regression), `zero_shot_template` |
+| POST | `/projects/{id}/curation/text-search/cancel`, `/projects/{id}/curation/zero-shot/cancel` | | the state (the previous result stays) |
 | GET | `/projects/{id}/curation/video` | `distance` (0 to 1, above 0: the distance between consecutive frames that ends a clip; default 0.1 on embeddings, 0.2 on hashes) | `{videos, scored}`; each video has `id`, `name`, `fps`, `frames`, `active`, `excluded`, `near_duplicates`, `uniqueness` (mean), `basis` (`embeddings`, `hash` or `none`: one clip), `distance` and `clips` (`index`, `image` of its first frame, `first`, `last`, `start`, `count`, `active`, `excluded`, `near_duplicates`, `uniqueness`) |
 | GET | `/projects/{id}/curation/video/{video}` | `distance` | the video as above plus `frames_total` and `frames`: a row per frame in video order (`id`, `frame`, `time`, `status`, `uniqueness`, `issues`, `clip`); 404 `video_not_found` |
 | POST | `/projects/{id}/curation/video/{video}/thin` | `{every (1..10000, default 2), clip (default: every clip), pick (`step`: the first of each block of `every`; `unique`: the most unique one), distance, apply, restore}` | `{keep, drop, changed}`. Without `apply` only counts (nothing changes). With `apply` the active frames that are not kept are excluded with the reason `video_thin`. With `restore` it brings back, instead, the frames excluded with that reason (`keep` counts them); frames excluded for another reason stay. 404 `video_clip_not_found` |
@@ -384,7 +388,7 @@ See [ANNOTATION.md](ANNOTATION.md) (`/annotation-tools`, `/projects/{id}/annotat
 All the work of the app waits in one global queue (`scheduler.py`) with a **lane** per device. Heavy
 work goes to the lane of the device it computes on: training runs (a grid or all-folds run takes one
 place for all its children), pre-annotations, the embeddings of the similarity map (`similarity`, on the
-device chosen for it), the uniqueness of the images (`uniqueness`, `cpu`), the label check with a saved model (`mistakenness`, on the device chosen for it), the evaluation of a saved model (`evaluation`, on its device), the regrouping of the similarity map (`clustering`, `cpu`), ONNX and TorchScript exports (`cpu`), curation analyses (`cpu`) and video extractions (`cpu`). Light activities (import, sync, annotation transfer, FiftyOne) share the `light`
+device chosen for it), the uniqueness of the images (`uniqueness`, `cpu`), the label check with a saved model (`mistakenness`, on the device chosen for it), the evaluation of a saved model (`evaluation`, on its device), the regrouping of the similarity map (`clustering`, `cpu`), the text search and zero-shot classification (`text_search`, `zero_shot`, `cpu`), ONNX and TorchScript exports (`cpu`), curation analyses (`cpu`) and video extractions (`cpu`). Light activities (import, sync, annotation transfer, FiftyOne) share the `light`
 lane, one at a time. A lane runs at most its limit of jobs at once: `ACTIVELABEL_QUEUE_CPU` for `cpu`,
 `ACTIVELABEL_QUEUE_GPU` for each of `cuda:N` and `mps` (1 by default), `light` 1. Inside a lane the
 order is strict first come first served, whatever the project (no priority for short jobs: a position
@@ -394,7 +398,7 @@ The waiting and running jobs are written to `<workspace>/queue.json` on every ch
 waiting ones are queued again in the same order (a job whose project, run, model or video is gone is
 dropped); the ones that were running are listed as `interrupted`: a training run is then `failed`
 (`interrupted`) and can be resumed from its last checkpoint (docs/TRAINING.md), the others are asked again.
-A similarity map, a regrouping of it, a uniqueness scoring, a label check or a model evaluation is not queued again: one left queued or running is shown as `interrupted` and is computed
+A similarity map, a regrouping of it, a uniqueness scoring, a text search, a zero-shot classification, a label check or a model evaluation is not queued again: one left queued or running is shown as `interrupted` and is computed
 again from its button.
 
 | Method | Path | Body / query | Returns |
@@ -421,7 +425,7 @@ again from its button.
 ```
 
 Running items come first, then the waiting ones in queue order. `kind` is `training`, `preannotate`,
-`export`, `similarity`, `uniqueness`, `mistakenness`, `evaluation`, `clustering`, `analyze`, `video_task` or a light kind (`import_folder`, `sync_apply`...); `params` says what
+`export`, `similarity`, `uniqueness`, `mistakenness`, `evaluation`, `clustering`, `text_search`, `zero_shot`, `analyze`, `video_task` or a light kind (`import_folder`, `sync_apply`...); `params` says what
 it is about (`{"number": 3}` for a run or pre-annotation, `{"number", "format"}` for an export). The
 `queue_position` of a waiting run (`run.json`) is its `position` in its lane.
 

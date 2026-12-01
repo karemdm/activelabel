@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 from PIL import Image
+from tiny_hf import tiny_clip, tiny_clip_processor
 from worker_loader import load_worker
 
 from activelabel.curation import embedding_models
@@ -51,11 +52,12 @@ def test_embed_writes_one_row_per_readable_image(module, tmp_path, monkeypatch, 
 
 
 def test_the_worker_offers_the_models_of_the_application(module):
-    offered = {*module.BACKBONES, *module.HF_BACKBONES}
-    assert {m.key for m in embedding_models.MODELS} <= offered
+    hub = {**module.HF_BACKBONES, **module.image_text.CHECKPOINTS}
+    assert {m.key for m in embedding_models.MODELS} <= {*module.BACKBONES, *hub}
     for model in embedding_models.MODELS:
         if model.source == "huggingface":
-            assert module.HF_BACKBONES[model.key] == model.checkpoint
+            assert hub[model.key] == model.checkpoint
+        assert (model.key in module.image_text.CHECKPOINTS) == bool(model.text)
     assert module.DEFAULT_BACKBONE == embedding_models.DEFAULT
 
 
@@ -92,3 +94,24 @@ def test_dinov2_embeds_with_its_class_token(module, tmp_path, monkeypatch):
     assert totals == {"images": 1, "dims": 16, "backbone": "dinov2_small", "unreadable": 0}
     vectors = np.load(tmp_path / "out" / "vectors.npy")
     assert vectors.shape == (1, 16) and np.isclose(np.linalg.norm(vectors[0]), 1)
+
+
+def test_an_image_text_model_embeds_with_its_own_processor(module, tmp_path, monkeypatch):
+    hf = module.hf_models
+    if hf.transformers is None:
+        pytest.skip("transformers is not installed")
+    asked = []
+    monkeypatch.setattr(
+        hf.transformers.AutoModel, "from_pretrained", lambda c: asked.append(c) or tiny_clip(hf)
+    )
+    monkeypatch.setattr(
+        hf.transformers.AutoImageProcessor, "from_pretrained", lambda c: tiny_clip_processor(hf)
+    )
+    assert module.input_of("mobilenet_v3_small") is module.to_tensor
+    image = tmp_path / "a.png"
+    Image.new("RGB", (50, 30), (10, 200, 30)).save(image)
+    spec = {"items": [{"id": "a", "path": str(image)}], "backbone": "clip_vit_b32", "device": "cpu"}
+    totals = module.embed({**spec, "output": str(tmp_path / "out")})
+    assert totals == {"images": 1, "dims": 8, "backbone": "clip_vit_b32", "unreadable": 0}  # the projection
+    assert asked == [module.image_text.CHECKPOINTS["clip_vit_b32"]]
+    assert np.isclose(np.linalg.norm(np.load(tmp_path / "out" / "vectors.npy")[0]), 1)
