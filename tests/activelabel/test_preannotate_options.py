@@ -249,3 +249,9 @@ def test_a_model_trained_on_tiles_starts_from_its_tiles() -> None:
     plain = {o["name"]: o for o in po.schema("detection")}
     assert plain["tile_size"]["default"] == 0 and plain["tile_size"]["trained"] is False
     assert po.resolve("classification", None, None, trained) == po.resolve("classification", None)
+
+
+def test_an_open_vocabulary_model_lists_every_current_class_of_the_project() -> None:
+    card = {"source": "public", "open_vocabulary": True, "mapping": {}, "classes": []}
+    names = po.model_classes(card, ["cat", "traffic light"])
+    assert names == [{"name": "cat", "in_project": True}, {"name": "traffic light", "in_project": True}]

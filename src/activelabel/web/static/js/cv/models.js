@@ -149,7 +149,7 @@ export function modelsPanel(page) {
           ? el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'))
           : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', onclick: () => change(m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current'))),
       isOwn(m) ? ownMeta(m) : isPublic(m)
-        ? el('p', { class: 'muted tr-meta' }, el('span', { class: 'md-public' }, t('md.public_badge')), ` ${t('md.public_meta', { date: fmtDateTime(m.created) })}`)
+        ? el('p', { class: 'muted tr-meta' }, el('span', { class: 'md-public' }, t('md.public_badge')), ` ${t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) })}`)
         : el('p', { class: 'muted tr-meta' }, [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)].join(' · ')),
       isOwn(m) ? checkLine(m) : null,
       isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
@@ -238,6 +238,7 @@ export function modelsPanel(page) {
     if (!(data.models || []).length) { toast(t('md.public_none'), 'info', 5000); return; }
     const st = { id: data.models[0].id };
     const modelOf = () => data.models.find((x) => x.id === st.id);
+    const openVocab = () => !!modelOf().open_vocabulary;   // looks for the classes by name: no mapping (#625)
     const choices = el('div', { class: 'md-public-list', role: 'radiogroup', 'aria-label': t('md.public_model') });
     const note = el('textarea', { id: 'md-public-note', rows: '2', maxlength: '500' });
     const save = el('button', { type: 'submit', class: 'btn primary' }, t('md.public_add'));
@@ -253,29 +254,35 @@ export function modelsPanel(page) {
     function drawChoices() {
       fill(choices, ...data.models.map((m) => {
         const id = `md-pub-${m.id}`;
-        const input = el('input', { type: 'radio', name: 'md-pub', id, value: m.id, checked: m.id === st.id, onchange: () => { st.id = m.id; drawChoices(); editor.reset(m.classes, m.suggested); showClash(); } });
+        const input = el('input', { type: 'radio', name: 'md-pub', id, value: m.id, checked: m.id === st.id, onchange: () => { st.id = m.id; drawChoices(); editor.reset(m.classes, m.suggested); drawMapping(); showClash(); } });
         return el('label', { class: `md-public-choice${m.id === st.id ? ' selected' : ''}`, for: id }, input,
           el('span', { class: 'md-public-text' }, el('strong', null, m.label),
-            el('span', { class: 'muted' }, `${tr(`md.pub.${m.id}`, m.note)} · ${t('md.public_stats', { map: nf3.format(m.box_map), mb: num(m.size_mb) })}`)));
+            el('span', { class: 'muted' }, `${tr(`md.pub.${m.id}`, m.note)} · ${m.box_map == null ? t('md.public_size', { mb: num(m.size_mb) }) : t('md.public_stats', { map: nf3.format(m.box_map), mb: num(m.size_mb) })}`)));
       }));
     }
     drawChoices();
-    const mapBox = editor.node;
+    const mapField = el('fieldset', { class: 'field' });
+    const licence = el('p', { class: 'hint' });
+    function drawMapping() {
+      fill(mapField, el('legend', null, t('md.mapping')), openVocab() ? el('p', { class: 'hint md-open-vocab' }, t('md.public_open_vocab', { n: num(data.project_classes.length) })) : editor.node);
+      licence.textContent = t(openVocab() ? 'md.public_license_open' : 'md.public_license');
+    }
+    drawMapping();
     const dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'md-pub-t' },
       el('form', { class: 'dialog-body form', method: 'dialog' },
         el('h2', { id: 'md-pub-t' }, t('md.public_title')),
         el('p', { class: 'muted' }, t('md.public_intro')),
         el('fieldset', { class: 'field' }, el('legend', null, t('md.public_model')), choices),
-        el('fieldset', { class: 'field' }, el('legend', null, t('md.mapping')), mapBox),
+        mapField,
         el('div', { class: 'field' }, el('label', { for: 'md-public-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
-        el('p', { class: 'hint' }, t('md.public_license')),
+        licence,
         err,
         el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (showClash()) return;
-      const mapping = editor.mapping();
-      if (!Object.keys(mapping).length) { err.textContent = t('md.mapping_empty'); err.hidden = false; return; }
+      if (!openVocab() && showClash()) return;
+      const mapping = openVocab() ? {} : editor.mapping();
+      if (!openVocab() && !Object.keys(mapping).length) { err.textContent = t('md.mapping_empty'); err.hidden = false; return; }
       save.disabled = true;
       try {
         const m = await api('POST', `/projects/${projectId}/models/public`, { json: { public: st.id, mapping, note: note.value } });

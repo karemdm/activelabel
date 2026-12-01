@@ -40,6 +40,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   is left as it is. The job runs in the training environment (installed on first use, after a confirmation) in the
   queue, with its cancel button; the weights are downloaded only when the job starts and removed when it ends. API:
   `GET`/`POST /api/projects/{id}/box-masks`, `POST /api/projects/{id}/box-masks/cancel`.
+- **Open-vocabulary pre-annotation with OWL-ViT, OWLv2 and Grounding DINO (#625).** Three new public models
+  (Hugging Face `transformers`, Apache-2.0 weights) find the project's classes by their names, as typed, with no
+  training and no mapping: add one in *Models → Add a public model* and pre-annotate as usual. The chosen classes
+  are the text queries, the minimum confidence filters the boxes, and the review, the confidence summary,
+  test-time augmentation and tiles work as with the other detectors. The weights are downloaded from the Hugging
+  Face Hub only when a run starts, into its temporary folder; `transformers` is installed in the training
+  environment on first use.
 - **Tiles for large images with small objects (#331).** Detection and instance segmentation models can train
   and predict on overlapping square tiles (SAHI-style, no new package): objects of a few pixels keep their
   pixels instead of vanishing when a large photo is resized. Training: the model settings *Tile size (px)*,

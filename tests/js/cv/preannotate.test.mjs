@@ -213,3 +213,15 @@ test('#331: the tiles of a detector are settings of the form, their default the 
     pre.node.remove();
   }
 });
+
+test('#625: an open-vocabulary model says it looks for the chosen classes by name', async () => {
+  setMessages({ 'pre.model_open_vocab': 'Looks for each chosen class by its name' }, 'en');
+  const classes = [{ name: 'cat', in_project: true }, { name: 'traffic light', in_project: true }];
+  const model = { number: 3, supported: true, public: true, open_vocabulary: true, label: 'OWLv2 B/16 (open vocabulary)', task_kind: 'detection', options: [], classes };
+  const pre = preannotateBlock({ projectId: 6 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], runs: [] }, () => pre.load());
+  assert.equal(pre.node.querySelector('#pre-model-open').textContent, 'Looks for each chosen class by its name');
+  assert.match(pre.node.querySelector('#pre-model').getAttribute('aria-describedby'), /pre-model-open/);
+  pre.node.remove();
+});

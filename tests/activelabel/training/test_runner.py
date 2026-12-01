@@ -1307,3 +1307,19 @@ def test_the_children_of_a_grid_over_tile_sizes_record_their_tiles(setup):
     assert run["status"] == "done", run
     first, second = run["children"]
     assert "tiling" not in first and second["tiling"]["size"] == 32
+
+
+def test_an_open_vocabulary_model_looks_for_the_classes_kept_by_name(setup):
+    """#625: the spec's queries are the project's classes to keep; transformers is installed for it."""
+    _, state, runner = setup
+    state.store.update(1, task="detection", classes=["cat", "traffic light", "dog"])
+    number = ModelStore(state.store.dir(1)).add_public("owlvit_base_patch32", {}, ["cat"])["number"]
+    predictor = runner.predictor(1, number)
+    assert predictor.public.open_vocabulary and predictor.packages == ("torch", "torchvision", "transformers")
+    spec = runner.prediction_spec(predictor, [], {"confidence": 0.1}, ["dog", "cat"], "cpu")
+    assert spec["public"]["queries"] == ["cat", "dog"] and spec["public"]["builder"].startswith("owlvit:")
+    every = runner.prediction_spec(predictor, [], {"confidence": 0.1}, None, "cpu")["public"]["queries"]
+    assert every == ["cat", "traffic light", "dog"]  # the project's current classes, as typed
+    state.store.update(1, classes=[])
+    with pytest.raises(RunnerError, match="no class for this open-vocabulary model"):
+        runner.predictor(1, number)

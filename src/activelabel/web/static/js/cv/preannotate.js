@@ -164,7 +164,7 @@ export function preannotateBlock(page, hooks) {
     const running = (data.runs || []).find(ACTIVE);
     /* a saved model this version no longer knows is listed, disabled, and says why */
     const gone = (data.models || []).filter((m) => m.missing);
-    const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [model && model.value != null ? 'pre-model-detail' : null, gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { form.model = Number(e.target.value); form.query = ''; draw(true); } },
+    const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [model && model.value != null ? 'pre-model-detail' : null, model && model.open_vocabulary ? 'pre-model-open' : null, gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { form.model = Number(e.target.value); form.query = ''; draw(true); } },
       ...models.map((m) => el('option', { value: String(m.number), selected: m.number === form.model },
         modelOptionText(m))),
       ...gone.map((m) => el('option', { value: String(m.number), disabled: true }, `m${m.number} · ${m.label} · ${t('pre.model_missing')}`)));
@@ -183,6 +183,8 @@ export function preannotateBlock(page, hooks) {
       el('div', { class: 'pre-form' },
         el('div', { class: 'field' }, el('label', { for: 'pre-model' }, t('pre.model')), modelSel,
           model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: nf3.format(model.value) })) : null,
+          /* an open-vocabulary model (#625) looks for the chosen classes by their names */
+          model && model.open_vocabulary ? el('p', { class: 'hint', id: 'pre-model-open' }, t('pre.model_open_vocab')) : null,
           gone.length ? el('p', { class: 'hint', id: 'pre-model-hint' }, t('pre.model_missing_hint')) : null),
         el('div', { class: 'field' }, el('label', { for: 'pre-task' }, t('pre.task')), taskSel),
         el('fieldset', { class: 'field pre-scope' }, el('legend', null, t('pre.images')),

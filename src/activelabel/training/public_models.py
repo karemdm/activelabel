@@ -7,6 +7,11 @@ like every other download.
 
 The catalogue is data: each entry names the torchvision builder, the kind of task, the categories in
 the order of the network's outputs (index 0 is the background) and where the weights come from.
+
+An open-vocabulary entry (#625: OWL-ViT, OWLv2, Grounding DINO of Hugging Face ``transformers``) has no
+categories: it looks for the project's classes by their names, as typed, so it is added without a mapping and
+always writes the project's current classes. Its builder is ``<architecture>:<Hub checkpoint>``
+(``training/workers/open_vocab.py`` runs it) and it needs ``transformers`` in the training environment.
 """
 
 from __future__ import annotations
@@ -35,6 +40,9 @@ COCO_KEYPOINTS = (
     "right_knee", "left_ankle", "right_ankle",
 )  # fmt: skip
 SOURCE = "torchvision (BSD-3-Clause code); weights trained on COCO 2017"
+OPEN_SOURCE = "Hugging Face transformers (Apache-2.0 code); weights under the Apache-2.0 licence"
+TORCHVISION_PACKAGES = ("torch", "torchvision")  # what a public torchvision model needs
+OPEN_PACKAGES = ("torch", "torchvision", "transformers")  # what an open-vocabulary model needs
 
 
 @dataclass(frozen=True)
@@ -45,12 +53,17 @@ class PublicModel:
         id: catalogue id.
         label: name shown on screen.
         task_kind: ``detection`` or ``keypoints``.
-        builder: torchvision.models.detection builder name.
-        categories: output categories in index order (0 = background).
-        box_map: COCO box mAP reported by torchvision (for comparing the entries).
+        builder: torchvision.models.detection builder name, or ``<architecture>:<checkpoint>`` of an
+            open-vocabulary model.
+        categories: output categories in index order (0 = background; only the background for an
+            open-vocabulary model).
+        box_map: COCO box mAP reported by torchvision (for comparing the entries); None when not comparable.
         size_mb: download size of the weights.
         note: one line on when to choose it.
         keypoints: keypoint names (keypoint models only).
+        open_vocabulary: it looks for the project's classes by name (no categories, no mapping).
+        packages: what it needs in the training environment.
+        source: where the code and the weights come from, and their licences.
     """
 
     id: str
@@ -58,10 +71,13 @@ class PublicModel:
     task_kind: str
     builder: str
     categories: tuple[str, ...]
-    box_map: float
+    box_map: float | None
     size_mb: int
     note: str
     keypoints: tuple[str, ...] = field(default=())
+    open_vocabulary: bool = False
+    packages: tuple[str, ...] = TORCHVISION_PACKAGES
+    source: str = SOURCE
 
     def classes(self) -> list[str]:
         """Categories a project class can be mapped from (no background, no unused indexes).
@@ -80,8 +96,8 @@ class PublicModel:
         data = asdict(self)
         data["categories"] = list(self.categories)
         data["keypoints"] = list(self.keypoints)
+        data["packages"] = list(self.packages)
         data["classes"] = self.classes()
-        data["source"] = SOURCE
         return data
 
 
@@ -126,6 +142,45 @@ PUBLIC_MODELS: tuple[PublicModel, ...] = (
         226,
         "People with 17 body keypoints.",
         COCO_KEYPOINTS,
+    ),
+    PublicModel(
+        "owlvit_base_patch32",
+        "OWL-ViT B/32 (open vocabulary)",
+        "detection",
+        "owlvit:google/owlvit-base-patch32",
+        ("__background__",),
+        None,
+        613,
+        "Finds the project's classes by name; the fastest, often needs a lower confidence.",
+        open_vocabulary=True,
+        packages=OPEN_PACKAGES,
+        source=OPEN_SOURCE,
+    ),
+    PublicModel(
+        "owlv2_base_patch16_ensemble",
+        "OWLv2 B/16 (open vocabulary)",
+        "detection",
+        "owlv2:google/owlv2-base-patch16-ensemble",
+        ("__background__",),
+        None,
+        620,
+        "Finds the project's classes by name; better boxes than OWL-ViT, slower.",
+        open_vocabulary=True,
+        packages=OPEN_PACKAGES,
+        source=OPEN_SOURCE,
+    ),
+    PublicModel(
+        "grounding_dino_tiny",
+        "Grounding DINO Tiny (open vocabulary)",
+        "detection",
+        "grounding_dino:IDEA-Research/grounding-dino-tiny",
+        ("__background__",),
+        None,
+        690,
+        "Finds the project's classes by name; reads longer names as phrases, the slowest.",
+        open_vocabulary=True,
+        packages=OPEN_PACKAGES,
+        source=OPEN_SOURCE,
     ),
 )
 

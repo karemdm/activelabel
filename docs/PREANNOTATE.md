@@ -247,6 +247,18 @@ round of labels to review, not to replace a model trained on the project's own i
   dialog shows the COCO box mAP and the download size of each. There are no public models for
   classification or segmentation projects yet: for them the *Add a public model* button is hidden, and an empty
   *Models* step says there is no public model for the project type (and offers training instead).
+- **Open vocabulary** (#625): for detection projects the catalogue also has OWL-ViT B/32, OWLv2 B/16 and
+  Grounding DINO Tiny (Hugging Face `transformers`). They have no categories: they look for the project's classes
+  by their names, as typed, so they are added **without a mapping** and always use the project's *current*
+  classes (a class added later is looked for too). In *Pre-annotate* the classes chosen for the run are the text
+  queries (the others are not even looked for). OWL-ViT and OWLv2 score each query on its own; Grounding DINO
+  reads them as one text, `"class one. class two."`, and scores a class by the best of its tokens (it reads at
+  most 256 tokens: with many classes, pre-annotate fewer at a time). English names work best; an open-vocabulary
+  model usually needs a lower minimum confidence than a trained one (about 0.1 for OWL-ViT). Test-time
+  augmentation and tiles work as with any detector. Each run downloads the checkpoint from the Hugging Face Hub
+  into its temporary folder (removed at the end) and needs `torch`, `torchvision` and `transformers` in the
+  training environment (installed first when missing; `transformers` needs Python 3.11 or newer, and the run
+  says so otherwise). The dialog shows the download size instead of a COCO mAP.
 - **Mapping**: for each class of the project, the category of the model that stands for it
   (suggested when the names match, ignoring case, accents, `_` and `-`, or when a class is the Portuguese
   name of a COCO category, also in the plural: `gato` or `gatos` for `cat`, `pessoa` for `person`, `cachorro` or
@@ -268,12 +280,15 @@ round of labels to review, not to replace a model trained on the project's own i
 - A public model has no training results, no downloads and no ONNX export, and is left out of the
   comparison table. It can be the current model, renamed (note) and deleted like any other.
 - **Licence**: torchvision code is BSD-3; the weights were trained on COCO 2017. Check the terms of
-  the weights and of COCO before using the labels in a product.
+  the weights and of COCO before using the labels in a product. The open-vocabulary models (code and weights) are under the
+  Apache-2.0 licence.
 
 API: `GET /api/projects/{id}/models/public-catalog` (models for the project type, with the suggested
 mapping, and the project's classes); `POST /api/projects/{id}/models/public` with
 `{public, mapping, note}` (404 for an unknown model; 400 when it does not fit the project type, the
-mapping is empty, or names a category or class that does not exist). For a project type without public
+mapping is empty, or names a category or class that does not exist; an open-vocabulary model ignores the
+mapping, its card has `open_vocabulary: true`, and a project without classes gets
+`open_vocabulary_no_classes`). For a project type without public
 models the catalogue answer has an empty `models` list.
 
 ## Your own model
