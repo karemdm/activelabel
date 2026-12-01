@@ -32,6 +32,14 @@ the release notes, generated from the merged pull requests and grouped by label 
 - CI and the release smoke tests run on Linux and Windows only; the macOS jobs were removed because they kept runs waiting.
 ### Added
 
+- **Instance masks from boxes with SAM 2.1 (#626).** In a segmentation project, *Annotations → Pre-annotate →
+  Masks from boxes* (*Máscaras a partir das caixas*) turns every box without an outline, drawn by a person or
+  suggested by a model, into a mask suggestion: SAM 2.1 small or base+ (Meta, Apache-2.0, through `transformers`)
+  segments each box, the outline becomes polygons with the score SAM gives its mask, and the object waits for
+  review like any pre-annotation. Objects with an outline are never touched, and a box that changed during the job
+  is left as it is. The job runs in the training environment (installed on first use, after a confirmation) in the
+  queue, with its cancel button; the weights are downloaded only when the job starts and removed when it ends. API:
+  `GET`/`POST /api/projects/{id}/box-masks`, `POST /api/projects/{id}/box-masks/cancel`.
 - **Tiles for large images with small objects (#331).** Detection and instance segmentation models can train
   and predict on overlapping square tiles (SAHI-style, no new package): objects of a few pixels keep their
   pixels instead of vanishing when a large photo is resized. Training: the model settings *Tile size (px)*,

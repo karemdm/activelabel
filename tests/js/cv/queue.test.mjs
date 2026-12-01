@@ -30,13 +30,14 @@ async function withApi(answers, fn) {
 }
 
 test('the queue shows the heavy kinds of work only', () => {
-  assert.deepEqual(HEAVY_KINDS, ['training', 'preannotate', 'analyze', 'export']);
+  assert.deepEqual(HEAVY_KINDS, ['training', 'preannotate', 'analyze', 'export', 'box_masks']);
 });
 
 test('each kind is cancelled through its own route; an export cannot be', () => {
   assert.equal(cancelPath({ kind: 'training', project_id: 2, params: { number: 4 } }), '/projects/2/runs/4/cancel');
   assert.equal(cancelPath({ kind: 'preannotate', project_id: 2, params: { number: 1 } }), '/projects/2/preannotations/1/cancel');
   assert.equal(cancelPath({ kind: 'analyze', project_id: 2, id: 'a b' }), '/jobs/a%20b/cancel');
+  assert.equal(cancelPath({ kind: 'box_masks', project_id: 2, id: 'j' }), '/projects/2/box-masks/cancel');
   assert.equal(cancelPath({ kind: 'export', project_id: 2, params: { number: 1 } }), null);
 });
 

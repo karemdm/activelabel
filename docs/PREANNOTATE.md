@@ -358,6 +358,37 @@ models adds to an own model its `check`, `settings` (filled from what the files 
 `own_model_resize`, `own_model_keypoints`, `mapping_unknown_category`, `mapping_unknown_class` (400),
 `own_check_running` (409), `own_check_no_images`, `own_check_refused`, `own_model_not_own`.
 
+## Masks from boxes (SAM 2.1)
+
+In a segmentation project an object can have a box and no outline yet: a rectangle drawn by a person (in CVAT,
+FiftyOne or the files imported) or a box suggested by a model. **Annotations → Pre-annotate → Masks from boxes**
+(*Máscaras a partir das caixas*, #626) gives each of these boxes a mask with SAM 2.1 (Meta, Apache-2.0, run with
+`transformers`): choose the task and the model, *SAM 2.1 small* (about 185 MB of weights, the default) or
+*SAM 2.1 base+* (about 325 MB, finer edges, slower on a CPU), and *Make masks*.
+
+- Each box is the prompt of one object; the mask comes back as polygons (as the masks of a segmentation model,
+  see *Settings*), with the box of the mask, the score SAM gives its mask (its predicted IoU) as `score` and the SAM
+  model (`sam2.1-small`, `sam2.1-base`) as `model`. Class, track and attributes stay.
+- The object is then a pre-annotation: reviewed in CVAT, in FiftyOne or with *Accept as they are*. *Reject* removes
+  the object, its box included.
+- An object with an outline is never touched (a person's mask is never replaced). A box moved, re-classed,
+  outlined or deleted while the job ran is left as it is, and so is a box whose mask has no region; the result
+  counts them. Cancelling or a failure writes nothing.
+- The job runs in the training environment (torch, torchvision and transformers; the screen asks before installing
+  what is missing), in the global queue (one heavy job per device) with its cancel button. The weights are downloaded
+  into the job's temporary folder when it starts and removed when it ends, like every download of a run.
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/projects/{id}/box-masks` | `{models, default_model, tasks, packages, missing, install_needed, devices, job}`: the SAM models (`key`, `label`, `checkpoint`, `licence`, `size_mb`), the images and boxes without an outline per task, the packages the training environment lacks and the last job |
+| POST | `/api/projects/{id}/box-masks` | start: `{task}` or `{images: [ids]}` (neither: every image of the project), `model` (`sam2.1-small` when omitted) and `device` (`auto`). Answer: the job, queued |
+| POST | `/api/projects/{id}/box-masks/cancel` | cancel a queued or running job |
+
+The job (`box_masks.json`) has `status`, `phase` (`environment`, `masks`, `saving`), `done`/`total` and, when done,
+`result` with `images`, `objects` (masks written), `empty` (boxes with no mask found), `changed` (boxes that changed
+during the job) and `unreadable`. Errors: 400 `box_masks_needs_segmentation` (a project of another type),
+`no_boxes_to_segment`, `sam_model_unknown` and the device errors; 404 `task_not_found`; 409 `box_masks_running`.
+
 ## HTTP API
 
 | Method | Path | What |
