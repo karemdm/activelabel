@@ -11,25 +11,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
-### Fixed
+## 0.6.0 - 2026-12-01
 
-- An error message in a dialog (for example *Edit* of the project) no longer covers the dialog's buttons: messages
-  appear in a strip under the buttons, inside the dialog, on a computer and on a phone (#790).
-
-### Changed
-
-- **One primary button per screen, with the next step (#336).** Each screen has a single filled button, its next
-  action, and the others are outlined: *Add images* in the Gallery (opens *New task*); *Review N pre-annotated* in
-  the Annotations summary (the *To review* tile opens it too); *Exclude suggested (N)* in Curation, with *Reset
-  analysis* moved to the "…" menu and the similarity map's button outlined; *Train with this version* only on the
-  newest version while the project has no run; *Save as model* only on the newest finished run not saved yet, and
-  *Resume* outlined; in a run's ranking the curves shown are marked by a *Shown* label instead of a filled button;
-  *Pre-annotate with this one* only on the current model; in the FiftyOne tab either *Edit in FiftyOne* or the next
-  step of a waiting edit session, at the size of the other buttons. A *Next step* line with an outlined button leads
-  from the Annotations summary to Curation and from Curation to the data split.
-### Changed
-
-- CI and the release smoke tests run on Linux and Windows only; the macOS jobs were removed because they kept runs waiting.
 ### Added
 
 - **Instance masks from boxes with SAM 2.1 (#626).** In a segmentation project, *Annotations → Pre-annotate →
@@ -74,6 +57,24 @@ the release notes, generated from the merged pull requests and grouped by label 
   no model; without the packages of the model a clear message says to compute the map again. In FiftyOne the search
   goes to the field `text_search` and the saved view *curation - text search*, the suggestions to the field
   `zero_shot` (a classification with its confidence) and the saved view *curation - zero-shot*, both recorded as runs.
+
+### Changed
+
+- **One primary button per screen, with the next step (#336).** Each screen has a single filled button, its next
+  action, and the others are outlined: *Add images* in the Gallery (opens *New task*); *Review N pre-annotated* in
+  the Annotations summary (the *To review* tile opens it too); *Exclude suggested (N)* in Curation, with *Reset
+  analysis* moved to the "…" menu and the similarity map's button outlined; *Train with this version* only on the
+  newest version while the project has no run; *Save as model* only on the newest finished run not saved yet, and
+  *Resume* outlined; in a run's ranking the curves shown are marked by a *Shown* label instead of a filled button;
+  *Pre-annotate with this one* only on the current model; in the FiftyOne tab either *Edit in FiftyOne* or the next
+  step of a waiting edit session, at the size of the other buttons. A *Next step* line with an outlined button leads
+  from the Annotations summary to Curation and from Curation to the data split.
+- CI and the release smoke tests run on Linux and Windows only; the macOS jobs were removed because they kept runs waiting.
+
+### Fixed
+
+- An error message in a dialog (for example *Edit* of the project) no longer covers the dialog's buttons: messages
+  appear in a strip under the buttons, inside the dialog, on a computer and on a phone (#790).
 
 ## 0.5.0 - 2026-11-30
 
