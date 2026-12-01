@@ -11,7 +11,7 @@ Done since this review was written: stable error codes next to the English `deta
 and on failed jobs (`web/errors.py`, `errors.py`; docs/DESIGN.md lists them), limits on names, classes, job
 size, archives and video frames, one FiftyOne dataset name per project, a shared check of label content
 against the task, and a faster manifest; tests that mirror the source tree with a coverage floor of 80 %; CI
-on Linux, Windows and macOS from a path with accents and spaces, a check of the built wheel, the training
+on Linux and Windows from a path with accents and spaces, a check of the built wheel, the training
 workers tested with a real CPU PyTorch and a nightly run against a real CVAT; JavaScript unit tests and
 Playwright smoke tests of the interface; the interface split into native ES modules under `static/js`
 (`shell`, `integrations`, `cv`, `pages`) loaded from `main.js` with `<script type="module">`; training
@@ -38,7 +38,7 @@ dependencies of the app and a workspace check command.
 - **Heavy work is isolated.** Training, export and pre-annotation run in a separate environment and
   process, behind one queue, with temporary folders removed at the end and crash recovery at start-up.
 - **Tooling.** ruff (lint, docstrings, annotations, imports at the top), mypy with `disallow_untyped_defs`,
-  pre-commit, CI on Linux and Windows (Python 3.12; macOS after a merge), tests that mirror
+  pre-commit, CI on Linux and Windows (Python 3.12), tests that mirror
   the source tree, JavaScript and browser tests, a separate FiftyOne job.
 - **Documentation per feature**, with the HTTP contract next to the behaviour.
 

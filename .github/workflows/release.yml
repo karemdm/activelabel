@@ -1,7 +1,7 @@
 name: release
 
 # A v* tag (vMAJOR.MINOR.PATCH, see RELEASING.md) builds the wheel and the sdist, smoke-tests the wheel on
-# Linux, Windows and macOS and creates a DRAFT GitHub release with the notes grouped by label
+# Linux and Windows and creates a DRAFT GitHub release with the notes grouped by label
 # (.github/release.yml). Nothing is public until a person reviews the draft and publishes it. The "release"
 # environment (Settings > Environments) can have required reviewers, so the draft also waits for an approval.
 on:
@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

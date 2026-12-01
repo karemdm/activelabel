@@ -302,7 +302,7 @@ python -m pytest -m integration         # tests that use FiftyOne
 ```
 
 Continuous integration (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests:
-ruff, mypy and the fast tests with coverage on Linux and Windows (and macOS once a change is merged),
+ruff, mypy and the fast tests with coverage on Linux and Windows,
 from a path with accents and spaces, the FiftyOne tests, a check of the built wheel, the training workers with a CPU PyTorch, and the
 interface tests (JavaScript unit tests and Playwright). A nightly workflow tests the CVAT synchronisation
 against a real CVAT. The list of jobs and which ones must pass is in docs/DEVELOPMENT.md. The version comes
