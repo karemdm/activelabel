@@ -11,20 +11,21 @@ import { toastError } from '../shell/toast.js';
 import { progressBar } from '../shell/widgets.js';
 
 /** The kinds of work the queue shows (one at a time per device; the light jobs are not in it). */
-export const HEAVY_KINDS = ['training', 'preannotate', 'analyze', 'export'];
+export const HEAVY_KINDS = ['training', 'preannotate', 'analyze', 'export', 'box_masks'];
 
 /* the step of the project page where a kind of work is followed */
-const STEP_OF = { training: 'training', preannotate: 'annotations', analyze: 'curation', export: 'models' };
+const STEP_OF = { training: 'training', preannotate: 'annotations', analyze: 'curation', export: 'models', box_masks: 'annotations' };
 
 const isActive = (status) => status === 'queued' || status === 'running';
 
-/** How a job of the activity lists is cancelled: the runs, pre-annotations and analyses have their own route;
+/** How a job of the activity lists is cancelled: the runs, pre-annotations, analyses and masks from boxes have their own route;
  *  an export cannot be stopped (null). */
 export function cancelPath(job) {
   const n = job.params && job.params.number;
   if (job.kind === 'training' && n != null) return `/projects/${job.project_id}/runs/${n}/cancel`;
   if (job.kind === 'preannotate' && n != null) return `/projects/${job.project_id}/preannotations/${n}/cancel`;
   if (job.kind === 'analyze') return `/jobs/${encodeURIComponent(job.id)}/cancel`;
+  if (job.kind === 'box_masks') return `/projects/${job.project_id}/box-masks/cancel`;
   return null;
 }
 

@@ -374,6 +374,24 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
 4. Crie uma nova versão em *Divisão dos dados* e treine de novo. Pré-anotações não revisadas
    nunca entram numa versão do dataset.
 
+### Máscaras a partir das caixas (SAM 2.1)
+
+Num projeto de segmentação, um objeto pode ter só a caixa, sem contorno: um retângulo desenhado por uma pessoa ou
+uma caixa sugerida por um modelo. Em *Anotações*, aba *Pré-anotar*, o bloco *Máscaras a partir das caixas* dá uma
+máscara a cada uma dessas caixas com o SAM 2.1 (Meta, Apache-2.0):
+
+1. Escolha a task e o modelo: *SAM 2.1 small* (cerca de 185 MB de pesos, o padrão) ou *SAM 2.1 base+* (cerca de
+   325 MB, bordas mais finas e mais lento na CPU). A lista diz quantas caixas sem máscara cada task tem.
+2. Clique em *Criar máscaras* e confirme. Na primeira vez o ambiente de treinamento instala o que falta (torch,
+   torchvision, transformers); os pesos são baixados só quando o job começa e apagados quando ele termina. O job
+   entra na fila de processamento, onde dá para pará-lo.
+3. Cada caixa vira uma pré-anotação com o contorno em polígonos e a nota do SAM para a máscara; classe, track e
+   atributos ficam. Revise como qualquer pré-anotação (CVAT, FiftyOne ou *Aceitar como estão*). *Rejeitar* remove
+   o objeto, com a caixa.
+
+Objetos que já têm contorno nunca são alterados (a máscara de uma pessoa fica como está). Uma caixa mexida durante
+o job, ou sem região na máscara, fica como estava, e o resultado conta quantas foram. Parar o job não grava nada.
+
 ### Próximas imagens: o que anotar primeiro
 
 Em *Anotações*, aba *Próximas imagens*, fica o ciclo de aprendizado ativo:

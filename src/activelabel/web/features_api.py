@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel import optional
+from activelabel.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.curation.similarity_job import KIND as SIMILARITY_KIND
 from activelabel.curation.text_search_job import SEARCH, ZERO_SHOT
 from activelabel.training.environment import TrainingEnvironment, remove_tree
@@ -24,7 +25,7 @@ from activelabel.web.state import AppState, get_state
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 #: Kinds of job that use the training environment (it cannot be removed while one waits or runs).
-ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT)
+ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASKS_KIND)
 
 
 def folder_size(path: Path) -> int:

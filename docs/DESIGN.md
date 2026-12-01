@@ -90,6 +90,7 @@ Principles (from what went wrong in the previous tool):
   models/current.json the current model: {"model": N}; models/counter.json: {"next": N+1}
   preannotations.json pre-annotation runs; preannotations/p<N>.log: their logs (docs/PREANNOTATE.md);
                       preannotations/p<N>.signals.json: the confidence of each image (docs/ACTIVE_LEARNING.md)
+  box_masks.json      the last job of masks from boxes (SAM 2.1); box_masks.log: its log (docs/PREANNOTATE.md)
   active_learning.json rounds of active learning: the batches chosen to annotate (docs/ACTIVE_LEARNING.md)
   videos.json         source videos (id, name, fps, frames, duration, size) (docs/VIDEO.md)
   videos/<id>.<ext>   original videos; their selected frames become images
@@ -376,6 +377,7 @@ running.
 | GET, PATCH, DELETE, POST | `/projects/{id}/models/{n}`, `/export`, `/download/{kind}`, `/models/public`, `/models/public-catalog` | see [TRAINING.md](TRAINING.md) | |
 | POST, PATCH | `/projects/{id}/models/own`, `/models/{n}/own`, `/models/{n}/check`, `/models/{n}/check/cancel` | own models sent as a file or Hub id, their settings and check (#728): see [PREANNOTATE.md](PREANNOTATE.md) | the model card, with its `check` |
 | GET, POST | `/projects/{id}/preannotations`, `/accept`, `/reject`, `/{n}/cancel` | see [PREANNOTATE.md](PREANNOTATE.md) (`/accept` and `/reject` take a task, some images and some classes or targets) | |
+| GET, POST | `/projects/{id}/box-masks`, `/box-masks/cancel` | `{task}` or `{images}`, `model`, `device` (#626): see [PREANNOTATE.md](PREANNOTATE.md), *Masks from boxes* | what is needed and the last job / the job, queued |
 | GET, POST | `/projects/{id}/active-learning`, `/suggest`, `/rounds`, `/rounds/{n}`, `/review` | see [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md) | the overview / the next images / a new round / one round / the review order |
 
 ### Annotation tools, sync and import

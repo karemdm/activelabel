@@ -24,6 +24,7 @@ from activelabel.web import (
     annotate_api,
     api,
     backups_api,
+    box_masks_api,
     datasets_api,
     evaluation_api,
     features_api,
@@ -140,6 +141,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(models_api.router)
     app.include_router(evaluation_api.router)
     app.include_router(preannotate_api.router)
+    app.include_router(box_masks_api.router)
     app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
     app.include_router(mistakenness_api.router)

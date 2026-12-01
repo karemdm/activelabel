@@ -144,3 +144,34 @@ class TinyTokenizer:
             "input_ids": self.torch.tensor(ids),
             "attention_mask": self.torch.ones(len(ids), 7, dtype=self.torch.long),
         }
+
+
+def tiny_sam2(hf, side=128):
+    """A SAM 2.1 network and processor for images of ``side`` pixels (side a multiple of 64)."""
+    tf = hf.transformers
+    backbone = tf.Sam2HieraDetConfig(
+        hidden_size=8,
+        image_size=[side, side],
+        blocks_per_stage=[1, 1, 2, 1],
+        embed_dim_per_stage=[8, 16, 32, 64],
+        num_attention_heads_per_stage=[1, 1, 1, 1],
+        window_size_per_stage=[4, 4, 4, 4],
+        global_attention_blocks=[3],
+    )
+    vision = tf.Sam2VisionConfig(
+        backbone_config=backbone,
+        backbone_channel_list=[64, 32, 16, 8],
+        backbone_feature_sizes=[[side // 4] * 2, [side // 8] * 2, [side // 16] * 2],
+        fpn_hidden_size=32,
+    )
+    config = tf.Sam2Config(
+        vision_config=vision,
+        prompt_encoder_config=tf.Sam2PromptEncoderConfig(hidden_size=32, image_size=side, patch_size=16),
+        mask_decoder_config=tf.Sam2MaskDecoderConfig(
+            hidden_size=32, mlp_dim=64, num_attention_heads=2, iou_head_hidden_dim=32
+        ),
+    )
+    images = tf.Sam2ImageProcessor(
+        size={"height": side, "width": side}, mask_size={"height": side // 4, "width": side // 4}
+    )
+    return tf.Sam2Model(config), tf.Sam2Processor(image_processor=images, target_size=side)
