@@ -57,7 +57,8 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
 
     Returns:
         The models of the project that can pre-annotate, each with its details (an own model that is not
-        ready yet, #728, is listed with ``supported`` false and its ``blocker``).
+        ready yet, #728, is listed with ``supported`` false and its ``blocker``; an open-vocabulary model,
+        #625, has ``open_vocabulary`` and the project's classes).
     """
     project = state.project(project_id)
     project_task = project.task
@@ -78,6 +79,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 "model": card["model"],
                 "label": card.get("label") or (spec.label if spec else card["model"]),
                 "public": public,
+                "open_vocabulary": bool(card.get("open_vocabulary")),
                 "own": own,
                 "blocker": reason,
                 "missing": missing,

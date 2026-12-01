@@ -86,7 +86,6 @@ FAMILY_WORKER_FILES = {"ultralytics": "yolo.py"}
 OBJECT_KINDS = ("detection", "instance", "keypoints", "semantic")
 EXTRA_PACKAGES = ("pillow", "numpy")  # the workers need nothing else
 EXPORT_SCRIPT = WORKERS_DIR / "export_onnx.py"
-PUBLIC_PACKAGES = ("torch", "torchvision")  # what a public torchvision model needs
 PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
 #: Packages an export format needs besides the model's (installed only when a model is exported).
 EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx",), "torchscript": ()}
@@ -1624,6 +1623,8 @@ class TrainingRunner:
         project = self._project(project_id)
         if not preannotate.fits(kind, project.task):
             raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
+        if public is not None and public.open_vocabulary and not project.classes:
+            raise RunnerError("The project has no class for this open-vocabulary model to look for.")
         model_classes = list(card.get("classes") or [])
         removed = [c for c in model_classes if c not in project.classes]
         if model_classes and len(removed) == len(model_classes):
@@ -1636,7 +1637,7 @@ class TrainingRunner:
                 f"This model finds {expected_points} keypoints per object, but the labels of the "
                 f"project have {have_points}: use a model trained on this skeleton."
             )
-        packages = PUBLIC_PACKAGES if public else model.packages  # type: ignore[union-attr]
+        packages = public.packages if public else model.packages  # type: ignore[union-attr]
         return Predictor(card, folder, public, model, kind, project, removed, tuple(packages))
 
     def _own_predictor(
@@ -1692,7 +1693,8 @@ class TrainingRunner:
             device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
 
         Returns:
-            The spec (``spec.json``).
+            The spec (``spec.json``); the ``public`` part of an open-vocabulary model (#625) has the
+            ``queries``: the project's classes to keep, as typed.
         """
         card = predictor.card
         spec: dict[str, Any] = {
@@ -1717,6 +1719,9 @@ class TrainingRunner:
                 "mapping": dict(card.get("mapping") or {}),
                 "task": predictor.public.task_kind,
             }
+            if predictor.public.open_vocabulary:  # the classes to look for, by name (#625)
+                classes = predictor.project.classes
+                spec["public"]["queries"] = [c for c in classes if keep is None or c in keep]
         else:
             model = predictor.model
             assert model is not None

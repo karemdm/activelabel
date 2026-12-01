@@ -5,7 +5,13 @@ import pytest
 from training_fakes import FAKE_WORKER, FakeEnv, tmp_dirs, wait_for
 
 from activelabel.training.config import RunConfig
-from activelabel.training.models import ModelNotFound, ModelStore, export_formats, suggested_thresholds
+from activelabel.training.models import (
+    ModelError,
+    ModelNotFound,
+    ModelStore,
+    export_formats,
+    suggested_thresholds,
+)
 from activelabel.training.own_models import new_card
 from activelabel.training.runner import TrainingRunner
 from activelabel.training.runs import RunStore
@@ -348,3 +354,15 @@ def test_the_lock_of_a_project_is_shared_by_its_stores(tmp_path):
 def test_an_own_model_has_no_export_formats(tmp_path):
     card = ModelStore(tmp_path / "project").add_own(own_card_of(model="resnet18"), None)
     assert card["export_formats"] == [] and export_formats(card) == []
+
+
+def test_an_open_vocabulary_model_is_added_without_a_mapping_but_needs_classes(tmp_path):
+    """#625: it looks for the project's classes by name; a mapping sent is ignored."""
+    store = ModelStore(tmp_path)
+    with pytest.raises(ModelError) as error:
+        store.add_public("grounding_dino_tiny", {}, [])
+    assert error.value.code == "open_vocabulary_no_classes"
+    card = store.add_public("grounding_dino_tiny", {"x": "cat"}, ["cat", "dog"], "by name")
+    assert card["open_vocabulary"] and card["mapping"] == {} and card["classes"] == []
+    assert card["model"] == "grounding_dino:IDEA-Research/grounding-dino-tiny" and card["note"] == "by name"
+    assert not store.add_public("coco_fasterrcnn_mobilenet_v3", {"person": "cat"}, ["cat"])["open_vocabulary"]

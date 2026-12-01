@@ -106,6 +106,43 @@ test('a category is taken out with its own button and a class is cleared at once
   }
 });
 
+test('an open-vocabulary public model is added without a mapping (#625)', async () => {
+  setMessages({ 'md.public_open_vocab': 'No mapping: {n} classes by name', 'md.public_size': '{mb} MB download', 'md.public_license_open': 'Apache-2.0', 'md.public_license': 'BSD-3' }, 'en');
+  const ctx = { project: { id: 10, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 10, renderStepper: () => {}, showTab: () => {} });
+  const catalog = { models: [
+    { id: 'coco', label: 'COCO', note: '', box_map: 0.4, size_mb: 10, classes: ['car'], suggested: {} },
+    { id: 'owl', label: 'OWL', note: '', box_map: null, size_mb: 620, classes: [], suggested: {}, open_vocabulary: true },
+  ], project_classes: ['cat', 'traffic light'] };
+  const posted = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init && init.method === 'POST') posted.push(JSON.parse(init.body));
+    const body = String(url).endsWith('public-catalog') ? catalog : { models: [], number: 1 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    [...panel.node.querySelectorAll('button')].find((b) => b.className === 'btn').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const dlg = document.querySelector('dialog[open]');
+    assert.ok(dlg.querySelector('.md-map-rows'), 'a COCO model has the mapping');
+    assert.ok(dlg.textContent.includes('620 MB download') && dlg.textContent.includes('BSD-3'));
+    const owl = dlg.querySelector('#md-pub-owl');
+    owl.checked = true;
+    owl.dispatchEvent(new window.Event('change'));
+    assert.equal(dlg.querySelector('.md-map-rows'), null, 'no mapping for an open-vocabulary model');
+    assert.equal(dlg.querySelector('.md-open-vocab').textContent, 'No mapping: 2 classes by name');
+    assert.ok(dlg.textContent.includes('Apache-2.0'));
+    dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+  assert.deepEqual(posted[0], { public: 'owl', mapping: {}, note: '' });
+});
+
 test('a model card offers Evaluate and shows the result across the row, with the way to the worst images (#611)', async () => {
   setMessages({
     'md.evaluate': 'Evaluate', 'md.eval_help': 'Help', 'md.eval_title': 'Evaluation of m{n}', 'md.eval_where': '{part} of version {version}',

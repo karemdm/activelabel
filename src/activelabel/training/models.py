@@ -316,9 +316,13 @@ class ModelStore:
     ) -> dict[str, Any]:
         """Add a public pretrained model (no local training) as the next model.
 
+        An open-vocabulary model (#625) takes no mapping: it looks for the project's classes by name, so its
+        card has ``open_vocabulary`` and no mapping or classes (it writes the project's current classes).
+
         Args:
             public_id: id in training.public_models.
-            mapping: public category → project class; categories not in it are ignored.
+            mapping: public category → project class; categories not in it are ignored (an
+                open-vocabulary model ignores it).
             project_classes: the project's classes (every target of the mapping must be one).
             note: free text (at most 500 characters are kept).
 
@@ -326,14 +330,20 @@ class ModelStore:
             The card of the new model.
 
         Raises:
-            ModelError: unknown public model, an empty mapping, or a category or class that does not
-                exist.
+            ModelError: unknown public model, an empty mapping, a category or class that does not exist, or
+                an open-vocabulary model for a project without classes.
         """
         model = get_public(public_id)
         if model is None:
             raise ModelError("public_model_not_found", "This public model does not exist.")
+        if model.open_vocabulary:
+            if not project_classes:
+                raise ModelError(
+                    "open_vocabulary_no_classes", "Add the project's classes first: the model looks for them."
+                )
+            mapping = {}
         mapping = {str(k): str(v) for k, v in (mapping or {}).items() if v}
-        if not mapping:
+        if not mapping and not model.open_vocabulary:
             raise ModelError(
                 "mapping_empty", "Map at least one of the model's categories to a class of the project."
             )
@@ -366,6 +376,7 @@ class ModelStore:
                 "num_keypoints": len(model.keypoints) or None,
                 "mapping": mapping,
                 "classes": [c for c in project_classes if c in set(mapping.values())],
+                "open_vocabulary": model.open_vocabulary,
                 "metric": "",
                 "value": None,
                 "size": None,

@@ -314,16 +314,21 @@ def model_classes(card: dict[str, Any], project_classes: list[str]) -> list[dict
     """Classes a saved model can write, with whether the project still has each one.
 
     A trained model knows the project's classes at its training; a public or own model only the project
-    classes its categories are mapped to.
+    classes its categories are mapped to; an open-vocabulary model (#625) looks for every current class of the
+    project by name.
 
     Args:
-        card: the saved model's card (``classes``, or ``source`` ``public`` or ``own`` and ``mapping``).
+        card: the saved model's card (``classes``, or ``source`` ``public`` or ``own`` and ``mapping``, or
+            ``open_vocabulary``).
         project_classes: the project's current classes.
 
     Returns:
-        ``[{"name", "in_project"}]``, without repeats, in the model's order.
+        ``[{"name", "in_project"}]``, without repeats, in the model's order (the project's, for an
+        open-vocabulary model).
     """
-    if card.get("source") in ("public", "own"):
+    if card.get("open_vocabulary"):
+        names = list(project_classes)
+    elif card.get("source") in ("public", "own"):
         names = list((card.get("mapping") or {}).values())
     else:
         names = list(card.get("classes") or [])

@@ -197,3 +197,70 @@ def test_suggestions_translate_portuguese_names_and_keep_exact_ones_first():
     suggested = suggest_mapping(detector, ["gato", "Cão", "pessoa", "carro", "solda"])
     assert suggested == {"person": "pessoa", "car": "carro", "cat": "gato", "dog": "Cão"}
     assert suggest_mapping(detector, ["gato", "cat"])["cat"] == "cat"
+
+
+FAKE_OPEN_PREDICT = textwrap.dedent(
+    """
+    import json, sys
+    from pathlib import Path
+
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    Path(spec["items"][0]["path"]).with_name("open_spec.json").write_text(json.dumps(spec))
+    for step, item in enumerate(spec["items"], start=1):
+        labels = [
+            {"label": q, "bbox": [0.1, 0.1, 0.2, 0.3], "score": 0.7, "model": spec["model"]}
+            for q in spec["public"]["queries"]
+        ]
+        print(json.dumps({"event": "prediction", "id": item["id"], "labels": labels}), flush=True)
+        print(json.dumps({"event": "progress", "step": step, "steps": len(spec["items"])}), flush=True)
+    print(json.dumps({"event": "done", "results": {"images": len(spec["items"])}}), flush=True)
+    """
+)
+
+
+def test_open_vocabulary_entries_need_transformers_and_no_mapping():
+    """#625: OWL-ViT, OWLv2 and Grounding DINO look for the project's classes by name."""
+    found = [m for m in PUBLIC_MODELS if m.open_vocabulary]
+    assert [m.builder.split(":")[0] for m in found] == ["owlvit", "owlv2", "grounding_dino"]
+    for model in found:
+        data = model.as_dict()
+        assert model.task_kind == "detection" and model.classes() == [] and data["box_map"] is None
+        assert "transformers" in data["packages"] and "Apache-2.0" in data["source"]
+        assert suggest_mapping(model, ["cat", "person"]) == {}
+    assert all(m.packages == ("torch", "torchvision") for m in PUBLIC_MODELS if not m.open_vocabulary)
+
+
+def test_an_open_vocabulary_model_pre_annotates_the_chosen_classes_by_name(det, tmp_path):
+    client, state, runner = det
+    (tmp_path / "predict.py").write_text(FAKE_OPEN_PREDICT)
+    catalog = client.get("/api/projects/2/models/public-catalog").json()["models"]
+    owl = next(m for m in catalog if m["id"] == "owlv2_base_patch16_ensemble")
+    assert owl["open_vocabulary"] and owl["classes"] == [] and owl["suggested"] == {}
+    body = {"public": "owlv2_base_patch16_ensemble", "mapping": {"person": "person"}}  # a mapping is ignored
+    card = client.post("/api/projects/2/models/public", json=body).json()
+    assert card["open_vocabulary"] and card["mapping"] == {} and card["classes"] == []
+    assert (
+        client.patch("/api/projects/2", json={"classes": ["person", "car", "traffic light"]}).status_code
+        == 200
+    )
+
+    model = client.get("/api/projects/2/preannotations").json()["models"][0]
+    assert model["supported"] and model["open_vocabulary"]
+    assert [c["name"] for c in model["classes"]] == ["person", "car", "traffic light"]
+    task = client.get("/api/projects/2/preannotations").json()["tasks"][0]["id"]
+    picked = ["car", "traffic light"]
+    resp = client.post("/api/projects/2/preannotations", json={"model": 1, "task": task, "classes": picked})
+    assert resp.status_code == 200, resp.text
+    run = wait_for(
+        lambda: (
+            (r := client.get("/api/projects/2/preannotations").json()["runs"][0])["status"]
+            in ("done", "failed")
+            and r
+        )
+    )
+    assert run["status"] == "done", run
+    spec = json.loads(next(Path(state.store.dir(2)).rglob("open_spec.json")).read_text())
+    assert spec["public"]["queries"] == picked and spec["public"]["builder"].startswith("owlv2:")
+    assert runner.environment.ensured[-1][:3] == ["torch", "torchvision", "transformers"]
+    labels = next(iter(load_annotations(state.store.dir(2)).images.values()))
+    assert [lb.label for lb in labels] == picked and labels[0].score == 0.7 and labels[0].model == "m1"

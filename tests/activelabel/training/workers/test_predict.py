@@ -4,6 +4,7 @@ import math
 import numpy as np
 import pytest
 from PIL import Image
+from tiny_hf import tiny_owl
 from worker_loader import WORKERS, load_worker
 
 try:  # torch lives only in the worker environment; tests that need it are skipped without it
@@ -605,3 +606,91 @@ def test_a_small_untrained_detector_runs_on_tiles_end_to_end(module, tmp_path, c
         x, y, w, h = label["bbox"]
         assert 0 <= x and 0 <= y and w > 0 and h > 0 and x + w <= 1 + 1e-6 and y + h <= 1 + 1e-6
     assert events[-1]["event"] != "error"
+
+
+# -- open-vocabulary models (#625) -------------------------------------------------------------------------
+
+
+class _BrightQueryFinder:
+    """An open-vocabulary engine: the second query around the bright pixels of what it is shown."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def run(self, image):
+        self.calls += 1
+        bright = np.asarray(image).mean(-1) > 128
+        if not bright.any():
+            return {"boxes": [], "labels": [], "scores": [], "keypoints": None, "masks": None}
+        ys, xs = np.nonzero(bright)
+        box = [float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)]
+        return {"boxes": [box], "labels": [2], "scores": [0.9], "keypoints": None, "masks": None}
+
+
+def _open_vocab_predict(module, monkeypatch, tmp_path, capsys, engine, keep=None, **options):
+    asked = []
+    monkeypatch.setattr(module.open_vocab, "open_engine", lambda *args: asked.append(args) or engine)
+    public = {
+        "builder": "owlv2:google/owlv2-base-patch16-ensemble",
+        "categories": ["__background__"],
+        "mapping": {},
+        "task": "detection",
+        "queries": ["cat", "traffic light"],
+    }
+    item = {"id": "i0", "path": _square_photo(tmp_path / "a.png")}
+    spec = {"public": public, "task": "detection", "threshold": 0.3, "model": "m2", "items": [item]}
+    module.predict({**spec, "device": "cpu", "keep": keep, "options": {"nms_iou": 0.5, **options}})
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (prediction,) = [e for e in events if e["event"] == "prediction"]
+    return prediction, asked
+
+
+@pytest.mark.parametrize(
+    "options", [{}, {"tta": True}, {"tile_size": 128, "tile_overlap": 0.25, "tile_full_image": True}]
+)
+def test_an_open_vocabulary_model_writes_the_query_it_found(module, monkeypatch, tmp_path, capsys, options):
+    """#625: the queries are the classes; TTA (#325) and tiles (#331) run the engine like any other."""
+    if torch is None:
+        pytest.skip("needs torch")
+    engine = _BrightQueryFinder()
+    found, asked = _open_vocab_predict(module, monkeypatch, tmp_path, capsys, engine, **options)
+    (label,) = found["labels"]
+    assert label["label"] == "traffic light" and label["model"] == "m2" and label["score"] == 0.9
+    assert label["bbox"] == pytest.approx([0.3, 0.25, 0.075, 0.15]) and found["signals"] == {"scores": [0.9]}
+    builder, queries, device, floor = asked[0]
+    assert builder.startswith("owlv2:") and queries == ["cat", "traffic light"] and device == "cpu"
+    assert floor == pytest.approx(0.3 * module.SIGNAL_FLOOR)  # candidates for the confidence summary too
+    assert (
+        engine.calls == {0: 1, 1: 2, 3: 9}[len(options)]
+    )  # the photo, its mirror, or 4 x 2 tiles + the photo
+
+
+def test_an_open_vocabulary_model_drops_the_classes_not_chosen(module, monkeypatch, tmp_path, capsys):
+    if torch is None:
+        pytest.skip("needs torch")
+    found, _ = _open_vocab_predict(module, monkeypatch, tmp_path, capsys, _BrightQueryFinder(), keep=["cat"])
+    assert found["labels"] == []
+
+
+def test_a_tiny_owl_vit_pre_annotates_with_the_project_classes(module, monkeypatch, tmp_path, capsys):
+    """#625, end to end in the worker with a real (tiny, random) OWL-ViT built from a configuration."""
+    if torch is None or module.open_vocab.transformers is None:
+        pytest.skip("needs torch and transformers")
+    model, processor = tiny_owl(module.open_vocab)
+    asked = []
+    monkeypatch.setattr(
+        module.open_vocab,
+        "open_engine",
+        lambda builder, queries, device, floor: (
+            asked.append(queries)
+            or module.open_vocab.OpenVocabEngine(model, processor, "owlvit", queries, floor)
+        ),
+    )
+    public = {"builder": "owlvit:x", "categories": ["__background__"], "mapping": {}, "task": "detection"}
+    item = {"id": "i0", "path": _square_photo(tmp_path / "a.png")}
+    spec = {"public": {**public, "queries": ["cat", "dog"]}, "task": "detection", "threshold": 0.001}
+    module.predict({**spec, "model": "m1", "items": [item], "device": "cpu", "options": {"tta": True}})
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (prediction,) = [e for e in events if e["event"] == "prediction"]
+    assert asked == [["cat", "dog"]] and prediction["labels"]
+    assert {lb["label"] for lb in prediction["labels"]} <= {"cat", "dog"} and prediction["signals"]["scores"]

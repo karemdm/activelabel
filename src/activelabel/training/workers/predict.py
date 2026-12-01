@@ -15,10 +15,12 @@ classification ``prediction`` event also carries the raw ``logits``, for the lab
 ``flip_pairs`` (the left/right keypoint pairs of the project, which a keypoint model's test-time augmentation
 needs). For a public pretrained model the spec has ``public`` (``builder``, ``categories``, ``mapping``,
 ``task``) instead of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and
-categories missing from the mapping are dropped. For a model trained elsewhere (an own model, #728) the spec
-has ``own`` instead (see ``own_model.py``): the file is read safely, an ``inspected`` event (``found``,
-``needs``) says what it holds, and its ``mapping`` turns its categories into project classes (no ``mapping``:
-its own category names, for the check run of the model).
+categories missing from the mapping are dropped. An open-vocabulary public model (#625) has ``queries`` (the
+project classes to look for, as typed) in its ``public`` part: ``open_vocab.py`` downloads it from the Hugging
+Face Hub and runs it as an engine, and each query is the class it finds. For a model trained elsewhere (an
+own model, #728) the spec has ``own`` instead (see ``own_model.py``): the file is read safely, an
+``inspected`` event (``found``, ``needs``) says what it holds, and its ``mapping`` turns its categories into
+project classes (no ``mapping``: its own category names, for the check run of the model).
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), one ``prediction`` per image
 (``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image; a regression model
@@ -68,8 +70,9 @@ from PIL import Image, ImageOps
 from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import options, own_model, tiles, tta
+    from activelabel.training.workers import open_vocab, options, own_model, tiles, tta
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
+    import open_vocab  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
@@ -777,10 +780,16 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         classes: list[str | None] = [c if mapping is None else mapping.get(c) for c in loaded.categories]
         if task not in KINDS:
             raise ValueError(f"Pre-annotation with {task} models is not available yet.")
+    elif public and public.get("queries") is not None:
+        # an open-vocabulary model (#625): the project classes, as typed, are what it looks for; it keeps
+        # candidates down to the floor of the confidence summary, like the detectors trained here
+        engine = open_vocab.open_engine(
+            public["builder"], public["queries"], device, threshold * SIGNAL_FLOOR
+        )
+        classes = list(public["queries"])
     elif public:
         # a public pretrained model: torchvision downloads its weights (into the run's temporary
         # folder, removed afterwards); its categories become project classes through the mapping
-
         model = getattr(torchvision.models.detection, public["builder"])(weights="DEFAULT")
         classes = [public["mapping"].get(c) for c in public["categories"][1:]]
     else:

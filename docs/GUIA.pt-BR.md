@@ -433,6 +433,11 @@ categoria dele vira cada classe do projeto (a tela sugere quando os nomes batem,
 `gato` para `cat`, `cachorro` para `dog`). Ele aparece
 como mais um modelo e pode ser usado em *Pré-anotar* (o modelo salvo ou o modelo público).
 Os pesos são baixados a cada uso, numa pasta temporária apagada no fim; é preciso internet.
+Para detecção há também modelos de **vocabulário aberto** (OWL-ViT, OWLv2 e Grounding DINO): eles procuram as
+classes do projeto pelo nome, como estão escritas, sem treino e sem ligar categorias. As classes escolhidas em
+*Pré-anotar* são o texto procurado; nomes em inglês funcionam melhor, e costuma valer baixar a confiança mínima
+(cerca de 0,1 no OWL-ViT). TTA e tiles funcionam como nos outros detectores. Os pesos vêm do Hugging Face Hub só
+quando a pré-anotação começa, e o `transformers` é instalado no ambiente de treino no primeiro uso.
 
 Um modelo treinado em **outro lugar** (por exemplo no projeto de pesquisa separado, num notebook ou por um
 colega) também pode pré-anotar: em *Modelos*, *Enviar modelo próprio*. É a ponte para os modelos treinados fora

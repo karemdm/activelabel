@@ -175,3 +175,88 @@ def tiny_sam2(hf, side=128):
         size={"height": side, "width": side}, mask_size={"height": side // 4, "width": side // 4}
     )
     return tf.Sam2Model(config), tf.Sam2Processor(image_processor=images, target_size=side)
+
+
+#: Letters and the dot, the only text the tiny tokenizers of the open-vocabulary models read.
+LETTERS = "abcdefghijklmnopqrstuvwxyz."
+
+
+def tiny_owl(hf, arch="owlvit"):
+    """A tiny OWL-ViT (``owlvit``) or OWLv2 (``owlv2``) with its processor: 32-pixel input, 2x2 patches."""
+    tf = hf.transformers
+    vocab = {}
+    for c in LETTERS:
+        vocab[c] = len(vocab)
+        vocab[c + "</w>"] = len(vocab)
+    # OWL ignores a query whose first id is 0, and CLIP pools the text at the highest id: specials go last
+    bos, eos = len(vocab), len(vocab) + 1
+    vocab.update({"<|startoftext|>": bos, "<|endoftext|>": eos})
+    tokenizer = tf.CLIPTokenizer(vocab=vocab, merges=[])
+    tokenizer.model_max_length = 16
+    name = {"owlvit": "OwlViT", "owlv2": "Owlv2"}[arch]
+    layers = {"hidden_size": 16, "intermediate_size": 32, "num_hidden_layers": 1, "num_attention_heads": 2}
+    text = {
+        **layers,
+        "vocab_size": len(vocab),
+        "max_position_embeddings": 16,
+        "bos_token_id": bos,
+        "eos_token_id": eos,
+    }
+    config = getattr(tf, f"{name}Config")(
+        text_config=text, vision_config={**layers, "image_size": 32, "patch_size": 16}, projection_dim=16
+    )
+    square = {"height": 32, "width": 32}
+    if arch == "owlvit":
+        images = tf.OwlViTImageProcessor(size=square, crop_size=square)
+    else:
+        images = tf.Owlv2ImageProcessor(size=square)
+    processor = getattr(tf, f"{name}Processor")(image_processor=images, tokenizer=tokenizer)
+    model = getattr(tf, f"{name}ForObjectDetection")(config).eval()
+    for (
+        param
+    ) in model.box_head.dense2.parameters():  # random box heads give empty boxes: use the patch priors
+        param.data.zero_()
+    return model, processor
+
+
+def tiny_grounding_dino(hf, max_text_len=32):
+    """A tiny Grounding DINO and its processor; the BERT vocabulary keeps the ids of [CLS], [SEP] and dot."""
+    tf = hf.transformers
+    words = ["[PAD]", *(f"[unused{i}]" for i in range(99)), "[UNK]", "[CLS]", "[SEP]", "[MASK]"]
+    words += [f"filler{i}" for i in range(1012 - len(words))] + [".", *LETTERS[:-1], "cat", "dog"]
+    tokenizer = tf.BertTokenizer(vocab={w: i for i, w in enumerate(words)})
+    backbone = tf.ResNetConfig(
+        embedding_size=8,
+        hidden_sizes=[8, 16, 16, 16],
+        depths=[1, 1, 1, 1],
+        out_features=["stage2", "stage3", "stage4"],
+    )
+    text = tf.BertConfig(
+        vocab_size=len(words),
+        hidden_size=32,
+        num_hidden_layers=1,
+        num_attention_heads=2,
+        intermediate_size=32,
+        max_position_embeddings=64,
+    )
+    config = tf.GroundingDinoConfig(
+        backbone_config=backbone,
+        text_config=text,
+        use_timm_backbone=False,
+        use_pretrained_backbone=False,
+        d_model=32,
+        num_queries=6,
+        encoder_layers=1,
+        decoder_layers=2,
+        encoder_ffn_dim=16,
+        decoder_ffn_dim=16,
+        encoder_attention_heads=2,
+        decoder_attention_heads=2,
+        num_feature_levels=3,
+        encoder_n_points=1,
+        decoder_n_points=1,
+        max_text_len=max_text_len,
+    )
+    images = tf.GroundingDinoImageProcessor(size={"shortest_edge": 32, "longest_edge": 64})
+    processor = tf.GroundingDinoProcessor(image_processor=images, tokenizer=tokenizer)
+    return tf.GroundingDinoForObjectDetection(config).eval(), processor
