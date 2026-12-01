@@ -15,6 +15,14 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **SAM masks propagated through a video (#626).** In a Task made from a video, *Masks from boxes* follows the
+  objects instead: the frames of the chosen range (first frame and a frame limit, 300 by default) that have boxes
+  without an outline are the key frames, each box is the prompt of its object (its track id; a box without one
+  gets a new track id), and the SAM 2.1 video predictor (`Sam2VideoModel` in `transformers`, streaming the frames)
+  propagates the masks through the next frames of the range. Each frame gets a reviewable suggestion per object with
+  its track id; a frame where the track already has an object (a person's mask) or that a person reviewed as empty
+  is left as it is. Same job, button, queue lane and cancel as the masks of images; the API takes `video`, `first`
+  and `frames`.
 - **Instance masks from boxes with SAM 2.1 (#626).** In a segmentation project, *Annotations → Pre-annotate →
   Masks from boxes* (*Máscaras a partir das caixas*) turns every box without an outline, drawn by a person or
   suggested by a model, into a mask suggestion: SAM 2.1 small or base+ (Meta, Apache-2.0, through `transformers`)

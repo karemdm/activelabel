@@ -260,3 +260,51 @@ def tiny_grounding_dino(hf, max_text_len=32):
     images = tf.GroundingDinoImageProcessor(size={"shortest_edge": 32, "longest_edge": 64})
     processor = tf.GroundingDinoProcessor(image_processor=images, tokenizer=tokenizer)
     return tf.GroundingDinoForObjectDetection(config).eval(), processor
+
+
+def tiny_sam2_video(hf, side=128):
+    """A SAM 2.1 video predictor and processor for frames of ``side`` pixels (side a multiple of 64).
+
+    The memory of the video model is 64 channels wide whatever the configuration, and its object pointers are
+    split into pieces of that width: the hidden size is 128 (two pieces).
+    """
+    tf = hf.transformers
+    backbone = tf.Sam2HieraDetConfig(
+        hidden_size=8,
+        image_size=[side, side],
+        blocks_per_stage=[1, 1, 2, 1],
+        embed_dim_per_stage=[8, 16, 32, 64],
+        num_attention_heads_per_stage=[1, 1, 1, 1],
+        window_size_per_stage=[4, 4, 4, 4],
+        global_attention_blocks=[3],
+    )
+    vision = tf.Sam2VisionConfig(
+        backbone_config=backbone,
+        backbone_channel_list=[64, 32, 16, 8],
+        backbone_feature_sizes=[[side // 4] * 2, [side // 8] * 2, [side // 16] * 2],
+        fpn_hidden_size=128,
+    )
+    config = tf.Sam2VideoConfig(
+        vision_config=vision,
+        image_size=side,
+        prompt_encoder_config=tf.Sam2VideoPromptEncoderConfig(
+            hidden_size=128, image_size=side, patch_size=16
+        ),
+        mask_decoder_config=tf.Sam2VideoMaskDecoderConfig(
+            hidden_size=128, mlp_dim=64, num_attention_heads=2, iou_head_hidden_dim=32
+        ),
+        memory_attention_hidden_size=128,
+        memory_attention_num_layers=1,
+        memory_attention_feed_forward_hidden_size=32,
+        memory_attention_rope_feat_sizes=[side // 16, side // 16],
+        memory_encoder_hidden_size=128,
+        mask_downsampler_embed_dim=128,
+        memory_fuser_embed_dim=128,
+        memory_fuser_intermediate_dim=32,
+    )
+    images = tf.Sam2ImageProcessor(
+        size={"height": side, "width": side}, mask_size={"height": side // 4, "width": side // 4}
+    )
+    videos = tf.Sam2VideoVideoProcessor(size={"height": side, "width": side})
+    processor = tf.Sam2VideoProcessor(image_processor=images, video_processor=videos, target_size=side)
+    return tf.Sam2VideoModel(config), processor

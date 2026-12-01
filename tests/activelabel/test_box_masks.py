@@ -10,6 +10,7 @@ from activelabel.errors import CodedError
 from activelabel.images.manifest import EXCLUDED
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task
+from activelabel.tasks_store import TaskStore
 from activelabel.training.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
@@ -17,7 +18,7 @@ BOX = [0.2, 0.2, 0.5, 0.5]
 OTHER = [0.6, 0.6, 0.2, 0.2]
 # the worker without torch: every box gets the mask of its own rectangle on a 20 x 20 grid, score 0.8; a box
 # of class "none" gets an empty mask. The device drives it: "fail" reports an error, "slow" waits after each
-# image.
+# image. For a video, every track prompted so far gets the mask of its last box on each frame.
 FAKE_WORKER = textwrap.dedent(
     """
     import json, sys, time
@@ -27,7 +28,12 @@ FAKE_WORKER = textwrap.dedent(
     if spec["device"] == "fail":
         print(json.dumps({"event": "error", "message": "boom"}), flush=True)
         sys.exit(1)
-    for step, item in enumerate(spec["items"], start=1):
+    followed = {}
+    for item in spec.get("frames", []):
+        followed.update({box["track"]: box for box in item["boxes"]})
+        item["boxes"] = list(followed.values())
+    items = spec.get("frames") or spec["items"]
+    for step, item in enumerate(items, start=1):
         objects = []
         for box in item["boxes"]:
             x, y, w, h = (round(v * 20) for v in box["bbox"])
@@ -42,12 +48,12 @@ FAKE_WORKER = textwrap.dedent(
                     current, run = value, 1
             counts.append(run)
             mask = {"size": [20, 20], "counts": counts}
-            objects.append({"label": box["label"], "bbox": box["bbox"], "score": 0.8, "mask": mask})
+            objects.append({**box, "score": 0.8, "mask": mask})
         print(json.dumps({"event": "masks", "id": item["id"], "objects": objects}), flush=True)
-        print(json.dumps({"event": "progress", "step": step, "steps": len(spec["items"])}), flush=True)
+        print(json.dumps({"event": "progress", "step": step, "steps": len(items)}), flush=True)
         if spec["device"] == "slow":
             time.sleep(60)
-    print(json.dumps({"event": "done", "results": {"images": len(spec["items"])}}), flush=True)
+    print(json.dumps({"event": "done", "results": {"images": len(items)}}), flush=True)
     """
 )
 
@@ -103,7 +109,9 @@ def test_only_boxes_without_an_outline_are_segmented():
 
 def test_counts_and_targets_leave_out_masks_and_excluded_images(setup):
     state, _, project_dir, ids = setup
-    assert box_masks.task_counts(project_dir) == [{"id": 1, "name": "Task 1", "images": 2, "boxes": 3}]
+    assert box_masks.task_counts(project_dir) == [
+        {"id": 1, "name": "Task 1", "images": 2, "boxes": 3, "video": False, "frames": 3}
+    ]
     assert sorted(box_masks.targets(project_dir, 1)) == ids[:2]
     state.manifest(1).set_status([ids[1]], EXCLUDED)
     assert box_masks.targets(project_dir) == ids[:1]
@@ -205,3 +213,88 @@ def test_the_job_waits_in_the_cpu_lane(setup):
     job = runner.tool_job(box_masks.store(project_dir).read()["job"])
     assert job.kind == box_masks.KIND and job.device == "cpu"
     wait_for(finished(project_dir))
+
+
+@pytest.fixture
+def video(setup):
+    """Task 1 made from a video of 3 frames: two boxes on the first (track 3 and none) and a person's mask of
+    track 3 on the second."""
+    state, runner, project_dir, _ = setup
+    frames = (
+        TaskStore(project_dir)
+        .set_source(1, {"video": "v", "start": 0, "stop": 3, "step": 1, "fps": 1})
+        .images
+    )
+    ring = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6]]
+    images = {
+        frames[0]: [Label("a", bbox=BOX, track=3, attributes={"kind": "x"}), Label("a", bbox=OTHER)],
+        frames[1]: [Label("a", bbox=[0.2, 0.2, 0.4, 0.4], polygons=[ring], track=3)],
+    }
+    save_annotations(project_dir, AnnotationSet(Task.SEGMENTATION, ["a", "none"], images, {}))
+    return state, runner, project_dir, frames
+
+
+def test_a_video_range_takes_the_active_frames_of_a_video_task(video):
+    state, _, project_dir, frames = video
+    assert (
+        box_masks.task_counts(project_dir)[0] | {"video": True, "frames": 3}
+        == box_masks.task_counts(project_dir)[0]
+    )
+    assert box_masks.video_frames(project_dir, 1) == frames
+    assert box_masks.video_frames(project_dir, 1, first=2, count=1) == frames[1:2]
+    state.manifest(1).set_status([frames[1]], EXCLUDED)
+    assert (
+        box_masks.video_frames(project_dir, 1, count=2) == frames[:1]
+    )  # an excluded frame counts in the range
+    TaskStore(project_dir).set_source(1, None)
+    with pytest.raises(CodedError) as caught:
+        box_masks.video_frames(project_dir, 1)
+    assert caught.value.code == "task_not_video"
+
+
+def test_video_items_start_at_the_first_key_frame_and_give_new_tracks(video):
+    _, _, project_dir, frames = video
+    items = box_masks.video_items(project_dir, frames)
+    assert [i["id"] for i in items] == frames
+    assert items[0]["boxes"] == [
+        {"label": "a", "bbox": BOX, "track": 3, "new": False},
+        {"label": "a", "bbox": OTHER, "track": 4, "new": True},  # after the largest track of the project
+    ]
+    assert items[1]["boxes"] == items[2]["boxes"] == []
+    assert box_masks.video_items(project_dir, frames[1:]) == []  # no key frame
+
+
+def test_the_video_job_propagates_masks_and_keeps_people_masks(video):
+    state, runner, project_dir, frames = video
+    box_masks.start(runner, state.project(1), project_dir, frames, 1, device="cpu", video=True)
+    done = wait_for(finished(project_dir))
+    assert done["status"] == "done", done.get("error")
+    assert done["video"] is True
+    assert done["result"] == {"images": 3, "objects": 5, "empty": 0, "changed": 0, "kept": 1, "unreadable": 0}
+    labels = load_annotations(project_dir).images
+    assert [(lb.track, lb.model, bool(lb.polygons)) for lb in labels[frames[0]]] == [
+        (3, "sam2.1-small", True)
+    ] + [(4, "sam2.1-small", True)]
+    assert labels[frames[0]][0].attributes == {"kind": "x"}
+    assert labels[frames[1]][0].score is None  # the person's mask of track 3 stays
+    assert [(lb.track, lb.score) for lb in labels[frames[1]][1:]] == [(4, 0.8)]
+    assert [lb.track for lb in labels[frames[2]]] == [3, 4]
+    assert labels[frames[2]][0].bbox == pytest.approx(BOX, abs=0.06)
+
+
+def test_video_masks_leave_changed_boxes_empty_frames_and_gone_frames(video):
+    _, _, project_dir, frames = video
+    items = box_masks.video_items(project_dir, frames)
+    annotations = load_annotations(project_dir)
+    annotations.images[frames[0]][1].bbox = [0.5, 0.5, 0.1, 0.1]  # moved during the job
+    annotations.images[frames[2]] = []  # reviewed: no objects
+    save_annotations(project_dir, annotations)
+    full = {"size": [2, 2], "counts": [0, 4]}
+    found = {
+        frames[0]: [{"label": "a", "track": 4, "score": 0.9, "mask": full}],
+        frames[2]: [{"label": "a", "track": 3, "score": 0.9, "mask": full}],
+        "gone": [{"label": "a", "track": 3, "score": 0.9, "mask": full}],
+    }
+    counts = box_masks.apply_video_masks(project_dir, items, found, box_masks.DEFAULT)
+    assert counts == {"images": 0, "objects": 0, "empty": 0, "changed": 2, "kept": 1}
+    assert load_annotations(project_dir).images[frames[2]] == []

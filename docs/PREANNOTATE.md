@@ -404,6 +404,29 @@ The job (`box_masks.json`) has `status`, `phase` (`environment`, `masks`, `savin
 during the job) and `unreadable`. Errors: 400 `box_masks_needs_segmentation` (a project of another type),
 `no_boxes_to_segment`, `sam_model_unknown` and the device errors; 404 `task_not_found`; 409 `box_masks_running`.
 
+### In a video: masks propagated through the frames
+
+When the chosen task was made from a video, the block shows its range, *First frame* and *Frames (limit)* (300 by
+default), and SAM follows the objects through the frames instead of segmenting each box alone (the SAM 2.1 video
+predictor, `Sam2VideoModel` in `transformers`; same models and weights):
+
+- The frames of the range that have boxes without an outline are the **key frames**; the work starts at the first
+  of them. Each box is the prompt of the object of its **track id**; a box without a track gets a new track id (after
+  the largest of the project), written on its mask and on the masks of the next frames. A later box of the same
+  track is a new prompt for it (SAM corrects the object from there; the class is the last box's).
+- The frames are read one by one (streaming): only the memory SAM looks back on is kept, so a long range does not
+  fill the memory. An object SAM no longer sees on a frame gets nothing there.
+- Each frame gets a pre-annotation per object: its class, polygons, track id, the probability SAM gives that the
+  object is there as `score` and the SAM model as `model`. On a key frame it replaces the box (unless the box changed
+  during the job); on the other frames it is added, except where the **track already has an object** (a person's
+  mask stays as it is, and so does any other object of that track) and on a frame a person reviewed as having no
+  objects. These are counted as `kept`.
+- POST takes `{"task": id, "video": true, "first": 1, "frames": 300}` (`first` is the position of the first frame in
+  the task, `frames` the largest number of frames of the range); the overview has `video` and `frames` per task and
+  the defaults `video_frames` and `max_frames`. The job has `video: true` and counts frames in `done`/`total` and in
+  `result.images`. Errors: 400 `task_not_video` (no task, or a task not made from a video) and
+  `no_boxes_to_segment` (no box without an outline in the range).
+
 ## HTTP API
 
 | Method | Path | What |

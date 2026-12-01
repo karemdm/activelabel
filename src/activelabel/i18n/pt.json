@@ -2711,8 +2711,17 @@
   "bm.failed": "As máscaras falharam: {error}",
   "bm.interrupted": "As máscaras foram interrompidas quando o app fechou; nada foi gravado.",
   "bm.cancelled": "Máscaras interrompidas; nada foi gravado.",
+  "bm.video_hint": "Vídeo: os frames do intervalo que têm caixas sem máscara são os key frames; o SAM 2.1 segue cada objeto (seu track) a partir deles pelos frames seguintes do intervalo. Frames em que o track já tem um objeto ficam como estão.",
+  "bm.first_frame": "Primeiro frame",
+  "bm.frames": "Frames (limite)",
+  "bm.running_video": "Máscaras: {done} de {total} frames",
+  "bm.done_video_one": "{n} máscara sugerida em {images} frames: revise-a acima.",
+  "bm.done_video_other": "{n} máscaras sugeridas em {images} frames: revise-as acima.",
+  "bm.kept_one": "{n} máscara não foi gravada: o track já tinha um objeto naquele frame.",
+  "bm.kept_other": "{n} máscaras não foram gravadas: o track já tinha um objeto naqueles frames.",
   "error.box_masks_needs_segmentation": "Máscaras a partir das caixas só são criadas em projetos de segmentação.",
   "error.box_masks_running": "As máscaras já estão sendo criadas a partir das caixas.",
   "error.no_boxes_to_segment": "Nenhuma imagem escolhida tem caixa sem máscara.",
-  "error.sam_model_unknown": "Este modelo SAM não é oferecido."
+  "error.sam_model_unknown": "Este modelo SAM não é oferecido.",
+  "error.task_not_video": "Esta task não foi criada a partir de um vídeo."
 }

@@ -38,6 +38,14 @@ setMessages({
   'md.installing': 'Installing {pkg}',
   'tr.packages_note': 'Needs: {list}.',
   'jobs.stop': 'Stop',
+  'bm.video_hint': 'Video: key frames.',
+  'bm.first_frame': 'First frame',
+  'bm.frames': 'Frames (limit)',
+  'bm.running_video': 'Masks: {done} of {total} frames',
+  'bm.done_video_one': '{n} mask in {images} frames.',
+  'bm.done_video_other': '{n} masks in {images} frames.',
+  'bm.kept_one': '{n} kept.',
+  'bm.kept_other': '{n} kept.',
 }, 'en');
 
 const MODELS = [
@@ -68,6 +76,8 @@ test('the status line says where the job is and what it wrote', () => {
   assert.equal(statusText({ status: 'failed', error: 'boom' }), 'Failed: boom');
   assert.equal(statusText({ status: 'cancelled' }), 'Stopped');
   assert.equal(statusText({ status: 'done', result: { objects: 3, images: 2, empty: 1, changed: 1, unreadable: 0 } }), '3 masks in 2 images. 2 boxes left.');
+  assert.equal(statusText({ status: 'running', phase: 'masks', done: 2, total: 5, video: true }), 'Masks: 2 of 5 frames');
+  assert.equal(statusText({ status: 'done', video: true, result: { objects: 4, images: 3, kept: 2 } }), '4 masks in 3 frames. 2 kept.');
   assert.equal(modelOptionText(MODELS[0]), 'SAM 2.1 small (Apache-2.0, ~185 MB)');
 });
 
@@ -129,4 +139,37 @@ test('a running job can be stopped and the button waits; without boxes the reaso
     assert.equal(block.node.querySelector('#bm-start').disabled, true);
     assert.equal(block.node.querySelector('#bm-start').getAttribute('aria-describedby'), 'bm-none');
   });
+});
+
+test('a video task shows its range and queues the propagation of the chosen frames', async () => {
+  const overview = { models: MODELS, default_model: 'sam2.1-small', install_needed: false, video_frames: 300, max_frames: 20000,
+    tasks: [{ id: 1, name: 'T1', images: 1, boxes: 2 }, { id: 2, name: 'V', images: 2, boxes: 2, video: true, frames: 50 }], job: {} };
+  const asked = await withApi((url, init) => (init.method === 'POST' ? { status: 'queued', video: true } : overview), async () => {
+    const block = boxMasksBlock({ projectId: 3, ctx: { project: { task: 'segmentation' } } }, { changed: () => {} });
+    document.body.append(block.node);
+    await block.load();
+    assert.equal(block.node.querySelector('#bm-first'), null);   // an image task has no range
+    const taskSel = block.node.querySelector('#bm-task');
+    taskSel.value = '2';
+    taskSel.dispatchEvent(new window.Event('change'));
+    const first = block.node.querySelector('#bm-first');
+    const frames = block.node.querySelector('#bm-frames');
+    assert.equal(frames.value, '300');
+    assert.equal(first.max, '50');
+    assert.match(block.node.textContent, /Video: key frames\./);
+    first.value = '80';   // past the last frame: kept inside the task
+    first.dispatchEvent(new window.Event('change'));
+    assert.equal(first.value, '50');
+    first.value = '10';
+    first.dispatchEvent(new window.Event('change'));
+    frames.value = '25';
+    frames.dispatchEvent(new window.Event('change'));
+    block.node.querySelector('#bm-start').click();
+    await wait();
+    document.querySelector('dialog').close('ok');
+    await wait();
+    block.node.remove();
+  });
+  const post = asked.find((r) => r.method === 'POST');
+  assert.deepEqual(post.body, { task: 2, model: 'sam2.1-small', video: true, first: 10, frames: 25 });
 });

@@ -16,6 +16,14 @@ run-length form of a binary mask of at most ``MAX_MASK_SIDE`` pixels on its long
 image: this process has no OpenCV, ActiveLabel turns the masks into polygons), ``skipped``
 (``{"id", "message"}``) for a file that cannot be read, then ``done`` (``{"images", "objects"}``), or
 ``error``.
+
+For a video the spec has ``frames`` instead of ``items`` (``[{"id", "path", "boxes": [{"label", "bbox",
+"track"}]}]``, the frames in the order of the video from the first key frame on): the SAM 2.1 video
+predictor (``Sam2VideoModel``) reads them one by one (streaming, so only a few frames are kept in memory);
+the boxes of a frame are the prompts of the objects of their ``track`` there, and every object is followed
+through the next frames. Each frame prints a ``masks`` event whose objects are ``{"label", "track",
+"score", "mask"}`` (the ``score`` is the probability SAM gives that the object is in the frame; an object it
+no longer sees has an empty mask).
 """
 
 from __future__ import annotations
@@ -40,6 +48,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 
 #: Most boxes sent through the network at once (the image is encoded again for the next ones).
 BOXES_PER_PASS = 64
+#: Past frames whose memory a video keeps for each object (SAM 2.1 looks back 7 frames, its pointers 16).
+VIDEO_MEMORY = 16
 
 
 def emit(event: str, **fields: Any) -> None:
@@ -68,6 +78,26 @@ def load_sam(checkpoint: str) -> tuple[Any, Any]:
         raise ValueError("SAM needs the 'transformers' package in the training environment.")
     tf = hf_models.transformers
     return tf.Sam2Model.from_pretrained(checkpoint), tf.Sam2Processor.from_pretrained(checkpoint)
+
+
+def load_sam_video(checkpoint: str) -> tuple[Any, Any]:
+    """The SAM 2.1 video predictor and its processor.
+
+    Args:
+        checkpoint: Repository of the Hugging Face Hub (the weights are downloaded the first time).
+
+    Returns:
+        ``(model, processor)``.
+
+    Raises:
+        ValueError: ``transformers`` is missing from the training environment, or has no SAM 2 video model.
+    """
+    tf = hf_models.transformers
+    if tf is None or not hasattr(tf, "Sam2VideoModel"):
+        raise ValueError(
+            "SAM 2 video needs the 'transformers' package (with Sam2VideoModel) in the training environment."
+        )
+    return tf.Sam2VideoModel.from_pretrained(checkpoint), tf.Sam2VideoProcessor.from_pretrained(checkpoint)
 
 
 def read_image(path: str) -> Any:
@@ -138,8 +168,117 @@ def segment(
     return out
 
 
+def forget(session: Any, frame_idx: int) -> None:
+    """Free what a streamed video no longer needs once a frame is done.
+
+    That is the frame's pixels, its high-resolution masks and the memory of frames older than ``VIDEO_MEMORY``
+    (the last prompted frame of each object stays).
+
+    Args:
+        session: The video inference session.
+        frame_idx: The frame just done.
+    """
+    session.processed_frames.pop(frame_idx, None)
+    for outputs in session.output_dict_per_obj.values():
+        for kind in ("cond_frame_outputs", "non_cond_frame_outputs"):
+            frames = outputs[kind]
+            if frame_idx in frames:
+                frames[frame_idx].pop("high_res_masks", None)
+            keep = max(frames, default=None) if kind == "cond_frame_outputs" else None
+            for old in [k for k in frames if k < frame_idx - VIDEO_MEMORY and k != keep]:
+                del frames[old]
+
+
+def track_frame(
+    model: Any,
+    processor: Any,
+    session: Any,
+    frame_idx: int,
+    image: Any,
+    boxes: list[dict[str, Any]],
+    labels: dict[int, str],
+) -> list[dict[str, Any]]:
+    """Add the prompts of one frame of a video and follow every object into it.
+
+    Args:
+        model: The SAM 2.1 video predictor (in evaluation mode).
+        processor: Its processor.
+        session: The video inference session (streaming).
+        frame_idx: Index of the frame in the session.
+        image: The PIL frame in RGB.
+        boxes: The prompts of this frame, ``[{"label", "bbox", "track"}]``.
+        labels: Track id -> class, updated with the prompts.
+
+    Returns:
+        One ``{"label", "track", "score", "mask"}`` per object followed so far; empty before the first prompt.
+    """
+    width, height = image.size
+    if boxes:
+        labels.update({int(b["track"]): b["label"] for b in boxes})
+        processor.add_inputs_to_inference_session(
+            inference_session=session,
+            frame_idx=frame_idx,
+            obj_ids=[int(b["track"]) for b in boxes],
+            input_boxes=[[pixel_box(b["bbox"], width, height) for b in boxes]],
+            original_size=(height, width),
+        )
+    if not session.get_obj_num():
+        return []
+    inputs = processor(images=image, device=session.inference_device, return_tensors="pt")
+    with torch.no_grad():
+        answer = model(inference_session=session, frame_idx=frame_idx, frame=inputs.pixel_values[0])
+    masks = processor.post_process_masks([answer.pred_masks.cpu()], original_sizes=[[height, width]])[0]
+    scores = torch.sigmoid(answer.object_score_logits.float().cpu().reshape(-1))
+    step = tiles.mask_step(width, height)
+    found = [
+        {
+            "label": labels[int(track)],
+            "track": int(track),
+            "score": round(float(score), 4),
+            "mask": predict.encode_mask(mask[0].numpy()[::step, ::step]),
+        }
+        for track, mask, score in zip(answer.object_ids, masks, scores, strict=True)
+    ]
+    forget(session, frame_idx)
+    return found
+
+
+def run_video(spec: dict[str, Any]) -> dict[str, int]:
+    """Propagate the prompts of the key frames through the frames and print one ``masks`` event per frame.
+
+    Args:
+        spec: The job spec with ``frames`` (see the module docstring).
+
+    Returns:
+        Totals ``{"images", "objects"}`` (frames with a ``masks`` event, objects in them).
+    """
+    model, processor = load_sam_video(str(spec["checkpoint"]))
+    device = options.pick_device(torch, str(spec.get("device") or "auto"))
+    model.to(device).eval()
+    session = processor.init_video_session(inference_device=device, dtype=torch.float32)
+    frames = spec["frames"]
+    labels: dict[int, str] = {}
+    images = objects = fed = 0
+    for step, frame in enumerate(frames, start=1):
+        try:
+            image = read_image(frame["path"])
+        except (OSError, ValueError) as exc:  # a corrupt or missing frame: the others go on
+            emit("skipped", id=frame["id"], message=str(exc) or type(exc).__name__)
+        else:
+            found = track_frame(model, processor, session, fed, image, frame["boxes"], labels)
+            fed += 1
+            if found:
+                emit("masks", id=frame["id"], objects=found)
+                images += 1
+                objects += len(found)
+        emit("progress", step=step, steps=len(frames))
+    return {"images": images, "objects": objects}
+
+
 def run(spec: dict[str, Any]) -> dict[str, int]:
     """Segment the boxes of every readable item and print one ``masks`` event per image.
+
+    A spec with ``frames`` is a video: see :func:`run_video`.
 
     Args:
         spec: The job spec (see the module docstring).
@@ -147,6 +286,8 @@ def run(spec: dict[str, Any]) -> dict[str, int]:
     Returns:
         Totals ``{"images", "objects"}``.
     """
+    if "frames" in spec:
+        return run_video(spec)
     model, processor = load_sam(str(spec["checkpoint"]))
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     model.to(device).eval()

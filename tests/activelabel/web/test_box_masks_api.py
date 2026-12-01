@@ -5,6 +5,7 @@ from sample_images import make_image
 from activelabel import box_masks
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.tasks import Task
+from activelabel.tasks_store import TaskStore
 from activelabel.web import box_masks_api
 
 URL = "/api/projects/1/box-masks"
@@ -27,8 +28,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(
         box_masks_api.box_masks,
         "start",
-        lambda runner, project, project_dir, images, task, model, device: (
-            queued.append((images, task, model, device))
+        lambda runner, project, project_dir, images, task, model, device, video=False: (
+            queued.append((images, task, model, device) + ((True,) if video else ()))
             or box_masks.store(project_dir).update(status="queued", job="j1")
         ),
     )
@@ -41,7 +42,10 @@ def test_the_overview_lists_models_tasks_and_what_to_install(client):
     data = test_client.get(URL).json()
     assert [m["key"] for m in data["models"]] == [m.key for m in box_masks.MODELS]
     assert data["default_model"] == box_masks.DEFAULT
-    assert data["tasks"] == [{"id": 1, "name": "Task 1", "images": 1, "boxes": 1}]
+    assert data["tasks"] == [
+        {"id": 1, "name": "Task 1", "images": 1, "boxes": 1, "video": False, "frames": 2}
+    ]
+    assert data["video_frames"] == box_masks.VIDEO_FRAMES and data["max_frames"] >= data["video_frames"]
     assert data["install_needed"] is True and data["missing"] == list(box_masks.PACKAGES)  # no env yet
     assert "cpu" in data["devices"] and data["job"] == {}
 
@@ -92,3 +96,40 @@ def test_cancel_answers_the_state(client):
     assert test_client.post(f"{URL}/cancel").json() == {}
     box_masks.store(state.store.dir(1)).update(status="done")
     assert test_client.post(f"{URL}/cancel").json()["status"] == "done"
+
+
+def test_a_video_task_queues_the_frames_of_its_range(client):
+    test_client, state, ids, queued = client
+    assert test_client.post(URL, json={"task": 1, "video": True}).json()["code"] == "task_not_video"
+    frames = (
+        TaskStore(state.store.dir(1)).set_source(1, {"video": "v", "start": 0, "stop": 2, "step": 1}).images
+    )
+    response = test_client.post(
+        URL, json={"task": 1, "video": True, "first": 1, "frames": 5, "device": "cpu"}
+    )
+    assert response.status_code == 200
+    assert queued == [(frames, 1, box_masks.DEFAULT, "cpu", True)]
+
+
+@pytest.mark.parametrize(
+    ("body", "status", "code"),
+    [
+        ({"video": True}, 400, "task_not_video"),
+        ({"task": 9, "video": True}, 404, "task_not_found"),
+        (
+            {"task": 1, "video": True, "first": 3},
+            400,
+            "no_boxes_to_segment",
+        ),  # past the box of the first frame
+        ({"task": 1, "video": True, "first": 0}, 422, None),
+        ({"task": 1, "video": True, "frames": 0}, 422, None),
+    ],
+)
+def test_a_video_start_refuses_what_cannot_run(client, body, status, code):
+    test_client, state, _, queued = client
+    TaskStore(state.store.dir(1)).set_source(1, {"video": "v", "start": 0, "stop": 2, "step": 1})
+    response = test_client.post(URL, json=body)
+    assert response.status_code == status
+    if code:
+        assert response.json()["code"] == code
+    assert queued == []

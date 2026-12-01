@@ -12,6 +12,14 @@ Rules that keep people's work safe: an object with an outline is never touched (
 replaced), and an object that changed while the job ran (moved, re-classed, outlined or deleted) is left as it
 is. Nothing is written when the job is cancelled or fails.
 
+In a Task made from a video, the boxes are propagated instead (SAM 2.1 video predictor): the frames that
+have boxes to segment in the chosen range are the *key frames*; each box is the prompt of one object (its
+track id; a box without one gets a new track id of the project) and SAM follows the object through the next
+frames of the range, from the first key frame on. Each frame gets a pre-annotation per object SAM still sees
+(its class, its track id, the presence score SAM gives it), except a frame where that track already has an
+object (a person's mask stays as it is) and a frame a person reviewed as having no objects. The range starts
+at a frame of the Task and takes at most ``VIDEO_FRAMES`` frames unless another limit is chosen.
+
 Phases: ``environment`` (torch and transformers in the training environment, installed on first use, which
 the interface confirms first), ``masks`` (the worker; the weights are downloaded into the job's temporary
 folder only now, and removed with it) and ``saving``. The state is kept in ``box_masks.json``.
@@ -37,7 +45,7 @@ from activelabel.labels import Label, annotations_lock, load_annotations, save_a
 from activelabel.projects import Project
 from activelabel.storage import now
 from activelabel.tasks import Task
-from activelabel.tasks_store import TaskStore
+from activelabel.tasks_store import ImageTask, TaskStore
 from activelabel.training.environment import remove_tree
 from activelabel.training.runner import TrainingRunner
 
@@ -48,6 +56,10 @@ STATE_FILE = "box_masks.json"
 #: Packages the worker needs in the training environment.
 PACKAGES = ("torch", "torchvision", "pillow", "numpy", "transformers")
 ACTIVE = (QUEUED, RUNNING)
+#: Frames of a video a job takes by default from its first frame (the person may choose another limit).
+VIDEO_FRAMES = 300
+#: The box given to a propagated mask so that it is one object (its box is then taken from the mask).
+WHOLE_FRAME = [0.0, 0.0, 1.0, 1.0]
 
 
 @dataclass(frozen=True)
@@ -134,7 +146,8 @@ def task_counts(project_dir: Path) -> list[dict[str, Any]]:
         project_dir: Folder of the project.
 
     Returns:
-        ``[{id, name, images, boxes}]`` in the order of the tasks.
+        ``[{id, name, images, boxes, video, frames}]`` in the order of the tasks: ``video`` true for a Task
+        made from a video, ``frames`` its number of images (frames), excluded ones included.
     """
     manifest = Manifest(project_dir).load()
     annotations = load_annotations(project_dir)
@@ -144,9 +157,62 @@ def task_counts(project_dir: Path) -> list[dict[str, Any]]:
         active = [i for i in task.images if i in manifest and manifest[i].status == IMAGE_ACTIVE]
         boxes = [sum(1 for lb in labels.get(i, []) if to_segment(lb)) for i in active]
         out.append(
-            {"id": task.id, "name": task.name, "images": sum(1 for n in boxes if n), "boxes": sum(boxes)}
+            {
+                "id": task.id,
+                "name": task.name,
+                "images": sum(1 for n in boxes if n),
+                "boxes": sum(boxes),
+                "video": task.source is not None,
+                "frames": len(task.images),
+            }
         )
     return out
+
+
+def _task(project_dir: Path, task_id: int) -> ImageTask:
+    """A task of the project.
+
+    Args:
+        project_dir: Folder of the project.
+        task_id: Id of the task.
+
+    Returns:
+        The task.
+
+    Raises:
+        CodedError: ``task_not_found``.
+    """
+    task = next((t for t in TaskStore(project_dir).load() if t.id == task_id), None)
+    if task is None:
+        raise CodedError("task_not_found", "This task does not exist.", task=task_id)
+    return task
+
+
+def video_frames(project_dir: Path, task_id: int, first: int = 1, count: int = VIDEO_FRAMES) -> list[str]:
+    """The active frames of a range of a Task made from a video, in the order of the video.
+
+    Args:
+        project_dir: Folder of the project.
+        task_id: Id of the task.
+        first: Position in the task (1-based) of the first frame of the range.
+        count: Most frames in the range (excluded frames count as part of it).
+
+    Returns:
+        The image ids of the frames.
+
+    Raises:
+        CodedError: ``task_not_found``, or ``task_not_video`` for a task not made from a video.
+    """
+    task = _task(project_dir, task_id)
+    if task.source is None:
+        raise CodedError("task_not_video", "This task was not made from a video.", task=task_id)
+    manifest = Manifest(project_dir).load()
+    start = max(first, 1) - 1
+    return [
+        i
+        for i in task.images[start : start + max(count, 0)]
+        if i in manifest and manifest[i].status == IMAGE_ACTIVE
+    ]
 
 
 def targets(project_dir: Path, task_id: int | None = None) -> list[str]:
@@ -163,12 +229,7 @@ def targets(project_dir: Path, task_id: int | None = None) -> list[str]:
         CodedError: ``task_not_found``.
     """
     manifest = Manifest(project_dir).load()
-    ids: list[str] = list(manifest)
-    if task_id is not None:
-        task = next((t for t in TaskStore(project_dir).load() if t.id == task_id), None)
-        if task is None:
-            raise CodedError("task_not_found", "This task does not exist.", task=task_id)
-        ids = task.images
+    ids: list[str] = list(manifest) if task_id is None else _task(project_dir, task_id).images
     annotations = load_annotations(project_dir)
     labels = annotations.images if annotations else {}
     return [
@@ -258,6 +319,134 @@ def apply_masks(project_dir: Path, found: dict[str, list[dict[str, Any]]], model
     return counts
 
 
+def video_items(project_dir: Path, frame_ids: list[str]) -> list[dict[str, Any]]:
+    """What the worker reads for a video: the frames from the first key frame on, each with its prompts.
+
+    Every box to segment is the prompt of the object of its track; a box without a track gets a new track id
+    (after the largest of the project), so the masks of the next frames carry it.
+
+    Args:
+        project_dir: Folder of the project.
+        frame_ids: The frames of the range, in the order of the video (those without a file are left out).
+
+    Returns:
+        ``[{"id", "path", "boxes": [{"label", "bbox", "track", "new"}]}]`` with absolute paths, ``new`` true
+        for a box that had no track; empty when no frame has a box to segment.
+    """
+    manifest = Manifest(project_dir)
+    records = manifest.load()
+    annotations = load_annotations(project_dir)
+    labels = annotations.images if annotations else {}
+    tracks = [lb.track for items in labels.values() for lb in items if lb.track is not None]
+    next_track = max(tracks, default=0) + 1
+    out: list[dict[str, Any]] = []
+    for frame_id in frame_ids:
+        path = manifest.file_path(records[frame_id]) if frame_id in records else None
+        if not path or not path.exists():
+            continue
+        boxes: list[dict[str, Any]] = []
+        for lb in labels.get(frame_id, []):
+            track = lb.track if lb.track is not None else next_track
+            if not to_segment(lb) or any(b["track"] == track for b in boxes):
+                continue  # one prompt per object and frame
+            next_track += 1 if lb.track is None else 0
+            boxes.append({"label": lb.label, "bbox": lb.bbox, "track": track, "new": lb.track is None})
+        if boxes or out:
+            out.append({"id": frame_id, "path": str(path.resolve()), "boxes": boxes})
+    return out
+
+
+def _propagated(labels: list[Label], item: dict[str, Any], prompt: dict[str, Any] | None) -> int | None:
+    """Where the mask of one object goes on its frame.
+
+    Args:
+        labels: The objects of the frame.
+        item: The worker's object (``label``, ``track``).
+        prompt: The box this object was prompted with on this frame (as sent), or None.
+
+    Returns:
+        The index of the box it replaces, ``len(labels)`` to add it, or None to leave the frame as it is (the
+        prompt box changed or went, or the track already has an object on a frame without a prompt).
+    """
+    if prompt is None:
+        return None if any(lb.track == item["track"] for lb in labels) else len(labels)
+    source_track = None if prompt["new"] else prompt["track"]
+    return next(
+        (
+            k
+            for k, lb in enumerate(labels)
+            if to_segment(lb)
+            and lb.label == prompt["label"]
+            and lb.bbox == prompt["bbox"]
+            and lb.track == source_track
+        ),
+        None,
+    )
+
+
+def apply_video_masks(
+    project_dir: Path, items: list[dict[str, Any]], found: dict[str, list[dict[str, Any]]], model: str
+) -> dict[str, int]:
+    """Write the masks SAM propagated through the frames of a video as pre-annotations.
+
+    On a key frame the mask replaces its box (when the box is still there, unchanged); on the other frames it
+    is added, unless the track already has an object there (``kept``) or a person reviewed the frame as having
+    no objects (``kept`` too).
+
+    Args:
+        project_dir: Folder of the project.
+        items: What the worker was sent (see :func:`video_items`).
+        found: Frame id -> the worker's objects (``label``, ``track``, ``score``, ``mask``).
+        model: Key of the SAM model (written as the ``model`` of each suggestion).
+
+    Returns:
+        ``{"images": frames changed, "objects": masks written, "empty": masks without a region, "changed":
+        boxes that changed or went while the job ran, or frames that went, "kept": masks not written where the
+        track already had an object or on a frame reviewed as empty}``.
+    """
+    counts = {"images": 0, "objects": 0, "empty": 0, "changed": 0, "kept": 0}
+    prompts = {(item["id"], box["track"]): box for item in items for box in item["boxes"]}
+    manifest = Manifest(project_dir).load()
+    with annotations_lock(project_dir):
+        annotations = load_annotations(project_dir)
+        if annotations is None or annotations.task is not Task.SEGMENTATION:
+            counts["changed"] = sum(len(objects) for objects in found.values())
+            return counts
+        for frame_id, objects in found.items():
+            if frame_id not in manifest or manifest[frame_id].status != IMAGE_ACTIVE:
+                counts["changed"] += len(objects)
+                continue
+            labels = annotations.images.get(frame_id, [])
+            if frame_id in annotations.images and not labels:  # reviewed by a person as having no objects
+                counts["kept"] += len(objects)
+                continue
+            written = 0
+            for item in objects:
+                prompt = prompts.get((frame_id, item["track"]))
+                at = _propagated(labels, item, prompt)
+                if at is None:
+                    counts["changed" if prompt else "kept"] += 1
+                    continue
+                made = preannotate.mask_labels([{**item, "bbox": WHOLE_FRAME, "model": model}])
+                if not made:
+                    counts["empty"] += 1
+                    continue
+                made[0].track = item["track"]
+                if at < len(labels):
+                    made[0].tags, made[0].attributes = labels[at].tags, labels[at].attributes
+                    labels[at] = made[0]
+                else:
+                    labels.append(made[0])
+                written += 1
+            if written:
+                annotations.images[frame_id] = labels
+            counts["objects"] += written
+            counts["images"] += 1 if written else 0
+        if counts["objects"]:
+            save_annotations(project_dir, annotations)
+    return counts
+
+
 def start(
     runner: TrainingRunner,
     project: Project,
@@ -266,6 +455,7 @@ def start(
     task_id: int | None,
     model: str = DEFAULT,
     device: str = "auto",
+    video: bool = False,
 ) -> dict[str, Any]:
     """Queue the masks of the chosen images (the caller checked that none is queued or running).
 
@@ -273,10 +463,11 @@ def start(
         runner: The training runner (the job waits in the global queue, in the lane of its device).
         project: The project.
         project_dir: Folder of the project.
-        images: The images whose boxes are segmented.
+        images: The images whose boxes are segmented; for a video, the frames of the range, in order.
         task_id: The task the images were chosen from (shown with the job), or None.
         model: The SAM model (a key of ``MODELS``).
         device: Where the network runs (``auto``, ``cpu``, ``cuda:N`` or ``mps``).
+        video: Propagate the boxes of the key frames through the frames (see the module docstring).
 
     Returns:
         The state saved in ``box_masks.json``.
@@ -298,6 +489,7 @@ def start(
             model=model,
             task=task_id,
             device=device,
+            video=video,
             done=0,
             total=len(images),
             result={},
@@ -305,8 +497,8 @@ def start(
         job_id = runner.enqueue_tool(
             project.id,
             KIND,
-            partial(run, runner, project, project_dir, list(images), model, device),
-            {"task": task_id, "images": len(images)},
+            partial(run, runner, project, project_dir, list(images), model, device, video=video),
+            {"task": task_id, "images": len(images), "video": video},
             device=device,
             on_cancel=partial(cancel, runner, project.id, project_dir),
         )
@@ -391,20 +583,23 @@ def run(
     model: str,
     device: str,
     progress: Progress,
+    video: bool = False,
 ) -> None:
     """Body of the job: the environment, the worker, then the masks written as suggestions.
 
     The outcome is written to ``box_masks.json``: ``done`` with the ``result`` counts (see
-    :func:`apply_masks`, plus ``unreadable``), ``cancelled``, or ``failed`` with a readable ``error``.
+    :func:`apply_masks` or :func:`apply_video_masks`, plus ``unreadable``), ``cancelled``, or ``failed``
+    with a readable ``error``.
 
     Args:
         runner: The training runner (environment, temporary folders, worker processes).
         project: The project.
         project_dir: Folder of the project.
-        images: The images whose boxes are segmented.
+        images: The images whose boxes are segmented (for a video, the frames of the range).
         model: The SAM model (a key of ``MODELS``).
         device: Where the network runs.
         progress: Progress handle of the job (checked for cancellation).
+        video: Propagate through the frames: the worker gets ``frames`` instead of ``items``.
     """
     state = store(project_dir)
     with state.lock:
@@ -413,7 +608,7 @@ def run(
         state.update(status=RUNNING, started=now(), phase="environment", done=0, message="")
     tmp: Path | None = None
     try:
-        items = worker_items(project_dir, images)
+        items = video_items(project_dir, images) if video else worker_items(project_dir, images)
         if not items:
             raise ValueError("None of the chosen images has a box to segment.")
         runner.environment.ensure(PACKAGES, progress.check, partial(_tell, state))
@@ -422,11 +617,20 @@ def run(
         runner.tmp_root.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix="box-masks-", dir=runner.tmp_root))
         events = _Events(state, progress)
-        spec = {"checkpoint": get_model(model).checkpoint, "device": device, "items": items}
+        spec = {
+            "checkpoint": get_model(model).checkpoint,
+            "device": device,
+            "frames" if video else "items": items,
+        }
         runner.run_worker(project.id, WORKER, spec, tmp, project_dir / "box_masks.log", progress, events)
         progress.check()
         state.update(phase="saving")
-        result = {**apply_masks(project_dir, events.found, model), "unreadable": len(events.unreadable)}
+        written = (
+            apply_video_masks(project_dir, items, events.found, model)
+            if video
+            else apply_masks(project_dir, events.found, model)
+        )
+        result = {**written, "unreadable": len(events.unreadable)}
         state.update(status=DONE, finished=now(), phase="", result=result)
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), phase="")
