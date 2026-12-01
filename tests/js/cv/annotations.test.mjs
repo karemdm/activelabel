@@ -253,3 +253,58 @@ test('the summary shows no attribute block without attribute values (#702)', asy
     });
   }
 });
+
+/** The page of the Annotations step with every tab's nodes in it and a record of the tabs selected and steps shown. */
+function summaryPage(selected) {
+  return {
+    ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    projectId: 1, refreshProject: async () => true,
+    tabsView: (key, label, list) => {
+      const node = document.createElement('div');
+      for (const tab of list) node.append(...tab.nodes);
+      return { node, select: (id) => selected.push(id), current: () => 'summary', setCount: () => {}, hide: () => {} };
+    },
+    showTab: (step) => selected.push(`step:${step}`),
+    isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+  };
+}
+
+test('#336: pre-annotations waiting for review are the summary\'s one primary action, and the tile opens them too', async () => {
+  setMessages({ 'ann.review_n_other': 'Review {n} pre-annotated images', 'ann.tile_review_open': 'To review: {n}. Opens the Pre-annotate tab', 'next.go': 'Go to {step}', 'step.curation': 'Curation' }, 'en');
+  const selected = [];
+  const real = globalThis.fetch;
+  let waiting = 23;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/annotations')
+      ? { labels_per_class: { car: 40 }, labels_total: 40, images_annotated: 20, images_preannotated: waiting }
+      : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const panel = annotationsPanel(summaryPage(selected));
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const primary = [...panel.node.querySelectorAll('.btn.primary')].filter((b) => b.closest('.review-line'));
+    assert.equal(primary.length, 1);
+    assert.equal(primary[0].textContent, 'Review 23 pre-annotated images');
+    primary[0].click();
+    const tile = panel.node.querySelector('.stat-tile.is-link .stat-link');
+    assert.equal(tile.getAttribute('aria-label'), 'To review: 23. Opens the Pre-annotate tab');
+    tile.click();
+    assert.deepEqual(selected.filter((x) => x === 'preannotate').length, 2);
+    assert.equal(panel.node.querySelector('[data-act="next-step"]'), null, 'the review comes first');
+    waiting = 0;   // nothing to review: the way on to Curation, outlined
+    panel.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const next = panel.node.querySelector('[data-act="next-step"]');
+    assert.ok(next && !next.classList.contains('primary'));
+    assert.match(next.textContent, /Go to Curation/);
+    next.click();
+    assert.ok(selected.includes('step:curation'));
+    panel.node.remove();
+  } finally {
+    globalThis.fetch = real;
+  }
+});

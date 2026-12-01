@@ -13,6 +13,17 @@ import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 
+/** The id of the edit session whose next step is the FiftyOne tab's one primary button (#336): the first one to bring
+ *  back (open), to apply (brought back with changes) or edited again after its apply (`edited` is the count of edited
+ *  images, see edited.js). Null when none waits: then "Edit in FiftyOne" is the primary. */
+export function leadSession(sessions, edited) {
+  const waiting = (s) => SESSION_TOOLS.includes(s.tool) && (s.status === 'open'
+    || (s.status === 'pulled' && !!s.diff && (s.diff.images_changed || 0) > 0)
+    || (s.status === 'applied' && sessionEdited(edited, s.id)));
+  const found = (sessions || []).find(waiting);
+  return found ? found.id : null;
+}
+
 /** The CVAT and FiftyOne tabs of the Annotations step (tasks to annotate, edit sessions, the sync block).
  *  `page` is the object of the project page; it also brings diffView and issueName from the layers above.
  *  Returns the block (its node and the functions the step calls). */
@@ -278,7 +289,7 @@ export function annotateBlock(page) {
 
   function drawSendDefault() {
     const n = state.loaded ? scopeCount(state.scope) : 0;
-    fill(foOpenBox, fiftyoneOpenRow(page, { edit: send, count: n }));
+    fill(foOpenBox, fiftyoneOpenRow(page, { edit: send, count: n, primary: !leadSession(state.sessions, ctx.fiftyoneEdited) }));
   }
 
   /** "Edit in FiftyOne": sends the images chosen (all, unless chosen otherwise) and opens the App in a new tab. */
@@ -307,7 +318,8 @@ export function annotateBlock(page) {
   const openSetup = (tool) => openToolSetup(tool, state.tools[tool], loadTools);
 
   // ---- sessions
-  function sessionCard(s) {
+  /** One edit session's card; `lead` fills the button of its next step, the tab's one primary (#336). */
+  function sessionCard(s, lead = false) {
     const tool = s.tool;
     const sid = encodeURIComponent(s.id);
     const links = (s.links || []).filter((l) => l && isHttp(l.url));
@@ -331,14 +343,14 @@ export function annotateBlock(page) {
     const changes = s.diff ? (s.diff.images_changed || 0) : 0;
     const buttons = [];
     if (live) {
-      buttons.push(act(s.status === 'pulled' ? t('annotate.pull_again') : t('annotate.pull'), s.status === 'open' ? 'primary' : '', async () => {
+      buttons.push(act(s.status === 'pulled' ? t('annotate.pull_again') : t('annotate.pull'), lead && s.status === 'open' ? 'primary' : '', async () => {
         const job = await api('POST', `/projects/${projectId}/annotate/${sid}/pull`);
         toast(t('annotate.pull_started'), 'info', 3000);
         await jobStarted(job);
       }));
     }
     if (!legacy && s.status === 'pulled' && s.diff) {
-      const apply = act(t('annotate.apply'), 'primary', async () => {
+      const apply = act(t('annotate.apply'), lead ? 'primary' : '', async () => {
         const r = await api('POST', `/projects/${projectId}/annotate/${sid}/apply`);
         const a = (r && r.applied) || {};
         toast(tn('annotate.applied_n', Number(a.images_changed ?? a.images ?? changes) || 0), 'success', 6000);
@@ -364,7 +376,7 @@ export function annotateBlock(page) {
     }
     const edited = sessionEdited(ctx.fiftyoneEdited, s.id);
     if (!legacy && s.status === 'applied' && edited) {   // edited again in the App after the apply
-      buttons.unshift(act(t('annotate.edited_pull'), 'primary', async () => {
+      buttons.unshift(act(t('annotate.edited_pull'), lead ? 'primary' : '', async () => {
         const job = await api('POST', `/projects/${projectId}/annotate/${sid}/pull?apply=auto`);
         toast(t('annotate.pull_started'), 'info', 3000);
         await jobStarted(job);
@@ -430,8 +442,9 @@ export function annotateBlock(page) {
 
   function drawSessions() {
     if (!state.loaded) { fill(sessionsBox, el('p', { class: 'muted' }, t('common.loading'))); return; }
+    const lead = leadSession(state.sessions, ctx.fiftyoneEdited);
     fill(sessionsBox, state.sessions.length
-      ? el('ul', { class: 'plain session-list' }, ...state.sessions.map(sessionCard))
+      ? el('ul', { class: 'plain session-list' }, ...state.sessions.map((s) => sessionCard(s, s.id === lead)))
       : el('div', { class: 'empty-note' }, icon('info'), el('p', null, t('annotate.sessions_empty'))));
   }
 
@@ -479,6 +492,7 @@ export function annotateBlock(page) {
     editedSig = sig;
     drawSessions();
     drawEdited();
+    drawSendDefault();   // the primary moves between "Edit in FiftyOne" and a session's next step
   }
   ctx.editedWatchers = ctx.editedWatchers || [];
   ctx.editedWatchers.push(onEdited);

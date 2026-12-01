@@ -35,6 +35,15 @@ Principles (from what went wrong in the previous tool):
 - **Type**: one sans-serif for text and no uppercase (it breaks Portuguese accents and names such as
   mAP50-95); a monospaced font with tabular numbers only for ids (`#2`, `v2`), counts, image names and metric
   tiles.
+- **One primary button per screen** (#336): a screen (a step, a tab of a step, a dialog) has exactly one filled
+  (`.btn.primary`) button, its next action; every other button is outlined, and a state (the curves shown in a
+  ranking) is a label, not a filled button. In a list of cards only one card carries it: the newest version while
+  the project has no run (*Train with this version*), the newest finished run not saved yet (*Save as model*), the
+  current model (*Pre-annotate with this one*), the first edit session that waits (*Bring back*, *Apply*); without
+  one, the screen's own button (*New version*, *New run*, *Edit in FiftyOne*) is the primary. A selection brings its
+  own primary (*Exclude selected*), and the screen's one steps back while it lasts. When the next action is in
+  another step, a *Next step* line leads there with an outlined button (`nextStep` in `shell/widgets.js`).
+  Destructive actions that are not the next step wait in the *…* menu (*Reset analysis*).
 - **Touch**: interactive targets are at least 36 px; on a phone every button, tab, chip and field is at least
   44 × 44 px.
 - **Dialogs**: a head with the title and the close button that stays in view while a long dialog scrolls, and

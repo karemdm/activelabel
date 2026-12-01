@@ -118,6 +118,27 @@ def test_messages_in_a_dialog_never_cover_its_buttons():
     assert "dialog.appendChild(box)" in JS  # the strip comes after the body, so after the actions
 
 
+def test_each_page_template_has_at_most_one_primary_button():
+    """#336: one filled button per screen; the page templates are whole screens (the project page's steps are
+    checked by their own JavaScript tests)."""
+    templates = STATIC.parent / "templates"
+    for page in sorted(templates.glob("*.html")):
+        count = len(re.findall(r'class="btn[^"]*\bprimary\b', page.read_text(encoding="utf-8")))
+        assert count <= 1, f"{page.name}: {count} primary buttons"
+
+
+def test_the_way_on_to_another_step_is_never_a_primary_button():
+    """#336 (B1 of #235): "Next step" is an outlined small button; it never competes with the primary."""
+    widgets = (STATIC / "js" / "shell" / "widgets.js").read_text(encoding="utf-8")
+    helper = widgets[widgets.index("export function nextStep(") :]
+    helper = helper[: helper.index("\n}\n")]
+    assert "class: 'btn small', 'data-act': 'next-step'" in helper and "primary" not in helper
+    assert "btn primary big', id: 'fo-open'" not in JS  # the FiftyOne button has the size of the others
+    # a state is a label, not a filled button: the ranking row whose curves are shown
+    assert "el('span', { class: 'tr-badge tr-showing', 'data-act': 'showing' }" in JS
+    assert "shown === id ? ' primary'" not in JS
+
+
 def test_phone_targets_are_44_px_wide_as_well_as_high():
     """#334: icon buttons, pager, language, brand, tabs, task names, summaries, checkboxes and chip X."""
     block = CSS[CSS.index("every target is at least 44x44 px (#334)") :]

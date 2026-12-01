@@ -1008,7 +1008,10 @@ export function imagesPanel(page) {
   }
 
   const imageTabs = tabsView('images', t('step.images'), [
-    { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle, filterBox), grid.node] },
+    /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
+    { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle,
+      el('div', { class: 'grid-head-actions' }, filterBox,
+        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), grid.node] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [tasksBox] },
   ], 'gallery');
   add(node,

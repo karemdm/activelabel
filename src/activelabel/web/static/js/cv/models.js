@@ -168,7 +168,8 @@ export function modelsPanel(page) {
         m.note ? el('span', null, m.note) : el('span', { class: 'muted' }, t('md.no_note')),
         el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: () => editNote(m) }, icon('edit', 16))),
       el('div', { class: 'tr-actions' },
-        busy(m) || m.blocker ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'preannotate', onclick: () => { showTab('annotations'); ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
+        /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
+        busy(m) || m.blocker ? null : el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { showTab('annotations'); ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
         busy(m) || m.blocker ? null : evaluateControl(m, evals),
         busy(m) || m.blocker ? null : ttaControl(m, evals),
         ...(isOwn(m) ? ownActions(m) : []),
@@ -205,10 +206,12 @@ export function modelsPanel(page) {
     if (checking(m)) {
       return [el('button', { type: 'button', class: 'btn small', 'data-act': 'own-cancel', onclick: async () => { await cancelCheck(projectId, m); await load(true); } }, t('md.own_check_cancel'))];
     }
-    const settings = el('button', { type: 'button', class: m.blocker === 'settings' || m.blocker === 'mapping' || m.blocker === 'licence' ? 'btn small primary' : 'btn small', 'data-act': 'own-settings',
+    /* what an own model still needs is filled only on the current model, the one pre-annotation would use (#336) */
+    const lead = (blockers) => (m.current && blockers.includes(m.blocker) ? 'btn small primary' : 'btn small');
+    const settings = el('button', { type: 'button', class: lead(['settings', 'mapping', 'licence']), 'data-act': 'own-settings',
       onclick: (e) => ownSettingsDialog({ projectId, model: m, catalog, projectClasses: (ctx.project.classes || []), archName: (x) => labels[x.id] || x.id, trigger: e.currentTarget, onSaved: () => load(true) }) },
     icon('edit', 14), t('md.own_settings'));
-    const check = el('button', { type: 'button', class: m.blocker === 'check' ? 'btn small primary' : 'btn small', 'data-act': 'own-check',
+    const check = el('button', { type: 'button', class: lead(['check']), 'data-act': 'own-check',
       onclick: async () => { await startCheck(projectId, m); await load(true); } }, t((m.check || {}).status === 'done' ? 'md.own_check_again' : 'md.own_check'));
     return [settings, check];
   }

@@ -8,11 +8,12 @@ import { NO_GROUP, similarityBlock } from './similarity.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
-import { confirmDialog, once } from '../shell/dialogs.js';
+import { confirmDialog, menuButton, once } from '../shell/dialogs.js';
 import { add, el, esc, fill, icon, redraw } from '../shell/dom.js';
 import { fmt, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
+import { nextStep } from '../shell/widgets.js';
 
 /** Pairs of limits where the first must not be above the second (the server refuses them too, #340). */
 const ORDERED = [['dark', 'bright'], ['blur_floor', 'blur_ceiling']];
@@ -75,6 +76,8 @@ export function curationPanel(page) {
   const distBox = el('div', { class: 'dist-box' });
   const advBox = el('div', { class: 'advanced', id: 'cur-limits', hidden: true });  // the limits that have no histogram
   const actionsBar = el('div', { class: 'cur-actions' });
+  const nextBox = el('div', { class: 'cur-next' });   // the way on to step 4 once the images are measured (#336)
+  let lastSelected = false;   // whether the toolbar had a selection when the actions were drawn
   const toolbar = el('div', { class: 'toolbar' });
   const tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
   const countText = el('span', { class: 'muted', 'aria-live': 'polite' });
@@ -219,16 +222,21 @@ export function curationPanel(page) {
     }
   }
 
-  /* the actions of the step, at the top: the safe ones together, "reset" apart and quiet */
+  /* the actions of the step, at the top (#336): "Exclude suggested" is the one primary while nothing is selected
+     (a selection has its own primary in the toolbar), the safe ones are outlined and "reset" waits in the "…" menu */
   function drawActions() {
+    const lead = analyzed() && view === 'active' && !grid.selected.size && suggestedCount > 0
+      ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(excludeSuggested) }, t('cur.exclude_suggested', { n: num(suggestedCount) }))
+      : null;
     const limitsBtn = analyzed() && summary.thresholds ? el('button', {
       type: 'button', class: 'btn', 'aria-expanded': String(limitsOpen), 'aria-controls': 'cur-limits',
       onclick: (e) => { limitsOpen = !limitsOpen; advBox.hidden = !limitsOpen; e.currentTarget.setAttribute('aria-expanded', String(limitsOpen)); },
     }, t('cur.limits')) : null;
     /* before the analysis only what works without it is offered (#340) */
     redraw(actionsBar,
-      analyzed() ? analyzeBtn(true) : null, openFoBtn, analyzed() ? pullFoBtn : null, limitsBtn,
-      analyzed() ? el('button', { type: 'button', class: 'btn quiet-danger cur-reset', onclick: resetAnalysis }, t('cur.reset')) : null);
+      lead, analyzed() ? analyzeBtn(true) : null, openFoBtn, analyzed() ? pullFoBtn : null, limitsBtn,
+      analyzed() ? menuButton('more', t('cur.more'), () => [{ label: t('cur.reset'), onclick: resetAnalysis }], 'cur-reset') : null);
+    fill(nextBox, analyzed() ? nextStep(t('step.datasets'), () => page.showTab('datasets', true)) : null);
   }
 
   function drawChips() {
@@ -377,6 +385,7 @@ export function curationPanel(page) {
 
   function drawToolbar() {
     const n = grid.selected.size;
+    if (lastSelected !== n > 0) { lastSelected = n > 0; drawActions(); }   // the primary moves to the selection and back
     const buttons = [];
     /* the actions on a selection appear once something is selected (no greyed-out buttons) */
     if (view === 'active') {
@@ -415,6 +424,16 @@ export function curationPanel(page) {
     } catch (err) { toastError(err); }
   }
   const after = async () => { await refreshProject(); await load(); };
+  /** Excludes every image the analysis suggests (#336): the same as "Select suggested" then "Exclude selected". */
+  async function excludeSuggested() {
+    try {
+      const ids = suggestedIds(await api('GET', `/projects/${projectId}/curation/suggested`));
+      if (!ids.length) { toast(t('cur.suggested_none'), 'info', 4000); return; }
+      const r = await api('POST', `/projects/${projectId}/images/exclude`, { json: { ids, reason: 'suggested' } });
+      toast(tn('cur.excluded_n', (r && r.changed) ?? ids.length), 'success', 5000);
+      await after();
+    } catch (err) { toastError(err); }
+  }
   async function exclude() {
     const ids = [...grid.selected];
     try {
@@ -472,6 +491,7 @@ export function curationPanel(page) {
     el('h2', { id: 'h-curation' }, t('step.curation')),
     noticeBox,
     actionsBar,
+    nextBox,
     histBox,
     uniq.node,
     videoClips.node,

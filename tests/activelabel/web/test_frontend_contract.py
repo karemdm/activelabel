@@ -100,7 +100,9 @@ def test_curation_actions_come_before_the_image_grid():
     mounted = panel[panel.index("add(node,") :]
     assert mounted.index("actionsBar") < mounted.index("grid.node")
     assert "fo-box" not in panel and "fo-box" not in CSS
-    assert "quiet-danger cur-reset" in panel  # "reset analysis" is quiet and apart from the safe actions
+    # "reset analysis" waits in the "…" menu, apart from the safe actions (#336, B6 of #235)
+    menu = "menuButton('more', t('cur.more'), () => [{ label: t('cur.reset'), onclick: resetAnalysis }],"
+    assert f"{menu} 'cur-reset')" in panel
 
 
 def test_every_dialog_opens_through_the_one_pattern():

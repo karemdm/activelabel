@@ -100,7 +100,9 @@ exportação COCO das versões do dataset. Os nomes que as ferramentas já usam 
 mostra uma barra compacta com os seis passos, em dois grupos; cada passo tem um marcador (feito,
 pede atenção, em andamento) e o seu estado. Dentro de um projeto a cor de destaque é a do seu tipo
 (por exemplo verde-azulado na classificação, violeta na detecção), sempre junto do ícone e do nome do tipo;
-a página inicial continua azul.
+a página inicial continua azul. Cada tela tem um único botão cheio, o próximo passo dela (por exemplo *Excluir
+sugeridas* na Curadoria ou *Pré-anotar com este* no modelo atual); os demais botões são contornados. Quando o
+passo seguinte está em outra etapa, a linha *Próximo passo* leva até ela com um botão contornado.
 
 No ActiveLabel, *task* é um pacote de imagens, como no CVAT; o tipo do projeto é o que a
 interface chama de *Tipo*.
@@ -109,7 +111,8 @@ interface chama de *Tipo*.
 
 **1. Imagens.** Duas abas:
 
-- *Galeria*: a grid de imagens, com filtros por task e por job.
+- *Galeria*: a grid de imagens, com filtros por task e por job. *Adicionar imagens* abre o mesmo diálogo de
+  *Nova task* da aba *Tasks e jobs*.
 - *Galeria*, visualizador: ao clicar numa imagem, a janela desenha as anotações sobre ela (só leitura; a edição
   continua no CVAT e no FiftyOne): caixas, polígonos, pontos-chave e, em classificação, a classe no canto, cada uma
   com a cor da sua classe. O painel lista as classes com a quantidade, e *Mostrar anotações* liga e desliga o desenho
@@ -134,7 +137,9 @@ interface chama de *Tipo*.
 FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no CVAT (sem configuração, sem vínculo ou ainda fora do CVAT), a aba diz o motivo em uma linha, no lugar do botão. As edições voltam: por *Comparar com o CVAT* e por uma sessão de edição do FiftyOne.
 
 - *Resumo*: o que o projeto já tem, em blocos (imagens anotadas, anotações, classes com anotação,
-  a revisar) e as classes mais frequentes, com busca e *Ver todas*.
+  a revisar) e as classes mais frequentes, com busca e *Ver todas*. Quando há pré-anotações esperando revisão,
+  *Revisar N pré-anotadas* (ou um clique no bloco *A revisar*) abre a aba *Pré-anotar*; sem nada a revisar,
+  *Próximo passo* leva à Curadoria.
 - *Pré-anotar*: um modelo salvo (ou um modelo público) sugere anotações para as imagens de uma
   task (veja o fim deste guia e [PREANNOTATE.md](PREANNOTATE.md)).
 - *CVAT* (a revisão no CVAT é feita só por aqui): sincroniza as anotações com o CVAT nos dois sentidos. *Comparar com o CVAT* mostra o
@@ -185,9 +190,10 @@ de fundo, por exemplo) não conta como anotada: aparece à parte, como "N sem ob
 perceptual de cada imagem. Os filtros por problema (borradas, escuras, claras, baixo contraste,
 pequenas, proporção estranha, tons de cinza, quase duplicatas) mostram as imagens apontadas (um filtro
 sem nenhuma imagem fica desativado);
-*Selecionar sugeridas (N)* marca as que provavelmente vale excluir. Selecione e use *Excluir
+*Excluir sugeridas (N)* exclui de uma vez as que provavelmente vale excluir; *Selecionar sugeridas (N)* só as
+marca, para conferir antes. Selecione e use *Excluir
 selecionadas* (reversível: aba *Excluídas*, botão *Restaurar selecionadas*) ou *Apagar
-definitivamente* (pede confirmação). Os limites de brilho, contraste e nitidez ficam sob o respectivo histograma (uma linha tracejada os marca no gráfico) e os demais em *Outros limites*; mudam sem medir de novo (antes da análise só aparecem *Analisar imagens* e *Abrir no FiftyOne*; as setas do teclado trocam de filtro) (limites que se contradizem, como escura acima de clara, são recusados); *Zerar análise* esquece as medidas, os problemas apontados e os grupos
+definitivamente* (pede confirmação). Os limites de brilho, contraste e nitidez ficam sob o respectivo histograma (uma linha tracejada os marca no gráfico) e os demais em *Outros limites*; mudam sem medir de novo (antes da análise só aparecem *Analisar imagens* e *Abrir no FiftyOne*; as setas do teclado trocam de filtro) (limites que se contradizem, como escura acima de clara, são recusados); *Zerar análise* (no menu *…*) esquece as medidas, os problemas apontados e os grupos
 de quase duplicatas (imagens, exclusões e anotações ficam). *Abrir no FiftyOne* abre o mesmo
 filtro no App do FiftyOne; imagens marcadas com a tag `exclude` lá voltam com *Trazer exclusões
 do FiftyOne*. A *Distribuição das anotações* mostra, em barras, os objetos e as imagens por classe, as imagens

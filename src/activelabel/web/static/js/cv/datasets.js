@@ -253,7 +253,8 @@ export function datasetsPanel(page) {
     return `${tn('ds.warn_count', list.length)}: ${groups}`;
   }
 
-  function versionCard(v) {
+  /** One version's card; `lead` makes its "Train with this version" the screen's one primary button (#336). */
+  function versionCard(v, lead = false) {
     const sizes = normSizes(v);
     const items = partItems(sizes, v.options);
     const bg = backgroundOf(v.stats);
@@ -292,15 +293,24 @@ export function datasetsPanel(page) {
         el('span', { class: 'muted' }, t('ds.see_images')),
         ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
           onclick: () => { ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); showTab('images', true); } }, x.label)),
-        el('button', { type: 'button', class: 'btn small primary ds-train-with', disabled: !!v.incomplete || !!noTrain, 'aria-describedby': noTrain ? `${id}-block` : null,
+        el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, 'aria-describedby': noTrain ? `${id}-block` : null,
           onclick: () => { showTab('training'); ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'))),
       exportRow(projectId, v));
   }
 
+  /* the newest version leads on to training while the project has no run yet; after that "New version" is the
+     primary and every "Train with this version" is outlined (#336) */
+  const leadVersion = () => {
+    const v = versions[0];
+    return v && !ctx.runCount && !v.incomplete && !trainBlockReason(normSizes(v)) ? v.version : null;
+  };
+
   function draw() {
+    const lead = leadVersion();
     newBtn.hidden = !versions.length;
+    newBtn.classList.toggle('primary', lead == null);
     fill(listBox, versions.length
-      ? el('ul', { class: 'ds-cards' }, ...versions.map(versionCard))
+      ? el('ul', { class: 'ds-cards' }, ...versions.map((v) => versionCard(v, v.version === lead)))
       : emptyState('images', t('ds.empty'),
         el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNew(newBtn)) }, icon('plus', 16), t('ds.new'))));
   }
@@ -309,6 +319,8 @@ export function datasetsPanel(page) {
     try {
       const d = await api('GET', `/projects/${projectId}/datasets`);
       versions = (d.versions || []).slice().sort((a, b) => b.version - a.version);
+      /* the primary depends on whether the project has a run: opened first, this step asks for the count itself */
+      if (ctx.runCount == null && ctx.panels.training) await ctx.panels.training.count();
     } catch (err) {
       toastError(err);
       return;
@@ -719,6 +731,7 @@ export function datasetsPanel(page) {
 
   panel.mount = load;
   panel.refresh = load;
+  panel.show = draw;   // coming back after a run started: the primary moves from the newest version to "New version"
   /** Number of versions for the step's status line, before the panel is opened. */
   panel.count = async () => {
     try {

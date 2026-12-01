@@ -345,3 +345,22 @@ test('#342: a name the server rejects is said once, under the field; the files w
     document.querySelectorAll('section.panel').forEach((n) => n.remove());
   }
 });
+
+test('#336: the gallery has its one primary action, "Add images", which opens the New task dialog', () => {
+  const { page } = makePage(true);
+  page.tabsView = (key, label, tabs) => {
+    const node = document.createElement('div');
+    for (const tab of tabs) node.append(...tab.nodes);
+    return { node, remembered: true, select: () => {}, setCount: () => {}, current: () => 'gallery' };
+  };
+  const panel = imagesPanel(page);
+  document.body.appendChild(panel.node);
+  const add = panel.node.querySelector('.grid-head #gallery-add');
+  assert.ok(add && add.classList.contains('primary'));
+  assert.equal(panel.node.querySelectorAll('.grid-head .btn.primary').length, 1);
+  const dialog = panel.node.querySelector('dialog.new-task-dialog');
+  dialog.showModal = function showModal() { this.setAttribute('open', ''); };
+  add.click();
+  assert.equal(dialog.hasAttribute('open'), true);
+  panel.node.remove();
+});

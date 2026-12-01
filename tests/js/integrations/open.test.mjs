@@ -127,3 +127,12 @@ test('the CVAT tab of a deleted CVAT project says why instead of a dead link (#6
   const task = { id: 1, name: 'T1', cvat: 'ready', remote: { url: 'http://cvat.test/tasks/9', jobs: [] } };
   assert.equal(cvatOpenRow({ link: LINK, configured: true, task, gone: true }).querySelector('a#cvat-open').getAttribute('href'), 'http://cvat.test/tasks/9');
 });
+
+test('#336: "Edit in FiftyOne" is outlined, at the size of the other buttons, while a session waits for its next step', () => {
+  const page = { projectId: 4, ctx: { project: { task: 'detection', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
+  const lead = fiftyoneOpenRow(page, { edit: () => {}, count: 3 }).querySelector('#fo-open');
+  assert.ok(lead.classList.contains('primary'));
+  assert.equal(lead.classList.contains('big'), false);
+  const quiet = fiftyoneOpenRow(page, { edit: () => {}, count: 3, primary: false }).querySelector('#fo-open');
+  assert.equal(quiet.classList.contains('primary'), false);
+});

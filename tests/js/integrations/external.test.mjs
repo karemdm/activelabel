@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { annotateBlock } = await import('../../../src/activelabel/web/static/js/integrations/external.js');
+const { annotateBlock, leadSession } = await import('../../../src/activelabel/web/static/js/integrations/external.js');
 
 setMessages({ 'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne' }, 'en');
 
@@ -209,4 +209,14 @@ test('#700: the FiftyOne tab says how many images were edited in the App and lea
     globalThis.fetch = real;
     document.body.replaceChildren();
   }
+});
+
+test('#336: the session that waits for its next step is the FiftyOne tab\'s primary, the first one only', () => {
+  const s = (id, status, extra = {}) => ({ id, tool: 'fiftyone', status, ...extra });
+  assert.equal(leadSession([], null), null);
+  assert.equal(leadSession([s('a', 'applied'), s('b', 'closed')], null), null);
+  assert.equal(leadSession([s('a', 'applied'), s('b', 'open'), s('c', 'open')], null), 'b');
+  assert.equal(leadSession([s('a', 'pulled', { diff: { images_changed: 0 } })], null), null, 'nothing to apply');
+  assert.equal(leadSession([s('a', 'pulled', { diff: { images_changed: 2 } })], null), 'a');
+  assert.equal(leadSession([{ id: 'x', tool: 'label_studio', status: 'open' }], null), null, 'a tool this version has no more');
 });
