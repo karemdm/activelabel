@@ -38,6 +38,12 @@ the release notes, generated from the merged pull requests and grouped by label 
   test-time augmentation and tiles work as with the other detectors. The weights are downloaded from the Hugging
   Face Hub only when a run starts, into its temporary folder; `transformers` is installed in the training
   environment on first use.
+- **Open-vocabulary pre-annotation with YOLO-World (#625).** YOLO-World S and M (Ultralytics) join the public
+  models that find the project's classes by name: the chosen classes are encoded once with CLIP and the model
+  then runs like a YOLO detector, with test-time augmentation and tiles. Ultralytics is AGPL-3.0, so adding one
+  (and pre-annotating with it) asks for the same licence acceptance as the YOLO models of training; `ultralytics`
+  and its CLIP package are installed in the training environment on first use, and the weights and the CLIP
+  text encoder are downloaded into the run's temporary folder.
 - **Tiles for large images with small objects (#331).** Detection and instance segmentation models can train
   and predict on overlapping square tiles (SAHI-style, no new package): objects of a few pixels keep their
   pixels instead of vanishing when a large photo is resized. Training: the model settings *Tile size (px)*,

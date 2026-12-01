@@ -259,6 +259,15 @@ round of labels to review, not to replace a model trained on the project's own i
   into its temporary folder (removed at the end) and needs `torch`, `torchvision` and `transformers` in the
   training environment (installed first when missing; `transformers` needs Python 3.11 or newer, and the run
   says so otherwise). The dialog shows the download size instead of a COCO mAP.
+- **YOLO-World** (#625): YOLO-World S and M (v2, Ultralytics) are open-vocabulary too. Each run encodes the
+  chosen classes once with the CLIP ViT-B/32 text encoder and then runs a YOLO detector with one category per
+  class (letterbox to 640 px), so it is much faster per image than the transformers models. Ultralytics' own
+  test-time augmentation does nothing for YOLO-World, so TTA flips the image here, as for the other
+  open-vocabulary models; tiles work as with any detector. Ultralytics is licensed **AGPL-3.0**: like the YOLO
+  models of training (docs/TRAINING.md), YOLO-World can be added, and can pre-annotate, only once that licence
+  was accepted in the workspace; the *Add a public model* dialog says so and opens the same acceptance before
+  adding it. The run installs `ultralytics` and Ultralytics' CLIP package in the training environment when
+  missing, and downloads the YOLO-World weights and the CLIP weights (about 340 MB) into its temporary folder.
 - **Mapping**: for each class of the project, the category of the model that stands for it
   (suggested when the names match, ignoring case, accents, `_` and `-`, or when a class is the Portuguese
   name of a COCO category, also in the plural: `gato` or `gatos` for `cat`, `pessoa` for `person`, `cachorro` or
@@ -280,15 +289,19 @@ round of labels to review, not to replace a model trained on the project's own i
 - A public model has no training results, no downloads and no ONNX export, and is left out of the
   comparison table. It can be the current model, renamed (note) and deleted like any other.
 - **Licence**: torchvision code is BSD-3; the weights were trained on COCO 2017. Check the terms of
-  the weights and of COCO before using the labels in a product. The open-vocabulary models (code and weights) are under the
-  Apache-2.0 licence.
+  the weights and of COCO before using the labels in a product. OWL-ViT, OWLv2 and Grounding DINO (code and
+  weights) are under the Apache-2.0 licence; YOLO-World (code and weights) under the AGPL-3.0 of Ultralytics,
+  and its CLIP text encoder under the MIT licence.
 
 API: `GET /api/projects/{id}/models/public-catalog` (models for the project type, with the suggested
 mapping, and the project's classes); `POST /api/projects/{id}/models/public` with
 `{public, mapping, note}` (404 for an unknown model; 400 when it does not fit the project type, the
 mapping is empty, or names a category or class that does not exist; an open-vocabulary model ignores the
 mapping, its card has `open_vocabulary: true`, and a project without classes gets
-`open_vocabulary_no_classes`). For a project type without public
+`open_vocabulary_no_classes`). Each catalogue entry has the `licence` it needs accepted (`null` for none;
+YOLO-World: the Ultralytics licence with its `accepted` state); adding such a model, or starting a
+pre-annotation with it, before the licence was accepted gets 400 `licence_not_accepted`
+(`POST /api/training/licences/ultralytics/accept` accepts it). For a project type without public
 models the catalogue answer has an empty `models` list.
 
 ## Your own model

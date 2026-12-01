@@ -95,6 +95,39 @@ export function tilingText(tiling) {
   return t('tr.setup_tiles_value', { size: num(tiling.size), overlap: nf3.format(tiling.overlap || 0), tiles: num((tiling.tiles || {}).train || 0), photos: num((tiling.photos || {}).train || 0) });
 }
 
+/* What accepting the AGPL-3.0 licence of Ultralytics means, in plain words, with the link to its text and an explicit
+   confirmation (#213); `onAccepted` gets the licence as the server keeps it.
+   Also asked for before the public YOLO-World models (#625). */
+export function openLicence(licence, onAccepted) {
+  const check = el('input', { type: 'checkbox', id: 'lic-confirm' });
+  const accept = el('button', { type: 'submit', class: 'btn primary', disabled: true }, t('tr.licence_accept'));
+  check.addEventListener('change', () => { accept.disabled = !check.checked; });
+  const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'lic-title' },
+    el('form', { class: 'dialog-body form', method: 'dialog', onsubmit: async (e) => {
+      e.preventDefault();
+      if (!check.checked) return;
+      accept.disabled = true;
+      try {
+        const saved = await api('POST', `/training/licences/${encodeURIComponent(licence.id)}/accept`, { json: { accept: true } });
+        dlg.close();
+        toast(t('tr.licence_accepted', { name: licence.name, family: tr(`tr.family.${licence.id}`, licence.id) }), 'success', 6000);
+        onAccepted(saved);
+      } catch (err) { accept.disabled = false; toastError(err); }
+    } },
+      el('h2', { id: 'lic-title' }, t('tr.licence_title', { name: licence.name.replace(/-/g, '‑'), package: tr(`tr.family.${licence.id}`, licence.package) })),
+      el('p', null, t('tr.licence_text_what')),
+      el('p', null, t('tr.licence_text_share')),
+      el('p', null, t('tr.licence_text_private')),
+      el('p', null, t('tr.licence_text_kept')),
+      el('p', null, el('a', { href: licence.url, target: '_blank', rel: 'noopener' }, t('tr.licence_link', { name: licence.name }), ' ', icon('external', 14))),
+      el('label', { class: 'ds-check', for: 'lic-confirm' }, check, el('span', null, t('tr.licence_confirm', { name: licence.name }))),
+      el('div', { class: 'form-actions' }, accept, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.appendChild(dlg);
+  openModal(dlg);
+  check.focus();
+}
+
 export function trainingPanel(page) {
   const { ctx, projectId, renderStepper } = page;
   const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
@@ -465,38 +498,6 @@ export function trainingPanel(page) {
   }
 
   // ---------------------------------------------------------------- new run dialog
-  /* What accepting the AGPL-3.0 licence of Ultralytics means, in plain words, with the link to its text and an explicit
-     confirmation (#213); `onAccepted` gets the licence as the server keeps it. */
-  function openLicence(licence, onAccepted) {
-    const check = el('input', { type: 'checkbox', id: 'lic-confirm' });
-    const accept = el('button', { type: 'submit', class: 'btn primary', disabled: true }, t('tr.licence_accept'));
-    check.addEventListener('change', () => { accept.disabled = !check.checked; });
-    const dlg = el('dialog', { class: 'dialog', 'aria-labelledby': 'lic-title' },
-      el('form', { class: 'dialog-body form', method: 'dialog', onsubmit: async (e) => {
-        e.preventDefault();
-        if (!check.checked) return;
-        accept.disabled = true;
-        try {
-          const saved = await api('POST', `/training/licences/${encodeURIComponent(licence.id)}/accept`, { json: { accept: true } });
-          dlg.close();
-          toast(t('tr.licence_accepted', { name: licence.name, family: tr(`tr.family.${licence.id}`, licence.id) }), 'success', 6000);
-          onAccepted(saved);
-        } catch (err) { accept.disabled = false; toastError(err); }
-      } },
-        el('h2', { id: 'lic-title' }, t('tr.licence_title', { name: licence.name.replace(/-/g, '‑'), package: tr(`tr.family.${licence.id}`, licence.package) })),
-        el('p', null, t('tr.licence_text_what')),
-        el('p', null, t('tr.licence_text_share')),
-        el('p', null, t('tr.licence_text_private')),
-        el('p', null, t('tr.licence_text_kept')),
-        el('p', null, el('a', { href: licence.url, target: '_blank', rel: 'noopener' }, t('tr.licence_link', { name: licence.name }), ' ', icon('external', 14))),
-        el('label', { class: 'ds-check', for: 'lic-confirm' }, check, el('span', null, t('tr.licence_confirm', { name: licence.name }))),
-        el('div', { class: 'form-actions' }, accept, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
-    dlg.addEventListener('close', () => dlg.remove());
-    document.body.appendChild(dlg);
-    openModal(dlg);
-    check.focus();
-  }
-
   /* The new-run dialog. `version`: the dataset version proposed first; `preset`: the configuration of a run to
      repeat (#327), with its `number` and `device`, whose values fill the form */
   async function openNew(trigger, version = null, preset = null) {

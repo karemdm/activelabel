@@ -355,3 +355,42 @@ test('#336: "Pre-annotate with this one" is filled only on the current model, an
     panel.node.remove();
   }
 });
+
+test('YOLO-World asks for the Ultralytics licence before it is added (#625, #213)', async () => {
+  setMessages({ 'md.public_size': '{mb} MB download', 'md.public_license_agpl': 'Ultralytics {name}', 'md.public_license_ask': 'Accept {name} first', 'md.public_license': 'BSD-3', 'md.public_open_vocab': 'No mapping', 'tr.licence_confirm': 'I accept {name}', 'tr.licence_accept': 'Accept' }, 'en');
+  const ctx = { project: { id: 11, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 11, renderStepper: () => {}, showTab: () => {} });
+  const licence = { id: 'ultralytics', name: 'AGPL-3.0', package: 'ultralytics', url: 'https://www.gnu.org/licenses/agpl-3.0.html', accepted: false };
+  const catalog = { models: [
+    { id: 'world', label: 'YOLO-World S', note: '', box_map: null, size_mb: 363, classes: [], suggested: {}, open_vocabulary: true, licence },
+  ], project_classes: ['cat'] };
+  const posted = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init && init.method === 'POST') posted.push([String(url), JSON.parse(init.body)]);
+    const body = String(url).endsWith('public-catalog') ? catalog : String(url).includes('/licences/') ? { ...licence, accepted: true } : { models: [], number: 1 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    [...panel.node.querySelectorAll('button')].find((b) => b.className === 'btn').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const dlg = document.querySelector('dialog[open]');
+    assert.ok(dlg.textContent.includes('Ultralytics AGPL-3.0 Accept AGPL-3.0 first'));
+    dlg.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(posted.length, 0, 'nothing is added before the licence');
+    const check = document.getElementById('lic-confirm');
+    assert.ok(check, 'the licence dialog of training is opened');
+    check.checked = true;
+    check.dispatchEvent(new window.Event('change'));
+    check.form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
+  }
+  assert.deepEqual(posted.map(([url]) => url.replace(/^.*\/api/, '')), ['/training/licences/ultralytics/accept', '/projects/11/models/public']);
+  assert.deepEqual(posted[1][1], { public: 'world', mapping: {}, note: '' });
+});

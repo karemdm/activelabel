@@ -676,6 +676,7 @@ def test_a_tiny_owl_vit_pre_annotates_with_the_project_classes(module, monkeypat
     """#625, end to end in the worker with a real (tiny, random) OWL-ViT built from a configuration."""
     if torch is None or module.open_vocab.transformers is None:
         pytest.skip("needs torch and transformers")
+    torch.manual_seed(0)  # random tiny weights: some draws find nothing above the floor
     model, processor = tiny_owl(module.open_vocab)
     asked = []
     monkeypatch.setattr(

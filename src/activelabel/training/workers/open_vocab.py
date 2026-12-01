@@ -17,6 +17,12 @@ How each network scores a box:
 - Grounding DINO reads one text, ``"class one. class two."``, and gives one logit per token: the score of a
   class is the highest sigmoid among the tokens of its name. The text is built here from the tokens of each
   name, so the tokens of each class are known exactly; a text longer than the network reads is refused.
+- YOLO-World (``yolo_world:<weights>``, Ultralytics, AGPL-3.0 accepted before its install) encodes the
+  names once with its CLIP text encoder (``set_classes``) and then is a YOLO detector with one category per
+  query: :func:`yolo_world_engine` runs it as the :class:`own_model.YoloEngine` of an Ultralytics checkpoint
+  (letterbox to 640, one score per query). Ultralytics' own test-time augmentation does nothing for it, so
+  ``predict.py`` flips the photo itself, as for the other open-vocabulary models. Ultralytics downloads the
+  weights into the working folder (the run's temporary folder) and the CLIP weights below it.
 
 Standalone like the workers: it runs in the training environment, which has no ActiveLabel.
 """
@@ -29,6 +35,11 @@ from typing import Any
 
 import torch
 
+try:
+    from activelabel.training.workers import own_model
+except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
+    import own_model  # type: ignore[no-redef]
+
 # the Hub's downloads go to the run's temporary folder (removed afterwards), and its telemetry is off
 os.environ.setdefault("HF_HOME", str(Path(os.environ.get("TMPDIR") or Path.cwd()) / "hf-cache"))
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -37,6 +48,10 @@ try:
     import transformers
 except ImportError:  # optional: only the transformers models need it (installed with their first run)
     transformers = None
+try:  # after own_model, which tells Ultralytics not to install anything
+    import ultralytics
+except ImportError:  # optional: only YOLO-World needs it (installed once its licence is accepted)
+    ultralytics = None
 
 #: The Hugging Face class of each architecture.
 CLASSES = {
@@ -44,6 +59,7 @@ CLASSES = {
     "owlv2": "Owlv2ForObjectDetection",
     "grounding_dino": "GroundingDinoForObjectDetection",
 }
+YOLO_WORLD = "yolo_world"  # the architecture Ultralytics runs (not transformers)
 MAX_CANDIDATES = 300  # most boxes of a photo kept for the selection of predict.py (OWLv2 has 3600 patches)
 
 
@@ -51,7 +67,8 @@ def split_builder(builder: str) -> tuple[str, str]:
     """The architecture and the Hub checkpoint of a catalogue builder.
 
     Args:
-        builder: ``<architecture>:<checkpoint>``, for example ``owlv2:google/owlv2-base-patch16-ensemble``.
+        builder: ``<architecture>:<checkpoint>``, for example ``owlv2:google/owlv2-base-patch16-ensemble``
+            or ``yolo_world:yolov8s-worldv2.pt``.
 
     Returns:
         ``(architecture, checkpoint)``.
@@ -60,7 +77,7 @@ def split_builder(builder: str) -> tuple[str, str]:
         ValueError: a builder without both parts, or an unknown architecture.
     """
     arch, _, checkpoint = builder.partition(":")
-    if arch not in CLASSES or not checkpoint:
+    if (arch not in CLASSES and arch != YOLO_WORLD) or not checkpoint:
         raise ValueError(f"Unknown open-vocabulary model '{builder}'.")
     return arch, checkpoint
 
@@ -210,7 +227,40 @@ class OpenVocabEngine:
         return candidates(probabilities, boxes, (width, height), scale, self.floor)
 
 
-def open_engine(builder: str, queries: list[str], device: str, floor: float) -> OpenVocabEngine:
+def yolo_world_engine(weights: str, queries: list[str], device: str, floor: float) -> Any:
+    """Open YOLO-World with the queries as its classes (Ultralytics downloads the weights and CLIP's).
+
+    Args:
+        weights: Ultralytics weights (``yolov8s-worldv2.pt``) or configuration (``.yaml``, no weights).
+        queries: the names to look for, as typed.
+        device: torch device to run on.
+        floor: lowest score kept.
+
+    Returns:
+        An :class:`own_model.YoloEngine` with one category per query.
+
+    Raises:
+        ImportError: ultralytics is not installed in the training environment.
+        ValueError: no query.
+    """
+    if ultralytics is None:
+        raise ImportError("ultralytics is not installed in the training environment.")
+    if not queries:
+        raise ValueError("Choose at least one class to look for.")
+    world = ultralytics.YOLOWorld(weights)
+    world.set_classes(list(queries))  # encodes the names once with CLIP
+    network = world.model.float().eval().to(device)
+    return own_model.YoloEngine(
+        lambda array: network(torch.from_numpy(array).to(device)),
+        "detection",
+        len(queries),
+        own_model.YOLO_SIZE,
+        0,
+        floor,
+    )
+
+
+def open_engine(builder: str, queries: list[str], device: str, floor: float) -> Any:
     """Download (into the temporary folder) and open an open-vocabulary detector of the catalogue.
 
     Args:
@@ -220,15 +270,18 @@ def open_engine(builder: str, queries: list[str], device: str, floor: float) -> 
         floor: lowest score kept.
 
     Returns:
-        The engine.
+        The engine: an :class:`OpenVocabEngine`, or YOLO-World's (:func:`yolo_world_engine`).
 
     Raises:
-        ImportError: transformers is not installed in the training environment.
+        ImportError: transformers (or ultralytics, for YOLO-World) is not installed in the training
+            environment.
         ValueError: an unknown builder, no query, or too many for Grounding DINO.
     """
+    arch, checkpoint = split_builder(builder)
+    if arch == YOLO_WORLD:
+        return yolo_world_engine(checkpoint, queries, device, floor)
     if transformers is None:
         raise ImportError("transformers is not installed in the training environment.")
-    arch, checkpoint = split_builder(builder)
     model = getattr(transformers, CLASSES[arch]).from_pretrained(checkpoint).eval().to(device)
     processor = transformers.AutoProcessor.from_pretrained(checkpoint)
     return OpenVocabEngine(model, processor, arch, queries, floor)

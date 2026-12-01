@@ -11,6 +11,7 @@ from activelabel import preannotate, preannotate_options
 from activelabel.errors import CodedError
 from activelabel.training import devices
 from activelabel.training.catalog import get_model
+from activelabel.training.licences import LicenceNotAccepted, LicenceStore, licences_of_packages
 from activelabel.training.models import ModelNotFound, ModelStore
 from activelabel.training.own_models import blocker, effective
 from activelabel.training.public_models import get_public
@@ -138,7 +139,8 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         state: The shared state of the application.
 
     Returns:
-        The queued pre-annotation run.
+        The queued pre-annotation run (a public model whose licence was not accepted, YOLO-World before the
+        Ultralytics licence, is refused with ``licence_not_accepted``).
     """
     project_dir = state.store.dir(project_id)
     try:
@@ -174,6 +176,12 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             f"Pre-annotation does not support this model ({kind}): YOLO models cannot be used for it.",
             kind=kind,
         )
+    public = get_public(str(card.get("public") or "")) if card.get("source") == "public" else None
+    if public is not None:  # YOLO-World runs only once the Ultralytics licence is accepted (#213, #625)
+        try:
+            LicenceStore(state.settings.workspace).require(licences_of_packages(public.packages))
+        except LicenceNotAccepted as error:
+            raise bad_request(error) from None
     try:
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:

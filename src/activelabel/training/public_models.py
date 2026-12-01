@@ -12,6 +12,9 @@ An open-vocabulary entry (#625: OWL-ViT, OWLv2, Grounding DINO of Hugging Face `
 categories: it looks for the project's classes by their names, as typed, so it is added without a mapping and
 always writes the project's current classes. Its builder is ``<architecture>:<Hub checkpoint>``
 (``training/workers/open_vocab.py`` runs it) and it needs ``transformers`` in the training environment.
+YOLO-World (``yolo_world:<Ultralytics weights>``) is open-vocabulary too, through Ultralytics: it needs
+``ultralytics`` and its CLIP text encoder, so its AGPL-3.0 licence must be accepted first, as for the YOLO
+models of training (#213, ``training/licences.py``).
 """
 
 from __future__ import annotations
@@ -43,6 +46,13 @@ SOURCE = "torchvision (BSD-3-Clause code); weights trained on COCO 2017"
 OPEN_SOURCE = "Hugging Face transformers (Apache-2.0 code); weights under the Apache-2.0 licence"
 TORCHVISION_PACKAGES = ("torch", "torchvision")  # what a public torchvision model needs
 OPEN_PACKAGES = ("torch", "torchvision", "transformers")  # what an open-vocabulary model needs
+YOLO_WORLD_SOURCE = "Ultralytics (AGPL-3.0 code and weights); CLIP ViT-B/32 text encoder (MIT)"
+#: The CLIP package Ultralytics encodes the class names with (a fixed commit of its fork, no git needed).
+CLIP_REQUIREMENT = (
+    "clip @ https://github.com/ultralytics/CLIP/archive/7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40.zip"
+)
+YOLO_WORLD_PACKAGES = ("torch", "torchvision", "ultralytics", CLIP_REQUIREMENT)
+CLIP_MB = 338  # the CLIP ViT-B/32 weights, downloaded with YOLO-World's own
 
 
 @dataclass(frozen=True)
@@ -58,7 +68,7 @@ class PublicModel:
         categories: output categories in index order (0 = background; only the background for an
             open-vocabulary model).
         box_map: COCO box mAP reported by torchvision (for comparing the entries); None when not comparable.
-        size_mb: download size of the weights.
+        size_mb: download size of the weights (with the CLIP text encoder, for YOLO-World).
         note: one line on when to choose it.
         keypoints: keypoint names (keypoint models only).
         open_vocabulary: it looks for the project's classes by name (no categories, no mapping).
@@ -181,6 +191,32 @@ PUBLIC_MODELS: tuple[PublicModel, ...] = (
         open_vocabulary=True,
         packages=OPEN_PACKAGES,
         source=OPEN_SOURCE,
+    ),
+    PublicModel(
+        "yolov8s_worldv2",
+        "YOLO-World S (open vocabulary)",
+        "detection",
+        "yolo_world:yolov8s-worldv2.pt",
+        ("__background__",),
+        None,
+        25 + CLIP_MB,
+        "Finds the project's classes by name; fast, Ultralytics (AGPL-3.0).",
+        open_vocabulary=True,
+        packages=YOLO_WORLD_PACKAGES,
+        source=YOLO_WORLD_SOURCE,
+    ),
+    PublicModel(
+        "yolov8m_worldv2",
+        "YOLO-World M (open vocabulary)",
+        "detection",
+        "yolo_world:yolov8m-worldv2.pt",
+        ("__background__",),
+        None,
+        55 + CLIP_MB,
+        "Finds the project's classes by name; more accurate than S, slower, Ultralytics (AGPL-3.0).",
+        open_vocabulary=True,
+        packages=YOLO_WORLD_PACKAGES,
+        source=YOLO_WORLD_SOURCE,
     ),
 )
 
