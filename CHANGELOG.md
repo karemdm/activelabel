@@ -27,6 +27,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   *Pre-annotate with this one* only on the current model; in the FiftyOne tab either *Edit in FiftyOne* or the next
   step of a waiting edit session, at the size of the other buttons. A *Next step* line with an outlined button leads
   from the Annotations summary to Curation and from Curation to the data split.
+### Changed
+
+- CI and the release smoke tests run on Linux and Windows only; the macOS jobs were removed because they kept runs waiting.
 
 ## 0.5.0 - 2026-11-30
 

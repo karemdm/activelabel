@@ -25,7 +25,7 @@ first tag exists a build carries version `0.0`, which the CI accepts only while 
    ```
 
 4. **Wait for the `release` workflow** (Actions tab). It builds the wheel and the sdist, checks that their
-   version is exactly `0.1.0`, installs the wheel on Linux, Windows and macOS and starts the server, then
+   version is exactly `0.1.0`, installs the wheel on Linux and Windows and starts the server, then
    waits for your approval of the `release` environment and creates a **draft** release with both files
    and the notes grouped by label (`.github/release.yml`).
 5. **Review the draft** in **Releases**: read the notes, download the wheel and try it
