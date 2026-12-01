@@ -1,6 +1,7 @@
 /* Masks from boxes (#626), under the pre-annotation of a segmentation project: SAM 2.1 draws the outline of every
  * box that has none yet (drawn by a person or suggested by a model); the outlines are suggestions to review like
- * any pre-annotation. */
+ * any pre-annotation. In a Task made from a video, SAM 2.1 follows the boxes of the key frames through the next
+ * frames of a range instead. */
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -15,14 +16,15 @@ export function statusText(job) {
   if (job.status === 'queued') return t('pre.queued');
   if (job.status === 'running') {
     if (job.message && job.message.startsWith('train_env_install:')) return t('md.installing', { pkg: job.message.split(':')[1] });
-    if (job.phase === 'masks' && job.total) return t('bm.running', { done: num(job.done || 0), total: num(job.total) });
+    if (job.phase === 'masks' && job.total) return t(job.video ? 'bm.running_video' : 'bm.running', { done: num(job.done || 0), total: num(job.total) });
     return job.phase === 'saving' ? t('bm.saving') : t('bm.preparing');
   }
   if (job.status === 'failed') return job.error === 'interrupted' ? t('bm.interrupted') : t('bm.failed', { error: job.error || '' });
   if (job.status === 'cancelled') return t('bm.cancelled');
   const r = job.result || {};
   const left = (r.empty || 0) + (r.changed || 0);
-  return [tn('bm.done', r.objects || 0, { images: num(r.images || 0) }), left ? tn('bm.left', left) : '', r.unreadable ? tn('bm.unreadable', r.unreadable) : '']
+  return [tn(job.video ? 'bm.done_video' : 'bm.done', r.objects || 0, { images: num(r.images || 0) }), left ? tn('bm.left', left) : '',
+    r.kept ? tn('bm.kept', r.kept) : '', r.unreadable ? tn('bm.unreadable', r.unreadable) : '']
     .filter(Boolean).join(' ');
 }
 
@@ -35,7 +37,7 @@ export function boxMasksBlock(page, hooks) {
   const { projectId } = page;
   const node = el('section', { class: 'pre-section', 'aria-labelledby': 'bm-h', hidden: true });
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  const form = { task: null, model: null };
+  const form = { task: null, model: null, first: 1, frames: null };
   let data = null;
   let timer = null;
   let wasActive = false;
@@ -71,7 +73,9 @@ export function boxMasksBlock(page, hooks) {
     if (!model || !(await confirmStart(model))) return;
     button.disabled = true;
     try {
-      data.job = await api('POST', `/projects/${projectId}/box-masks`, { json: { task: form.task, model: form.model } });
+      const task = (data.tasks || []).find((x) => x.id === form.task);
+      const range = task && task.video ? { video: true, first: form.first, frames: form.frames } : {};
+      data.job = await api('POST', `/projects/${projectId}/box-masks`, { json: { task: form.task, model: form.model, ...range } });
       live.textContent = t('bm.started');
       toast(t('bm.started'), 'info', 3500);
     } catch (err) { toastError(err); }
@@ -90,6 +94,7 @@ export function boxMasksBlock(page, hooks) {
     if (!models.some((m) => m.key === form.model)) form.model = data.default_model || ((models[0] || {}).key ?? null);
     const task = tasks.find((x) => x.id === form.task);
     const boxes = task ? task.boxes : 0;
+    if (form.frames === null) form.frames = data.video_frames || 300;
     const active = ACTIVE(data.job);
     const taskSel = el('select', { id: 'bm-task', class: 'tr-select', disabled: active, onchange: (e) => { form.task = Number(e.target.value); draw(); } },
       ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === form.task }, `${x.name} · ${tn('bm.task_boxes', x.boxes)}`)));
@@ -103,12 +108,27 @@ export function boxMasksBlock(page, hooks) {
       el('p', { class: 'muted' }, t('bm.intro')),
       el('div', { class: 'pre-form' },
         el('div', { class: 'field' }, el('label', { for: 'bm-task' }, t('pre.task')), taskSel),
-        el('div', { class: 'field' }, el('label', { for: 'bm-model' }, t('pre.model')), modelSel)),
+        el('div', { class: 'field' }, el('label', { for: 'bm-model' }, t('pre.model')), modelSel),
+        ...(task && task.video ? videoFields(task, active) : [])),
+      task && task.video ? el('p', { class: 'hint', id: 'bm-video-hint' }, t('bm.video_hint')) : null,
       el('div', { class: 'pre-actions' }, go,
         active ? el('button', { type: 'button', class: 'btn small danger-outline', onclick: cancel }, t('jobs.stop')) : null,
         !boxes && !active ? el('p', { class: 'hint', id: 'bm-none' }, t('bm.none')) : null),
       status ? el('p', { class: active ? 'muted' : 'hint', role: 'status' }, status) : null,
       live);
+  }
+
+  /* the range of a video: its first frame and how many frames SAM follows the objects through */
+  function videoFields(task, active) {
+    const number = (id, key, max) => el('input', {
+      type: 'number', id, inputmode: 'numeric', min: '1', max: String(max), step: '1', value: String(form[key]),
+      disabled: active, 'aria-describedby': 'bm-video-hint',
+      onchange: (e) => { form[key] = Math.min(Math.max(Math.round(Number(e.target.value)) || 1, 1), max); e.target.value = String(form[key]); },
+    });
+    return [
+      el('div', { class: 'field' }, el('label', { for: 'bm-first' }, t('bm.first_frame')), number('bm-first', 'first', Math.max(task.frames, 1))),
+      el('div', { class: 'field' }, el('label', { for: 'bm-frames' }, t('bm.frames')), number('bm-frames', 'frames', data.max_frames || 20000)),
+    ];
   }
 
   return { node, load };

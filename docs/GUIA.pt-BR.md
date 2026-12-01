@@ -392,6 +392,13 @@ máscara a cada uma dessas caixas com o SAM 2.1 (Meta, Apache-2.0):
 Objetos que já têm contorno nunca são alterados (a máscara de uma pessoa fica como está). Uma caixa mexida durante
 o job, ou sem região na máscara, fica como estava, e o resultado conta quantas foram. Parar o job não grava nada.
 
+**Em vídeo.** Quando a task escolhida foi criada a partir de um vídeo, o bloco mostra o intervalo: *Primeiro frame*
+e *Frames (limite)* (300 por padrão). Os frames do intervalo que têm caixas sem máscara são os key frames; cada caixa
+é o prompt do objeto do seu track (uma caixa sem track ganha um track id novo) e o SAM 2.1 de vídeo segue o objeto
+pelos frames seguintes do intervalo. Cada frame recebe uma pré-anotação por objeto, com o track id, para revisar
+como as outras. Um frame em que o track já tem um objeto (a máscara de uma pessoa, por exemplo) ou que uma pessoa
+revisou como sem objetos fica como está. É o mesmo job, na mesma fila, com o mesmo botão de parar.
+
 ### Próximas imagens: o que anotar primeiro
 
 Em *Anotações*, aba *Próximas imagens*, fica o ciclo de aprendizado ativo:

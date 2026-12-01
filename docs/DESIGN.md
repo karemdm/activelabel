@@ -377,7 +377,7 @@ running.
 | GET, PATCH, DELETE, POST | `/projects/{id}/models/{n}`, `/export`, `/download/{kind}`, `/models/public`, `/models/public-catalog` | see [TRAINING.md](TRAINING.md) | |
 | POST, PATCH | `/projects/{id}/models/own`, `/models/{n}/own`, `/models/{n}/check`, `/models/{n}/check/cancel` | own models sent as a file or Hub id, their settings and check (#728): see [PREANNOTATE.md](PREANNOTATE.md) | the model card, with its `check` |
 | GET, POST | `/projects/{id}/preannotations`, `/accept`, `/reject`, `/{n}/cancel` | see [PREANNOTATE.md](PREANNOTATE.md) (`/accept` and `/reject` take a task, some images and some classes or targets) | |
-| GET, POST | `/projects/{id}/box-masks`, `/box-masks/cancel` | `{task}` or `{images}`, `model`, `device` (#626): see [PREANNOTATE.md](PREANNOTATE.md), *Masks from boxes* | what is needed and the last job / the job, queued |
+| GET, POST | `/projects/{id}/box-masks`, `/box-masks/cancel` | `{task}` or `{images}`, `model`, `device`; for a video task `video`, `first`, `frames` (#626): see [PREANNOTATE.md](PREANNOTATE.md), *Masks from boxes* | what is needed and the last job / the job, queued |
 | GET, POST | `/projects/{id}/active-learning`, `/suggest`, `/rounds`, `/rounds/{n}`, `/review` | see [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md) | the overview / the next images / a new round / one round / the review order |
 
 ### Annotation tools, sync and import

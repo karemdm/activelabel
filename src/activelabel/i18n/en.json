@@ -2711,8 +2711,17 @@
   "bm.failed": "The masks failed: {error}",
   "bm.interrupted": "The masks were interrupted when the app closed; nothing was written.",
   "bm.cancelled": "Masks stopped; nothing was written.",
+  "bm.video_hint": "Video: the frames of the range that have boxes without a mask are the key frames; SAM 2.1 follows each object (its track) from there through the next frames of the range. Frames where the track already has an object are left as they are.",
+  "bm.first_frame": "First frame",
+  "bm.frames": "Frames (limit)",
+  "bm.running_video": "Masks: {done} of {total} frames",
+  "bm.done_video_one": "{n} mask suggested in {images} frames: review it above.",
+  "bm.done_video_other": "{n} masks suggested in {images} frames: review them above.",
+  "bm.kept_one": "{n} mask was not written: its track already had an object on that frame.",
+  "bm.kept_other": "{n} masks were not written: their track already had an object on those frames.",
   "error.box_masks_needs_segmentation": "Masks from boxes are made in a segmentation project only.",
   "error.box_masks_running": "Masks are already being made from the boxes.",
   "error.no_boxes_to_segment": "No chosen image has a box without a mask.",
-  "error.sam_model_unknown": "This SAM model is not offered."
+  "error.sam_model_unknown": "This SAM model is not offered.",
+  "error.task_not_video": "This task was not made from a video."
 }

@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 from PIL import Image
-from tiny_hf import tiny_sam2
+from tiny_hf import tiny_sam2, tiny_sam2_video
 from worker_loader import load_worker
 
 from activelabel import box_masks, preannotate
@@ -66,3 +66,66 @@ def test_main_reports_an_error_event(module, tmp_path, capsys):
     spec.write_text(json.dumps({"device": "cpu", "items": []}), encoding="utf-8")
     assert module.main(["box_masks.py", str(spec)]) == 1
     assert json.loads(capsys.readouterr().out.splitlines()[-1])["event"] == "error"
+
+
+def test_sam_video_needs_transformers(module, monkeypatch):
+    monkeypatch.setattr(module.hf_models, "transformers", None)
+    with pytest.raises(ValueError, match="transformers"):
+        module.load_sam_video("facebook/sam2.1-hiera-small")
+
+
+def test_run_video_follows_the_prompted_objects_through_the_frames(module, tmp_path, monkeypatch, capsys):
+    pytest.importorskip("transformers")
+    torch = pytest.importorskip("torch")
+    torch.manual_seed(0)
+    monkeypatch.setattr(module, "load_sam_video", lambda checkpoint: tiny_sam2_video(module.hf_models))
+    monkeypatch.setattr(module, "VIDEO_MEMORY", 1)  # the memory of old frames is freed as the video goes
+    rng = np.random.default_rng(0)
+    paths = []
+    for k in range(5):
+        paths.append(tmp_path / f"{k}.png")
+        Image.fromarray(rng.integers(0, 255, (90, 120, 3), dtype=np.uint8)).save(paths[-1])
+    cat = {"label": "cat", "bbox": [0.1, 0.1, 0.4, 0.5], "track": 1}
+    dog = {"label": "dog", "bbox": [0.5, 0.3, 0.4, 0.6], "track": 7}
+    frames = [
+        {"id": "f0", "path": str(paths[0]), "boxes": [cat]},
+        {"id": "f1", "path": str(tmp_path / "missing.png"), "boxes": []},
+        {"id": "f2", "path": str(paths[2]), "boxes": [{**cat, "label": "lion"}, dog]},
+        {"id": "f3", "path": str(paths[3]), "boxes": []},
+        {"id": "f4", "path": str(paths[4]), "boxes": []},
+    ]
+    assert module.run({"checkpoint": "tiny", "device": "cpu", "frames": frames}) == {
+        "images": 4,
+        "objects": 7,
+    }
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    masks = {e["id"]: e["objects"] for e in events if e["event"] == "masks"}
+    assert list(masks) == ["f0", "f2", "f3", "f4"]
+    assert [(o["label"], o["track"]) for o in masks["f0"]] == [("cat", 1)]
+    assert [(o["label"], o["track"]) for o in masks["f4"]] == [
+        ("lion", 1),
+        ("dog", 7),
+    ]  # the last prompt's class
+    for found in (o for objects in masks.values() for o in objects):
+        assert 0.0 <= found["score"] <= 1.0
+        assert preannotate.decode_mask(found["mask"]).shape == (90, 120)
+    assert [e["id"] for e in events if e["event"] == "skipped"] == ["f1"]
+    assert [e["step"] for e in events if e["event"] == "progress"] == [1, 2, 3, 4, 5]
+
+
+def test_forget_frees_the_pixels_and_old_memory_but_keeps_the_last_prompt(module):
+    outputs = {
+        "cond_frame_outputs": {0: {"pred_masks": 1}, 2: {"pred_masks": 1}},
+        "non_cond_frame_outputs": {1: {"pred_masks": 1}, 30: {"pred_masks": 1, "high_res_masks": 2}},
+    }
+
+    class Session:
+        processed_frames = {30: "pixels"}
+        output_dict_per_obj = {0: outputs}
+
+    module.forget(Session, 30)
+    assert Session.processed_frames == {}
+    assert outputs == {
+        "cond_frame_outputs": {2: {"pred_masks": 1}},
+        "non_cond_frame_outputs": {30: {"pred_masks": 1}},
+    }
