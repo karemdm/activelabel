@@ -329,3 +329,31 @@ test('#339: Exclude and Include in the lightbox use the exclude and restore call
     box.close();
   } finally { globalThis.fetch = real; }
 });
+
+test('#624: a text search and a zero-shot class go to the server, and the suggestion shows on the card and in the lightbox', async () => {
+  setMessages({ 'ts.card': 'Suggested: {label} {confidence}', 'ts.card_help': 'Not an annotation.', 'lightbox.zero_shot': 'Zero-shot suggestion', 'lightbox.zero_shot_help': 'not an annotation' }, 'en');
+  const asked = await withImages(2, async () => {
+    await imageGrid({ projectId: 7, query: () => ({ status: 'active', textQuery: 'a dog', textCount: 24 }) }).reload();
+    await imageGrid({ projectId: 7, query: () => ({ status: 'active', zeroShot: 'cat' }) }).reload();
+  });
+  const [search, classes] = asked.map((url) => new URL(url, 'http://localhost').searchParams);
+  assert.equal(search.get('text_query'), 'a dog');
+  assert.equal(search.get('text_count'), '24');
+  assert.equal(classes.get('zero_shot'), 'cat');
+  assert.equal(classes.has('text_query'), false);
+  const suggested = async (query) => {
+    let grid;
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items: [{ id: 'a', name: 'a.png', issues: [], zero_shot: { label: 'cat', confidence: 0.874 } }] }) });
+    try { grid = imageGrid({ projectId: 1, query }); await grid.reload(); } finally { globalThis.fetch = real; }
+    return grid.node;
+  };
+  assert.match((await suggested(() => ({ zeroShot: 'cat' }))).querySelector('.thumb-uniq').textContent, /Suggested: cat 87%/);
+  assert.equal((await suggested(() => ({}))).querySelector('.thumb-uniq'), null);   // only while the grid shows a class
+  openLightbox(1, [{ id: 'a', name: 'a.png', issues: [], zero_shot: { label: 'cat', confidence: 0.874 } }], 0);
+  const box = document.querySelector('dialog.lightbox');
+  assert.match(box.textContent, /Zero-shot suggestion/);
+  assert.match(box.textContent, /cat 87%/);
+  box.close();
+  box.remove();
+});

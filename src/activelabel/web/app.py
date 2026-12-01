@@ -38,6 +38,7 @@ from activelabel.web import (
     similarity_api,
     sync_api,
     tasks_api,
+    text_search_api,
     training_api,
     uniqueness_api,
     values_api,
@@ -144,6 +145,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(mistakenness_api.router)
     app.include_router(fiftyone_runs_api.router)
     app.include_router(uniqueness_api.router)
+    app.include_router(text_search_api.router)
     app.include_router(values_api.router)
     app.include_router(video_api.router)
     app.include_router(video_curation_api.router)

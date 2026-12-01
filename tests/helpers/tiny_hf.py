@@ -86,3 +86,61 @@ def tiny_segformer(hf, labels=3):
         decoder_hidden_size=16,
     )
     return tf.SegformerForSemanticSegmentation(config)
+
+
+def _towers():
+    """Text and vision settings of a tiny image-text model (vocabulary of 100 tokens, 32-pixel images)."""
+    text = {
+        "hidden_size": 16,
+        "intermediate_size": 16,
+        "num_hidden_layers": 1,
+        "num_attention_heads": 2,
+        "vocab_size": 100,
+        "max_position_embeddings": 16,
+        "bos_token_id": 0,
+        "eos_token_id": 2,
+        "pad_token_id": 1,
+    }
+    vision = {
+        "hidden_size": 16,
+        "intermediate_size": 16,
+        "num_hidden_layers": 1,
+        "num_attention_heads": 2,
+        "image_size": 32,
+        "patch_size": 16,
+    }
+    return text, vision
+
+
+def tiny_clip(hf):
+    tf = hf.transformers
+    text, vision = _towers()
+    return tf.CLIPModel(tf.CLIPConfig(text_config=text, vision_config=vision, projection_dim=8))
+
+
+def tiny_siglip(hf):
+    tf = hf.transformers
+    text, vision = _towers()
+    return tf.SiglipModel(tf.SiglipConfig(text_config=text, vision_config=vision))
+
+
+def tiny_clip_processor(hf):
+    return hf.transformers.CLIPImageProcessor(
+        size={"shortest_edge": 32}, crop_size={"height": 32, "width": 32}
+    )
+
+
+class TinyTokenizer:
+    """Stands in for a Hub tokenizer: a text becomes 6 token ids from its characters, then the end token."""
+
+    def __init__(self, torch):
+        self.torch = torch
+        self.calls = []
+
+    def __call__(self, texts, padding=True, truncation=True, return_tensors="pt"):
+        self.calls.append(padding)
+        ids = [[3 + (ord(c) % 90) for c in (t + "      ")[:6]] + [2] for t in texts]
+        return {
+            "input_ids": self.torch.tensor(ids),
+            "attention_mask": self.torch.ones(len(ids), 7, dtype=self.torch.long),
+        }

@@ -94,6 +94,34 @@ FAKE_EMBED = textwrap.dedent(
     """
 )
 
+# the text worker (workers/embed_text.py) without torch (#624): each text is a 4-D one-hot vector on the index
+# of its first digit 0-3 (0 without one), scale 10, bias 0; a text with "fail" reports an error, "slow" waits
+FAKE_EMBED_TEXT = textwrap.dedent(
+    """
+    import json, re, sys, time
+    from pathlib import Path
+    import numpy as np
+
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    texts = spec["texts"]
+    if any("fail" in t for t in texts):
+        print(json.dumps({"event": "error", "message": "boom"}), flush=True)
+        sys.exit(1)
+    if any("slow" in t for t in texts):
+        print(json.dumps({"event": "progress", "step": 0, "steps": 2}), flush=True)
+        time.sleep(60)
+    rows = np.zeros((len(texts), 4), dtype=np.float32)
+    for k, text in enumerate(texts):
+        digit = re.search(r"[0-3]", text)
+        rows[k, int(digit.group()) if digit else 0] = 1.0
+    out = Path(spec["output"])
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out / "texts.npy", rows)
+    results = {"texts": len(texts), "dims": 4, "backbone": spec["backbone"], "scale": 10.0, "bias": 0.0}
+    print(json.dumps({"event": "done", "results": results}), flush=True)
+    """
+)
+
 # the prediction worker (workers/predict.py) without torch: the first image gets no label, the others "a" at
 # 0.9 (and the logits [2, 0] when the spec asks for them). A threshold above 0.95 reports an error. The device
 # of the spec drives it as in FAKE_EMBED: "fail" reports an error, "skip" skips the first image, "slow" waits

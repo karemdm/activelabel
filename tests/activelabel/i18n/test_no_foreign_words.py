@@ -91,6 +91,9 @@ ALLOWED_IN_KEY = {
     "error.direction_invalid": frozenset({"both", "pull", "push"}),
     # the names of the FiftyOne screen, which is in English
     "annotate.fo_mouse_hint": frozenset({"create", "delete"}),
+    # example descriptions of the text search (#624): the image-text models read English best
+    "ts.query_placeholder": frozenset({"at"}),
+    "ts.query_hint": frozenset({"at"}),
 }
 
 

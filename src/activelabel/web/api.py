@@ -19,7 +19,7 @@ from activelabel import fiftyone_bridge
 from activelabel.attributes import as_text, effective_values
 from activelabel.backups import make_backup
 from activelabel.constants import DATASET_STEPS, PROGRESS_STEPS
-from activelabel.curation import issues, quality, similarity, uniqueness
+from activelabel.curation import issues, quality, similarity, text_search, uniqueness
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.distributions import distributions
 from activelabel.datasets import DatasetNotFound, DatasetStore
@@ -53,6 +53,7 @@ LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 SIMILAR_COUNT = 24  # images shown by "Show similar" (#613)
+TEXT_COUNT = 48  # images shown by a text search (#624)
 MAX_PAGE = 500
 JOB_GONE = "This activity no longer exists (the list of finished jobs was cleared or the server restarted)."
 UPLOADS = Annotated[list[UploadFile], File()]
@@ -718,6 +719,9 @@ def list_images(
     group: int | None = Query(None, ge=-1),
     similar_to: str = "",
     similar_count: int = Query(SIMILAR_COUNT, ge=1, le=MAX_PAGE),
+    text_query: str = "",
+    text_count: int = Query(TEXT_COUNT, ge=1, le=MAX_PAGE),
+    zero_shot: str = "",
     offset: int = Query(0, ge=0),
     limit: int = Query(60, ge=1, le=MAX_PAGE),
     state: AppState = STATE,
@@ -750,17 +754,26 @@ def list_images(
         similar_to: Keep this image and the ``similar_count`` images whose embeddings (similarity map) are
             closest to it, nearest first (#613); each of them gets ``distance``.
         similar_count: With ``similar_to``: how many similar images.
+        text_query: Keep the ``text_count`` images that the last text search (#624) found best for this
+            description, best first; each of them gets ``text_score`` (the cosine). The search must have been
+            made with this description.
+        text_count: With ``text_query``: how many images.
+        zero_shot: Keep the images the last zero-shot classification suggested this class for, the most
+            confident first.
         offset: Items to skip.
         limit: Items to return.
         state: The shared state of the application.
 
     Returns:
         ``{total, items}``: how many images match and the requested page; an item has ``uniqueness`` when
-        it was scored, ``distance`` with ``similar_to`` and ``task`` (``{id, name}``) when a task holds it.
+        it was scored, ``distance`` with ``similar_to``, ``text_score`` with ``text_query``, ``zero_shot``
+        (``{label, confidence}``: the class suggested without training, apart from the labels) when the
+        image has one, and ``task`` (``{id, name}``) when a task holds it.
 
     Raises:
         ApiError: 409 ``similarity_map_needed`` without the embeddings of a similarity map, 404
-            ``image_not_on_map`` when ``similar_to`` is not on it (plus the errors of the other filters).
+            ``image_not_on_map`` when ``similar_to`` is not on it, 409 ``text_search_needed`` when the last
+            text search is not one of ``text_query`` (plus the errors of the other filters).
     """
     manifest = state.manifest(project_id)
     records = manifest.all()
@@ -809,11 +822,22 @@ def list_images(
     scores = _uniqueness_scores(state, project_id)
     if unique_below is not None:
         records = [r for r in records if r.id in scores and scores[r.id] < unique_below]
+    suggested = _zero_shot(state, project_id)
+    if zero_shot:  # the most confident first (a sort or a ranking below still wins)
+        records = sorted(
+            (r for r in records if r.id in suggested and suggested[r.id]["label"] == zero_shot),
+            key=lambda r: -float(suggested[r.id]["confidence"]),
+        )
     distance: dict[str, float] = {}
+    text_score: dict[str, float] = {}
     if similar_to:  # the order of the similarity map wins over the sort
         distance = _similar(state, project_id, similar_to, similar_count)
         by_id = {r.id: r for r in records}
         records = [by_id[i] for i in distance if i in by_id]
+    elif text_query:  # the order of the search wins over the sort
+        text_score = _text_matches(state, project_id, text_query, {r.id for r in records}, text_count)
+        by_id = {r.id: r for r in records}
+        records = [by_id[i] for i in text_score]
     elif sort:
         sign = -1 if sort == "uniqueness_desc" else 1
         records = sorted(records, key=lambda r: (r.id not in scores, sign * scores.get(r.id, 0.0)))
@@ -845,6 +869,10 @@ def list_images(
             item["duplicate_of"], item["duplicate_of_name"] = original, names.get(original, "")
         if record.id in distance:
             item["distance"] = distance[record.id]
+        if record.id in text_score:
+            item["text_score"] = text_score[record.id]
+        if record.id in suggested:
+            item["zero_shot"] = suggested[record.id]
         if record.id in task_of:
             item["task"] = task_of[record.id]
         items.append(item)
@@ -875,6 +903,53 @@ def _similar(state: AppState, project_id: int, image_id: str, count: int) -> dic
     except KeyError:
         raise ApiError(404, "image_not_on_map", "This image is not on the similarity map.") from None
     return {image_id: 0.0, **dict(near)}
+
+
+def _text_matches(
+    state: AppState, project_id: int, query: str, kept: set[str], count: int
+) -> dict[str, float]:
+    """The images the last text search found best for a description (#624), best first.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        query: The description (as typed: it is cleaned like the search cleaned it).
+        kept: The images the other filters keep.
+        count: How many images at most.
+
+    Returns:
+        ``{image id: cosine}`` of the best ``count`` images of ``kept``.
+
+    Raises:
+        ApiError: 409 ``text_search_needed`` when the last finished search is not one of this description
+            (a newer search may be running: the finished one is shown until it is done).
+    """
+    saved = text_search.search_store(state.store.dir(project_id)).read()
+    scores = saved.get("scores")
+    cleaned = " ".join(query.split())
+    if saved.get("query") != cleaned or not isinstance(scores, dict):
+        raise ApiError(409, "text_search_needed", "Search for this description first.")
+    found = [(image_id, float(score)) for image_id, score in scores.items() if image_id in kept]
+    return dict(found[:count])
+
+
+def _zero_shot(state: AppState, project_id: int) -> dict[str, dict[str, Any]]:
+    """The class each image got from the last zero-shot classification (#624), apart from its labels.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+
+    Returns:
+        ``{image id: {"label", "confidence"}}`` (empty without a classification).
+    """
+    predictions = text_search.zero_shot_store(state.store.dir(project_id)).read().get("predictions")
+    if not isinstance(predictions, dict):
+        return {}
+    return {
+        image_id: {"label": label, "confidence": confidence}
+        for image_id, (label, confidence) in predictions.items()
+    }
 
 
 def _record(state: AppState, project_id: int, image_id: str) -> tuple[Any, ImageRecord]:

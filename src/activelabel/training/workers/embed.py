@@ -1,16 +1,18 @@
 """Embeddings of the images for the similarity map of the curation (run by ActiveLabel in the training env).
 
 Usage: ``python embed.py spec.json``. The spec has ``items`` (``[{"id", "path"}]``), ``backbone`` (a key of
-``BACKBONES``), ``device`` (``auto``, ``cpu``, ``cuda:N`` or ``mps``), ``output`` (folder that receives
-``vectors.npy``, one float32 row per embedded image, and ``ids.json``, the image id of each row) and
-optionally ``batch_size``. torchvision downloads the ImageNet weights into the job's temporary folder
-(``TORCH_HOME``) and ``transformers`` the DINOv2 weights (``HF_HOME``), removed afterwards, like every
-download of a run.
+``BACKBONES``, ``HF_BACKBONES`` or ``image_text.CHECKPOINTS``), ``device`` (``auto``, ``cpu``, ``cuda:N``
+or ``mps``), ``output`` (folder that receives ``vectors.npy``, one float32 row per embedded image, and
+``ids.json``, the image id of each row) and optionally ``batch_size``. torchvision downloads the ImageNet
+weights into the job's temporary folder (``TORCH_HOME``) and ``transformers`` the Hub weights (``HF_HOME``),
+removed afterwards, like every download of a run.
 
 The backbone is a small ImageNet network without its classifier, or DINOv2 (Hugging Face, #627): the image is
 resized to ``SIZE`` x ``SIZE`` (stretched, as only the content matters here), normalised with the ImageNet
 mean and deviation, and the pooled features (for DINOv2 the class token) are the embedding, scaled to length 1
-so that distances compare directions.
+so that distances compare directions. An image-text model (OpenCLIP or SigLIP, #624; see ``image_text``)
+prepares the image with its own processor and gives its image embedding, the one its text encoder can be
+compared with.
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), ``skipped`` (``{"id", "message"}``) for a file
 that cannot be read, then ``done`` (``{"images", "dims", "backbone", "unreadable"}``), or ``error``.
@@ -32,9 +34,10 @@ from PIL import Image, ImageOps
 from torchvision.transforms import functional as tf
 
 try:
-    from activelabel.training.workers import hf_models, options
+    from activelabel.training.workers import hf_models, image_text, options
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import hf_models  # type: ignore[no-redef]
+    import image_text  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
 
 #: Backbone key -> (torchvision builder, weights enum name). Small networks: they run well on a CPU.
@@ -91,17 +94,20 @@ class ClassToken(torch.nn.Module):
 def build_backbone(name: str) -> Any:
     """The network ``name``, answering with the features of an image.
 
-    An ImageNet network has its classifier replaced by an identity; a DINOv2 gives its class token.
+    An ImageNet network has its classifier replaced by an identity; a DINOv2 gives its class token; an
+    image-text model its image embedding.
 
     Args:
-        name: A key of ``BACKBONES`` or ``HF_BACKBONES``.
+        name: A key of ``BACKBONES``, ``HF_BACKBONES`` or ``image_text.CHECKPOINTS``.
 
     Returns:
         The network, with its pretrained weights (downloaded the first time).
 
     Raises:
-        ValueError: ``name`` is not a known backbone, or ``transformers`` is missing for a DINOv2.
+        ValueError: ``name`` is not a known backbone, or ``transformers`` is missing for a Hub model.
     """
+    if name in image_text.CHECKPOINTS:
+        return image_text.ImageFeatures(image_text.load_model(name))
     if name in HF_BACKBONES:
         if hf_models.transformers is None:
             raise ValueError("DINOv2 needs the 'transformers' package in the training environment.")
@@ -128,6 +134,19 @@ def to_tensor(image: Any) -> Any:
     """
     resized = image.resize((SIZE, SIZE), Image.Resampling.BILINEAR)
     return tf.normalize(tf.to_tensor(resized), MEAN, STD)
+
+
+def input_of(name: str) -> Any:
+    """How an image becomes the input of a backbone.
+
+    Args:
+        name: A backbone key.
+
+    Returns:
+        :func:`to_tensor` (a stretched ``SIZE`` square, ImageNet normalisation), or for an image-text model
+        its own processor (:class:`image_text.Preprocess`).
+    """
+    return image_text.Preprocess(name) if name in image_text.CHECKPOINTS else to_tensor
 
 
 def normalise(vectors: Any) -> Any:
@@ -170,6 +189,7 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
     """
     name = str(spec.get("backbone") or DEFAULT_BACKBONE)
     model = build_backbone(name)
+    prepare = input_of(name)
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     model.to(device).eval()
     items = spec["items"]
@@ -182,7 +202,7 @@ def embed(spec: dict[str, Any]) -> dict[str, Any]:
     with torch.no_grad():
         for step, item in enumerate(items, start=1):
             try:
-                batch.append(to_tensor(read_image(item["path"])))
+                batch.append(prepare(read_image(item["path"])))
                 batch_ids.append(str(item["id"]))
             except (OSError, ValueError) as exc:  # a corrupt or missing file: the others go on
                 unreadable += 1

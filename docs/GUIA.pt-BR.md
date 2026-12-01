@@ -204,7 +204,8 @@ mapa de semelhança, Embeddings); ele só fica disponível, não abre sozinho. A
 semelhança* agrupa as imagens parecidas: *Calcular mapa* lê cada imagem ativa com a rede que você
 escolher no ambiente de treino (instalado no primeiro uso, na mesma fila dos treinos): a rede pequena do
 ImageNet do torchvision (padrão, BSD-3-Clause) ou o DINOv2 do Hugging Face (small ou base, Apache-2.0), que
-separa melhor quase duplicatas e grupos, mas é mais lento na CPU e precisa do pacote `transformers`. A lista
+separa melhor quase duplicatas e grupos, mas é mais lento na CPU e precisa do pacote `transformers`, ou um
+modelo de imagem e texto, OpenCLIP ViT-B/32 (LAION, MIT) ou SigLIP base (Apache-2.0), que também lê texto. A lista
 mostra a licença e o tamanho do download de cada um; os pesos vão para a pasta temporária do cálculo e são
 removidos depois. O mapa guarda o modelo com que foi feito: calcular com outro modelo substitui o mapa, nunca
 mistura (as notas de unicidade do modelo antigo pedem novo cálculo, e as distâncias de quase duplicata mudam
@@ -228,6 +229,20 @@ atividades pesadas, mostra o andamento e tem Cancelar. Com as notas, a grid pode
 (*Mais únicas primeiro* ou *Mais repetidas primeiro*) e filtrada para as imagens com unicidade *abaixo de* um
 valor, o que acha as quase repetidas; a nota aparece em cada cartão enquanto um dos dois está ligado e no
 detalhe da imagem. Um aviso diz quando as imagens mudaram desde as notas.
+
+A *Busca por texto e classificação sem treino* funciona com o mapa feito por OpenCLIP ou SigLIP (com outro
+modelo, o bloco diz o que fazer). *Buscar por descrição* ordena as imagens ativas por uma frase curta, de
+preferência em inglês ("a person partly hidden", "a photo taken at night"), e a grid mostra as melhores (de
+24 a 200), a melhor primeiro. *Classificar sem treino* (zero-shot) dá a cada imagem a classe do projeto cuja
+frase mais combina com ela (*Frase de cada classe*, `a photo of a {}.` por padrão, com `{}` no lugar da
+classe), com a confiança: softmax entre as classes no CLIP, sigmoide por classe no SigLIP. As sugestões nunca
+substituem as anotações: cada classe vira um filtro da grid, das de maior confiança para as de menor, e o
+cartão e a janela da imagem mostram a sugestão. As duas são atividades de CPU da fila: os textos são lidos com
+o modelo do mapa no ambiente de treino (os pesos só são baixados quando você inicia uma) e guardados, então
+repetir é rápido; se faltarem os pacotes do modelo, o bloco pede para calcular o mapa de novo. No FiftyOne, a
+busca vai para o campo `text_search` e a visão salva *curation - text search* (as 100 melhores), e as sugestões
+para o campo `zero_shot` (uma classificação com a confiança, separada do ground truth) e a visão salva
+*curation - zero-shot*.
 
 O bloco *Vídeos* (só aparece quando o projeto tem Tasks de vídeo) agrupa os frames de cada vídeo em **clips**:
 trechos seguidos de frames parecidos, separados pela distância entre frames vizinhos no mapa de semelhança (ou,

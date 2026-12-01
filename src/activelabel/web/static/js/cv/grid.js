@@ -15,6 +15,9 @@ function filterParams(q, offset, limit) {
   if (q.issue) params.set('issue', q.issue);
   if (q.ids) params.set('ids', q.ids.join(','));
   if (q.similar) params.set('similar_to', q.similar);  // #613
+  if (q.textQuery) params.set('text_query', q.textQuery);  // #624: the images of the last text search, best first
+  if (q.textQuery && q.textCount) params.set('text_count', String(q.textCount));
+  if (q.zeroShot) params.set('zero_shot', q.zeroShot);      // the images suggested this class, most confident first
   if (q.task != null) params.set('task', String(q.task));
   if (q.job != null) params.set('job', String(q.job));
   if (q.dataset) {
@@ -131,6 +134,7 @@ export const valueLine = (projectId, img, targets, saved) => (targets && targets
  */
 export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad }) {
   const showUniqueness = () => !!(query().sort || query().uniqueBelow != null);  // the value on the card only when it is what the grid is about
+  const showSuggestion = () => !!query().zeroShot;   // the zero-shot class on the card while the grid shows one class (#624)
   const selected = new Set();
   const items = [];
   let total = 0;
@@ -172,6 +176,9 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
           : null,
         typeof img.uniqueness === 'number' && showUniqueness()
           ? el('span', { class: 'thumb-uniq', title: t('uniq.value_help') }, t('uniq.value', { value: score(img.uniqueness) }))
+          : null,
+        img.zero_shot && showSuggestion()
+          ? el('span', { class: 'thumb-uniq', title: t('ts.card_help') }, t('ts.card', { label: img.zero_shot.label, confidence: `${num(Math.round(img.zero_shot.confidence * 100))}%` }))
           : null,
         img.duplicate_of_name
           ? el('span', { class: 'thumb-dup', title: img.duplicate_of_name }, t('cur.duplicate_of', { name: img.duplicate_of_name }))
@@ -354,6 +361,10 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
           (img.issues || []).length
             ? el('p', { class: 'thumb-tags' }, ...img.issues.map((x) => el('span', { class: `tag tag-${x}`, title: tr(`issue.${x}.help`, '') }, issueTag(x))))
             : el('p', { class: 'muted' }, t(metrics.length ? 'lightbox.no_issues' : 'lightbox.not_analyzed')),
+          img.zero_shot ? el('h3', null, t('lightbox.zero_shot')) : null,
+          img.zero_shot
+            ? el('p', null, el('strong', null, img.zero_shot.label), ' ', `${num(Math.round(img.zero_shot.confidence * 100))}%`, ' ', el('span', { class: 'muted' }, t('lightbox.zero_shot_help')))
+            : null,
           typeof img.uniqueness === 'number' ? el('h3', null, t('lightbox.uniqueness')) : null,
           typeof img.uniqueness === 'number'
             ? el('p', null, el('strong', null, score(img.uniqueness)), ' ', el('span', { class: 'muted' }, t('lightbox.uniqueness_help')))
