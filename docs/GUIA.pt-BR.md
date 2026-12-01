@@ -445,6 +445,12 @@ classes do projeto pelo nome, como estão escritas, sem treino e sem ligar categ
 *Pré-anotar* são o texto procurado; nomes em inglês funcionam melhor, e costuma valer baixar a confiança mínima
 (cerca de 0,1 no OWL-ViT). TTA e tiles funcionam como nos outros detectores. Os pesos vêm do Hugging Face Hub só
 quando a pré-anotação começa, e o `transformers` é instalado no ambiente de treino no primeiro uso.
+O **YOLO-World** (S e M, do Ultralytics) também é de vocabulário aberto e é bem mais rápido: as classes são
+codificadas uma vez pelo text encoder CLIP e o modelo roda como um detector YOLO, com TTA e tiles. Como o
+Ultralytics tem a licença AGPL-3.0, ele só pode ser adicionado (e pré-anotar) depois do mesmo aceite da licença
+pedido pelos modelos YOLO do treino; a janela de *Adicionar modelo público* avisa e abre esse aceite. O
+`ultralytics` e o pacote CLIP são instalados no ambiente de treino no primeiro uso, e os pesos (com os do CLIP,
+cerca de 340 MB) são baixados na pasta temporária de cada pré-anotação.
 
 Um modelo treinado em **outro lugar** (por exemplo no projeto de pesquisa separado, num notebook ou por um
 colega) também pode pré-anotar: em *Modelos*, *Enviar modelo próprio*. É a ponte para os modelos treinados fora

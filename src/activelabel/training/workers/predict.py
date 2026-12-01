@@ -17,10 +17,11 @@ needs). For a public pretrained model the spec has ``public`` (``builder``, ``ca
 ``task``) instead of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and
 categories missing from the mapping are dropped. An open-vocabulary public model (#625) has ``queries`` (the
 project classes to look for, as typed) in its ``public`` part: ``open_vocab.py`` downloads it from the Hugging
-Face Hub and runs it as an engine, and each query is the class it finds. For a model trained elsewhere (an
-own model, #728) the spec has ``own`` instead (see ``own_model.py``): the file is read safely, an
-``inspected`` event (``found``, ``needs``) says what it holds, and its ``mapping`` turns its categories into
-project classes (no ``mapping``: its own category names, for the check run of the model).
+Face Hub (YOLO-World: through Ultralytics) and runs it as an engine, and each query is the class it finds.
+For a model trained elsewhere (an own model, #728) the spec has ``own`` instead (see ``own_model.py``): the
+file is read safely, an ``inspected`` event (``found``, ``needs``) says what it holds, and its ``mapping``
+turns its categories into project classes (no ``mapping``: its own category names, for the check run of the
+model).
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), one ``prediction`` per image
 (``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image; a regression model

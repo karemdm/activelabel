@@ -11,6 +11,8 @@ from activelabel.labels import AnnotationSet, Label, load_annotations, save_anno
 from activelabel.preannotate import PreannotationStore
 from activelabel.tasks import Task
 from activelabel.training import public_models
+from activelabel.training.licences import licences_of_packages
+from activelabel.training.models import ModelStore
 from activelabel.training.public_models import (
     COCO_CATEGORIES,
     PUBLIC_MODELS,
@@ -220,7 +222,7 @@ FAKE_OPEN_PREDICT = textwrap.dedent(
 
 def test_open_vocabulary_entries_need_transformers_and_no_mapping():
     """#625: OWL-ViT, OWLv2 and Grounding DINO look for the project's classes by name."""
-    found = [m for m in PUBLIC_MODELS if m.open_vocabulary]
+    found = [m for m in PUBLIC_MODELS if m.open_vocabulary and not m.builder.startswith("yolo_world:")]
     assert [m.builder.split(":")[0] for m in found] == ["owlvit", "owlv2", "grounding_dino"]
     for model in found:
         data = model.as_dict()
@@ -264,3 +266,66 @@ def test_an_open_vocabulary_model_pre_annotates_the_chosen_classes_by_name(det, 
     assert runner.environment.ensured[-1][:3] == ["torch", "torchvision", "transformers"]
     labels = next(iter(load_annotations(state.store.dir(2)).images.values()))
     assert [lb.label for lb in labels] == picked and labels[0].score == 0.7 and labels[0].model == "m1"
+
+
+def test_yolo_world_entries_need_ultralytics_its_clip_and_the_agpl_licence():
+    """#625 part 2: YOLO-World S and M through Ultralytics, its licence accepted as for training (#213)."""
+    found = [m for m in PUBLIC_MODELS if m.builder.startswith("yolo_world:")]
+    assert [m.id for m in found] == ["yolov8s_worldv2", "yolov8m_worldv2"]
+    for model in found:
+        assert model.open_vocabulary and model.task_kind == "detection" and model.box_map is None
+        assert model.packages == public_models.YOLO_WORLD_PACKAGES and "AGPL-3.0" in model.source
+        assert model.size_mb > public_models.CLIP_MB  # its weights and the CLIP text encoder
+        assert [lic.id for lic in licences_of_packages(model.packages)] == ["ultralytics"]
+    clip = public_models.CLIP_REQUIREMENT
+    assert clip.startswith("clip @ https://") and "git+" not in clip  # pip installs it without git
+
+
+def test_yolo_world_is_added_and_pre_annotates_only_after_the_ultralytics_licence(det, tmp_path):
+    client, state, runner = det
+    (tmp_path / "predict.py").write_text(FAKE_OPEN_PREDICT)
+    catalog = client.get("/api/projects/2/models/public-catalog").json()["models"]
+    world = next(m for m in catalog if m["id"] == "yolov8s_worldv2")
+    assert world["open_vocabulary"] and world["licence"]["id"] == "ultralytics"
+    assert world["licence"]["accepted"] is False
+    assert next(m for m in catalog if m["id"] == "owlvit_base_patch32")["licence"] is None
+    body = {"public": "yolov8s_worldv2", "mapping": {}}
+    refused = client.post("/api/projects/2/models/public", json=body)
+    assert refused.status_code == 400 and refused.json()["code"] == "licence_not_accepted"
+    assert client.get("/api/projects/2/models").json()["models"] == []
+
+    # a card kept from before (or copied in) still waits for the licence before it runs
+    ModelStore(state.store.dir(2)).add_public("yolov8s_worldv2", {}, ["person", "car"])
+    task = client.get("/api/projects/2/preannotations").json()["tasks"][0]["id"]
+    start = {"model": 1, "task": task, "classes": ["car"]}
+    resp = client.post("/api/projects/2/preannotations", json=start)
+    assert resp.status_code == 400 and resp.json()["code"] == "licence_not_accepted"
+
+    assert client.post("/api/training/licences/ultralytics/accept", json={"accept": True}).status_code == 200
+    world = next(
+        m
+        for m in client.get("/api/projects/2/models/public-catalog").json()["models"]
+        if m["id"] == "yolov8m_worldv2"
+    )
+    assert world["licence"]["accepted"] is True
+    card = client.post("/api/projects/2/models/public", json={**body, "public": "yolov8m_worldv2"}).json()
+    assert card["number"] == 2 and card["open_vocabulary"] and card["mapping"] == {}
+    resp = client.post("/api/projects/2/preannotations", json=start)
+    assert resp.status_code == 200, resp.text
+    run = wait_for(
+        lambda: (
+            (r := client.get("/api/projects/2/preannotations").json()["runs"][0])["status"]
+            in ("done", "failed")
+            and r
+        )
+    )
+    assert run["status"] == "done", run
+    spec = json.loads(next(Path(state.store.dir(2)).rglob("open_spec.json")).read_text())
+    assert spec["public"] == {
+        "builder": "yolo_world:yolov8s-worldv2.pt",
+        "categories": ["__background__"],
+        "mapping": {},
+        "task": "detection",
+        "queries": ["car"],
+    }
+    assert runner.environment.ensured[-1][:4] == list(public_models.YOLO_WORLD_PACKAGES)
