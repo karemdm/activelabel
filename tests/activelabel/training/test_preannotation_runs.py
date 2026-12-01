@@ -482,6 +482,37 @@ def test_a_keypoint_tta_needs_the_left_right_pairs_of_the_project(pre):
     assert plain.status_code == 200, plain.text
 
 
+def test_tiles_are_refused_for_a_classifier(pre):
+    """#331: tiles cut a photo for a detector; a classification model asking for them is refused cleanly."""
+    client, state, runner, empty = pre
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    body = {"model": 1, "task": task_id, "options": {"tile_size": 640}}
+    resp = client.post("/api/projects/1/preannotations", json=body)
+    assert (resp.status_code, resp.json()["code"]) == (400, "tiles_kind_unsupported")
+    assert client.get("/api/projects/1/preannotations").json()["runs"] == []
+
+
+def test_a_detector_trained_on_tiles_pre_annotates_on_them_by_default(pre):
+    """#331: the tiles of the training are the default of a pre-annotation with the model."""
+    client, state, runner, empty = pre
+    ModelStore(state.store.dir(1)).update(1, task_kind="detection", tiling={"size": 512, "overlap": 0.1})
+    state.store.update(1, task="detection")
+    model = client.get("/api/projects/1/preannotations").json()["models"][0]
+    options = {o["name"]: o for o in model["options"]}
+    assert options["tile_size"]["default"] == 512 and options["tile_size"]["trained"] is True
+    assert options["tile_overlap"]["default"] == 0.1 and options["tile_full_image"]["default"] is True
+    task_id = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    resp = client.post("/api/projects/1/preannotations", json={"model": 1, "task": task_id})
+    assert resp.status_code == 200, resp.text
+    got = resp.json()["options"]
+    assert (got["tile_size"], got["tile_overlap"], got["tile_full_image"]) == (512, 0.1, True)
+    stored = client.get("/api/projects/1/preannotations").json()["runs"][0]["options"]
+    assert stored["tile_size"] == 512  # what the run sends to the worker
+    wait_for(
+        lambda: client.get("/api/projects/1/preannotations").json()["runs"][0]["status"] in ("done", "failed")
+    )
+
+
 def test_a_keypoint_prediction_spec_carries_the_pairs_of_the_project(pre):
     client, state, runner, _ = pre
     state.store.update(1, keypoint_names=["left", "right", "nose"], keypoint_flip_pairs=[[0, 1]])

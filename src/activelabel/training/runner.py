@@ -10,6 +10,10 @@ A single run that failed or was cancelled can be *resumed* (:func:`check_resume`
 ``last.pt`` and goes on from the next epoch, provided the spec is the same (its ``digest``); the metrics
 of the epochs after the checkpoint are dropped and the new ones appended.
 
+A detection or instance segmentation run with ``tile_size`` (#331) trains on tiles: after the spec and its
+digest are made, its photos are cut into tiles in the temporary folder (``tiling.py``) and ``run.json``
+records ``tiling`` (a grid run: on each child).
+
 A grid search or a run over every fold of a K-fold version trains several *children* one after
 another (``r<N>/c1``, ``c2``...), in the same slot of the queue and the same temporary folder
 (pretrained weights are downloaded once). The run ranks the grid combinations by the mean of the
@@ -47,8 +51,8 @@ from activelabel.projects import ProjectStore
 from activelabel.scheduler import CPU, Scheduler, device_lane
 from activelabel.storage import now, write_json
 from activelabel.tasks import Task
-from activelabel.training import augmentations, downloads
-from activelabel.training.catalog import ModelSpec, get_model, lower_is_better
+from activelabel.training import augmentations, downloads, tiling
+from activelabel.training.catalog import TILE_PARAM_NAMES, ModelSpec, get_model, lower_is_better
 from activelabel.training.config import RunConfig
 from activelabel.training.environment import TrainingEnvironment, kill_tree, remove_tree
 from activelabel.training.models import EXPORT_FILES, FORMATS, ModelError, ModelNotFound, ModelStore
@@ -87,8 +91,9 @@ PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
 #: Packages an export format needs besides the model's (installed only when a model is exported).
 EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx",), "torchscript": ()}
 #: Hyperparameters the runner reads itself and hands to the worker in another form: the ``augmentation``
-#: level becomes the list of techniques ``spec["augmentations"]``.
-RESOLVED_PARAMS = ("augmentation",)
+#: level becomes the list of techniques ``spec["augmentations"]``, and the tile settings (#331) the tiles of
+#: ``spec["parts"]`` (``tiling.py``).
+RESOLVED_PARAMS = ("augmentation", *TILE_PARAM_NAMES)
 PACKAGES_RECORDED = ("torch", "torchvision", "timm", "pillow", "numpy")
 COMES_LATER = "comes later"
 #: Kinds of job of the runner (all heavy: each one waits for its device in the global queue).
@@ -104,7 +109,7 @@ PROGRESS_EVERY = 1.0  # seconds between run.json writes for step progress
 DIGEST_SKIPS = ("output_dir", "device", "resume", "digest")
 #: Options added after runs could be resumed: at the model's default they stay out of the digest, so a run
 #: stopped before they existed still resumes.
-LATER_OPTIONS = ("accumulate", "grad_clip", "ema", "sampling", "deterministic")
+LATER_OPTIONS = ("accumulate", "grad_clip", "ema", "sampling", "deterministic", *TILE_PARAM_NAMES)
 #: Statuses of a run that can be resumed.
 RESUMABLE = (FAILED, CANCELLED)
 
@@ -2051,6 +2056,7 @@ class TrainingRunner:
                 )
             spec["resume"] = True
         store.update(number, resume=False, digest=spec["digest"])
+        spec = tiling.cut(spec, tmp / "tiles", progress.check)  # tiles of large photos (#331), when asked
         spec_file = tmp / "spec.json"
         spec_file.write_text(json.dumps(spec), encoding="utf-8")
         store.update(
@@ -2058,6 +2064,7 @@ class TrainingRunner:
             epochs=spec["params"]["epochs"],
             augmentations=spec["augmentations"],
             resize=spec["params"]["resize"],
+            **({"tiling": spec["tiling"]} if "tiling" in spec else {}),
         )
         progress.check()
         store.update(number, phase="training")
@@ -2133,6 +2140,7 @@ class TrainingRunner:
                 spec = build_spec(self._project_dir(project_id), child, model, child_dir, version, device)
                 spec_dir = tmp / cid
                 spec_dir.mkdir(parents=True, exist_ok=True)
+                spec = tiling.cut(spec, spec_dir / "tiles", progress.check)
                 spec_file = spec_dir / "spec.json"
                 spec_file.write_text(json.dumps(spec), encoding="utf-8")
                 epochs = spec["params"]["epochs"]
@@ -2152,6 +2160,7 @@ class TrainingRunner:
                     epochs=epochs,
                     augmentations=spec["augmentations"],
                     resize=spec["params"]["resize"],
+                    **({"tiling": spec["tiling"]} if "tiling" in spec else {}),
                 )
                 target = _Target(child_dir, log_file, partial(_update_child, store, number, i))
                 self._train(key, target, progress, [*cmd, str(spec_file)], spec_dir, spec)

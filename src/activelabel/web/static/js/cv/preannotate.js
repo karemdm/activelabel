@@ -200,6 +200,8 @@ export function preannotateBlock(page, hooks) {
   const optLabel = (name) => (name === 'confidence' ? t('pre.threshold') : tr(`pre.opt.${name}`, name.replace(/_/g, ' ')));
   const optHint = (model, name) => (name === 'confidence' ? t(model.task_kind === 'classification' ? 'pre.threshold_cls' : 'pre.threshold_det') : tr(`pre.opt_hint.${name}`, ''));
   const fmtValue = (o, v) => (o.type === 'bool' ? t(v ? 'pre.yes' : 'pre.no') : nf4.format(Number(v)));
+  /* where a default comes from: the training's validation (confidence), the training's tiles (#331) or the kind */
+  const defaultKey = (o) => (o.trained ? 'pre.opt_trained' : o.suggested ? 'pre.opt_suggested' : 'pre.opt_default');
   function settingsOf(model) {
     if (!settings[model.number]) settings[model.number] = { options: {}, classes: null };
     return settings[model.number];
@@ -276,7 +278,7 @@ export function preannotateBlock(page, hooks) {
     const error = o.name in s.options ? optionError(o, s.options[o.name]) : null;
     const hintId = `${id}-hint`;
     const reset = isChanged ? el('button', { type: 'button', class: 'pre-reset', 'aria-label': t('pre.opt_reset_one', { name: optLabel(o.name) }), onclick: () => setOption(model, o, undefined) }, t('pre.opt_reset')) : null;
-    const hint = el('p', { class: `hint${error ? ' pre-opt-error' : ''}`, id: hintId }, error || `${optHint(model, o.name)} ${t(o.suggested ? 'pre.opt_suggested' : 'pre.opt_default', { v: fmtValue(o, o.default) })}`.trim());
+    const hint = el('p', { class: `hint${error ? ' pre-opt-error' : ''}`, id: hintId }, error || `${optHint(model, o.name)} ${t(defaultKey(o), { v: fmtValue(o, o.default) })}`.trim());
     if (o.type === 'bool') {
       return el('div', { class: `field pre-opt${isChanged ? ' is-changed' : ''}` },
         el('div', { class: 'pre-opt-head' }, el('label', { class: 'ds-check', for: id }, el('input', { type: 'checkbox', id, checked: !!v, 'aria-describedby': hintId, onchange: (e) => setOption(model, o, e.target.checked) }), optLabel(o.name)), reset),

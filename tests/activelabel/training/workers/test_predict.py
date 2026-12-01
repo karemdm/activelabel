@@ -435,3 +435,173 @@ def test_the_signals_of_a_detection_with_tta_summarise_the_merged_boxes(
         events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
         (prediction,) = [e for e in events if e["event"] == "prediction"]
         assert prediction["signals"] == {"scores": scores}
+
+
+# -- tiles of large photos (#331) --------------------------------------------------------------------------
+
+
+class _BrightFinder:
+    """A tiny detector: the box (and mask) around the bright pixels it is shown; it remembers the sizes."""
+
+    def __init__(self):
+        self.shapes = []
+
+    def to(self, device):
+        return self
+
+    def eval(self):
+        return self
+
+    def __call__(self, images):
+        image = images[0]
+        self.shapes.append(tuple(image.shape[1:]))
+        bright = image.mean(0) > 0.5
+        if not bright.any():
+            empty = torch.zeros(0)
+            return [
+                {
+                    "boxes": torch.zeros(0, 4),
+                    "labels": empty.long(),
+                    "scores": empty,
+                    "masks": torch.zeros(0, 1, *bright.shape),
+                }
+            ]
+        ys, xs = torch.nonzero(bright, as_tuple=True)
+        box = [float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)]
+        return [
+            {
+                "boxes": torch.tensor([box]),
+                "labels": torch.tensor([1]),
+                "scores": torch.tensor([0.9]),
+                "masks": bright.float()[None, None],
+            }
+        ]
+
+
+def _square_photo(path, box=(120, 50, 150, 80), size=(400, 200)):
+    image = Image.new("RGB", size)
+    image.paste((255, 255, 255), box)
+    image.save(path)
+    return str(path)
+
+
+def _tiled_predict(module, monkeypatch, tmp_path, capsys, finder, task="detection", **options):
+    monkeypatch.setattr(
+        module.torchvision.models.detection, "bright_finder", lambda weights: finder, raising=False
+    )
+    public = {
+        "builder": "bright_finder",
+        "categories": ["bg", "car"],
+        "mapping": {"car": "car"},
+        "task": task,
+    }
+    item = {"id": "i0", "path": _square_photo(tmp_path / "a.png")}
+    spec = {"public": public, "task": task, "threshold": 0.3, "model": "m1", "items": [item], "device": "cpu"}
+    module.predict({**spec, "options": {"nms_iou": 0.5, **options}})
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (prediction,) = [e for e in events if e["event"] == "prediction"]
+    return prediction
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_an_object_on_the_borders_of_tiles_is_found_once_in_its_place(
+    module, monkeypatch, tmp_path, capsys, full
+):
+    """#331: tiles of 128 px overlapping by a quarter cut the square in some and see it whole in others."""
+    if torch is None:
+        pytest.skip("needs torch")
+    finder = _BrightFinder()
+    found = _tiled_predict(
+        module, monkeypatch, tmp_path, capsys, finder, tile_size=128, tile_overlap=0.25, tile_full_image=full
+    )
+    (label,) = found["labels"]
+    assert label["bbox"] == pytest.approx([0.3, 0.25, 0.075, 0.15]) and label["label"] == "car"
+    assert found["signals"] == {"scores": [0.9]}
+    assert len(finder.shapes) == 8 + full  # 4 x 2 tiles, then the whole photo when asked
+    assert max(finder.shapes[:8]) == (128, 128) and (finder.shapes[-1] == (200, 400)) == full
+
+
+def test_an_instance_mask_cut_by_tiles_is_drawn_whole_on_the_photo(module, monkeypatch, tmp_path, capsys):
+    if torch is None:
+        pytest.skip("needs torch")
+    found = _tiled_predict(
+        module,
+        monkeypatch,
+        tmp_path,
+        capsys,
+        _BrightFinder(),
+        "instance",
+        tile_size=128,
+        tile_full_image=False,
+    )
+    (label,) = found["labels"]
+    mask = label["mask"]
+    assert mask["size"] == [200, 400] and sum(mask["counts"][1::2]) == 30 * 30
+
+
+def test_tiles_with_tta_still_find_the_object_once(module, monkeypatch, tmp_path, capsys):
+    if torch is None:
+        pytest.skip("needs torch")
+    finder = _BrightFinder()
+    found = _tiled_predict(
+        module, monkeypatch, tmp_path, capsys, finder, tile_size=128, tta=True, tile_full_image=False
+    )
+    (label,) = found["labels"]
+    assert label["bbox"] == pytest.approx([0.3, 0.25, 0.075, 0.15])
+    assert len(finder.shapes) == 2 * 8  # every tile and its mirror image
+
+
+def test_tiles_are_refused_for_a_model_that_cannot_be_cut(module):
+    for task in ("keypoints", "classification", "semantic"):
+        run = module.Inference(task, None, None, "cpu", 0, "")
+        with pytest.raises(ValueError, match="detection and instance segmentation"):
+            module.tile_setup(run, {"tile_size": 256}, 0.1)
+    run = module.Inference("keypoints", None, None, "cpu", 0, "")
+    module.tile_setup(run, {"tile_size": 0}, 0.1)  # off: nothing to refuse
+    assert run.tile_size == 0
+    run = module.Inference("detection", None, None, "cpu", 0, "")
+    module.tile_setup(run, {"tile_size": 256, "tile_overlap": 0.1, "class_agnostic_nms": True}, 0.12)
+    assert (run.tile_size, run.tile_overlap, run.tile_full, run.agnostic, run.floor) == (
+        256,
+        0.1,
+        False,
+        True,
+        0.12,
+    )
+
+
+def test_a_small_untrained_detector_runs_on_tiles_end_to_end(module, tmp_path, capsys, monkeypatch):
+    """A real (tiny, untrained) torchvision detector through the tiled path: every box lands on the photo."""
+    if torch is None:
+        pytest.skip("needs torch")
+    monkeypatch.syspath_prepend(str(WORKERS))
+    build = {
+        "model": "fasterrcnn_mobilenet_v3_large_fpn",
+        "family": "torchvision",
+        "classes": ["a"],
+        "params": {"image_size": 64},
+        "start": "scratch",
+    }
+    model = load_worker("detection").build_model(build, False)
+    checkpoint = tmp_path / "best.pt"
+    torch.save({"state_dict": model.state_dict(), "image_size": 64, "resize": "letterbox"}, checkpoint)
+    items = [{"id": "i0", "path": _square_photo(tmp_path / "a.png", size=(160, 100))}]
+    spec = {
+        "task": "detection",
+        "classes": ["a"],
+        "threshold": 0.001,
+        "model": "m1",
+        "items": items,
+        "device": "cpu",
+        "checkpoint": str(checkpoint),
+        "worker": "detection",
+        "build": build,
+        "options": {"tile_size": 64, "tile_overlap": 0.2, "tile_full_image": True, "nms_iou": 0.5},
+    }
+    module.predict(spec)
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (prediction,) = [e for e in events if e["event"] == "prediction"]
+    for label in prediction["labels"]:
+        x, y, w, h = label["bbox"]
+        assert 0 <= x and 0 <= y and w > 0 and h > 0 and x + w <= 1 + 1e-6 and y + h <= 1 + 1e-6
+    assert events[-1]["event"] != "error"

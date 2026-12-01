@@ -3,6 +3,10 @@
 Each model lists its family, packages, default input size and hyperparameters; the screen builds
 its form from this, so adding a model does not change the interface. Defaults are chosen for a
 CPU: a small batch and few epochs.
+
+Every detection and instance segmentation model, of any family, also has the tile settings (``TILE_PARAMS``,
+#331): ActiveLabel cuts the dataset version into tiles before the worker reads it
+(``activelabel/training/tiling.py``), so the worker trains on tiles like on any photo.
 """
 
 from __future__ import annotations
@@ -22,6 +26,8 @@ RESIZE_POLICIES = ("stretch", "letterbox", "center_crop")
 SCHEDULERS = ("none", "cosine", "step", "onecycle", "plateau")
 PROJECT_TYPES = ("classification", "detection", "segmentation", "keypoints", "regression")
 KINDS = ("int", "float", "choice", "bool")
+#: Kinds of task that can train and predict on tiles of large photos (#331).
+TILE_KINDS = ("detection", "instance")
 
 #: Selection metrics per kind of task: (allowed, default).
 METRICS: dict[str, tuple[tuple[str, ...], str]] = {
@@ -235,7 +241,8 @@ class ModelSpec:
         """Common parameters (but those in ``without``) with this model's defaults and limits, then its own.
 
         Returns:
-            The effective specs, in the order the form shows them.
+            The effective specs, in the order the form shows them; a detection or instance segmentation model
+            ends with the tile settings (``TILE_PARAMS``).
         """
         out = []
         for spec in COMMON_PARAMS:
@@ -248,7 +255,7 @@ class ModelSpec:
             choices = self.choices.get(spec.name, spec.choices)
             multiple = self.multiples.get(spec.name, spec.multiple)
             out.append(replace(spec, default=default, min=low, max=high, choices=choices, multiple=multiple))
-        return out + list(self.params)
+        return out + list(self.params) + (list(TILE_PARAMS) if self.task_kind in TILE_KINDS else [])
 
     def param(self, name: str) -> ParamSpec | None:
         """One parameter by name (common or model-specific).
@@ -491,6 +498,42 @@ _MOSAIC = ParamSpec("mosaic", "bool", True, help="Mosaic augmentation (four imag
 _CLOSE_MOSAIC = ParamSpec(
     "close_mosaic", "int", 2, 0, 100, help="Turn mosaic off for the last N epochs.", group="model"
 )
+
+#: Tiles of large photos (#331): off at 0; the size is best near the model's input size.
+TILE_PARAMS: tuple[ParamSpec, ...] = (
+    ParamSpec(
+        "tile_size",
+        "int",
+        0,
+        0,
+        4096,
+        help="Train on square tiles of this many pixels cut from the photos (0 = whole photos): small "
+        "objects keep their pixels. Best near the input size; pre-annotation then uses the same tiles.",
+        group="model",
+        multiple=32,
+    ),
+    ParamSpec(
+        "tile_overlap",
+        "float",
+        0.2,
+        0.0,
+        0.5,
+        help="Share of a tile the next one covers again, so an object on a border is whole in one of them.",
+        group="model",
+    ),
+    ParamSpec(
+        "tile_min_visible",
+        "float",
+        0.25,
+        0.0,
+        1.0,
+        help="An object cut by a tile stays in it when at least this share of it is inside; smaller pieces "
+        "are left out.",
+        group="model",
+    ),
+)
+#: Names of the tile settings.
+TILE_PARAM_NAMES = tuple(p.name for p in TILE_PARAMS)
 
 _TV = ("torch", "torchvision")
 _TIMM = ("torch", "torchvision", "timm")

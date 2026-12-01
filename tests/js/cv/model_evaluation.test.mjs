@@ -284,3 +284,11 @@ test('#325: test-time augmentation is chosen per model next to Evaluate, sent wi
   const node = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, tta: true } }, {});
   assert.match(text(node), /Test of version 3 · 12 images · with TTA/);
 });
+
+test('#331: the result of a model evaluated on tiles says their size; whole images say nothing', () => {
+  setMessages({ 'md.eval_with_tiles': 'on tiles of {n} px', 'md.eval_where': '{part} of version {version}', 'md.eval_title': 'Evaluation of m{n}', 'md.eval_images_n_other': '{n} images', 'ds.part_test': 'Test' }, 'en');
+  const tiled = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, tiles: 512 } }, {});
+  assert.match(text(tiled), /Test of version 3 · 12 images · on tiles of 512 px/);
+  const whole = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, tiles: 0 } }, {});
+  assert.doesNotMatch(text(whole), /tiles/);
+});

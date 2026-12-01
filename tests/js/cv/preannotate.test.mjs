@@ -161,3 +161,55 @@ test('#325: test-time augmentation is a checkbox of the settings, off by default
     pre.node.remove();
   }
 });
+
+test('#331: the tiles of a detector are settings of the form, their default the training\'s when it had tiles', async () => {
+  setMessages({
+    'pre.opt.tile_size': 'Tiles (px)', 'pre.opt_hint.tile_size': 'For large images.', 'pre.opt.tile_full_image': 'Also the whole image',
+    'pre.opt_default': 'Default {v}.', 'pre.opt_trained': 'The model was trained on these tiles: {v}.', 'pre.no': 'no', 'pre.yes': 'yes',
+  }, 'en');
+  const model = {
+    number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection',
+    options: [
+      { name: 'confidence', type: 'float', default: 0.25, min: 0.001, max: 0.999, step: 0.01, level: 'basic' },
+      { name: 'tile_size', type: 'int', default: 512, min: 0, max: 4096, step: 32, level: 'basic', trained: true },
+      { name: 'tile_full_image', type: 'bool', default: true, min: null, max: null, step: null, level: 'advanced' },
+    ],
+    classes: [{ name: 'cat', in_project: true }],
+  };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }];
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
+  };
+  const pre = preannotateBlock({ projectId: 7 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const size = pre.node.querySelector('#pre-opt-tile_size');
+    assert.equal(size.type, 'number');
+    assert.equal(size.value, '512');
+    assert.equal(size.step, '32');
+    assert.match(pre.node.querySelector(`#${size.getAttribute('aria-describedby')}`).textContent, /For large images\. The model was trained on these tiles: 512\./);
+    const whole = pre.node.querySelector('#pre-opt-tile_full_image');
+    assert.equal(whole.checked, true);
+    assert.equal(whole.closest('details').open, false, 'an advanced setting stays under "more settings"');
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[0].options, {});   // the training's tiles are the server's default: nothing sent
+    const field = pre.node.querySelector('#pre-opt-tile_size');
+    field.value = '0';
+    field.dispatchEvent(new window.Event('change'));
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[1].options, { tile_size: 0 });   // turned off for this run
+    const off = pre.node.querySelector('#pre-opt-tile_size');
+    off.value = '100.5';
+    off.dispatchEvent(new window.Event('change'));
+    assert.equal(pre.node.querySelector('#pre-opt-tile_size').getAttribute('aria-invalid'), 'true');
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});

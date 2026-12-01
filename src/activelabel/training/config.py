@@ -15,7 +15,7 @@ import yaml
 from activelabel.errors import CodedError
 from activelabel.textcheck import message_of
 from activelabel.training import augmentations
-from activelabel.training.catalog import METRICS, STARTS, ModelSpec, get_model
+from activelabel.training.catalog import METRICS, STARTS, TILE_KINDS, TILE_PARAM_NAMES, ModelSpec, get_model
 
 MAX_GRID = 50
 MODES = ("single", "grid")
@@ -302,6 +302,7 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
             choices=list(metrics),
         )
 
+    _check_tiles(model, config)
     params = _check_values(model, config.params)
     grid: dict[str, list[Any]] = {}
     for name, values in config.grid.items():
@@ -450,6 +451,25 @@ def _check_augmentations(
         return augmentations.validate(entries, model.task_kind)
     except CodedError as error:
         raise ConfigError(error.code, message_of(error), **error.params) from None
+
+
+def _check_tiles(model: ModelSpec, config: RunConfig) -> None:
+    """Refuse tile settings for a model that cannot train on tiles (#331).
+
+    Args:
+        model: catalogue entry.
+        config: the configuration (its fixed values and grid lists).
+
+    Raises:
+        ConfigError: ``tiles_kind_unsupported`` when a tile setting is given to a model that is not for
+            detection or instance segmentation.
+    """
+    if model.task_kind not in TILE_KINDS and set(TILE_PARAM_NAMES) & (set(config.params) | set(config.grid)):
+        raise ConfigError(
+            "tiles_kind_unsupported",
+            "Tiles work with detection and instance segmentation models only.",
+            kind=model.task_kind,
+        )
 
 
 def _check_one(model: ModelSpec, name: str, value: Any) -> Any:

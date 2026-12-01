@@ -88,6 +88,13 @@ export function leadRun(runs, weightless = new Set()) {
   return ready.length ? Math.max(...ready.map((r) => r.number)) : null;
 }
 
+/** What the tiles of a training were (#331), from `run.tiling`: "640 px, overlap 0.2 · 1,234 training tiles from
+ *  50 images"; '' for a training on whole images. */
+export function tilingText(tiling) {
+  if (!tiling || !tiling.size) return '';
+  return t('tr.setup_tiles_value', { size: num(tiling.size), overlap: nf3.format(tiling.overlap || 0), tiles: num((tiling.tiles || {}).train || 0), photos: num((tiling.photos || {}).train || 0) });
+}
+
 export function trainingPanel(page) {
   const { ctx, projectId, renderStepper } = page;
   const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
@@ -1298,7 +1305,7 @@ export function trainingPanel(page) {
        the CPU): recorded by the worker as `setup` (#529) */
     function setupBlock(r) {
       const su = r.setup || {};
-      if (!Object.keys(su).length && !r.resize) return null;
+      if (!Object.keys(su).length && !r.resize && !r.tiling) return null;
       const asked = ((r.config || {}).params || {}).batch_size;
       const device = !su.device ? '' : su.device.startsWith('cuda') ? t('tr.device_gpu', { n: su.device.split(':')[1] || '0' })
         : su.device === 'mps' ? t('tr.device_mps') : su.device === 'cpu' ? t('tr.device_cpu') : su.device;
@@ -1315,7 +1322,8 @@ export function trainingPanel(page) {
           row(paramName('ema'), su.ema ? t('tr.setup_ema_on') : ''),
           row(paramName('grad_clip'), su.grad_clip ? plain(su.grad_clip) : ''),
           row(t('tr.setup_sampling'), su.sampling && su.sampling !== 'uniform' ? choiceName(su.sampling) : ''),
-          row(paramName('resize'), r.resize ? choiceName(r.resize) : '')),
+          row(paramName('resize'), r.resize ? choiceName(r.resize) : ''),
+          row(t('tr.setup_tiles'), tilingText(r.tiling))),
         el('h4', { class: 'tr-subtitle' }, t('tr.repro_title')),
         el('dl', { class: 'tr-dl' }, ...reproducibilityRows(su.reproducibility, r.config).map(([k, v]) => row(k, v))));
     }

@@ -183,7 +183,7 @@ Options chosen on the screen and saved in `config.yaml`:
 | Data | dataset version; for K-fold versions, all folds or one fold |
 | Model | model; start: **transfer learning** (pretrained, backbone frozen, only the head trains) / **fine-tuning** (pretrained, everything trains; backbone learning rate × factor) / **from scratch** |
 | Mode | **single run**, **grid search** (lists of values for some hyperparameters: every combination is a run; at most 50). The values are separated by commas (`0.01, 0.001`); in Portuguese, where the comma is the decimal sign, by `;` or a comma followed by a space (`0,01; 0,001`), and a list of whole numbers by any comma. Thousands may be grouped the way the language writes them (`1.000` in Portuguese, `1,000` in English; `0.001` stays a decimal), and `0,1,0,2` in Portuguese is answered with the separator to use |
-| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, deterministic mode, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, class-balanced sampling, loss and focal gamma, trainable backbone layers, score threshold) |
+| Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, deterministic mode, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, class-balanced sampling, loss and focal gamma, trainable backbone layers, score threshold, tiles of large images) |
 | Device | *Automatic*, *CPU*, *GPU n* or *Apple GPU (MPS)*: where this run trains (see *Principles*); not part of the saved configuration |
 | Selection | metric that chooses the best epoch / best run, per type: classification accuracy (default) or macro F1; detection, instance segmentation and keypoints mAP50-95 (default) or mAP50; semantic segmentation mIoU (default) or pixel accuracy. Higher is better, except for the error metrics (RMSE and MAE, `catalog.LOWER_IS_BETTER`): the best epoch, the plateau schedule, the ranking of a grid and the comparison then take the lowest value (the spec says `lower_is_better`) |
 
@@ -247,6 +247,35 @@ run's seeded generator (so the order is the same for the same seed, and a resume
 batches, and so the learning rate schedule, does not change. The training log says the choice and how much more
 often the heaviest image is drawn than the lightest; `setup.sampling` in `run.json` keeps it. It goes well with
 `class_weights` (the two can be combined) and with the per-class metrics to check the rare classes.
+
+**Tiles of large images (#331).** Aerial or inspection photos with objects of a few pixels lose them when the
+photo is resized to the input size. Every detection and instance segmentation model, of every family
+(torchvision, Hugging Face, YOLO), has three model settings, off by default:
+
+- `tile_size` (0 to 4096, a multiple of 32; 0 = whole images): the side of the square tiles. Best near the
+  model's input size (`image_size`), so a tile is barely resized.
+- `tile_overlap` (0 to 0.5, default 0.2): the share of a tile the next one covers again, so an object on a border
+  is whole in one of them.
+- `tile_min_visible` (0 to 1, default 0.25): an object cut by a tile stays in it when at least this share of its
+  area is inside; smaller pieces (slivers) are left out of that tile.
+
+With `tile_size` above 0, ActiveLabel cuts the dataset version before the worker starts (`training/tiling.py`):
+tiles advance by `tile_size * (1 - tile_overlap)` and the last one of a row or column is moved back to end on the
+edge, so every tile is whole (a photo smaller than a tile on a side has one tile on that side, as large as the
+photo). The crops are written to the run's temporary folder (removed when the run ends), with the EXIF rotation
+applied; boxes are clipped to the tile and polygons clipped to it (Sutherland-Hodgman), and a piece less than a
+pixel wide or high is dropped. The **training** part keeps every tile with an object and as many tiles without one
+(at least one per photo), drawn with the run's seed; **validation and test** keep every tile, so the metrics also
+count false detections on the background. The worker trains on the tiles like on any photo, so the curves and
+metrics of the run are those of tiles; *Evaluate* on the saved model measures whole images predicted by tiles.
+When no tile of the training or validation part keeps an object the run fails with `tiles_no_objects` (larger
+tiles or a smaller visible share help); an image that cannot be read, with `tiles_unreadable_image`. A model of
+another kind refuses the settings (`tiles_kind_unsupported`). The settings can be a grid list like any
+hyperparameter. `run.json` records `tiling` (`size`, `overlap`, `min_visible`, and `photos` and `tiles` per part;
+in a grid, on each child), *What the training used* shows it, and a model saved from the run keeps it on its card
+(`tiling` in `model.json`): pre-annotation and evaluation then start from the same tiles (docs/PREANNOTATE.md).
+Runs saved before the settings existed resume as they were (at their defaults the settings stay out of the
+`digest`).
 
 **Reproducibility (#327).** The seed (`seed`) seeds Python, NumPy and PyTorch, the generator that shuffles or
 draws the training images, and every data loader process (each seeds `random` and NumPy from the torch seed the
@@ -602,7 +631,8 @@ regression), which is then queued right after saving.
   or `tta: true` in the API, evaluates with test-time augmentation (#325, off by default: the model also
   predicts on the mirror image of every image and the answers are merged as in a pre-annotation, see
   docs/PREANNOTATE.md; about twice as long); the entry and the result keep `tta`, and the result line says
-  *with TTA*. The predictions go to the field `eval_m<N>` of the
+  *with TTA*. A model trained on tiles (#331) predicts on tiles of the same size and overlap; the result keeps
+  `tiles` (the tile size, 0 for whole images) and its line says *on tiles of N px*. The predictions go to the field `eval_m<N>` of the
   project's FiftyOne dataset (`eval_m<N>_pred` for a classification, because FiftyOne's own `eval_m<N>` is
   there the field that says whether the image was right), and FiftyOne runs `evaluate_detections` (with the
   mean average precision; polygons are compared as polylines by their IoU, which needs `shapely`) or

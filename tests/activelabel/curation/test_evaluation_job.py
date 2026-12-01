@@ -195,6 +195,17 @@ def test_test_time_augmentation_is_asked_for_and_recorded(setup):
     assert options["tta"] is True and options["confidence"] == evaluation_job.CONFIDENCE
 
 
+def test_the_result_records_the_tiles_and_a_kind_without_tiles_ignores_the_trained_ones(setup):
+    """#331: a classifier has no tiles, even when its card says it was trained on some (whole images: 0)."""
+    client, state, runner, evaluate = setup
+    spec_file = state.store.dir(1) / "models" / "m1" / "predict_spec.json"
+    ModelStore(state.store.dir(1)).update(1, tiling={"size": 512, "overlap": 0.2})
+    start(state, runner)
+    done = wait_for(finished(state))
+    assert done["status"] == "done" and done["result"]["tiles"] == 0
+    assert "tile_size" not in json.loads(spec_file.read_text())["options"]
+
+
 def test_the_part_and_the_device_lane_can_be_chosen(setup):
     client, state, runner, evaluate = setup
     queued = start(state, runner, "cpu", part="val")

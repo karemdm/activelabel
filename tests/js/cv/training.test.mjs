@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { trainingPanel, leadRun, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch, reproducibilityRows } = await import('../../../src/activelabel/web/static/js/cv/training.js');
+const { trainingPanel, leadRun, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch, reproducibilityRows, tilingText } = await import('../../../src/activelabel/web/static/js/cv/training.js');
 
 setMessages({
   'task.detection': 'Detection', 'tr.family_licence': 'needs its {name} licence', 'tr.licence_open': 'Accept {name}…',
@@ -387,4 +387,13 @@ test('#336: only the newest finished run not saved yet fills "Save as model"; wi
   assert.deepEqual([...panel.node.querySelectorAll('.btn.primary')].map((b) => b.id), ['tr-new']);
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
+});
+
+test('tilingText says the tiles a training was cut into, and nothing for whole images (#331)', () => {
+  setMessages({ 'tr.setup_tiles_value': '{size} px, overlap {overlap} · {tiles} training tiles from {photos} images' }, 'en');
+  const tiling = { size: 640, overlap: 0.2, min_visible: 0.25, photos: { train: 50, val: 10 }, tiles: { train: 1234, val: 300 } };
+  assert.equal(tilingText(tiling), '640 px, overlap 0.2 · 1,234 training tiles from 50 images');
+  assert.equal(tilingText(null), '');
+  assert.equal(tilingText(undefined), '', 'a run made before #331 has no tiling');
+  assert.equal(tilingText({ size: 0 }), '');
 });

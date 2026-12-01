@@ -11,7 +11,9 @@ job's fields (``status``, ``job``, ``device``, ``phase``, ``done``, ``total``, `
 ``fold``, ``tta``, ``error``...) and, once one finished, its ``result``. A new run that is cancelled or fails
 leaves the previous ``result``. Only one evaluation runs at a time in a project. With ``tta`` (test-time
 augmentation, #325; off by default and absent from older entries) the model also predicts on the mirror image
-of every image and the answers are merged, as in a pre-annotation; the result records it.
+of every image and the answers are merged, as in a pre-annotation; the result records it. A model trained on
+tiles (#331) predicts on tiles of the same size and overlap, as its pre-annotation does by default; the result
+records the tile size (``tiles``, 0 for whole images).
 """
 
 from __future__ import annotations
@@ -407,7 +409,12 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         events = _Events(project_dir, model, progress)
         tta = bool(entry.get("tta"))
         given = {"tta": True} if tta else None  # an entry saved before #325 has none: no augmentation
-        options = {**preannotate_options.resolve(predictor.kind, given), "confidence": CONFIDENCE}
+        # a model trained on tiles (#331) is evaluated on tiles of the same size, like it pre-annotates
+        trained = preannotate_options.trained_tiles(predictor.card)
+        options = {
+            **preannotate_options.resolve(predictor.kind, given, None, trained),
+            "confidence": CONFIDENCE,
+        }
         runner.predict(
             project.id,
             predictor,
@@ -425,7 +432,13 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         dataset = fiftyone_bridge.sync_dataset(project, Manifest(project_dir), load_annotations(project_dir))
         result = evaluation_fiftyone.evaluate(dataset, project.task, model, events.predictions)
         result.update(
-            version=version, part=part, fold=fold, tta=tta, evaluated=now(), unreadable=events.unreadable
+            version=version,
+            part=part,
+            fold=fold,
+            tta=tta,
+            tiles=int(options.get("tile_size") or 0),
+            evaluated=now(),
+            unreadable=events.unreadable,
         )
         _record(dataset, model, entry, result)
         _patch(project_dir, model, status=DONE, finished=now(), phase="", result=result)

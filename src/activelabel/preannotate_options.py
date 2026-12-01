@@ -17,6 +17,12 @@ and merges the two answers (``training/workers/tta.py``): it takes about twice a
 the project's left/right pairs for it (:func:`flip_pairs`, :func:`check_tta`): a flipped left wrist is a right
 one.
 
+Tiles (``tile_size``, ``tile_overlap``, ``tile_full_image``, #331; off by default) cut a large photo into
+overlapping tiles so small objects keep their pixels; the model runs on each tile and the boxes are merged
+(``training/workers/tiles.py``). Only detection and instance segmentation models have them: another kind of
+model asking for them is refused with ``tiles_kind_unsupported`` (:func:`resolve`). A model trained on tiles
+(``tiling`` on its card) starts from the tiles of its training (:func:`trained_tiles`).
+
 A saved model whose validation suggested a confidence threshold (the best F1, #323: ``suggested_threshold`` on
 its card) starts from that confidence instead of the kind's default (:func:`suggested_confidence`); the person
 can still change it.
@@ -30,9 +36,12 @@ from typing import Any
 
 from activelabel.errors import CodedError
 from activelabel.keypoints import schema_for
+from activelabel.training.catalog import TILE_KINDS
 
 DETECTION_KINDS = ("detection", "keypoints", "instance")
 MASK_KINDS = ("instance", "semantic")
+#: The settings of the tiles.
+TILE_OPTIONS = ("tile_size", "tile_overlap", "tile_full_image")
 ALL_KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
 #: Kinds of model without inference parameters: a regression model predicts a value per target, no confidence.
 NO_OPTIONS = ("regression",)
@@ -74,6 +83,9 @@ OPTIONS: tuple[OptionSpec, ...] = (
     ),
     OptionSpec("mask_threshold", "float", 0.5, 0.1, 0.9, 0.05, ("instance",), "basic"),
     OptionSpec("tta", "bool", False, kinds=ALL_KINDS, level="basic"),
+    OptionSpec("tile_size", "int", 0, 0, 4096, 32, TILE_KINDS, "basic"),
+    OptionSpec("tile_overlap", "float", 0.2, 0.0, 0.5, 0.05, TILE_KINDS),
+    OptionSpec("tile_full_image", "bool", True, kinds=TILE_KINDS),
     OptionSpec("margin", "float", 0.0, 0.0, 0.9, 0.05, ("classification",)),
     OptionSpec("nms_iou", "float", 0.5, 0.05, 0.95, 0.05, DETECTION_KINDS),
     OptionSpec("max_detections", "int", 100, 1, 1000, 1, DETECTION_KINDS),
@@ -99,19 +111,41 @@ def suggested_confidence(card: dict[str, Any]) -> float | None:
     return min(max(round(float(value), 3), CONFIDENCE_MIN), CONFIDENCE_MAX)
 
 
-def default_of(spec: OptionSpec, kind: str, suggested: float | None = None) -> float | int | bool:
-    """Default of a parameter for a kind of model (only the confidence depends on the kind).
+def trained_tiles(card: dict[str, Any]) -> dict[str, Any] | None:
+    """The tiles a saved model was trained on (#331), as the defaults of its tile settings.
+
+    Args:
+        card: the saved model's card (``tiling``: ``size`` and ``overlap``; absent when it was trained on
+            whole photos, and on older, public and own models).
+
+    Returns:
+        ``{"tile_size", "tile_overlap"}``, or None.
+    """
+    tiling = card.get("tiling")
+    if not isinstance(tiling, dict) or not tiling.get("size"):
+        return None
+    return {"tile_size": int(tiling["size"]), "tile_overlap": float(tiling.get("overlap") or 0.0)}
+
+
+def default_of(
+    spec: OptionSpec, kind: str, suggested: float | None = None, trained: dict[str, Any] | None = None
+) -> float | int | bool:
+    """Default of a parameter for a kind of model and saved model.
 
     Args:
         spec: the parameter.
         kind: the kind of model.
         suggested: the confidence the model's validation suggested (:func:`suggested_confidence`), if any.
+        trained: the tiles the model was trained on (:func:`trained_tiles`), if any.
 
     Returns:
-        The default value: for the confidence, the suggestion when there is one.
+        The default value: for the confidence, the suggestion when there is one; for the tile size and
+        overlap, those of the training when it was made on tiles.
     """
     if spec.name == "confidence":
         return suggested if suggested is not None else CONFIDENCE_DEFAULTS.get(kind, CONFIDENCE_DEFAULT)
+    if trained and spec.name in trained:
+        return trained[spec.name]
     return spec.default
 
 
@@ -130,23 +164,27 @@ def specs_for(kind: str) -> list[OptionSpec]:
     return [s for s in OPTIONS if not s.kinds or kind in s.kinds]
 
 
-def schema(kind: str, suggested: float | None = None) -> list[dict[str, Any]]:
+def schema(
+    kind: str, suggested: float | None = None, trained: dict[str, Any] | None = None
+) -> list[dict[str, Any]]:
     """Self-description of the parameters of a kind of model, for the interface.
 
     Args:
         kind: the kind of model.
         suggested: the confidence the model's validation suggested (:func:`suggested_confidence`), if any.
+        trained: the tiles the model was trained on (:func:`trained_tiles`), if any.
 
     Returns:
         One dict per parameter: ``name``, ``type``, ``default``, ``min``, ``max``, ``step``, ``level``; the
-        confidence also has ``suggested`` (whether its default is the model's suggestion).
+        confidence also has ``suggested`` (whether its default is the model's suggestion), and the tile size
+        and overlap ``trained`` (whether their default is the model's training's).
     """
     out = []
     for s in specs_for(kind):
         option: dict[str, Any] = {
             "name": s.name,
             "type": s.type,
-            "default": default_of(s, kind, suggested),
+            "default": default_of(s, kind, suggested, trained),
             "min": s.minimum,
             "max": s.maximum,
             "step": s.step,
@@ -154,6 +192,8 @@ def schema(kind: str, suggested: float | None = None) -> list[dict[str, Any]]:
         }
         if s.name == "confidence":
             option["suggested"] = suggested is not None
+        if s.name in ("tile_size", "tile_overlap"):
+            option["trained"] = bool(trained)
         out.append(option)
     return out
 
@@ -193,24 +233,37 @@ def _check(spec: OptionSpec, value: Any) -> float | int | bool:
     return int(value) if spec.type == "int" else round(float(value), 6)
 
 
-def resolve(kind: str, given: dict[str, Any] | None, suggested: float | None = None) -> dict[str, Any]:
+def resolve(
+    kind: str,
+    given: dict[str, Any] | None,
+    suggested: float | None = None,
+    trained: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The parameters a run uses: the values sent, checked, and the defaults for the rest.
 
     Args:
         kind: the kind of model.
         given: values sent by the person (``None`` or missing keys: the defaults).
         suggested: the confidence the model's validation suggested (:func:`suggested_confidence`), if any.
+        trained: the tiles the model was trained on (:func:`trained_tiles`), if any.
 
     Returns:
         Every parameter of the kind with its value.
 
     Raises:
-        CodedError: ``option_unknown`` for a parameter the kind does not have, or an error of a value
+        CodedError: ``tiles_kind_unsupported`` for tiles asked of a kind that cannot run on them,
+            ``option_unknown`` for another parameter the kind does not have, or an error of a value
             (see :func:`_check`).
     """
     given = dict(given or {})
     specs = specs_for(kind)
     unknown = sorted(set(given) - {s.name for s in specs})
+    if kind not in TILE_KINDS and set(unknown) & set(TILE_OPTIONS):
+        raise CodedError(
+            "tiles_kind_unsupported",
+            "Tiles work with detection and instance segmentation models only.",
+            kind=kind,
+        )
     if unknown:
         raise CodedError(
             "option_unknown",
@@ -218,7 +271,8 @@ def resolve(kind: str, given: dict[str, Any] | None, suggested: float | None = N
             options=", ".join(unknown),
         )
     return {
-        s.name: _check(s, given[s.name]) if s.name in given else default_of(s, kind, suggested) for s in specs
+        s.name: _check(s, given[s.name]) if s.name in given else default_of(s, kind, suggested, trained)
+        for s in specs
     }
 
 
