@@ -1677,8 +1677,8 @@
   "pre.result_done_values": "Pre-annotation done (images: {images}, values: {objects}): review them below.",
   "status.to_review_one": "{n} to review",
   "status.to_review_other": "{n} to review",
-  "ann.to_review_one": "{n} image with pre-annotations waits for review (Pre-annotate tab).",
-  "ann.to_review_other": "{n} images with pre-annotations wait for review (Pre-annotate tab).",
+  "ann.to_review_one": "{n} image with pre-annotations waits for review.",
+  "ann.to_review_other": "{n} images with pre-annotations wait for review.",
   "cur.select_hint": "Tick images in the grid (or use the buttons beside) to exclude them from the set.",
   "cur.select_hint_excluded": "Tick images to restore them or delete them for good.",
   "annotate.scope_more": "Other choices appear when they apply: pre-annotated images, images selected in Curation and images with a problem found by the analysis.",
@@ -2596,5 +2596,13 @@
   "error.attribute_options_missing": "The list '{name}' needs 1 to {max} options.",
   "error.attribute_option_invalid": "An option of '{name}' is too long (at most {max} characters) or has control characters.",
   "error.attribute_default_invalid": "The default of '{name}' does not fit the type of the attribute.",
-  "error.too_many_attributes": "There are too many attributes; the most allowed is {max}."
+  "error.too_many_attributes": "There are too many attributes; the most allowed is {max}.",
+  "next.label": "Next step",
+  "next.go": "Go to {step}",
+  "images.add": "Add images",
+  "ann.review_n_one": "Review {n} pre-annotated image",
+  "ann.review_n_other": "Review {n} pre-annotated images",
+  "ann.tile_review_open": "To review: {n}. Opens the Pre-annotate tab",
+  "cur.exclude_suggested": "Exclude suggested ({n})",
+  "cur.more": "More curation actions"
 }

@@ -397,6 +397,16 @@ select { max-width: 100%; min-height: 40px; font: inherit; color: var(--text); b
 .stat-tile dd { margin: 0; font-family: var(--mono); font-size: 26px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat-tile dt { color: var(--muted); font-size: var(--font-sm); }
 .stat-tile.is-attention { border-color: var(--warn); background: var(--warn-soft); }
+.stat-tile.is-link { position: relative; }
+.stat-tile.is-link:hover { border-color: var(--primary); }
+.stat-link { all: unset; cursor: pointer; }
+.stat-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }   /* the whole tile opens it */
+.stat-link:focus-visible::after { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* the way on to another step (#336): a quiet line with an outlined button, never a second primary */
+.next-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 0; }
+.next-step .icon-chevron { transform: rotate(-90deg); }
+.review-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 0.6rem; }
+.review-line .report-line { margin: 0; }
 .stat-tile.is-attention dd, .stat-tile.is-attention dt { color: var(--warn); }
 .class-bars h4 { margin: 0; font-size: var(--font-md); }
 .class-bars .row-between { align-items: center; gap: var(--space-3); }
@@ -984,6 +994,7 @@ dialog .jobs.scroll-box { max-height: 60vh; }
 /* grid header: title and filters on one row, controls of the same height */
 .grid-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); }
 .grid-head .section-title { margin: 0; }
+.grid-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .task-filter { margin: 0; }
 .task-filter-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .task-filter .field.inline { margin: 0; display: flex; min-width: 0; max-width: 100%; }
@@ -1543,8 +1554,6 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 }
 .send-row .btn.big { min-height: 40px; font-size: inherit; padding: 0.4rem var(--space-4); }
 @media (max-width: 760px) { .send-row .btn.big { min-height: 44px; } }
-.open-row .btn.big { min-height: 40px; font-size: inherit; padding: 0.4rem var(--space-4); }
-@media (max-width: 760px) { .open-row .btn.big { min-height: 44px; } }
 .choose-images { margin: 0 0 var(--space-4); }
 .choose-images > summary { cursor: pointer; font-weight: 600; padding: var(--space-1) 0; }
 .choose-images[open] > summary { margin-bottom: var(--space-2); }

@@ -173,3 +173,35 @@ test('a version card names why its proportions moved and shows its leak report (
   assert.match(card.querySelector('.leak-alert').textContent, /2 pairs of near-identical images/);
   assert.ok(card.textContent.includes('grouped by Task'));
 });
+
+test('#336: the newest version leads on to training until the project has a run; then "New version" is the primary', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 6, task: 'detection' }, jobs: [], panels: {}, watchers: [], runCount: 0 };
+  const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  const version = (n) => ({ version: n, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 }, options: { split: { train: 50, val: 25, test: 25 } }, stats: {}, warnings: [] });
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [version(1), version(2)] }) });
+  try {
+    await panel.mount();
+  } finally {
+    globalThis.fetch = real;
+  }
+  const filled = () => [...panel.node.querySelectorAll('.btn.primary')].map((b) => b.id || b.closest('li').id);
+  assert.deepEqual(filled(), ['ds-v2'], 'the newest version, not every card');
+  ctx.runCount = 1;   // a run was started meanwhile
+  panel.show();
+  assert.deepEqual(filled(), ['ds-new']);
+
+  /* opened first (the runs not counted yet), the step asks the Training step for the count before drawing */
+  const ctx2 = { project: { id: 6, task: 'detection' }, jobs: [], watchers: [], panels: { training: { count: async () => { ctx2.runCount = 2; } } } };
+  const first = datasetsPanel({ ctx: ctx2, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [version(1)] }) });
+  try {
+    await first.mount();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(first.node.querySelector('#ds-new').classList.contains('primary'), true);
+  assert.equal(first.node.querySelector('.ds-train-with').classList.contains('primary'), false);
+});

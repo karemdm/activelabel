@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { trainingPanel, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch, reproducibilityRows } = await import('../../../src/activelabel/web/static/js/cv/training.js');
+const { trainingPanel, leadRun, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch, reproducibilityRows } = await import('../../../src/activelabel/web/static/js/cv/training.js');
 
 setMessages({
   'task.detection': 'Detection', 'tr.family_licence': 'needs its {name} licence', 'tr.licence_open': 'Accept {name}…',
@@ -355,4 +355,36 @@ test('reproducibilityRows names the seed, the mode, the dataset and the software
     { dataset: 2, dataset_fingerprint: 'abcdef0123456789' });
   assert.deepEqual(rows, [['Seed', '7'], ['Deterministic', 'off'], ['Dataset', 'v2 · abcdef012345'], ['Software', 'Python 3.12.1 · PyTorch 2.5.0 · NumPy 2.1'], ['System', 'Linux']]);
   assert.deepEqual(reproducibilityRows(undefined, { dataset: 1 }), [['Dataset', 'v1']], 'a run made before the record');
+});
+
+test('#336: only the newest finished run not saved yet fills "Save as model"; without one "New run" is the primary', async () => {
+  assert.equal(leadRun([]), null);
+  const done = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], ...extra });
+  assert.equal(leadRun([done(3), done(2), done(1)]), 3);
+  assert.equal(leadRun([done(3, { model_number: 1 }), done(2)]), 2, 'a saved run has no Save button');
+  assert.equal(leadRun([done(3, { has_weights: false }), done(2)], new Set()), 2, 'no weights: nothing to save');
+  assert.equal(leadRun([done(3), done(2)], new Set([3])), 2);
+  assert.equal(leadRun([{ number: 4, status: 'running' }, { number: 1, status: 'failed' }]), null);
+
+  setMessages({ 'md.save': 'Save as model', 'tr.resume': 'Resume' }, 'en');
+  ANSWERS['/api/projects/5/runs'] = { runs: [done(3), done(2), { number: 1, status: 'failed', model: 'frcnn', mode: 'single', checkpoint_epoch: 2, warnings: [] }] };
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => {
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  const primaries = [...panel.node.querySelectorAll('.btn.primary')];
+  assert.deepEqual(primaries.map((b) => b.closest('li') && b.closest('li').id), ['run-3']);
+  assert.equal(panel.node.querySelector('#run-2 [data-act="save"]').classList.contains('primary'), false);
+  assert.equal(panel.node.querySelector('#run-1 [data-act="resume"]').classList.contains('primary'), false);
+  assert.equal(panel.node.querySelector('#tr-new').classList.contains('primary'), false);
+  ANSWERS['/api/projects/5/runs'] = { runs: [done(3, { model_number: 1 })] };
+  await withApi(async () => {
+    panel.show();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+  assert.deepEqual([...panel.node.querySelectorAll('.btn.primary')].map((b) => b.id), ['tr-new']);
+  ANSWERS['/api/projects/5/runs'] = { runs: [] };
+  panel.node.remove();
 });

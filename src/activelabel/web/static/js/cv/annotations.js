@@ -11,7 +11,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { problemRow } from '../shell/widgets.js';
+import { nextStep, problemRow } from '../shell/widgets.js';
 
 export function annotationsPanel(page) {
   const { ctx, projectId, refreshProject, tabsView } = page;
@@ -266,20 +266,27 @@ export function annotationsPanel(page) {
     const images = data.images_annotated || 0;
     const emptyImages = data.images_empty || 0;   // reviewed with no objects
     const waitingReview = data.images_preannotated || 0;   // pre-annotations are counted apart until reviewed
-    const waitingNote = waitingReview ? el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)) : null;
+    /* pre-annotations waiting for review are the step's next action (#336): the one primary button, and the tile opens it too */
+    const review = () => annTabs.select('preannotate', true);
+    const waitingNote = waitingReview ? el('div', { class: 'review-line' },
+      el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
+      el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
     if (!images && !labels && !emptyImages) {
       const way = (tab, key) => el('li', null, el('button', { type: 'button', class: 'btn small', onclick: () => annTabs.select(tab, true) }, t(`ann.way_${key}`)), el('span', { class: 'muted' }, t(`ann.way_${key}_help`)));
       fill(gtBox, el('h3', null, t('ann.current')), el('p', { class: 'muted' }, t('ann.current_none')), waitingNote,
         el('ul', { class: 'ann-ways' }, ...(isRegression() ? [] : [way('cvat', 'cvat')]), way('fiftyone', 'fiftyone'), way('files', 'files'), way('preannotate', 'model')));
       return;
     }
-    const tile = (label, value, extra = '') => el('div', { class: `stat-tile${extra}` }, el('dd', null, num(value)), el('dt', null, label));
+    const tile = (label, value, extra = '', open = null) => el('div', { class: `stat-tile${extra}${open ? ' is-link' : ''}` },
+      el('dd', null, open ? el('button', { type: 'button', class: 'stat-link', 'aria-label': t('ann.tile_review_open', { n: num(value) }), onclick: open }, num(value)) : num(value)),
+      el('dt', null, label));
     fill(gtBox,
       el('h3', null, t('ann.current')),
       el('dl', { class: 'stat-tiles' },
         tile(t('ann.tile_images'), images), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
-        waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention') : null),
+        waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
       waitingNote,
+      waitingReview ? null : nextStep(t('step.curation'), () => page.showTab('curation', true)),
       classes.length ? classBars(classes) : el('span'),
       attributeBars(data.attribute_counts || {}));
   }

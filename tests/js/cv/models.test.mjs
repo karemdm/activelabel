@@ -287,3 +287,34 @@ test('an own model card offers its settings and check, no download, and pre-anno
     panel.node.remove();
   }
 });
+
+test('#336: "Pre-annotate with this one" is filled only on the current model, and so is what an own model still needs', async () => {
+  setMessages({ 'md.preannotate': 'Pre-annotate', 'md.own_settings': 'Settings', 'md.own_check': 'Check' }, 'en');
+  const ctx = { project: { id: 6, task: 'classification', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  const base = { model: 'resnet18', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'accuracy', size: 10, classes: ['a'], results: {} };
+  const own = (number, current) => ({ number, current, source: 'own', format: 'onnx', model: '', licence: 'MIT', mapping: { a: 'a' }, check: { status: 'pending' }, blocker: 'check', settings: {}, kinds: ['classification'] });
+  let models = [{ ...base, number: 2, current: true }, { ...base, number: 1, current: false }, own(3, false)];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let body = { models: [] };
+    if (String(url).endsWith('/models')) body = { models, current: models.find((m) => m.current).number };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const filled = () => [...panel.node.querySelectorAll('.btn.primary')].map((b) => `${b.closest('li').id}:${b.dataset.act}`);
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(filled(), ['model-2:preannotate']);
+    models = [{ ...base, number: 2, current: false }, own(3, true)];   // the current model is an own one that needs its check
+    panel.show();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(filled(), ['model-3:own-check']);
+  } finally {
+    panel.node.hidden = true;
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

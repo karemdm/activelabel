@@ -297,3 +297,45 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     panel.node.remove();
   }
 });
+
+
+test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" waits in the menu and the way on is outlined', async () => {
+  setMessages({ 'cur.exclude_suggested': 'Exclude suggested ({n})', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.datasets': 'Data split' }, 'en');
+  const shown = [];
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: (step) => shown.push(step) });
+  document.body.appendChild(panel.node);
+  const posted = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = url.split('?')[0];
+    if (init && init.method === 'POST') posted.push([path, JSON.parse(init.body)]);
+    const bodies = {
+      '/api/projects/6/curation': { totals: { measured: 3, active: 3 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
+      '/api/projects/6/curation/suggested': { ids: ['a', 'b'] },
+      '/api/projects/6/images/exclude': { changed: 2 },
+    };
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    await panel.mount();
+    await wait();
+    const filled = [...panel.node.querySelectorAll('.btn.primary')];
+    assert.deepEqual(filled.map((b) => b.textContent), ['Exclude suggested (2)']);
+    assert.equal(panel.node.querySelector('.quiet-danger'), null, 'no red "reset" next to the safe actions');
+    const menu = panel.node.querySelector('.cur-actions .cur-reset');
+    assert.ok(menu && menu.getAttribute('aria-label') === 'More');
+    const next = panel.node.querySelector('[data-act="next-step"]');
+    assert.ok(next && !next.classList.contains('primary'));
+    next.click();
+    assert.deepEqual(shown, ['datasets']);
+    filled[0].click();
+    await wait();
+    assert.deepEqual(posted.at(-1), ['/api/projects/6/images/exclude', { ids: ['a', 'b'], reason: 'suggested' }]);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

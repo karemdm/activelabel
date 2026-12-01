@@ -274,7 +274,8 @@ export function similarityBlock(page) {
     const regrouping = ACTIVE(cluster);
     const done = state.points && (state.points.ids || []).length > 0;
     if (onMap) onMap({ ready: !!done, noise: done ? noiseCount(state.points) : 0 });
-    const startBtn = el('button', { type: 'button', class: `btn${done ? '' : ' primary'}`, disabled: active || regrouping, onclick: (e) => start(e.currentTarget) },
+    /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */
+    const startBtn = el('button', { type: 'button', class: 'btn', disabled: active || regrouping, onclick: (e) => start(e.currentTarget) },
       done ? t('sim.recompute') : t('sim.compute'));
     const few = reqs && reqs.images < reqs.min_images;
     if (few) startBtn.disabled = true;

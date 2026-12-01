@@ -1677,8 +1677,8 @@
   "pre.result_done_values": "Pré-anotação concluída (imagens: {images}, valores: {objects}): revise abaixo.",
   "status.to_review_one": "{n} a revisar",
   "status.to_review_other": "{n} a revisar",
-  "ann.to_review_one": "{n} imagem com pré-anotações espera revisão (aba Pré-anotar).",
-  "ann.to_review_other": "{n} imagens com pré-anotações esperam revisão (aba Pré-anotar).",
+  "ann.to_review_one": "{n} imagem com pré-anotações espera revisão.",
+  "ann.to_review_other": "{n} imagens com pré-anotações esperam revisão.",
   "cur.select_hint": "Marque imagens na grid (ou use os botões ao lado) para excluí-las do conjunto.",
   "cur.select_hint_excluded": "Marque imagens para restaurá-las ou apagá-las de vez.",
   "annotate.scope_more": "Outras opções aparecem quando se aplicam: imagens pré-anotadas, imagens selecionadas na Curadoria e imagens com um problema apontado pela análise.",
@@ -2596,5 +2596,13 @@
   "error.attribute_options_missing": "A lista '{name}' precisa de 1 a {max} opções.",
   "error.attribute_option_invalid": "Uma opção de '{name}' é longa demais (no máximo {max} caracteres) ou tem caracteres de controle.",
   "error.attribute_default_invalid": "O padrão de '{name}' não combina com o tipo do atributo.",
-  "error.too_many_attributes": "Há atributos demais; o máximo é {max}."
+  "error.too_many_attributes": "Há atributos demais; o máximo é {max}.",
+  "next.label": "Próximo passo",
+  "next.go": "Ir para {step}",
+  "images.add": "Adicionar imagens",
+  "ann.review_n_one": "Revisar {n} pré-anotada",
+  "ann.review_n_other": "Revisar {n} pré-anotadas",
+  "ann.tile_review_open": "A revisar: {n}. Abre a aba Pré-anotar",
+  "cur.exclude_suggested": "Excluir sugeridas ({n})",
+  "cur.more": "Mais ações da curadoria"
 }

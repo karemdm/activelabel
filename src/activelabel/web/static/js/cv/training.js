@@ -80,6 +80,14 @@ export function reproducibilityRows(record, config) {
   ].filter(([, value]) => value);
 }
 
+/** The number of the run whose "Save as model" is the training screen's one primary action (#336): the newest
+ *  finished run that is not saved yet and still has its weights (`weightless` holds the runs whose weights are known
+ *  to be gone). Null when there is none: then "New run" is the primary. */
+export function leadRun(runs, weightless = new Set()) {
+  const ready = runs.filter((r) => r.status === 'done' && !r.model_number && r.has_weights !== false && !weightless.has(r.number));
+  return ready.length ? Math.max(...ready.map((r) => r.number)) : null;
+}
+
 export function trainingPanel(page) {
   const { ctx, projectId, renderStepper } = page;
   const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
@@ -224,7 +232,8 @@ export function trainingPanel(page) {
   }
 
   // ---- list
-  function runCard(r) {
+  /** One run's card; `lead` makes its "Save as model" the screen's one primary button (#336). */
+  function runCard(r, lead = false) {
     const m = modelOf(r.model);
     const metric = (m && m.default_metric) || '';
     const pct = percentOf(r);
@@ -234,7 +243,7 @@ export function trainingPanel(page) {
     const facts = [durationOf(r), deviceOf(r)].filter(Boolean);
     const act = (name, label, fn, cls = '') => el('button', { type: 'button', class: `btn small ${cls}`, 'data-act': name, onclick: fn }, label);
     const noWeights = r.status === 'done' && !r.model_number && (r.has_weights === false || ctx.weightless.has(r.number));
-    const saveButton = act('save', t('md.save'), () => saveModel(r), 'primary');
+    const saveButton = act('save', t('md.save'), () => saveModel(r), lead ? 'primary' : '');
     if (noWeights) {
       saveButton.disabled = true;
       saveButton.setAttribute('aria-describedby', `${id}-noweights`);
@@ -263,7 +272,7 @@ export function trainingPanel(page) {
           : null,
         r.status === 'done' && !r.model_number ? saveButton : null,
         ACTIVE(r) ? act('cancel', t('tr.cancel'), () => cancelRun(r), 'danger-outline') : null,
-        resumable(r) ? el('button', { type: 'button', class: 'btn small primary', 'data-act': 'resume', title: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: once(() => resumeRun(r)) }, t('tr.resume')) : null,
+        resumable(r) ? el('button', { type: 'button', class: 'btn small', 'data-act': 'resume', title: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: once(() => resumeRun(r)) }, t('tr.resume')) : null,
         r.config_error ? null : repeatButton(r),
         ACTIVE(r) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('tr.delete_aria', { n: r.number }), title: t('tr.delete'), onclick: () => removeRun(r) }, icon('trash', 18))));
   }
@@ -285,12 +294,14 @@ export function trainingPanel(page) {
     const owner = act ? [...list.children].findIndex((li) => li.contains(focused)) : -1;
     const ownerNumber = owner >= 0 ? Number(list.children[owner].id.replace('run-', '')) : null;
     const keep = new Set();
+    const lead = leadRun(runs, ctx.weightless);
+    newBtn.classList.toggle('primary', lead == null);
     const nodes = runs.map((r) => {
       keep.add(r.number);
-      const sig = JSON.stringify(r) + (catalog ? '1' : '0') + (ctx.weightless.has(r.number) ? 'w' : '') + (chosen.has(r.number) ? 'c' : '');
+      const sig = JSON.stringify(r) + (catalog ? '1' : '0') + (ctx.weightless.has(r.number) ? 'w' : '') + (chosen.has(r.number) ? 'c' : '') + (lead === r.number ? 'l' : '');
       const old = cards.get(r.number);
       if (old && old.sig === sig) return old.node;
-      const fresh = runCard(r);
+      const fresh = runCard(r, lead === r.number);
       cards.set(r.number, { sig, node: fresh });
       return fresh;
     });
@@ -1342,10 +1353,12 @@ export function trainingPanel(page) {
       const names = Object.keys(kids[0].values || {});
       const perCombo = kids.filter((c) => c.combo === kids[0].combo).length;
       const shown = childSel || (ACTIVE(r) ? r.current : r.best_child);
-      const viewBtn = (id, label) => el('button', {
-        type: 'button', class: `btn small${shown === id ? ' primary' : ''}`, 'aria-pressed': String(shown === id),
-        'aria-label': t('tr.show_curves_of', { name: label }),
-        onclick: () => showChild(id === (ACTIVE(r) ? r.current : r.best_child) ? null : id) }, t(shown === id ? 'tr.showing' : 'tr.show_curves'));
+      /* the row whose curves are shown says so with a label, not a filled button (#336); the others offer theirs */
+      const viewBtn = (id, label) => (shown === id
+        ? el('span', { class: 'tr-badge tr-showing', 'data-act': 'showing' }, icon('chart', 14), t('tr.showing'))
+        : el('button', {
+          type: 'button', class: 'btn small', 'data-act': 'show-curves', 'aria-label': t('tr.show_curves_of', { name: label }),
+          onclick: () => showChild(id === (ACTIVE(r) ? r.current : r.best_child) ? null : id) }, t('tr.show_curves')));
       const head = el('tr', null,
         el('th', { scope: 'col' }, '#'),
         ...names.map((k) => el('th', { scope: 'col' }, k === 'start' ? t('tr.start') : paramName(k))),

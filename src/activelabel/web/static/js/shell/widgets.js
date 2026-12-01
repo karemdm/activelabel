@@ -1,4 +1,4 @@
-/* Small shared widgets: chips input, class chips, progress bar and empty state. */
+/* Small shared widgets: chips input, class chips, progress bar, empty state and the next-step line. */
 import { openModal } from './dialogs.js';
 import { add, el, fill, icon } from './dom.js';
 import { num, t, tr } from './i18n.js';
@@ -143,6 +143,14 @@ export function progressBar(done, total, label) {
 /* An empty list says what is missing and puts the action in the same place; the header button is hidden then. */
 export function emptyState(iconName, text, ...actions) {
   return el('div', { class: 'ds-empty' }, icon(iconName, 28), el('p', { class: 'muted' }, text), actions.length ? el('div', { class: 'ds-empty-actions' }, ...actions) : null);
+}
+
+/** The way on to another step (#336): "Next step" and an outlined button with the step's name. It is never a
+ *  filled button, so it does not compete with the one primary action of the screen. `go` opens the step. */
+export function nextStep(stepLabel, go) {
+  return el('p', { class: 'next-step' },
+    el('span', { class: 'muted' }, t('next.label')),
+    el('button', { type: 'button', class: 'btn small', 'data-act': 'next-step', onclick: go }, t('next.go', { step: stepLabel }), icon('chevron', 14)));
 }
 
 /** One problem of an import or check report: its message, how many times, and up to five examples. */
