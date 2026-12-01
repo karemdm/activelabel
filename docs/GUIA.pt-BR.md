@@ -289,7 +289,7 @@ CUDA) e as *Técnicas de aumento de dados* do nível escolhido; mudar uma técni
 *Personalizado*. Nos pontos-chave, o espelhamento horizontal troca os pares esquerda/direita do projeto (você pode
 trocá-los neste treinamento); se o projeto ainda não os definiu, o diálogo avisa antes de ligar a técnica, e os níveis
 prontos só espelham quando há pares definidos. Trocar de modelo mantém os valores que você mudou, quando o novo modelo os aceita, e
-diz o que mudou. Se a GPU ficar sem memória, o batch é reduzido à metade até caber. Com pouca memória, a *Acumulação de gradiente* soma os gradientes de vários batches antes de cada passo do otimizador: o batch efetivo (batch × acumulação) aparece em *O que o treino usou*; no YOLO, 1 mantém o batch nominal do Ultralytics (64). *EMA dos pesos* guarda uma média móvel dos pesos, que é a usada na avaliação e no modelo salvo, e o *Corte de gradiente* limita a norma dos gradientes (0 = desligado); o YOLO já faz os dois sozinho e não os oferece. Contra classes raras, além dos pesos na perda, a *Amostragem do treino* (nas opções do modelo) pode ser *Balanceada por classe* ou por *Fator de repetição*: só as imagens de treino são sorteadas assim. Os pacotes
+diz o que mudou. Se a GPU ficar sem memória, o batch é reduzido à metade até caber. Com pouca memória, a *Acumulação de gradiente* soma os gradientes de vários batches antes de cada passo do otimizador: o batch efetivo (batch × acumulação) aparece em *O que o treino usou*; no YOLO, 1 mantém o batch nominal do Ultralytics (64). *EMA dos pesos* guarda uma média móvel dos pesos, que é a usada na avaliação e no modelo salvo, e o *Corte de gradiente* limita a norma dos gradientes (0 = desligado); o YOLO já faz os dois sozinho e não os oferece. Contra classes raras, além dos pesos na perda, a *Amostragem do treino* (nas opções do modelo) pode ser *Balanceada por classe* ou por *Fator de repetição*: só as imagens de treino são sorteadas assim. Para imagens grandes com objetos pequenos (fotos aéreas, de inspeção), os modelos de detecção e de segmentação por instância de todas as famílias têm, nas opções do modelo, *Tamanho do tile (px)*, *Sobreposição dos tiles* e *Menor fração visível no tile*: com um tamanho acima de 0 (o padrão é 0, imagens inteiras), a versão do dataset é recortada em tiles (ladrilhos) sobrepostos antes do treino, as caixas e os polígonos são cortados em cada tile e os pedaços menores que a fração visível ficam de fora. O treino fica com os tiles que têm objetos e com o mesmo número de tiles vazios; a validação e o teste, com todos. *O que o treino usou* mostra os tiles, e o modelo salvo guarda essa escolha. Os pacotes
 necessários são instalados sob demanda, em versões fixas e testadas, num ambiente separado. Nos resultados de detecção, instâncias e pontos-chave, *Curvas por limiar de confiança* mostra precision × recall e F1 × confiança de cada classe (ou a média das classes), também como tabela (*Ver como tabela*), e o
 *limiar de confiança sugerido* (o de melhor F1 na validação), que vira a confiança inicial da pré-anotação com o
 modelo salvo, e a matriz de confusão dos objetos nesse limiar (a linha e a coluna *(nenhum)* são os objetos
@@ -317,7 +317,8 @@ revocação, F1 e mAP (acurácia e F1 macro numa classificação), as métricas 
 lá, abra o painel *Model Evaluation* (o **+** ao lado das abas da amostra) e escolha `eval_m<N>` (por exemplo
 `eval_m1`) para ver a matriz e comparar dois modelos. Marcando *TTA (espelhar)* ao lado de *Avaliar*, o modelo
 também prevê na imagem espelhada e as respostas são juntadas (aumento de dados na previsão, desligado por padrão;
-leva cerca do dobro do tempo), e o resultado diz *com TTA*. Não vale para projetos de pontos-chave nem de regressão;
+leva cerca do dobro do tempo), e o resultado diz *com TTA*. Um modelo treinado em tiles é avaliado nos mesmos
+tiles, e o resultado diz *em tiles de N px*. Não vale para projetos de pontos-chave nem de regressão;
 avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyone]`.
 
 ### Pré-anotar imagens novas com um modelo
@@ -334,7 +335,11 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
    (segmentação semântica), caixas e máscaras desespelhadas e fundidas (weighted boxes fusion) em detecção e
    instâncias. Em pontos-chave os pontos trocam de lado com os pares esquerda/direita do projeto, sem os quais o
    TTA é recusado. Um YOLO de detecção enviado como modelo próprio usa o `augment=True` do Ultralytics
-   (espelhamento e escalas). Leva cerca do dobro do tempo. Inicie. No *Histórico*, *Repetir com estes ajustes* preenche o formulário com os
+   (espelhamento e escalas). Leva cerca do dobro do tempo. Em detecção e instâncias, *Tiles (px)* (0 = desligado,
+   o padrão) roda o modelo em tiles sobrepostos da imagem (*Sobreposição dos tiles*) e, com *Também a imagem
+   inteira*, na imagem toda; as caixas voltam para a imagem e são juntadas por classe, e um objeto na borda de
+   dois tiles não sai duplicado. Um modelo treinado em tiles já começa com os tiles do treino (o formulário avisa).
+   Leva cerca de tantas vezes mais quanto o número de tiles. Inicie. No *Histórico*, *Repetir com estes ajustes* preenche o formulário com os
    ajustes de uma execução.
    Imagens ilegíveis são contadas e puladas. Funciona para classificação, detecção,
    pontos-chave, segmentação (as máscaras viram polígonos) e regressão (veja abaixo). No cartão de um modelo em *Modelos*,

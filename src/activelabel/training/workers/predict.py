@@ -8,7 +8,8 @@ reads), ``classes`` (in the order of the network's outputs), ``threshold`` (lowe
 ``model`` (the saved model's name, e.g. ``m1``), ``items`` (``[{"id", "path"}]``) and ``device`` (``auto``,
 ``cpu``, ``cuda:N`` or ``mps``; ``auto`` when absent). Optional: ``options`` (the inference parameters of the
 run, see ``activelabel/preannotate_options.py``: ``nms_iou``, ``max_detections``, ``class_agnostic_nms``,
-``min_size``, ``mask_threshold``, ``margin``, ``tta``; the defaults when absent), ``keep`` (the project
+``min_size``, ``mask_threshold``, ``margin``, ``tta``, ``tile_size``, ``tile_overlap``,
+``tile_full_image``; the defaults when absent), ``keep`` (the project
 classes to write; the others are treated like categories the project does not use), ``logits`` (true: a
 classification ``prediction`` event also carries the raw ``logits``, for the label checks) and
 ``flip_pairs`` (the left/right keypoint pairs of the project, which a keypoint model's test-time augmentation
@@ -40,6 +41,12 @@ two answers are merged (``tta.py``: probabilities and logits averaged, boxes fus
 ``flip_pairs``); the ``signals`` then summarise the merged answer. A detection checkpoint of Ultralytics
 uses Ultralytics' own augmentation instead (``augment=True``, flips and scales). A regression model has no
 test-time augmentation.
+
+With ``tile_size`` (tiles, #331; 0 or absent: off) a detection or instance segmentation model runs on
+overlapping tiles of that many pixels (``tile_overlap``) instead of the whole photo, and also on the whole
+photo when ``tile_full_image`` is true (a photo that fits in one tile is run once); the boxes are taken back
+to the photo and merged (``tiles.py``: class-aware, a piece of an object cut by a tile edge joins the whole
+box). With test-time augmentation each tile is also flipped. Other kinds of model refuse tiles.
 """
 
 from __future__ import annotations
@@ -61,20 +68,24 @@ from PIL import Image, ImageOps
 from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import options, own_model, tta
+    from activelabel.training.workers import options, own_model, tiles, tta
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
+    import tiles  # type: ignore[no-redef]
     import tta  # type: ignore[no-redef]
 
 KINDS = ("classification", "detection", "keypoints", "instance", "semantic", "regression")
 DETECTION_KINDS = ("detection", "keypoints", "instance")
-MAX_MASK_SIDE = 512
+MAX_MASK_SIDE = tiles.MAX_MASK_SIDE
+#: Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE`` (``tiles.mask_step``).
+mask_step = tiles.mask_step
 MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object
 SIGNAL_FLOOR = (
     0.5  # the confidence summary keeps candidate objects down to this share of the minimum confidence
 )
 SIGNAL_DIGITS = 4
+TILE_OVERLAP = 0.2  # overlap of the tiles when the run does not say (the option's default)
 
 
 def emit(event: str, **fields: Any) -> None:
@@ -227,19 +238,6 @@ def encode_mask(mask: Any) -> dict[str, Any]:
     if len(flat) and flat[0]:
         counts.insert(0, 0)
     return {"size": [int(mask.shape[0]), int(mask.shape[1])], "counts": counts}
-
-
-def mask_step(width: int, height: int) -> int:
-    """Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE``.
-
-    Args:
-        width: Image width in pixels.
-        height: Image height in pixels.
-
-    Returns:
-        The step, at least 1.
-    """
-    return max(1, -(-max(width, height) // MAX_MASK_SIDE))
 
 
 def semantic_labels(
@@ -557,7 +555,12 @@ class Inference:
         mask_threshold: probability from which a pixel is inside an instance's mask.
         flip: whether every photo is also run flipped (test-time augmentation done here).
         pairs: the left/right keypoint pairs (None when not known).
-        iou: overlap from which boxes of the two views are one object.
+        iou: overlap from which boxes of the two views (or of two tiles) are one object.
+        tile_size: side of the tiles in pixels (0: the whole photo at once).
+        tile_overlap: share of a tile the next one covers again.
+        tile_full: also run the whole photo and merge it with the tiles.
+        agnostic: tiles merge boxes of different classes too (``class_agnostic_nms``).
+        floor: lowest score a tile's detection needs to be kept for the merge.
     """
 
     task: str
@@ -573,6 +576,11 @@ class Inference:
     flip: bool = False
     pairs: list[list[int]] | None = None
     iou: float = 0.5
+    tile_size: int = 0
+    tile_overlap: float = 0.0
+    tile_full: bool = False
+    agnostic: bool = False
+    floor: float = 0.0
 
 
 def flips(tta: bool, task: str, engine: Any, pairs: list[list[int]] | None) -> bool:
@@ -654,6 +662,87 @@ def infer_views(run: Inference, image: Any) -> dict[str, Any]:
     return tta.mean_scores(found, flipped)
 
 
+def tile_setup(run: Inference, opts: dict[str, Any], floor: float) -> None:
+    """Set how a run cuts photos into tiles (#331), refusing a kind of model that cannot be cut.
+
+    Args:
+        run: how the run predicts (its ``task`` already known); changed in place.
+        opts: the run's options (``tile_size``, ``tile_overlap``, ``tile_full_image``,
+            ``class_agnostic_nms``).
+        floor: lowest score a detection of a tile needs to be kept for the merge.
+
+    Raises:
+        ValueError: tiles asked for a kind of model other than detection or instance segmentation.
+    """
+    size = int(opts.get("tile_size") or 0)
+    if not size:
+        return
+    if run.task not in tiles.TILE_KINDS:
+        raise ValueError(f"Tiles work with detection and instance segmentation models, not {run.task}.")
+    run.tile_size, run.tile_overlap = size, float(opts.get("tile_overlap", TILE_OVERLAP))
+    run.tile_full = bool(opts.get("tile_full_image", False))
+    run.agnostic, run.floor = bool(opts.get("class_agnostic_nms", False)), floor
+
+
+def infer_tiles(run: Inference, image: Any) -> dict[str, Any]:
+    """The answer on one photo cut into tiles (#331), merged; with the whole photo when the run asks.
+
+    Args:
+        run: how the run predicts (``tile_size`` above 0).
+        image: RGB ``PIL`` image.
+
+    Returns:
+        ``boxes``, ``labels``, ``scores``, ``keypoints`` (None) and ``masks`` (None, or per object the
+        pieces ``tiles.paste`` draws on the photo).
+    """
+    width, height = image.size
+    grid = tiles.tile_grid(width, height, run.tile_size, run.tile_overlap)
+    views = [
+        tiles.shift_detections(infer_views(run, image.crop(t)), t, width, height, run.floor) for t in grid
+    ]
+    if run.tile_full and len(grid) > 1:
+        views.append(tiles.whole_photo(infer_views(run, image), width, height, run.floor))
+    return tiles.merge(views, run.iou, run.agnostic)
+
+
+def detection_answer(
+    run: Inference, image: Any, classes: list[str | None], threshold: float, name: str, opts: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The labels and the confidence summary of a detector on one photo (whole, or by tiles).
+
+    Args:
+        run: how the run predicts.
+        image: RGB ``PIL`` image.
+        classes: project class names (index 0 of the list is class 1); ``None`` marks a class not to write.
+        threshold: lowest confidence kept.
+        name: name of the saved model, stored in each label.
+        opts: the run's options (see :func:`select_detections`).
+
+    Returns:
+        The labels (:func:`detection_labels`) and the ``signals`` (:func:`detection_signals`).
+    """
+    width, height = image.size
+    found = infer_tiles(run, image) if run.tile_size else infer_views(run, image)
+    boxes, labels, scores = found["boxes"], found["labels"], found["scores"]
+    picked = select_detections(boxes, labels, scores, width, height, classes, threshold, opts)
+    masks = None if found["masks"] is None else [found["masks"][i] for i in picked]
+    if masks is not None and run.tile_size:  # only the objects kept are drawn on the photo
+        masks = [tiles.paste(pieces, width, height) for pieces in masks]
+    written = detection_labels(
+        [boxes[i] for i in picked],
+        [labels[i] for i in picked],
+        [scores[i] for i in picked],
+        width,
+        height,
+        classes,
+        threshold,
+        name,
+        None if found["keypoints"] is None else [found["keypoints"][i] for i in picked],
+        masks,
+    )
+    return written, detection_signals(boxes, labels, scores, width, height, classes, threshold, opts)
+
+
 def predict(spec: dict[str, Any]) -> dict[str, int]:
     """Run the model over every item, emitting one ``prediction`` per image.
 
@@ -666,8 +755,9 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
 
     Raises:
         ValueError: The task is not supported, the weights do not match the network, a regression model
-            has no mean and spread of its targets, or a keypoint model's test-time augmentation has no
-            left/right pairs.
+            has no mean and spread of its targets, a keypoint model's test-time augmentation has no
+            left/right pairs, or tiles were asked for a model that is not a detector or an instance
+            segmentation model.
     """
     task, own, public = str(spec.get("task") or ""), spec.get("own"), spec.get("public")
     if not own and task not in KINDS:
@@ -731,6 +821,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
     run.mask_threshold = float(opts.get("mask_threshold", MASK_THRESHOLD))
     run.iou, run.pairs = float(opts.get("nms_iou", 0.5)), spec.get("flip_pairs")
     run.flip = flips(bool(opts.get("tta")), task, engine, run.pairs)
+    tile_setup(run, opts, threshold * SIGNAL_FLOOR)
     items = spec["items"]
     totals = {"images": 0, "objects": 0, "unreadable": 0}
     with torch.no_grad():
@@ -745,30 +836,13 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                 emit("skipped", id=item["id"], message=str(exc) or type(exc).__name__)
                 emit("progress", step=step, steps=len(items))
                 continue
-            width, height = image.size
-            found = infer_views(run, image)  # with TTA: the merged answer, which the signals summarise too
+            # with TTA: the merged answer (a detector's is made by detection_answer, also by tiles)
+            found = {} if task in DETECTION_KINDS else infer_views(run, image)
             if task == "semantic":
                 labels = semantic_labels(found["classes_map"], found["confidence"], classes, threshold, name)
                 extra["signals"] = {"confidence": round(float(np.mean(found["confidence"])), SIGNAL_DIGITS)}
-            elif task in DETECTION_KINDS:
-                picked = select_detections(
-                    found["boxes"], found["labels"], found["scores"], width, height, classes, threshold, opts
-                )
-                labels = detection_labels(
-                    [found["boxes"][i] for i in picked],
-                    [found["labels"][i] for i in picked],
-                    [found["scores"][i] for i in picked],
-                    width,
-                    height,
-                    classes,
-                    threshold,
-                    name,
-                    None if found["keypoints"] is None else [found["keypoints"][i] for i in picked],
-                    None if found["masks"] is None else [found["masks"][i] for i in picked],
-                )
-                extra["signals"] = detection_signals(
-                    found["boxes"], found["labels"], found["scores"], width, height, classes, threshold, opts
-                )
+            elif task in DETECTION_KINDS:  # the signals summarise the merged answer too
+                labels, extra["signals"] = detection_answer(run, image, classes, threshold, name, opts)
             elif task == "regression":
                 labels = regression_labels(
                     found["outputs"],

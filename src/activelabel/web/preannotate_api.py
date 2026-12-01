@@ -85,7 +85,9 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 "current": card.get("current", False),
                 "metric": card.get("metric"),
                 "classes": preannotate_options.model_classes(card, list(project.classes)),
-                "options": preannotate_options.schema(kind, suggested),
+                "options": preannotate_options.schema(
+                    kind, suggested, preannotate_options.trained_tiles(card)
+                ),
                 "suggested_threshold": suggested,
                 "value": card.get("value"),
                 "supported": not missing
@@ -182,7 +184,8 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         given["confidence"] = threshold
     try:
         kind = str(info.get("task_kind") or "")
-        options = preannotate_options.resolve(kind, given, info.get("suggested_threshold"))
+        trained = preannotate_options.trained_tiles(card)  # a model trained on tiles starts from them (#331)
+        options = preannotate_options.resolve(kind, given, info.get("suggested_threshold"), trained)
         points = (effective(card) if card.get("source") == "own" else card).get("num_keypoints")
         schema = state.project(project_id).keypoint_schema()
         preannotate_options.check_tta(kind, options, preannotate_options.flip_pairs(schema, points))

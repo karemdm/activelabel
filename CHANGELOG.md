@@ -30,6 +30,24 @@ the release notes, generated from the merged pull requests and grouped by label 
 ### Changed
 
 - CI and the release smoke tests run on Linux and Windows only; the macOS jobs were removed because they kept runs waiting.
+### Added
+
+- **Tiles for large images with small objects (#331).** Detection and instance segmentation models can train
+  and predict on overlapping square tiles (SAHI-style, no new package): objects of a few pixels keep their
+  pixels instead of vanishing when a large photo is resized. Training: the model settings *Tile size (px)*,
+  *Tile overlap* and *Smallest visible share in a tile* (*Tamanho do tile (px)*, *Sobreposição dos tiles*,
+  *Menor fração visível no tile*; 0 = whole images, the default) cut the dataset version into tiles before the
+  worker reads it, for every family (torchvision, Hugging Face, YOLO); boxes and polygons are clipped to each
+  tile and pieces below the visible share are left out; the training keeps every tile with an object and as
+  many empty ones, validation and test every tile. The run records `tiling` (*What the training used* shows it)
+  and the saved model keeps it on its card. Pre-annotation: the settings *Tiles (px)*, *Tile overlap* and *Also
+  the whole image* (*Tiles (px)*, *Sobreposição dos tiles*, *Também a imagem inteira*) run the model on each
+  tile, take the boxes and masks back to the image and merge them class by class: a piece of an object cut by a
+  tile edge joins the box another tile saw whole, so an object on a border is not duplicated. A model trained on
+  tiles pre-annotates and is evaluated on the same tiles by default (the evaluation result says so). Keypoint,
+  classification, semantic segmentation and regression models refuse tiles (`tiles_kind_unsupported`). With
+  test-time augmentation each tile is also flipped. Off by default; older runs, models and evaluations are
+  unchanged.
 
 ## 0.5.0 - 2026-11-30
 

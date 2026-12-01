@@ -19,16 +19,22 @@ def test_each_kind_lists_only_the_parameters_that_apply_to_it() -> None:
     assert names("detection") == [
         "confidence",
         "tta",
+        "tile_size",
+        "tile_overlap",
+        "tile_full_image",
         "nms_iou",
         "max_detections",
         "class_agnostic_nms",
         "min_size",
     ]
-    assert names("keypoints") == names("detection")
+    assert names("keypoints") == [n for n in names("detection") if not n.startswith("tile_")]  # no tiles
     assert names("instance") == [
         "confidence",
         "mask_threshold",
         "tta",
+        "tile_size",
+        "tile_overlap",
+        "tile_full_image",
         "nms_iou",
         "max_detections",
         "class_agnostic_nms",
@@ -60,6 +66,9 @@ def test_resolve_fills_the_defaults_and_keeps_the_values_sent() -> None:
     assert got == {
         "confidence": 0.25,
         "tta": False,
+        "tile_size": 0,
+        "tile_overlap": 0.2,
+        "tile_full_image": True,
         "nms_iou": 0.7,
         "max_detections": 20,
         "class_agnostic_nms": True,
@@ -193,3 +202,50 @@ def test_a_keypoint_tta_needs_the_pairs() -> None:
     po.check_tta("keypoints", {"tta": True}, [])  # defined: no point has a twin
     po.check_tta("keypoints", {"tta": False}, None)
     po.check_tta("detection", {"tta": True}, None)
+
+
+# -- tiles (#331) ------------------------------------------------------------------------------------------
+
+
+def test_tiles_are_off_by_default_and_only_for_detection_and_instance_segmentation() -> None:
+    for kind in ("detection", "instance"):
+        got = po.resolve(kind, None)
+        assert (got["tile_size"], got["tile_overlap"], got["tile_full_image"]) == (0, 0.2, True)
+    for kind in ("classification", "keypoints", "semantic", "regression"):
+        assert "tile_size" not in po.resolve(kind, None)
+        with pytest.raises(CodedError) as error:
+            po.resolve(kind, {"tile_size": 640})
+        assert error.value.code == "tiles_kind_unsupported" and error.value.params == {"kind": kind}
+
+
+def test_tile_settings_are_checked() -> None:
+    assert po.resolve("detection", {"tile_size": 640, "tile_overlap": 0.25})["tile_size"] == 640
+    for bad, code in (
+        ({"tile_size": -1}, "option_range"),
+        ({"tile_size": 5000}, "option_range"),
+        ({"tile_size": 64.5}, "option_not_whole"),
+        ({"tile_overlap": 0.6}, "option_range"),
+        ({"tile_full_image": 1}, "option_not_bool"),
+    ):
+        with pytest.raises(CodedError) as error:
+            po.resolve("instance", bad)
+        assert error.value.code == code
+
+
+def test_a_model_trained_on_tiles_starts_from_its_tiles() -> None:
+    card = {"tiling": {"size": 512, "overlap": 0.1, "min_visible": 0.25}}
+    trained = po.trained_tiles(card)
+    assert trained == {"tile_size": 512, "tile_overlap": 0.1}
+    assert po.trained_tiles({}) is None and po.trained_tiles({"tiling": {"size": 0}}) is None
+    assert po.trained_tiles({"tiling": "bad"}) is None
+    got = po.resolve("detection", None, None, trained)
+    assert (got["tile_size"], got["tile_overlap"]) == (512, 0.1)
+    assert (
+        po.resolve("detection", {"tile_size": 0}, None, trained)["tile_size"] == 0
+    )  # the person can stop it
+    schema = {o["name"]: o for o in po.schema("detection", None, trained)}
+    assert schema["tile_size"]["default"] == 512 and schema["tile_size"]["trained"] is True
+    assert schema["tile_overlap"]["trained"] is True and "trained" not in schema["tile_full_image"]
+    plain = {o["name"]: o for o in po.schema("detection")}
+    assert plain["tile_size"]["default"] == 0 and plain["tile_size"]["trained"] is False
+    assert po.resolve("classification", None, None, trained) == po.resolve("classification", None)

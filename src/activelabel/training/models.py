@@ -279,6 +279,8 @@ class ModelStore:
                 "classes": classes,
                 "device": run.get("device"),
                 "resize": run.get("resize") or best.get("resize"),
+                # the tiles it was trained on (#331): pre-annotation and evaluation start from them
+                **({"tiling": tiles} if (tiles := run.get("tiling") or best.get("tiling")) else {}),
                 "packages": run.get("packages"),
                 "size": (run_dir / WEIGHTS).stat().st_size,
                 "exports": {},

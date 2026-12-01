@@ -166,7 +166,7 @@ export function evaluationResult(m, state, ways) {
   return el('div', { class: 'md-eval', 'aria-label': t('md.eval_title', { n: m.number }) },
     ...notes,
     el('h4', null, t('md.eval_title', { n: m.number })),
-    el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
+    el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', r.tiles ? t('md.eval_with_tiles', { n: r.tiles }) : '', fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) })) : null,

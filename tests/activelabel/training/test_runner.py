@@ -1231,3 +1231,79 @@ def test_build_spec_ignores_a_schema_that_names_another_number_of_points(setup):
         "keypoints",
     )
     assert _flips(build_spec(project_dir, preset, model, project_dir / "runs" / "r1", version)) == []
+
+
+# -- tiles of large photos (#331) ----------------------------------------------------------------------------
+
+
+def detection_version(client, state):
+    """Turn project 1 into a detection project with one small box per image; returns its new version."""
+    state.store.update(1, task="detection", classes=["a"])
+    ids = [r.id for r in state.manifest(1).all()]
+    images = {i: [Label("a", bbox=[0.1, 0.1, 0.2, 0.2])] for i in ids}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a"], images, {}))
+    created = client.post("/api/projects/1/datasets", json={})
+    assert created.status_code == 200, created.text
+    return created.json()["version"]
+
+
+def test_a_run_with_tiles_trains_on_tiles_and_its_model_keeps_them(setup):
+    client, state, runner = setup
+    version = detection_version(client, state)
+    store = RunStore(state.store.dir(1))
+    config = RunConfig(
+        dataset=version,
+        model="fasterrcnn_mobilenet_v3_large_fpn",
+        params={"tile_size": 32},
+        metric="map50_95",
+    )
+    n = store.create(config)["number"]
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    tiles = run["tiling"]
+    assert (tiles["size"], tiles["overlap"], tiles["min_visible"]) == (32, 0.2, 0.25)
+    # a 64 x 48 photo makes 3 x 2 tiles: the training keeps the one with the box and one empty tile
+    assert tiles["tiles"]["train"] == 2 * tiles["photos"]["train"]
+    assert tiles["tiles"]["val"] == 6 * tiles["photos"]["val"]
+    assert client.post("/api/projects/1/models", json={"run": n}).status_code == 200
+    card = ModelStore(state.store.dir(1)).list()[-1]
+    assert card["tiling"] == tiles
+    (listed,) = [
+        m
+        for m in client.get("/api/projects/1/preannotations").json()["models"]
+        if m["number"] == card["number"]
+    ]
+    size = next(o for o in listed["options"] if o["name"] == "tile_size")
+    assert size["default"] == 32 and size["trained"] is True
+
+
+def test_a_run_without_tiles_records_none(setup):
+    client, state, runner = setup
+    version = detection_version(client, state)
+    store = RunStore(state.store.dir(1))
+    config = RunConfig(dataset=version, model="fasterrcnn_mobilenet_v3_large_fpn", metric="map50_95")
+    n = store.create(config)["number"]
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done" and "tiling" not in run
+    assert {"tile_size", "tile_overlap", "tile_min_visible"} <= set(runner_module.LATER_OPTIONS)
+
+
+def test_the_children_of_a_grid_over_tile_sizes_record_their_tiles(setup):
+    client, state, runner = setup
+    version = detection_version(client, state)
+    store = RunStore(state.store.dir(1))
+    config = RunConfig(
+        dataset=version,
+        model="fasterrcnn_mobilenet_v3_large_fpn",
+        mode="grid",
+        grid={"tile_size": [0, 32]},
+        metric="accuracy",  # what the fake worker reports, to rank the children
+    )
+    n = store.create(config)["number"]
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    first, second = run["children"]
+    assert "tiling" not in first and second["tiling"]["size"] == 32

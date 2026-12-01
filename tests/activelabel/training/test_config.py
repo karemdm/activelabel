@@ -1,6 +1,7 @@
 import pytest
 import yaml
 
+from activelabel.training.catalog import MODELS, TILE_PARAM_NAMES
 from activelabel.training.config import MAX_GRID, ConfigError, RunConfig, validate
 
 
@@ -189,3 +190,35 @@ def test_a_warmup_or_patience_that_fits_is_accepted():
 def test_the_range_message_is_not_in_scientific_notation():
     with pytest.raises(ConfigError, match=r"at most 2147483647\."):
         validate(_cfg(params={"seed": 2**31}), "classification")
+
+
+# -- tiles (#331) ------------------------------------------------------------------------------------------
+
+
+def test_tile_settings_are_offered_to_detection_and_instance_models_only():
+    for model in MODELS:
+        names = {p.name for p in model.param_specs()}
+        assert (set(TILE_PARAM_NAMES) <= names) == (model.task_kind in ("detection", "instance")), model.id
+    spec = next(m for m in MODELS if m.id == "yolov8n-seg").param("tile_size")
+    assert (spec.default, spec.group, spec.multiple) == (0, "model", 32)
+
+
+def test_tile_settings_are_checked_and_refused_for_other_kinds():
+    base = {"dataset": 1, "model": "fasterrcnn_mobilenet_v3_large_fpn", "metric": "map50_95"}
+    ok = validate(RunConfig(**base, params={"tile_size": 640, "tile_overlap": 0.25}), "detection")
+    assert ok.params == {"tile_size": 640, "tile_overlap": 0.25}
+    grid = validate(RunConfig(**base, mode="grid", grid={"tile_size": [0, 512]}), "detection")
+    assert grid.grid == {"tile_size": [0, 512]}
+    for bad, text in (({"tile_size": 100}, "multiple of 32"), ({"tile_overlap": 0.9}, "at most")):
+        with pytest.raises(ConfigError, match=text):
+            validate(RunConfig(**base, params=bad), "detection")
+    for kw, project in (
+        ({"model": "resnet18", "params": {"tile_size": 640}}, "classification"),
+        (
+            {"model": "keypointrcnn_resnet50_fpn", "grid": {"tile_overlap": [0.1, 0.2]}, "mode": "grid"},
+            "keypoints",
+        ),
+    ):
+        with pytest.raises(ConfigError) as error:
+            validate(_cfg(**kw), project)
+        assert error.value.code == "tiles_kind_unsupported"

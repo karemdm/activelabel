@@ -88,6 +88,9 @@ X and Y* and disables the start button.
 | `min_size` | detection, keypoints, instance | 0 (0–0.5) | objects whose shorter side is below this share of the image's are left out |
 | `mask_threshold` | instance | 0.5 (0.1–0.9) | pixels with a higher mask probability are inside the object |
 | `tta` (test-time augmentation) | all but regression | no | the model also predicts on the mirror image of each image and the answers are merged (see *Test-time augmentation*); about twice as long |
+| `tile_size` (tiles) | detection, instance | 0 = off; a model trained on tiles: the training's (0-4096) | the model runs on overlapping square tiles of this many pixels and the answers are merged (see *Tiles*); about as many times longer as there are tiles |
+| `tile_overlap` | detection, instance | 0.2; a model trained on tiles: the training's (0-0.5) | the share of a tile the next one covers again |
+| `tile_full_image` | detection, instance | yes | with tiles, the model also runs on the whole image |
 | `min_region` | instance, semantic | 0.0002 (0–0.05) | mask regions smaller than this share of the image are noise |
 | `simplify` | instance, semantic | 0.004 (0–0.05) | outline simplification, as a share of its perimeter (at least one pixel) |
 
@@ -128,6 +131,29 @@ or segmentation network sees the size it was trained with. Regression models hav
 The confidence summary each image keeps for active learning (`p<N>.signals.json`, see
 [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md)) is computed from the merged answer: the averaged probabilities or pixel
 confidences, and the fused boxes with their scores (an object only one view found counts with half its score).
+
+**Tiles** (`tile_size`, #331). Off by default. For large images with small objects: the image is cut into
+overlapping square tiles (the grid of the training, docs/TRAINING.md: tiles advance by
+`tile_size * (1 - tile_overlap)`, the last one moved back to end on the edge), the model runs on each tile as on
+a photo, and its boxes and masks are taken back to the image. With `tile_full_image` (on by default) it also runs
+on the whole image, which finds the large objects the tiles cut; an image no larger than a tile is run once. The
+answers are merged class by class (across classes with `class_agnostic_nms`), best score first
+(`training/workers/tiles.py`): a box that touches a side of its tile inside the image was **cut** by the tile.
+Whole boxes go first and become one when their IoU is above `nms_iou`; a cut box is compared by the
+intersection over the smaller box, so a piece lying inside a whole box of its class is dropped (an object on the
+border of two tiles is not duplicated), and two pieces of an object no tile saw whole become their union. Masks
+stay in their tiles until the objects are chosen and are then drawn on the image. The usual confidence, NMS,
+smallest object and objects per image apply to the merged answer, and the confidence summary of active learning
+is computed from it. Keep some overlap: without it no tile sees an object on a border whole, and only the
+whole-image pass can join its pieces.
+
+Detection and instance segmentation models of every family that pre-annotates support tiles (torchvision,
+Hugging Face, public and own models); a keypoint, classification, semantic segmentation or regression model
+refuses them (`tiles_kind_unsupported`). A model trained on tiles (`tiling` on its card) starts from the tile
+size and overlap of its training, and the form says *The model was trained on these tiles* (*O modelo foi
+treinado nestes tiles*); 0 turns them off for a run. With test-time augmentation each tile is also flipped and
+fused before the tiles are merged, so a run takes about twice as many passes as there are tiles. The evaluation
+of a saved model (docs/TRAINING.md) uses the tiles of its training.
 
 ## Regression: predicted values
 
@@ -349,7 +375,7 @@ cannot pre-annotate (`preannotation_kind_unsupported`: today only the YOLO famil
 an own model that is not ready (`own_model_not_ready`, with its `blocker`), a threshold outside
 0.001–0.999 (`threshold_range`), a setting the model's kind does not have (`option_unknown`) or with a wrong
 value (`option_range`, `option_not_number`, `option_not_whole`, `option_not_bool`, each with the `option`), a
-class the model cannot write into the project (`class_not_in_model`) or no class chosen (`no_class_selected`), a test-time augmentation of a keypoint model without the project's left/right pairs (`tta_needs_flip_pairs`), a device that is not valid or not on this computer (`device_invalid`,
+class the model cannot write into the project (`class_not_in_model`) or no class chosen (`no_class_selected`), a test-time augmentation of a keypoint model without the project's left/right pairs (`tta_needs_flip_pairs`), tiles for a model that is not a detector or an instance segmentation model (`tiles_kind_unsupported`), a device that is not valid or not on this computer (`device_invalid`,
 `device_unavailable`), an unknown scope (`scope_invalid`) or no image to fill
 (`no_images_for_choice`); 409 when the same task and scope are already being pre-annotated
 (`preannotation_running`). The result of a run has `counts` with `images`, `objects`, `skipped`,
