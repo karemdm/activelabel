@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
+from functools import partial
+from pathlib import Path
 from typing import Annotated, Any
 
 import numpy as np
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from activelabel.constants import ACTIVE, EXCLUDED
+from activelabel import fiftyone_bridge
+from activelabel.constants import ACTIVE, DATASET_STEPS, EXCLUDED, PROGRESS_STEPS
 from activelabel.curation import video_clips
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.curation.uniqueness import UniquenessStore
-from activelabel.images.manifest import ImageRecord
+from activelabel.errors import CodedError
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore
-from activelabel.web.errors import ApiError
+from activelabel.jobs import Progress
+from activelabel.labels import load_annotations
+from activelabel.projects import Project
+from activelabel.web.errors import ApiError, need_fiftyone
 from activelabel.web.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -31,6 +38,13 @@ class Thin(BaseModel):
     distance: float | None = Field(None, gt=0, le=1)
     apply: bool = False
     restore: bool = False
+
+
+class OpenVideos(BaseModel):
+    """Body of POST /projects/{id}/curation/video/fiftyone."""
+
+    # a saved view of the video dataset (docs/VIDEO.md); None: the whole dataset
+    view: str | None = Field(None, max_length=300)
 
 
 def _signals(state: AppState, project_id: int) -> tuple[dict[str, np.ndarray], dict[str, float]]:
@@ -98,17 +112,23 @@ def video_overview(project_id: int, distance: Distance = None, state: AppState =
 
     Returns:
         ``{videos, scored}``; each video has ``id``, ``name``, ``fps``, ``frames``, ``active``, ``excluded``,
-        ``near_duplicates``, ``uniqueness``, ``basis``, ``distance`` and ``clips``.
+        ``near_duplicates``, ``uniqueness``, ``basis``, ``distance``, ``clips`` and ``objects`` (the clips
+        with objects of each class, :meth:`video_clips.ObjectClip.row`, with the ids of their frames).
     """
     groups = video_clips.group_by_video(state.manifest(project_id).all())
     vectors, scores = _signals(state, project_id)
+    annotations = load_annotations(state.store.dir(project_id))
+    labels = annotations.images if annotations else {}
     store = VideoStore(state.store.dir(project_id))
     videos = []
     for video_id, frames in groups.items():
         info = video_clips.analyse(frames, vectors, scores, distance)
         info.pop("frames")
         name, fps = _name(store, video_id)
-        videos.append({"id": video_id, "name": name, "fps": fps, "frames": len(frames), **info})
+        objects = [clip.row() for clip in video_clips.object_clips(frames, labels)]
+        videos.append(
+            {"id": video_id, "name": name, "fps": fps, "frames": len(frames), **info, "objects": objects}
+        )
     return {"videos": videos, "scored": bool(scores)}
 
 
@@ -169,3 +189,63 @@ def thin_video(project_id: int, video_id: str, body: Thin, state: AppState = STA
     keep, drop = video_clips.plan_thin(frames, clips, scores, body.every, body.clip, body.pick)
     changed = manifest.set_status(drop, EXCLUDED, video_clips.THIN_REASON) if body.apply else 0
     return {"keep": len(keep), "drop": len(drop), "changed": changed}
+
+
+def _open_videos_job(
+    project: Project, manifest: Manifest, project_dir: Path, view: str | None, progress: Progress
+) -> dict[str, Any]:
+    """Body of the ``fiftyone`` job of the videos: refresh both datasets and open the App on the video one.
+
+    Args:
+        project: The project.
+        manifest: Its images.
+        project_dir: Its folder.
+        view: Saved view of the video dataset to open (``video - frames``, ``video - clips with objects``,
+            ``video - clips - <class>``); None or an unknown name opens the whole dataset.
+        progress: Where the job reports its progress.
+
+    Returns:
+        ``{url, view, step}``: the address of the App and the view opened.
+
+    Raises:
+        CodedError: ``video_dataset_missing`` when no stored video has frames in the project.
+    """
+    progress.update(done=0, total=PROGRESS_STEPS, message="Preparing the FiftyOne dataset")
+    annotations = load_annotations(project_dir)
+    frames = fiftyone_bridge.sync_dataset(
+        project,
+        manifest,
+        annotations,
+        on_progress=progress.share(0, DATASET_STEPS, "Preparing the FiftyOne dataset"),
+    )
+    videos = fiftyone_bridge.publish_videos(frames, manifest, annotations)  # built by the sync: only loaded
+    if videos is None:
+        raise CodedError("video_dataset_missing", "No stored video has frames in this project.")
+    progress.update(done=DATASET_STEPS + 5, message="Opening the FiftyOne App")
+    url = fiftyone_bridge.launch_app(videos, view)
+    progress.update(done=PROGRESS_STEPS)
+    return {"url": url, "view": view or "", "step": "curation"}
+
+
+@router.post("/projects/{project_id}/curation/video/fiftyone")
+def open_videos(project_id: int, body: OpenVideos | None = None, state: AppState = STATE) -> dict[str, Any]:
+    """Open the videos of the project in the FiftyOne App (job), for its video views (docs/VIDEO.md).
+
+    Args:
+        project_id: Id of the project.
+        body: The saved view of the video dataset to open.
+        state: The shared state of the application.
+
+    Returns:
+        The queued job (id and state); its result is ``{url, view, step}``.
+    """
+    project = state.project(project_id)
+    need_fiftyone()
+    job = partial(
+        _open_videos_job,
+        project,
+        state.manifest(project_id),
+        state.store.dir(project_id),
+        body.view if body else None,
+    )
+    return state.jobs.submit(project_id, "fiftyone", job).as_dict()

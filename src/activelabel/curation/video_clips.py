@@ -9,7 +9,9 @@ frame in every N of a clip, leave out the rest) without any new computation:
   perceptual hashes (as a fraction of 64 bits), else the video is one clip;
 - the uniqueness scores and the issues the curation already found are shown per frame and per clip;
 - thinning only chooses which frames to leave out; the caller excludes them with the manifest, so the
-  exclude/restore behaviour (reversible, with a reason) is the one of every other image.
+  exclude/restore behaviour (reversible, with a reason) is the one of every other image;
+- the **clips with objects** of a class are the runs of consecutive active frames that have a label (or a
+  pre-annotation) of that class, offered for review in the gallery and in FiftyOne.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import numpy as np
 from activelabel.constants import ACTIVE, EXCLUDED
 from activelabel.curation.issues import NEAR_DUPLICATE
 from activelabel.images.manifest import ImageRecord
+from activelabel.labels import Label, is_preannotation
 
 #: Why the frames left out by thinning are excluded (the restore brings back only these).
 THIN_REASON = "video_thin"
@@ -33,6 +36,8 @@ DEFAULT_DISTANCE = {EMBEDDINGS: 0.1, HASHES: 0.2, NO_BASIS: 0.0}
 HASH_BITS = 64
 PICKS = ("step", "unique")
 MAX_EVERY = 10_000
+#: Class of the clips with objects of any class (:func:`object_clips` with ``by_class=False``).
+ANY_CLASS = ""
 
 
 @dataclass
@@ -332,4 +337,92 @@ def thinned(frames: list[ImageRecord], clips: list[Clip], clip: int | None = Non
     wanted = {i for c in clips if clip is None or c.index == clip for i in c.ids}
     return [
         f.id for f in frames if f.status == EXCLUDED and f.excluded_reason == THIN_REASON and f.id in wanted
+    ]
+
+
+@dataclass
+class ObjectClip:
+    """A run of consecutive active frames of one video that hold objects of one class.
+
+    Attributes:
+        label: the class (:data:`ANY_CLASS` for objects of any class).
+        ids: ids of its frames, in video order.
+        first: index in the video of its first frame (None when unknown).
+        last: index in the video of its last frame (None when unknown).
+        start: time in seconds of its first frame (None when unknown).
+        objects: labels of the class in its frames.
+        preannotations: how many of those labels are pre-annotations not reviewed yet.
+    """
+
+    label: str
+    ids: list[str]
+    first: int | None
+    last: int | None
+    start: float | None
+    objects: int
+    preannotations: int
+
+    def row(self) -> dict[str, Any]:
+        """JSON-ready form.
+
+        Returns:
+            ``{label, ids, image, first, last, start, count, objects, preannotations}`` (``image`` is the id
+            of its first frame, ``count`` the number of frames).
+        """
+        return {
+            "label": self.label,
+            "ids": self.ids,
+            "image": self.ids[0],
+            "first": self.first,
+            "last": self.last,
+            "start": self.start,
+            "count": len(self.ids),
+            "objects": self.objects,
+            "preannotations": self.preannotations,
+        }
+
+
+def object_clips(
+    frames: list[ImageRecord], labels: Mapping[str, list[Label]], by_class: bool = True
+) -> list[ObjectClip]:
+    """The runs of consecutive active frames that hold objects, per class.
+
+    Excluded frames are left out first, so the frames on both sides of one are consecutive. Values of a
+    regression target are not objects.
+
+    Args:
+        frames: frames of one video in order (any status).
+        labels: labels and pre-annotations by image id.
+        by_class: False puts every class together (the clips with objects of any class, :data:`ANY_CLASS`).
+
+    Returns:
+        The clips, ordered by their first frame and then by class.
+    """
+    active = [f for f in frames if f.status == ACTIVE]
+    runs: list[tuple[str, list[int], list[Label]]] = []  # (class, positions in ``active``, its labels)
+    growing: dict[str, tuple[str, list[int], list[Label]]] = {}  # class -> its latest run
+    for position, record in enumerate(active):
+        found: dict[str, list[Label]] = {}
+        for label in labels.get(record.id, []):
+            if label.value is None:
+                found.setdefault(label.label if by_class else ANY_CLASS, []).append(label)
+        for name, items in found.items():
+            run = growing.get(name)
+            if run is None or run[1][-1] != position - 1:  # the class was not on the previous frame
+                run = growing[name] = (name, [], [])
+                runs.append(run)
+            run[1].append(position)
+            run[2].extend(items)
+    runs.sort(key=lambda run: (run[1][0], run[0]))
+    return [
+        ObjectClip(
+            label=name,
+            ids=[active[p].id for p in positions],
+            first=active[positions[0]].frame,
+            last=active[positions[-1]].frame,
+            start=active[positions[0]].time,
+            objects=len(items),
+            preannotations=sum(1 for lb in items if is_preannotation(lb)),
+        )
+        for name, positions, items in runs
     ]

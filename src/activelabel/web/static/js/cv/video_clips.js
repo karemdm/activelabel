@@ -1,14 +1,23 @@
 /* Video frames in the Curation step (#628): per video, its clips (runs of similar consecutive frames) with a timeline
  * strip coloured by uniqueness, per-video statistics, and a one-step "keep one frame in every N" that excludes the
- * rest of a clip (or of every clip) and can be undone. The block shows nothing for a project without video frames. */
+ * rest of a clip (or of every clip) and can be undone; the clips with objects of each class, to review in the gallery or
+ * in FiftyOne's video views. The block shows nothing for a project without video frames. */
 import { api } from '../shell/api.js';
 import { confirmDialog, once } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
+import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { nf1, nf2, num, parseNumber, t, tn } from '../shell/i18n.js';
+import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 
 export const MAX_CELLS = 400;   // cells of a timeline strip: longer videos are shown in buckets of frames
 export const PICKS = ['step', 'unique'];
+/* saved views of the FiftyOne video dataset (curation/video_fiftyone.py) */
+export const FRAMES_VIEW = 'video - frames';
+export const OBJECTS_VIEW = 'video - clips with objects';
+
+/** The saved FiftyOne view of the clips with objects of one class. */
+export const classView = (label) => `video - clips - ${label}`;
 
 /** Splits the frames of a timeline into at most `max` buckets of consecutive frames, one per cell of the strip.
  *  A bucket keeps its clip, how many frames are excluded, the mean uniqueness of the scored ones, whether any frame
@@ -68,6 +77,11 @@ export function cellTitle(cell) {
   return parts.join(' · ');
 }
 
+/** The text that names a clip with objects in the gallery's filter chip. */
+export function objectChip(video, clip) {
+  return t('vclip.chip', { label: clip.label, video: video.name, range: frameRange(clip), count: num(clip.count) });
+}
+
 /** A number from 0 to 1 typed in the distance field, `null` for an empty field, NaN for anything else. */
 export function parseDistance(text) {
   if (!String(text).trim()) return null;
@@ -75,14 +89,15 @@ export function parseDistance(text) {
   return Number.isFinite(value) && value > 0 && value <= 1 ? value : NaN;
 }
 
-/** The video block. `page` gives {projectId, onChange}; `onChange()` is called after frames were excluded or restored.
- *  Returns {node, load}. */
+/** The video block. `page` gives {projectId, ctx, jobStarted, onChange, openImages}; `onChange()` is called after frames
+ *  were excluded or restored, `openImages(ids, text)` shows those frames in the gallery. Returns {node, load}. */
 export function videoClipsBlock(page) {
-  const { projectId, onChange } = page;
+  const { projectId, ctx, jobStarted, onChange, openImages } = page;
   const node = el('section', { class: 'vclips', 'aria-labelledby': 'h-vclips', hidden: true });
   const settings = new Map();   // video id -> {every, pick}
   const timelines = new Map();  // video id -> the timeline answer, once loaded
   const opened = new Set();     // videos whose timeline is open (kept when the block is drawn again)
+  const listed = new Set();     // videos whose list of clips with objects is open (kept the same way)
   let distance = null;
   let distanceText = '';
   let distanceError = false;
@@ -175,6 +190,48 @@ export function videoClipsBlock(page) {
         clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => thin(video, clip.index, true)) }, t('vclip.restore_clip')) : null)));
   }
 
+  async function openVideos(view) {
+    if (sayFiftyoneMissing()) return;
+    const tab = ctx ? reserveTab(t('cur.fo_waiting')) : null;
+    try {
+      const job = await api('POST', `${base}/fiftyone`, { json: { view } });
+      if (job && job.id && ctx) ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
+      toast(t('cur.fo_starting'), 'info', 4000);
+      if (jobStarted) await jobStarted(job);
+    } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
+  }
+
+  function objectRow(video, clip) {
+    return el('tr', null,
+      el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
+      el('th', { scope: 'row' }, clip.label),
+      el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
+      el('td', null, num(clip.count)),
+      el('td', null, num(clip.objects), clip.preannotations ? el('span', { class: 'muted' }, ` · ${t('vclip.pre_n', { n: num(clip.preannotations) })}`) : null),
+      el('td', null, el('div', { class: 'vclip-actions' },
+        el('button', { type: 'button', class: 'btn small', 'data-act': 'vclip-gallery', onclick: () => openImages(clip.ids, objectChip(video, clip)) }, t('vclip.open_gallery')),
+        fiftyoneButton(el('button', {
+          type: 'button', class: 'btn small', title: t('vclip.fo_class_title', { label: clip.label }), onclick: once(() => openVideos(classView(clip.label))),
+        }, t('vclip.fo_class'))))));
+  }
+
+  function objectsPart(video) {
+    const objects = video.objects || [];
+    return el('details', {
+      class: 'vclip-details vclip-objects',
+      open: listed.has(video.id),
+      ontoggle: (e) => { if (e.target.open) listed.add(video.id); else listed.delete(video.id); },
+    },
+      el('summary', null, t('vclip.objects_title', { n: num(objects.length) })),
+      el('p', { class: 'hint' }, objects.length ? t('vclip.objects_help') : t('vclip.objects_none')),
+      objects.length ? el('div', { class: 'table-wrap' },
+        el('table', { class: 'vclip-table' },
+          el('thead', null, el('tr', null,
+            el('th', null, ''), el('th', null, t('vclip.col_class')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_count')),
+            el('th', null, t('vclip.col_objects')), el('th', null, ''))),
+          el('tbody', null, ...objects.map((c) => objectRow(video, c))))) : null);
+  }
+
   function card(video) {
     const box = el('div', { class: 'vclip-timeline' });
     const details = el('details', {
@@ -201,7 +258,8 @@ export function videoClipsBlock(page) {
           el('thead', null, el('tr', null,
             el('th', null, ''), el('th', null, t('vclip.col_clip')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_active')),
             el('th', null, t('vclip.col_dups')), el('th', null, t('vclip.col_uniq')), el('th', null, ''))),
-          el('tbody', null, ...video.clips.map((c) => clipRow(video, c))))));
+          el('tbody', null, ...video.clips.map((c) => clipRow(video, c))))),
+      objectsPart(video));
   }
 
   function applyDistance(text) {
@@ -223,6 +281,11 @@ export function videoClipsBlock(page) {
     fill(node,
       el('h3', { id: 'h-vclips' }, t('vclip.title')),
       el('p', { class: 'muted' }, t('vclip.intro')),
+      el('div', { class: 'vclip-controls' },
+        fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openVideos(FRAMES_VIEW)) }, t('vclip.fo_frames'))),
+        fiftyoneButton(el('button', {
+          type: 'button', class: 'btn', disabled: !videos.some((v) => (v.objects || []).length), onclick: once(() => openVideos(OBJECTS_VIEW)),
+        }, t('vclip.fo_clips')))),
       el('form', { class: 'vclip-distance', novalidate: true, onsubmit: (e) => { e.preventDefault(); applyDistance(input.value); } },
         el('label', { for: 'vclip-distance' }, t('vclip.distance_label')), input,
         el('button', { type: 'submit', class: 'btn' }, t('vclip.distance_apply'))),

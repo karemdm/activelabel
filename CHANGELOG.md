@@ -11,6 +11,14 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Added
+
+- **FiftyOne video views and clips with objects (#628).** The stored videos are published to FiftyOne as a video
+  dataset (`<project dataset>-videos`) built from the frames already extracted and their labels, with the saved views
+  *video - frames* (`to_frames`), *video - clips with objects* and *video - clips - <class>* (`to_clips`). The
+  *Videos* block of the Curation step lists the clips with objects of each class (consecutive active frames with
+  labels or pre-annotations) and opens their frames in the gallery or the clips in FiftyOne.
+
 ## 0.6.0 - 2026-12-01
 
 ### Added

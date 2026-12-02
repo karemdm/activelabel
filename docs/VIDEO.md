@@ -52,8 +52,14 @@ perceptual hash, the uniqueness scores and the issues; nothing else is computed 
   `video_thin`, so they are in the *Excluded* tab and can be restored like any excluded image. *Restore* in the
   block brings back only the frames excluded by thinning. The request without `apply` previews the counts.
 
-FiftyOne's video views (`to_frames`, `to_clips`) are not used: they need the video as a FiftyOne video sample,
-while here every frame already is an image with its own scores, so the same clips work with or without FiftyOne.
+- **Clips with objects.** Per video, the runs of consecutive active frames that have labels or pre-annotations of
+  one class (an excluded frame is skipped, so the frames on both sides of it are consecutive; values of a regression
+  target are not objects). *Clips with objects* lists them per class with the frames, the number of objects and how
+  many are pre-annotations waiting for review; *Open in the gallery* shows the frames of a clip in the image gallery,
+  ready to review, and *FiftyOne* opens the same clips of that class in FiftyOne's video views (below).
+
+The clips by similarity, the statistics and the thinning work on the frames as images, with or without FiftyOne;
+FiftyOne's video views are in the next section.
 
 ## Frames in a data split
 
@@ -123,6 +129,26 @@ video, ordered by frame number** (`group_by("video", order_by="frame_number")`, 
 groups, saved with `save_view`), so the App shows each video as a sequence you can play through,
 with the objects and their track ids (`index`). Curation (blur, darkness, near duplicates) works
 per frame; near-duplicate detection is especially useful to drop almost identical consecutive frames.
+
+FiftyOne's video views (`to_frames`, `to_clips`) only work on a **video** dataset, so every refresh of the project's
+dataset also publishes the stored videos as the dataset `<project dataset>-videos`: one video sample per video
+(the stored file, with the FPS, size and frame count ActiveLabel recorded, so nothing is probed), whose frames are
+the frames already extracted (FiftyOne frame number = video frame + 1, the frame image as the frame `filepath`, the
+`ground_truth` and `predictions` copied from the project's dataset, `image_id` and `status`). Nothing is extracted
+again. The project's dataset stays the image dataset everything else uses; the video dataset is rebuilt only when
+the videos, frames or labels changed, deleted with the project and when no stored video has frames left. A video
+whose file is not stored (a CVAT task whose video could not be downloaded) stays out of it. Saved views:
+
+| View | What it shows |
+| --- | --- |
+| `video - frames` | `to_frames()`: the frames as images, from the extracted images |
+| `video - clips with objects` | `to_clips()`: the runs of consecutive frames with objects of any class |
+| `video - clips - <class>` | `to_clips()` of the clips with objects of that class, showing only that class's labels |
+
+The clips are the ones the Curation step lists, given to `to_clips` as frame ranges: a task usually takes one frame
+in N, and FiftyOne's own run detection would make each of those sparse frames a clip of its own. In the *Videos*
+block, *Video frames in FiftyOne* and *Clips with objects in FiftyOne* open the App on the video dataset (a
+`fiftyone` job, as the other buttons that open the App).
 
 ## Loading annotations of a video
 
