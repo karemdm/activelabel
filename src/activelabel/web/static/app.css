@@ -1583,6 +1583,10 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .pre-opt { margin: 0; }
 .pre-opt input[type="number"] { width: 100%; }
 .pre-opt.is-changed > label { color: var(--primary); }
+.pre-opt textarea { width: 100%; resize: vertical; }
+.pre-prompts { grid-column: 1 / -1; }
+.pre-prompts .pre-opts { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.pre-opt textarea[aria-invalid="true"],
 .pre-opt input[aria-invalid="true"] { border-color: var(--danger); outline: 2px solid var(--danger-soft); }
 .pre-opt-error { color: var(--danger); }
 .pre-opt-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }

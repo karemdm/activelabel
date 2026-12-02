@@ -657,8 +657,9 @@ def test_an_open_vocabulary_model_writes_the_query_it_found(module, monkeypatch,
     (label,) = found["labels"]
     assert label["label"] == "traffic light" and label["model"] == "m2" and label["score"] == 0.9
     assert label["bbox"] == pytest.approx([0.3, 0.25, 0.075, 0.15]) and found["signals"] == {"scores": [0.9]}
-    builder, queries, device, floor = asked[0]
+    builder, queries, device, floor, groups = asked[0]
     assert builder.startswith("owlv2:") and queries == ["cat", "traffic light"] and device == "cpu"
+    assert groups == [0, 1]  # an older spec without query_classes: each query is its class
     assert floor == pytest.approx(0.3 * module.SIGNAL_FLOOR)  # candidates for the confidence summary too
     assert (
         engine.calls == {0: 1, 1: 2, 3: 9}[len(options)]
@@ -682,9 +683,9 @@ def test_a_tiny_owl_vit_pre_annotates_with_the_project_classes(module, monkeypat
     monkeypatch.setattr(
         module.open_vocab,
         "open_engine",
-        lambda builder, queries, device, floor: (
+        lambda builder, queries, device, floor, groups: (
             asked.append(queries)
-            or module.open_vocab.OpenVocabEngine(model, processor, "owlvit", queries, floor)
+            or module.open_vocab.OpenVocabEngine(model, processor, "owlvit", queries, floor, groups)
         ),
     )
     public = {"builder": "owlvit:x", "categories": ["__background__"], "mapping": {}, "task": "detection"}
@@ -695,3 +696,57 @@ def test_a_tiny_owl_vit_pre_annotates_with_the_project_classes(module, monkeypat
     (prediction,) = [e for e in events if e["event"] == "prediction"]
     assert asked == [["cat", "dog"]] and prediction["labels"]
     assert {lb["label"] for lb in prediction["labels"]} <= {"cat", "dog"} and prediction["signals"]["scores"]
+
+
+def test_several_texts_of_a_class_find_objects_of_that_class(module, monkeypatch, tmp_path, capsys):
+    """#625: the engine is told the class of each text, and the labels are the classes, never the texts."""
+    if torch is None:
+        pytest.skip("needs torch")
+    asked = []
+    monkeypatch.setattr(
+        module.open_vocab, "open_engine", lambda *args: asked.append(args) or _BrightQueryFinder()
+    )
+    public = {
+        "builder": "owlv2:google/owlv2-base-patch16-ensemble",
+        "categories": ["__background__"],
+        "mapping": {},
+        "task": "detection",
+        "queries": ["cat", "a sleeping cat", "a traffic light on a pole"],
+        "query_classes": ["cat", "cat", "traffic light"],
+    }
+    item = {"id": "i0", "path": _square_photo(tmp_path / "a.png")}
+    spec = {"public": public, "task": "detection", "threshold": 0.3, "model": "m2", "items": [item]}
+    module.predict({**spec, "device": "cpu", "keep": None, "options": {}})
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (prediction,) = [e for e in events if e["event"] == "prediction"]
+    assert asked[0][1] == public["queries"] and asked[0][4] == [0, 0, 1]
+    assert [lb["label"] for lb in prediction["labels"]] == ["traffic light"]  # class 2, not the second text
+
+
+def test_a_tiny_owl_vit_writes_the_class_of_each_text(module, tmp_path, capsys, monkeypatch):
+    """#625, end to end with a real (tiny, random, seeded) OWL-ViT: three texts, two classes."""
+    if torch is None or module.open_vocab.transformers is None:
+        pytest.skip("needs torch and transformers")
+    torch.manual_seed(0)
+    model, processor = tiny_owl(module.open_vocab)
+    monkeypatch.setattr(
+        module.open_vocab,
+        "open_engine",
+        lambda builder, queries, device, floor, groups: module.open_vocab.OpenVocabEngine(
+            model, processor, "owlvit", queries, floor, groups
+        ),
+    )
+    public = {
+        "builder": "owlvit:x",
+        "categories": ["__background__"],
+        "mapping": {},
+        "task": "detection",
+        "queries": ["cat", "a cat", "dog"],
+        "query_classes": ["cat", "cat", "dog"],
+    }
+    item = {"id": "i0", "path": _square_photo(tmp_path / "a.png")}
+    spec = {"public": public, "task": "detection", "threshold": 0.001, "model": "m1", "items": [item]}
+    module.predict({**spec, "device": "cpu", "options": {}})
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (prediction,) = [e for e in events if e["event"] == "prediction"]
+    assert prediction["labels"] and {lb["label"] for lb in prediction["labels"]} <= {"cat", "dog"}

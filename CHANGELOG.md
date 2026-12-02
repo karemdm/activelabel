@@ -26,6 +26,12 @@ the release notes, generated from the merged pull requests and grouped by label 
   a part removed here hides its track on that frame. A loose part of an older project that was also moved in CVAT
   before it was grouped is still recognised while its box overlaps the part by more than half and another part is
   unchanged: the object is taken with the moved part and grouped by the next sync.
+- **Search text of each class for open-vocabulary models (#625).** With OWL-ViT, OWLv2, Grounding DINO or
+  YOLO-World, the settings of *Pre-annotate* have a text per chosen class, the class name by default (for example
+  `traffic light` → `a traffic light on a pole`), and a class may have several texts, separated by commas or
+  lines. The score of a class is the best of its texts and the objects are labelled with the class, never with the
+  text. The texts are checked (empty, too long, too many), sent with the run and recorded in it, and saved with the
+  model so its next run starts from them.
 
 ## 0.6.0 - 2026-12-01
 

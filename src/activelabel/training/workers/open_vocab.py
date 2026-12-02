@@ -5,9 +5,11 @@ the classes of the project, as typed, are the texts the network looks for, so th
 no mapping. :func:`open_engine` downloads the checkpoint from the Hugging Face Hub into the run's temporary
 folder (``HF_HOME``, removed afterwards) and returns an :class:`OpenVocabEngine`, which answers ``run(image)``
 like the engines of ``own_model.py``: ``boxes`` (photo pixels ``[x1, y1, x2, y2]``), ``labels`` (the
-position of the query plus one), ``scores``, ``keypoints`` and ``masks`` (both ``None``). The test-time
-augmentation and the tiles of ``predict.py`` call ``run`` on the mirror image and on each tile, like with any
-other engine.
+position of the class plus one), ``scores``, ``keypoints`` and ``masks`` (both ``None``). A class may
+have several texts (queries): ``groups`` gives the class of each query, and the score of a class is the best
+of its queries (:func:`class_scores`), so the objects are always labelled with the class, never with the
+text. The test-time augmentation and the tiles of ``predict.py`` call ``run`` on the mirror image and on each
+tile, like with any other engine.
 
 How each network scores a box:
 
@@ -87,7 +89,7 @@ def grounding_text(tokenizer: Any, queries: list[str], limit: int) -> tuple[list
 
     Args:
         tokenizer: the BERT tokenizer of the checkpoint.
-        queries: the names to look for, as typed.
+        queries: the texts to look for.
         limit: most tokens the network reads (its ``max_text_len``).
 
     Returns:
@@ -106,10 +108,41 @@ def grounding_text(tokenizer: Any, queries: list[str], limit: int) -> tuple[list
     ids.append(tokenizer.sep_token_id)
     if len(ids) > limit:
         raise ValueError(
-            f"Grounding DINO reads at most {limit} tokens and these {len(queries)} class names take "
-            f"{len(ids)}: pre-annotate fewer classes at a time."
+            f"Grounding DINO reads at most {limit} tokens and these {len(queries)} texts of the classes take "
+            f"{len(ids)}: pre-annotate fewer classes, or shorter texts, at a time."
         )
     return ids, spans
+
+
+def class_scores(scores: Any, groups: list[int]) -> Any:
+    """The score of each class: the best score among its queries.
+
+    Args:
+        scores: ``(..., queries)`` scores.
+        groups: the class (position) of each query; every class from 0 has at least one query.
+
+    Returns:
+        ``(..., classes)`` tensor.
+    """
+    count = max(groups) + 1
+    return torch.stack(
+        [scores[..., [q for q, g in enumerate(groups) if g == c]].amax(-1) for c in range(count)], dim=-1
+    )
+
+
+def yolo_classes(out: Any, groups: list[int]) -> Any:
+    """A YOLO-World output with one score column per class instead of one per query.
+
+    Args:
+        out: the network's output, ``(1, 4 + queries, anchors)`` (or a tuple that starts with it).
+        groups: the class (position) of each query.
+
+    Returns:
+        ``(1, 4 + classes, anchors)`` tensor.
+    """
+    out = out[0] if isinstance(out, (tuple, list)) else out
+    merged = class_scores(out[:, 4:, :].transpose(1, 2), groups).transpose(1, 2)
+    return torch.cat([out[:, :4, :], merged], dim=1)
 
 
 def span_scores(probabilities: Any, spans: list[tuple[int, int]]) -> Any:
@@ -169,17 +202,27 @@ class OpenVocabEngine:
         floor: lowest score kept.
         text: the tokenised queries, on the network's device.
         spans: the tokens of each query (Grounding DINO; empty for OWL).
+        groups: the class of each query (:func:`class_scores`).
     """
 
-    def __init__(self, model: Any, processor: Any, arch: str, queries: list[str], floor: float) -> None:
+    def __init__(
+        self,
+        model: Any,
+        processor: Any,
+        arch: str,
+        queries: list[str],
+        floor: float,
+        groups: list[int] | None = None,
+    ) -> None:
         """Tokenise the queries once for the whole run.
 
         Args:
             model: the transformers network, in eval mode.
             processor: its processor.
             arch: its architecture.
-            queries: the names to look for, as typed (the project's classes).
+            queries: the texts to look for (the project's classes, or the texts written for them).
             floor: lowest score kept.
+            groups: the class (position) of each query; ``None``: one class per query.
 
         Raises:
             ValueError: no query, or more than Grounding DINO reads (:func:`grounding_text`).
@@ -187,6 +230,7 @@ class OpenVocabEngine:
         if not queries:
             raise ValueError("Choose at least one class to look for.")
         self.model, self.processor, self.arch, self.floor = model, processor, arch, floor
+        self.groups = list(range(len(queries))) if groups is None else list(groups)
         device = next(model.parameters()).device
         self.spans: list[tuple[int, int]] = []
         if arch == "grounding_dino":
@@ -222,22 +266,26 @@ class OpenVocabEngine:
         boxes = out.pred_boxes[0].float().cpu()
         if self.arch == "grounding_dino":
             probabilities = span_scores(probabilities, self.spans)
+        probabilities = class_scores(probabilities, self.groups)
         side = float(max(width, height))
         scale = (side, side) if self.arch == "owlv2" else (float(width), float(height))
         return candidates(probabilities, boxes, (width, height), scale, self.floor)
 
 
-def yolo_world_engine(weights: str, queries: list[str], device: str, floor: float) -> Any:
+def yolo_world_engine(
+    weights: str, queries: list[str], device: str, floor: float, groups: list[int] | None = None
+) -> Any:
     """Open YOLO-World with the queries as its classes (Ultralytics downloads the weights and CLIP's).
 
     Args:
         weights: Ultralytics weights (``yolov8s-worldv2.pt``) or configuration (``.yaml``, no weights).
-        queries: the names to look for, as typed.
+        queries: the texts to look for.
         device: torch device to run on.
         floor: lowest score kept.
+        groups: the class (position) of each query; ``None``: one class per query.
 
     Returns:
-        An :class:`own_model.YoloEngine` with one category per query.
+        An :class:`own_model.YoloEngine` with one category per class (the best of its queries).
 
     Raises:
         ImportError: ultralytics is not installed in the training environment.
@@ -248,26 +296,30 @@ def yolo_world_engine(weights: str, queries: list[str], device: str, floor: floa
     if not queries:
         raise ValueError("Choose at least one class to look for.")
     world = ultralytics.YOLOWorld(weights)
-    world.set_classes(list(queries))  # encodes the names once with CLIP
+    world.set_classes(list(queries))  # encodes the texts once with CLIP
     network = world.model.float().eval().to(device)
+    owners = list(range(len(queries))) if groups is None else list(groups)
     return own_model.YoloEngine(
-        lambda array: network(torch.from_numpy(array).to(device)),
+        lambda array: yolo_classes(network(torch.from_numpy(array).to(device)), owners),
         "detection",
-        len(queries),
+        max(owners) + 1,
         own_model.YOLO_SIZE,
         0,
         floor,
     )
 
 
-def open_engine(builder: str, queries: list[str], device: str, floor: float) -> Any:
+def open_engine(
+    builder: str, queries: list[str], device: str, floor: float, groups: list[int] | None = None
+) -> Any:
     """Download (into the temporary folder) and open an open-vocabulary detector of the catalogue.
 
     Args:
         builder: ``<architecture>:<checkpoint>`` (:func:`split_builder`).
-        queries: the names to look for, as typed.
+        queries: the texts to look for.
         device: torch device to run on.
         floor: lowest score kept.
+        groups: the class (position) of each query; ``None``: one class per query.
 
     Returns:
         The engine: an :class:`OpenVocabEngine`, or YOLO-World's (:func:`yolo_world_engine`).
@@ -279,9 +331,9 @@ def open_engine(builder: str, queries: list[str], device: str, floor: float) -> 
     """
     arch, checkpoint = split_builder(builder)
     if arch == YOLO_WORLD:
-        return yolo_world_engine(checkpoint, queries, device, floor)
+        return yolo_world_engine(checkpoint, queries, device, floor, groups)
     if transformers is None:
         raise ImportError("transformers is not installed in the training environment.")
     model = getattr(transformers, CLASSES[arch]).from_pretrained(checkpoint).eval().to(device)
     processor = transformers.AutoProcessor.from_pretrained(checkpoint)
-    return OpenVocabEngine(model, processor, arch, queries, floor)
+    return OpenVocabEngine(model, processor, arch, queries, floor, groups)

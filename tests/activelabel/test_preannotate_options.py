@@ -255,3 +255,31 @@ def test_an_open_vocabulary_model_lists_every_current_class_of_the_project() -> 
     card = {"source": "public", "open_vocabulary": True, "mapping": {}, "classes": []}
     names = po.model_classes(card, ["cat", "traffic light"])
     assert names == [{"name": "cat", "in_project": True}, {"name": "traffic light", "in_project": True}]
+
+
+def test_the_texts_of_a_class_are_split_by_commas_or_lines() -> None:
+    assert po.split_prompts(" a traffic light on a pole ,\ntraffic signal\n\n, traffic signal") == [
+        "a traffic light on a pole",
+        "traffic signal",
+    ]
+    assert po.split_prompts(["cat", " ", "cat", "a cat"]) == ["cat", "a cat"]
+    assert po.split_prompts(" , \n") == []
+
+
+def test_resolve_prompts_defaults_to_the_class_name_and_checks_the_texts() -> None:
+    given = {"traffic light": "a traffic light on a pole, traffic signal", "gone": "x"}
+    assert po.resolve_prompts(given, ["cat", "traffic light"]) == {
+        "cat": ["cat"],
+        "traffic light": ["a traffic light on a pole", "traffic signal"],
+    }
+    assert po.resolve_prompts(None, ["cat"]) == {"cat": ["cat"]}
+    cases = [
+        ({"cat": " , "}, "prompt_empty"),
+        ({"cat": "x" * (po.PROMPT_MAX + 1)}, "prompt_too_long"),
+        ({"cat": [f"cat {i}" for i in range(po.PROMPTS_PER_CLASS + 1)]}, "prompt_too_many"),
+    ]
+    for wrong, code in cases:
+        with pytest.raises(CodedError) as error:
+            po.resolve_prompts(wrong, ["cat"])
+        assert error.value.code == code and error.value.params["name"] == "cat"
+    assert po.resolve_prompts({"cat": "x" * po.PROMPT_MAX}, ["cat"])["cat"] == ["x" * po.PROMPT_MAX]

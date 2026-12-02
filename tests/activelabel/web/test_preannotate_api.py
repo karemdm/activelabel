@@ -201,3 +201,49 @@ def test_starting_with_an_own_model_that_is_not_ready_is_refused(
     response = _start(client, pid, model=number)
     assert (response.status_code, response.json()["code"]) == (400, "own_model_not_ready"), response.text
     assert client.get(f"/api/projects/{pid}/preannotations").json()["runs"] == []
+
+
+@pytest.fixture
+def open_vocab(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, int, ModelStore]:
+    """A detection project with OWL-ViT, an open-vocabulary model (#625); its images are faked."""
+    client, state = make_client(tmp_path)
+    pid = state.store.create("Street", "", "detection", ["cat", "traffic light"]).id
+    models = ModelStore(state.store.dir(pid))
+    models.add_public("owlvit_base_patch32", {}, ["cat", "traffic light"])
+    monkeypatch.setattr(preannotate_api.preannotate, "targets", lambda project_dir, task, scope: ["x"])
+    return client, pid, models
+
+
+def test_the_texts_of_each_class_are_checked_recorded_and_saved_for_the_next_run(
+    open_vocab: tuple[TestClient, int, ModelStore],
+) -> None:
+    client, pid, models = open_vocab
+    assert listed(client, pid, 1)["prompts"] == {}
+    texts = {"traffic light": "a traffic light on a pole\ntraffic signal"}
+    run = _start(client, pid, device="cpu", prompts=texts).json()
+    expected = {"cat": ["cat"], "traffic light": ["a traffic light on a pole", "traffic signal"]}
+    assert run["prompts"] == expected and run["classes"] == ["cat", "traffic light"]
+    assert models.get(1)["prompts"] == expected and listed(client, pid, 1)["prompts"] == expected
+    again = _start(client, pid, device="cpu", scope="unreviewed", classes=["traffic light"]).json()
+    assert again["prompts"] == {"traffic light": expected["traffic light"]}  # the saved texts
+
+
+@pytest.mark.parametrize(
+    ("texts", "code"), [({"cat": " , "}, "prompt_empty"), ({"cat": "x" * 201}, "prompt_too_long")]
+)
+def test_wrong_texts_are_refused_and_nothing_is_saved(
+    open_vocab: tuple[TestClient, int, ModelStore], texts: dict, code: str
+) -> None:
+    client, pid, models = open_vocab
+    response = _start(client, pid, device="cpu", prompts=texts)
+    assert (response.status_code, response.json()["code"]) == (400, code), response.text
+    assert (
+        "prompts" not in models.get(1)
+        and client.get(f"/api/projects/{pid}/preannotations").json()["runs"] == []
+    )
+
+
+def test_a_model_that_is_not_open_vocabulary_records_no_texts(ready: tuple[TestClient, int]) -> None:
+    client, pid = ready
+    response = _start(client, pid, prompts={"cat": "a cat"})
+    assert response.status_code == 200 and "prompts" not in response.json(), response.text

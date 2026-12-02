@@ -16,8 +16,10 @@ classification ``prediction`` event also carries the raw ``logits``, for the lab
 needs). For a public pretrained model the spec has ``public`` (``builder``, ``categories``, ``mapping``,
 ``task``) instead of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and
 categories missing from the mapping are dropped. An open-vocabulary public model (#625) has ``queries`` (the
-project classes to look for, as typed) in its ``public`` part: ``open_vocab.py`` downloads it from the Hugging
-Face Hub (YOLO-World: through Ultralytics) and runs it as an engine, and each query is the class it finds.
+texts to look for: the project classes as typed, or the texts written for them) and ``query_classes`` (the
+class of each text; older specs: the query itself) in its ``public`` part: ``open_vocab.py`` downloads it from
+the Hugging Face Hub (YOLO-World: through Ultralytics) and runs it as an engine whose labels are the classes
+(the texts of a class are merged back into it).
 For a model trained elsewhere (an own model, #728) the spec has ``own`` instead (see ``own_model.py``): the
 file is read safely, an ``inspected`` event (``found``, ``needs``) says what it holds, and its ``mapping``
 turns its categories into project classes (no ``mapping``: its own category names, for the check run of the
@@ -782,12 +784,17 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         if task not in KINDS:
             raise ValueError(f"Pre-annotation with {task} models is not available yet.")
     elif public and public.get("queries") is not None:
-        # an open-vocabulary model (#625): the project classes, as typed, are what it looks for; it keeps
-        # candidates down to the floor of the confidence summary, like the detectors trained here
+        # an open-vocabulary model (#625): the texts of the project classes are what it looks for, and each
+        # text's objects go to its class; it keeps candidates down to the floor of the confidence summary
+        owners = list(public.get("query_classes") or public["queries"])
+        classes = list(dict.fromkeys(owners))
         engine = open_vocab.open_engine(
-            public["builder"], public["queries"], device, threshold * SIGNAL_FLOOR
+            public["builder"],
+            public["queries"],
+            device,
+            threshold * SIGNAL_FLOOR,
+            [classes.index(c) for c in owners],
         )
-        classes = list(public["queries"])
     elif public:
         # a public pretrained model: torchvision downloads its weights (into the run's temporary
         # folder, removed afterwards); its categories become project classes through the mapping

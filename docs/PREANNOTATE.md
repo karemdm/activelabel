@@ -259,6 +259,16 @@ round of labels to review, not to replace a model trained on the project's own i
   into its temporary folder (removed at the end) and needs `torch`, `torchvision` and `transformers` in the
   training environment (installed first when missing; `transformers` needs Python 3.11 or newer, and the run
   says so otherwise). The dialog shows the download size instead of a COCO mAP.
+- **Search text of each class** (#625): with an open-vocabulary model, the settings of *Pre-annotate* have a
+  text per chosen class, the class name by default. Edit it to describe what to find (`traffic light` →
+  `a traffic light on a pole`); several texts for one class go separated by commas or lines (at most 10 texts
+  of 200 characters each; an empty text is refused). The model looks for every text, the score of a class is
+  the best of its texts, and the objects found are always labelled with the **class**, never with the text.
+  The texts are sent with the run (`prompts` of `POST /api/projects/{id}/preannotations`: per class, a string or
+  a list; refused with `prompt_empty`, `prompt_too_long` or `prompt_too_many`), recorded in it (`prompts`, shown
+  in the history and reused by *Repeat with these settings*) and saved on the model's card, so the next run of
+  that model starts from them (a renamed class starts again from its name). Grounding DINO's limit of 256 tokens
+  counts every text.
 - **YOLO-World** (#625): YOLO-World S and M (v2, Ultralytics) are open-vocabulary too. Each run encodes the
   chosen classes once with the CLIP ViT-B/32 text encoder and then runs a YOLO detector with one category per
   class (letterbox to 640 px), so it is much faster per image than the transformers models. Ultralytics' own

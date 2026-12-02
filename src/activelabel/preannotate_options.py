@@ -26,11 +26,16 @@ model asking for them is refused with ``tiles_kind_unsupported`` (:func:`resolve
 A saved model whose validation suggested a confidence threshold (the best F1, #323: ``suggested_threshold`` on
 its card) starts from that confidence instead of the kind's default (:func:`suggested_confidence`); the person
 can still change it.
+
+An open-vocabulary model (#625) looks for each class by a text: the class name by default, or the texts the
+person wrote for it (several per class, separated by commas or lines), checked by :func:`resolve_prompts`. The
+objects found by any text of a class are written with that class, never with the text.
 """
 
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -50,6 +55,9 @@ CONFIDENCE_DEFAULTS = {"classification": 0.5}
 CONFIDENCE_DEFAULT = 0.25
 CONFIDENCE_MIN = 0.001
 CONFIDENCE_MAX = 0.999
+#: Longest text an open-vocabulary model looks for (characters), and most texts per class.
+PROMPT_MAX = 200
+PROMPTS_PER_CLASS = 10
 
 
 @dataclass(frozen=True)
@@ -365,3 +373,55 @@ def resolve_classes(available: list[dict[str, Any]], chosen: list[str] | None) -
     if not picked:
         raise CodedError("no_class_selected", "Choose at least one class to pre-annotate.")
     return picked
+
+
+def split_prompts(text: str | list[str]) -> list[str]:
+    """The texts of one class: separated by commas or lines, trimmed, without empty ones or repeats.
+
+    Args:
+        text: what the person wrote (or a list of texts, as saved).
+
+    Returns:
+        The texts, in the order written.
+    """
+    pieces = text if isinstance(text, list) else re.split(r"[,\n]", text)
+    return list(dict.fromkeys(p.strip() for p in pieces if isinstance(p, str) and p.strip()))
+
+
+def resolve_prompts(given: dict[str, Any] | None, classes: list[str]) -> dict[str, list[str]]:
+    """The texts an open-vocabulary model (#625) looks for, per class of the run.
+
+    Args:
+        given: texts per class name, as written (a string, comma or line separated, or a list); a class
+            without texts is looked for by its name; names of other classes are ignored.
+        classes: the classes the run writes (:func:`resolve_classes`).
+
+    Returns:
+        ``{class: [text, ...]}`` for every class of the run, in its order.
+
+    Raises:
+        CodedError: ``prompt_empty`` (a class whose texts are all blank), ``prompt_too_long`` (a text longer
+            than ``PROMPT_MAX`` characters) or ``prompt_too_many`` (more than ``PROMPTS_PER_CLASS`` texts).
+    """
+    out: dict[str, list[str]] = {}
+    for name in classes:
+        raw = (given or {}).get(name)
+        texts = [name] if raw is None else split_prompts(raw)
+        if not texts:
+            raise CodedError("prompt_empty", f"Write at least one text to look for '{name}'.", name=name)
+        if any(len(t) > PROMPT_MAX for t in texts):
+            raise CodedError(
+                "prompt_too_long",
+                f"A text of '{name}' is longer than {PROMPT_MAX} characters.",
+                name=name,
+                max=PROMPT_MAX,
+            )
+        if len(texts) > PROMPTS_PER_CLASS:
+            raise CodedError(
+                "prompt_too_many",
+                f"'{name}' has more than {PROMPTS_PER_CLASS} texts.",
+                name=name,
+                max=PROMPTS_PER_CLASS,
+            )
+        out[name] = texts
+    return out

@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { modelOptionText, preannotateBlock, textKey } = await import('../../../src/activelabel/web/static/js/cv/preannotate.js');
+const { modelOptionText, preannotateBlock, promptProblem, splitPrompts, textKey } = await import('../../../src/activelabel/web/static/js/cv/preannotate.js');
 
 setMessages({ 'pre.none_supported': 'No model can pre-annotate this project yet' }, 'en');
 
@@ -224,4 +224,55 @@ test('#625: an open-vocabulary model says it looks for the chosen classes by nam
   assert.equal(pre.node.querySelector('#pre-model-open').textContent, 'Looks for each chosen class by its name');
   assert.match(pre.node.querySelector('#pre-model').getAttribute('aria-describedby'), /pre-model-open/);
   pre.node.remove();
+});
+
+test('#625: the texts of a class split by commas or lines, and their problems', () => {
+  assert.deepEqual(splitPrompts(' a traffic light on a pole ,\ntraffic signal\n, traffic signal'), ['a traffic light on a pole', 'traffic signal']);
+  assert.equal(promptProblem(' , \n'), 'pre.prompt_empty');
+  assert.equal(promptProblem('x'.repeat(201)), 'pre.prompt_long');
+  assert.equal(promptProblem(Array.from({ length: 11 }, (_, i) => `cat ${i}`).join(',')), 'pre.prompt_many');
+  assert.equal(promptProblem('x'.repeat(200)), null);
+});
+
+test('#625: an open-vocabulary model has a search text per chosen class, sent with the run and kept for the next', async () => {
+  setMessages({
+    'pre.prompts_title': 'Search text of each class', 'pre.prompt_reset': 'Use the name', 'pre.prompt_empty': 'Write at least one text',
+    'pre.set_prompts_one': '{n} class with its own search text', 'pre.set_prompts_other': '{n} classes with their own search texts',
+  }, 'en');
+  const classes = [{ name: 'cat', in_project: true }, { name: 'traffic light', in_project: true }];
+  const model = { number: 3, supported: true, public: true, open_vocabulary: true, label: 'OWLv2', task_kind: 'detection', options: [], classes, prompts: { cat: ['a cat', 'kitten'] } };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }];
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
+  };
+  const pre = preannotateBlock({ projectId: 8 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const [cat, light] = pre.node.querySelectorAll('.pre-prompts textarea');
+    assert.equal(cat.value, 'a cat, kitten');   // saved by the last run of this model
+    assert.equal(light.value, 'traffic light');   // the class name by default
+    assert.match(pre.node.querySelector('.pre-settings summary').textContent, /1 class with its own search text/);
+    light.value = 'a traffic light on a pole';
+    light.dispatchEvent(new window.Event('change'));
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[0].prompts, { cat: 'a cat, kitten', 'traffic light': 'a traffic light on a pole' });
+    const empty = pre.node.querySelectorAll('.pre-prompts textarea')[1];
+    empty.value = ' , ';
+    empty.dispatchEvent(new window.Event('change'));
+    const field = pre.node.querySelectorAll('.pre-prompts textarea')[1];
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(pre.node.querySelector(`#${field.getAttribute('aria-describedby')}`).textContent, 'Write at least one text');
+    assert.equal(pre.node.querySelector('#pre-start').disabled, true);
+    [...pre.node.querySelectorAll('.pre-prompts .pre-reset')].find((b) => b.closest('.field').contains(field)).click();
+    assert.equal(pre.node.querySelectorAll('.pre-prompts textarea')[1].value, 'traffic light');
+    assert.equal(pre.node.querySelector('#pre-start').disabled, false);
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
 });

@@ -452,6 +452,11 @@ classes do projeto pelo nome, como estão escritas, sem treino e sem ligar categ
 *Pré-anotar* são o texto procurado; nomes em inglês funcionam melhor, e costuma valer baixar a confiança mínima
 (cerca de 0,1 no OWL-ViT). TTA e tiles funcionam como nos outros detectores. Os pesos vêm do Hugging Face Hub só
 quando a pré-anotação começa, e o `transformers` é instalado no ambiente de treino no primeiro uso.
+Nos ajustes de *Pré-anotar*, um modelo de vocabulário aberto tem um **texto de busca** para cada classe escolhida,
+o nome dela por padrão. Dá para descrever melhor o que procurar (`traffic light` → `a traffic light on a pole`)
+e escrever vários textos para a mesma classe, separados por vírgulas ou linhas. Os objetos encontrados recebem
+sempre a classe, nunca o texto. Os textos ficam registrados na pré-anotação e salvos com o modelo, então a
+próxima execução começa deles.
 O **YOLO-World** (S e M, do Ultralytics) também é de vocabulário aberto e é bem mais rápido: as classes são
 codificadas uma vez pelo text encoder CLIP e o modelo roda como um detector YOLO, com TTA e tiles. Como o
 Ultralytics tem a licença AGPL-3.0, ele só pode ser adicionado (e pré-anotar) depois do mesmo aceite da licença
