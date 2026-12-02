@@ -86,11 +86,20 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
     const answer = url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster : body;
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
-  try { await fn(); } finally { globalThis.fetch = real; }
+  try { await fn(asked); } finally { globalThis.fetch = real; }
   return asked;
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** Polls until `ok()` holds: a fixed delay races with the request under CPU load. */
+async function until(ok, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error('timed out waiting for the request');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
 
 test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'queued' }), 'Queued');
@@ -234,19 +243,24 @@ test('#667: the regroup button appears with a map, is off while the map computes
   assert.equal(clusterStatusText({ status: 'done' }), '');
 });
 
-/** Opens the dialog of the block, runs `fn(dialog)` and returns the [method, url, body] asked. */
-async function inDialog(fn, { state = DONE, cluster = {}, refuse = null } = {}) {
+/** Opens the dialog of the block, runs `fn(dialog)` and returns the [method, url, body] asked.
+ *  With `posted`, waits until the dialog has sent its POST before returning. */
+async function inDialog(fn, { state = DONE, cluster = {}, refuse = null, posted = false } = {}) {
   const block = similarityBlock({ projectId: 3 });
   document.querySelectorAll('dialog').forEach((d) => d.remove());
   document.getElementById('toasts').replaceChildren();
-  return withApi(state, async () => {
+  return withApi(state, async (asked) => {
     await block.load();
     button(block.node, 'Regroup').click();
     const dialog = document.querySelector('dialog');
     await fn(dialog);
+    if (posted) await until(() => asked.some((a) => a[0] === 'POST'));
     await tick(); await tick();
   }, READY, cluster, refuse);
 }
+
+/** The last POST asked: a GET made after it (a reload of the block) must not hide it. */
+const lastPost = (asked) => asked.filter((a) => a[0] === 'POST').at(-1);
 
 const choose = (dialog, method) => {
   const radio = dialog.querySelector(`input[name="rg-method"][value="${method}"]`);
@@ -263,19 +277,19 @@ test('#667: the dialog offers the three ways and sends the chosen one', async ()
     choose(dialog, 'kmeans');
     dialog.querySelector('#rg-groups').value = '3';
     submit(dialog);
-  });
-  assert.deepEqual(asked.at(-1), ['POST', '/api/projects/3/curation/similarity/clustering', { method: 'kmeans', groups: 3, min_size: 5 }]);
+  }, { posted: true });
+  assert.deepEqual(lastPost(asked), ['POST', '/api/projects/3/curation/similarity/clustering', { method: 'kmeans', groups: 3, min_size: 5 }]);
 
   const hdb = await inDialog(async (dialog) => {
     choose(dialog, 'hdbscan');
     assert.match(dialog.textContent, /Images outside every group/);
     dialog.querySelector('#rg-size').value = '8';
     submit(dialog);
-  });
-  assert.deepEqual(hdb.at(-1)[2], { method: 'hdbscan', groups: 0, min_size: 8 });
+  }, { posted: true });
+  assert.deepEqual(lastPost(hdb)[2], { method: 'hdbscan', groups: 0, min_size: 8 });
 
-  const auto = await inDialog(async (dialog) => submit(dialog));
-  assert.deepEqual(auto.at(-1)[2], { method: 'auto', groups: 0, min_size: 5 });
+  const auto = await inDialog(async (dialog) => submit(dialog), { posted: true });
+  assert.deepEqual(lastPost(auto)[2], { method: 'auto', groups: 0, min_size: 5 });
 });
 
 test('#667: the dialog refuses a number out of range before asking the server', async () => {
