@@ -15,7 +15,7 @@ from activelabel.config import Settings
 from activelabel.jobs import Job, Progress
 from activelabel.scheduler import CPU
 from activelabel.storage import write_json
-from activelabel.web import api, video_api
+from activelabel.web import curation_api, video_api
 from activelabel.web.app import create_app
 from activelabel.web.state import AppState
 
@@ -209,8 +209,8 @@ def test_restart_lists_what_was_running_as_interrupted(tmp_path: Path) -> None:
 def test_restore_analyze_skips_a_project_without_images(tmp_path: Path) -> None:
     client, state = make_client(tmp_path)
     empty = client.post("/api/projects", json={"name": "Empty", "task": "classification"}).json()["id"]
-    api.restore_analyze(state, saved(empty, "analyze", "queued", {"recompute": False}, "x"))
-    api.restore_analyze(state, saved(404, "analyze", "queued", {}, "y"))
+    curation_api.restore_analyze(state, saved(empty, "analyze", "queued", {"recompute": False}, "x"))
+    curation_api.restore_analyze(state, saved(404, "analyze", "queued", {}, "y"))
     assert state.scheduler.snapshot()["items"] == []
 
 

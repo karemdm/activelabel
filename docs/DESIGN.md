@@ -212,7 +212,8 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
 ## HTTP API
 
 All under `/api`; the interactive documentation of the running service is at `/docs` and the schema at
-`/openapi.json`.
+`/openapi.json`. The routes are split by feature into `activelabel.web.projects_api`, `images_api`, `jobs_api`,
+`annotations_api`, `curation_api` and `fiftyone_api` (shared dependencies in `api_common`), beside the other `*_api` modules.
 
 ### Errors
 

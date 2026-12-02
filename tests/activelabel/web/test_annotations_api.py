@@ -1,7 +1,10 @@
+"""Tests of the annotation import endpoints (``activelabel.web.annotations_api``)."""
+
+import io
 import json
 import os
-import threading
 import time
+import zipfile
 
 import pytest
 from api_client import make_client, upload
@@ -9,21 +12,25 @@ from fastapi.testclient import TestClient
 from sample_images import make_image
 
 from activelabel.annotations import cleanup_staging, load_staged
-from activelabel.curation import quality
+from activelabel.annotations.staging import STAGING
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.web.app import create_app
 
 
-def wait_job(client, project_id, job_id, timeout=30):
-    end = time.time() + timeout
-    while time.time() < end:
-        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
-        if job["status"] in ("done", "failed", "cancelled"):
-            return job
-        time.sleep(0.05)
-    raise AssertionError("job did not finish")
+def _save_labels(state, labels):
+    ids = [r.id for r in state.manifest(1).all()]
+    images = {ids[0]: labels[0], ids[1]: labels[1]}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["car", "dog"], images, {}))
+
+
+def setup_project(tmp_path, task="detection"):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": task})
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
+    assert upload(client, 1, paths).json()["added"] == 2
+    return client, state
 
 
 def coco(names, task_segmentation=False):
@@ -36,12 +43,86 @@ def coco(names, task_segmentation=False):
     )
 
 
-def setup_project(tmp_path, task="detection"):
+def staged(state):
+    folder = state.store.dir(1) / "staging"
+    return sorted(p.name for p in folder.iterdir() if p.is_dir()) if folder.exists() else []
+
+
+def coco_with(names, annotations):
+    images = [{"id": i + 1, "file_name": n, "width": 100, "height": 100} for i, n in enumerate(names)]
+    categories = [{"id": 1, "name": "cat"}]
+    return json.dumps({"images": images, "annotations": annotations, "categories": categories})
+
+
+def coco_all(names):
+    images = [{"id": i + 1, "file_name": n, "width": 64, "height": 48} for i, n in enumerate(names)]
+    annotations = [
+        {"id": i + 1, "image_id": i + 1, "category_id": 1, "bbox": [4, 4, 20, 10], "iscrowd": 0, "area": 200}
+        for i in range(len(names))
+    ]
+    categories = [{"id": 1, "name": "cat"}]
+    return json.dumps({"images": images, "annotations": annotations, "categories": categories})
+
+
+def new_project(tmp_path, task="classification", classes=()):
     client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "P", "task": task})
-    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
-    assert upload(client, 1, paths).json()["added"] == 2
+    assert (
+        client.post("/api/projects", json={"name": "P", "task": task, "classes": list(classes)}).status_code
+        == 200
+    )
     return client, state
+
+
+def send_zip(client, content, name="set.zip"):
+    response = client.post("/api/projects/1/images", files=[("files", (name, content))])
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def zip_of(tmp_path, names):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for seed, name in enumerate(names):
+            archive.writestr(name, b"" if name.endswith("/") else png(tmp_path, seed))
+    return buffer.getvalue()
+
+
+def png(tmp_path, seed):
+    """Bytes of a small image; ``seed`` makes each one different (equal images would be duplicates)."""
+    path = make_image(tmp_path / f"src/{seed}.png", seed=seed)
+    return path.read_bytes()
+
+
+def test_the_annotations_summary_counts_the_values_of_each_attribute(tmp_path):
+    """#702: ``attribute_counts`` has the defaults counted and only the labels of the attribute's classes."""
+    client, state = make_client(tmp_path)
+    attributes = [
+        {"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["car"]},
+        {"name": "parked", "type": "bool"},
+    ]
+    client.post(
+        "/api/projects",
+        json={"name": "Cars", "task": "detection", "classes": ["car", "dog"], "attributes": attributes},
+    )
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    box = [0.1, 0.1, 0.3, 0.3]
+    _save_labels(
+        state,
+        [
+            [Label("car", bbox=box, attributes={"color": "blue", "parked": True}), Label("car", bbox=box)],
+            [Label("dog", bbox=box, attributes={"parked": True})],
+        ],
+    )
+    counts = client.get("/api/projects/1/annotations").json()["attribute_counts"]
+    assert counts == {"color": {"red": 1, "blue": 1}, "parked": {"true": 2, "false": 1}}
+
+
+def test_a_project_without_attributes_has_empty_attribute_counts(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cars", "task": "detection", "classes": ["car", "dog"]})
+    upload(client, 1, [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)])
+    _save_labels(state, [[Label("car", bbox=[0.1, 0.1, 0.3, 0.3])], []])
+    assert client.get("/api/projects/1/annotations").json()["attribute_counts"] == {}
 
 
 def test_annotations_check_and_import(tmp_path):
@@ -77,41 +158,6 @@ def test_unknown_annotation_format(tmp_path):
     client, _ = setup_project(tmp_path)
     response = client.post("/api/projects/1/annotations", files=[("files", ("notes.txt", b"hello"))])
     assert response.status_code == 400 and "not recognised" in response.json()["detail"]
-
-
-def test_curation_analyze_thresholds_and_suggestions(tmp_path):
-    client, _ = setup_project(tmp_path)
-    job = client.post("/api/projects/1/curation/analyze", json={}).json()
-    done = wait_job(client, 1, job["id"])
-    assert done["status"] == "done", done["error"]
-    assert done["result"]["measured"] == 2
-    overview = client.get("/api/projects/1/curation").json()
-    assert overview["totals"]["measured"] == 2 and "blur_relative" in overview["thresholds"]
-    assert client.get("/api/projects/1").json()["steps"]["curation"] == "analyzed"
-    changed = client.put("/api/projects/1/curation/thresholds", json={"min_side": 1000}).json()
-    assert changed["issues"]["small"] == 2 and changed["thresholds"]["min_side"] == 1000
-    assert client.put("/api/projects/1/curation/thresholds", json={"nope": 1}).status_code == 400
-    out_of_range = client.put("/api/projects/1/curation/thresholds", json={"dark": -5})
-    assert out_of_range.status_code == 400 and out_of_range.json()["code"] == "curation_threshold_range"
-    pair = {"blur_floor": 500, "blur_ceiling": 5}
-    contradiction = client.put("/api/projects/1/curation/thresholds", json=pair)
-    assert contradiction.status_code == 400 and contradiction.json()["code"] == "curation_threshold_order"
-    assert client.get("/api/projects/1/curation").json()["thresholds"]["blur_floor"] != 500  # nothing saved
-    assert isinstance(client.get("/api/projects/1/curation/suggested").json()["ids"], list)
-    small = client.get("/api/projects/1/images", params={"issue": "small"}).json()
-    assert small["total"] == 2
-
-
-@pytest.mark.integration
-def test_pull_exclusions_needs_dataset(tmp_path):
-    client, _ = setup_project(tmp_path)
-    response = client.post("/api/projects/1/fiftyone/pull-exclusions")
-    assert response.status_code in (200, 400)
-
-
-def staged(state):
-    folder = state.store.dir(1) / "staging"
-    return sorted(p.name for p in folder.iterdir() if p.is_dir()) if folder.exists() else []
 
 
 def test_files_that_cannot_be_imported_are_not_kept_aside(tmp_path):
@@ -210,12 +256,6 @@ def test_a_cut_off_json_is_reported_as_unreadable_not_as_unknown_format(tmp_path
     assert "Label Studio" not in r.json()["detail"] and staged(state) == []
 
 
-def coco_with(names, annotations):
-    images = [{"id": i + 1, "file_name": n, "width": 100, "height": 100} for i, n in enumerate(names)]
-    categories = [{"id": 1, "name": "cat"}]
-    return json.dumps({"images": images, "annotations": annotations, "categories": categories})
-
-
 def test_import_reports_and_drops_labels_without_the_shape_of_the_task(tmp_path):
     client, state = setup_project(tmp_path, task="segmentation")
     polygon = [[0, 0, 50, 0, 50, 25, 0, 25]]
@@ -257,40 +297,6 @@ def test_import_drops_poses_with_another_number_of_points(tmp_path):
     assert summary["labels_dropped"] == {"keypoints_count_mismatch": 1}
 
 
-def test_changing_the_task_of_a_project_without_labels_rewrites_the_saved_task(tmp_path):
-    client, state = setup_project(tmp_path)  # detection
-    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat"], {}, {}))  # no images in it
-    assert client.patch("/api/projects/1", json={"task": "classification"}).status_code == 200
-    assert load_annotations(state.store.dir(1)).task is Task.CLASSIFICATION
-
-
-def test_issue_any_lists_every_flagged_image_whatever_the_count(tmp_path):
-    client, state = setup_project(tmp_path)
-    first = state.manifest(1).all()[0]
-    state.manifest(1).update({first.id: {"issues": ["blurry", "dark"]}})
-    page = client.get("/api/projects/1/images", params={"issue": "any"}).json()
-    assert [item["id"] for item in page["items"]] == [first.id]
-    assert page["total"] == 1
-
-
-def test_a_classification_image_item_names_its_classes(tmp_path):
-    client, state = setup_project(tmp_path, task="classification")
-    first, second = (r.id for r in state.manifest(1).all())
-    labels = {first: [Label("cat"), Label("dog")], second: []}
-    save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["cat", "dog"], labels, {}))
-    items = {i["id"]: i for i in client.get("/api/projects/1/images").json()["items"]}
-    assert items[first]["classes"] == ["cat", "dog"]
-    assert items[second]["classes"] == []
-
-
-def test_a_detection_image_item_has_no_class_list(tmp_path):
-    client, state = setup_project(tmp_path)
-    first = state.manifest(1).all()[0].id
-    labels = {first: [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
-    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
-    assert "classes" not in client.get("/api/projects/1/images").json()["items"][0]
-
-
 def test_annotations_named_after_a_repeated_upload_reach_the_image(tmp_path):
     client, state = setup_project(tmp_path)
     first = tmp_path / "in" / "0.png"
@@ -301,16 +307,6 @@ def test_annotations_named_after_a_repeated_upload_reach_the_image(tmp_path):
     assert summary.status_code == 200, summary.text
     assert client.get("/api/projects/1/annotations").json()["labels_per_class"] == {"cat": 1}
     assert state.manifest(1).all()[0].aliases == ["same-as-0.png"]
-
-
-def coco_all(names):
-    images = [{"id": i + 1, "file_name": n, "width": 64, "height": 48} for i, n in enumerate(names)]
-    annotations = [
-        {"id": i + 1, "image_id": i + 1, "category_id": 1, "bbox": [4, 4, 20, 10], "iscrowd": 0, "area": 200}
-        for i in range(len(names))
-    ]
-    categories = [{"id": 1, "name": "cat"}]
-    return json.dumps({"images": images, "annotations": annotations, "categories": categories})
 
 
 def test_replace_keeps_the_labels_of_excluded_images_and_backs_up(tmp_path):
@@ -374,48 +370,101 @@ def test_starting_the_service_removes_old_staging_and_leaves_the_tasks_alone(tmp
     assert (listed.open, listed.incomplete) == (True, False)  # closed when the task list is read, not here
 
 
-def test_asking_for_the_analysis_again_while_it_waits_gives_the_same_job(tmp_path, monkeypatch):
-    """#603: the API queued the same analysis again (41 jobs for 6 projects); now it gives the waiting one."""
-    client, _ = setup_project(tmp_path)
-    gate = threading.Event()
-    real = quality.measure_images
-    monkeypatch.setattr(quality, "measure_images", lambda *a, **k: gate.wait(10) and real(*a, **k))
-    first = client.post("/api/projects/1/curation/analyze", json={}).json()
-    second = client.post("/api/projects/1/curation/analyze", json={}).json()
-    assert second["id"] == first["id"]
-    gate.set()
-    assert wait_job(client, 1, first["id"])["status"] == "done"
-    third = client.post("/api/projects/1/curation/analyze", json={}).json()
-    assert third["id"] != first["id"]  # once finished, a new analysis can be asked
-    wait_job(client, 1, third["id"])
-
-
-def test_curation_distributions_of_the_project_and_of_a_part(tmp_path):
-    client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a", "b"]})
-    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(10)]
-    assert upload(client, 1, paths).status_code == 200
-    ids = [r.id for r in state.manifest(1).all()]
-    labels = {i: [Label("a" if k % 2 else "b", bbox=[0, 0, 0.5, 0.5])] for k, i in enumerate(ids[:6])}
-    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a", "b"], labels, {}))
-    whole = client.get("/api/projects/1/curation/distributions")
-    assert whole.status_code == 200
-    body = whole.json()
-    assert body["images"] == 10 and body["without_annotations"] == 4
-    assert {c["name"]: c["objects"] for c in body["classes"]} == {"a": 3, "b": 3}
-    assert {b["key"]: b["objects"] for b in body["box_area"]}["large"] == 6
-    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
-    parts = [
-        client.get("/api/projects/1/curation/distributions", params={"dataset": 1, "part": p}).json()
-        for p in ("train", "val", "test")
+def test_a_zip_with_class_folders_is_previewed_and_imported_in_one_go(tmp_path):
+    client, _ = new_project(tmp_path)
+    names = [
+        "pets/train/cat/1.png",
+        "pets/train/cat/2.png",
+        "pets/val/cat/3.png",
+        "pets/train/dog/4.png",
+        "pets/test/dog/5.png",
+        "pets/empty/",  # an empty class folder holds no image: no class
     ]
-    assert sum(p["images"] for p in parts) == 6 and sum(p["boxes"] for p in parts) == 6
-    errors = {
-        "dataset_required": {"part": "train"},
-        "dataset_not_found": {"dataset": 9},
-        "part_unknown": {"dataset": 1, "part": "x"},
-    }
-    for code, params in errors.items():
-        response = client.get("/api/projects/1/curation/distributions", params=params)
-        assert response.json()["code"] == code, response.text
-    assert client.get("/api/projects/9/curation/distributions").status_code == 404
+    assert send_zip(client, zip_of(tmp_path, names))["added"] == 5
+    report = client.post("/api/projects/1/images/class-folders").json()
+    assert report["found"] and report["format"] == "folders" and report["can_import"]
+    assert report["classes_found"] == ["cat", "dog"]
+    assert report["classes_new"] == []  # the project has no classes yet: nothing is "new" next to others
+    assert report["counts"]["labels_per_class"] == {"cat": 3, "dog": 2}
+    assert report["split_folders"] == ["test", "train", "val"]
+    summary = client.post(
+        f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "merge"}
+    ).json()
+    assert summary["images_added"] == 5 and summary["classes_added"] == ["cat", "dog"]
+    assert client.get("/api/projects/1").json()["classes"] == ["cat", "dog"]
+    assert not (tmp_path / "ws" / "projects" / "1" / STAGING / report["token"]).exists()
+
+
+def test_loose_files_with_accents_and_spaces(tmp_path):
+    client, _ = new_project(tmp_path)
+    files = [
+        ("files", ("dataset/Gato preto/a b.png", png(tmp_path, 1))),
+        ("files", ("dataset/Gato preto/c.png", png(tmp_path, 2))),
+        ("files", ("dataset/cão/d.png", png(tmp_path, 3))),
+    ]
+    assert client.post("/api/projects/1/images", files=files).json()["added"] == 3
+    report = client.post("/api/projects/1/images/class-folders").json()
+    assert report["classes_found"] == ["cão", "Gato preto"]
+    token = report["token"]
+    client.post(f"/api/projects/1/annotations/{token}/apply", json={"action": "import", "mode": "merge"})
+    annotations = load_annotations(tmp_path / "ws" / "projects" / "1")
+    assert sorted(annotations.classes) == ["Gato preto", "cão"]
+    assert sorted(lb.label for items in annotations.images.values() for lb in items) == [
+        "Gato preto",
+        "Gato preto",
+        "cão",
+    ]
+
+
+def test_existing_classes_are_reused_ignoring_case(tmp_path):
+    client, _ = new_project(tmp_path, classes=["Cat"])
+    send_zip(client, zip_of(tmp_path, ["cat/1.png", "cat/2.png", "dog/3.png"]))
+    report = client.post("/api/projects/1/images/class-folders").json()
+    assert report["classes_new"] == ["dog"]
+    client.post(
+        f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "merge"}
+    )
+    assert client.get("/api/projects/1").json()["classes"] == ["Cat", "dog"]
+    annotations = load_annotations(tmp_path / "ws" / "projects" / "1")
+    assert {lb.label for items in annotations.images.values() for lb in items} == {"Cat", "dog"}
+
+
+def test_merge_keeps_the_class_an_image_already_has(tmp_path):
+    client, state = new_project(tmp_path, classes=["bird"])
+    send_zip(client, zip_of(tmp_path, ["cat/1.png", "cat/2.png", "dog/3.png"]))
+    first = state.manifest(1).active()[0]
+    save_annotations(
+        state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["bird"], {first.id: [Label("bird")]}, {})
+    )
+    report = client.post("/api/projects/1/images/class-folders").json()
+    summary = client.post(
+        f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "merge"}
+    ).json()
+    assert summary["images_added"] == 2 and summary["images_kept"] == 1
+    annotations = load_annotations(state.store.dir(1))
+    assert [lb.label for lb in annotations.images[first.id]] == ["bird"]
+
+
+def test_images_outside_class_folders_give_nothing_to_offer(tmp_path):
+    client, _ = new_project(tmp_path)
+    send_zip(client, zip_of(tmp_path, ["1.png", "2.png", "train/3.png", "val/4.png"]))
+    assert client.post("/api/projects/1/images/class-folders").json() == {"found": False}
+    assert not list((tmp_path / "ws" / "projects" / "1" / STAGING).glob("*"))  # nothing was kept aside
+
+
+@pytest.mark.parametrize("task", ["detection", "segmentation", "keypoints", "regression"])
+def test_only_a_classification_project_can_use_folder_names(tmp_path, task):
+    client, _ = new_project(tmp_path, task=task)
+    send_zip(client, zip_of(tmp_path, ["cat/1.png", "dog/2.png"]))
+    response = client.post("/api/projects/1/images/class-folders")
+    assert response.status_code == 400
+    assert response.json()["code"] == "class_folders_not_classification"
+
+
+def test_the_check_can_be_discarded(tmp_path):
+    client, _ = new_project(tmp_path)
+    send_zip(client, zip_of(tmp_path, ["cat/1.png", "dog/2.png"]))
+    token = client.post("/api/projects/1/images/class-folders").json()["token"]
+    assert client.delete(f"/api/projects/1/annotations/{token}").json() == {"discarded": True}
+    assert client.get("/api/projects/1").json()["classes"] == []
+    assert client.get("/api/projects/1/annotations/pending").json()["report"] is None
