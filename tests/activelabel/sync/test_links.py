@@ -268,3 +268,20 @@ def test_labels_with_other_attribute_values_are_not_the_same():
     assert same_labels(red, [Label("cat", bbox=[0.1, 0.2, 0.3, 0.4], attributes={"color": "red"})])
     assert not same_labels(red, blue) and not same_labels(red, plain) and not same_labels(plain, red)
     assert same_labels(plain, [Label("cat", bbox=[0.1, 0.2, 0.3, 0.4], attributes=None)])
+
+
+def test_rejoin_parts_takes_a_loose_part_moved_a_little_but_not_far() -> None:
+    """A ring moved in the tool before grouping still joins while its box overlaps the old one (#649)."""
+    whole = Label("dog", bbox=[0.1, 0.1, 0.7, 0.3], polygons=[_ring(0.1), _ring(0.6)])
+    near = [
+        Label("dog", polygons=[_ring(0.1)]),
+        Label("dog", polygons=[_ring(0.62)]),
+    ]
+    (joined,) = links.rejoin_parts([whole], near)
+    assert joined.polygons == [_ring(0.1), _ring(0.62)] and joined.bbox == pytest.approx(
+        [0.1, 0.1, 0.72, 0.3]
+    )
+    far = [Label("dog", polygons=[_ring(0.1)]), Label("dog", polygons=[_ring(0.3)])]
+    assert links.rejoin_parts([whole], far) == far
+    both_moved = [Label("dog", polygons=[_ring(0.12)]), Label("dog", polygons=[_ring(0.62)])]
+    assert links.rejoin_parts([whole], both_moved) == both_moved  # one part at least must be unchanged

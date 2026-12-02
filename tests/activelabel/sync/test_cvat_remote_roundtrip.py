@@ -608,6 +608,39 @@ def test_parts_sent_before_grouping_are_grouped_by_the_next_sync(
     assert (p2["pull"], p2["push"], p2["conflicts"]) == (0, 0, [])
 
 
+def test_a_loose_part_moved_in_cvat_before_grouping_stays_in_the_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Loose parts (an older version) and one moved in CVAT: taken as the object, grouped by the next sync."""
+    env = two_part_env(tmp_path, monkeypatch)
+    for s in shapes(env, 1):
+        env.server.edit_shape(env.tid, s["id"], group=0)
+    moved = shapes(env, 1)[1]
+    env.server.edit_shape(env.tid, moved["id"], points=[130, 20, 190, 20, 190, 60, 130, 60])
+    p, _ = sync(env)
+    assert (p["pull"], p["push"], p["conflicts"]) == (1, 0, [])
+    (dog,) = local(env, 1)
+    assert len(dog.polygons or []) == 2 and dog.bbox == pytest.approx(px(20, 10, 190, 80), abs=TOL)
+    p2, _ = sync(env)
+    assert (p2["pull"], p2["push"]) == (0, 1)
+    groups = [s["group"] for s in shapes(env, 1)]
+    assert len(groups) == 2 and groups[0] == groups[1] > 0
+    p3 = plan(env)
+    assert (p3["pull"], p3["push"]) == (0, 0)
+
+
+def test_a_loose_part_moved_far_in_cvat_is_an_object_of_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = two_part_env(tmp_path, monkeypatch)
+    for s in shapes(env, 1):
+        env.server.edit_shape(env.tid, s["id"], group=0)
+    far = shapes(env, 1)[1]
+    env.server.edit_shape(env.tid, far["id"], points=[10, 60, 40, 60, 40, 90])  # no overlap with where it was
+    sync(env)
+    assert sorted(len(lb.polygons or []) for lb in local(env, 1)) == [1, 1]
+
+
 def test_one_part_moved_in_cvat_stays_in_the_object(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     env = two_part_env(tmp_path, monkeypatch)
     moved = shapes(env, 1)[1]
@@ -1880,3 +1913,152 @@ def test_a_mutable_value_changed_in_cvat_on_a_keyframe_is_read_on_the_frames_it_
     p, _ = sync(env)
     assert (p["pull"], p["push"]) == (1, 0)
     assert cat_of(env, 3).attributes == {"color": "blue"}
+
+
+# -- objects of several parts in tracks (#649) ---------------------------------------------------------------
+PART_A = [20.0, 10.0, 60.0, 10.0, 40.0, 40.0]
+PART_B = [120.0, 20.0, 180.0, 20.0, 150.0, 60.0]
+PART_C = [80.0, 60.0, 110.0, 60.0, 95.0, 90.0]
+
+
+def tracked_dog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parts: list[list[float]], group: int) -> Env:
+    """A segmentation video task (6 frames) with one dog tracked on frames 0..3: one polygon track per part.
+
+    Args:
+        tmp_path: pytest temp dir.
+        monkeypatch: pytest monkeypatch.
+        parts: the pixel points of each part (one track each).
+        group: the CVAT group of the tracks.
+
+    Returns:
+        The environment, linked by the first sync.
+    """
+    names = [f"clip_frame_{i:06d}.jpg" for i in range(6)]
+    env = make_env(tmp_path, monkeypatch, Task.SEGMENTATION, count=6, names=names)
+    srv = env.server
+    info = srv.add_project(engine.remote_name(env.project), ["cat", "dog"])
+    env.rid = str(info["id"])
+    env.tid = srv.add_task(info["id"], "clip", [("clip.mp4", W, H)], video={"size": 6, "start": 0, "step": 1})
+    dog = env.label_id("dog")
+    tracks = [
+        {
+            "frame": 0,
+            "label_id": dog,
+            "group": group,
+            "source": "manual",
+            "shapes": [
+                {"type": "polygon", "frame": 0, "points": part},
+                {"type": "polygon", "frame": 4, "points": part, "outside": True},
+            ],
+        }
+        for part in parts
+    ]
+    srv.put(env.tid, {"tracks": tracks})
+    sync(env)
+    return env
+
+
+@pytest.fixture
+def parted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    """A dog of two parts: two polygon tracks in group 3 (see :func:`tracked_dog`).
+
+    Args:
+        tmp_path: pytest temp dir.
+        monkeypatch: pytest monkeypatch.
+
+    Returns:
+        The linked environment.
+    """
+    return tracked_dog(tmp_path, monkeypatch, [PART_A, PART_B], 3)
+
+
+def rings_px(label: Label) -> list[list[float]]:
+    """The rings of a label as flat pixel lists.
+
+    Args:
+        label: A polygon label.
+
+    Returns:
+        ``[x0, y0, x1, y1, ...]`` in pixels for each ring.
+    """
+    return [[v * (W if n % 2 == 0 else H) for n, v in enumerate(flat(ring))] for ring in label.polygons or []]
+
+
+def test_a_tracked_object_of_two_parts_is_one_object_per_frame(parted: Env) -> None:
+    env = parted
+    head = min(tr["id"] for tr in env.server.annotations(env.tid)["tracks"])
+    for i in range(4):
+        (dog,) = local(env, i)
+        assert dog.track == head and rings_px(dog) == [pytest.approx(PART_A), pytest.approx(PART_B)]
+    assert [local(env, i) for i in (4, 5)] == [[], []]
+    p = plan(env)
+    assert (p["pull"], p["push"]) == (0, 0)
+
+
+def test_a_part_edited_here_goes_into_its_own_track(parted: Env) -> None:
+    env, srv = parted, parted.server
+    (dog,) = local(env, 1)
+    moved = [*PART_B[:4], 150.0, 80.0]
+    dog.polygons = [dog.polygons[0], [[moved[n] / W, moved[n + 1] / H] for n in range(0, 6, 2)]]
+    dog.bbox = px(20, 10, 180, 80)
+    set_local(env, 1, [dog])
+    p, _ = sync(env)
+    assert p["push"] == 1
+    ann = srv.annotations(env.tid)
+    assert ann["shapes"] == [] and len(ann["tracks"]) == 2
+    a, b = sorted(ann["tracks"], key=lambda tr: tr["id"])
+    assert [s["frame"] for s in a["shapes"]] == [0, 4]  # the part that did not change: untouched
+    assert {s["frame"]: s["points"] for s in b["shapes"]}[1] == pytest.approx(moved)
+    (back,) = local(env, 1)
+    assert back.track == a["id"] and rings_px(back)[1] == pytest.approx(moved)
+    assert plan(env)["push"] == 0
+
+
+def test_a_part_edited_in_cvat_comes_back_in_the_object(parted: Env) -> None:
+    env, srv = parted, parted.server
+    b = max(srv.annotations(env.tid)["tracks"], key=lambda tr: tr["id"])
+    srv.edit_track(env.tid, b["id"], 2, points=PART_C)
+    p, _ = sync(env)
+    assert (p["pull"], p["push"]) == (2, 0)  # frames 2 and 3 (held from the keyframe)
+    for i in (2, 3):
+        (dog,) = local(env, i)
+        assert rings_px(dog) == [pytest.approx(PART_A), pytest.approx(PART_C)]
+    assert len(local(env, 1)) == 1 and rings_px(local(env, 1)[0])[1] == pytest.approx(PART_B)
+
+
+def test_a_part_added_or_removed_here_adds_or_hides_a_track_of_the_group(parted: Env) -> None:
+    env, srv = parted, parted.server
+    (dog,) = local(env, 2)
+    dog.polygons = [*(dog.polygons or []), [[PART_C[n] / W, PART_C[n + 1] / H] for n in range(0, 6, 2)]]
+    dog.bbox = px(20, 10, 180, 90)
+    set_local(env, 2, [dog])
+    (one,) = local(env, 3)
+    one.polygons, one.bbox = (one.polygons or [])[:1], px(20, 10, 60, 40)
+    set_local(env, 3, [one])
+    sync(env)
+    ann = srv.annotations(env.tid)
+    assert ann["shapes"] == [] and {tr["group"] for tr in ann["tracks"]} == {3}
+    a, b, c = sorted(ann["tracks"], key=lambda tr: tr["id"])
+    assert [(s["frame"], s["outside"]) for s in c["shapes"]] == [(2, False), (3, True)]
+    assert {s["frame"]: s["outside"] for s in b["shapes"]}[3] is True
+    assert [len(local(env, i)[0].polygons or []) for i in range(4)] == [2, 2, 3, 1]
+    assert {local(env, i)[0].track for i in range(4)} == {a["id"]}
+    p = plan(env)
+    assert (p["pull"], p["push"]) == (0, 0)
+
+
+def test_a_second_part_of_a_lone_track_starts_a_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tracked polygon that gets a second part here: both tracks share a fresh group (#649)."""
+    env = tracked_dog(tmp_path, monkeypatch, [PART_A], 0)
+    srv = env.server
+    (lone,) = local(env, 1)
+    lone.polygons = [*(lone.polygons or []), [[PART_B[n] / W, PART_B[n + 1] / H] for n in range(0, 6, 2)]]
+    set_local(env, 1, [lone])
+    sync(env)
+    first, second = sorted(srv.annotations(env.tid)["tracks"], key=lambda tr: tr["id"])
+    assert first["group"] == second["group"] > 0
+    assert [(s["frame"], s["outside"]) for s in second["shapes"]] == [(1, False), (2, True)]
+    (back,) = local(env, 1)
+    assert back.track == first["id"] and len(back.polygons or []) == 2

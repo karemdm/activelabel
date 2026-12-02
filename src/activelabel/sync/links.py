@@ -173,13 +173,65 @@ def _enclosing(rings: list[Any]) -> list[float]:
     return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
 
 
+MOVED_IOU = 0.5  # a loose part whose box overlaps a ring's box more than this is that ring, moved (#649)
+
+
+def _box_iou(a: list[float], b: list[float]) -> float:
+    """Intersection over union of two relative boxes ``[x, y, width, height]``.
+
+    Args:
+        a: A box.
+        b: Another box.
+
+    Returns:
+        The IoU, 0 when they do not overlap or both are empty.
+    """
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    inter = max(w, 0.0) * max(h, 0.0)
+    union = a[2] * a[3] + b[2] * b[3] - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _find_parts(ref: Label, rings: list[Any], labels: list[Label], free: set[int], tol: float) -> list[int]:
+    """The loose labels that are the rings of ``ref``, in the order of its rings (see :func:`rejoin_parts`).
+
+    Args:
+        ref: An object of the reference with two rings or more.
+        rings: The one ring of each label of ``labels`` that can be a part (None for the others).
+        labels: Labels read from the tool.
+        free: Positions in ``labels`` not taken by another object yet.
+        tol: Largest relative difference accepted between two coordinates.
+
+    Returns:
+        The position of the part of each ring, or an empty list when the object is not recognised.
+    """
+    wanted = ref.polygons or []
+    same = [i for i in sorted(free) if labels[i].label == ref.label]
+    found: list[int | None] = []
+    for ring in wanted:
+        found.append(next((i for i in same if i not in found and _close(rings[i], ring, tol)), None))
+    if found.count(None) == len(found):
+        return []
+    for n, ring in enumerate(wanted):
+        if found[n] is None:
+            box = _enclosing([ring])
+            scores = {i: _box_iou(box, _enclosing([rings[i]])) for i in same if i not in found}
+            best = max(scores, key=scores.__getitem__, default=None)
+            found[n] = best if best is not None and scores[best] > MOVED_IOU else None
+    return [i for i in found if i is not None] if None not in found else []
+
+
 def rejoin_parts(reference: list[Label], labels: list[Label], tol: float = TOLERANCE) -> list[Label]:
     """``labels`` with the loose parts of an object of ``reference`` joined into that object.
 
     A project sent to CVAT before objects of several parts were grouped has those parts there as separate
-    objects. When every ring of an object of ``reference`` (two rings or more) is one of such objects of
-    the same class (within ``tol``), they are the same object: it is returned as one object, so the two
-    sides are compared as objects and not as loose parts (#649). Each label is used once.
+    objects (single-ring polygons, no track). The rings of an object of ``reference`` (two rings or more)
+    are looked for among them, same class: a ring is found when one is the same within ``tol``, or, for a
+    part moved or edited in the tool before it was grouped, when the box of one overlaps the ring's box by
+    more than :data:`MOVED_IOU`. When every ring is found and at least one is unchanged, they are the same
+    object: it is returned as one object (with the geometry the tool has), so the two sides are compared
+    as objects and not as loose parts (#649). Each label is used once.
 
     Args:
         reference: Labels that already have the object as one (the project's).
@@ -197,21 +249,8 @@ def rejoin_parts(reference: list[Label], labels: list[Label], tol: float = TOLER
     joined: dict[int, Label] = {}
     absorbed: set[int] = set()
     for ref in reference:
-        wanted = ref.polygons or []
-        found: list[int] = []
-        for ring in wanted if len(wanted) > 1 else []:
-            hit = next(
-                (
-                    i
-                    for i in sorted(free - set(found))
-                    if labels[i].label == ref.label and _close(rings[i], ring, tol)
-                ),
-                None,
-            )
-            if hit is None:
-                break
-            found.append(hit)
-        if found and len(found) == len(wanted):
+        found = _find_parts(ref, rings, labels, free, tol) if len(ref.polygons or []) > 1 else []
+        if found:
             parts = [part for i in found if (part := rings[i]) is not None]
             joined[found[0]] = Label(
                 **{**labels[found[0]].__dict__, "polygons": parts, "bbox": _enclosing(parts)}
