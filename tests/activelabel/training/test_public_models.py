@@ -327,5 +327,6 @@ def test_yolo_world_is_added_and_pre_annotates_only_after_the_ultralytics_licenc
         "mapping": {},
         "task": "detection",
         "queries": ["car"],
+        "query_classes": ["car"],
     }
     assert runner.environment.ensured[-1][:4] == list(public_models.YOLO_WORLD_PACKAGES)
