@@ -19,7 +19,8 @@ Conversions (relative 0..1 <-> pixels of the frame, from ``GET /api/tasks/{id}/d
   to that CVAT label the first time it is needed (see :func:`visibility_of`).
 * *Tracks* (interpolation mode) become one label per visible frame with ``Label.track`` = the CVAT
   track id (see :func:`track_frames` for how the frames between keyframes are filled, and
-  :func:`_write_tracks` for how edits go back into the tracks).
+  :func:`_write_tracks` for how edits go back into the tracks). Polygon tracks of one class sharing a CVAT
+  group are the parts of one object: one label per frame with several rings (see :func:`track_groups`).
 * skeleton (keypoints projects) -> one keypoints object: one point per sublabel of the skeleton label,
   in the order of the sublabels (their ids); an element that is missing or ``outside`` is "not labeled"
   (0), an ``occluded`` one is 1 (see :func:`skeleton_parts`). A pose of a skeleton class is written back
@@ -70,7 +71,7 @@ import shutil
 import time
 import zipfile
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -1083,6 +1084,27 @@ def _trackable(track: dict[str, Any], ids: dict[str, int]) -> str | None:
     return kind if kind in TRACKABLE else None
 
 
+def track_groups(tracks: list[dict[str, Any]]) -> dict[int, list[int]]:
+    """The polygon tracks that are the parts of one object: same class and CVAT ``group`` (#649).
+
+    Such tracks are read as one object per frame (the polygons of the tracks visible there, in the order of
+    their ids) whose ``Label.track`` is the smallest id of the group, and that object is written back into
+    them (see :func:`_split_parts`).
+
+    Args:
+        tracks: CVAT tracks that can be read (see :func:`_trackable`).
+
+    Returns:
+        For each polygon track with a ``group`` above 0, the ids of the tracks of its group, sorted.
+    """
+    found: dict[tuple[Any, int], list[int]] = {}
+    for tr in tracks:
+        group = int(tr.get("group") or 0)
+        if group and {s.get("type") for s in tr.get("shapes") or []} == {"polygon"}:
+            found.setdefault((tr.get("label_id"), group), []).append(int(tr["id"]))
+    return {tid: sorted(ids) for ids in found.values() for tid in ids}
+
+
 def _close(x: Any, y: Any) -> bool:
     """Whether two values (numbers or nested lists of numbers) are equal within ``_SAME``.
 
@@ -1113,6 +1135,101 @@ def _same_geometry(a: Label, b: Label) -> bool:
     return all(_close(getattr(a, f), getattr(b, f)) for f in ("bbox", "polygons", "keypoints"))
 
 
+def _ring_label(lb: Label, ring: list[list[float]], track: int | None) -> Label:
+    """One part of an object as a label of its own.
+
+    Args:
+        lb: The object.
+        ring: One of its polygon rings.
+        track: The track id the part goes in.
+
+    Returns:
+        A copy of ``lb`` with only that ring, its box and ``track``.
+    """
+    return replace(lb, polygons=[ring], bbox=_box([p[0] for p in ring], [p[1] for p in ring]), track=track)
+
+
+def _split_parts(
+    lb: Label,
+    info: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]],
+    groups: dict[int, list[int]],
+    frame: int,
+    names: dict[int, str],
+) -> tuple[list[Label], list[Label]]:
+    """A tracked object of several polygon parts as one label per part, each with its track (#649).
+
+    The parts go, in order, into the tracks of the object's group (:func:`track_groups`) visible on the
+    frame (by id, the order :meth:`CvatRemote.items` reads them in), then into its hidden ones; the label's
+    own track comes first when it is not the smallest id of the group. A visible track of the group left
+    without a part is hidden on that frame, like any track missing from the frame (:func:`_write_tracks`).
+
+    Args:
+        lb: A label of the frame.
+        info: The tracks that can be written, by id: ``(track, shape type, track_frames)``.
+        groups: The polygon tracks of each group (:func:`track_groups`).
+        frame: Index of the frame.
+        names: The class name of each CVAT label id.
+
+    Returns:
+        ``(labels, extra)``: the labels to write into existing tracks (``[lb]`` itself when it is not an
+        object of a polygon track of its class), and the parts left over, which need new tracks of the
+        group (their ``track`` is the label's).
+    """
+    found = info.get(lb.track) if lb.track is not None else None
+    if (
+        found is None
+        or found[1] != "polygon"
+        or lb.label.casefold() != names[found[0]["label_id"]].casefold()
+    ):
+        return [lb], []
+    track = int(found[0]["id"])
+    rings = [ring for ring in lb.polygons or [] if len(ring) >= 3]
+    members = groups.get(track, [track])
+    if len(rings) < 2 and len(members) < 2:
+        return [lb], []
+    order = [t for t in members if frame in info[t][2]] + [t for t in members if frame not in info[t][2]]
+    if track != members[0]:
+        order = [track] + [t for t in order if t != track]
+    parts = [_ring_label(lb, ring, t) for ring, t in zip(rings, order, strict=False)]
+    return parts, [_ring_label(lb, ring, track) for ring in rings[len(order) :]]
+
+
+def _new_track(
+    head: dict[str, Any], keys: dict[int, dict[str, Any]], count: int, attrs: AttributeMap | None
+) -> dict[str, Any]:
+    """A new CVAT track for a part added to a tracked object, in the group of the object's track (#649).
+
+    Args:
+        head: The track of the object (its ``group`` is set already).
+        keys: The new polygon shape of the part on each frame it was added on (from :func:`labels_to_cvat`).
+        count: Number of frames of the task.
+        attrs: The project attributes on the CVAT labels, or None: immutable values go in the track, the
+            others in its keyframes.
+
+    Returns:
+        The track to create: a keyframe on each of those frames, and an ``outside`` one right after a frame
+        whose next frame has no part.
+    """
+    lid = head["label_id"]
+    fixed: list[dict[str, Any]] = []
+    shapes: dict[int, dict[str, Any]] = {}
+    for f, shape in keys.items():
+        fixed, movable = attrs.split(lid, shape["attributes"]) if attrs is not None else ([], [])
+        shapes[f] = {k: v for k, v in shape.items() if k not in _NOT_TRACK_FIELDS} | {"attributes": movable}
+    for f in list(shapes):
+        if f + 1 < count and f + 1 not in shapes:
+            shapes[f + 1] = {**shapes[f], "frame": f + 1, "outside": True}
+    ordered = [shapes[f] for f in sorted(shapes)]
+    return {
+        "frame": ordered[0]["frame"],
+        "label_id": lid,
+        "group": head["group"],
+        "source": "manual",
+        "shapes": ordered,
+        "attributes": fixed,
+    }
+
+
 def _write_tracks(
     tracks: list[dict[str, Any]],
     per: dict[int, list[Label]],
@@ -1120,16 +1237,19 @@ def _write_tracks(
     frames: list[dict[str, Any]],
     specs: dict[int, int] | None = None,
     attrs: AttributeMap | None = None,
+    first_group: int = 1,
 ) -> dict[int, list[Label]]:
     """Write the tracked labels of the updated frames into ``tracks`` (in place).
 
     Args:
-        tracks: The CVAT tracks of the task; changed in place.
+        tracks: The CVAT tracks of the task; changed in place, and new tracks (without ``id``) appended.
         per: The new labels of each updated frame, by frame index.
         ids: CVAT label id of each class name.
         frames: The frames of the task (``width`` and ``height`` in pixels), see :func:`_meta_frames`.
         specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
         attrs: The project attributes on the CVAT labels, or None when the project has none.
+        first_group: A CVAT ``group`` no shape or track of the task uses (for a tracked object that gets a
+            second part); the next ones follow.
 
     Returns:
         The labels of every updated frame that are left to write as plain shapes (no track, a track
@@ -1145,6 +1265,10 @@ def _write_tracks(
     * Attributes (#702): a value of an attribute that is immutable in CVAT goes in the ``attributes`` of the
       track (the label's value wins for the whole track); one that is mutable differs on a frame like a
       geometry does, and makes that frame a keyframe holding the new value.
+    * Objects of several parts (#649): a tracked object whose polygon has several parts is one polygon
+      track per part, all in one CVAT ``group`` (:func:`track_groups`). Each part is written into its track
+      (:func:`_split_parts`); a part added here starts a new track of the group (the object's track joins a
+      fresh group when it had none), and a part removed here hides its track on that frame.
     """
     count = len(frames)
     names = {v: k for k, v in ids.items()}
@@ -1153,13 +1277,23 @@ def _write_tracks(
         kind = _trackable(tr, ids)
         if kind:
             info[tr["id"]] = (tr, kind, track_frames(tr, count))
+    groups = track_groups([tr for tr, _, _ in info.values()])
     edits: dict[Any, dict[int, dict[str, Any] | None]] = {tid: {} for tid in info}
+    born: dict[tuple[Any, int], dict[int, dict[str, Any]]] = {}  # (object's track, part) -> new keyframes
     plain: dict[int, list[Label]] = {}
     for frame, labels in per.items():
         w, h = int(frames[frame]["width"]), int(frames[frame]["height"])
         attached: set[Any] = set()
         rest: list[Label] = []
+        pieces: list[Label] = []
         for lb in labels:
+            parts, extra = _split_parts(lb, info, groups, frame, names)
+            pieces += parts
+            for n, part in enumerate(extra):
+                born.setdefault((part.track, n), {})[frame] = labels_to_cvat(
+                    [part], ids, frame, w, h, attrs=attrs
+                )[0][0]
+        for lb in pieces:
             found = info.get(lb.track) if lb.track is not None and lb.track not in attached else None
             shapes = labels_to_cvat([lb], ids, frame, w, h, specs, attrs=attrs)[0] if found else []
             if found is None or not shapes:
@@ -1195,6 +1329,12 @@ def _write_tracks(
     for tid, edit in edits.items():
         if edit:
             _apply_edits(info[tid][0], info[tid][2], edit, count)
+    for (tid, _), keys in born.items():
+        head = info[tid][0]
+        if not int(head.get("group") or 0):
+            head["group"] = first_group
+            first_group += 1
+        tracks.append(_new_track(head, keys, count, attrs))
     return plain
 
 
@@ -2275,7 +2415,8 @@ class CvatRemote:
     ) -> list[RemoteItem]:
         """Every frame of every task of the project (or of ``task_ids``) with its shapes/tags converted.
 
-        Tracks give one label per frame where the object is visible (see :func:`track_frames`). What
+        Tracks give one label per frame where the object is visible (see :func:`track_frames`); the polygon
+        tracks of one group are one object (see :func:`track_groups`). What
         cannot be converted is counted per item in ``not_converted`` (see :func:`_not_converted`; tracks
         that are not read count once, on their first frame).
 
@@ -2320,7 +2461,10 @@ class CvatRemote:
                 labels_of.append(label)
             per_frame = {f: join_parts(*pair) for f, pair in seen.items()}
             ids = {n: i for i, n in names.items()}
-            for tr in ann.get("tracks") or []:
+            tracked: dict[int, tuple[list[dict[str, Any]], list[Label | None]]] = {}
+            readable = [tr for tr in ann.get("tracks") or [] if _trackable(tr, ids)]
+            groups = track_groups(readable)
+            for tr in sorted(ann.get("tracks") or [], key=lambda x: int(x.get("id") or 0)):
                 name = names.get(tr.get("label_id"))
                 if task is Task.CLASSIFICATION or name is None:
                     continue
@@ -2333,8 +2477,12 @@ class CvatRemote:
                     both = {**s, "attributes": [*(tr.get("attributes") or []), *(s.get("attributes") or [])]}
                     label = shape_to_label(both, name, *size, specs.get(tr.get("label_id")), None, attr_names)
                     if label:
-                        label.track = int(tr["id"])
-                        per_frame.setdefault(f, []).append(label)
+                        label.track = groups.get(int(tr["id"]), [int(tr["id"])])[0]
+                    shapes_of, labels_of = tracked.setdefault(f, ([], []))
+                    shapes_of.append({**s, "label_id": tr.get("label_id"), "group": tr.get("group")})
+                    labels_of.append(label)
+            for f, pair in sorted(tracked.items()):
+                per_frame.setdefault(f, []).extend(join_parts(*pair))
             if task is Task.CLASSIFICATION:
                 for tag in ann.get("tags") or []:
                     f, name = int(tag.get("frame", -1)), names.get(tag.get("label_id"))
@@ -2418,10 +2566,12 @@ class CvatRemote:
             old_tracks = ann.get("tracks") or []
             tracks = copy.deepcopy(old_tracks)
             if project.task is not Task.CLASSIFICATION:
-                per = _write_tracks(tracks, per, ids, frames, specs, attrs)
+                used = [int(x.get("group") or 0) for x in [*(ann.get("shapes") or []), *old_tracks]]
+                per = _write_tracks(tracks, per, ids, frames, specs, attrs, max(used, default=0) + 1)
             patch["update"]["tracks"] = [
-                new for new, old in zip(tracks, old_tracks, strict=True) if new != old
+                new for new, old in zip(tracks, old_tracks, strict=False) if new != old
             ]
+            patch["create"]["tracks"] = tracks[len(old_tracks) :]
             for frame, labels in per.items():
                 size = (int(frames[frame]["width"]), int(frames[frame]["height"]))
                 old_shapes = [s for s in ann.get("shapes") or [] if s.get("frame") == frame]

@@ -210,6 +210,15 @@ labels whose track is gone (or whose class/shape type no longer fits the track) 
 shapes. Pushing what was read changes nothing. A changed track is sent as an update of that track
 (same id).
 
+**Objects of several parts in tracks.** Polygon tracks of one class that share a CVAT `group` are the
+parts of one object: each frame gives one label whose rings are the polygons of the tracks visible there
+(in the order of their ids), with `track` = the smallest track id of the group, so the object is never
+split and has one track id. Writing it back puts each ring into its track (same order; the tracks hidden on
+that frame take the rings left over); a ring added here starts a new track in the group (from that frame,
+`outside` on the next one unless that frame has the ring too; a track without a group gets a fresh one), and
+a ring removed here hides its track on that frame. A part edited in CVAT comes back as that ring of the
+object.
+
 After a push, CVAT re-interpolates the frames next to a new keyframe. The tasks the push touched are
 therefore read again, and their tracked frames that had no pending change here take the labels CVAT
 has now (re-interpolated boxes, and a new track id if the server gave one), so the next comparison has
@@ -222,7 +231,7 @@ one track id per job.
 | --- | --- |
 | rectangle | box (detection) |
 | rectangle with `rotation` | the axis-aligned box that **encloses** the turned rectangle (detection trains on axis-aligned boxes). The rectangle stays turned in CVAT: a push of its frame leaves it alone while its enclosing box is unchanged; moving the box moves the rectangle and keeps its turn; resizing it replaces the rectangle by the new box, without a turn. In tracks the turn is interpolated between keyframes, the short way round |
-| polygon | polygon and its box (segmentation). Polygons of one class that share a CVAT `group` are **one object with several parts** (rings); its box encloses all of them. An object with several parts is written back as one polygon per part, all in one CVAT group. A group that already exists in CVAT is kept (also one made by hand, with other shapes in it): a part added here joins it, and a part moved, deleted or added in CVAT changes the object here without breaking the group. Parts that an older version sent as loose polygons are recognised as the same object (all the rings of the object, same class) and the next sync groups them in CVAT; the plan counts that image as a push |
+| polygon | polygon and its box (segmentation). Polygons of one class that share a CVAT `group` are **one object with several parts** (rings); its box encloses all of them. An object with several parts is written back as one polygon per part, all in one CVAT group. A group that already exists in CVAT is kept (also one made by hand, with other shapes in it): a part added here joins it, and a part moved, deleted or added in CVAT changes the object here without breaking the group. Polygons of one class that a person groups in CVAT for another reason are therefore also one object here. Parts that an older version sent as loose polygons are recognised as the same object (all the rings of the object, same class) and the next sync groups them in CVAT; the plan counts that image as a push. A loose part that was also moved or reshaped in CVAT before it was grouped still counts as that ring while its box overlaps the ring's box by more than half (IoU above 0.5) and at least one other part is unchanged: the sync takes the object with the moved part, and the sync after it groups the parts. A part moved further than that is an object of its own |
 | points | one pose object (keypoints). A point at the top-left corner is *not labeled* (0). CVAT has one `occluded` flag per shape: a pose whose labeled points are all *labeled but not visible* (1) is an occluded shape; a pose that mixes 1 and 2 keeps each point's visibility in the text attribute `visibility` of its CVAT label (`"2,1,0"`; added to that label the first time a pose needs it). CVAT has no box for a pose: a pose whose points did not change keeps the box the project has (from COCO, for example), so the box alone is never a change; when the points change the box becomes the box of the points |
 | skeleton | one pose object (keypoints projects): one point per sublabel of the skeleton label, in the order of the sublabels; a missing or `outside` part is *not labeled* (0), an `occluded` one is 1. The class is the skeleton label. A pose of a skeleton class is written back as a skeleton (each part keeps its id) |
 | tag | image class (classification) |

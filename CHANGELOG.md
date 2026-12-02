@@ -18,6 +18,14 @@ the release notes, generated from the merged pull requests and grouped by label 
   *video - frames* (`to_frames`), *video - clips with objects* and *video - clips - <class>* (`to_clips`). The
   *Videos* block of the Curation step lists the clips with objects of each class (consecutive active frames with
   labels or pre-annotations) and opens their frames in the gallery or the clips in FiftyOne.
+### Fixed
+
+- **Objects of several parts in CVAT tracks (#649).** Polygon tracks of one class sharing a CVAT group are read as
+  one object per frame, with the smallest track id of the group, instead of one object per part; writing it back
+  puts each part into its own track, a part added here starts a new track in the group (it used to be dropped) and
+  a part removed here hides its track on that frame. A loose part of an older project that was also moved in CVAT
+  before it was grouped is still recognised while its box overlaps the part by more than half and another part is
+  unchanged: the object is taken with the moved part and grouped by the next sync.
 
 ## 0.6.0 - 2026-12-01
 
