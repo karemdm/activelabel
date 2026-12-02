@@ -89,7 +89,10 @@ export function curationPanel(page) {
   let filterTotal = 0;  // the images of the filter now shown
   let noise = 0;
   const uniq = uniquenessBlock({ projectId, onChange: () => { grid.reload(); videoClips.load(); } });
-  const videoClips = videoClipsBlock({ projectId, onChange: () => after() });
+  const videoClips = videoClipsBlock({
+    projectId, ctx, jobStarted, onChange: () => after(),
+    openImages: (ids, text) => { ctx.panels.images.showIds(ids, null, text); page.showTab('images', true); },
+  });
   const txt = textSearchBlock({
     ...page,
     onFilter: (q) => {

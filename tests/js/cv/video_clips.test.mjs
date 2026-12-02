@@ -12,7 +12,7 @@ proto.showModal = function showModal() { this.setAttribute('open', ''); };
 proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MAX_CELLS, buckets, byClip, cellTitle, clock, frameRange, parseDistance, videoClipsBlock } =
+const { MAX_CELLS, OBJECTS_VIEW, buckets, byClip, cellTitle, classView, clock, frameRange, objectChip, parseDistance, videoClipsBlock } =
   await import('../../../src/activelabel/web/static/js/cv/video_clips.js');
 
 const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
@@ -214,4 +214,68 @@ test('a wrong distance is explained and not sent; a right one reloads the clips 
   });
   const gets = asked.filter(([m]) => m === 'GET').map(([, url]) => url);
   assert.deepEqual(gets, ['/api/projects/1/curation/video', '/api/projects/1/curation/video?distance=0.3']);
+});
+
+const OBJECTS = [
+  { label: 'car', ids: ['i0', 'i1', 'i2'], image: 'i0', first: 0, last: 10, start: 0, count: 3, objects: 4, preannotations: 1 },
+  { label: 'person', ids: ['i5'], image: 'i5', first: 25, last: 25, start: 4.2, count: 1, objects: 1, preannotations: 0 },
+];
+
+test('objectChip and classView name a clip with objects', () => {
+  assert.equal(objectChip({ name: 'street.mp4' }, OBJECTS[0]), 'car in street.mp4, frames 0 – 10: 3 frames');
+  assert.equal(classView('car'), 'video - clips - car');
+});
+
+test('the clips with objects are listed and open their frames in the gallery', async () => {
+  const opened = [];
+  await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1, openImages: (ids, text) => opened.push([ids, text]) });
+    await block.load();
+    const part = block.node.querySelector('.vclip-objects');
+    assert.match(part.querySelector('summary').textContent, /Clips with objects \(2\)/);
+    const rows = part.querySelectorAll('tbody tr');
+    assert.equal(rows.length, 2);
+    assert.match(rows[0].textContent, /car.*0 – 10 · 0:00.*4 · 1 pre-annotations/);
+    rows[0].querySelector('[data-act="vclip-gallery"]').click();
+  }, { overview: { videos: [{ ...VIDEO, objects: OBJECTS }], scored: true } });
+  assert.deepEqual(opened, [[['i0', 'i1', 'i2'], 'car in street.mp4, frames 0 – 10: 3 frames']]);
+});
+
+test('the FiftyOne buttons open the video views of the clips', async () => {
+  const asked = await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1, openImages: () => {} });
+    await block.load();
+    const buttons = [...block.node.querySelectorAll('button')];
+    buttons.find((b) => b.textContent === 'Clips with objects in FiftyOne').click();
+    await tick();
+    block.node.querySelector('.vclip-objects tbody tr:nth-child(2) button[title]').click();
+    await tick();
+  }, { overview: { videos: [{ ...VIDEO, objects: OBJECTS }], scored: true } });
+  const posts = asked.filter(([method]) => method === 'POST').map(([, url, body]) => [url, body.view]);
+  assert.deepEqual(posts, [
+    ['/api/projects/1/curation/video/fiftyone', OBJECTS_VIEW],
+    ['/api/projects/1/curation/video/fiftyone', 'video - clips - person'],
+  ]);
+});
+
+test('without objects the list says so and the clips button is off', async () => {
+  await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    assert.match(block.node.querySelector('.vclip-objects').textContent, /No active frame of this video has annotations/);
+    const clips = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Clips with objects in FiftyOne');
+    assert.equal(clips.disabled, true);
+  });
+});
+
+test('the list of clips with objects stays open when the block is drawn again', async () => {
+  await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1, openImages: () => {} });
+    await block.load();
+    const part = block.node.querySelector('.vclip-objects');
+    part.open = true;
+    part.dispatchEvent(new window.Event('toggle'));
+    await block.load();
+    assert.equal(block.node.querySelector('.vclip-objects').open, true);
+  }, { overview: { videos: [{ ...VIDEO, objects: OBJECTS }], scored: true } });
 });

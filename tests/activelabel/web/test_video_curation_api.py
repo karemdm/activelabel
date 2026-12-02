@@ -1,9 +1,15 @@
 import numpy as np
+import pytest
 from api_client import make_client
 from make_video import make_video
 
+from activelabel import fiftyone_bridge
 from activelabel.curation import similarity, uniqueness
 from activelabel.curation.video_clips import THIN_REASON
+from activelabel.errors import CodedError
+from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.tasks import Task
+from activelabel.web import video_curation_api
 
 BASE = "/api/projects/1/curation/video"
 
@@ -127,3 +133,62 @@ def test_without_embeddings_the_video_still_has_clips(tmp_path):
     video = client.get(BASE).json()["videos"][0]
     assert video["basis"] in ("hash", "none") and video["uniqueness"] is None
     assert len(video["clips"]) >= 1
+
+
+class Recorder:
+    """A stand-in for the progress handle of a job: keeps what it was told."""
+
+    def __init__(self):
+        self.calls = []
+
+    def update(self, done=None, total=None, message=None):
+        self.calls.append((done, total, message))
+
+    def share(self, start, end, message=None):
+        return lambda done, count: None
+
+
+def test_overview_lists_the_clips_with_objects_of_each_class(tmp_path):
+    client, state, info, ids = video_project(tmp_path)
+    labels = {
+        ids[0]: [Label("cat")],
+        ids[1]: [Label("cat")],
+        ids[2]: [Label("dog", score=0.6)],
+        ids[5]: [Label("cat")],
+    }
+    save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["cat", "dog"], labels, {}))
+    objects = client.get(BASE).json()["videos"][0]["objects"]
+    assert [(o["label"], o["ids"], o["first"], o["last"]) for o in objects] == [
+        ("cat", ids[:2], 0, 5),
+        ("dog", [ids[2]], 10, 10),
+        ("cat", [ids[5]], 25, 25),
+    ]
+    assert objects[1]["preannotations"] == 1 and objects[0]["count"] == 2 and objects[0]["image"] == ids[0]
+
+
+def test_opening_the_videos_in_fiftyone_is_a_job(tmp_path, monkeypatch):
+    client, state, _, _ = video_project(tmp_path)
+    seen = []
+    monkeypatch.setattr(video_curation_api, "_open_videos_job", lambda *args: seen.append(args) or {})
+    job = client.post(f"{BASE}/fiftyone", json={"view": "video - frames"}).json()
+    assert job["kind"] == "fiftyone"
+    assert client.post(f"{BASE}/fiftyone", json={"view": "x" * 301}).status_code == 422
+    assert client.post("/api/projects/9/curation/video/fiftyone", json={}).status_code == 404
+
+
+def test_the_videos_job_opens_the_video_dataset(tmp_path, monkeypatch):
+    _, state, _, _ = video_project(tmp_path)
+    opened = []
+    monkeypatch.setattr(fiftyone_bridge, "sync_dataset", lambda *args, **kwargs: "frames")
+    monkeypatch.setattr(fiftyone_bridge, "publish_videos", lambda frames, manifest, annotations: "videos")
+    monkeypatch.setattr(
+        fiftyone_bridge, "launch_app", lambda dataset, view: opened.append((dataset, view)) or "url"
+    )
+    run = video_curation_api._open_videos_job
+    progress = Recorder()
+    result = run(state.project(1), state.manifest(1), state.store.dir(1), "video - frames", progress)
+    assert result == {"url": "url", "view": "video - frames", "step": "curation"}
+    assert opened == [("videos", "video - frames")] and progress.calls[-1] == (100, None, None)
+    monkeypatch.setattr(fiftyone_bridge, "publish_videos", lambda frames, manifest, annotations: None)
+    with pytest.raises(CodedError, match="No stored video"):
+        run(state.project(1), state.manifest(1), state.store.dir(1), None, Recorder())

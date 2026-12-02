@@ -4,6 +4,7 @@ import pytest
 from activelabel.constants import ACTIVE, EXCLUDED
 from activelabel.curation import video_clips
 from activelabel.images.manifest import ImageRecord
+from activelabel.labels import Label
 
 
 def frame(n, video="v", status=ACTIVE, phash="", issues=(), reason="", time=None):
@@ -149,3 +150,44 @@ def test_analyse_counts_per_clip_and_per_video():
 def test_analyse_of_a_video_without_scores_has_no_mean():
     result = video_clips.analyse([frame(0), frame(1)], {}, {})
     assert result["uniqueness"] is None and result["clips"][0]["uniqueness"] is None
+
+
+def box(cls, score=None):
+    return Label(cls, bbox=[0.1, 0.1, 0.2, 0.2], score=score)
+
+
+def test_object_clips_are_runs_of_consecutive_active_frames_per_class():
+    frames = [frame(n, time=n / 2) for n in range(7)]
+    frames[3].status = EXCLUDED  # left out: frames 2 and 4 are consecutive
+    labels = {
+        "v0": [box("car"), box("car")],
+        "v1": [box("car"), box("person", 0.7)],
+        "v2": [box("person")],
+        "v3": [box("car")],
+        "v4": [box("person", 0.9)],
+        "v6": [box("car"), Label("speed", value=3.0)],  # a regression value is not an object
+    }
+    clips = video_clips.object_clips(frames, labels)
+    assert [(c.label, c.ids) for c in clips] == [
+        ("car", ["v0", "v1"]),
+        ("person", ["v1", "v2", "v4"]),
+        ("car", ["v6"]),
+    ]
+    car, person, _ = clips
+    assert (car.first, car.last, car.start, car.objects, car.preannotations) == (0, 1, 0.0, 3, 0)
+    assert (person.objects, person.preannotations) == (3, 2)
+    assert person.row() == {
+        "label": "person", "ids": ["v1", "v2", "v4"], "image": "v1", "first": 1, "last": 4, "start": 0.5,
+        "count": 3, "objects": 3, "preannotations": 2,
+    }  # fmt: skip
+
+
+def test_object_clips_of_any_class_join_the_classes():
+    frames = [frame(n) for n in range(5)]
+    labels = {"v0": [box("car")], "v1": [box("person")], "v3": [box("dog")]}
+    clips = video_clips.object_clips(frames, labels, by_class=False)
+    assert [(c.label, c.ids, c.objects) for c in clips] == [
+        (video_clips.ANY_CLASS, ["v0", "v1"], 2),
+        (video_clips.ANY_CLASS, ["v3"], 1),
+    ]
+    assert video_clips.object_clips(frames, {}) == []

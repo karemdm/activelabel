@@ -206,6 +206,9 @@ project is its *type*.)
    has issues), and a table of its clips. *Keep 1 frame in every N* keeps the first frame of every block of N
    (or the most unique one) and excludes the rest of a clip or of every clip, after a confirmation that says how
    many frames stay and how many go; *Restore* brings back only the frames that this action excluded.
+   *Clips with objects* lists, per class, the runs of consecutive frames with labels or pre-annotations, to open in
+   the gallery or in FiftyOne's video views (`to_frames`, `to_clips`, on a video dataset of the stored videos made
+   from the frames already extracted).
 
    *Possible label errors and hard images* compares a saved model's predictions with the labels (API for now;
    a job of the global queue, on the lane of the device you choose): FiftyOne Brain's mistakenness says how

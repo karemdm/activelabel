@@ -15,12 +15,14 @@ from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate import sessions
 from activelabel.annotate.fo_labels import fingerprint, labels_from_fo
 from activelabel.attributes import AttributeSpec, check_attributes
+from activelabel.curation import video_fiftyone
 from activelabel.fiftyone_bridge import resolve_view
 from activelabel.fiftyone_names import recorded_name
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import set_tags
 from activelabel.labels import AnnotationSet, Label
 from activelabel.projects import Project
+from activelabel.storage import write_json
 from activelabel.sync.links import label_hash
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
@@ -442,6 +444,33 @@ def test_video_task_view_groups_frames(tmp_path, project):
     assert view._is_dynamic_groups  # noqa: SLF001
     assert len(view) == 2  # two videos, two groups
     assert view.get_dynamic_group("va").values("frame_number") == [10, 30]
+
+
+def test_sync_publishes_the_stored_videos_as_a_video_dataset(tmp_path, project):
+    manifest = _video_manifest(tmp_path)
+    (tmp_path / "videos").mkdir()
+    (tmp_path / "videos" / "va.mp4").write_bytes(b"x")  # only "va" is stored: "vb" is left out
+    info = {"id": "va", "name": "a.mp4", "fps": 10.0, "frames": 40, "duration": 4.0, "width": 64,
+            "height": 48, "size_bytes": 1}  # fmt: skip
+    write_json(tmp_path / "videos.json", [info])
+    labels = {
+        "v0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])],
+        "v2": [Label("cat", bbox=[0.2, 0.2, 0.2, 0.2], score=0.5)],
+    }
+    dataset = bridge.sync_dataset(
+        project, manifest, AnnotationSet(Task.DETECTION, ["cat", "dog"], labels, {})
+    )
+    name = video_fiftyone.video_dataset_name(dataset.name)
+    try:
+        videos = fo.load_dataset(name)
+        assert videos.values("video") == ["va"] and sorted(videos.first().frames.keys()) == [11, 31]
+        assert videos.first().frames[11]["predictions"].detections[0].label == "cat"  # the pre-annotation
+        assert videos.load_saved_view(f"{video_fiftyone.CLASS_VIEW_PREFIX}cat").values("support") == [
+            [11, 31]
+        ]
+    finally:
+        assert bridge.delete_dataset(tmp_path, 1, dataset.name) is True
+    assert not fo.dataset_exists(name)
 
 
 def test_refresh_after_task_deleted(tmp_path, project):

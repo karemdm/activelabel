@@ -251,7 +251,13 @@ excluídos, quantos são quase duplicados e a unicidade média, uma *Linha do te
 azul = mais único; riscado = excluído; barra amarela = com problemas) e uma tabela de clips. *Manter 1 frame a
 cada N* deixa o primeiro frame de cada bloco de N (ou o mais único) e exclui o resto de um clip ou de todos, numa
 só ação, depois de uma confirmação que diz quantos frames ficam e quantos saem. *Restaurar* traz de volta só os
-frames que essa ação excluiu.
+frames que essa ação excluiu. *Clips com objetos* lista, por classe, os trechos de frames ativos seguidos que têm
+anotações ou pré-anotações da classe (um frame excluído é pulado), com quantos objetos e quantas pré-anotações
+esperam revisão: *Ver na galeria* mostra os frames do clip na galeria de imagens para revisar, e *FiftyOne* abre os
+clips daquela classe nas visões de vídeo do FiftyOne. Para isso o ActiveLabel publica os vídeos guardados também
+como um dataset de vídeo do FiftyOne (`<dataset do projeto>-videos`), com os frames já extraídos (nada é extraído de
+novo) e as visões salvas *video - frames* (`to_frames`), *video - clips with objects* e *video - clips - <classe>*
+(`to_clips`); os botões *Frames dos vídeos no FiftyOne* e *Clips com objetos no FiftyOne* abrem o App nele.
 
 ### Grupo Modelo
 

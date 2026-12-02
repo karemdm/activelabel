@@ -48,6 +48,7 @@ from activelabel import fiftyone_plugin
 from activelabel.annotate import sessions
 from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
 from activelabel.attributes import AttributeSpec, clean_label
+from activelabel.curation import video_fiftyone
 from activelabel.curation.fiftyone_workspace import save_workspace
 from activelabel.curation.issues import ISSUES, NEAR_DUPLICATE, load_duplicate_of
 from activelabel.fiftyone_names import record_name, recorded_name
@@ -197,7 +198,8 @@ def delete_dataset(project_dir: Path, project_id: int, recorded: str | None) -> 
     """Delete the dataset of a project that is being deleted (``project_dir`` need not exist any more).
 
     Only a dataset recorded for the project, or the old plain name when it holds this project's
-    images, is deleted. Never raises: a failure is logged, the project is gone anyway.
+    images, is deleted, with its video dataset (:mod:`activelabel.curation.video_fiftyone`). Never raises:
+    a failure is logged, the project is gone anyway.
 
     Args:
         project_dir: the folder the project had.
@@ -209,6 +211,8 @@ def delete_dataset(project_dir: Path, project_id: int, recorded: str | None) -> 
     """
     try:
         name = recorded or _legacy_name(project_dir, project_id)
+        if name and fo.dataset_exists(video_fiftyone.video_dataset_name(name)):
+            fo.delete_dataset(video_fiftyone.video_dataset_name(name))
         if name and fo.dataset_exists(name):
             fo.delete_dataset(name)
             return True
@@ -1089,8 +1093,9 @@ def sync_dataset(
     ``curation - quality issues``, ``curation - excluded``, ``curation - near duplicates`` and
     one ``curation - <issue>`` per issue (spaces instead of underscores) are refreshed too, and so is
     one saved view ``task-<id>`` per task (description ``Task: <name>``); views of deleted tasks
-    are removed. A new sample starts with the image tags the project keeps (``tags.json``); an existing
-    one keeps the tags it has in FiftyOne. Every sample gets ``task``, ``task_name``, ``job``,
+    are removed. The frames of the stored videos are published as a video dataset too
+    (:func:`publish_videos`). A new sample starts with the image tags the project keeps (``tags.json``); an
+    existing one keeps the tags it has in FiftyOne. Every sample gets ``task``, ``task_name``, ``job``,
     ``position`` and, for video frames, ``video``, ``video_name``, ``frame_number`` and ``time``. The
     ``ground_truth`` of an image in an open FiftyOne annotation session that was edited in FiftyOne is not
     overwritten (the edits are not in the project yet); every other sample shows the project's labels and
@@ -1185,9 +1190,33 @@ def sync_dataset(
     dataset.save()
     tidy_app(dataset)
     _save_views(dataset, tasks)
+    publish_videos(dataset, manifest, annotations)
     report(total, total)
     refresh_app(dataset)
     return dataset
+
+
+def publish_videos(
+    dataset: fo.Dataset, manifest: Manifest, annotations: AnnotationSet | None
+) -> fo.Dataset | None:
+    """Refresh the video dataset of the project (FiftyOne's video views, see :mod:`video_fiftyone`).
+
+    Never raises: the image dataset is what the rest of ActiveLabel uses, so a failure is only logged.
+
+    Args:
+        dataset: the project's (image) dataset, just refreshed.
+        manifest: images of the project.
+        annotations: labels and pre-annotations, or None when there is none yet.
+
+    Returns:
+        The video dataset, or None when the project has no stored video or it could not be built.
+    """
+    try:
+        labels = annotations.images if annotations else {}
+        return video_fiftyone.publish(dataset, manifest.project_dir, manifest.all(), labels, LABEL_FIELDS)
+    except Exception:  # noqa: BLE001 - an extra dataset: the project's own stays usable
+        log.warning("Could not publish the video dataset of %s", dataset.name, exc_info=True)
+        return None
 
 
 #: Label attributes FiftyOne puts in a generated schema that a person never edits by hand. They are left
