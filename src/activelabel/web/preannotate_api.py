@@ -32,6 +32,9 @@ class StartBody(BaseModel):
     device: str = "auto"
     options: dict[str, Any] | None = None  # inference parameters (see preannotate_options); missing: defaults
     classes: list[str] | None = None  # classes to write; None: every class of the model the project has
+    # open-vocabulary model (#625): the texts to look for, per class (a string or a list); None: the saved
+    # ones (see preannotate_options.resolve_prompts)
+    prompts: dict[str, str | list[str]] | None = None
 
 
 class ReviewBody(BaseModel):
@@ -59,7 +62,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
     Returns:
         The models of the project that can pre-annotate, each with its details (an own model that is not
         ready yet, #728, is listed with ``supported`` false and its ``blocker``; an open-vocabulary model,
-        #625, has ``open_vocabulary`` and the project's classes).
+        #625, has ``open_vocabulary``, the project's classes and the ``prompts`` saved by its last run).
     """
     project = state.project(project_id)
     project_task = project.task
@@ -81,6 +84,7 @@ def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
                 "label": card.get("label") or (spec.label if spec else card["model"]),
                 "public": public,
                 "open_vocabulary": bool(card.get("open_vocabulary")),
+                "prompts": dict(card.get("prompts") or {}),
                 "own": own,
                 "blocker": reason,
                 "missing": missing,
@@ -135,7 +139,9 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         body: The task, the model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
             (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
             ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
-            project's left/right pairs: ``tta_needs_flip_pairs``).
+            project's left/right pairs: ``tta_needs_flip_pairs``); an open-vocabulary model (#625) also
+            takes the ``prompts`` of each class (checked by ``preannotate_options.resolve_prompts``; saved on
+            the model's card for its next run).
         state: The shared state of the application.
 
     Returns:
@@ -200,6 +206,8 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         schema = state.project(project_id).keypoint_schema()
         preannotate_options.check_tta(kind, options, preannotate_options.flip_pairs(schema, points))
         classes = preannotate_options.resolve_classes(info.get("classes") or [], body.classes)
+        texts = card.get("prompts") if body.prompts is None else body.prompts
+        prompts = preannotate_options.resolve_prompts(texts, classes) if info.get("open_vocabulary") else None
     except CodedError as error:
         raise bad_request(error) from None
     try:
@@ -214,6 +222,8 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         for r in runs.list()
     ):
         raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
+    if prompts is not None:  # the next run of this model starts from these texts
+        ModelStore(project_dir).update(body.model, prompts={**(card.get("prompts") or {}), **prompts})
     task_name = next((t["name"] for t in preannotate.task_counts(project_dir) if t["id"] == body.task), "")
     run = runs.create(
         model=body.model,
@@ -224,6 +234,7 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         threshold=options.get("confidence"),  # a regression model has none
         options=options,
         classes=classes,
+        **({} if prompts is None else {"prompts": prompts}),
         total=len(images),
         device=device,
     )

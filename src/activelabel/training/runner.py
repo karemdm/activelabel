@@ -1539,7 +1539,8 @@ class TrainingRunner:
                 kind, stored if stored is not None else {"confidence": float(run["threshold"])}
             )
             keep = run.get("classes")
-            spec = self.prediction_spec(predictor, items, options, keep, str(run.get("device") or "auto"))
+            device = str(run.get("device") or "auto")
+            spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
             spec_file = tmp / "spec.json"
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
             events = _PredictionEvents(
@@ -1681,6 +1682,7 @@ class TrainingRunner:
         options: dict[str, Any],
         keep: Any,
         device: str,
+        prompts: dict[str, list[str]] | None = None,
     ) -> dict[str, Any]:
         """What the prediction worker (``predict.py``) reads.
 
@@ -1691,10 +1693,13 @@ class TrainingRunner:
                 absent for a regression model).
             keep: the classes to keep (None: every class; regression: the targets).
             device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
+            prompts: the texts an open-vocabulary model looks for, per class (recorded by the run; a class
+                without texts is looked for by its name).
 
         Returns:
             The spec (``spec.json``); the ``public`` part of an open-vocabulary model (#625) has the
-            ``queries``: the project's classes to keep, as typed.
+            ``queries`` (the texts to look for: the names of the project's classes to keep, or their texts)
+            and ``query_classes`` (the class of each text, which its objects are written with).
         """
         card = predictor.card
         spec: dict[str, Any] = {
@@ -1719,9 +1724,15 @@ class TrainingRunner:
                 "mapping": dict(card.get("mapping") or {}),
                 "task": predictor.public.task_kind,
             }
-            if predictor.public.open_vocabulary:  # the classes to look for, by name (#625)
-                classes = predictor.project.classes
-                spec["public"]["queries"] = [c for c in classes if keep is None or c in keep]
+            if predictor.public.open_vocabulary:  # the classes to look for, by name or by their texts (#625)
+                pairs = [
+                    (text, c)
+                    for c in predictor.project.classes
+                    if keep is None or c in keep
+                    for text in (prompts or {}).get(c) or [c]
+                ]
+                spec["public"]["queries"] = [text for text, _ in pairs]
+                spec["public"]["query_classes"] = [c for _, c in pairs]
         else:
             model = predictor.model
             assert model is not None

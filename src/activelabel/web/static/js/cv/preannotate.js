@@ -19,6 +19,26 @@ export function modelOptionText(m) {
   return [m.current ? `m${m.number} (${t('md.current')})` : `m${m.number}`, m.label].filter(Boolean).join(' · ');
 }
 
+/* the texts an open-vocabulary model looks for (#625): the server checks the same limits */
+const PROMPT_MAX = 200;
+const PROMPTS_PER_CLASS = 10;
+
+/** The texts written for one class of an open-vocabulary model (#625), split as the server does: by commas or lines,
+ *  trimmed, without empty ones or repeats.
+ *  @param {string} text What the person wrote.
+ *  @returns {string[]} The texts, in the order written. */
+export const splitPrompts = (text) => [...new Set(String(text).split(/[,\n]/).map((p) => p.trim()).filter(Boolean))];
+
+/** What is wrong with the texts of one class, as a text key, or null.
+ *  @param {string} text What the person wrote.
+ *  @returns {string|null} `pre.prompt_empty`, `pre.prompt_long`, `pre.prompt_many` or null. */
+export function promptProblem(text) {
+  const texts = splitPrompts(text);
+  if (!texts.length) return 'pre.prompt_empty';
+  if (texts.some((p) => p.length > PROMPT_MAX)) return 'pre.prompt_long';
+  return texts.length > PROMPTS_PER_CLASS ? 'pre.prompt_many' : null;
+}
+
 /* the texts that say "values" instead of "labels" or "classes" in a regression project (#712) */
 const VALUE_TEXTS = {
   'pre.accept_text': 'pre.accept_text_values',
@@ -121,6 +141,7 @@ export function preannotateBlock(page, hooks) {
       const s = model ? settingsOf(model) : { options: {}, classes: null };
       const json = { model: form.model, task: form.task, scope: form.scope, device: form.device, options: sentOptions(model) };
       if (s.classes) json.classes = s.classes;
+      if (model && model.open_vocabulary) json.prompts = Object.fromEntries(chosenClasses(model).map((c) => [c, promptOf(model, c)]));
       await api('POST', `/projects/${projectId}/preannotations`, { json });
       live.textContent = t('pre.started');
     } catch (err) { toastError(err); }
@@ -254,6 +275,7 @@ export function preannotateBlock(page, hooks) {
   function settingsProblem(model) {
     const s = settingsOf(model);
     if (usableClasses(model).length && !chosenClasses(model).length) return t(tk('pre.classes_none'));
+    if (model.open_vocabulary && chosenClasses(model).some((c) => promptProblem(promptOf(model, c)))) return t('pre.opt_fix');
     return (model.options || []).some((o) => o.name in s.options && optionError(o, s.options[o.name])) ? t('pre.opt_fix') : null;
   }
   /* one line: what differs from the defaults (the first three, then "+n") */
@@ -294,6 +316,42 @@ export function preannotateBlock(page, hooks) {
       el('input', { type: 'number', id, min: String(Math.floor(o.min / o.step + 1e-9) * o.step), max: String(o.max), step: String(o.step), value: String(v), 'aria-describedby': hintId, 'aria-invalid': error ? 'true' : null,
         onchange: (e) => setOption(model, o, e.target.value) }),
       hint);
+  }
+  /* --- the texts an open-vocabulary model looks for (#625): the class name, or what the person wrote; the server
+     saves them with the model, so the next run starts from them; edits not sent yet are remembered here --- */
+  function promptOf(model, name) {
+    const edited = (settingsOf(model).prompts || {})[name];
+    if (edited != null) return edited;
+    const saved = (model.prompts || {})[name];
+    return saved && saved.length ? saved.join(', ') : name;
+  }
+  const promptEdited = (model, name) => splitPrompts(promptOf(model, name)).join(',') !== name;
+  function setPrompt(model, name, text, redraw = true) {
+    const s = settingsOf(model);
+    s.prompts = { ...(s.prompts || {}), [name]: text };
+    remember();
+    if (redraw) draw(true);
+  }
+  function promptField(model, name, i) {
+    const id = `pre-prompt-${i}`;
+    const text = promptOf(model, name);
+    const problem = promptProblem(text);
+    const hintId = `${id}-hint`;
+    const edited = promptEdited(model, name);
+    return el('div', { class: `field pre-opt${edited ? ' is-changed' : ''}` },
+      el('div', { class: 'pre-opt-head' }, el('label', { for: id }, name),
+        edited ? el('button', { type: 'button', class: 'pre-reset', 'aria-label': t('pre.prompt_reset_one', { name }), onclick: () => setPrompt(model, name, name) }, t('pre.prompt_reset')) : null),
+      el('textarea', { id, rows: '2', 'aria-describedby': problem ? hintId : null, 'aria-invalid': problem ? 'true' : null,
+        oninput: (e) => setPrompt(model, name, e.target.value, false), onchange: (e) => setPrompt(model, name, e.target.value) }, text),
+      problem ? el('p', { class: 'hint pre-opt-error', id: hintId }, t(problem, { max: num(problem === 'pre.prompt_long' ? PROMPT_MAX : PROMPTS_PER_CLASS) })) : null);
+  }
+  function promptsBlock(model) {
+    const chosen = model.open_vocabulary ? chosenClasses(model) : [];
+    if (!chosen.length) return null;
+    return el('div', { class: 'pre-set-block pre-prompts' },
+      el('h4', null, t('pre.prompts_title')),
+      el('p', { class: 'hint' }, t('pre.prompts_help')),
+      el('div', { class: 'pre-opts' }, ...chosen.map((c, i) => promptField(model, c, i))));
   }
   function classesBlock(model) {
     const all = model.classes || [];
@@ -339,6 +397,8 @@ export function preannotateBlock(page, hooks) {
     if (!schema.length && !usable.length) return null;
     const problem = settingsProblem(model);
     const parts = summaryParts(s.options, schema, chosenClasses(model).length, usable.length);
+    const prompts = model.open_vocabulary ? chosenClasses(model).filter((c) => promptEdited(model, c) && !promptProblem(promptOf(model, c))).length : 0;
+    if (prompts) parts.unshift(tn('pre.set_prompts', prompts));
     const basic = schema.filter((o) => o.level === 'basic');
     const more = schema.filter((o) => o.level !== 'basic');
     const moreChanged = more.some((o) => o.name in s.options);
@@ -357,6 +417,7 @@ export function preannotateBlock(page, hooks) {
           more.length ? el('details', { class: 'pre-more', open: form.more || moreChanged, ontoggle: (e) => { form.more = e.currentTarget.open; } },
             el('summary', null, t('pre.params_more')),
             el('div', { class: 'pre-opts' }, ...more.map((o) => optionField(model, o)))) : null) : null,
+        promptsBlock(model),   // a full row under the classes and the parameters (#625)
         problem && problem !== t(tk('pre.classes_none')) ? el('p', { class: 'pre-note warn', id: 'pre-set-problem' }, icon('warning', 16), problem) : null,   // no classes: said once, under them (#663)
         anyChanged ? el('div', { class: 'pre-set-foot' }, el('button', { type: 'button', class: 'btn small', onclick: () => { settings[model.number] = { options: {}, classes: null }; remember(); draw(true); } }, t('pre.set_reset_all'))) : null));
   }
@@ -368,7 +429,8 @@ export function preannotateBlock(page, hooks) {
     const confidence = options.confidence != null ? options.confidence : r.threshold;
     const conf = confidence != null ? `${t('pre.threshold')} ${nf3.format(confidence)}` : null;   // a regression model has none (#712)
     const rest = summaryParts(options, schema.filter((o) => o.name !== 'confidence'), r.classes ? r.classes.length : null, model ? usableClasses(model).length : (r.classes || []).length);
-    return [conf, ...rest].filter(Boolean).join(' · ') || t('pre.set_default');
+    const prompts = Object.entries(r.prompts || {}).filter(([c, texts]) => texts.join(',') !== c).length;   // #625
+    return [conf, prompts ? tn('pre.set_prompts', prompts) : null, ...rest].filter(Boolean).join(' · ') || t('pre.set_default');
   }
   function repeatRun(r) {
     const model = (data.models || []).find((m) => m.number === r.model && m.supported);
@@ -379,6 +441,7 @@ export function preannotateBlock(page, hooks) {
     const usable = usableClasses(model);
     const classes = r.classes ? usable.filter((c) => r.classes.includes(c)) : null;
     settings[model.number] = { options, classes: classes && classes.length < usable.length ? classes : null };
+    if (r.prompts) settings[model.number].prompts = Object.fromEntries(Object.entries(r.prompts).map(([c, texts]) => [c, texts.join(', ')]));
     remember();
     Object.assign(form, { model: model.number, task: r.task, scope: r.scope, open: true });
     draw(true);

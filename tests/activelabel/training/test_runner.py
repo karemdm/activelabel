@@ -1320,6 +1320,12 @@ def test_an_open_vocabulary_model_looks_for_the_classes_kept_by_name(setup):
     assert spec["public"]["queries"] == ["cat", "dog"] and spec["public"]["builder"].startswith("owlvit:")
     every = runner.prediction_spec(predictor, [], {"confidence": 0.1}, None, "cpu")["public"]["queries"]
     assert every == ["cat", "traffic light", "dog"]  # the project's current classes, as typed
+    prompts = {"traffic light": ["a traffic light on a pole", "traffic signal"], "dog": ["dog"]}
+    written = runner.prediction_spec(
+        predictor, [], {"confidence": 0.1}, ["traffic light", "cat"], "cpu", prompts
+    )
+    assert written["public"]["queries"] == ["cat", "a traffic light on a pole", "traffic signal"]
+    assert written["public"]["query_classes"] == ["cat", "traffic light", "traffic light"]
     state.store.update(1, classes=[])
     with pytest.raises(RunnerError, match="no class for this open-vocabulary model"):
         runner.predictor(1, number)

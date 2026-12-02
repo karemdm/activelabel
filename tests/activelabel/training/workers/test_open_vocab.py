@@ -80,6 +80,32 @@ def test_an_engine_looks_for_the_queries_in_a_photo(ov, arch):
         ov.OpenVocabEngine(model, processor, arch, [], 0.0)
 
 
+def test_the_score_of_a_class_is_the_best_of_its_texts(ov):
+    torch = ov.torch
+    scores = torch.tensor([[0.1, 0.7, 0.2], [0.5, 0.3, 0.9]])
+    assert ov.class_scores(scores, [0, 0, 1]).tolist() == [
+        [pytest.approx(0.7), pytest.approx(0.2)],
+        [pytest.approx(0.5), pytest.approx(0.9)],
+    ]
+    assert ov.class_scores(scores, [0, 1, 2]).tolist() == scores.tolist()  # one text per class: unchanged
+
+
+def test_a_seeded_tiny_owl_vit_merges_the_texts_of_a_class(ov):
+    """#625: with texts grouped by class, each box keeps the best score of its class's texts."""
+    ov.torch.manual_seed(0)
+    model, processor = tiny_owl(ov, "owlvit")
+    photo = Image.new("RGB", (50, 40), (90, 140, 200))
+    queries = ["cat", "a cat", "dog"]
+    each = ov.OpenVocabEngine(model, processor, "owlvit", queries, 0.0).run(photo)
+    merged = ov.OpenVocabEngine(model, processor, "owlvit", queries, 0.0, [0, 0, 1]).run(photo)
+    assert set(merged["labels"]) <= {1, 2} and len(merged["boxes"]) == len(each["boxes"])
+    assert merged["scores"] == pytest.approx(each["scores"])  # the same boxes, the best text of each
+    as_class = {1: 1, 2: 1, 3: 2}  # "cat" and "a cat" are class 1, "dog" class 2
+    assert sorted(
+        (round(s, 5), c) for s, c in zip(merged["scores"], merged["labels"], strict=True)
+    ) == sorted((round(s, 5), as_class[q]) for s, q in zip(each["scores"], each["labels"], strict=True))
+
+
 def test_open_engine_loads_the_checkpoint_of_the_builder(ov, monkeypatch):
     model, processor = tiny_owl(ov, "owlv2")
     asked = []
@@ -141,6 +167,10 @@ def test_yolo_world_looks_for_the_queries_as_its_classes(world, monkeypatch):
     found = engine.run(Image.new("RGB", (1280, 640)))  # letterbox: half size, 160 px of padding above
     assert found["labels"] == [2] and found["scores"] == [pytest.approx(0.8)]
     assert found["boxes"][0] == pytest.approx([576.0, 192.0, 704.0, 448.0])
+    two = world.open_engine(
+        "yolo_world:yolov8s-worldv2.pt", ["a cat", "cat", "traffic light"], "cpu", 0.1, [0, 0, 1]
+    )
+    assert two.count == 2 and two.run(Image.new("RGB", (1280, 640)))["labels"] == [2]  # the class of the text
     with pytest.raises(ValueError, match="at least one class"):
         world.open_engine("yolo_world:yolov8s-worldv2.pt", [], "cpu", 0.1)
     monkeypatch.setattr(world, "ultralytics", None)
