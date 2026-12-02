@@ -1,0 +1,157 @@
+"""Tests of the curation endpoints (``activelabel.web.curation_api``)."""
+
+import threading
+import time
+
+from api_client import make_client, upload
+from sample_images import make_image
+
+from activelabel.curation import quality
+from activelabel.curation.issues import Thresholds, curation_path, load_thresholds, save_thresholds
+from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.storage import read_json, write_json
+from activelabel.tasks import Task
+
+
+def setup_project(tmp_path, task="detection"):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": task})
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
+    assert upload(client, 1, paths).json()["added"] == 2
+    return client, state
+
+
+def wait_job(client, project_id, job_id, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
+        if job["status"] in ("done", "failed", "cancelled"):
+            return job
+        time.sleep(0.05)
+    raise AssertionError("job did not finish")
+
+
+def setup(tmp_path, task="segmentation", with_labels=True):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": task})
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(3)]
+    upload(client, 1, paths)
+    ids = [r.id for r in state.manifest(1).all()]
+    if with_labels:
+        images = {
+            ids[0]: [Label("cat", bbox=[0.1, 0.1, 0.4, 0.3], polygons=[POLY]), Label("dog", polygons=[POLY])],
+            ids[1]: [Label("cat", polygons=[POLY])],
+            ids[2]: [],
+        }
+        gt = AnnotationSet(Task(task), ["cat", "dog"], images, {"format": "coco"})
+        save_annotations(state.store.dir(1), gt)
+    return client, state, ids
+
+
+POLY = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.4]]
+
+
+def test_steps_need_images(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Empty", "task": "detection"})
+    analyze = client.post("/api/projects/1/curation/analyze", json={})
+    assert analyze.status_code == 400 and "images" in analyze.json()["detail"]
+    files = [("files", ("a.json", b"{}"))]
+    assert client.post("/api/projects/1/annotations", files=files).status_code == 400
+
+
+def test_curation_analyze_thresholds_and_suggestions(tmp_path):
+    client, _ = setup_project(tmp_path)
+    job = client.post("/api/projects/1/curation/analyze", json={}).json()
+    done = wait_job(client, 1, job["id"])
+    assert done["status"] == "done", done["error"]
+    assert done["result"]["measured"] == 2
+    overview = client.get("/api/projects/1/curation").json()
+    assert overview["totals"]["measured"] == 2 and "blur_relative" in overview["thresholds"]
+    assert client.get("/api/projects/1").json()["steps"]["curation"] == "analyzed"
+    changed = client.put("/api/projects/1/curation/thresholds", json={"min_side": 1000}).json()
+    assert changed["issues"]["small"] == 2 and changed["thresholds"]["min_side"] == 1000
+    assert client.put("/api/projects/1/curation/thresholds", json={"nope": 1}).status_code == 400
+    out_of_range = client.put("/api/projects/1/curation/thresholds", json={"dark": -5})
+    assert out_of_range.status_code == 400 and out_of_range.json()["code"] == "curation_threshold_range"
+    pair = {"blur_floor": 500, "blur_ceiling": 5}
+    contradiction = client.put("/api/projects/1/curation/thresholds", json=pair)
+    assert contradiction.status_code == 400 and contradiction.json()["code"] == "curation_threshold_order"
+    assert client.get("/api/projects/1/curation").json()["thresholds"]["blur_floor"] != 500  # nothing saved
+    assert isinstance(client.get("/api/projects/1/curation/suggested").json()["ids"], list)
+    small = client.get("/api/projects/1/images", params={"issue": "small"}).json()
+    assert small["total"] == 2
+
+
+def test_asking_for_the_analysis_again_while_it_waits_gives_the_same_job(tmp_path, monkeypatch):
+    """#603: the API queued the same analysis again (41 jobs for 6 projects); now it gives the waiting one."""
+    client, _ = setup_project(tmp_path)
+    gate = threading.Event()
+    real = quality.measure_images
+    monkeypatch.setattr(quality, "measure_images", lambda *a, **k: gate.wait(10) and real(*a, **k))
+    first = client.post("/api/projects/1/curation/analyze", json={}).json()
+    second = client.post("/api/projects/1/curation/analyze", json={}).json()
+    assert second["id"] == first["id"]
+    gate.set()
+    assert wait_job(client, 1, first["id"])["status"] == "done"
+    third = client.post("/api/projects/1/curation/analyze", json={}).json()
+    assert third["id"] != first["id"]  # once finished, a new analysis can be asked
+    wait_job(client, 1, third["id"])
+
+
+def test_curation_distributions_of_the_project_and_of_a_part(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a", "b"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(10)]
+    assert upload(client, 1, paths).status_code == 200
+    ids = [r.id for r in state.manifest(1).all()]
+    labels = {i: [Label("a" if k % 2 else "b", bbox=[0, 0, 0.5, 0.5])] for k, i in enumerate(ids[:6])}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a", "b"], labels, {}))
+    whole = client.get("/api/projects/1/curation/distributions")
+    assert whole.status_code == 200
+    body = whole.json()
+    assert body["images"] == 10 and body["without_annotations"] == 4
+    assert {c["name"]: c["objects"] for c in body["classes"]} == {"a": 3, "b": 3}
+    assert {b["key"]: b["objects"] for b in body["box_area"]}["large"] == 6
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    parts = [
+        client.get("/api/projects/1/curation/distributions", params={"dataset": 1, "part": p}).json()
+        for p in ("train", "val", "test")
+    ]
+    assert sum(p["images"] for p in parts) == 6 and sum(p["boxes"] for p in parts) == 6
+    errors = {
+        "dataset_required": {"part": "train"},
+        "dataset_not_found": {"dataset": 9},
+        "part_unknown": {"dataset": 1, "part": "x"},
+    }
+    for code, params in errors.items():
+        response = client.get("/api/projects/1/curation/distributions", params=params)
+        assert response.json()["code"] == code, response.text
+    assert client.get("/api/projects/9/curation/distributions").status_code == 404
+
+
+def test_reset_curation(tmp_path):
+    client, state, ids = setup(tmp_path, with_labels=False)
+    folder = state.store.dir(1)
+    manifest = state.manifest(1)
+    manifest.update({i: {"metrics": {"brightness": 100.0}, "issues": ["dark"], "phash": "ff"} for i in ids})
+    save_thresholds(folder, Thresholds(dark=50.0))
+    write_json(curation_path(folder), {**read_json(curation_path(folder)), "duplicate_of": {"a": "b"}})
+    assert client.get("/api/projects/1").json()["steps"]["curation"] == "analyzed"
+    assert client.delete("/api/projects/1/curation").json() == {"reset": 3}
+    overview = client.get("/api/projects/1").json()
+    assert overview["steps"]["curation"] == "not_analyzed" and overview["counts"]["with_issues"] == 0
+    assert all(not r.phash and not r.metrics and not r.issues for r in manifest.all())
+    assert load_thresholds(folder).dark == 50.0
+    assert "duplicate_of" not in read_json(curation_path(folder))  # "not analysed" again
+    assert client.delete("/api/projects/9/curation").status_code == 404
+
+
+def test_reset_curation_is_refused_while_a_job_runs(tmp_path):
+    client, state, _ = setup(tmp_path, with_labels=False)
+    release = threading.Event()
+    state.jobs.submit(1, "slow", lambda progress: release.wait(5) and {})
+    try:
+        assert client.delete("/api/projects/1/curation").status_code == 409
+    finally:
+        release.set()

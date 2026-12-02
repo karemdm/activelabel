@@ -1,0 +1,329 @@
+"""Tests of the projects endpoints (``activelabel.web.projects_api``)."""
+
+import tempfile
+import threading
+from pathlib import Path
+
+from api_client import make_client, upload
+from sample_images import make_image
+
+from activelabel.fiftyone_names import record_name
+from activelabel.labels import AnnotationSet, Label, annotations_lock, load_annotations, save_annotations
+from activelabel.storage import read_json, write_json
+from activelabel.tasks import Task
+from activelabel.training.models import ModelStore
+from activelabel.web import projects_api
+
+
+def setup_project(tmp_path, task="detection"):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": task})
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
+    assert upload(client, 1, paths).json()["added"] == 2
+    return client, state
+
+
+def setup(tmp_path, task="segmentation", with_labels=True):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": task})
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(3)]
+    upload(client, 1, paths)
+    ids = [r.id for r in state.manifest(1).all()]
+    if with_labels:
+        images = {
+            ids[0]: [Label("cat", bbox=[0.1, 0.1, 0.4, 0.3], polygons=[POLY]), Label("dog", polygons=[POLY])],
+            ids[1]: [Label("cat", polygons=[POLY])],
+            ids[2]: [],
+        }
+        gt = AnnotationSet(Task(task), ["cat", "dog"], images, {"format": "coco"})
+        save_annotations(state.store.dir(1), gt)
+    return client, state, ids
+
+
+POLY = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.4]]
+
+
+def test_project_lifecycle(tmp_path):
+    client, _ = make_client(tmp_path)
+    created = client.post("/api/projects", json={"name": "Cats", "task": "detection", "classes": ["cat"]})
+    assert created.status_code == 200
+    project = created.json()
+    assert project["id"] == 1 and project["steps"] == {
+        "images": "empty",
+        "annotations": "none",
+        "curation": "not_analyzed",
+    }
+    assert client.post("/api/projects", json={"name": "cats", "task": "detection"}).status_code == 400
+    assert client.post("/api/projects", json={"name": "X", "task": "nope"}).status_code == 422
+    changed = client.patch("/api/projects/1", json={"description": "d", "task": "segmentation"}).json()
+    assert changed["task"] == "segmentation" and changed["description"] == "d"
+    assert client.get("/api/projects/99").status_code == 404
+    wrong = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Dogs"})
+    assert wrong.status_code == 400
+    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).json() == {"deleted": 1}
+    assert client.get("/api/projects").json() == []
+
+
+def test_deleting_a_project_drops_its_fiftyone_dataset(tmp_path, monkeypatch):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    record_name(state.store.dir(1), "activelabel-1-abc12345")
+    dropped = []
+    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: dropped.append(args))
+    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).status_code == 200
+    assert dropped == [(state.store.dir(1), 1, "activelabel-1-abc12345")]
+
+
+def test_deleting_a_project_touches_fiftyone_only_when_it_has_a_dataset(tmp_path, monkeypatch):
+    dropped = []
+    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: dropped.append(args[2]))
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Never", "task": "detection"})
+    client.post("/api/projects", json={"name": "Used", "task": "detection"})
+    record_name(state.store.dir(2), "activelabel-2-abcd1234")
+    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Never"}).status_code == 200
+    assert dropped == []  # no FiftyOne for a project that never used it
+    assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "Used"}).status_code == 200
+    assert dropped == ["activelabel-2-abcd1234"]
+
+
+def test_deleting_a_project_without_fiftyone_does_not_start_its_database(tmp_path, monkeypatch):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    record_name(state.store.dir(1), "activelabel-1-abc12345")
+    dropped = []
+    monkeypatch.setattr(projects_api, "FIFTYONE", False)
+    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: dropped.append(args))
+    assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).status_code == 200
+    assert dropped == []
+
+
+def test_a_class_renamed_by_its_case_is_renamed_in_the_saved_models_too():
+    """Class ``cat`` to ``Cat`` (#521): the model card follows, its weights are not touched."""
+    with tempfile.TemporaryDirectory() as folder:
+        client, state = make_client(Path(folder))
+        client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat", "dog"]})
+        models = ModelStore(state.store.dir(1))
+        models.path(1).mkdir(parents=True)
+        write_json(
+            models.path(1) / "model.json", {"number": 1, "created": "t", "run": 1, "classes": ["cat", "dog"]}
+        )
+        assert client.patch("/api/projects/1", json={"classes": ["cat", "dog", "bird"]}).status_code == 200
+        assert models.get(1)["classes"] == ["cat", "dog"]  # a new class changes nothing
+        assert client.patch("/api/projects/1", json={"classes": ["Cat", "dog", "bird"]}).status_code == 200
+        card = models.get(1)
+        assert card["classes"] == ["Cat", "dog"] and card["trained_classes"] == ["cat", "dog"]
+
+
+def test_keypoint_schema_is_set_when_creating_and_changed_by_patch(tmp_path):
+    client, _ = make_client(tmp_path)
+    body = {"name": "Poses", "task": "keypoints", "keypoint_names": ["nose", "left_eye", "right_eye"]}
+    made = client.post("/api/projects", json=body).json()
+    assert made["keypoint_names"] == ["nose", "left_eye", "right_eye"]
+    assert made["keypoint_flip_pairs"] is None and made["keypoint_skeleton"] == []
+    patch = {"keypoint_flip_pairs": [[1, 2]], "keypoint_skeleton": [[0, 1], [0, 2]]}
+    done = client.patch("/api/projects/1", json=patch).json()
+    assert done["keypoint_flip_pairs"] == [[1, 2]] and done["keypoint_skeleton"] == [[0, 1], [0, 2]]
+    assert client.patch("/api/projects/1", json={"description": "x"}).json()["keypoint_flip_pairs"] == [
+        [1, 2]
+    ]
+    cleared = client.patch("/api/projects/1", json={"keypoint_flip_pairs": None}).json()
+    assert cleared["keypoint_flip_pairs"] is None  # null is a value: the pairs are not defined again
+    assert (
+        client.patch("/api/projects/1", json={"keypoint_flip_pairs": []}).json()["keypoint_flip_pairs"] == []
+    )
+    assert client.get("/api/projects/1").json()["keypoint_names"] == ["nose", "left_eye", "right_eye"]
+
+
+def test_a_bad_keypoint_schema_is_refused_with_a_code(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Poses", "task": "keypoints", "keypoint_names": ["a", "b"]})
+    wrong = client.patch("/api/projects/1", json={"keypoint_flip_pairs": [[0, 5]]})
+    assert wrong.status_code == 400 and wrong.json()["code"] == "keypoint_pairs_invalid"
+    twice = client.patch("/api/projects/1", json={"keypoint_names": ["a", "A"]})
+    assert twice.status_code == 400 and twice.json()["code"] == "keypoint_name_repeated"
+    created = client.post(
+        "/api/projects", json={"name": "B", "task": "keypoints", "keypoint_skeleton": [[0, 1]]}
+    )
+    assert created.status_code == 400 and created.json()["code"] == "keypoint_skeleton_invalid"
+
+
+def test_label_attributes_are_created_changed_and_returned(tmp_path):
+    """#702: attributes go in with the project, are checked (400 with the code) and come back."""
+    client, _ = make_client(tmp_path)
+    attributes = [{"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["car"]}]
+    created = client.post(
+        "/api/projects",
+        json={"name": "Cars", "task": "detection", "classes": ["car"], "attributes": attributes},
+    )
+    assert created.status_code == 200
+    stored = created.json()["attributes"]
+    assert [(a["name"], a["type"], a["default"], a["classes"]) for a in stored] == [
+        ("color", "choice", "red", ["car"])
+    ]
+    assert client.get("/api/projects/1").json()["attributes"] == stored
+    assert [p["attributes"] for p in client.get("/api/projects").json()] == [stored]
+    changed = client.patch("/api/projects/1", json={"attributes": [{"name": "ok", "type": "bool"}]})
+    assert changed.status_code == 200 and [a["name"] for a in changed.json()["attributes"]] == ["ok"]
+    assert client.patch("/api/projects/1", json={"description": "d"}).json()["attributes"][0]["name"] == "ok"
+    assert client.patch("/api/projects/1", json={"attributes": []}).json()["attributes"] == []
+
+
+def test_a_project_without_attributes_has_an_empty_list(tmp_path):
+    client, _ = make_client(tmp_path)
+    created = client.post("/api/projects", json={"name": "Cats", "task": "detection"}).json()
+    assert created["attributes"] == []
+
+
+def test_bad_attributes_are_answered_with_a_400_and_the_code(tmp_path):
+    client, _ = make_client(tmp_path)
+    bad = {"name": "Cars", "task": "detection", "attributes": [{"name": "label", "type": "text"}]}
+    answer = client.post("/api/projects", json=bad)
+    assert answer.status_code == 400 and answer.json()["code"] == "attribute_name_reserved"
+    assert client.get("/api/projects").json() == []
+    client.post("/api/projects", json={"name": "Cars", "task": "detection"})
+    answer = client.patch("/api/projects/1", json={"attributes": [{"name": "a", "type": "choice"}]})
+    assert answer.status_code == 400 and answer.json()["code"] == "attribute_options_missing"
+    assert client.get("/api/projects/1").json()["attributes"] == []
+
+
+def test_changing_the_task_of_a_project_without_labels_rewrites_the_saved_task(tmp_path):
+    client, state = setup_project(tmp_path)  # detection
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat"], {}, {}))  # no images in it
+    assert client.patch("/api/projects/1", json={"task": "classification"}).status_code == 200
+    assert load_annotations(state.store.dir(1)).task is Task.CLASSIFICATION
+
+
+def test_task_change_without_decision_is_409(tmp_path):
+    client, state, _ = setup(tmp_path)
+    response = client.patch("/api/projects/1", json={"task": "detection"})
+    assert response.status_code == 409
+    assert response.json()["detail"] == {
+        "code": "task_change_annotations",
+        "message": (
+            "This project has annotations for Segmentation (2 images). "
+            "Changing the task to Detection needs a decision about them."
+        ),
+        "from_task": "segmentation",
+        "to_task": "detection",
+        "images": 2,
+        "labels": 3,
+        "options": ["convert", "discard"],
+    }
+    assert client.get("/api/projects/1").json()["task"] == "segmentation"
+    assert load_annotations(state.store.dir(1)).task is Task.SEGMENTATION
+
+
+def test_conversion_impossible_offers_only_discard(tmp_path):
+    client, _, _ = setup(tmp_path)
+    detail = client.patch("/api/projects/1", json={"task": "keypoints"}).json()["detail"]
+    assert detail["options"] == ["discard"]
+    bad = client.patch("/api/projects/1", json={"task": "keypoints", "annotations": "convert"})
+    assert bad.status_code == 400
+    assert client.get("/api/projects/1").json()["task"] == "segmentation"
+
+
+def test_convert(tmp_path):
+    client, state, ids = setup(tmp_path)
+    response = client.patch("/api/projects/1", json={"task": "classification", "annotations": "convert"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["task"] == "classification"
+    assert body["annotations_result"] == {"action": "convert", "images": 2, "labels": 2}
+    saved = load_annotations(state.store.dir(1))
+    assert saved.task is Task.CLASSIFICATION and saved.source["converted_from"] == "segmentation"
+    assert [lb.label for lb in saved.images[ids[0]]] == ["cat"]
+    assert body["steps"]["annotations"] == "loaded"
+
+
+def test_discard_keeps_a_backup(tmp_path):
+    client, state, _ = setup(tmp_path)
+    response = client.patch("/api/projects/1", json={"task": "keypoints", "annotations": "discard"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["annotations_result"] == {"action": "discard", "images": 2, "labels": 3}
+    assert body["steps"]["annotations"] == "none"
+    folder = state.store.dir(1)
+    assert load_annotations(folder) is None
+    backups = list(folder.glob("annotations.*.bak.json"))
+    assert len(backups) == 1 and read_json(backups[0])["task"] == "segmentation"
+
+
+def test_no_decision_needed_without_ground_truth(tmp_path):
+    client, _, _ = setup(tmp_path, with_labels=False)
+    response = client.patch("/api/projects/1", json={"task": "detection"})
+    assert response.status_code == 200 and "annotations_result" not in response.json()
+
+
+def test_no_decision_needed_when_the_task_does_not_change(tmp_path):
+    client, state, _ = setup(tmp_path)
+    ok = client.patch("/api/projects/1", json={"name": "Renamed", "annotations": "discard"})
+    assert ok.status_code == 200 and "annotations_result" not in ok.json()
+    assert load_annotations(state.store.dir(1)) is not None
+    same = client.patch("/api/projects/1", json={"task": "segmentation"})
+    assert same.status_code == 200
+
+
+def test_removing_used_classes_needs_a_decision(tmp_path):
+    client, state, _ = setup(tmp_path)
+    response = client.patch("/api/projects/1", json={"classes": ["Cat"]})
+    assert response.status_code == 409
+    assert response.json()["detail"] == {
+        "code": "classes_in_use",
+        "message": "The class dog is used by 1 annotations in 1 images.",
+        "classes": [{"name": "dog", "labels": 1, "images": 1}],
+        "options": ["remove_annotations"],
+    }
+    assert load_annotations(state.store.dir(1)).images and not list(state.store.dir(1).glob("*.bak.json"))
+    assert client.get("/api/projects/1").json()["classes"] == []
+
+
+def test_remove_class_annotations(tmp_path):
+    client, state, ids = setup(tmp_path)
+    response = client.patch(
+        "/api/projects/1", json={"classes": ["cat"], "classes_action": "remove_annotations"}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["classes"] == ["cat"] and body["classes_result"] == {"removed_labels": 1, "images": 1}
+    saved = load_annotations(state.store.dir(1))
+    assert [lb.label for lb in saved.images[ids[0]]] == ["cat"]
+    assert len(list(state.store.dir(1).glob("annotations.*.bak.json"))) == 1
+
+
+def test_adding_or_reordering_classes_needs_no_decision(tmp_path):
+    client, _, _ = setup(tmp_path)
+    ok = client.patch("/api/projects/1", json={"classes": ["dog", "cat", "bird"]})
+    assert ok.status_code == 200 and "classes_result" not in ok.json()
+
+
+def test_task_decision_comes_before_classes(tmp_path):
+    client, _, _ = setup(tmp_path)
+    detail = client.patch("/api/projects/1", json={"task": "detection", "classes": ["cat"]}).json()["detail"]
+    assert detail["code"] == "task_change_annotations"
+
+
+def test_project_update_waits_for_running_jobs_and_keeps_annotations(tmp_path):
+    client, state, _ = setup(tmp_path)
+    release = threading.Event()
+    state.jobs.submit(1, "slow", lambda progress: release.wait(5) and {})
+    try:
+        r = client.patch("/api/projects/1", json={"task": "detection", "annotations": "discard"})
+        assert r.status_code == 409
+        assert load_annotations(state.store.dir(1)) is not None
+    finally:
+        release.set()
+
+
+def test_project_update_holds_the_annotations_lock(tmp_path, monkeypatch):
+    client, state, _ = setup(tmp_path)
+    held = []
+    real = projects_api.make_backup
+
+    def backup(project_dir, reason=""):
+        held.append(annotations_lock(project_dir)._is_owned())  # noqa: SLF001 - held since the load
+        return real(project_dir, reason)
+
+    monkeypatch.setattr(projects_api, "make_backup", backup)
+    r = client.patch("/api/projects/1", json={"task": "detection", "annotations": "discard"})
+    assert r.status_code == 200 and held == [True]

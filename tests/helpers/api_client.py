@@ -9,18 +9,23 @@ from activelabel.config import Settings
 from activelabel.web import (
     active_learning_api,
     annotate_api,
-    api,
+    annotations_api,
     backups_api,
     box_masks_api,
+    curation_api,
     datasets_api,
     evaluation_api,
     features_api,
+    fiftyone_api,
     fiftyone_runs_api,
+    images_api,
     import_api,
+    jobs_api,
     labels_api,
     mistakenness_api,
     models_api,
     preannotate_api,
+    projects_api,
     queue_api,
     similarity_api,
     sync_api,
@@ -45,7 +50,12 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     app = FastAPI()
     app.state.activelabel = state
     install_error_handlers(app)
-    app.include_router(api.router)
+    app.include_router(projects_api.router)
+    app.include_router(images_api.router)
+    app.include_router(jobs_api.router)
+    app.include_router(annotations_api.router)
+    app.include_router(curation_api.router)
+    app.include_router(fiftyone_api.router)
     app.include_router(annotate_api.router)
     app.include_router(backups_api.router)
     app.include_router(datasets_api.router)

@@ -48,7 +48,7 @@ dependencies of the app and a workspace check command.
    still big (`cv/training.js` has more than 1,200 lines, `cv/images.js` about 900). The modules have unit
    and browser tests; there is no lint for JavaScript.
 2. **Large modules.** `sync/engine.py` (more than 1,800 lines), `training/runner.py` (about 1,750), `datasets.py`
-   (about 1,800) and `web/api.py` (about 1,350) mix several concerns. The runner holds training, export,
+   (about 1,800) mix several concerns. The runner holds training, export,
    pre-annotation, recovery and process handling in one class.
 3. **Duplication.** Each router has its
    own `_store`, `_find`, `_settings` and `_tool` helpers with small differences; the "stage a file, check

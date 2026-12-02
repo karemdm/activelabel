@@ -28,8 +28,8 @@ from activelabel.tasks_store import (
     clean_name,
     jobs,
 )
-from activelabel.web.api import delete_image_files, ingest_uploads
 from activelabel.web.errors import ApiError, bad_request
+from activelabel.web.images_api import delete_image_files, ingest_uploads
 from activelabel.web.state import AppState, get_state
 
 router = APIRouter(prefix="/api")

@@ -4,7 +4,7 @@ from sync_fakes import FakeRemote
 
 from activelabel.annotate import credentials
 from activelabel.sync import registry
-from activelabel.web import api
+from activelabel.web import projects_api
 
 
 @pytest.fixture(autouse=True)
@@ -19,7 +19,7 @@ def remotes(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_fiftyone_cleanup(monkeypatch):
     """Deleting a project must not start FiftyOne in the tests (the cleanup has its own tests)."""
-    monkeypatch.setattr(api, "drop_fiftyone_dataset", lambda *args: None)
+    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: None)
 
 
 @pytest.fixture

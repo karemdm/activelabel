@@ -22,19 +22,24 @@ from activelabel.migrations import migrate
 from activelabel.web import (
     active_learning_api,
     annotate_api,
-    api,
+    annotations_api,
     backups_api,
     box_masks_api,
+    curation_api,
     datasets_api,
     evaluation_api,
     features_api,
+    fiftyone_api,
     fiftyone_runs_api,
+    images_api,
     import_api,
+    jobs_api,
     labels_api,
     mistakenness_api,
     models_api,
     pages,
     preannotate_api,
+    projects_api,
     queue_api,
     similarity_api,
     sync_api,
@@ -100,7 +105,7 @@ async def lifespan(state: AppState, app: FastAPI) -> AsyncIterator[None]:
     migrate(state.settings.workspace)  # nothing is written when the data needs no change
     state.runner.recover(
         {
-            "analyze": partial(api.restore_analyze, state),
+            "analyze": partial(curation_api.restore_analyze, state),
             "video_task": partial(video_api.restore_video_task, state),
         }
     )
@@ -129,7 +134,12 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     install_error_handlers(app)
     app.add_middleware(LocalOnly, allowed_hosts=state.settings.allowed_hosts)
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
-    app.include_router(api.router)
+    app.include_router(projects_api.router)
+    app.include_router(images_api.router)
+    app.include_router(jobs_api.router)
+    app.include_router(annotations_api.router)
+    app.include_router(curation_api.router)
+    app.include_router(fiftyone_api.router)
     app.include_router(annotate_api.router)
     app.include_router(backups_api.router)
     app.include_router(datasets_api.router)
