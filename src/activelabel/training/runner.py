@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
 import queue
 import shutil
@@ -779,7 +780,9 @@ def rank_children(
         (``best_value`` is the mean over the folds, ``best_fold_value`` the score of ``best_child``).
         A ranking row has
         ``rank``, ``combo``, ``values``, ``children``, ``scores`` (per finished child), ``mean``,
-        ``std`` and ``complete``; complete combinations come first. ``best_child`` is the best fold
+        ``std`` and ``complete``; complete combinations come first. A value that is not a finite number
+        counts as missing, so a combination without any finite value has no ``mean`` and ranks last.
+        ``best_child`` is the best fold
         of the best combination (``None`` when no child finished).
     """
     combos: dict[int, list[dict[str, Any]]] = {}
@@ -790,7 +793,8 @@ def rank_children(
         scores: dict[str, float] = {}
         for entry in members:
             value = ((results.get(entry["id"]) or {}).get("val") or {}).get(metric)
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
+            # NaN or infinity (a diverged training; json.loads reads NaN) is no score: ranked last, never best
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
                 scores[entry["id"]] = float(value)
         values = list(scores.values())
         ranking.append(

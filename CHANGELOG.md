@@ -63,6 +63,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **A model saved from a grid had the grid's configuration (#732).** It now gets the configuration of the best
   child, whose weights it holds (its `config.yaml`, model and start), so pre-annotation and export use the values
   the weights were trained with; the grid's own configuration is kept as `grid.yaml`.
+- **A NaN metric could be chosen as the best of a grid (#732).** A child whose selection metric is NaN or infinite
+  (a training that diverged) now counts as having no value: its combination ranks last, shows "—" and is never
+  the best.
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.

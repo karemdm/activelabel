@@ -401,7 +401,9 @@ weights are downloaded once per run and reused by the next children (they are de
 the run ends). Children are ordered by grid combination, then fold; at most 50
 trainings per run (combinations × folds). A child that fails is recorded and the others go on; the
 run fails only if every child fails. At the end the combinations are ranked by the mean of the
-selection metric on validation over their folds (± standard deviation); the best fold of the best
+selection metric on validation over their folds (± standard deviation); a value that is not a finite number
+(NaN or infinity, from a training that diverged) counts as missing, shown as "—", so it ranks last and is never
+the best. The best fold of the best
 combination is the run's result: its curves, results and weights are copied to the run's folder, and
 the other children keep their curves and results but no weights. The ranking value (the mean over folds)
 is the run's headline value; the weights of a model saved from such a run are those of the best fold,
