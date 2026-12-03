@@ -11,6 +11,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Changed
+
+- CI: on a pull request, Windows runs only the tests of files, paths, processes and the command line (about 3 minutes instead of 10); main still runs everything on Linux and Windows.
+
 ### Added
 
 - **FiftyOne video views and clips with objects (#628).** The stored videos are published to FiftyOne as a video
