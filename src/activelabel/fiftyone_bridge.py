@@ -70,6 +70,8 @@ PREDICTIONS = "predictions"
 LABEL_FIELDS = (GROUND_TRUTH, PREDICTIONS)
 #: Dataset info key: True when the App can edit ``ground_truth``, so its image window opens in Annotate mode.
 EDITABLE_INFO = "activelabel_editable"
+#: Dataset info key: the project type; the App plugin offers "Editar no ActiveLabel" for keypoints.
+TASK_INFO = "activelabel_task"
 WRITTEN = "activelabel_written"  # fingerprint of the labels (both fields) ActiveLabel last wrote
 WRITTEN_LABELS = "activelabel_labels"  # label_hash of the project labels it was written from
 LABEL_REFS = "activelabel_label_refs"  # FiftyOne id of each label -> label_hash of the project label it shows
@@ -1186,6 +1188,7 @@ def sync_dataset(
         "project_id": project.id,
         "project_name": project.name,
         EDITABLE_INFO: editable,  # the App plugin opens the image window ready to edit (Annotate mode)
+        TASK_INFO: project.task.value,  # keypoints: the App plugin sends the image to ActiveLabel's editor
     }
     dataset.save()
     tidy_app(dataset)
@@ -1442,6 +1445,32 @@ def with_sample(url: str, sample_id: str) -> str:
         ``url`` with ``id=<sample_id>`` added to its query.
     """
     return f"{url}{'&' if '?' in url else '?'}id={sample_id}"
+
+
+def show_sample(sample_id: str) -> bool:
+    """Make the running App of ours open one sample in its image window (best effort, #807).
+
+    The ``id`` in the address (:func:`with_sample`) is not enough when the App was just started: its first
+    state, sent to the page as it connects, has no sample and the page drops the ``id``, so the person had to
+    click the image in the grid. Setting the session's sample makes that state carry it.
+
+    Args:
+        sample_id: the FiftyOne id of the sample.
+
+    Returns:
+        Whether a session of ours was told to show it.
+    """
+    session = _session
+    if session is None:
+        return False
+    try:
+        within(SWITCH_TIMEOUT, partial(setattr, session, "sample_id", sample_id), "opening the image")
+    except RuntimeError:  # no page connected yet: the state keeps the sample, sent when the page connects
+        return True
+    except Exception:  # noqa: BLE001 - the link still carries the id: the App opens on the grid at worst
+        log.warning("The FiftyOne App could not open the image", exc_info=True)
+        return False
+    return True
 
 
 class AppTimeout(OSError):

@@ -249,10 +249,25 @@ def test_refresh_shows_the_labels_in_the_dataset(tmp_path, monkeypatch):
     dataset = SimpleNamespace(name="pets")
     shown = []
     monkeypatch.setattr(fiftyone_bridge, "existing_dataset", lambda folder, project_id: dataset)
-    monkeypatch.setattr(fiftyone_bridge, "show_project_labels", lambda *args: shown.append(args))
+    monkeypatch.setattr(fiftyone_bridge, "show_project_labels", lambda *args: shown.append(args) or True)
+    refreshed = []
+    monkeypatch.setattr(fiftyone_bridge, "refresh_app", refreshed.append)
     labels = [Label("cat", bbox=BOX)]
     refresh(tmp_path, labels)
     assert shown == [(dataset, "img", Task.DETECTION, labels)]
+    assert refreshed == [dataset]  # the App that shows it reads it again (#807)
+
+
+def test_refresh_leaves_the_app_alone_when_the_sample_kept_its_app_edits(tmp_path, monkeypatch):
+    fiftyone_names.record_name(tmp_path, "pets")
+    monkeypatch.setattr(
+        fiftyone_bridge, "existing_dataset", lambda folder, project_id: SimpleNamespace(name="pets")
+    )
+    monkeypatch.setattr(fiftyone_bridge, "show_project_labels", lambda *args: False)
+    refreshed = []
+    monkeypatch.setattr(fiftyone_bridge, "refresh_app", refreshed.append)
+    refresh(tmp_path)
+    assert refreshed == []
 
 
 def test_refresh_skips_a_dataset_that_does_not_exist(tmp_path, monkeypatch):

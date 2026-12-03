@@ -4,6 +4,7 @@ import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtBytes, nf1, nf2, nf4, nfExact, num, parseNumber, t, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
+import { keypointEditor } from './keypoint_editor.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
 
 /** A uniqueness score (0 to 1) as the person reads it: two decimals. */
@@ -283,8 +284,11 @@ const lightboxPositionText = (offset, index, count, total) => {
  *  the whole list) and the name of its Task. `edit(img)`, when given, adds "Edit in FiftyOne" for that image
  *  (the App opens on it, ready to edit); it is left out for an excluded image. `similar(img)`, when given, adds
  *  "Show similar" (#613): the images closest to it on the similarity map. `changed()`, when given, adds
- *  Exclude / Include (the exclude and restore calls of the Curation step) and is called after one is done. */
-export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null } = {}) {
+ *  Exclude / Include (the exclude and restore calls of the Curation step) and is called after one is done, and when
+ *  the window closes after points were saved. `points` adds "Edit points" (a keypoints project, #807): the points
+ *  of the image become draggable and each change is saved at once (see keypoint_editor.js); `editing` opens the
+ *  window with it on (the link of "Editar no ActiveLabel" in the FiftyOne App). */
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, points = false, editing = false } = {}) {
   const items = pageItems.slice();   // the grid redraws its own list when the filter changes: the window keeps this page
   if (!lightbox) {
     lightbox = el('dialog', { class: 'lightbox', 'aria-label': t('lightbox.title') });
@@ -292,7 +296,9 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.close(); });
   }
   let i = index;
-  let reading = null;  // the request for the labels of the image shown: one per image opened
+  let reading = null;  // the request for the labels of the image shown (or its point editor): one per image opened
+  let editingPoints = points && editing;   // the point editor stays on from one image to the next
+  let pointsSaved = false;
   const go = (step) => { i += step; draw(step < 0 ? 'prev' : 'next'); };
   /** Leaves the image out of the project, or brings it back (the same calls as the Curation toolbar). */
   async function toggleExclusion(img) {
@@ -310,9 +316,11 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   function draw(focus = null) {
     const img = items[i];
     const metrics = Object.entries(img.metrics || {}).filter(([, v]) => typeof v === 'number');
+    const canPoints = points && img.status !== 'excluded';
+    if (!canPoints) editingPoints = false;
     const photo = el('img', { src: `/api/projects/${projectId}/images/${img.id}/file`, alt: img.name });
     const host = el('div', { class: 'lb-host' });   // the annotations, over the image (#339)
-    const annots = el('div', { class: 'lb-annots', 'aria-live': 'polite' });
+    const annots = el('div', { class: 'lb-annots', 'aria-live': 'polite', tabindex: '-1' });
     fill(lightbox,
       el('div', { class: 'lightbox-body' },
         el('div', { class: 'lightbox-stage' },
@@ -326,8 +334,12 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
           el('p', { class: 'muted lb-where' },
             el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(offset, i, items.length, total))),
             img.task ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
-          (edit && img.status !== 'excluded') || similar || changed
+          (edit && img.status !== 'excluded') || (canPoints && !editingPoints) || similar || changed
             ? el('p', { class: 'lightbox-actions' },
+              canPoints && !editingPoints
+                ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-points', onclick: () => { editingPoints = true; draw('points'); } },
+                  icon('edit', 18), t('lightbox.edit_points'))
+                : null,
               edit && img.status !== 'excluded'
                 ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); edit(img); } },
                   icon('fiftyone', 18), t('lightbox.edit_fo'))
@@ -375,8 +387,18 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
             : null)));
     followImage(photo, host, { w: img.width, h: img.height });
     if (reading) reading.abort();
-    reading = mountAnnotations(projectId, img.id, host, annots);
-    if (focus === 'exclusion') {
+    reading = editingPoints
+      ? keypointEditor(projectId, img.id, host, annots, {
+        onClose: () => { editingPoints = false; draw('points-done'); },
+        onSaved: () => { pointsSaved = true; },
+      })
+      : mountAnnotations(projectId, img.id, host, annots);
+    if (focus === 'points') {
+      lightbox.querySelector('.lb-annots').focus();
+    } else if (focus === 'points-done') {
+      const again = lightbox.querySelector('[data-action="edit-points"]');
+      if (again) again.focus();
+    } else if (focus === 'exclusion') {
       lightbox.querySelector('[data-action="exclusion"]').focus();
     } else if (focus) {
       const target = [focus, focus === 'prev' ? 'next' : 'prev'].map((k) => lightbox.querySelector(`[data-nav="${k}"]:not(:disabled)`)).find(Boolean);
@@ -385,7 +407,10 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   }
   draw();
   if (!lightbox.open) lightbox.showModal();
-  lightbox.onclose = () => { if (reading) reading.abort(); };
+  lightbox.onclose = () => {
+    if (reading) reading.abort();
+    if (pointsSaved && changed) changed();
+  };
   lightbox.onkeydown = (e) => {
     if (e.key === 'ArrowLeft' && i > 0) go(-1);
     if (e.key === 'ArrowRight' && i < items.length - 1) go(1);

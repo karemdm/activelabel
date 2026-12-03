@@ -247,7 +247,7 @@ export function imagesPanel(page) {
       ids: filter.ids ? filter.ids.list : null,
       emptyText: filter.task != null || filter.dataset || filter.ids ? t('tasks.filter_empty') : t('grid.no_images'),
     }),
-    onOpen: (items, i, where) => openLightbox(projectId, items, i, { ...where, edit: canEditInApp() ? editImage : null, changed: () => { refreshCounts(); grid.reload(); } }),
+    onOpen: (items, i, where) => openLightbox(projectId, items, i, lightboxOptions(where)),
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshCounts(),
   });
@@ -525,14 +525,48 @@ export function imagesPanel(page) {
     return !fiftyoneMissing() && !!ctx.project && ctx.project.task !== 'keypoints';
   }
 
-  /** "Edit in FiftyOne" from the lightbox (#706): an edit session on this one image; the App opens on it. */
+  /** The FiftyOne App does not edit keypoints: a keypoints project edits its points in the lightbox (#807). */
+  function canEditPoints() {
+    return !!ctx.project && ctx.project.task === 'keypoints';
+  }
+
+  /** What the lightbox of this step offers: edit in FiftyOne, or the point editor (`editing`: open with it on). */
+  function lightboxOptions(where, editing = false) {
+    return { ...where, edit: canEditInApp() ? editImage : null, points: canEditPoints(), editing,
+      changed: () => { refreshCounts(); grid.reload(); } };
+  }
+
+  /** The link of "Editar no ActiveLabel" in the FiftyOne App (#807): `?image=<id>&edit=points` opens that image with
+   *  its point editor on. The two parameters are then taken out of the address, so a reload does not open it again. */
+  async function openFromLink() {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('image');
+    if (!id) return;
+    const editing = params.get('edit') === 'points';
+    params.delete('image');
+    params.delete('edit');
+    const query = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    try {
+      const found = await api('GET', `/projects/${projectId}/images?status=all&limit=1&ids=${encodeURIComponent(id)}`);
+      const items = (found && found.items) || [];
+      if (items.length) openLightbox(projectId, items, 0, lightboxOptions({}, editing));
+      else toast(t('kpedit.not_found'), 'error', 8000);
+    } catch (err) { toastError(err); }
+  }
+
+  /** "Edit in FiftyOne" from the lightbox (#706): an edit session on this one image; the App opens on it. Coming back
+   *  to this window with the image edited applies the edits, with Undo (#807, integrations/quick_apply.js). */
   async function editImage(img) {
     if (sayFiftyoneMissing()) return;
     const tab = reserveTab(t('cur.fo_waiting'));
     try {
       const started = await api('POST', `/projects/${projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids: [img.id] } });
-      if (started && started.id) ctx.openWhenDone.set(started.id, tab); else dropTab(tab);
-      toast(t('annotate.send_started', { tool: toolName('fiftyone') }), 'info', 4000);
+      if (started && started.id) {
+        ctx.openWhenDone.set(started.id, tab);
+        (ctx.quickEditJobs = ctx.quickEditJobs || new Set()).add(started.id);   // its edits come back by themselves (quick_apply.js)
+      } else dropTab(tab);
+      toast(t('quick.started'), 'info', 8000);
       await jobStarted(started);
     } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
   }
@@ -1021,7 +1055,12 @@ export function imagesPanel(page) {
 
   const reload = () => { loadTasks(); grid.reload(); };
   /* a project without images opens on its tasks, where images are added (unless the person chose a tab before) */
-  panel.mount = () => { if (!imageTabs.remembered && !hasImages()) imageTabs.select('tasks'); reload(); };
+  panel.mount = () => {
+    const linked = new URLSearchParams(window.location.search).has('image');
+    if (!linked && !imageTabs.remembered && !hasImages()) imageTabs.select('tasks');
+    reload();
+    openFromLink();
+  };
   panel.refresh = reload;
   panel.show = () => { refreshCounts(); loadTasks(); };  // coming back from another step (an import, an apply, a sync changed the counts)
   /** Step 4 sends the person here to see one part of a dataset version. */

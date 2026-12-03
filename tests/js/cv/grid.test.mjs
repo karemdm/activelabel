@@ -357,3 +357,37 @@ test('#624: a text search and a zero-shot class go to the server, and the sugges
   box.close();
   box.remove();
 });
+
+test('#807: a keypoints project gets "Edit points" in the lightbox; it turns the point editor on, and Done turns it off', async () => {
+  // a module of its own: a test above took the shared lightbox out of the page
+  const { openLightbox } = await import('../../../src/activelabel/web/static/js/cv/grid.js?points');
+  setMessages({ 'lightbox.edit_points': 'Edit points', 'kpedit.done': 'Done', 'kpedit.undo': 'Undo' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({
+    labels: [{ label: 'person', keypoints: [[0.2, 0.2, 2]] }], classes: ['person'], revision: 'r', keypoints: { names: ['head'], skeleton: [] }, tags: [] }) });
+  try {
+    const items = images(2);
+    items[1].status = 'excluded';
+    openLightbox(3, items, 0, { points: true });
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(box.querySelector('[data-action="edit-fo"]'), null);
+    box.querySelector('[data-action="edit-points"]').click();
+    await tick(); await tick();
+    assert.equal(box.querySelector('[data-action="edit-points"]'), null);   // on: the button gives way to the editor
+    assert.ok(box.querySelector('.lb-host').classList.contains('is-editing'));
+    assert.equal(box.querySelectorAll('.kpe-handle').length, 1);
+    box.querySelector('[data-action="kp-done"]').click();
+    await tick(); await tick();
+    assert.ok(box.querySelector('[data-action="edit-points"]'));
+    assert.equal(box.querySelector('.lb-host').classList.contains('is-editing'), false);
+    box.close();
+    openLightbox(3, items, 1, { points: true, editing: true });   // an excluded image is not edited
+    assert.equal(box.querySelector('[data-action="edit-points"]'), null);
+    assert.equal(box.querySelector('.lb-host').classList.contains('is-editing'), false);
+    box.close();
+    openLightbox(3, items, 0, { points: true, editing: true });   // the link from the FiftyOne App: on at once
+    await tick(); await tick();
+    assert.equal(box.querySelectorAll('.kpe-handle').length, 1);
+    box.close();
+  } finally { globalThis.fetch = real; }
+});

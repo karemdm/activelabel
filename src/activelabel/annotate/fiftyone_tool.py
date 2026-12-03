@@ -76,7 +76,9 @@ class FiftyOneTool:
         except OSError as exc:
             raise ToolError(str(exc)) from exc
         if len(view) == 1:  # one image: the App opens straight on it (in Annotate mode, see fiftyone_plugin)
-            url = fiftyone_bridge.with_sample(url, view.first().id)
+            sample_id = view.first().id
+            url = fiftyone_bridge.with_sample(url, sample_id)
+            fiftyone_bridge.show_sample(sample_id)  # also when the App was just started (#807)
         kept = len(fiftyone_bridge.edited_images(dataset, image_ids, project.task))
         return Sent([{"label": "FiftyOne", "url": url}], {"view": name}, kept=kept)
 

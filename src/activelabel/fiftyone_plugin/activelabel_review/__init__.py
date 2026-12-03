@@ -1,5 +1,8 @@
 """FiftyOne plugin: send the edits made in the App to ActiveLabel and open the review.
 
+In a keypoints dataset, which the App cannot edit, the image window has "Editar no ActiveLabel" instead: it
+opens the same image in ActiveLabel's own point editor (#807).
+
 The operator "Enviar ao ActiveLabel" (grid toolbar and operator browser, key ``) reads the edit session
 of the dataset open in the App ("Revisar e aplicar" of ActiveLabel): it asks the ActiveLabel server to
 read the edits back (the "pull" of the session) and opens the review page in the browser.
@@ -26,6 +29,9 @@ import fiftyone.operators.types as types
 
 URL_KEY = "activelabel_url"  # written by ActiveLabel (activelabel.fiftyone_plugin.use_plugin)
 PROJECT_KEY = "project_id"  # written by ActiveLabel (fiftyone_bridge.sync_dataset)
+TASK_KEY = "activelabel_task"  # the project type (fiftyone_bridge.TASK_INFO)
+IMAGE_FIELD = "image_id"  # the ActiveLabel id of the image of a sample
+OPEN_URL = "@activelabel/annotate/open_url"  # the App-side operator that opens a page (dist/index.umd.js)
 VIEW_PREFIX = "annotate - session "  # saved view of a session (annotate.fiftyone_tool.view_name)
 LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 LIVE = ("open", "pulled")  # sessions that can be pulled
@@ -68,6 +74,9 @@ TEXT: dict[str, dict[str, str]] = {
         "timeout": "O ActiveLabel demorou demais para ler as edições. Abra a revisão e veja o andamento.",
         "done": "Edições lidas. A revisão foi aberta no ActiveLabel.",
         "link": "Abrir a revisão no ActiveLabel",
+        "edit_label": "Editar no ActiveLabel",
+        "edit_pick": "Abra uma imagem para editar os pontos dela no ActiveLabel.",
+        "edit_unknown": "Não foi possível achar esta imagem no ActiveLabel.",
     },
     "en": {
         "label": "Send to ActiveLabel",
@@ -97,6 +106,9 @@ TEXT: dict[str, dict[str, str]] = {
         "timeout": "ActiveLabel took too long to read the edits. Open the review and check its progress.",
         "done": "Edits read. The review was opened in ActiveLabel.",
         "link": "Open the review in ActiveLabel",
+        "edit_label": "Edit in ActiveLabel",
+        "edit_pick": "Open an image to edit its points in ActiveLabel.",
+        "edit_unknown": "This image could not be found in ActiveLabel.",
     },
 }
 
@@ -154,6 +166,32 @@ def project_of(info: dict[str, Any]) -> int | None:
     """
     value = info.get(PROJECT_KEY)
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def edits_points(info: dict[str, Any]) -> bool:
+    """Whether the dataset is an ActiveLabel keypoints project, whose points are edited in ActiveLabel.
+
+    Args:
+        info: ``dataset.info``.
+
+    Returns:
+        True for a dataset of an ActiveLabel keypoints project with a local server address.
+    """
+    return project_of(info) is not None and server_url(info) is not None and info.get(TASK_KEY) == "keypoints"
+
+
+def edit_url(base: str, project: int, image_id: str) -> str:
+    """The ActiveLabel page that opens one image in the point editor.
+
+    Args:
+        base: the server address, from :func:`server_url`.
+        project: the ActiveLabel project id.
+        image_id: the ActiveLabel id of the image.
+
+    Returns:
+        The address of the project's Images step with the image to open (``?image=``) and the editor on.
+    """
+    return f"{base}/projects/{project}?image={quote(image_id, safe='')}&edit=points#images"
 
 
 def session_of_view(name: str | None) -> str | None:
@@ -330,14 +368,16 @@ class SendToActiveLabel(foo.Operator):
         return foo.OperatorConfig(name="send_to_activelabel", label=say("label"), dynamic=True)
 
     def resolve_placement(self, ctx: Any) -> Any:
-        """Button in the grid toolbar.
+        """Button in the grid toolbar (not in a keypoints project, which has no edit session).
 
         Args:
             ctx: the operator context.
 
         Returns:
-            The placement.
+            The placement, or None in a keypoints project.
         """
+        if edits_points(dict(ctx.dataset.info or {})):
+            return None  # a keypoints project has no edit session (#807)
         return types.Placement(
             types.Places.SAMPLES_GRID_ACTIONS, types.Button(label=say("label"), prompt=True)
         )
@@ -458,6 +498,8 @@ class SendFromImage(SendToActiveLabel):
         Returns:
             The placement.
         """
+        if edits_points(dict(ctx.dataset.info or {})):
+            return None  # a keypoints project has no edit session: its button is "Editar no ActiveLabel"
         return types.Placement(types.Places.SAMPLES_VIEWER_ACTIONS, types.Button(label=say("label")))
 
     def resolve_input(self, ctx: Any) -> Any:
@@ -472,6 +514,74 @@ class SendFromImage(SendToActiveLabel):
         return None
 
 
+class EditInActiveLabel(foo.Operator):
+    """Open the image of the image window in ActiveLabel's point editor (keypoints projects only, #807).
+
+    The App cannot edit keypoints. This button of the image window opens the same image in ActiveLabel with
+    its points ready to drag; ActiveLabel saves each change and asks this App to read the dataset again, so
+    going back to this tab shows the new points. The page is opened by the App-side operator ``open_url``
+    of ``@activelabel/annotate`` (a new tab of the same browser).
+    """
+
+    @property
+    def config(self) -> Any:
+        """Operator settings (no dialog: one click)."""
+        return foo.OperatorConfig(name="edit_in_activelabel", label=say("edit_label"), unlisted=True)
+
+    def resolve_placement(self, ctx: Any) -> Any:
+        """A text button in the image window's toolbar, only in a keypoints dataset of ActiveLabel.
+
+        Args:
+            ctx: the operator context.
+
+        Returns:
+            The placement, or None for any other dataset.
+        """
+        if not edits_points(dict(ctx.dataset.info or {})):
+            return None
+        return types.Placement(types.Places.SAMPLES_VIEWER_ACTIONS, types.Button(label=say("edit_label")))
+
+    def resolve_input(self, ctx: Any) -> Any:
+        """No dialog.
+
+        Args:
+            ctx: the operator context.
+
+        Returns:
+            None.
+        """
+        return None
+
+    def execute(self, ctx: Any) -> dict[str, Any]:
+        """Open the ActiveLabel page of the image shown in the image window.
+
+        Args:
+            ctx: the operator context.
+
+        Returns:
+            ``{url}`` of the page; empty when nothing was opened.
+        """
+        info = dict(ctx.dataset.info or {})
+        project, base = project_of(info), server_url(info)
+        if project is None or base is None:
+            ctx.ops.notify(say("no_url"), variant="error")
+            return {}
+        sample_id = getattr(ctx, "current_sample", None)
+        if not sample_id:
+            ctx.ops.notify(say("edit_pick"), variant="info")
+            return {}
+        try:
+            image_id = ctx.dataset[sample_id][IMAGE_FIELD]
+        except (KeyError, ValueError, AttributeError):
+            image_id = None
+        if not isinstance(image_id, str) or not image_id:
+            ctx.ops.notify(say("edit_unknown"), variant="error")
+            return {}
+        url = edit_url(base, project, image_id)
+        ctx.trigger(OPEN_URL, params={"url": url})
+        return {"url": url}
+
+
 def register(p: Any) -> None:
     """Register the operators with FiftyOne.
 
@@ -480,3 +590,4 @@ def register(p: Any) -> None:
     """
     p.register(SendToActiveLabel)
     p.register(SendFromImage)
+    p.register(EditInActiveLabel)

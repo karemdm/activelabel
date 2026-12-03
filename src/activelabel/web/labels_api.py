@@ -69,7 +69,9 @@ def refresh_fiftyone(
 ) -> None:
     """Show the edited labels in the project's FiftyOne dataset, when the project has one (best effort).
 
-    Runs after the answer was sent; a project never opened in FiftyOne is skipped without loading it.
+    Runs after the answer was sent; a project never opened in FiftyOne is skipped without loading it. When the
+    sample was rewritten, an App that shows the dataset is asked to read it again, so a person who came from
+    the App (keypoints, #807) sees the edit there without pressing F5.
 
     Args:
         project_dir: Folder of the project.
@@ -82,8 +84,8 @@ def refresh_fiftyone(
         return
     try:
         dataset = fiftyone_bridge.existing_dataset(project_dir, project_id)
-        if dataset is not None:
-            fiftyone_bridge.show_project_labels(dataset, image_id, task, labels)
+        if dataset is not None and fiftyone_bridge.show_project_labels(dataset, image_id, task, labels):
+            fiftyone_bridge.refresh_app(dataset)
     except Exception:  # noqa: BLE001 - the edit is saved; the dataset is refreshed again when it is opened
         log.warning("Could not show the edited labels of %s in FiftyOne", image_id, exc_info=True)
 
