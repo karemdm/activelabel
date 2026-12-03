@@ -583,6 +583,18 @@ def _drop_metrics_after(path: Path, epoch: int) -> None:
     path.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8", newline="\n")
 
 
+def _finished_or_gone(job: Job | None) -> bool:
+    """Whether a tool job no longer needs its cancel hook.
+
+    Args:
+        job: the job, or None when the job list already dropped it (only the last finished jobs are kept).
+
+    Returns:
+        ``True`` when the job is unknown or has finished (done, failed or cancelled).
+    """
+    return job is None or job.status in (DONE, FAILED, CANCELLED)
+
+
 def _pump_lines(stream: IO[str], lines: queue.Queue[str | None]) -> None:
     """Move the lines of a process's output to a queue (``None`` marks the end); runs in a thread.
 
@@ -1119,10 +1131,8 @@ class TrainingRunner:
         """
         job_id = self._jobs.submit(project_id, kind, function, params, device=self._lane(device)).id
         with self._lock:
-            for old in [
-                k for k in self._tool_cancels if self._jobs.get(k).status in (DONE, FAILED, CANCELLED)
-            ]:
-                del self._tool_cancels[old]  # finished tools need no cancel any more
+            for old in [k for k in self._tool_cancels if _finished_or_gone(self.tool_job(k))]:
+                del self._tool_cancels[old]  # finished (or dropped from the job list) tools need no cancel
             if on_cancel is not None:
                 self._tool_cancels[job_id] = on_cancel
         return job_id
