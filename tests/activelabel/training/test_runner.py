@@ -1,5 +1,7 @@
 import copy
 import json
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -16,6 +18,7 @@ from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.preannotate import PreannotationStore
 from activelabel.scheduler import Scheduler
 from activelabel.tasks import Task
+from activelabel.training import orphans
 from activelabel.training import runner as runner_module
 from activelabel.training.augmentations import AugmentationError, preset
 from activelabel.training.catalog import get_model
@@ -271,6 +274,35 @@ def test_recover_marks_interrupted(setup):
     store.update(n, status="running")
     runner.recover()
     assert store.get(n)["status"] == "failed" and store.get(n)["error"] == "interrupted"
+
+
+def test_recover_stops_a_worker_left_running_before_removing_its_folder(setup):
+    """#812: after a crash the worker kept running and recover() deleted its folder under it."""
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    store.update(n, status="running")
+    folder = runner.tmp_root / f"r{n}-left"
+    folder.mkdir(parents=True)
+    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], cwd=folder)
+    try:
+        orphans.record_worker(worker, folder)
+        runner.recover()
+        assert worker.wait(5) is not None  # stopped, so resuming never puts two workers on one device
+        assert not folder.exists() and store.get(n)["error"] == "interrupted"
+    finally:
+        if worker.poll() is None:
+            worker.kill()
+        worker.wait()
+
+
+def test_recover_keeps_the_folder_of_a_worker_it_could_not_stop(setup, monkeypatch):
+    _, _, runner = setup
+    folder = runner.tmp_root / "r9-left"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(orphans, "free_folder", lambda path: False)
+    runner.recover()
+    assert folder.exists()
 
 
 def test_build_spec_parts_and_folds(setup):

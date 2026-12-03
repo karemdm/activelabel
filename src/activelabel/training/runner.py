@@ -51,7 +51,7 @@ from activelabel.projects import ProjectStore
 from activelabel.scheduler import CPU, Scheduler, device_lane
 from activelabel.storage import now, write_json
 from activelabel.tasks import Task
-from activelabel.training import augmentations, downloads, tiling
+from activelabel.training import augmentations, downloads, orphans, tiling
 from activelabel.training.catalog import TILE_PARAM_NAMES, ModelSpec, get_model, lower_is_better
 from activelabel.training.config import RunConfig
 from activelabel.training.environment import TrainingEnvironment, kill_tree, remove_tree
@@ -1215,8 +1215,10 @@ class TrainingRunner:
         work; runs, pre-annotations and exports whose store says queued but that the file does not list (a
         lost file, an older version) follow, oldest first. Runs left running fail with ``interrupted`` and
         can be resumed (#321); pre-annotations and exports left running fail the same way and can be asked
-        again. Temporary folders left by a killed process are removed. A failing step is logged and
-        skipped: it never stops the app from starting.
+        again. Workers still running after an abrupt stop of the server (a crash, a closed console) are
+        stopped first, so a resumed run never shares its device with them (#812); then the temporary folders
+        they left are removed (a folder whose worker could not be stopped is kept). A failing step is
+        logged and skipped: it never stops the app from starting.
 
         Args:
             others: how to queue again the saved jobs of the rest of the app, by kind (``analyze``,
@@ -1225,7 +1227,8 @@ class TrainingRunner:
         try:
             if self.tmp_root.exists():
                 for leftover in list(self.tmp_root.iterdir()):
-                    _remove_tree(leftover)
+                    if orphans.free_folder(leftover):  # a worker left running by a crash is stopped first
+                        _remove_tree(leftover)
         except OSError:
             LOG.exception("Could not clean the temporary training folder")
         try:
@@ -1893,6 +1896,7 @@ class TrainingRunner:
                 env={**os.environ, **download_env(tmp)},
                 creationflags=creation,
             )
+            orphans.record_worker(proc, tmp)
             with self._lock:
                 self._export_procs[key] = proc
             lines: queue.Queue[str | None] = queue.Queue()
@@ -2297,6 +2301,7 @@ class TrainingRunner:
                 env=env,
                 creationflags=creation,
             )
+            orphans.record_worker(proc, tmp)
             with self._lock:
                 self._procs[key] = proc
 

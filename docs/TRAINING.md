@@ -558,6 +558,12 @@ only goes to the server log.
 finished run can). Deleting a run that is running answers **409** ("cancel it before deleting"). A run
 that was running when ActiveLabel stopped ends as failed (`interrupted`) and can be resumed from its
 last checkpoint; queued runs, pre-annotations and exports go back in line in their old order.
+When ActiveLabel stopped abruptly (a crash, a closed console, a process killed from the task manager), its
+workers may still be running: each worker writes `worker.json` (process id and start time) in its temporary
+folder, and at the next start the workers found by that file or working inside the folder are stopped,
+with everything they started, before the folder is removed. So a resumed run never shares its device (GPU
+memory) or its run folder with an older worker. A worker that cannot be stopped is logged and its folder is
+kept.
 
 ## Models (step 6)
 

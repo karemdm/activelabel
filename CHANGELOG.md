@@ -40,6 +40,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.
+- **Workers left running after a crash (#812).** When ActiveLabel stops abruptly, its training, export and
+  pre-annotation workers may keep running. At the next start they are now found (by the `worker.json` each one
+  writes in its temporary folder, with its process id and start time, or by their working folder) and stopped
+  before their temporary folder is removed, on Windows, Linux and macOS, so resuming a run no longer puts two
+  workers on the same GPU; a worker that cannot be stopped keeps its folder and is logged.
 - **Queueing a tool after a long session (#811).** Queueing a tool job (such as the similarity map) no longer
   fails with an internal error when an earlier finished tool job has already dropped off the list of the last 50
   jobs.
