@@ -1,8 +1,9 @@
 name: "@activelabel/review"
-description: "Send the edits made in the App to ActiveLabel for review (button 'Enviar ao ActiveLabel')"
+description: "Send the edits made in the App to ActiveLabel (button 'Enviar ao ActiveLabel'), and open a keypoints image in ActiveLabel's point editor"
 version: "1.0.0"
 fiftyone:
   version: "*"
 operators:
   - send_to_activelabel
   - send_from_image
+  - edit_in_activelabel

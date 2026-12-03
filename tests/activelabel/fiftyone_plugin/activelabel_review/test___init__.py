@@ -21,17 +21,26 @@ class View:
 
 
 class Dataset:
-    def __init__(self, info):
+    def __init__(self, info, samples=None):
         self.info = info
+        self.samples = samples or {}
+
+    def __getitem__(self, sample_id):
+        return self.samples[sample_id]
 
 
 class Context:
-    def __init__(self, info, params=None, view_name=None):
-        self.dataset = Dataset(info)
+    def __init__(self, info, params=None, view_name=None, samples=None, current_sample=None):
+        self.dataset = Dataset(info, samples)
         self.params = params or {}
         self.ops = Ops()
         self.view = View(view_name)
         self.results = {}
+        self.current_sample = current_sample
+        self.triggered = []
+
+    def trigger(self, uri, params=None):
+        self.triggered.append((uri, params))
 
 
 @pytest.fixture
@@ -304,7 +313,7 @@ def test_the_operator_is_registered_and_placed_in_the_grid():
         register = registered.append
 
     plugin.register(Plugin)
-    assert registered == [plugin.SendToActiveLabel, plugin.SendFromImage]
+    assert registered == [plugin.SendToActiveLabel, plugin.SendFromImage, plugin.EditInActiveLabel]
     op = plugin.SendToActiveLabel()
     assert op.config.name == "send_to_activelabel"
     assert op.resolve_placement(Context({})).view.label == "Enviar ao ActiveLabel"
@@ -390,3 +399,58 @@ def test_the_applied_text_reads_the_counts_of_either_name(monkeypatch):
     monkeypatch.setenv("ACTIVELABEL_LANG", "en")
     assert "3 image(s)" in plugin.applied_text({"images": 3})
     assert "0 added, 0 edited, 0 removed" in plugin.applied_text({})
+
+
+BASE = "http://127.0.0.1:8167"
+
+
+def keypoints_info(task="keypoints"):
+    return {**info_for(BASE), plugin.TASK_KEY: task}
+
+
+def test_a_keypoints_dataset_gets_edit_in_activelabel_instead_of_send():
+    """#807: the App cannot edit keypoints, so the image window offers ActiveLabel's point editor."""
+    edit, send = plugin.EditInActiveLabel(), plugin.SendFromImage()
+    assert edit.config.name == "edit_in_activelabel" and edit.config.unlisted
+    ctx = Context(keypoints_info())
+    assert edit.resolve_placement(ctx).view.label == "Editar no ActiveLabel"
+    assert send.resolve_placement(ctx) is None
+    assert plugin.SendToActiveLabel().resolve_placement(ctx) is None  # nor in the grid
+    assert edit.resolve_input(ctx) is None  # one click, no dialog
+
+
+@pytest.mark.parametrize(
+    "info",
+    [
+        keypoints_info("detection"),
+        {plugin.TASK_KEY: "keypoints"},
+        {**keypoints_info(), plugin.URL_KEY: "http://example.com:80"},
+    ],
+)
+def test_other_datasets_do_not_get_edit_in_activelabel(info):
+    assert plugin.EditInActiveLabel().resolve_placement(Context(info)) is None
+
+
+def test_edit_in_activelabel_opens_the_image_of_the_image_window():
+    ctx = Context(keypoints_info(), samples={"s1": {"image_id": "img 1"}}, current_sample="s1")
+    result = plugin.EditInActiveLabel().execute(ctx)
+    url = f"{BASE}/projects/2?image=img%201&edit=points#images"
+    assert result == {"url": url}
+    assert ctx.triggered == [(plugin.OPEN_URL, {"url": url})]
+    assert ctx.ops.notes == []
+
+
+@pytest.mark.parametrize(
+    ("samples", "current", "variant"),
+    [({}, None, "info"), ({}, "gone", "error"), ({"s1": {"image_id": None}}, "s1", "error")],
+)
+def test_edit_in_activelabel_says_why_nothing_opened(samples, current, variant):
+    ctx = Context(keypoints_info(), samples=samples, current_sample=current)
+    assert plugin.EditInActiveLabel().execute(ctx) == {}
+    assert ctx.triggered == [] and ctx.ops.notes[0][0] == variant
+
+
+def test_edit_in_activelabel_needs_a_local_server():
+    ctx = Context({**keypoints_info(), plugin.URL_KEY: "http://example.com:80"}, current_sample="s1")
+    assert plugin.EditInActiveLabel().execute(ctx) == {}
+    assert ctx.triggered == [] and ctx.ops.notes[0][0] == "error"

@@ -14,6 +14,7 @@ import { createStepper } from './stepper.js';
 import { trainingPanel } from './training.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
+import { watchQuickEdits } from '../integrations/quick_apply.js';
 import { createSync } from '../integrations/sync.js';
 import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
@@ -336,6 +337,11 @@ export function initProject() {
   ctx.editedWatchers.push(() => { if (ctx.project) renderHeader(); });
   refreshEdited(page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
   watchEdited(page);   // and again each time the person comes back from the App
+  watchQuickEdits(page, { after: async () => {   // one image edited from the lightbox comes back by itself (#807)
+    await refreshProject();
+    await refreshEdited(page).catch(() => { /* the count is a hint */ });
+    Object.values(ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
+  } });
   loadFeatures();   // the buttons registered with fiftyoneButton are marked when it answers
   refreshProject().then((ok) => {
     if (!ok) return;

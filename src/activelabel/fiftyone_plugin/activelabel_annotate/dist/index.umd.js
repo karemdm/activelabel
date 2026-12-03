@@ -17,6 +17,11 @@
  * After a label is deleted the App keeps its drawing tool on, so the next click on the image draws a new box
  * instead of selecting one. ``watchDeletions`` picks the select tool (the arrow) again after a deletion. It
  * only reads the page (the ``data-cy`` names of the App's elements); when they are missing it does nothing.
+ *
+ * ``open_url`` opens an ActiveLabel page in a new tab of this browser: the Python operator "Editar no
+ * ActiveLabel" of ``@activelabel/review`` (keypoints projects, #807) triggers it with the address of the image.
+ * Only an ``http`` address on this machine (127.0.0.1, localhost or ::1) is opened. Coming back to the App's
+ * tab then reloads it once, so the image shows the points saved in ActiveLabel.
  */
 
 (function () {
@@ -75,6 +80,66 @@
     window.console.warn("ActiveLabel: could not watch deletions in the App.", error);
   }
   var operators = window.__foo__;
+
+  /**
+   * Whether an address may be opened: ``http`` on this machine only (the ActiveLabel server).
+   *
+   * @param {string} url the address.
+   * @returns {boolean} true for a local ``http`` address.
+   */
+  function isLocal(url) {
+    try {
+      var parsed = new window.URL(String(url));
+      return parsed.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].indexOf(parsed.hostname) >= 0;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /**
+   * Reload the page once the person comes back to this tab, so the image window shows the points saved in
+   * ActiveLabel meanwhile (the App does not redraw an open image when its sample changes on the server).
+   *
+   * @param {Window} win the App's window.
+   */
+  function reloadOnReturn(win) {
+    var doc = win.document;
+    if (!doc || typeof doc.addEventListener !== "function") return;
+    var back = function () {
+      if (doc.visibilityState !== "visible") return;
+      doc.removeEventListener("visibilitychange", back);
+      win.location.reload();
+    };
+    doc.addEventListener("visibilitychange", back);
+  }
+
+  if (operators && operators.registerOperator) {
+    class OpenUrl extends operators.Operator {
+      get config() {
+        return new operators.OperatorConfig({ name: "open_url", label: "ActiveLabel: open a page", unlisted: true });
+      }
+
+      async execute(ctx) {
+        var url = ctx.params && ctx.params.url;
+        if (!isLocal(url)) {
+          window.console.warn("ActiveLabel: refused to open an address that is not local.", url);
+          return;
+        }
+        // a new tab; when the browser blocks it, this tab goes there (Back comes back to the App)
+        if (!window.open(url, "_blank")) {
+          window.location.assign(url);
+          return;
+        }
+        reloadOnReturn(window);
+
+      }
+    }
+    try {
+      operators.registerOperator(OpenUrl, "@activelabel/annotate");
+    } catch (error) {
+      window.console.warn("ActiveLabel: could not register open_url.", error);
+    }
+  }
   var state = window.__fos__;
   var recoil = window.recoil;
   var WARNING = "ActiveLabel: this FiftyOne App version cannot open images in Annotate mode; click the Annotate tab to edit.";

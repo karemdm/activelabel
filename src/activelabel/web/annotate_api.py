@@ -455,7 +455,7 @@ def send(project_id: int, body: SendBody, state: AppState = STATE) -> dict[str, 
         raise ApiError(
             400,
             "fiftyone_keypoints_not_editable",
-            "The FiftyOne App does not edit keypoints: edit them in CVAT.",
+            "The FiftyOne App does not edit keypoints: edit them in the image window of ActiveLabel.",
         )
     if project.task is Task.REGRESSION:  # values are edited in ActiveLabel; FiftyOne only shows them (#619)
         raise ApiError(

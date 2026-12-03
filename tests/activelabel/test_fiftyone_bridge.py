@@ -638,6 +638,23 @@ def test_a_refreshed_dataset_is_reloaded_in_the_open_app(tmp_path, project, monk
     assert bridge.refresh_app(dataset) is False
 
 
+def _not_connected():
+    raise RuntimeError("Client is not connected")
+
+
+def test_show_sample_opens_the_image_window_of_the_running_app(monkeypatch, caplog):
+    """#807: a just started App drops the ``id`` of the address; the session's own sample opens the image."""
+    app = SimpleNamespace(sample_id=None)
+    monkeypatch.setattr(bridge, "_session", app)
+    assert bridge.show_sample("abc") is True and app.sample_id == "abc"
+    monkeypatch.setattr(bridge, "within", lambda seconds, action, what: action() or _not_connected())
+    assert bridge.show_sample("ghi") is True and app.sample_id == "ghi"  # no page yet: the state keeps it
+    monkeypatch.setattr(bridge, "within", lambda seconds, action, what: 1 / 0)
+    assert bridge.show_sample("def") is False and "could not open the image" in caplog.text
+    monkeypatch.setattr(bridge, "_session", None)
+    assert bridge.show_sample("abc") is False
+
+
 def test_keypoints_are_shown_but_not_editable_in_the_app(tmp_path, project):
     """The FiftyOne App (1.22) cannot edit keypoints: no label schema, the labels are only shown."""
     project.task = Task.KEYPOINTS
@@ -647,6 +664,7 @@ def test_keypoints_are_shown_but_not_editable_in_the_app(tmp_path, project):
     assert bridge.enable_editing(dataset, project) is False
     assert bridge.GROUND_TRUTH not in dataset.active_label_schemas
     assert dataset.info[bridge.EDITABLE_INFO] is False  # the App plugin leaves it in Explore mode
+    assert dataset.info[bridge.TASK_INFO] == "keypoints"  # and offers "Edit in ActiveLabel" (#807)
 
 
 def test_an_editable_dataset_is_marked_for_the_annotate_mode_plugin(tmp_path, project):
