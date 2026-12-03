@@ -6,7 +6,7 @@ summary of the changes and applies it.
 
 | Tool | What it is | Used for |
 | --- | --- | --- |
-| FiftyOne | The FiftyOne App, *Annotate* mode (draw/edit boxes and polygons, change class, delete; keypoints are shown but not edited) | **edit sessions** (this page) |
+| FiftyOne | The FiftyOne App, *Annotate* mode (draw/edit boxes and polygons, change class, delete; keypoints are shown, and edited in ActiveLabel's point editor) | **edit sessions** (this page) |
 | CVAT | CVAT (online or self-hosted) | **synchronisation** of the linked project (docs/SYNC.md); it has no edit sessions |
 
 FiftyOne is the hub for inspection: every project has a FiftyOne dataset, named
@@ -21,18 +21,30 @@ imported-from records: they are shown as belonging to a discontinued tool and ca
 (sessions) or **unlinked** (links); nothing is changed in the tool, and no request to it is made.
 
 Same functions in the tool: add, edit, delete, change class — for classification (one class per image),
-detection (bounding boxes) and segmentation (polygons). **Keypoints cannot be edited in the FiftyOne App**
-(its Annotate mode edits classifications, boxes and polygons of images only): a keypoints project sees its
-points in FiftyOne and is edited in CVAT (docs/SYNC.md). The API refuses a FiftyOne edit session in such a
-project (400 `fiftyone_keypoints_not_editable`: "The FiftyOne App does not edit keypoints: edit them in
-CVAT."). In the interface the button of the *FiftyOne* tab then reads *Open in FiftyOne (view only)* and opens
-the App to look, with the reason on one line under it; the *Edit in FiftyOne* entry of a task's open menu is
-disabled, with the reason written under it, while *View in FiftyOne* stays (docs/TASKS.md, *Interface*).
+detection (bounding boxes) and segmentation (polygons). **Keypoints cannot be edited in the FiftyOne App**:
+its Annotate mode edits classifications, boxes and polygons of images only. This holds for the FiftyOne
+version ActiveLabel uses (1.22.1, the newest published one); no newer version edits them, so changing the
+version gains nothing. A keypoints project sees its points in FiftyOne and edits them in ActiveLabel's
+**point editor** (*Editing the points of an image* below), which the App reaches in one click (*Editar no
+ActiveLabel*), or in CVAT through the synchronisation (docs/SYNC.md). The API refuses a FiftyOne edit session
+in such a project (400 `fiftyone_keypoints_not_editable`: "The FiftyOne App does not edit keypoints: edit them
+in the image window of ActiveLabel."). In the interface the button of the *FiftyOne* tab then reads *Open in
+FiftyOne (view only)* and opens the App to look, with the reason on one line under it; the *Edit in FiftyOne*
+entry of a task's open menu is disabled, with the reason written under it, while *View in FiftyOne* stays
+(docs/TASKS.md, *Interface*).
 
 **One image, the short way.** In the *Images* gallery, click an image: its window has *Edit in FiftyOne*
 (*Editar no FiftyOne*). It sends that one image (an edit session of scope `selected`) and the App opens
-straight on it, in Annotate mode (the session link carries `?id=<sample>`, `fiftyone_bridge.with_sample`).
-A keypoints project does not get the button.
+straight on it, in Annotate mode: the session link carries `?id=<sample>` (`fiftyone_bridge.with_sample`) and the
+App session is told the sample too (`fiftyone_bridge.show_sample`), because an App that was just started drops the
+`id` of the address and would show the grid. A keypoints project gets *Edit points* instead (below).
+
+**Coming back applies the edits.** When the person comes back to the ActiveLabel window with that image edited in
+the App, the edits are read and applied at once (`pull?apply=auto`, the same call as the App's button, only for the
+sessions started from the image window of that page), and a message says what changed, with *Undo* (*Desfazer*)
+in it. Nothing is applied when the edits need a look or the project asks for a review first (*Review before
+applying*); the message then has *Review*, which opens the session card. A session being reviewed (*pulled*) is
+never applied this way, so an *Undo* is not undone by the next visit (`integrations/quick_apply.js`).
 
 **Seeing the annotations in the viewer.** The same window draws the image's annotations over it (read-only; editing
 stays in CVAT and FiftyOne): boxes, polygons, keypoints (a hidden point is hollow) and, in a classification project, the
@@ -51,8 +63,18 @@ no conflict, no unknown class, and the project does not ask for a review first. 
 applied. Otherwise the review page opens, as before. *Review before applying* (*Revisar antes de aplicar*) in
 the *FiftyOne* tab keeps every send for the review. An applied session card has *Undo* (*Desfazer*): the
 safety copy made by the apply becomes the annotations again and the session is back to *pulled* (review and
-apply again, or discard). Fixing one box therefore takes 5 clicks: the image, *Edit in FiftyOne*, the box,
-the drag, *Send to ActiveLabel*.
+apply again, or discard).
+
+**How many clicks.** Counted with real clicks in the interface and in the App (a browser that has already
+closed the App's own one-time *Explore Enterprise* note):
+
+| Flow | Before #807 | Now |
+| --- | --- | --- |
+| Fix one box | 5 (the image, *Edit in FiftyOne*, the box, the drag, *Send to ActiveLabel*); 6 when the App had just started (it opened on the grid) | 4 (the image, *Edit in FiftyOne*, the box, the drag), then back to the ActiveLabel tab |
+| Fix one polygon (segmentation mask) | 5, or 6 on a just started App | 4, the same way |
+| Move one keypoint, from the gallery | not possible (CVAT only) | 3 (the image, *Edit points*, the drag) |
+| Move one keypoint, from the App's image window | not possible | 2 (*Editar no ActiveLabel*, the drag), then back to the App tab |
+| Undo what was applied | 3 (step *Annotations*, tab *FiftyOne*, *Undo*) | 1 (*Undo* in the message) |
 
 **How to edit in the App.** The App only edits a field that has an active *label schema*. ActiveLabel
 gives `ground_truth`, and the pre-annotations' field `predictions`, one each time it refreshes the dataset
@@ -92,7 +114,8 @@ browser. ActiveLabel turns on its App plugin `@activelabel/annotate` (`src/activ
 script, no build) for the App it starts: FiftyOne's plugins folder is set for the ActiveLabel process
 only, never in `~/.fiftyone`. When a dataset that ActiveLabel marked editable (`activelabel_editable` in the
 dataset info, set by `enable_editing`) opens, the plugin switches the image window to *Annotate*; the
-*Explore* tab is still one click away. A keypoints dataset is not marked, so it opens in *Explore*. The plugin uses an App hook that is not a public API (`useModalModeController`); it was checked
+*Explore* tab is still one click away. A keypoints dataset is not marked, so it opens in *Explore*; its image
+window has *Editar no ActiveLabel* instead of *Enviar ao ActiveLabel* (*Editing the points of an image*). The plugin uses an App hook that is not a public API (`useModalModeController`); it was checked
 with FiftyOne 1.22.1 (`fiftyone_plugin.VERIFIED_FIFTYONE`). With another version ActiveLabel logs a warning,
 a test fails until the plugin is checked again, and if the hook is gone the plugin writes one console warning
 and the App opens images in *Explore* as usual (click *Annotate* to edit).
@@ -306,6 +329,23 @@ outliers (*Open in FiftyOne (view only)*), but there is no label schema, and `PO
 screen) and loaded from CSV or JSON (docs/IMPORT.md). A target removed from the project loses its field; a
 project that changes type loses the fields of the old one.
 
+## Editing the points of an image (#807)
+
+The FiftyOne App does not edit keypoints, so a keypoints project edits them in ActiveLabel. In the *Images*
+gallery, click an image: its window has *Edit points* (*Editar pontos*). The points become handles to drag (a
+hidden point is hollow), and the side panel lists each object's points with a state each: *Visible*, *Hidden*,
+*Not labeled* (a point given a state is placed in the middle of its object, then dragged where it belongs).
+Every change is saved at once with the call below; *Undo* (*Desfazer*) puts back the labels before the last
+change, and *Done* (*Concluir*) turns the editor off. The editor stays on when moving to the next image. A save
+refused because the image changed elsewhere (409 `labels_changed`) says so and loads the current labels.
+
+**From the FiftyOne App.** In a keypoints dataset the App's image window has *Editar no ActiveLabel* (operator
+`edit_in_activelabel` of `@activelabel/review`, shown only when `activelabel_task` in the dataset info is
+`keypoints`). It opens `/projects/{id}?image=<image_id>&edit=points#images` in a new tab of the same browser (the
+App-side operator `open_url` of `@activelabel/annotate`, which opens only `http` addresses on this machine): the
+image window opens there with the editor on. Each save rewrites the image's sample (below) and asks the App to
+read the dataset again; coming back to the App's tab reloads it once, so the image shows the new points.
+
 ## Editing the labels of one image in ActiveLabel
 
 `GET /api/projects/{id}/images/{image_id}/labels` gives `{labels, classes, revision, tags}`: the labels of the
@@ -339,7 +379,8 @@ image. The edit is a local change for the other ways of editing:
 - **CVAT**: every link that holds the image marks it as edited here (docs/SYNC.md, *Link*), so the next
   comparison sends it even when the change is smaller than the comparison's tolerance.
 - **FiftyOne**: when the project has a FiftyOne dataset, its sample is rewritten with the new labels after
-  the answer is sent, unless it holds edits made in the App that were not brought back yet. An open edit
+  the answer is sent, unless it holds edits made in the App that were not brought back yet; an App showing
+  the dataset is then asked to read it again (`fiftyone_bridge.refresh_app`). An open edit
   session then brings back the project's labels for that image (it was not edited in the App); an image
   edited on both sides is listed as `edited_on_both_sides` in the review. A session already brought back
   answers 409 `annotations_changed` on apply: bring it back again.
@@ -386,7 +427,7 @@ a result message about an old value is cleared as soon as a field is edited.
 | POST | `/api/annotation-tools/{tool}/test` | | `{ok, message}`; for CVAT also `code` and `params`: `test_connected` with `url` and `user` when it worked, or the code of the failure (for example `cvat_login_failed`) when it did not |
 | DELETE | `/api/annotation-tools/{tool}` | | `{removed: true}` (also removes the keyring secret) |
 | GET | `/api/projects/{id}/annotate` | | `{sessions, edited_count, edited}`: the sessions, newest first; `edited_count` is how many images of the FiftyOne sessions were edited in the App and are not in the project yet, `edited` how many each session holds (by session id; sessions with none are left out). 0 without a session that can hold edits |
-| POST | `/api/projects/{id}/annotate` | `{tool: "fiftyone", scope: "all"\|"unlabeled"\|"selected"\|"issue"\|"preannotated"\|"task", ids?, issue?, task?, job?}` (`task`, with optional `job`, for scope `task`; 404 `task_not_found`, 400 `job_not_found`) | job; result `{session, links, kept_fiftyone_edits?}` (an open session with the same scope and images is reused, not duplicated); 400 `tool_unsupported` for any other tool; 400 `fiftyone_keypoints_not_editable` for a keypoints project (the App cannot edit keypoints) |
+| POST | `/api/projects/{id}/annotate` | `{tool: "fiftyone", scope: "all"\|"unlabeled"\|"selected"\|"issue"\|"preannotated"\|"task", ids?, issue?, task?, job?}` (`task`, with optional `job`, for scope `task`; 404 `task_not_found`, 400 `job_not_found`) | job; result `{session, links, kept_fiftyone_edits?}` (an open session with the same scope and images is reused, not duplicated); 400 `tool_unsupported` for any other tool; 400 `fiftyone_keypoints_not_editable` for a keypoints project (the App cannot edit keypoints: they are edited in the point editor) |
 | POST | `/api/projects/{id}/annotate/{session}/pull` | query `apply=auto` (the App's *Send to ActiveLabel*) | job; result `{session, diff}`, with `applied` (the counts) when `apply=auto` applied at once, or `review` (`asked`, `problems`, `unknown_classes`, `nothing_changed` or the code of a refused apply) when the edits wait for the review; 409 when the session was already applied or discarded; 400 `tool_unsupported` for a session of a discontinued tool |
 | POST | `/api/projects/{id}/annotate/{session}/apply` | | `{applied: {...counts}}`; 400 when nothing was brought back yet, 409 when the labels changed since the pull or it was already applied or discarded |
 | POST | `/api/projects/{id}/annotate/{session}/undo` | | `{session, restored}`: the safety copy made by the apply is the annotations again (none, when the project had none) and the session is `pulled` again; 409 `undo_not_applied`, 409 `undo_changed_since` when the annotations changed after the apply |

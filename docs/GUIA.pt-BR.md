@@ -129,8 +129,8 @@ interface chama de *Tipo*.
   (ficam de fora, e o split do dataset continua sendo feito no passo 4). Cada task e cada job
   tem um menu para abrir: *Editar no FiftyOne* e *Abrir no CVAT*; o item que ainda não pode ser usado
   fica desativado, com o motivo escrito embaixo (por exemplo, projeto não vinculado ao CVAT). O FiftyOne
-  não edita pontos-chave: num projeto de pontos-chave o menu oferece *Ver no FiftyOne*, e a edição é feita
-  no CVAT. Se um envio for interrompido no meio, a task fica fechada e marcada como incompleta; as imagens
+  não edita pontos-chave: num projeto de pontos-chave o menu oferece *Ver no FiftyOne*, e os pontos são
+  editados na janela da imagem (*Editar pontos*; no FiftyOne, *Editar no ActiveLabel*) ou no CVAT. Se um envio for interrompido no meio, a task fica fechada e marcada como incompleta; as imagens
   que faltam vão numa task nova. Detalhes: [TASKS.md](TASKS.md) e [VIDEO.md](VIDEO.md).
 
 **2. Anotações** (opcional). Cinco abas. *Abrir no CVAT*, na aba CVAT, abre o projeto vinculado (ou a task ou o job escolhido) e *Editar no FiftyOne*, na aba
