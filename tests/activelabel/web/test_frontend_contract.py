@@ -605,7 +605,7 @@ def test_empty_strips_are_gone_from_task_cards_sessions_and_home():
     """Task cards fill the row, session buttons stay together, empty text wraps balanced (#421)."""
     assert re.search(r"\.task-list \{[^}]*flex-wrap: wrap", CSS)
     assert "danger-outline { margin-left: auto" not in CSS
-    assert re.search(r"\.empty p \{[^}]*text-wrap: balance", CSS)
+    assert re.search(r"\.ds-empty p \{[^}]*text-wrap: balance", CSS)
 
 
 def test_task_grid_has_no_holes_and_a_long_name_stays_in_two_lines():
