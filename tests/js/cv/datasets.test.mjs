@@ -111,9 +111,14 @@ test('the new version form sends the grouping and turns the map options off with
     return { ok: true, status: 200, text: async () => JSON.stringify(data) };
   };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const afterPreview = async (change) => {
+    const seen = bodies.length;
+    change();
+    for (let i = 0; i < 100 && bodies.length === seen; i += 1) await wait(50);
+    await wait(50);
+  };
   try {
-    panel.node.querySelector('#ds-new').click();
-    await wait(700);
+    await afterPreview(() => panel.node.querySelector('#ds-new').click());
     const group = document.querySelector('#ds-group');
     const balance = document.querySelector('#ds-balance-map');
     const cluster = group.querySelector('option[value="cluster"]');
@@ -124,20 +129,14 @@ test('the new version form sends the grouping and turns the map options off with
     assert.equal(balance.disabled, true, 'no map groups: balancing is off');
 
     mapGroups = 3;
-    group.value = 'task';
-    group.dispatchEvent(new window.Event('change'));
-    await wait(700);
+    await afterPreview(() => { group.value = 'task'; group.dispatchEvent(new window.Event('change')); });
     assert.equal(bodies.at(-1).group_by, 'task');
     assert.equal(cluster.disabled, false);
     assert.equal(balance.disabled, false);
-    balance.checked = true;
-    balance.dispatchEvent(new window.Event('change'));
-    await wait(700);
+    await afterPreview(() => { balance.checked = true; balance.dispatchEvent(new window.Event('change')); });
     assert.equal(bodies.at(-1).balance_map, true);
 
-    group.value = 'cluster';
-    group.dispatchEvent(new window.Event('change'));
-    await wait(700);
+    await afterPreview(() => { group.value = 'cluster'; group.dispatchEvent(new window.Event('change')); });
     assert.equal(bodies.at(-1).group_by, 'cluster');
     assert.equal(bodies.at(-1).balance_map, false, 'one map group cannot also be spread');
     assert.equal(balance.disabled, true);
