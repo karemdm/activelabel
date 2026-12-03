@@ -393,10 +393,17 @@ All the work of the app waits in one global queue (`scheduler.py`) with a **lane
 work goes to the lane of the device it computes on: training runs (a grid or all-folds run takes one
 place for all its children), pre-annotations, the embeddings of the similarity map (`similarity`, on the
 device chosen for it), the uniqueness of the images (`uniqueness`, `cpu`), the label check with a saved model (`mistakenness`, on the device chosen for it), the evaluation of a saved model (`evaluation`, on its device), the regrouping of the similarity map (`clustering`, `cpu`), the text search and zero-shot classification (`text_search`, `zero_shot`, `cpu`), ONNX and TorchScript exports (`cpu`), curation analyses (`cpu`) and video extractions (`cpu`). Light activities (import, sync, annotation transfer, FiftyOne) share the `light`
-lane, one at a time. A lane runs at most its limit of jobs at once: `ACTIVELABEL_QUEUE_CPU` for `cpu`,
-`ACTIVELABEL_QUEUE_GPU` for each of `cuda:N` and `mps` (1 by default), `light` 1. Inside a lane the
-order is strict first come first served, whatever the project (no priority for short jobs: a position
-never goes back and nothing waits for ever).
+lane. A lane runs at most its limit of jobs at once: `ACTIVELABEL_QUEUE_CPU` for `cpu`,
+`ACTIVELABEL_QUEUE_GPU` for each of `cuda:N` and `mps` (1 by default), `light` 2. Inside a device lane
+the order is strict first come first served, whatever the project (no priority for short jobs: a position
+never goes back and nothing waits for ever). On the `light` lane the jobs of different projects run side by
+side (a CVAT sync of one project does not hold "Open in FiftyOne" of another), while the light jobs of one
+project run one at a time and in order, because they read and write the same project data; a light job
+whose project is busy lets the next projects' jobs go ahead of it (imports of new projects count as one
+project). The FiftyOne App is shared, so its launches take turns inside the jobs. A light job does not wait
+for the heavy jobs, and the heavy jobs keep one at a time per device. Cancelling a sync or import that waits
+for CVAT (task data being processed, a task backup being made) stops it at once: the waits check the job's
+cancel flag before each poll and wake up when it is set.
 
 The waiting and running jobs are written to `<workspace>/queue.json` on every change. At start-up the
 waiting ones are queued again in the same order (a job whose project, run, model or video is gone is
@@ -414,7 +421,7 @@ again from its button.
 
 ```
 {
-  "limits": {"cpu": 1, "gpu": 1, "light": 1},
+  "limits": {"cpu": 1, "gpu": 1, "light": 2},
   "lanes": [{"device": "cpu", "limit": 1, "running": 1, "queued": 2}],
   "items": [{
     "id", "project_id", "project_name", "kind", "device", "params",

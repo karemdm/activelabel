@@ -49,7 +49,8 @@ Rules that shape the design:
   domain code or submit a job.
 - There is **one heavy job at a time per device** for the whole app: the job manager and the training
   runner share one `Scheduler` (`scheduler.py`) with a lane per device (`cpu`, `cuda:N`, `mps`; limits
-  in the settings) and a `light` lane for the activities that compute little; it is kept in
+  in the settings) and a `light` lane for the activities that compute little (two at once, never two of
+  the same project); it is kept in
   `queue.json` across restarts (docs/DESIGN.md, *Work queue*). `AppState.busy(project)` answers 409 to
   calls that change a project while one of its jobs is queued or running.
 - Workers do not need ActiveLabel (the training environment does not have it): they read a `spec.json`,
@@ -236,4 +237,6 @@ stateDiagram-v2
 ```
 
 A job function receives a `Progress` handle, reports with `update(...)` and calls `check()` between
-steps; cancelling sets an event that `check()` turns into `Cancelled` at the next safe point.
+steps; cancelling sets an event that `check()` turns into `Cancelled` at the next safe point. Code with
+no `Progress` at hand (the CVAT waits) uses `jobs.check_cancelled()` and `jobs.pause(seconds)`, which read
+the event of the job running in the current thread.

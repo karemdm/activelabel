@@ -4,7 +4,9 @@ Heavy work (training runs with their grid and fold children, pre-annotations, cu
 exports, video extractions) runs on a *device lane*: ``cpu``, ``cuda:0``, ``cuda:1``... or ``mps``. Every
 lane runs at most its limit of jobs at a time (by default one per GPU and one for the CPU, see
 :class:`Limits`); the others wait in the order they were asked for, whatever project they belong to. The
-light activities (import, sync, sending annotations...) share the ``light`` lane, one at a time.
+light activities (import, sync, sending annotations, opening FiftyOne...) share the ``light`` lane: a few
+of them run side by side (two by default) as long as they belong to different projects; the light jobs
+of one project run one at a time, in order, because they read and write the same project data.
 
 The waiting and running jobs are written to ``<workspace>/queue.json`` on every change, so a restart
 knows what was waiting (it is queued again, in the same order) and what was running (it was
@@ -55,12 +57,12 @@ class Limits:
     Attributes:
         cpu: jobs on the ``cpu`` lane.
         gpu: jobs on each GPU lane (``cuda:N``, ``mps``).
-        light: light activities at the same time.
+        light: light activities at the same time (never two of the same project, see :class:`Scheduler`).
     """
 
     cpu: int = 1
     gpu: int = 1
-    light: int = 1
+    light: int = 2
 
     def of(self, lane: str) -> int:
         """The limit of one lane.
@@ -134,7 +136,7 @@ class Scheduler:
 
         Args:
             path: ``queue.json`` to keep the queue in across restarts; None keeps it in memory only.
-            limits: jobs per lane at the same time (one per lane by default).
+            limits: jobs per lane at the same time (one per device lane and two light jobs by default).
         """
         self.path = path
         self.limits = limits or Limits()
@@ -190,7 +192,12 @@ class Scheduler:
         self._dispatch()
 
     def _dispatch(self) -> None:
-        """Start every waiting job whose lane has room, oldest first, then save and tell the listeners."""
+        """Start every waiting job whose lane has room, oldest first, then save and tell the listeners.
+
+        On a device lane the first waiting job blocks the ones after it. On the ``light`` lane a job also
+        waits while a job of its own project runs or waits before it (see :meth:`_light_busy`), and the
+        jobs of the other projects go ahead of it.
+        """
         starts: list[Callable[[], None]] = []
         with self._lock:
             if not self._closed:
@@ -198,10 +205,13 @@ class Scheduler:
                 for job in self._running:
                     used[job.device] = used.get(job.device, 0) + 1
                 blocked: set[str] = set()
+                busy = {j.project_id for j in self._running if j.device == LIGHT}
                 for job, start in list(self._waiting):
                     lane = job.device
                     if lane in blocked or used.get(lane, 0) >= self.limits.of(lane):
                         blocked.add(lane)  # first come first served inside a lane
+                        continue
+                    if self._light_busy(job, busy):
                         continue
                     self._waiting.remove((job, start))
                     self._running.append(job)
@@ -216,6 +226,27 @@ class Scheduler:
                 listener()
             except Exception:  # noqa: BLE001 - a listener must not stop the queue
                 LOG.exception("A queue listener failed")
+
+    @staticmethod
+    def _light_busy(job: Queued, busy: set[int]) -> bool:
+        """Whether a waiting light job must wait for another light job of its project.
+
+        Marks the job's project as busy, so the later light jobs of the project keep their order.
+
+        Args:
+            job: the waiting job.
+            busy: projects with a light job running or waiting before this one (updated in place).
+
+        Returns:
+            True when the job is light and its project is busy; False for a device job (it waits for its
+            lane only) or a light job that may start.
+        """
+        if job.device != LIGHT:
+            return False
+        if job.project_id in busy:
+            return True
+        busy.add(job.project_id)
+        return False
 
     def listen(self, listener: Callable[[], None]) -> None:
         """Call a function after every change of the queue (for example to write queue positions).

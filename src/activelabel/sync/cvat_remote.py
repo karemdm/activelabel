@@ -91,6 +91,7 @@ from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.importing import common
 from activelabel.importing.common import RemoteNotFound
 from activelabel.importing.cvat_import import _Http
+from activelabel.jobs import check_cancelled, pause
 from activelabel.labels import MISSING_CORNER, Label, clamp01
 from activelabel.projects import Project
 from activelabel.sync import links
@@ -160,12 +161,17 @@ def task_pattern(name: str) -> str:
 
 
 def _sleep(seconds: float) -> None:
-    """Wait ``seconds`` (a function of its own so tests can replace it).
+    """Wait ``seconds`` between two checks of CVAT; a cancelled job stops waiting at once.
+
+    A function of its own so tests can replace it.
 
     Args:
         seconds: How long to wait, in seconds.
+
+    Raises:
+        Cancelled: the job running this wait was cancelled (:func:`activelabel.jobs.pause`).
     """
-    time.sleep(seconds)
+    pause(seconds)
 
 
 class _Api(_Http):
@@ -2066,6 +2072,7 @@ class CvatRemote:
 
         Raises:
             ToolError: the backup could not be made, downloaded or does not contain the video.
+            Cancelled: the job was cancelled while CVAT was making the backup.
         """
         api = self._api(settings)
         meta = api.get(f"/api/tasks/{task_id}/data/meta") or {}
@@ -2079,6 +2086,7 @@ class CvatRemote:
             raise ToolError("CVAT did not start the task backup.", "cvat_backup_failed")
         url = ""
         for _ in range(MAX_POLLS):
+            check_cancelled()
             data = api.get(f"/api/requests/{rq_id}") or {}
             state = str(data.get("status", "")).lower()
             if state == "failed":
@@ -2967,8 +2975,10 @@ class CvatRemote:
 
         Raises:
             ToolError: CVAT reports a failure or does not finish within ``MAX_POLLS`` checks.
+            Cancelled: the job was cancelled while waiting (checked before each poll and during the pauses).
         """
         for _ in range(MAX_POLLS):
+            check_cancelled()
             done = failed = False
             message = ""
             data: dict[str, Any] | None = None

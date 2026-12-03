@@ -29,7 +29,7 @@ from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.images.video import VideoStore, probe
 from activelabel.importing.common import RemoteNotFound, read_origin
-from activelabel.jobs import Progress
+from activelabel.jobs import Cancelled, Progress
 from activelabel.labels import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.projects import Project, ProjectStore
 from activelabel.renames import rename_classes
@@ -1900,7 +1900,7 @@ def _attach_video(
 
     Never fails the import: without the video (not a video task, tool without the feature, download or
     probe problem, selection that does not fit) the task stays as images, with a warning when a video
-    was expected.
+    was expected. Only a cancelled job stops here.
 
     Args:
         project_dir: Folder of the project.
@@ -1915,12 +1915,17 @@ def _attach_video(
         warnings: List that receives notes when the video is not used; None to skip them.
         as_images: List that receives the task name when the video was expected but not used (the import
             report turns it into the ``video_as_images`` problem); None to skip it.
+
+    Raises:
+        Cancelled: the job was cancelled while the tool was preparing the video.
     """
     name = str(spec.get("name") or spec["remote_task"])
     folder = Path(tempfile.mkdtemp(prefix="activelabel-video-"))
     try:
         try:
             found = remote.video_source(settings, str(spec["remote_task"]), folder)
+        except Cancelled:
+            raise  # the person stopped the job: not a missing video
         except Exception as err:  # noqa: BLE001 - the frames are already imported
             log.warning("video of remote task %s not downloaded: %s", spec["remote_task"], err)
             found = None

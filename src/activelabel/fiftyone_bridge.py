@@ -120,6 +120,7 @@ INTERNAL_FIELDS = (
     "frame_number",
 )
 _names_lock = threading.Lock()
+_session_lock = threading.Lock()  # one launch or switch of the App at a time (light jobs run side by side)
 log = logging.getLogger(__name__)
 
 
@@ -1554,6 +1555,26 @@ def launch_app(
     Args:
         dataset: the project's dataset.
         view: saved view (or issue name, see :func:`resolve_view`) to open; None for the whole dataset.
+        port: first port to try.
+        task: id of a task to open (takes the place of ``view``).
+        job: with ``task``, number of the job to show.
+
+    Returns:
+        The URL of the dataset (and view) in the App.
+
+    Raises:
+        OSError: no port was free, or the App did not answer in time (:class:`AppTimeout`).
+    """
+    with _session_lock:  # the session is shared by every project: two jobs must not start two Apps
+        return _launch_app(dataset, view, port, task, job)
+
+
+def _launch_app(dataset: fo.Dataset, view: str | None, port: int, task: int | None, job: int | None) -> str:
+    """The work of :func:`launch_app`; the caller holds ``_session_lock``.
+
+    Args:
+        dataset: the project's dataset.
+        view: saved view (or issue name) to open; None for the whole dataset.
         port: first port to try.
         task: id of a task to open (takes the place of ``view``).
         job: with ``task``, number of the job to show.
