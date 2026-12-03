@@ -60,6 +60,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **A grid downloaded the pretrained weights once per child (#732).** Every child of a grid or all-folds run now
   works in the run's temporary folder and its download caches, so the weights are downloaded once per run and
   deleted with the folder at the end.
+- **A model saved from a grid had the grid's configuration (#732).** It now gets the configuration of the best
+  child, whose weights it holds (its `config.yaml`, model and start), so pre-annotation and export use the values
+  the weights were trained with; the grid's own configuration is kept as `grid.yaml`.
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.
