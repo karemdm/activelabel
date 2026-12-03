@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { modelsPanel } = await import('../../../src/activelabel/web/static/js/cv/models.js');
+const { modelsPanel, publicLicenceKey, publicStats } = await import('../../../src/activelabel/web/static/js/cv/models.js');
 
 setMessages({ 'step.models': 'Models' }, 'en');
 
@@ -393,4 +393,15 @@ test('YOLO-World asks for the Ultralytics licence before it is added (#625, #213
   }
   assert.deepEqual(posted.map(([url]) => url.replace(/^.*\/api/, '')), ['/training/licences/ultralytics/accept', '/projects/11/models/public']);
   assert.deepEqual(posted[1][1], { public: 'world', mapping: {}, note: '' });
+});
+
+test('a public model says its accuracy when known and the licence of its family (#728)', () => {
+  setMessages({ 'step.models': 'Models', 'md.public_stats': 'mAP {map} · {mb} MB', 'md.public_stats_top1': 'top-1 {acc}% · {mb} MB', 'md.public_size': '{mb} MB' }, 'en');
+  assert.equal(publicStats({ box_map: 32.8, size_mb: 74 }), 'mAP 32.8 · 74 MB');
+  assert.equal(publicStats({ box_map: null, top1: 80.858, size_mb: 98 }), 'top-1 80.9% · 98 MB');
+  assert.equal(publicStats({ box_map: null, top1: null, size_mb: 21 }), '21 MB');
+  assert.equal(publicLicenceKey({ family: 'timm' }), 'md.public_license_timm');
+  assert.equal(publicLicenceKey({ family: 'torchvision', open_vocabulary: false }), 'md.public_license_torchvision');
+  assert.equal(publicLicenceKey({ family: null, open_vocabulary: true }), 'md.public_license_open');
+  assert.equal(publicLicenceKey({ family: null, open_vocabulary: false }), 'md.public_license');
 });

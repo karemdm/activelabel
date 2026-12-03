@@ -13,6 +13,13 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **Public classification models for pre-annotation (#728).** A classification project can add an ImageNet-1k
+  network of the training catalogue without training: MobileNetV3 Large, ResNet-50 and EfficientNetV2-S of
+  torchvision, EfficientNet B0, ConvNeXt T and ViT B/16 of timm. Its 1000 categories are mapped to the project's
+  classes in the same editor, which now has a search field per class when a model has many categories; the dialog
+  shows the licence of the code and the ImageNet terms before the model is added. The label checks of a mapped
+  classification model compare its labels only (its outputs are not the project's classes).
+
 - **FiftyOne video views and clips with objects (#628).** The stored videos are published to FiftyOne as a video
   dataset (`<project dataset>-videos`) built from the frames already extracted and their labels, with the saved views
   *video - frames* (`to_frames`), *video - clips with objects* and *video - clips - <class>* (`to_clips`). The

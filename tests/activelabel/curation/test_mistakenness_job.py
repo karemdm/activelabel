@@ -9,7 +9,7 @@ from activelabel import fiftyone_bridge
 from activelabel.curation import fiftyone_runs, mistakenness_job
 from activelabel.errors import CodedError
 from activelabel.labels import load_annotations, save_annotations
-from activelabel.training.models import ModelNotFound
+from activelabel.training.models import ModelNotFound, ModelStore
 
 FINISHED = ("done", "failed", "cancelled")
 
@@ -250,3 +250,17 @@ def test_the_predictions_are_compared_in_fiftyone(project, monkeypatch):
     finally:
         if fo.dataset_exists(name):
             fo.delete_dataset(name)
+
+
+def test_a_mapped_classification_model_is_compared_by_its_labels_only(setup, monkeypatch):
+    """#728: a public ImageNet network answers in its 1000 categories, not in the project's classes."""
+    client, state, runner, score = setup
+    card = ModelStore(state.store.dir(1)).add_public("imagenet_resnet50", {"goldfish": "a"}, ["a", "b"])
+    asked = []
+    monkeypatch.setattr(runner, "predict", lambda *args, **kwargs: asked.append(kwargs))
+    start(state, runner, model=card["number"])
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert asked == [{"logits": False}]
+    ((_dataset, _task, _predictions, logits, classes),) = score.calls
+    assert logits is None and classes == ["a"]

@@ -1699,7 +1699,9 @@ class TrainingRunner:
         Returns:
             The spec (``spec.json``); the ``public`` part of an open-vocabulary model (#625) has the
             ``queries`` (the texts to look for: the names of the project's classes to keep, or their texts)
-            and ``query_classes`` (the class of each text, which its objects are written with).
+            and ``query_classes`` (the class of each text, which its objects are written with); that of a
+            public classification network (#728) has the ``build`` the classification worker reads
+            (``PublicModel.build``).
         """
         card = predictor.card
         spec: dict[str, Any] = {
@@ -1724,6 +1726,8 @@ class TrainingRunner:
                 "mapping": dict(card.get("mapping") or {}),
                 "task": predictor.public.task_kind,
             }
+            if predictor.public.task_kind == "classification":  # an ImageNet network of the catalogue (#728)
+                spec["public"]["build"] = predictor.public.build()
             if predictor.public.open_vocabulary:  # the classes to look for, by name or by their texts (#625)
                 pairs = [
                     (text, c)

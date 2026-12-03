@@ -313,7 +313,7 @@ class FakeTimm:
     def __init__(self, torch) -> None:
         self.torch, self.calls = torch, []
 
-    def create_model(self, name, pretrained, num_classes):
+    def create_model(self, name, pretrained, num_classes=1000):
         self.calls.append((name, pretrained, num_classes))
         model = self.torch.nn.Sequential(self.torch.nn.Flatten(), self.torch.nn.Linear(12, num_classes))
         model.pretrained_cfg = {"mean": (0.5, 0.5, 0.5), "std": (0.5, 0.5, 0.5)}
@@ -330,6 +330,25 @@ def test_a_timm_model_is_built_by_its_timm_name_with_its_own_normalisation(worke
     assert fake.calls == [("resnet50", True, 2)] and head is model[1]
     assert worker.normalisation(model) == ((0.5, 0.5, 0.5), (0.5, 0.5, 0.5))
     assert worker.normalisation(worker.torch.nn.Linear(2, 2)) == (worker.MEAN, worker.STD)
+
+
+def test_an_imagenet_network_keeps_its_published_classifier(worker, monkeypatch):
+    """#728: a public classification model is the network as published, with its 1000 ImageNet outputs."""
+    fake = FakeTimm(worker.torch)
+    monkeypatch.setattr(worker, "timm", fake)
+    model = worker.imagenet_network({"model": "convnext_tiny", "family": "timm"})
+    assert fake.calls == [("convnext_tiny", True, 1000)] and model[1].out_features == 1000
+    asked = []
+    monkeypatch.setattr(
+        worker.torchvision.models, "tiny_net", lambda weights: asked.append(weights) or "net", raising=False
+    )
+    assert worker.imagenet_network({"model": "tiny_net", "family": "torchvision"}) == "net"
+    assert asked == ["DEFAULT"]
+    with pytest.raises(worker.SpecError, match="no model 'nope'"):
+        worker.imagenet_network({"model": "nope", "family": "torchvision"})
+    monkeypatch.setattr(worker, "timm", None)
+    with pytest.raises(ImportError, match="timm is not installed"):
+        worker.imagenet_network({"model": "convnext_tiny", "family": "timm"})
 
 
 # -- metrics where lower is better (#619) -----------------------------------------------

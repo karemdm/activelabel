@@ -916,7 +916,7 @@ def test_the_public_model_mapping_needs_no_ctrl_to_clear():
     models_js = (SRC / "web" / "static" / "js" / "cv" / "class_mapping.js").read_text(encoding="utf-8")
     assert "multiple: true" not in models_js
     assert "t('md.mapping_remove', { category: c, cls })" in models_js
-    assert "class: 'tr-select md-map-add' }," in models_js  # no onchange: Add does it
+    assert "class: 'tr-select md-map-add' })" in models_js  # no onchange: Add does it
     assert "onclick: () => setCategories(cls, [], id)" in models_js
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
