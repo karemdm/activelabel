@@ -245,8 +245,20 @@ round of labels to review, not to replace a model trained on the project's own i
   Detection projects: Faster R-CNN MobileNetV3, RetinaNet ResNet-50 v2 and Faster R-CNN ResNet-50
   v2 (80 categories); keypoint projects: Keypoint R-CNN ResNet-50 (person, 17 body points). The
   dialog shows the COCO box mAP and the download size of each. There are no public models for
-  classification or segmentation projects yet: for them the *Add a public model* button is hidden, and an empty
+  segmentation projects yet: for them the *Add a public model* button is hidden, and an empty
   *Models* step says there is no public model for the project type (and offers training instead).
+- **Classification** (#728): networks of the training catalogue (docs/TRAINING.md) with their ImageNet-1k weights
+  and classifier as published, so they answer with one of the **1000 ImageNet categories** (`goldfish`, `tabby`,
+  `pickup`...). torchvision: MobileNetV3 Large (light), ResNet-50 (medium) and EfficientNetV2-S (strong, 384 px
+  input); timm: EfficientNet B0, ConvNeXt T and ViT B/16 (light, medium, strong; the default ImageNet-1k weights of
+  timm). The dialog shows the ImageNet top-1 accuracy torchvision reports (torchvision ones) and the download size.
+  Each image gets the project class of its most likely category when it reaches the minimum confidence and the
+  margin; when that category is not mapped the image stays without a label (the next category is never written
+  in its place), as with a trained classifier. The photo is centre-cropped to the network's input (the shorter side
+  fits), as ImageNet is evaluated, with the normalisation of the weights (timm says its own). The run needs
+  `torch` and `torchvision` (and `timm` for the timm networks) and downloads the weights into its temporary folder.
+  The *label checks* (mistakenness, hardness) of such a model compare its labels only: its outputs are the 1000
+  categories, not the project's classes.
 - **Open vocabulary** (#625): for detection projects the catalogue also has OWL-ViT B/32, OWLv2 B/16 and
   Grounding DINO Tiny (Hugging Face `transformers`). They have no categories: they look for the project's classes
   by their names, as typed, so they are added **without a mapping** and always use the project's *current*
@@ -286,7 +298,10 @@ round of labels to review, not to replace a model trained on the project's own i
   choices: per class, its categories as chips, each with a × to remove it, a list with *Add* for one more
   (choosing in the list adds nothing by itself) and *Clear*. No Ctrl or Cmd is needed; none chosen leaves the
   class out; several may name one class (`truck` and `car` → `car`). A category already given to another class
-  is listed but disabled, with that class's name. Categories not mapped are ignored. Through the API the
+  is listed but disabled, with that class's name. With many categories (the 1000 of ImageNet) each class has a
+  search field: the list shows only the categories that contain the text (ignoring case and accents), at most 50
+  at a time, with the first free one chosen, and Enter in the field adds it. Categories not mapped are ignored.
+  Through the API the
   mapping is
   `{category: class}`; a category can go to one class only.
 - **Weights**: nothing is stored in the project (`model.json` only, with `source: "public"`, the
@@ -301,10 +316,14 @@ round of labels to review, not to replace a model trained on the project's own i
 - **Licence**: torchvision code is BSD-3; the weights were trained on COCO 2017. Check the terms of
   the weights and of COCO before using the labels in a product. OWL-ViT, OWLv2 and Grounding DINO (code and
   weights) are under the Apache-2.0 licence; YOLO-World (code and weights) under the AGPL-3.0 of Ultralytics,
-  and its CLIP text encoder under the MIT licence.
+  and its CLIP text encoder under the MIT licence. The classification networks: torchvision code is BSD-3 and
+  timm code Apache-2.0 (the licence of timm weights is on their Hugging Face model card); all were trained on
+  ImageNet-1k, whose terms of access are for non-commercial research and education: check them before a
+  commercial use. The dialog shows the licence of the chosen model before it is added.
 
 API: `GET /api/projects/{id}/models/public-catalog` (models for the project type, with the suggested
-mapping, and the project's classes); `POST /api/projects/{id}/models/public` with
+mapping, and the project's classes; a classification entry also has its `family`, `torchvision` or `timm`, and
+`top1`); `POST /api/projects/{id}/models/public` with
 `{public, mapping, note}` (404 for an unknown model; 400 when it does not fit the project type, the
 mapping is empty, or names a category or class that does not exist; an open-vocabulary model ignores the
 mapping, its card has `open_vocabulary: true`, and a project without classes gets

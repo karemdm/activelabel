@@ -11,6 +11,8 @@ from activelabel.labels import AnnotationSet, Label, load_annotations, save_anno
 from activelabel.preannotate import PreannotationStore
 from activelabel.tasks import Task
 from activelabel.training import public_models
+from activelabel.training.catalog import get_model
+from activelabel.training.imagenet_categories import IMAGENET_CATEGORIES
 from activelabel.training.licences import licences_of_packages
 from activelabel.training.models import ModelStore
 from activelabel.training.public_models import (
@@ -40,16 +42,15 @@ FAKE_PREDICT = textwrap.dedent(
 
 
 def test_catalogue_and_suggestions():
-    assert {m.task_kind for m in PUBLIC_MODELS} == {"detection", "keypoints"}
+    assert {m.task_kind for m in PUBLIC_MODELS} == {"detection", "keypoints", "classification"}
     detector = get_public("coco_fasterrcnn_mobilenet_v3")
     assert detector is not None and detector.categories == COCO_CATEGORIES and "N/A" not in detector.classes()
     assert len(detector.classes()) == 80 and detector.classes()[0] == "person"
     assert [m.id for m in public_for("detection")] == [
         m.id for m in PUBLIC_MODELS if m.task_kind == "detection"
     ]
-    assert [m.task_kind for m in public_for("keypoints")] == ["keypoints"] and public_for(
-        "classification"
-    ) == []
+    assert [m.task_kind for m in public_for("keypoints")] == ["keypoints"]
+    assert {m.task_kind for m in public_for("classification")} == {"classification"}
     assert suggest_mapping(detector, ["Person", "traffic_light", "weld"]) == {
         "person": "Person",
         "traffic light": "traffic_light",
@@ -78,9 +79,8 @@ def test_add_public_model_and_preannotate(det):
         "person": "person",
         "car": "car",
     }
-    assert (
-        client.get("/api/projects/1/models/public-catalog").json()["models"] == []
-    )  # classification project
+    classification = client.get("/api/projects/1/models/public-catalog").json()["models"]
+    assert {m["task_kind"] for m in classification} == {"classification"}  # the classification project
 
     def post(**body):
         payload = {"public": first["id"], "mapping": {"person": "person"}, **body}
@@ -229,7 +229,8 @@ def test_open_vocabulary_entries_need_transformers_and_no_mapping():
         assert model.task_kind == "detection" and model.classes() == [] and data["box_map"] is None
         assert "transformers" in data["packages"] and "Apache-2.0" in data["source"]
         assert suggest_mapping(model, ["cat", "person"]) == {}
-    assert all(m.packages == ("torch", "torchvision") for m in PUBLIC_MODELS if not m.open_vocabulary)
+    detectors = [m for m in PUBLIC_MODELS if not m.open_vocabulary and m.task_kind != "classification"]
+    assert all(m.packages == ("torch", "torchvision") for m in detectors)
 
 
 def test_an_open_vocabulary_model_pre_annotates_the_chosen_classes_by_name(det, tmp_path):
@@ -330,3 +331,97 @@ def test_yolo_world_is_added_and_pre_annotates_only_after_the_ultralytics_licenc
         "query_classes": ["car"],
     }
     assert runner.environment.ensured[-1][:4] == list(public_models.YOLO_WORLD_PACKAGES)
+
+
+FAKE_CLS_PREDICT = textwrap.dedent(
+    """
+    import json, sys
+    from pathlib import Path
+
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    Path(spec["items"][0]["path"]).with_name("cls_spec.json").write_text(json.dumps(spec))
+    label = spec["public"]["mapping"]["goldfish"]
+    for step, item in enumerate(spec["items"], start=1):
+        labels = [{"label": label, "score": 0.9, "model": spec["model"]}]
+        print(json.dumps({"event": "prediction", "id": item["id"], "labels": labels}), flush=True)
+        print(json.dumps({"event": "progress", "step": step, "steps": len(spec["items"])}), flush=True)
+    print(json.dumps({"event": "done", "results": {"images": len(spec["items"])}}), flush=True)
+    """
+)
+
+
+def test_classification_entries_are_imagenet_networks_of_the_training_catalogue():
+    """#728: a light, a medium and a strong network of torchvision and of timm, built by the catalogue."""
+    found = public_for("classification")
+    assert [m.id for m in found] == [
+        "imagenet_mobilenet_v3_large",
+        "imagenet_resnet50",
+        "imagenet_efficientnet_v2_s",
+        "imagenet_efficientnet_b0",
+        "imagenet_timm_convnext_tiny",
+        "imagenet_vit_base_patch16_224",
+    ]
+    for model in found:
+        network = get_model(model.builder)
+        assert network is not None and network.task_kind == "classification"
+        assert model.build() == {
+            "model": network.library_name,
+            "family": network.family,
+            "image_size": network.image_size,
+        }
+        assert model.packages == network.packages and model.size_mb > 0 and model.box_map is None
+        assert model.classes() == list(IMAGENET_CATEGORIES)  # no background to drop
+        assert "ImageNet-1k" in model.source and "non-commercial" in model.source
+        data = model.as_dict()
+        assert data["family"] == network.family and len(data["classes"]) == 1000
+        assert licences_of_packages(model.packages) == []  # nothing to accept: the licence is said
+    assert [m.build()["family"] for m in found] == ["torchvision"] * 3 + ["timm"] * 3
+    assert [m.top1 is not None for m in found] == [True] * 3 + [False] * 3
+    assert get_public("coco_fasterrcnn_mobilenet_v3").build() == {}  # type: ignore[union-attr]
+    assert get_public("coco_fasterrcnn_mobilenet_v3").as_dict()["family"] is None  # type: ignore[union-attr]
+    assert suggest_mapping(found[0], ["Goldfish", "tabby", "solda"]) == {
+        "goldfish": "Goldfish",
+        "tabby": "tabby",
+    }
+
+
+def test_a_classification_entry_of_a_network_the_catalogue_lacks_is_refused():
+    with pytest.raises(ValueError, match="no model 'nope'"):
+        public_models._imagenet("nope", "note")
+
+
+def test_a_public_classification_model_pre_annotates_through_its_mapping(setup, tmp_path):
+    """#728: added to a classification project, the spec says which network to build and the mapping."""
+    client, state, runner = setup
+    (tmp_path / "predict.py").write_text(FAKE_CLS_PREDICT)
+    catalog = client.get("/api/projects/1/models/public-catalog").json()
+    resnet = next(m for m in catalog["models"] if m["id"] == "imagenet_resnet50")
+    assert resnet["family"] == "torchvision" and resnet["licence"] is None and resnet["suggested"] == {}
+    body = {"public": "imagenet_resnet50", "mapping": {"goldfish": "a", "tabby": "b", "tiger cat": "b"}}
+    card = client.post("/api/projects/1/models/public", json=body).json()
+    assert card["task_kind"] == "classification" and card["model"] == "resnet50"
+    assert card["classes"] == ["a", "b"] and card["mapping"]["tiger cat"] == "b"
+    annotations = load_annotations(state.store.dir(1))
+    annotations.images.clear()  # every image waits for a label
+    save_annotations(state.store.dir(1), annotations)
+    task = client.get("/api/projects/1/preannotations").json()["tasks"][0]["id"]
+    resp = client.post("/api/projects/1/preannotations", json={"model": card["number"], "task": task})
+    assert resp.status_code == 200, resp.text
+    run = wait_for(
+        lambda: (
+            (r := client.get("/api/projects/1/preannotations").json()["runs"][0])["status"]
+            in ("done", "failed")
+            and r
+        )
+    )
+    assert run["status"] == "done", run
+    spec = json.loads(next(Path(state.store.dir(1)).rglob("cls_spec.json")).read_text())
+    assert spec["task"] == "classification" and spec["public"]["task"] == "classification"
+    assert spec["public"]["build"] == {"model": "resnet50", "family": "torchvision", "image_size": 224}
+    assert (
+        spec["public"]["categories"] == list(IMAGENET_CATEGORIES)
+        and spec["public"]["mapping"] == body["mapping"]
+    )
+    assert runner.environment.ensured[-1][:2] == ["torch", "torchvision"]
+    labels = next(iter(load_annotations(state.store.dir(1)).images.values()))
+    assert [(lb.label, lb.score, lb.model) for lb in labels] == [("a", 0.9, f"m{card['number']}")]

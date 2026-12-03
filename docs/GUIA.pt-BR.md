@@ -327,8 +327,8 @@ famílias; regressão virá depois). O arquivo exportado recebe a foto já redim
 treinamento (a política de redimensionamento fica nos metadados); os detectores recebem uma imagem com
 valores de 0 a 1 e devolvem `boxes`, `labels`, `scores` (e `masks` ou `keypoints`), com zero detecções
 quando não há objetos. Os modelos YOLO são exportados pelo próprio Ultralytics, no formato dele. Detalhes de
-entrada, saídas, opset e da conferência com o PyTorch: [TRAINING.md](TRAINING.md) (Export). *Adicionar modelo público* inclui um modelo já treinado no COCO, sem treinar nada (projetos
-de detecção e de pontos-chave; nos outros tipos o botão não aparece); *Enviar modelo próprio* inclui um modelo
+entrada, saídas, opset e da conferência com o PyTorch: [TRAINING.md](TRAINING.md) (Export). *Adicionar modelo público* inclui um modelo já treinado por outros, sem treinar nada (no COCO para
+detecção e pontos-chave, no ImageNet para classificação; em segmentação o botão não aparece); *Enviar modelo próprio* inclui um modelo
 treinado em outro lugar (veja *Pré-anotar*).
 
 *Avaliar* no cartão de um modelo roda o modelo nas imagens de **teste** da versão dos dados em que ele foi
@@ -463,6 +463,14 @@ Ultralytics tem a licença AGPL-3.0, ele só pode ser adicionado (e pré-anotar)
 pedido pelos modelos YOLO do treino; a janela de *Adicionar modelo público* avisa e abre esse aceite. O
 `ultralytics` e o pacote CLIP são instalados no ambiente de treino no primeiro uso, e os pesos (com os do CLIP,
 cerca de 340 MB) são baixados na pasta temporária de cada pré-anotação.
+Num projeto de **classificação**, os modelos públicos são redes do catálogo de treino com os pesos do
+**ImageNet-1k**: MobileNetV3 Large, ResNet-50 e EfficientNetV2-S do torchvision, e EfficientNet B0, ConvNeXt T e
+ViT B/16 do timm (do mais leve ao mais preciso). Cada imagem recebe a classe ligada à categoria mais provável
+entre as 1000 do ImageNet (`goldfish`, `tabby`, `pickup`...); se essa categoria não estiver ligada a nenhuma
+classe, a imagem fica sem rótulo. Com tantas categorias, cada classe tem um campo de **busca**: digite parte do
+nome (`cat`, `truck`) e a lista mostra só as que batem; Enter adiciona a primeira. A janela mostra a licença
+antes de adicionar: código BSD-3 (torchvision) ou Apache-2.0 (timm), e os termos do ImageNet, que são para
+pesquisa e ensino não comerciais (confira antes de um uso comercial).
 
 Um modelo treinado em **outro lugar** (por exemplo no projeto de pesquisa separado, num notebook ou por um
 colega) também pode pré-anotar: em *Modelos*, *Enviar modelo próprio*. É a ponte para os modelos treinados fora

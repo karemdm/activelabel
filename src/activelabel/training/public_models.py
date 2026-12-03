@@ -15,14 +15,22 @@ always writes the project's current classes. Its builder is ``<architecture>:<Hu
 YOLO-World (``yolo_world:<Ultralytics weights>``) is open-vocabulary too, through Ultralytics: it needs
 ``ultralytics`` and its CLIP text encoder, so its AGPL-3.0 licence must be accepted first, as for the YOLO
 models of training (#213, ``training/licences.py``).
+
+A classification entry (#728) is a network of the training catalogue (``training/catalog.py``) with its
+ImageNet-1k weights and classifier as published: its builder is the catalogue id, its categories the 1000 of
+ImageNet (``imagenet_categories.py``, no background), and the classification worker builds it from
+:meth:`PublicModel.build` (``workers/classification.py``).
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from activelabel.training.catalog import get_model
 from activelabel.training.category_names import coco_name, name_key
+from activelabel.training.imagenet_categories import IMAGENET_CATEGORIES
 
 #: COCO categories in the order of torchvision's detection outputs ("N/A" are unused indexes).
 COCO_CATEGORIES = (
@@ -53,6 +61,16 @@ CLIP_REQUIREMENT = (
 )
 YOLO_WORLD_PACKAGES = ("torch", "torchvision", "ultralytics", CLIP_REQUIREMENT)
 CLIP_MB = 338  # the CLIP ViT-B/32 weights, downloaded with YOLO-World's own
+#: Said with every classification model: its weights were trained on ImageNet-1k.
+IMAGENET_TERMS = (
+    "weights trained on ImageNet-1k, whose terms of access are for non-commercial research and education: "
+    "check them before a commercial use"
+)
+#: Family of a classification network → where its code and weights come from, and their licences.
+IMAGENET_SOURCES = {
+    "torchvision": f"torchvision (BSD-3-Clause code); {IMAGENET_TERMS}",
+    "timm": f"timm (Apache-2.0 code; the weights' licence is on their Hugging Face card); {IMAGENET_TERMS}",
+}
 
 
 @dataclass(frozen=True)
@@ -62,11 +80,11 @@ class PublicModel:
     Attributes:
         id: catalogue id.
         label: name shown on screen.
-        task_kind: ``detection`` or ``keypoints``.
-        builder: torchvision.models.detection builder name, or ``<architecture>:<checkpoint>`` of an
-            open-vocabulary model.
-        categories: output categories in index order (0 = background; only the background for an
-            open-vocabulary model).
+        task_kind: ``detection``, ``keypoints`` or ``classification``.
+        builder: torchvision.models.detection builder name, ``<architecture>:<checkpoint>`` of an
+            open-vocabulary model, or the catalogue id of a classification network.
+        categories: output categories in index order (detection and keypoints: 0 = background, only the
+            background for an open-vocabulary model; classification: no background).
         box_map: COCO box mAP reported by torchvision (for comparing the entries); None when not comparable.
         size_mb: download size of the weights (with the CLIP text encoder, for YOLO-World).
         note: one line on when to choose it.
@@ -74,6 +92,8 @@ class PublicModel:
         open_vocabulary: it looks for the project's classes by name (no categories, no mapping).
         packages: what it needs in the training environment.
         source: where the code and the weights come from, and their licences.
+        top1: ImageNet-1k top-1 accuracy (%) torchvision reports for the weights of a classification
+            network; None when not given.
     """
 
     id: str
@@ -88,27 +108,77 @@ class PublicModel:
     open_vocabulary: bool = False
     packages: tuple[str, ...] = TORCHVISION_PACKAGES
     source: str = SOURCE
+    top1: float | None = None
 
     def classes(self) -> list[str]:
         """Categories a project class can be mapped from (no background, no unused indexes).
 
         Returns:
-            The category names without the first one (background) and the ``N/A`` placeholders.
+            The category names without the background (the first one of a detector) and the ``N/A``
+            placeholders.
         """
-        return [c for c in self.categories[1:] if c != "N/A"]
+        first = 0 if self.task_kind == "classification" else 1
+        return [c for c in self.categories[first:] if c != "N/A"]
+
+    def build(self) -> dict[str, Any]:
+        """What the classification worker builds the network of a classification entry from (#728).
+
+        Returns:
+            ``{model, family, image_size}``: the name torchvision or timm builds it by, its family and its
+            input size; empty for any other entry.
+        """
+        network = get_model(self.builder) if self.task_kind == "classification" else None
+        if network is None:
+            return {}
+        return {"model": network.library_name, "family": network.family, "image_size": network.image_size}
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form (with the mappable classes).
 
         Returns:
-            The model as a dict, with ``categories`` as a list and ``classes`` added.
+            The model as a dict, with ``categories`` as a list and ``classes`` and ``family`` (``torchvision``
+            or ``timm`` for a classification network, else None) added.
         """
         data = asdict(self)
         data["categories"] = list(self.categories)
         data["keypoints"] = list(self.keypoints)
         data["packages"] = list(self.packages)
         data["classes"] = self.classes()
+        data["family"] = self.build().get("family")
         return data
+
+
+def _imagenet(model_id: str, note: str, top1: float | None = None) -> PublicModel:
+    """A classification network of the training catalogue with its ImageNet-1k weights (#728).
+
+    Args:
+        model_id: id of the network in ``training/catalog.py`` (torchvision or timm).
+        note: one line on when to choose it.
+        top1: ImageNet-1k top-1 accuracy torchvision reports for the weights, when known.
+
+    Returns:
+        The public model (id ``imagenet_<model_id>``), with its size and packages taken from the catalogue.
+
+    Raises:
+        ValueError: the catalogue has no such network.
+    """
+    network = get_model(model_id)
+    if network is None:
+        raise ValueError(f"The catalogue has no model '{model_id}'.")
+    family = "" if network.family == "torchvision" else f"{network.family}, "
+    return PublicModel(
+        f"imagenet_{model_id}",
+        f"{network.label} ({family}ImageNet)",
+        "classification",
+        model_id,
+        IMAGENET_CATEGORIES,
+        None,
+        math.ceil(network.as_dict()["file_mb"]),
+        note,
+        packages=network.packages,
+        source=IMAGENET_SOURCES[network.family],
+        top1=top1,
+    )
 
 
 PUBLIC_MODELS: tuple[PublicModel, ...] = (
@@ -218,10 +288,20 @@ PUBLIC_MODELS: tuple[PublicModel, ...] = (
         packages=YOLO_WORLD_PACKAGES,
         source=YOLO_WORLD_SOURCE,
     ),
+    _imagenet(
+        "mobilenet_v3_large", "Light and fast; good to start, also on a computer without a GPU.", 75.274
+    ),
+    _imagenet("resnet50", "A balance of accuracy and speed.", 80.858),
+    _imagenet(
+        "efficientnet_v2_s", "The most accurate of torchvision here; slower (384 pixel input).", 84.228
+    ),
+    _imagenet("efficientnet_b0", "Light and fast, through timm."),
+    _imagenet("timm_convnext_tiny", "A balance of accuracy and speed, through timm."),
+    _imagenet("vit_base_patch16_224", "The most accurate of timm here; the largest download."),
 )
 
 #: Kind of task → the project type that uses its labels.
-PROJECT_TYPE = {"detection": "detection", "keypoints": "keypoints"}
+PROJECT_TYPE = {"detection": "detection", "keypoints": "keypoints", "classification": "classification"}
 
 
 def get_public(model_id: str) -> PublicModel | None:

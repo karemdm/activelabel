@@ -190,6 +190,66 @@ def test_a_classification_sends_its_logits_on_request(module, tmp_path, capsys, 
             assert "logits" not in event
 
 
+class _ColourNet:
+    """A tiny ImageNet-like classifier: four outputs, fixed weights of the mean colour; remembers its inputs.
+
+    Output 1 follows blue and output 2 red (after the ImageNet normalisation), the others stay at zero.
+    """
+
+    def __init__(self):
+        self.shapes = []
+        self.weight = torch.tensor([[0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+
+    def to(self, device):
+        return self
+
+    def eval(self):
+        return self
+
+    def __call__(self, batch):
+        self.shapes.append(tuple(batch.shape[2:]))
+        return batch.mean((2, 3)) @ self.weight.T
+
+
+def test_a_public_imagenet_network_writes_the_mapped_class_of_its_best_category(
+    module, tmp_path, capsys, monkeypatch
+):
+    """#728, end to end in the worker: built by the classification worker, centre-cropped, mapped."""
+    if torch is None:
+        pytest.skip("needs torch")
+    monkeypatch.syspath_prepend(str(WORKERS))  # predict imports the worker that builds the network
+    net = _ColourNet()
+    asked = []
+    monkeypatch.setattr(
+        module.torchvision.models,
+        "tiny_imagenet",
+        lambda weights: asked.append(weights) or net,
+        raising=False,
+    )
+    items = []
+    for n, colour in enumerate(((255, 0, 0), (0, 0, 255))):
+        path = tmp_path / f"{n}.png"
+        Image.new("RGB", (60, 40), colour).save(path)
+        items.append({"id": f"i{n}", "path": str(path)})
+    public = {
+        "builder": "tiny",
+        "categories": ["c0", "c1", "c2", "c3"],
+        "mapping": {"c2": "red", "c3": "other"},  # c1 (blue) is not mapped
+        "task": "classification",
+        "build": {"model": "tiny_imagenet", "family": "torchvision", "image_size": 32},
+    }
+    spec = {"public": public, "task": "classification", "threshold": 0.3, "model": "m3", "items": items}
+    totals = module.predict({**spec, "device": "cpu"})
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    predictions = {e["id"]: e for e in events if e["event"] == "prediction"}
+    assert asked == ["DEFAULT"] and net.shapes == [(32, 32), (32, 32)]  # the photo cropped to its input
+    (red,) = predictions["i0"]["labels"]
+    assert red["label"] == "red" and red["model"] == "m3" and red["score"] > 0.3
+    assert predictions["i1"]["labels"] == []  # its best category is not mapped: no other one in its place
+    assert predictions["i1"]["signals"] and predictions["i0"]["signals"]  # both rank the images to annotate
+    assert totals == {"images": 1, "objects": 1, "unreadable": 0}
+
+
 def test_regression_labels_give_the_values_back_in_their_units(module):
     """#712: outputs are normalised targets; a value has no score, only the model."""
     out = module.regression_labels(

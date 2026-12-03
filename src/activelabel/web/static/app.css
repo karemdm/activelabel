@@ -1435,6 +1435,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .md-map-tools { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
 .md-map-tools .md-map-add { flex: 1 1 auto; min-width: 0; }
 .md-map-addbtn, .md-map-clear { flex: none; }
+.md-map-search { width: 100%; min-width: 0; min-height: 44px; }
 @media (max-width: 480px) { .md-map-row { grid-template-columns: minmax(0, 1fr); } .md-map-row > label { padding-top: 0; } }
 /* own models (#728): the input settings side by side, the ways to send a model, the line of its check */
 .md-own-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--space-2) var(--space-3); }

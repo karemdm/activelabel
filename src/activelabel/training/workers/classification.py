@@ -442,6 +442,32 @@ def build_model(spec: dict[str, Any], pretrained: bool) -> tuple[Any, Any]:
     return model, _get(model, path)
 
 
+def imagenet_network(build: dict[str, Any]) -> Any:
+    """A network with its ImageNet-1k weights and classifier as published (public models, #728).
+
+    torchvision or timm downloads the weights (into the job's temporary folder: ``TORCH_HOME``, ``HF_HOME``).
+
+    Args:
+        build: ``model`` (the name torchvision or timm builds it by) and ``family`` (``torchvision`` or
+            ``timm``).
+
+    Returns:
+        The network, with its 1000 outputs in the order of the ImageNet categories.
+
+    Raises:
+        SpecError: an unknown torchvision model.
+        ImportError: a timm model was asked for and timm is not installed.
+    """
+    if build["family"] == "timm":
+        if timm is None:
+            raise ImportError("timm is not installed in the training environment.")
+        return timm.create_model(build["model"], pretrained=True)
+    builder = getattr(torchvision.models, build["model"], None)
+    if builder is None:
+        raise SpecError(f"torchvision has no model '{build['model']}'.")
+    return builder(weights="DEFAULT")
+
+
 def make_optimizer(spec: dict[str, Any], model: Any, head: Any, torch: Any) -> Any:
     """Optimizer for the start mode: head only, backbone at a lower rate, or everything.
 

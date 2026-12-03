@@ -225,7 +225,9 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             partial(_phase_then, state, events),
             project_dir / "mistakenness.log",
             partial(_tell, state),
-            logits=predictor.kind == "classification",
+            # a mapped model (public or own, #728) answers in its own categories: its logits do not line up
+            # with the project's classes, so only its labels are compared
+            logits=predictor.kind == "classification" and not predictor.card.get("mapping"),
         )
         progress.check()
         state.update(phase="fiftyone", done=len(items))

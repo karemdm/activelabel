@@ -15,7 +15,10 @@ classification ``prediction`` event also carries the raw ``logits``, for the lab
 ``flip_pairs`` (the left/right keypoint pairs of the project, which a keypoint model's test-time augmentation
 needs). For a public pretrained model the spec has ``public`` (``builder``, ``categories``, ``mapping``,
 ``task``) instead of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and
-categories missing from the mapping are dropped. An open-vocabulary public model (#625) has ``queries`` (the
+categories missing from the mapping are dropped. A public classification network (#728) also has ``build``
+(``model``, ``family``, ``image_size``): the classification worker builds it with its ImageNet weights
+(torchvision or timm) and every photo is centre-cropped to its input, as ImageNet is evaluated. An
+open-vocabulary public model (#625) has ``queries`` (the
 texts to look for: the project classes as typed, or the texts written for them) and ``query_classes`` (the
 class of each text; older specs: the query itself) in its ``public`` part: ``open_vocab.py`` downloads it from
 the Hugging Face Hub (YOLO-World: through Ultralytics) and runs it as an engine whose labels are the classes
@@ -795,6 +798,16 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
             threshold * SIGNAL_FLOOR,
             [classes.index(c) for c in owners],
         )
+    elif public and public.get("task") == "classification":
+        # an ImageNet network of the catalogue (#728): built by the classification worker, which downloads its
+        # weights; it sees the photo as ImageNet is evaluated (centre crop), and its 1000 categories become
+        # project classes through the mapping
+        worker = importlib.import_module("classification")
+        model = worker.imagenet_network(public["build"])
+        mean, std = worker.normalisation(model)
+        size = int(public["build"]["image_size"])
+        checkpoint = {"image_size": size, "resize": "center_crop", "mean": mean, "std": std}
+        classes = [public["mapping"].get(c) for c in public["categories"]]
     elif public:
         # a public pretrained model: torchvision downloads its weights (into the run's temporary
         # folder, removed afterwards); its categories become project classes through the mapping

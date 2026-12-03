@@ -13,6 +13,19 @@ import { fmtBytes, fmtDateTime, nf3, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
 
+/** The facts of a public model: its accuracy (box mAP on COCO, or top-1 on ImageNet, when known) and download. */
+export function publicStats(m) {
+  if (m.box_map != null) return t('md.public_stats', { map: nf3.format(m.box_map), mb: num(m.size_mb) });
+  if (m.top1 != null) return t('md.public_stats_top1', { acc: num(Math.round(m.top1 * 10) / 10), mb: num(m.size_mb) });
+  return t('md.public_size', { mb: num(m.size_mb) });
+}
+
+/** The text key of the licence of a public model that needs none accepted (an ImageNet network says its family). */
+export function publicLicenceKey(m) {
+  if (m.family) return `md.public_license_${m.family}`;
+  return m.open_vocabulary ? 'md.public_license_open' : 'md.public_license';
+}
+
 export function modelsPanel(page) {
   const { ctx, projectId, renderStepper, showTab } = page;
   const node = el('section', { class: 'panel', id: 'panel-models', 'aria-labelledby': 'h-models' });
@@ -259,7 +272,7 @@ export function modelsPanel(page) {
         const input = el('input', { type: 'radio', name: 'md-pub', id, value: m.id, checked: m.id === st.id, onchange: () => { st.id = m.id; drawChoices(); editor.reset(m.classes, m.suggested); drawMapping(); showClash(); } });
         return el('label', { class: `md-public-choice${m.id === st.id ? ' selected' : ''}`, for: id }, input,
           el('span', { class: 'md-public-text' }, el('strong', null, m.label),
-            el('span', { class: 'muted' }, `${tr(`md.pub.${m.id}`, m.note)} · ${m.box_map == null ? t('md.public_size', { mb: num(m.size_mb) }) : t('md.public_stats', { map: nf3.format(m.box_map), mb: num(m.size_mb) })}`)));
+            el('span', { class: 'muted' }, `${tr(`md.pub.${m.id}`, m.note)} · ${publicStats(m)}`)));
       }));
     }
     drawChoices();
@@ -269,7 +282,7 @@ export function modelsPanel(page) {
       fill(mapField, el('legend', null, t('md.mapping')), openVocab() ? el('p', { class: 'hint md-open-vocab' }, t('md.public_open_vocab', { n: num(data.project_classes.length) })) : editor.node);
       const lic = licenceOf();
       licence.textContent = lic ? `${t('md.public_license_agpl', { name: lic.name })}${lic.accepted ? '' : ` ${t('md.public_license_ask', { name: lic.name })}`}`
-        : t(openVocab() ? 'md.public_license_open' : 'md.public_license');
+        : t(publicLicenceKey(modelOf()));
     }
     drawMapping();
     const dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'md-pub-t' },
