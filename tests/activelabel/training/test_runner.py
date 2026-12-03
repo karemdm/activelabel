@@ -980,6 +980,24 @@ def test_downloaded_weights_are_deleted_and_recorded(setup, fake):
         assert (store.path(n) / "best.pt").exists() and (store.path(n) / "last.pt").exists()
 
 
+def test_a_grid_downloads_the_pretrained_weights_once_for_all_its_children(setup):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", params={"epochs": 2, "download": 64}, grid={"score": [0.3, 0.9, 0.5]})
+    runner.enqueue(1, n)
+    assert wait_for(finished(store, n))["status"] == "done"
+    run = wait_for(lambda: store.get(n) if store.get(n).get("downloads") else None)
+    # one copy in the run's cache, not one per child (c1/torch/..., c2/torch/...)
+    assert [f["name"] for f in run["downloads"]["files"]] == [
+        "torch/hub/checkpoints/fake-backbone.pth",
+        "yolo-fake.pt",
+    ]
+    assert run["downloads"]["bytes"] == 128 and run["downloads"]["deleted"] is True
+    cwds = {json.loads((store.path(n) / c / "env.json").read_text())["cwd"] for c in ("c1", "c2", "c3")}
+    assert len(cwds) == 1  # every child works in the run's temporary folder
+    assert tmp_dirs(runner) == []
+
+
 def test_cancelled_run_deletes_its_downloads(setup):
     _, state, runner = setup
     n = new_run(state, download=8, fake="sleep")

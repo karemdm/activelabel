@@ -29,11 +29,12 @@ FAKE_WORKER = textwrap.dedent(
     (out / "env.json").write_text(json.dumps({
         "env": {k: os.environ.get(k) for k in names}, "cwd": os.getcwd(), "spec": sys.argv[1]}))
     size = int(spec["params"].get("download", 0))
-    if size:  # fake pretrained weights, downloaded where the runner sends the caches
+    if size:  # fake pretrained weights, downloaded where the runner sends the caches (reused when there)
         hub = Path(os.environ["TORCH_HOME"]) / "hub" / "checkpoints"
         hub.mkdir(parents=True, exist_ok=True)
-        (hub / "fake-backbone.pth").write_bytes(b"w" * size)
-        (Path.cwd() / "yolo-fake.pt").write_bytes(b"y" * size)
+        for weights, byte in ((hub / "fake-backbone.pth", b"w"), (Path.cwd() / "yolo-fake.pt", b"y")):
+            if not weights.exists():
+                weights.write_bytes(byte * size)
     print("not json noise", flush=True)
     print(json.dumps({"event": "log", "message": "hello"}), flush=True)
     print(json.dumps({"event": "setup", "device": "cpu", "amp": False}), flush=True)

@@ -396,8 +396,9 @@ segmentation model carry the mask mAP (`mask_map50`, `mask_map50_95`). The selec
 box mAP.
 
 A grid search or a run over *all folds* of a K-fold version trains several **children**, one after
-another in the same place of the queue (never two at once, on the run's device) and the same temporary folder (pretrained
-weights are downloaded once). Children are ordered by grid combination, then fold; at most 50
+another in the same place of the queue (never two at once, on the run's device) and the same temporary folder: every child works in it and uses its download caches, so the pretrained
+weights are downloaded once per run and reused by the next children (they are deleted with the folder when
+the run ends). Children are ordered by grid combination, then fold; at most 50
 trainings per run (combinations × folds). A child that fails is recorded and the others go on; the
 run fails only if every child fails. At the end the combinations are ranked by the mean of the
 selection metric on validation over their folds (± standard deviation); the best fold of the best

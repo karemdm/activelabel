@@ -2135,8 +2135,10 @@ class TrainingRunner:
     ) -> None:
         """Train every child of a grid or all-folds run, then rank them and keep the best weights.
 
-        A failed child is recorded and the others still train; a cancellation marks the remaining
-        children cancelled and propagates.
+        Each child has its spec (and tiles) in ``tmp/<id>``, but all of them run in ``tmp`` itself, the
+        download cache of the run, so the pretrained weights are downloaded once and reused. A failed child
+        is recorded and the others still train; a cancellation marks the remaining children cancelled and
+        propagates.
 
         Args:
             key: ``(project_id, run number)``.
@@ -2213,7 +2215,8 @@ class TrainingRunner:
                     **({"tiling": spec["tiling"]} if "tiling" in spec else {}),
                 )
                 target = _Target(child_dir, log_file, partial(_update_child, store, number, i))
-                self._train(key, target, progress, [*cmd, str(spec_file)], spec_dir, spec)
+                # the run's folder is the cache and working folder of every child: one download per run
+                self._train(key, target, progress, [*cmd, str(spec_file)], tmp, spec)
             except Cancelled:
                 for j in range(i, len(entries)):
                     store.update_child(number, j, status=CANCELLED, finished=now())
