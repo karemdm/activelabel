@@ -2,7 +2,7 @@
  * its settings (kind of task, architecture, categories, input, mapping, licence) and its check on a few images.
  * The server keeps the card (see training/own_models.py); this module draws its part of the card and dialogs. */
 import { mappingEditor } from './class_mapping.js';
-import { api } from '../shell/api.js';
+import { api, jobFailure } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
@@ -127,7 +127,7 @@ export function checkLine(m) {
       ` ${t('md.own_check_done', { images: num(c.images || 0), objects: num(c.objects || 0) })}`, found ? el('span', { class: 'muted' }, ` · ${found}`) : null);
   }
   if (status === 'failed') {
-    return el('p', { class: 'md-own-check tr-fail', 'data-status': status }, icon('error', 14), ` ${c.error === 'interrupted' ? t('md.interrupted') : t('md.own_check_failed', { error: c.error || '' })}`);
+    return el('p', { class: 'md-own-check tr-fail', 'data-status': status }, icon('error', 14), ` ${c.error === 'interrupted' ? t('md.interrupted') : t('md.own_check_failed', { error: jobFailure(c) || '' })}`);
   }
   if (status === 'needs') {
     return el('p', { class: 'md-own-check', 'data-status': status }, icon('info', 14), ` ${t('md.own_check_needs', { list: (c.needs || []).map((n) => t(`md.own_need_${n}`)).join(', ') })}`);

@@ -246,7 +246,8 @@ def add_own_model(
 ) -> dict[str, Any]:
     """Add a model trained elsewhere (a weights file, or a Hugging Face Hub id) and queue its check (#728).
 
-    The file is untrusted: it is checked and kept, never unpickled nor run here (see own_models).
+    The file is untrusted: it is checked and kept, never unpickled nor run here (see own_models). An
+    oriented-box (OBB) model is refused outside a segmentation project (``own_model_obb_project``).
 
     Args:
         project_id: Id of the project.
@@ -275,6 +276,7 @@ def add_own_model(
             fields, files = {"format": "hf", "hub": own_models.check_hub_id(hub)}, None
         else:
             raise ApiError(400, "own_model_no_file", "Send a weights file or a Hugging Face model id.")
+        own_models.check_fits(fields, project.task)
         given = {"label": label, "licence": licence, "origin": origin, "note": note, "original_name": name}
         kinds = own_models.kinds_for(project.task, str(fields["format"]))
         card = store.add_own(own_models.new_card(fields, given, kinds), files)

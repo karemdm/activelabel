@@ -341,6 +341,50 @@ def test_stage_upload_tells_ultralytics_from_a_checkpoint(tmp_path: Path) -> Non
     }
 
 
+@pytest.mark.parametrize(
+    ("pickle", "kind"),
+    [
+        (b"\x80\x02cultralytics.nn.tasks\nSegmentationModel\nq\x00", "instance"),  # protocol 2
+        (b"\x8c\x14ultralytics.nn.tasks\x94\x8c\x08OBBModel\x94\x93", "obb"),  # protocol 4
+        (b"cultralytics.nn.tasks\nPoseModel\n", "keypoints"),
+        (b"cultralytics.nn.tasks\nClassificationModel\n", "classification"),
+        (b"cultralytics.nn.tasks\nDetectionModel\n", "detection"),
+        (b"cultralytics.nn.tasks\nRTDETRDetectionModel\n", ""),  # another network: not told
+        (b"cultralytics.nn.tasks\nWorldModel\n", ""),
+        (b"cultralytics.nn.tasks\nOBBModel\ncultralytics.nn.tasks\nPoseModel\n", ""),  # two: not told
+        (b"ultralytics.nn.modules", ""),
+    ],
+)
+def test_ultralytics_kind_reads_the_network_class_of_the_pickle(pickle: bytes, kind: str) -> None:
+    assert own_models.ultralytics_kind(pickle) == kind
+
+
+def test_stage_upload_tells_the_kind_of_an_ultralytics_network(tmp_path: Path) -> None:
+    yolo = make_zip(tmp_path / "y.pt", {"a/data.pkl": b"\x80\x02cultralytics.nn.tasks\nOBBModel\n"})
+    (tmp_path / "one").mkdir()
+    assert own_models.stage_upload(io.BytesIO(yolo.read_bytes()), "y.pt", tmp_path / "one") == {
+        "format": "ultralytics",
+        "file": "weights.pt",
+        "task_kind": "obb",
+    }
+
+
+def test_check_fits_refuses_oriented_boxes_outside_a_segmentation_project() -> None:
+    obb = {"format": "ultralytics", "task_kind": "obb"}
+    for project_type in (Task.DETECTION, Task.CLASSIFICATION, Task.KEYPOINTS):
+        assert code_of(own_models.check_fits, obb, project_type) == "own_model_obb_project"
+    own_models.check_fits(obb, Task.SEGMENTATION)
+    own_models.check_fits({"format": "ultralytics", "task_kind": "instance"}, Task.DETECTION)  # told later
+    own_models.check_fits({"format": "onnx"}, Task.DETECTION)
+
+
+def test_detected_fields_keep_the_new_kinds_of_ultralytics_and_onnx() -> None:
+    for fmt in ("ultralytics", "onnx"):
+        card = {**own_card(), "format": fmt}
+        for kind in ("instance", "obb"):
+            assert own_models.detected_fields(card, {"task_kind": kind})["task_kind"] == kind
+
+
 def test_stage_upload_of_a_zip_extracts_the_hf_folder_and_reads_it(tmp_path: Path) -> None:
     config = json.dumps({"architectures": ["DetrForObjectDetection"], "id2label": {"0": "cat"}}).encode()
     source = make_zip(tmp_path / "src.zip", {"m/config.json": config, "m/model.safetensors": b"w"})
@@ -376,7 +420,9 @@ def test_check_hub_id_refuses_other_forms(hub: str) -> None:
 @pytest.mark.parametrize(
     ("project_type", "fmt", "kinds"),
     [
-        (Task.SEGMENTATION, "onnx", ["semantic"]),
+        (Task.SEGMENTATION, "onnx", ["instance", "obb", "semantic"]),
+        (Task.SEGMENTATION, "ultralytics", ["instance", "obb"]),
+        (Task.DETECTION, "ultralytics", ["detection"]),
         (Task.SEGMENTATION, "checkpoint", ["instance", "semantic"]),
         (Task.DETECTION, "hf", ["detection"]),
         (Task.CLASSIFICATION, "ultralytics", ["classification"]),
@@ -493,11 +539,11 @@ def test_check_settings_refuses_a_kind_the_project_does_not_have() -> None:
     assert code_of(
         own_models.check_settings, own_card(), {"task_kind": "detection"}, Task.CLASSIFICATION, []
     ) == ("own_model_kind")
-    assert code_of(
-        own_models.check_settings, own_card(), {"task_kind": "instance"}, Task.SEGMENTATION, []
-    ) == (
-        "own_model_kind"  # an ONNX file has no instance masks
+    assert code_of(own_models.check_settings, own_card(), {"task_kind": "obb"}, Task.DETECTION, []) == (
+        "own_model_kind"  # oriented boxes are polygons: a segmentation project only
     )
+    out = own_models.check_settings(own_card(), {"task_kind": "obb"}, Task.SEGMENTATION, [])
+    assert out == {"task_kind": "obb"}
     out = own_models.check_settings(own_card(), {"task_kind": "detection"}, Task.DETECTION, [])
     assert out == {"task_kind": "detection"}
 

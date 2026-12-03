@@ -217,7 +217,8 @@ outer outline of every region (holes are not kept), regions smaller than `min_re
 default) are dropped as noise, and each outline is simplified (Douglas-Peucker, tolerance `simplify` of its
 perimeter, 0.4 % by default, at least one pixel). An instance gives one object with all its regions as rings; the mask of a whole class from a
 semantic model becomes one object per region. Every polygon object also gets its bounding box. YOLO
-(Ultralytics) models cannot pre-annotate yet.
+(Ultralytics) models of the catalogue cannot pre-annotate yet; a YOLO segmentation or oriented-box model sent as
+an own model can (*Your own model*).
 
 What is written is checked when the run ends:
 
@@ -359,12 +360,35 @@ like a model trained here.
 | Format | File | Kinds of task | What ActiveLabel reads in it |
 | --- | --- | --- | --- |
 | PyTorch checkpoint | `.pt`, `.pth`, `.ckpt` or `.safetensors`: a `state_dict`, `{"state_dict": ...}` (also `model_state_dict`, `model`, `ema`) or a `best.pt` saved by ActiveLabel, of an architecture of the catalogue (torchvision, timm, segmentation-models-pytorch) | classification, detection, keypoints, instance and semantic segmentation | a checkpoint saved by ActiveLabel names its architecture, classes, input size and normalisation; a bare `state_dict` only tells the number of outputs of its head (and the points of a keypoint head): the architecture and the categories are chosen in the settings |
-| YOLO from Ultralytics | `.pt` (YOLOv8, YOLO11, YOLO26) | detection, keypoints, classification | the kind of task, the categories (`names`) and the input size |
-| ONNX | `.onnx` exported by Ultralytics, or a network with one output: `(N, C)` scores of a classifier or `(N, C, H, W)` of semantic segmentation | detection and keypoints (Ultralytics), classification, semantic segmentation | the metadata of an Ultralytics export (task, categories, input size); the fixed input side and the number of outputs of the others |
+| YOLO from Ultralytics | `.pt` (YOLOv8, YOLO11, YOLO26) | detection, keypoints, classification, instance segmentation, oriented boxes (OBB) | the kind of task (from the network class its pickle names, already at upload), the categories (`names`) and the input size |
+| ONNX | `.onnx`, read by the layout of its outputs (below) | detection, keypoints, classification, instance and semantic segmentation, oriented boxes | the metadata of an Ultralytics export (task, categories, input size) or of an ActiveLabel export (input size, resize policy, normalisation); the fixed input side and the number of outputs of the others |
 | Hugging Face | a `.zip` of the model folder (`config.json`, `preprocessor_config.json`, `.safetensors` weights) or a Hub id such as `organisation/model` | classification (`…ForImageClassification`), detection (`…ForObjectDetection`), semantic segmentation (`…ForSemanticSegmentation`) | `architectures`, `id2label` and the image processor (size, mean and standard deviation) |
 
-Not supported yet: YOLO segmentation and oriented boxes, ONNX files with other outputs (for example a torchvision
-detector exported by ActiveLabel, whose outputs depend on the export), Hugging Face weights that are not
+**ONNX layouts.** The worker tells the layout by the outputs, and refuses any other one with the list of these:
+
+- an **Ultralytics export**: its metadata names the task (detect, pose, classify, segment, obb), the categories
+  and the input side;
+- a **raw YOLO output** without that metadata: `(1, 4 + C, anchors)` (centre, width, height and one score per
+  category), or `(1, n, 6)` rows of an end-to-end head; with a second output `(1, k, h, w)` of mask prototypes it
+  is instance segmentation (`k` mask coefficients after the scores, usually 32). The shape tells the number of
+  categories (listed in the settings); keypoints or oriented boxes are chosen as the kind in the settings
+  (`3` columns per point, or the angle as the last column);
+- a **torchvision-style detector**, as ActiveLabel exports it (docs/TRAINING.md): outputs named `boxes`, `labels`
+  (from 1) and `scores`, plus `masks` `(K, 1, H, W)` for instance segmentation or `keypoints` `(K, P, 3)`; unnamed
+  outputs are told apart by their shapes. The image goes in with values 0..1 (the network normalises it) unless
+  the metadata gives a normalisation;
+- one `(N, C)` output of classification scores, or one `(N, C, H, W)` of semantic segmentation.
+
+**Segmentation and oriented boxes.** A YOLO segmentation model keeps its best 300 candidates, draws each mask
+from its coefficients and the prototypes (sigmoid, cut to the box) and the masks become polygons like any instance
+model's (`mask_threshold`, `min_region` and `simplify` apply). An oriented-box (OBB) model gives a centre, a size
+and an angle per object: each becomes a **four-point polygon** with its bounding box. A project has no rotated-box
+shape, so an OBB model needs a **segmentation** project: elsewhere the upload is refused at once
+(`own_model_obb_project`), and so are its check and its pre-annotation if the kind is set otherwise. Oriented boxes
+are merged by the non-maximum suppression of their bounding boxes and are not run with test-time augmentation nor
+by tiles.
+
+Not supported yet: Hugging Face weights that are not
 safetensors (`pytorch_model.bin`), architectures outside the catalogue sent as a bare `state_dict` (send them as
 ONNX), models with their own code (`trust_remote_code`) and regression.
 

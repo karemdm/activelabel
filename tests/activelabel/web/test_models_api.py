@@ -159,6 +159,19 @@ def test_a_hub_id_adds_a_model_without_files(own: tuple[TestClient, AppState, in
     assert sorted(p.name for p in (state.store.dir(pid) / "models" / "m1").iterdir()) == ["model.json"]
 
 
+def test_an_ultralytics_oriented_box_model_is_refused_outside_a_segmentation_project(
+    own: tuple[TestClient, AppState, int],
+) -> None:
+    client, state, pid = own
+    obb = zip_bytes({"yolo/data.pkl": b"\x80\x02cultralytics.nn.tasks\nOBBModel\n"})
+    response = send(client, pid, "obb.pt", obb)
+    assert (response.status_code, response.json()["code"]) == (400, "own_model_obb_project")
+    assert client.get(f"/api/projects/{pid}/models").json()["models"] == []
+    seg = state.store.create("Shapes", "", "segmentation", ["car"]).id
+    card = send(client, seg, "obb.pt", obb).json()
+    assert (card["format"], card["detected"]["task_kind"]) == ("ultralytics", "obb")
+
+
 def test_a_zip_of_a_hugging_face_folder_adds_a_model_that_knows_its_categories(
     own: tuple[TestClient, AppState, int],
 ) -> None:

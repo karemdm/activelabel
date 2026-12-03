@@ -484,9 +484,12 @@ caixas* (SAM 2.1).
 Um modelo treinado em **outro lugar** (por exemplo no projeto de pesquisa separado, num notebook ou por um
 colega) também pode pré-anotar: em *Modelos*, *Enviar modelo próprio*. É a ponte para os modelos treinados fora
 do ActiveLabel. Aceita um checkpoint ou `state_dict` PyTorch de uma arquitetura do catálogo (`.pt`, `.pth`,
-`.ckpt`, `.safetensors`), um YOLO `.pt` do Ultralytics, um `.onnx` ou um modelo do Hugging Face (um `.zip` da
-pasta, com `config.json` e pesos `.safetensors`, ou o id no Hub), de até 2 GB. Informe a licença dos pesos e a
-origem (quem treinou, com quais dados). O ActiveLabel confere o modelo em 4 imagens do projeto: o cartão mostra o
+`.ckpt`, `.safetensors`), um YOLO `.pt` do Ultralytics (detecção, pontos-chave, classificação, segmentação ou
+caixas orientadas, OBB), um `.onnx` (exportado pelo Ultralytics ou pelo ActiveLabel, a saída crua de um YOLO, um
+detector no estilo torchvision ou uma rede de uma saída só, reconhecidos pelo formato das saídas) ou um modelo do
+Hugging Face (um `.zip` da pasta, com `config.json` e pesos `.safetensors`, ou o id no Hub), de até 2 GB. As caixas
+orientadas viram polígonos de quatro pontos, por isso um modelo OBB só é aceito num projeto de segmentação.
+Informe a licença dos pesos e a origem (quem treinou, com quais dados). O ActiveLabel confere o modelo em 4 imagens do projeto: o cartão mostra o
 que ele encontrou ou o que falta escolher em *Configurações* (tipo de modelo, arquitetura, categorias na ordem das
 saídas, entrada e a ligação das categorias às classes, como num modelo público). Depois de conferido, com uma
 categoria ligada e a licença informada, ele aparece em *Pré-anotar*.

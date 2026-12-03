@@ -304,6 +304,23 @@ def test_a_failed_check_says_why_and_keeps_what_the_files_said(
     assert card["check"]["status"] == "failed" and "the weights do not fit" in card["check"]["error"]
     assert card["check"]["finished"] and card["check"]["message"] == ""
     assert card["detected"]["categories"] == ["cat"]
+    assert card["check"]["error_code"] == "" and card["check"]["error_params"] == {}
+
+
+def test_a_failed_check_keeps_the_code_of_its_failure(project: tuple[Any, Path], number: int) -> None:
+    pro, project_dir = project
+    error = RunnerError("This model gives oriented boxes (OBB).", "own_model_obb_project")
+    runner = FakeRunner([inspected(task_kind="obb")], error=error)
+    own_checks.start(runner, pro, project_dir, number)
+    runner.run_queued_job()
+    check = check_of(project_dir, number)
+    assert (check["status"], check["error_code"], check["error_params"]) == (
+        "failed",
+        "own_model_obb_project",
+        {},
+    )
+    own_checks.start(FakeRunner([]), pro, project_dir, number)
+    assert check_of(project_dir, number)["error_code"] == ""  # a new check forgets the old failure
 
 
 def test_a_check_cancelled_while_it_runs(project: tuple[Any, Path], number: int) -> None:

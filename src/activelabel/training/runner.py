@@ -1670,7 +1670,8 @@ class TrainingRunner:
 
         Raises:
             RunnerError: not ready to pre-annotate (outside a check), a kind of task that does not fit the
-                project, or no class of its mapping left in the project.
+                project (``own_model_obb_project`` for oriented boxes outside a segmentation project), or no
+                class of its mapping left in the project.
         """
         reason = "" if checking else blocker(card)
         if reason:
@@ -1678,6 +1679,12 @@ class TrainingRunner:
         full = effective(card)
         kind = str(full.get("task_kind") or "")
         project = self._project(project_id)
+        if kind == "obb" and not preannotate.fits(kind, project.task):
+            raise RunnerError(
+                "This model gives oriented boxes (OBB): they are written as four-point polygons, which only "
+                "a segmentation project keeps.",
+                "own_model_obb_project",
+            )
         if kind and not preannotate.fits(kind, project.task):
             raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
         removed = [] if checking else [c for c in full.get("classes") or [] if c not in project.classes]
@@ -1877,7 +1884,8 @@ class TrainingRunner:
             The ``results`` of the ``done`` event.
 
         Raises:
-            RunnerError: the process failed, reported an error or ended without results.
+            RunnerError: the process failed, reported an error (with its code, when it gave one) or ended
+                without results.
             Cancelled: the job was cancelled (the process tree is killed).
         """
         creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
@@ -1931,6 +1939,9 @@ class TrainingRunner:
                         state["results"] = event.get("results") or {}
                     elif event.get("event") == "error":
                         state["error"] = str(event.get("message", "error"))
+                        params = event.get("params")
+                        state["error_code"] = str(event.get("code") or "")
+                        state["error_params"] = dict(params) if isinstance(params, dict) else {}
                 code = proc.wait()
                 progress.check()
             except BaseException:
@@ -1942,7 +1953,11 @@ class TrainingRunner:
                     self._export_procs.pop(key, None)
         if code != 0 or state["error"] or state["results"] is None:
             detail = f" Last output: {' | '.join(state['tail'])}" if state["tail"] else ""
-            raise RunnerError(state["error"] or f"The {what} process stopped with code {code}.{detail}")
+            raise RunnerError(
+                state["error"] or f"The {what} process stopped with code {code}.{detail}",
+                state.get("error_code", ""),
+                state.get("error_params"),
+            )
         return dict(state["results"])
 
     # -- one run -----------------------------------------------------------

@@ -6,7 +6,8 @@ environment (safely, see ``workers/own_model.py``), reports what its files say (
 input size, architecture...), which is kept in the card's ``detected``, and runs it on ``CHECK_IMAGES`` images
 of the project with its own category names. Nothing is written to the annotations: the card's ``check`` keeps
 the outcome (``status``, ``images``, ``objects``, ``found``: objects per category, ``needs``: settings still
-missing, ``error``) and the ``digest`` of the settings it ran with (``own_models.run_digest``).
+missing, ``error``, with ``error_code`` and ``error_params`` when the failure has a code) and the ``digest``
+of the settings it ran with (``own_models.run_digest``).
 
 States of ``check.status``: ``pending`` (never run, or the settings changed), ``queued``, ``running``,
 ``done``, ``needs`` (the files did not say everything: the person must choose the rest), ``failed`` and
@@ -31,7 +32,7 @@ from activelabel.projects import Project
 from activelabel.storage import now
 from activelabel.training.models import ModelStore
 from activelabel.training.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runner import TrainingRunner, failure_fields
 
 LOG = logging.getLogger(__name__)
 KIND = "own_check"
@@ -124,7 +125,9 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path, number: i
             "own_check_no_images", "Add images to the project first: the check runs the model on a few."
         )
     with store.lock:  # the job starts only after its id is saved (it reads the state first)
-        store.set_check(number, status=QUEUED, created=now(), started="", finished="", error="", message="")
+        store.set_check(
+            number, status=QUEUED, created=now(), started="", finished="", error="", error_code="", message=""
+        )
         job_id = runner.enqueue_tool(
             project.id,
             KIND,
@@ -240,4 +243,13 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, number: int
         LOG.exception("The check of model %s of project %s failed", number, project.id)
         if events.found:  # what the files said is kept, even when the model could not run
             store.update(number, detected=detected_fields(store.get(number), events.found))
-        store.set_check(number, status=FAILED, error=readable_error(exc), finished=now(), message="")
+        failure = failure_fields(exc)  # its code, when the failure has one (``own_model_obb_project``...)
+        store.set_check(
+            number,
+            status=FAILED,
+            error=readable_error(exc),
+            error_code=failure["error_code"],
+            error_params=failure["error_params"],
+            finished=now(),
+            message="",
+        )

@@ -43,10 +43,11 @@ from activelabel.errors import CodedError
 from activelabel.keypoints import schema_for
 from activelabel.training.catalog import TILE_KINDS
 
-DETECTION_KINDS = ("detection", "keypoints", "instance")
+DETECTION_KINDS = ("detection", "keypoints", "instance", "obb")
 MASK_KINDS = ("instance", "semantic")
 #: The settings of the tiles.
 TILE_OPTIONS = ("tile_size", "tile_overlap", "tile_full_image")
+#: Kinds with test-time augmentation (an oriented-box model is not mirrored).
 ALL_KINDS = ("classification", "detection", "keypoints", "instance", "semantic")
 #: Kinds of model without inference parameters: a regression model predicts a value per target, no confidence.
 NO_OPTIONS = ("regression",)

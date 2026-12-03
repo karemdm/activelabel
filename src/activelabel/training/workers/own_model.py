@@ -24,20 +24,32 @@ categories, input size, the architecture a checkpoint saved by ActiveLabel names
 is still unknown (a bare ``state_dict`` names no architecture) it lists it in :attr:`Opened.needs` and nothing
 runs.
 
-Every engine (:class:`YoloEngine`, :class:`OnnxEngine`, :class:`HfEngine`) answers ``run(image)`` like the
-code of ``predict.py`` for the models trained here: ``probabilities`` (and ``logits``) for a classifier;
-``boxes`` (photo pixels ``[x1, y1, x2, y2]``), ``labels`` (from 1: the position of the category plus one),
-``scores``, ``keypoints`` and ``masks`` for a detector; ``classes_map`` (category position plus one, 0 for
-nothing), ``confidence``, ``logits`` and ``shown`` for semantic segmentation (the last two let a test-time
-augmentation average the logits of the photo and of its mirror image, #325). A detection checkpoint of
-Ultralytics also runs with Ultralytics' own test-time augmentation (``augment=True``: flips and scales) when
-:attr:`YoloEngine.augment` is set (:func:`native_augment` tells whether the network has it).
+Every engine (:class:`YoloEngine`, :class:`OnnxEngine`, :class:`BoxesEngine`, :class:`HfEngine`) answers
+``run(image)`` like the code of ``predict.py`` for the models trained here: ``probabilities`` (and ``logits``)
+for a classifier; ``boxes`` (photo pixels ``[x1, y1, x2, y2]``), ``labels`` (from 1: the position of the
+category plus one), ``scores``, ``keypoints`` and ``masks`` for a detector, and also ``polygons`` (the four
+corners of each oriented box, photo pixels; ``boxes`` then hold those corners) for an oriented-box (OBB)
+model; ``classes_map`` (category position plus one, 0 for nothing), ``confidence``, ``logits`` and ``shown``
+for semantic segmentation (the last two let a test-time augmentation average the logits of the photo and of
+its mirror image, #325).
+
+An ONNX file is read by the layout of its outputs (:func:`onnx_layout`): an Ultralytics export (its metadata
+names the task and the categories); the raw YOLO output ``(1, 4 + C (+ 32 mask coefficients), anchors)``,
+with the mask prototypes ``(1, 32, h, w)`` as a second output for segmentation; the ``boxes``, ``labels`` and
+``scores`` (and ``masks`` or ``keypoints``) of a torchvision-style detector, as ActiveLabel exports them; one
+``(N, C)`` output of classification scores, or one ``(N, C, H, W)`` of semantic segmentation. Any other
+layout is refused with the list of these.
+
+A detection checkpoint of Ultralytics also runs with Ultralytics' own test-time augmentation
+(``augment=True``: flips and scales) when :attr:`YoloEngine.augment` is set (:func:`native_augment` tells
+whether the network has it).
 """
 
 from __future__ import annotations
 
 import ast
 import importlib
+import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +62,10 @@ try:
     from activelabel.training.workers import options
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
     import options  # type: ignore[no-redef]
+try:
+    from activelabel.training.workers import tiles
+except ImportError:  # run as a script in the training environment: the sibling file
+    import tiles  # type: ignore[no-redef]
 
 # Ultralytics must neither install nor download anything here, and the Hub's downloads go to the temporary
 # folder
@@ -81,14 +97,18 @@ PLAIN_GLOBALS = (
     "numpy._core.multiarray.scalar",
     "numpy.dtype",
 )
-#: Ultralytics network class → kind of task (segmentation and oriented boxes are not supported).
+#: Ultralytics network class (or task name of its settings and exports) → kind of task.
 YOLO_TASKS = {
     "DetectionModel": "detection",
     "PoseModel": "keypoints",
     "ClassificationModel": "classification",
+    "SegmentationModel": "instance",
+    "OBBModel": "obb",
     "detect": "detection",
     "pose": "keypoints",
     "classify": "classification",
+    "segment": "instance",
+    "obb": "obb",
 }
 YOLO_SIZE = 640  # Ultralytics' default input side (classification: 224)
 #: Suffix of the transformers class → kind of task.
@@ -107,6 +127,26 @@ STATE_KEYS = ("state_dict", "model_state_dict", "model", "ema")  # where checkpo
 META_KEYS = ("model", "family", "classes", "image_size", "resize", "mean", "std", "num_keypoints", "task")
 PROVIDERS = ("CUDAExecutionProvider", "CPUExecutionProvider")
 MASK_SIDE = 512  # longer side of a semantic map sent back (predict.MAX_MASK_SIDE)
+MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object (predict.MASK_THRESHOLD)
+MAX_MASKED = 300  # a YOLO segmentation model keeps its best candidates (Ultralytics' max_det) for the masks
+MASK_CHUNK = 16  # masks brought back to the photo at once (bounds the memory of a run)
+#: Output names of a torchvision-style detector exported to ONNX (``export_onnx.OUTPUTS``).
+BOX_ROLES = ("boxes", "labels", "scores", "masks", "keypoints")
+#: The ONNX layouts ActiveLabel reads (:func:`onnx_layout`) and the kind of task each tells first (an
+#: Ultralytics export: the task of its metadata).
+ONNX_LAYOUTS = {
+    "ultralytics": "",
+    "yolo": "detection",
+    "boxes": "detection",
+    "logits": "classification",
+    "map": "semantic",
+}
+ONNX_UNKNOWN = (
+    "ActiveLabel reads these ONNX layouts: an Ultralytics export; the raw YOLO output (1, 4 + C (+ 32), "
+    "anchors), with the mask prototypes (1, 32, h, w) for segmentation; boxes, labels and scores (and masks "
+    "or keypoints) of a torchvision-style detector; one (N, C) output of a classifier or one (N, C, H, W) of "
+    "semantic segmentation."
+)
 
 
 @dataclass
@@ -114,7 +154,8 @@ class Opened:
     """A model read from its files, ready to run (or what is still missing).
 
     Attributes:
-        kind: kind of task (``classification``, ``detection``, ``keypoints``, ``instance`` or ``semantic``).
+        kind: kind of task (``classification``, ``detection``, ``keypoints``, ``instance``, ``obb`` or
+            ``semantic``).
         categories: the model's categories, in the order of its outputs.
         found: what the files say (reported to ActiveLabel as the ``inspected`` event).
         needs: settings still missing (``task_kind``, ``model``, ``categories``); nothing runs while any is.
@@ -295,28 +336,100 @@ def _first_tensor(value: Any) -> Any:
     Raises:
         ValueError: the output holds no tensor.
     """
-    if isinstance(value, torch.Tensor | np.ndarray):
-        return value
-    items = (
-        list(value.values())
-        if isinstance(value, dict)
-        else list(value)
-        if isinstance(value, list | tuple)
-        else []
-    )
-    if not items:
+    found = _tensors(value)
+    if not found:
         raise ValueError("The model gave no output.")
-    return _first_tensor(items[0])
+    return found[0]
+
+
+def _numpy(value: Any) -> Any:
+    """A tensor or array as a float64 numpy array.
+
+    Args:
+        value: a torch tensor, a numpy array or nested lists.
+
+    Returns:
+        The numpy array.
+    """
+    return np.asarray(
+        value.detach().cpu().numpy() if isinstance(value, torch.Tensor) else value, dtype="float64"
+    )
+
+
+def _tensors(value: Any) -> list[Any]:
+    """Every tensor or array of a network's output, in order (nested tuples, lists and dicts opened).
+
+    Args:
+        value: the output.
+
+    Returns:
+        The tensors and arrays.
+    """
+    if isinstance(value, torch.Tensor | np.ndarray):
+        return [value]
+    items = (
+        list(value.values()) if isinstance(value, dict) else value if isinstance(value, list | tuple) else []
+    )
+    return [found for item in items for found in _tensors(item)]
+
+
+def yolo_rows(pred: Any, count: int, extra: int, threshold: float) -> tuple[Any, Any, Any, Any, bool]:
+    """Candidates of a YOLO output above ``threshold`` (before NMS), in input pixels.
+
+    Two layouts are read: one column per anchor ``(1, 4 + count + extra, anchors)`` with the box as centre,
+    width and height and one score per category (YOLOv8, YOLO11), and one row per detection
+    ``(1, n, 6 + extra)`` with four box values, the score and the category (end-to-end heads such as YOLO26:
+    ``x1, y1, x2, y2``, or centre, width and height for oriented boxes). ``extra`` columns follow: keypoints
+    (3 per point), mask coefficients or the angle of an oriented box.
+
+    Args:
+        pred: the output (tensor or array).
+        count: number of categories.
+        extra: columns after the box, the score(s) and the category.
+        threshold: lowest score kept.
+
+    Returns:
+        ``(four box values (n, 4), categories from 0 (n,), scores (n,), extra columns (n, extra), centred)``:
+        ``centred`` is True for the column layout (centre, width, height).
+
+    Raises:
+        ValueError: the output has neither layout.
+    """
+    array = _numpy(pred)
+    array = array[0] if array.ndim == 3 else array
+    if array.ndim == 2 and array.shape[0] == 4 + count + extra:
+        rows = array.T
+        scores_all = rows[:, 4 : 4 + count]
+        labels, scores = scores_all.argmax(1), scores_all.max(1)
+        four, rest, centred = rows[:, :4], rows[:, 4 + count :], True
+    elif array.ndim == 2 and array.shape[1] == 6 + extra:
+        four, scores, labels, rest = array[:, :4], array[:, 4], array[:, 5].astype(int), array[:, 6:]
+        centred = False
+    else:
+        raise ValueError(
+            f"The output {list(np.shape(pred))} is not that of a YOLO model with {count} categories."
+        )
+    keep = (scores >= threshold) & (labels >= 0) & (labels < count)
+    return four[keep], labels[keep], scores[keep], rest[keep], centred
+
+
+def corners_of(four: Any) -> Any:
+    """Boxes ``[x1, y1, x2, y2]`` of boxes given as centre, width and height.
+
+    Args:
+        four: array ``(n, 4)`` of ``cx, cy, w, h``.
+
+    Returns:
+        The array ``(n, 4)`` of corners.
+    """
+    cx, cy, w, h = four[:, 0], four[:, 1], four[:, 2], four[:, 3]
+    return np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], 1).reshape(-1, 4)
 
 
 def yolo_decode(
     pred: Any, count: int, points: int, threshold: float
 ) -> tuple[list[list[float]], list[int], list[float], list[list[list[float]]] | None]:
-    """Detections of a YOLO output, in input pixels, above ``threshold`` (before NMS).
-
-    Two layouts are read: one column per anchor ``(1, 4 + count + points * 3, anchors)`` with boxes as centre,
-    width and height and one score per category (YOLOv8, YOLO11), and one row per detection
-    ``(1, n, 6 + points * 3)`` with ``x1, y1, x2, y2, score, category`` (end-to-end heads such as YOLO26).
+    """Detections of a YOLO output, in input pixels, above ``threshold`` (before NMS; see :func:`yolo_rows`).
 
     Args:
         pred: the output (tensor or array).
@@ -328,29 +441,101 @@ def yolo_decode(
         ``(boxes [x1, y1, x2, y2], labels from 1, scores, keypoints [x, y, visibility] or None)``.
 
     Raises:
-        ValueError: the output has neither layout.
+        ValueError: the output is not that of a YOLO model with ``count`` categories.
     """
-    array = np.asarray(
-        pred.detach().cpu().numpy() if isinstance(pred, torch.Tensor) else pred, dtype="float64"
+    four, labels, scores, rest, centred = yolo_rows(pred, count, points * 3, threshold)
+    boxes = corners_of(four) if centred else four
+    keypoints = rest.reshape(-1, points, 3).tolist() if points else None
+    return boxes.tolist(), (labels + 1).tolist(), scores.tolist(), keypoints
+
+
+def oriented_corners(four: Any, angles: Any) -> Any:
+    """The four corners of oriented boxes (centre, width, height and angle, as Ultralytics' OBB models give).
+
+    Args:
+        four: array ``(n, 4)`` of ``cx, cy, w, h``.
+        angles: array ``(n,)`` of angles in radians.
+
+    Returns:
+        Array ``(n, 4, 2)`` of the corners, in order around the box.
+    """
+    cos, sin = np.cos(angles)[:, None], np.sin(angles)[:, None]
+    half_w, half_h = four[:, 2:3] / 2, four[:, 3:4] / 2
+    dx = np.array([-1.0, 1.0, 1.0, -1.0])[None] * half_w
+    dy = np.array([-1.0, -1.0, 1.0, 1.0])[None] * half_h
+    xs = four[:, 0:1] + dx * cos - dy * sin
+    ys = four[:, 1:2] + dx * sin + dy * cos
+    return np.stack([xs, ys], -1).reshape(-1, 4, 2)
+
+
+def find_protos(raw: Any, pred_shape: tuple[int, ...], count: int) -> Any:
+    """The mask prototypes ``(1, k, h, w)`` of a YOLO segmentation output, ``k`` matching the predictions.
+
+    Args:
+        raw: the whole output of the network (the predictions first, the prototypes in it).
+        pred_shape: shape of the predictions.
+        count: number of categories.
+
+    Returns:
+        The prototypes (tensor or array).
+
+    Raises:
+        ValueError: no 4-D output has as many channels as the predictions have mask coefficients.
+    """
+    dims = pred_shape[1:] if len(pred_shape) == 3 else pred_shape
+    for tensor in _tensors(raw)[1:]:
+        k = int(tensor.shape[1]) if len(tensor.shape) == 4 else 0
+        if k and (4 + count + k == dims[0] or 6 + k == dims[-1]):
+            return tensor
+    raise ValueError(
+        "A YOLO segmentation model gives mask prototypes (1, 32, h, w) next to its detections "
+        f"(1, 4 + {count} + 32, anchors): this output has none."
     )
-    array = array[0] if array.ndim == 3 else array
-    extra = points * 3
-    if array.ndim == 2 and array.shape[0] == 4 + count + extra:
-        rows = array.T
-        scores_all = rows[:, 4 : 4 + count]
-        labels, scores = scores_all.argmax(1), scores_all.max(1)
-        cx, cy, w, h = rows[:, 0], rows[:, 1], rows[:, 2], rows[:, 3]
-        boxes = np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], 1)
-        rest = rows[:, 4 + count :]
-    elif array.ndim == 2 and array.shape[1] == 6 + extra:
-        boxes, scores, labels, rest = array[:, :4], array[:, 4], array[:, 5].astype(int), array[:, 6:]
-    else:
-        raise ValueError(
-            f"The output {list(np.shape(pred))} is not that of a YOLO model with {count} categories."
-        )
-    keep = (scores >= threshold) & (labels >= 0) & (labels < count)
-    keypoints = rest[keep].reshape(-1, points, 3).tolist() if points else None
-    return boxes[keep].tolist(), (labels[keep] + 1).tolist(), scores[keep].tolist(), keypoints
+
+
+def yolo_masks(
+    coefficients: Any,
+    protos: Any,
+    boxes: Any,
+    image_size: tuple[int, int],
+    size: int,
+    cut: float = MASK_THRESHOLD,
+) -> list[Any]:
+    """Boolean masks over the photo of YOLO mask coefficients (as Ultralytics: sigmoid, cut to the box).
+
+    Args:
+        coefficients: array ``(n, k)`` of the mask coefficients of each detection.
+        protos: the prototypes ``(1, k, h, w)`` (or ``(k, h, w)``) of the input.
+        boxes: array ``(n, 4)`` of the boxes ``[x1, y1, x2, y2]`` in input pixels.
+        image_size: ``(width, height)`` of the photo.
+        size: side of the letterboxed square input.
+        cut: probability from which a pixel is inside the object.
+
+    Returns:
+        One 2-D boolean array per detection, the photo reduced to at most ``MASK_SIDE`` pixels on its
+        longer side (``tiles.mask_step``).
+    """
+    width, height = image_size
+    proto = torch.from_numpy(_numpy(protos).astype("float32"))
+    k, ph, pw = proto.shape[-3:]
+    flat = torch.from_numpy(np.asarray(coefficients, dtype="float32").reshape(-1, k)) @ proto.reshape(k, -1)
+    logits = flat.reshape(-1, 1, ph, pw)
+    step = tiles.mask_step(width, height)
+    grid = (-(-width // step), -(-height // step))
+    span = torch.arange(size, dtype=torch.float32) + 0.5
+    edges = torch.from_numpy(np.asarray(boxes, dtype="float32").reshape(-1, 4))
+    out: list[Any] = []
+    for start in range(0, len(logits), MASK_CHUNK):
+        part = torch.nn.functional.interpolate(
+            logits[start : start + MASK_CHUNK], size=(size, size), mode="bilinear", align_corners=False
+        ).sigmoid()
+        box = edges[start : start + MASK_CHUNK]
+        inside_x = (span[None] >= box[:, 0:1]) & (span[None] <= box[:, 2:3])
+        inside_y = (span[None] >= box[:, 1:2]) & (span[None] <= box[:, 3:4])
+        part = part * (inside_y[:, :, None] & inside_x[:, None, :])[:, None]
+        back = options.unfit_map(part, width, height, size, "letterbox", grid)
+        out += list((back[:, 0] > cut).numpy())
+    return out
 
 
 def _softmax(values: Any) -> Any:
@@ -461,6 +646,7 @@ class YoloEngine:
     Attributes:
         augment: run ``augmented`` instead of ``forward`` (Ultralytics' test-time augmentation; off by
             default).
+        mask_threshold: probability from which a pixel is inside an instance's mask (segmentation).
     """
 
     def __init__(
@@ -476,8 +662,9 @@ class YoloEngine:
         """Keep how to run it.
 
         Args:
-            forward: function of the ``(1, 3, size, size)`` input array that gives the raw output.
-            kind: ``classification``, ``detection`` or ``keypoints``.
+            forward: function of the ``(1, 3, size, size)`` input array that gives the raw output (every
+                output: a segmentation model's mask prototypes follow its predictions).
+            kind: ``classification``, ``detection``, ``keypoints``, ``instance`` or ``obb``.
             count: number of categories.
             size: input side (letterbox, values 0..1, as Ultralytics prepares images).
             points: keypoints per object.
@@ -488,6 +675,7 @@ class YoloEngine:
         self.forward, self.kind, self.count = forward, kind, count
         self.size, self.points, self.threshold = size, points, threshold
         self.augmented, self.augment = augmented, False
+        self.mask_threshold = MASK_THRESHOLD
 
     @property
     def native_tta(self) -> bool:
@@ -511,16 +699,77 @@ class YoloEngine:
         width, height = image.size
         policy = "letterbox" if self.kind != "classification" else "center_crop"
         forward = self.augmented if self.augment and self.augmented is not None else self.forward
-        out = _first_tensor(forward(to_array(image, self.size, policy, (0, 0, 0), (1, 1, 1))))
+        raw = forward(to_array(image, self.size, policy, (0, 0, 0), (1, 1, 1)))
+        out = _first_tensor(raw)
         if self.kind == "classification":
-            values = np.asarray(out.detach().cpu().numpy() if isinstance(out, torch.Tensor) else out)[0]
+            values = _numpy(out)[0]
             return {"probabilities": _softmax(values).tolist(), "logits": values.tolist()}
+        if self.kind == "instance":
+            return self.segments(raw, out, (width, height))
+        if self.kind == "obb":
+            return self.oriented(out, (width, height))
         boxes, labels, scores, points = yolo_decode(out, self.count, self.points, self.threshold)
         box_array = np.asarray(boxes, dtype="float64").reshape(-1, 4)
         back = options.unfit_boxes(box_array, width, height, self.size, "letterbox").tolist()
         if points is not None:
             points = options.unfit_points(np.asarray(points), width, height, self.size, "letterbox").tolist()
         return {"boxes": back, "labels": labels, "scores": scores, "keypoints": points, "masks": None}
+
+    def segments(self, raw: Any, out: Any, image_size: tuple[int, int]) -> dict[str, Any]:
+        """Objects of a YOLO segmentation model: its best ``MAX_MASKED`` candidates with their masks.
+
+        Args:
+            raw: the whole output (the prototypes are found in it, :func:`find_protos`).
+            out: its predictions ``(1, 4 + C + k, anchors)`` or ``(1, n, 6 + k)``.
+            image_size: ``(width, height)`` of the photo.
+
+        Returns:
+            See the module docstring (``masks``: :func:`yolo_masks`).
+        """
+        width, height = image_size
+        protos = find_protos(raw, tuple(np.shape(out)), self.count)
+        four, labels, scores, coefficients, centred = yolo_rows(
+            out, self.count, int(protos.shape[1]), self.threshold
+        )
+        best = np.argsort(-scores, kind="stable")[:MAX_MASKED]
+        boxes = (corners_of(four) if centred else four)[best]
+        masks = yolo_masks(coefficients[best], protos, boxes, image_size, self.size, self.mask_threshold)
+        back = options.unfit_boxes(boxes.reshape(-1, 4), width, height, self.size, "letterbox").tolist()
+        return {
+            "boxes": back,
+            "labels": (labels[best] + 1).tolist(),
+            "scores": scores[best].tolist(),
+            "keypoints": None,
+            "masks": masks,
+        }
+
+    def oriented(self, out: Any, image_size: tuple[int, int]) -> dict[str, Any]:
+        """Objects of a YOLO oriented-box (OBB) model: four corners each, and the box around them.
+
+        The angle is the last column of the output (radians); the four box values are the centre, the width
+        and the height in both layouts (:func:`yolo_rows`).
+
+        Args:
+            out: the predictions ``(1, 4 + C + 1, anchors)`` or ``(1, n, 7)``.
+            image_size: ``(width, height)`` of the photo.
+
+        Returns:
+            See the module docstring: ``polygons`` holds the corners in photo pixels.
+        """
+        width, height = image_size
+        four, labels, scores, angles, _ = yolo_rows(out, self.count, 1, self.threshold)
+        corners = oriented_corners(four, angles[:, 0])
+        back = options.unfit_points(corners, width, height, self.size, "letterbox")
+        back[..., 0], back[..., 1] = back[..., 0].clip(0, width), back[..., 1].clip(0, height)
+        boxes = np.concatenate([back.min(1), back.max(1)], 1) if len(back) else np.zeros((0, 4))
+        return {
+            "boxes": boxes.tolist(),
+            "labels": (labels + 1).tolist(),
+            "scores": scores.tolist(),
+            "keypoints": None,
+            "masks": None,
+            "polygons": back.tolist(),
+        }
 
 
 class OnnxEngine:
@@ -556,6 +805,189 @@ class OnnxEngine:
         width, height = image.size
         logits = torch.from_numpy(np.asarray(out, dtype="float32"))
         return semantic_of(logits, width, height, int(s["size"]), str(s["resize"]))
+
+
+class BoxesEngine:
+    """A torchvision-style detector exported to ONNX: ``boxes``, ``labels`` (from 1) and ``scores`` outputs.
+
+    Instance models add ``masks`` ``(K, 1, H, W)`` probabilities, keypoint models ``keypoints``
+    ``(K, P, 3)``; boxes and points are in pixels of the square input (see ``export_onnx.py``).
+
+    Attributes:
+        mask_threshold: probability from which a pixel is inside an instance's mask.
+    """
+
+    def __init__(
+        self, session: Any, roles: dict[str, int], kind: str, settings: dict[str, Any], threshold: float
+    ) -> None:
+        """Keep the session, where each output is and the input settings.
+
+        Args:
+            session: the onnxruntime session.
+            roles: position of each output (``boxes``, ``labels``, ``scores``, ``masks``, ``keypoints``).
+            kind: ``detection``, ``instance`` or ``keypoints``.
+            settings: ``size``, ``mean``, ``std`` and ``resize``.
+            threshold: lowest score kept.
+        """
+        self.session, self.roles, self.kind, self.settings = session, roles, kind, settings
+        first = session.get_inputs()[0]
+        self.input, self.batched = first.name, len(first.shape) == 4
+        self.threshold, self.mask_threshold = threshold, MASK_THRESHOLD
+
+    @torch.no_grad()
+    def run(self, image: Any) -> dict[str, Any]:
+        """Predict on one photo.
+
+        Args:
+            image: RGB PIL image.
+
+        Returns:
+            See the module docstring.
+        """
+        s = self.settings
+        width, height = image.size
+        size, policy = int(s["size"]), str(s["resize"])
+        array = to_array(image, size, policy, s["mean"], s["std"])
+        outs = self.session.run(None, {self.input: array if self.batched else array[0]})
+        scores = _numpy(outs[self.roles["scores"]]).reshape(-1)
+        keep = scores >= self.threshold
+        boxes = _numpy(outs[self.roles["boxes"]]).reshape(-1, 4)[keep]
+        labels = np.asarray(outs[self.roles["labels"]]).reshape(-1)[keep].astype(int)
+        found: dict[str, Any] = {
+            "boxes": options.unfit_boxes(boxes, width, height, size, policy).tolist(),
+            "labels": labels.tolist(),
+            "scores": scores[keep].tolist(),
+            "keypoints": None,
+            "masks": None,
+        }
+        if self.kind == "keypoints" and "keypoints" in self.roles:
+            points = _numpy(outs[self.roles["keypoints"]])[keep]
+            found["keypoints"] = options.unfit_points(points, width, height, size, policy).tolist()
+        if self.kind == "instance" and "masks" in self.roles:
+            probabilities = torch.from_numpy(_numpy(outs[self.roles["masks"]])[keep].astype("float32"))
+            if probabilities.ndim == 4 and tuple(probabilities.shape[-2:]) != (size, size):
+                probabilities = torch.nn.functional.interpolate(
+                    probabilities, size=(size, size), mode="bilinear", align_corners=False
+                )
+            step = tiles.mask_step(width, height)
+            grid = (-(-width // step), -(-height // step))
+            back = options.unfit_map(
+                probabilities.reshape(-1, 1, size, size), width, height, size, policy, grid
+            )
+            found["masks"] = list((back[:, 0] > self.mask_threshold).numpy())
+        return found
+
+
+def box_roles(outputs: list[Any]) -> dict[str, int] | None:
+    """Where the outputs of a torchvision-style detector are, by their names or else by their shapes.
+
+    By shape: ``(K, 4)`` boxes, an integer ``(K,)`` for the labels, a float ``(K,)`` for the scores, a 4-D
+    output for masks and a 3-D one for keypoints; every output must be one of these.
+
+    Args:
+        outputs: the session's outputs (``name``, ``shape`` and ``type`` of each).
+
+    Returns:
+        The position of each output found (``boxes``, ``labels`` and ``scores`` at least), or None when the
+        outputs are not those of such a detector.
+    """
+    names = [str(o.name) for o in outputs]
+    if {"boxes", "labels", "scores"} <= set(names):
+        return {role: names.index(role) for role in BOX_ROLES if role in names}
+    roles: dict[str, int] = {}
+    for i, output in enumerate(outputs):
+        shape, kind = list(output.shape), str(output.type)
+        role = (
+            "boxes"
+            if len(shape) == 2 and shape[-1] == 4
+            else "labels"
+            if len(shape) == 1 and "int" in kind
+            else "scores"
+            if len(shape) == 1 and "float" in kind
+            else "masks"
+            if len(shape) == 4
+            else "keypoints"
+            if len(shape) == 3
+            else ""
+        )
+        if not role or role in roles:
+            return None
+        roles[role] = i
+    return roles if {"boxes", "labels", "scores"} <= set(roles) else None
+
+
+def onnx_layout(outputs: list[Any], meta: dict[str, str]) -> str:
+    """Which of the layouts ActiveLabel reads an ONNX file has (``ONNX_LAYOUTS``), by its outputs.
+
+    Args:
+        outputs: the session's outputs (``name``, ``shape`` and ``type`` of each).
+        meta: the file's metadata (an Ultralytics export names its categories in ``names``).
+
+    Returns:
+        ``ultralytics``, ``boxes`` (torchvision-style detector), ``logits`` (one ``(N, C)`` output), ``map``
+        (one ``(N, C, H, W)`` output) or ``yolo`` (a raw YOLO output ``(1, rows, anchors)``, with the mask
+        prototypes ``(1, k, h, w)`` as a second output for segmentation).
+
+    Raises:
+        ValueError: another layout (the message lists those that are read).
+    """
+    if "names" in meta:
+        return "ultralytics"
+    if box_roles(outputs) is not None:
+        return "boxes"
+    ranks = [len(o.shape) for o in outputs]
+    if ranks == [2]:
+        return "logits"
+    if ranks == [4]:
+        return "map"
+    if ranks in ([3], [3, 4]):
+        return "yolo"
+    raise ValueError(f"{ONNX_UNKNOWN} This file gives {[list(o.shape) for o in outputs]}.")
+
+
+def metadata_input(meta: dict[str, str]) -> dict[str, Any]:
+    """The input settings an ActiveLabel ONNX export records in its metadata (``export_onnx.onnx_metadata``).
+
+    Args:
+        meta: the file's metadata (text values).
+
+    Returns:
+        ``size``, ``resize``, ``mean`` and ``std`` when the metadata gives them (``mean`` and ``std`` are
+        empty there when the network normalises the image itself: left out).
+    """
+    out: dict[str, Any] = {}
+    if meta.get("resize") in options.RESIZE_POLICIES:
+        out["resize"] = meta["resize"]
+    if str(meta.get("image_size") or "").isdigit():
+        out["size"] = int(meta["image_size"])
+    for key in ("mean", "std"):
+        try:
+            values = json.loads(meta.get(key) or "[]")
+        except ValueError:
+            values = []
+        if isinstance(values, list) and len(values) == 3:
+            out[key] = [float(v) for v in values]
+    return out
+
+
+def yolo_layout(outputs: list[Any], points: int) -> tuple[str, int | None]:
+    """The kind of task and the number of categories of a raw YOLO output, by its shapes.
+
+    Args:
+        outputs: the session's outputs: the predictions, and the mask prototypes of a segmentation model.
+        points: keypoints per object the person set (0: none).
+
+    Returns:
+        ``(kind, categories)``: ``instance`` with prototypes, else ``detection``; the categories are known
+        only for the column layout ``(1, 4 + C (+ k), anchors)`` with fixed sizes (else None).
+    """
+    shape = list(outputs[0].shape)
+    masks = int(outputs[1].shape[1]) if len(outputs) > 1 and isinstance(outputs[1].shape[1], int) else 0
+    rows, anchors = (shape[-2], shape[-1]) if len(shape) == 3 else (None, None)
+    count = None
+    if isinstance(rows, int) and isinstance(anchors, int) and rows < anchors:
+        count = rows - 4 - masks - points * 3
+    return ("instance" if len(outputs) > 1 else "detection"), (count if count and count > 0 else None)
 
 
 class HfEngine:
@@ -713,6 +1145,33 @@ def open_checkpoint(own: dict[str, Any]) -> Opened:
     return opened
 
 
+def yolo_kind(own: dict[str, Any], task_name: str) -> str:
+    """The kind of task a YOLO model runs as: the one set for it, which must be the network's.
+
+    Args:
+        own: the ``own`` part of the spec (``task``: the kind set, empty when not known yet).
+        task_name: the kind of task of the network (``YOLO_TASKS``).
+
+    Returns:
+        The kind.
+
+    Raises:
+        options.CodedFailure: ``own_model_obb_project`` for an oriented-box (OBB) network set to another kind
+            (its boxes are written as polygons: only a segmentation project keeps them).
+        ValueError: another kind than the network's.
+    """
+    kind = str(own.get("task") or task_name)
+    if task_name == "obb" and kind != "obb":
+        raise options.CodedFailure(
+            "This model gives oriented boxes (OBB): they are written as four-point polygons, which only a "
+            "segmentation project keeps.",
+            "own_model_obb_project",
+        )
+    if kind != task_name:
+        raise ValueError(f"This YOLO model makes {task_name} labels, not {kind} labels.")
+    return kind
+
+
 def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Opened:
     """Read an Ultralytics checkpoint (see :func:`load_ultralytics`).
 
@@ -725,7 +1184,9 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
         The opened model (a :class:`YoloEngine`).
 
     Raises:
-        ValueError: a file that is not allowed, or a YOLO task that is not supported (segmentation, OBB).
+        ValueError: a file that is not allowed, a YOLO task that is not supported, or another kind of task
+            than the network's (see :func:`yolo_kind`).
+        options.CodedFailure: an oriented-box model set to another kind (``own_model_obb_project``).
     """
     data = load_ultralytics(Path(own["path"]))
     network = (data.get("ema") or data["model"]).float().eval().to(device)
@@ -748,7 +1209,7 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
     found: dict[str, Any] = {"task_kind": task_name, "categories": categories, "input": {"size": size}}
     if shape[0]:
         found["num_keypoints"] = int(shape[0])
-    kind = str(own.get("task") or task_name)
+    kind = yolo_kind(own, task_name)
     chosen = list(own.get("categories") or categories)
     opened = Opened(kind, chosen, found, _needs(own, kind, chosen))
     if not opened.needs:
@@ -767,7 +1228,13 @@ def open_ultralytics(own: dict[str, Any], device: str, threshold: float) -> Open
 
 
 def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
-    """Open an ONNX file: an Ultralytics export (its metadata names the task and categories) or one output.
+    """Open an ONNX file by the layout of its outputs (:func:`onnx_layout`).
+
+    An Ultralytics export names its task, categories and input side in its metadata; a raw YOLO output tells
+    its kind (detection, or instance segmentation with mask prototypes) and its number of categories by its
+    shape; a torchvision-style detector its kind by its outputs. The input settings an ActiveLabel export
+    records in its metadata win over the others (:func:`metadata_input`); a torchvision-style detector takes
+    values 0..1 unless the metadata gives a normalisation.
 
     Args:
         own: the ``own`` part of the spec.
@@ -775,11 +1242,13 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
         threshold: lowest score kept.
 
     Returns:
-        The opened model (a :class:`YoloEngine` or an :class:`OnnxEngine`).
+        The opened model (a :class:`YoloEngine`, an :class:`OnnxEngine` or a :class:`BoxesEngine`).
 
     Raises:
         ImportError: onnxruntime is missing.
-        ValueError: outputs ActiveLabel cannot read.
+        ValueError: outputs ActiveLabel cannot read, an Ultralytics task it does not run, or another kind of
+            task than a YOLO network's.
+        options.CodedFailure: an oriented-box model set to another kind (:func:`yolo_kind`).
     """
     if onnxruntime is None:
         raise ImportError("onnxruntime is not installed in the training environment.")
@@ -791,49 +1260,84 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
     session = onnxruntime.InferenceSession(str(own["path"]), providers=wanted)
     meta = dict(session.get_modelmeta().custom_metadata_map or {})
     shape = session.get_inputs()[0].shape
-    fixed = shape[-1] if len(shape) == 4 and isinstance(shape[-1], int) else None
-    found: dict[str, Any] = {"input": {"size": fixed} if fixed else {}}
+    fixed = shape[-1] if len(shape) in (3, 4) and isinstance(shape[-1], int) else None
     outputs = session.get_outputs()
-    if "names" in meta:  # an Ultralytics export: its task, categories, input side and keypoints
-        names = ast.literal_eval(meta["names"])
-        found["categories"] = [str(names[k]) for k in sorted(names)]
-        found["task_kind"] = YOLO_TASKS.get(str(meta.get("task")), "")
-        side = ast.literal_eval(meta["imgsz"]) if "imgsz" in meta else fixed
-        found["input"] = {"size": int(max(side) if isinstance(side, list | tuple) else side or YOLO_SIZE)}
-        points = int((ast.literal_eval(meta["kpt_shape"]) if "kpt_shape" in meta else [0])[0])
-        if points:
+    layout = onnx_layout(outputs, meta)
+    found: dict[str, Any] = {"task_kind": ONNX_LAYOUTS[layout], "input": {"size": fixed} if fixed else {}}
+    if layout == "ultralytics":  # its task, categories, input side and keypoints
+        found.update(ultralytics_metadata(meta, fixed))
+    elif layout == "yolo":
+        found["task_kind"], count = yolo_layout(outputs, int(own.get("num_keypoints") or 0))
+        if count:
+            found["outputs"] = count
+    elif layout == "boxes":
+        roles = box_roles(outputs) or {}
+        found["task_kind"] = (
+            "instance" if "masks" in roles else "keypoints" if "keypoints" in roles else "detection"
+        )
+        points = outputs[roles["keypoints"]].shape[1] if "keypoints" in roles else None
+        if isinstance(points, int):
             found["num_keypoints"] = points
-        if not found["task_kind"]:
-            raise ValueError(f"Pre-annotation does not support this Ultralytics task ({meta.get('task')}).")
-    elif len(outputs) == 1 and len(outputs[0].shape) in (2, 4):
-        found["task_kind"] = "classification" if len(outputs[0].shape) == 2 else "semantic"
+        found["input"] = {**found["input"], "mean": [0.0] * 3, "std": [1.0] * 3, **metadata_input(meta)}
+    else:
         count = outputs[0].shape[1]
         if isinstance(count, int):
             found["outputs"] = count
-    else:
-        raise ValueError(
-            "ActiveLabel reads ONNX files exported by Ultralytics, or with one output: (N, C) scores of a "
-            "classifier or (N, C, H, W) of semantic segmentation."
-        )
-    kind = str(own.get("task") or found["task_kind"])
+        found["input"] = {**found["input"], **metadata_input(meta)}
+    exported = layout == "ultralytics"
+    kind = yolo_kind(own, found["task_kind"]) if exported else str(own.get("task") or found["task_kind"])
     categories = list(own.get("categories") or found.get("categories") or [])
     opened = Opened(kind, categories, found, _needs(own, kind, categories))
     if opened.needs:
         return opened
-    settings = _input_of(own, found["input"].get("size"), 224)
-    if "names" in meta:
-        size, points = int(found["input"]["size"]), int(found.get("num_keypoints") or 0)
+    if layout in ("ultralytics", "yolo"):
+        given = (own.get("input") or {}).get("size")
+        size = int(found["input"]["size"] if exported else given or found["input"].get("size") or YOLO_SIZE)
+        points = int(found.get("num_keypoints") or own.get("num_keypoints") or 0)
         opened.engine = YoloEngine(
-            lambda array: session.run(None, {session.get_inputs()[0].name: array})[0],
+            lambda array: session.run(None, {session.get_inputs()[0].name: array}),
             kind,
             len(categories),
             size,
-            points,
+            points if kind == "keypoints" else 0,
             threshold,
         )
+        return opened
+    settings = {**_input_of(own, found["input"].get("size"), 224), **found["input"]}
+    if layout == "boxes":
+        opened.engine = BoxesEngine(session, box_roles(outputs) or {}, kind, settings, threshold)
     else:
         opened.engine = OnnxEngine(session, kind, settings)
     return opened
+
+
+def ultralytics_metadata(meta: dict[str, str], fixed: int | None) -> dict[str, Any]:
+    """What the metadata of an Ultralytics ONNX export tells: task, categories, input side and keypoints.
+
+    Args:
+        meta: the file's metadata (``names``, ``task``, ``imgsz``, ``kpt_shape``; Python literals as text).
+        fixed: the input side of the graph when it is fixed.
+
+    Returns:
+        ``task_kind``, ``categories``, ``input`` (``size``) and, for a pose model, ``num_keypoints``.
+
+    Raises:
+        ValueError: a task ActiveLabel does not run.
+    """
+    names = ast.literal_eval(meta["names"])
+    task_kind = YOLO_TASKS.get(str(meta.get("task")), "")
+    if not task_kind:
+        raise ValueError(f"Pre-annotation does not support this Ultralytics task ({meta.get('task')}).")
+    side = ast.literal_eval(meta["imgsz"]) if "imgsz" in meta else fixed
+    found: dict[str, Any] = {
+        "task_kind": task_kind,
+        "categories": [str(names[k]) for k in sorted(names)],
+        "input": {"size": int(max(side) if isinstance(side, list | tuple) else side or YOLO_SIZE)},
+    }
+    points = int((ast.literal_eval(meta["kpt_shape"]) if "kpt_shape" in meta else [0])[0])
+    if points:
+        found["num_keypoints"] = points
+    return found
 
 
 def open_hf(own: dict[str, Any], device: str, threshold: float) -> Opened:

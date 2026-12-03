@@ -33,6 +33,23 @@ def test_worker_skips_unmapped_categories(module):
     assert [o["label"] for o in out] == ["car"]
 
 
+def test_oriented_boxes_are_written_as_one_polygon_each(module):
+    out = module.detection_labels(
+        [[10, 10, 30, 50]],
+        [1],
+        [0.9],
+        100,
+        200,
+        ["ship"],
+        0.5,
+        "m1",
+        polygons=[[[30, 10], [30, 50], [10, 50], [10, 10]]],
+    )
+    assert out[0]["polygons"] == [[[0.3, 0.05], [0.3, 0.25], [0.1, 0.25], [0.1, 0.05]]]
+    assert out[0]["bbox"] == [0.1, 0.05, 0.2, 0.2]
+    assert module.flips(True, "obb", None, None) is False  # never mirrored
+
+
 def test_classification_labels_need_the_threshold(module):
     assert module.classification_labels([0.1, 0.7, 0.2], ["a", "b", "c"], 0.5, "m1") == [
         {"label": "b", "score": 0.7, "model": "m1"}

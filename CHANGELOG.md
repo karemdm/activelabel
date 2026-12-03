@@ -18,6 +18,15 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **Own YOLO segmentation and oriented-box models, and more ONNX layouts (#728).** An Ultralytics `.pt` of
+  segmentation pre-annotates with masks that become polygons, and one of oriented boxes (OBB) with a four-point
+  polygon per object; its kind of task is read from the network class its pickle names, without unpickling it.
+  An OBB model needs a segmentation project: elsewhere it is refused with a clear message
+  (`own_model_obb_project`). An ONNX file is now read by the layout of its outputs: an Ultralytics export, a raw
+  YOLO output (with mask prototypes for segmentation), a torchvision-style detector such as an ActiveLabel export
+  (boxes, labels, scores, masks or keypoints), or one output of a classifier or of semantic segmentation; another
+  layout is refused with the list of these. A failed check of an own model shows its translated reason.
+
 - **Public segmentation models for pre-annotation (#728).** A segmentation project can add Mask R-CNN ResNet-50 v2
   (torchvision, COCO 2017) for one mask per object, or a semantic network of the training catalogue with the
   weights torchvision trained on COCO with the 20 Pascal VOC categories: LR-ASPP MobileNetV3, DeepLabV3
