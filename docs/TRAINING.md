@@ -575,8 +575,10 @@ has no `best.pt` any more; the run keeps its curves, results and log), `config.y
 best child, model, dataset version and fingerprint, start, selection metric and value, the classes in
 the order of the network's outputs, the number of points of a keypoint model, device and package
 versions, size, note, exports, and the `suggested_threshold` and `suggested_thresholds` of the
-validation when the run has them). Numbers are never reused, a run is saved at most once, and saving removes
-the run's `last.pt`. The save dialog asks which
+validation when the run has them). A grid or all-folds run is saved with the configuration of its best child,
+the one its weights were trained with: the child's `config.yaml` (single mode, one fold) and its model and start
+on the card; the run's own configuration, with the grid's lists, is kept beside it as `grid.yaml`. Numbers are
+never reused, a run is saved at most once, and saving removes the run's `last.pt`. The save dialog asks which
 weights to keep: the PyTorch weights always, and also ONNX (every kind of model but
 regression), which is then queued right after saving.
 

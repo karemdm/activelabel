@@ -366,3 +366,28 @@ def test_an_open_vocabulary_model_is_added_without_a_mapping_but_needs_classes(t
     assert card["open_vocabulary"] and card["mapping"] == {} and card["classes"] == []
     assert card["model"] == "grounding_dino:IDEA-Research/grounding-dino-tiny" and card["note"] == "by name"
     assert not store.add_public("coco_fasterrcnn_mobilenet_v3", {"person": "cat"}, ["cat"])["open_vocabulary"]
+
+
+def test_a_grid_is_saved_with_the_configuration_of_its_best_child(models):
+    _, state, runner = models
+    runs = RunStore(state.store.dir(1))
+    config = RunConfig(
+        dataset=1,
+        model="resnet18",
+        params={"epochs": 2},
+        metric="accuracy",
+        mode="grid",
+        grid={"score": [0.3, 0.9], "start": ["scratch", "finetune"]},
+    )
+    n = runs.create(config)["number"]
+    runner.enqueue(1, n)
+    run = wait_for(lambda: (r := runs.get(n))["status"] == "done" and r)
+    best = run["best_child"]
+    child = runs.child_config(n, best)
+    assert child.params["score"] == 0.9 and child.start != config.start == "transfer"
+    card = ModelStore(state.store.dir(1)).save_run(n)
+    folder = ModelStore(state.store.dir(1)).path(card["number"])
+    assert (folder / "config.yaml").read_text() == (runs.child_path(n, best) / "config.yaml").read_text()
+    assert (folder / "grid.yaml").read_text() == (runs.path(n) / "config.yaml").read_text()
+    assert card["child"] == best and card["start"] == child.start and card["model"] == child.model
+    assert card["mode"] == "grid" and card["fold"] == config.fold

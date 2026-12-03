@@ -202,7 +202,9 @@ class ModelStore:
 
         The weights are moved, not copied: they exist once, in the model's folder (the run keeps its
         curves, results and log), and ``last.pt`` is removed. The first model of a project becomes the
-        current one.
+        current one. A grid or all-folds run is saved with the configuration of its best child (the one the
+        weights were trained with: its ``config.yaml``, model and start); the run's own, with the lists of the
+        grid, is kept as ``grid.yaml``.
 
         Args:
             run_number: number of the finished run.
@@ -212,7 +214,7 @@ class ModelStore:
             The card of the new model.
 
         Raises:
-            RunNotFound: unknown run.
+            RunNotFound: unknown run, or the best child of a grid run has no ``config.yaml``.
             ModelError: the run is not finished, has no weights, is already saved, or has no list of
                 classes and its dataset version was deleted.
         """
@@ -230,7 +232,10 @@ class ModelStore:
                 )
         if not (run_dir / WEIGHTS).exists():
             raise ModelError("run_no_weights", "This training run has no weights to save.")
-        config = runs.config(run_number)
+        run_config = runs.config(run_number)
+        best_child = run.get("best_child")
+        config_file = runs.child_path(run_number, best_child) / "config.yaml" if best_child else None
+        config = runs.child_config(run_number, best_child) if best_child else run_config
         results = runs.results(run_number) or {}
         spec = get_model(config.model)
         metric = results.get("metric") or config.metric or (spec.default_metric() if spec else "")
@@ -257,22 +262,26 @@ class ModelStore:
                         model=existing["number"],
                     )
             number, folder = self._reserve()
-            shutil.copy2(run_dir / "config.yaml", folder / "config.yaml")
+            if config_file is None:
+                shutil.copy2(run_dir / "config.yaml", folder / "config.yaml")
+            else:  # the weights' own configuration; the grid's lists stay beside it
+                shutil.copy2(config_file, folder / "config.yaml")
+                shutil.copy2(run_dir / "config.yaml", folder / "grid.yaml")
             write_json(folder / "results.json", results)
             card: dict[str, Any] = {
                 "number": number,
                 "created": now(),
                 "note": str(note or "").strip(),
                 "run": run_number,
-                "child": run.get("best_child"),
+                "child": best_child,
                 "model": config.model,
                 "task_kind": spec.task_kind if spec else "",
                 "num_keypoints": points,
                 "dataset": config.dataset,
-                "fold": config.fold,
+                "fold": run_config.fold,
                 "dataset_fingerprint": config.dataset_fingerprint,
                 "start": config.start,
-                "mode": config.mode,
+                "mode": run_config.mode,
                 "metric": metric,
                 "value": (run.get("best") or {}).get("value"),
                 "best_fold_value": (run.get("best") or {}).get("best_fold_value"),
