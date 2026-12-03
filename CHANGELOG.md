@@ -11,6 +11,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Changed
+
+- CI: on a pull request, Windows runs only the tests of files, paths, processes and the command line (about 3 minutes instead of 10); main still runs everything on Linux and Windows.
+
 ### Added
 
 - **Public classification models for pre-annotation (#728).** A classification project can add an ImageNet-1k

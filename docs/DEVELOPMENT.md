@@ -51,7 +51,7 @@ CI (`.github/workflows/ci.yml`) runs on every pull request and on `main`:
 
 | Job | What | Required to merge |
 | --- | --- | --- |
-| `checks (<system>, Python <version>)` | ruff, format check, mypy, the fast tests with coverage (at least 80 %) and the command line, from a checkout and a temporary folder whose paths have accents and spaces; Linux and Windows with Python 3.12 | yes |
+| `checks (<system>, Python <version>)` | ruff, format check, mypy, the fast tests with coverage (at least 80 %) and the command line, from a checkout and a temporary folder whose paths have accents and spaces; Linux and Windows with Python 3.12; on a pull request Windows runs only the tests of files, paths, processes and the command line, and main runs everything on both | yes |
 | `FiftyOne tests` | the tests marked `integration`, against a MongoDB service of the job | yes |
 | `package` | builds the wheel, checks its version and files, installs it in a clean environment and fetches the pages of the installed server | yes |
 | `training workers (torch CPU)` | the training test files that need PyTorch, torchvision, timm, scikit-learn, Ultralytics, transformers, onnx, onnxruntime or segmentation-models-pytorch (the checks job runs the rest), with the pinned versions (CPU build of PyTorch, `YOLO_AUTOINSTALL=false`, no downloads); fails if one of them is skipped for a missing package | yes |
