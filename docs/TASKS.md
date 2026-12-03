@@ -202,7 +202,7 @@ project with that one task, linked to the task's project in CVAT when it has one
   item that cannot be used stays in the menu, disabled, with the reason written under it (CVAT not set up,
   project not linked, task not synchronised yet, CVAT did not answer; the texts are `tasks.cvat_*`).
   Keypoints cannot be edited in FiftyOne: in a keypoints project *Edit in FiftyOne* is disabled ("FiftyOne
-  does not edit keypoints: use CVAT") and the menu adds *View in FiftyOne*, which opens the task for a look
+  does not edit keypoints: open the image and use Edit points", docs/ANNOTATION.md) and the menu adds *View in FiftyOne*, which opens the task for a look
   only (`POST /projects/{id}/fiftyone`); the API refuses the edit session as well (docs/ANNOTATION.md).
   *Edit in FiftyOne* needs nothing set up by the person: the label schema the App requires to edit
   `ground_truth` is written each time the dataset is refreshed (docs/ANNOTATION.md, *How to edit in the App*).

@@ -29,6 +29,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   classes in the same editor, which now has a search field per class when a model has many categories; the dialog
   shows the licence of the code and the ImageNet terms before the model is added. The label checks of a mapped
   classification model compare its labels only (its outputs are not the project's classes).
+- **Fewer clicks to edit from FiftyOne, and a point editor for keypoints (#807).** An image sent from the gallery's
+  image window to the FiftyOne App comes back by itself: returning to the ActiveLabel tab applies its edits, with
+  *Undo* in the message (a box or a polygon takes 4 clicks instead of 5, an undo 1 instead of 3). The App opens on
+  that image also when it was just started. Keypoints, which the FiftyOne App does not edit, are edited in the
+  image window (*Edit points*: drag a point, set it visible, hidden or not labeled; each change is saved at once,
+  with *Undo*), reached from the App's image window in one click (*Editar no ActiveLabel*); the App shows the new
+  points when the person comes back to it.
 
 - **FiftyOne video views and clips with objects (#628).** The stored videos are published to FiftyOne as a video
   dataset (`<project dataset>-videos`) built from the frames already extracted and their labels, with the saved views
