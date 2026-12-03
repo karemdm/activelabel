@@ -11,7 +11,7 @@ if (!globalThis.ResizeObserver) {
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { chipsInput, classList, classLine, problemRow, progressBar, emptyState } = await import(
+const { chipsInput, classList, classLine, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
   '../../../src/activelabel/web/static/js/shell/widgets.js'
 );
 
@@ -138,4 +138,34 @@ test('Enter adds the class without submitting the form, and a pasted list become
   input.dispatchEvent(one);
   assert.equal(one.defaultPrevented, false);  // one name is pasted as text, as usual
   chips.node.remove();
+});
+
+test('emptyState takes a title, a card and a compact layout', () => {
+  const full = emptyState('info', { title: 'No projects', text: 'Create one', level: 1, card: true }, document.createElement('a'));
+  assert.equal(full.querySelector('h1.ds-empty-title').textContent, 'No projects');
+  assert.ok(full.classList.contains('card'));
+  assert.equal(full.querySelector('p').textContent, 'Create one');
+  const note = emptyState('info', { text: 'Nothing', compact: true });
+  assert.ok(note.classList.contains('compact'));
+  assert.equal(note.querySelector('h2'), null);
+});
+
+test('errorState is an alert with the message, an optional title and its actions', () => {
+  const bare = errorState('Could not load');
+  assert.equal(bare.getAttribute('role'), 'alert');
+  assert.equal(bare.querySelector('p').textContent, 'Could not load');
+  assert.equal(bare.querySelector('h2'), null);
+  assert.equal(bare.querySelector('.ds-empty-actions'), null);
+  const full = errorState({ title: 'Failed', text: 'Boom', card: true }, document.createElement('button'));
+  assert.equal(full.querySelector('h2').textContent, 'Failed');
+  assert.ok(full.classList.contains('card'));
+  assert.ok(full.querySelector('.ds-empty-actions button'));
+});
+
+test('statusBadge maps a job status or a tone to a tone class, neutral otherwise', () => {
+  assert.ok(statusBadge('done', 'Done').classList.contains('tone-ok'));
+  assert.ok(statusBadge('failed', 'Failed').classList.contains('tone-bad'));
+  assert.ok(statusBadge('warn', 'Careful').classList.contains('tone-warn'));
+  for (const status of ['running', 'queued', 'cancelled', 'whatever']) assert.ok(statusBadge(status, 'x').classList.contains('tone-neutral'));
+  assert.equal(statusBadge('done', 'Done').textContent, 'Done');
 });

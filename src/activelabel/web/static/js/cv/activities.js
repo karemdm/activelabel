@@ -7,7 +7,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
-import { progressBar } from '../shell/widgets.js';
+import { progressBar, statusBadge } from '../shell/widgets.js';
 
 /** Builds the activity strip of the project page (`page.jobsBox`) and returns the job helpers the steps share.
  *  `page` is the object of the project page (cv/project.js will build it; today initProject in main.js). */
@@ -71,7 +71,7 @@ export function createActivities(page) {
     return el('li', { class: `job job-${job.status}`, 'data-job': job.id },
       el('div', { class: 'job-top' },
         el('strong', null, kindText(job.kind, job)),
-        el('span', { class: `status status-${job.status}` }, statusText(job.status)),
+        statusBadge(job.status, statusText(job.status)),
         el('span', { class: 'muted small' }, fmtDateTime(job.finished || job.started || job.created)),
         active && !RUN_KINDS.has(job.kind) ? el('button', { type: 'button', class: 'btn small', onclick: () => cancelJob(job) }, t('jobs.stop')) : null,
         !active && job.status === 'done' && step === 'fiftyone' && url

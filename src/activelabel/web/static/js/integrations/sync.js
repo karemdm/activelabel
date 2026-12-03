@@ -6,6 +6,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
+import { errorState } from '../shell/widgets.js';
 
 /** Builds the CVAT synchronisation of the project page and returns loadLinks, startSync and syncBlock (the
  *  block shown in the Annotations step). `page` is the object of the project page; it also brings diffView and
@@ -377,8 +378,7 @@ export function createSync(page) {
       } else {
         actions = [el('button', { type: 'button', class: 'btn', onclick: close }, t('common.close'))];
       }
-      return el('div', { class: 'sync-error card', role: 'alert' },
-        el('p', { class: 'report-line' }, icon('warning'), jobError(job)), ...actions);
+      return errorState({ text: jobError(job), card: true }, ...actions);
     }
 
     function draw(force) {

@@ -8,7 +8,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
-import { progressBar } from '../shell/widgets.js';
+import { progressBar, statusBadge } from '../shell/widgets.js';
 
 /** The kinds of work the queue shows (one at a time per device; the light jobs are not in it). */
 export const HEAVY_KINDS = ['training', 'preannotate', 'analyze', 'export', 'box_masks'];
@@ -93,7 +93,7 @@ export function queueRow(row, onCancel) {
     el('div', { class: 'queue-row-top' },
       el('strong', null, name),
       href ? el('a', { href, class: 'queue-project' }, row.project_name || `#${row.project_id}`) : null,
-      el('span', { class: `status status-${row.status}` }, where),
+      statusBadge(row.status, where),
       row.cancel
         ? el('button', { type: 'button', class: 'btn small danger-outline', 'data-act': 'cancel', onclick: () => onCancel(row) }, t('queue.cancel'))
         : el('span', { class: 'muted small' }, t('queue.no_cancel'))),

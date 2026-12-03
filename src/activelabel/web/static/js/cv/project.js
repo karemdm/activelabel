@@ -21,7 +21,7 @@ import { choiceDialog, closeOpenDialogs, confirmDialog, openModal } from '../she
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { chipsInput, classLine, problemRow } from '../shell/widgets.js';
+import { chipsInput, classLine, emptyState, problemRow } from '../shell/widgets.js';
 
 /** What changed when annotations came back: counts, per class, unknown classes, problems, examples. */
 export function diffView(projectId, diff) {
@@ -159,9 +159,7 @@ export function initProject() {
     clearTimeout(ctx.pollTimer);
     ctx.pollTimer = null;
     ctx.gone = true;
-    fill(root, el('div', { class: 'empty card' },
-      el('h1', null, t('project.gone_title')),
-      el('p', null, t('project.gone_text')),
+    fill(root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
       el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
   }
 

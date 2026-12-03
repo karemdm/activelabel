@@ -63,6 +63,7 @@ test('saved settings of a server that does not answer are not shown as ready (#6
   const badge = root.querySelector('.ready-badge');
   assert.equal(badge.textContent, 'Not connected');
   assert.ok(badge.classList.contains('bad'));
+  assert.ok(root.querySelector('.import-main .error-state[role="alert"] button'));   // the failure comes with Retry
 });
 
 test('a remote project without images cannot be imported and says why (#634)', async () => {

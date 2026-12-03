@@ -82,6 +82,7 @@ test('a row names the work, links to its project step, says where it is and offe
   const row = queueRow({ id: 'j', project_id: 3, project_name: 'Cats', kind: 'training', status: 'queued', position: 2, done: 0, total: 0, message: '', cancel: '/x' }, (r) => seen.push(r.id));
   assert.equal(row.querySelector('a').getAttribute('href'), '/projects/3#training');
   assert.match(row.textContent, /Training.*Cats.*Waiting · #2/);
+  assert.ok(row.querySelector('.status-badge.tone-neutral[data-status="queued"]'));
   row.querySelector('[data-act="cancel"]').click();
   assert.deepEqual(seen, ['j']);
   const running = queueRow({ id: 'e', project_id: 3, project_name: 'Cats', kind: 'export', status: 'running', done: 1, total: 4, message: '', cancel: null }, () => {});

@@ -8,6 +8,7 @@ import { confirmDialog, openModal } from './dialogs.js';
 import { el, fill, icon } from './dom.js';
 import { fmtBytes, num, t, tn, tr } from './i18n.js';
 import { toast, toastError } from './toast.js';
+import { errorState } from './widgets.js';
 
 let current = null;   // the last answer of GET /features (null until it came)
 let pending = null;
@@ -168,7 +169,7 @@ export async function openFeatures(trigger = null) {
       body));
   const draw = () => {
     const f = features();
-    if (!f) { fill(body, el('p', { class: 'tr-form-error', role: 'alert' }, t('common.load_failed'))); return; }
+    if (!f) { fill(body, errorState(t('common.load_failed'))); return; }
     fill(body, fiftyoneCard(f.fiftyone || {}), environmentCard(f.training_environment || {}, draw));
   };
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger && trigger.isConnected) trigger.focus(); });
