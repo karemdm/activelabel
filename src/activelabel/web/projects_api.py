@@ -20,6 +20,7 @@ from activelabel.labels import (
     annotations_lock,
     annotations_path,
     load_annotations,
+    load_annotations_readonly,
     save_annotations,
 )
 from activelabel.optional import FIFTYONE
@@ -88,7 +89,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
     project_dir = state.store.dir(project.id)
     records = Manifest(project_dir).all()
     active = [r for r in records if r.status == ACTIVE]
-    annotations = load_annotations(project_dir)
+    annotations = load_annotations_readonly(project_dir)
     ids = {r.id for r in active}
     # "annotated" = at least one reviewed label, as in the tasks and jobs; an image reviewed with no
     # objects is counted apart (empty) and an image with only pre-annotations waits for review

@@ -9,9 +9,10 @@ A project keeps its ground truth in ``<project>/annotations.json``::
 
 from __future__ import annotations
 
+import copy
 import math
 import threading
-from collections import Counter
+from collections import Counter, OrderedDict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -402,8 +403,71 @@ def annotations_path(project_dir: Path) -> Path:
     return project_dir / "annotations.json"
 
 
+_CACHE_SIZE = 8  # projects kept parsed; the least recently read one leaves first
+_CACHE: OrderedDict[Path, tuple[int, int, AnnotationSet | None]] = OrderedDict()
+_CACHE_GUARD = threading.Lock()
+
+
+def _signature(path: Path) -> tuple[int, int] | None:
+    """Modification time (ns) and size of a file, the key that tells whether it changed.
+
+    Args:
+        path: the file.
+
+    Returns:
+        ``(mtime_ns, size)``, or None when the file does not exist.
+    """
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_mtime_ns, info.st_size
+
+
+def _cached(project_dir: Path) -> AnnotationSet | None:
+    """The parsed ``annotations.json``, read from disk only when its time or size changed.
+
+    Args:
+        project_dir: the project's folder.
+
+    Returns:
+        The shared cached set (callers must not change it), or None when there is no file or it is empty.
+    """
+    path = annotations_path(project_dir)
+    key = path.resolve()
+    signature = _signature(path)
+    if signature is None:
+        invalidate_annotations(project_dir)
+        return None
+    with _CACHE_GUARD:
+        hit = _CACHE.get(key)
+        if hit and hit[:2] == signature:
+            _CACHE.move_to_end(key)
+            return hit[2]
+    data = read_json(path)  # signature taken before reading: a write meanwhile only costs one more read
+    found = AnnotationSet.from_dict(data) if data else None
+    with _CACHE_GUARD:
+        _CACHE[key] = (*signature, found)
+        _CACHE.move_to_end(key)
+        while len(_CACHE) > _CACHE_SIZE:
+            _CACHE.popitem(last=False)
+    return found
+
+
+def invalidate_annotations(project_dir: Path) -> None:
+    """Forget the cached ``annotations.json`` of a project (after this app wrote or removed it).
+
+    Args:
+        project_dir: the project's folder.
+    """
+    with _CACHE_GUARD:
+        _CACHE.pop(annotations_path(project_dir).resolve(), None)
+
+
 def load_annotations(project_dir: Path) -> AnnotationSet | None:
     """Ground truth of a project, or None when there is none.
+
+    The file is parsed once while it does not change; the caller gets its own copy, free to edit it.
 
     Args:
         project_dir: the project's folder.
@@ -411,8 +475,20 @@ def load_annotations(project_dir: Path) -> AnnotationSet | None:
     Returns:
         The annotation set, or None when the file does not exist or is empty.
     """
-    data = read_json(annotations_path(project_dir))
-    return AnnotationSet.from_dict(data) if data else None
+    found = _cached(project_dir)
+    return copy.deepcopy(found) if found else None
+
+
+def load_annotations_readonly(project_dir: Path) -> AnnotationSet | None:
+    """Like :func:`load_annotations`, without the copy: for callers that only read (counts, grid pages).
+
+    Args:
+        project_dir: the project's folder.
+
+    Returns:
+        The shared annotation set, which must NOT be modified, or None when there is none.
+    """
+    return _cached(project_dir)
 
 
 _ANN_LOCKS: dict[Path, threading.RLock] = {}
@@ -443,4 +519,7 @@ def save_annotations(project_dir: Path, annotations: AnnotationSet) -> None:
         annotations: the set to write; its ``source`` gets the time of the save.
     """
     annotations.source = {**annotations.source, "saved": now()}
-    write_json(annotations_path(project_dir), annotations.as_dict())
+    try:
+        write_json(annotations_path(project_dir), annotations.as_dict())
+    finally:
+        invalidate_annotations(project_dir)
