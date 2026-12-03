@@ -20,6 +20,12 @@ A classification entry (#728) is a network of the training catalogue (``training
 ImageNet-1k weights and classifier as published: its builder is the catalogue id, its categories the 1000 of
 ImageNet (``imagenet_categories.py``, no background), and the classification worker builds it from
 :meth:`PublicModel.build` (``workers/classification.py``).
+
+The segmentation entries (#728) are torchvision networks with their published weights: Mask R-CNN ResNet-50
+FPN v2 (COCO 2017, instance masks; run by the prediction worker like the detectors) and the semantic networks
+of the training catalogue (DeepLabV3, LR-ASPP) with the weights torchvision trained on a subset of COCO 2017
+with the 20 Pascal VOC categories (``VOC_CATEGORIES``, 0 = background); the segmentation worker builds a
+semantic one from :meth:`PublicModel.build` (``workers/segmentation.py``).
 """
 
 from __future__ import annotations
@@ -66,6 +72,19 @@ IMAGENET_TERMS = (
     "weights trained on ImageNet-1k, whose terms of access are for non-commercial research and education: "
     "check them before a commercial use"
 )
+#: The categories of torchvision's semantic segmentation weights (a subset of COCO 2017 with the 20 Pascal VOC
+#: categories), in the order of the network's outputs (0 = background).
+VOC_CATEGORIES = (
+    "__background__", "aeroplane", "bicycle", "bird", "boat", "bottle", "bus", "car", "cat", "chair",
+    "cow", "diningtable", "dog", "horse", "motorbike", "person", "pottedplant", "sheep", "sofa", "train",
+    "tvmonitor",
+)  # fmt: skip
+VOC_SOURCE = (
+    "torchvision (BSD-3-Clause code); weights trained on a subset of COCO 2017 with the 20 Pascal VOC "
+    "categories"
+)
+#: Kinds of task whose public networks are built from the training catalogue (:meth:`PublicModel.build`).
+CATALOGUE_KINDS = ("classification", "semantic")
 #: Family of a classification network → where its code and weights come from, and their licences.
 IMAGENET_SOURCES = {
     "torchvision": f"torchvision (BSD-3-Clause code); {IMAGENET_TERMS}",
@@ -80,11 +99,12 @@ class PublicModel:
     Attributes:
         id: catalogue id.
         label: name shown on screen.
-        task_kind: ``detection``, ``keypoints`` or ``classification``.
-        builder: torchvision.models.detection builder name, ``<architecture>:<checkpoint>`` of an
-            open-vocabulary model, or the catalogue id of a classification network.
-        categories: output categories in index order (detection and keypoints: 0 = background, only the
-            background for an open-vocabulary model; classification: no background).
+        task_kind: ``detection``, ``keypoints``, ``classification``, ``instance`` or ``semantic``.
+        builder: torchvision.models.detection builder name (detection, keypoints, instance),
+            ``<architecture>:<checkpoint>`` of an open-vocabulary model, or the catalogue id of a
+            classification or semantic segmentation network.
+        categories: output categories in index order (0 = background, only the background for an
+            open-vocabulary model; classification: no background).
         box_map: COCO box mAP reported by torchvision (for comparing the entries); None when not comparable.
         size_mb: download size of the weights (with the CLIP text encoder, for YOLO-World).
         note: one line on when to choose it.
@@ -94,6 +114,9 @@ class PublicModel:
         source: where the code and the weights come from, and their licences.
         top1: ImageNet-1k top-1 accuracy (%) torchvision reports for the weights of a classification
             network; None when not given.
+        mask_map: COCO mask mAP torchvision reports for an instance segmentation model; None otherwise.
+        miou: mean IoU (%) torchvision reports for the weights of a semantic segmentation network; None
+            otherwise.
     """
 
     id: str
@@ -109,6 +132,8 @@ class PublicModel:
     packages: tuple[str, ...] = TORCHVISION_PACKAGES
     source: str = SOURCE
     top1: float | None = None
+    mask_map: float | None = None
+    miou: float | None = None
 
     def classes(self) -> list[str]:
         """Categories a project class can be mapped from (no background, no unused indexes).
@@ -121,13 +146,13 @@ class PublicModel:
         return [c for c in self.categories[first:] if c != "N/A"]
 
     def build(self) -> dict[str, Any]:
-        """What the classification worker builds the network of a classification entry from (#728).
+        """What a worker builds the network of a classification or semantic segmentation entry from (#728).
 
         Returns:
             ``{model, family, image_size}``: the name torchvision or timm builds it by, its family and its
-            input size; empty for any other entry.
+            input size (the catalogue's); empty for any other entry.
         """
-        network = get_model(self.builder) if self.task_kind == "classification" else None
+        network = get_model(self.builder) if self.task_kind in CATALOGUE_KINDS else None
         if network is None:
             return {}
         return {"model": network.library_name, "family": network.family, "image_size": network.image_size}
@@ -137,7 +162,7 @@ class PublicModel:
 
         Returns:
             The model as a dict, with ``categories`` as a list and ``classes`` and ``family`` (``torchvision``
-            or ``timm`` for a classification network, else None) added.
+            or ``timm`` for a network of the training catalogue, else None) added.
         """
         data = asdict(self)
         data["categories"] = list(self.categories)
@@ -178,6 +203,38 @@ def _imagenet(model_id: str, note: str, top1: float | None = None) -> PublicMode
         packages=network.packages,
         source=IMAGENET_SOURCES[network.family],
         top1=top1,
+    )
+
+
+def _voc(model_id: str, note: str, miou: float) -> PublicModel:
+    """A semantic segmentation network of the training catalogue with torchvision's COCO-VOC weights (#728).
+
+    Args:
+        model_id: id of the torchvision network in ``training/catalog.py``.
+        note: one line on when to choose it.
+        miou: mean IoU torchvision reports for the weights (on COCO 2017 val with the VOC categories).
+
+    Returns:
+        The public model (id ``voc_<model_id>``), with its size and packages taken from the catalogue.
+
+    Raises:
+        ValueError: the catalogue has no such semantic segmentation network of torchvision.
+    """
+    network = get_model(model_id)
+    if network is None or network.task_kind != "semantic" or network.family != "torchvision":
+        raise ValueError(f"The catalogue has no torchvision semantic segmentation model '{model_id}'.")
+    return PublicModel(
+        f"voc_{model_id}",
+        f"{network.label} (COCO-VOC)",
+        "semantic",
+        model_id,
+        VOC_CATEGORIES,
+        None,
+        math.ceil(network.as_dict()["file_mb"]),
+        note,
+        packages=network.packages,
+        source=VOC_SOURCE,
+        miou=miou,
     )
 
 
@@ -298,10 +355,32 @@ PUBLIC_MODELS: tuple[PublicModel, ...] = (
     _imagenet("efficientnet_b0", "Light and fast, through timm."),
     _imagenet("timm_convnext_tiny", "A balance of accuracy and speed, through timm."),
     _imagenet("vit_base_patch16_224", "The most accurate of timm here; the largest download."),
+    PublicModel(
+        "coco_maskrcnn_resnet50_v2",
+        "Mask R-CNN ResNet-50 v2 (COCO)",
+        "instance",
+        "maskrcnn_resnet50_fpn_v2",
+        COCO_CATEGORIES,
+        47.4,
+        178,
+        "One mask per object, 80 categories.",
+        mask_map=41.8,
+    ),
+    _voc(
+        "lraspp_mobilenet_v3_large", "Light and fast; coarse edges, also on a computer without a GPU.", 57.9
+    ),
+    _voc("deeplabv3_mobilenet_v3_large", "A balance of accuracy and speed.", 60.3),
+    _voc("deeplabv3_resnet50", "The most accurate here; slower.", 66.4),
 )
 
 #: Kind of task → the project type that uses its labels.
-PROJECT_TYPE = {"detection": "detection", "keypoints": "keypoints", "classification": "classification"}
+PROJECT_TYPE = {
+    "detection": "detection",
+    "keypoints": "keypoints",
+    "classification": "classification",
+    "instance": "segmentation",
+    "semantic": "segmentation",
+}
 
 
 def get_public(model_id: str) -> PublicModel | None:

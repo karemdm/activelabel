@@ -17,6 +17,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **Public segmentation models for pre-annotation (#728).** A segmentation project can add Mask R-CNN ResNet-50 v2
+  (torchvision, COCO 2017) for one mask per object, or a semantic network of the training catalogue with the
+  weights torchvision trained on COCO with the 20 Pascal VOC categories: LR-ASPP MobileNetV3, DeepLabV3
+  MobileNetV3 and DeepLabV3 ResNet-50. The categories are mapped to the project's classes in the same editor, the
+  dialog shows the mask mAP or the mIoU and the licence, and the masks become polygons of the project's classes.
+
 - **Public classification models for pre-annotation (#728).** A classification project can add an ImageNet-1k
   network of the training catalogue without training: MobileNetV3 Large, ResNet-50 and EfficientNetV2-S of
   torchvision, EfficientNet B0, ConvNeXt T and ViT B/16 of timm. Its 1000 categories are mapped to the project's

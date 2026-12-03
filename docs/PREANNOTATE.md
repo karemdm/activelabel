@@ -245,8 +245,19 @@ round of labels to review, not to replace a model trained on the project's own i
   Detection projects: Faster R-CNN MobileNetV3, RetinaNet ResNet-50 v2 and Faster R-CNN ResNet-50
   v2 (80 categories); keypoint projects: Keypoint R-CNN ResNet-50 (person, 17 body points). The
   dialog shows the COCO box mAP and the download size of each. There are no public models for
-  segmentation projects yet: for them the *Add a public model* button is hidden, and an empty
+  regression projects: for them the *Add a public model* button is hidden, and an empty
   *Models* step says there is no public model for the project type (and offers training instead).
+- **Segmentation** (#728): **Mask R-CNN ResNet-50 v2** (torchvision, COCO 2017, the 80 categories) gives one mask
+  per object, run like the detectors (tiles and test-time augmentation work as for a trained instance model); the
+  dialog shows its COCO mask mAP with the box mAP. For masks by class, the torchvision semantic networks of the
+  training catalogue with the weights torchvision trained on a subset of COCO 2017 with the **20 Pascal VOC
+  categories** (`person`, `car`, `cat`, `dog`, `diningtable`, `tvmonitor`...): LR-ASPP MobileNetV3 (light),
+  DeepLabV3 MobileNetV3 (medium) and DeepLabV3 ResNet-50 (strong); the dialog shows the mIoU torchvision reports
+  for them. The photo is letterboxed to the catalogue's input side (its shape kept) with the ImageNet
+  normalisation; the background and the categories not mapped are left out, and every region of a mapped
+  category becomes a polygon of its class, as with a trained segmentation model (see *Settings*). Masks from the
+  boxes already drawn are another tool: *Masks from boxes (SAM 2.1)* below. The run needs `torch` and
+  `torchvision` and downloads the weights into its temporary folder.
 - **Classification** (#728): networks of the training catalogue (docs/TRAINING.md) with their ImageNet-1k weights
   and classifier as published, so they answer with one of the **1000 ImageNet categories** (`goldfish`, `tabby`,
   `pickup`...). torchvision: MobileNetV3 Large (light), ResNet-50 (medium) and EfficientNetV2-S (strong, 384 px
@@ -319,11 +330,13 @@ round of labels to review, not to replace a model trained on the project's own i
   and its CLIP text encoder under the MIT licence. The classification networks: torchvision code is BSD-3 and
   timm code Apache-2.0 (the licence of timm weights is on their Hugging Face model card); all were trained on
   ImageNet-1k, whose terms of access are for non-commercial research and education: check them before a
-  commercial use. The dialog shows the licence of the chosen model before it is added.
+  commercial use. The segmentation models: torchvision code is BSD-3; Mask R-CNN was trained on COCO 2017 and
+  the semantic networks on a subset of it with the Pascal VOC categories: check the terms of COCO before using
+  the labels in a product. The dialog shows the licence of the chosen model before it is added.
 
 API: `GET /api/projects/{id}/models/public-catalog` (models for the project type, with the suggested
-mapping, and the project's classes; a classification entry also has its `family`, `torchvision` or `timm`, and
-`top1`); `POST /api/projects/{id}/models/public` with
+mapping, and the project's classes; a classification or semantic segmentation entry also has its `family`,
+`torchvision` or `timm`, a classification one `top1`, a semantic one `miou` and Mask R-CNN `mask_map`); `POST /api/projects/{id}/models/public` with
 `{public, mapping, note}` (404 for an unknown model; 400 when it does not fit the project type, the
 mapping is empty, or names a category or class that does not exist; an open-vocabulary model ignores the
 mapping, its card has `open_vocabulary: true`, and a project without classes gets
