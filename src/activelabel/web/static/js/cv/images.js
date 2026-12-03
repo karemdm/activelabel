@@ -11,6 +11,7 @@ import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar } from '../shell/widgets.js';
 
@@ -667,7 +668,7 @@ export function imagesPanel(page) {
 
   // ---- video tab
   const POLL_LOST = 3;  // failed polls in a row before the person is told and can leave
-  const vid = { busy: false, xhr: null, video: null, taskMade: false, plan: null, seq: 0, timer: null, unit: 'frames', polling: null, jobId: null, pollFails: 0 };
+  const vid = { busy: false, xhr: null, video: null, taskMade: false, plan: null, seq: 0, timer: null, unit: 'frames', jobId: null, pollFails: 0 };
   const VIDEO_EXT = /\.(mp4|avi|mov|mkv|webm|m4v)$/i;
   const vFile = el('input', { type: 'file', class: 'sr-only', id: 'video-input', accept: '.mp4,.avi,.mov,.mkv,.webm,.m4v,video/*', tabindex: '-1' });
   const vDrop = el('div', { class: 'dropzone', id: 'video-dropzone' },
@@ -873,8 +874,7 @@ export function imagesPanel(page) {
 
   function resetVideo() {
     if (vid.xhr) vid.xhr.abort();
-    clearTimeout(vid.polling);
-    vid.polling = null;
+    poller.stop();
     vid.busy = false;
     vid.jobId = null;
     vid.pollFails = 0;
@@ -909,7 +909,7 @@ export function imagesPanel(page) {
       vid.jobId = job.id;
       vid.pollFails = 0;
       drawRun(job);  // the Cancel button is there from the start, not after the first poll
-      pollJob(job.id);
+      poller.start();
     } catch (err) {
       vid.taskMade = false;
       showRunEnd(false, err.message);
@@ -925,31 +925,28 @@ export function imagesPanel(page) {
       job.message ? el('p', { class: 'muted job-msg' }, jobMessage(job)) : null);
   }
 
-  async function pollJob(id) {
-    let job;
-    try {
-      job = await api('GET', `/jobs/${id}`);
-    } catch (err) {
-      vid.pollFails += 1;
-      if (vid.pollFails >= POLL_LOST && !vRun.querySelector('.poll-lost')) {
-        /* the server does not answer: say so, and let the person leave (the job goes on and shows in the activity bar) */
-        add(vRun, el('p', { class: 'report-line bad poll-lost', role: 'alert' }, icon('warning'), t('video.poll_lost')));
-        closeBtn.textContent = t('common.close');
-        closeBtn.hidden = false;
-        closeX.hidden = false;
-      }
-      vid.polling = setTimeout(() => pollJob(id), 1500);
-      return;
+  /* the server does not answer: say so, and let the person leave (the job goes on and shows in the activity bar) */
+  function pollLost() {
+    vid.pollFails += 1;
+    if (vid.pollFails >= POLL_LOST && !vRun.querySelector('.poll-lost')) {
+      add(vRun, el('p', { class: 'report-line bad poll-lost', role: 'alert' }, icon('warning'), t('video.poll_lost')));
+      closeBtn.textContent = t('common.close');
+      closeBtn.hidden = false;
+      closeX.hidden = false;
     }
-    if (vid.jobId !== id) return;
+  }
+
+  async function readJob() {
+    const id = vid.jobId;
+    const job = await api('GET', `/jobs/${id}`);
+    if (vid.jobId !== id) return false;
     if (job.status === 'queued' || job.status === 'running') {
       if (vid.pollFails >= POLL_LOST) { closeBtn.hidden = true; closeX.hidden = true; }
       vid.pollFails = 0;
       drawRun(job);
-      vid.polling = setTimeout(() => pollJob(id), 1500);
-      return;
+      return true;
     }
-    vid.polling = null;
+    poller.stop();
     const frames = (job.result && (job.result.frames || job.result.images)) || (vid.plan && vid.plan.frames) || 0;
     if (job.status === 'done') {
       nameInput.value = '';
@@ -963,7 +960,9 @@ export function imagesPanel(page) {
     await loadTasks();
     grid.reload();
     if (ctx.panels.curation.mounted) ctx.panels.curation.refresh();
+    return false;
   }
+  const poller = poll(readJob, { every: 1500, tries: Infinity, onError: pollLost });
 
   function showRunEnd(ok, text) {
     vid.busy = false;
@@ -991,12 +990,12 @@ export function imagesPanel(page) {
       const stop = document.getElementById('upload-cancel');
       if (stop) stop.focus();
       toast(t('images.upload_running'), 'info', 4000);
-    } else if (vid.jobId && vid.polling && vid.pollFails < POLL_LOST) e.preventDefault();
+    } else if (vid.jobId && poller.running && vid.pollFails < POLL_LOST) e.preventDefault();
   });
   newDlg.addEventListener('close', () => {
     if (uploading) { newDlg.showModal(); return; } // a second Esc closes a dialog whose first one was refused
     // a video uploaded but never used by a task is removed again
-    if (vid.jobId && vid.polling) return;
+    if (vid.jobId && poller.running) return;
     resetVideo();
     if (vid.video) discardVideo(true);
     setMode('images');
@@ -1023,7 +1022,7 @@ export function imagesPanel(page) {
   }
 
   function openNewTask(entries) {
-    if (!uploading && !(vid.jobId && vid.polling)) {
+    if (!uploading && !(vid.jobId && poller.running)) {
       resetVideo();
       if (entries && entries.length) setMode('images');
       fill(reportBox);
