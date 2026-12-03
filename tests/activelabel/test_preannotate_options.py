@@ -160,6 +160,12 @@ def test_a_suggested_confidence_becomes_the_default() -> None:
     assert po.resolve("detection", {"confidence": 0.6}, 0.42)["confidence"] == 0.6  # the person still chooses
 
 
+def test_an_oriented_box_model_has_the_detection_settings_but_no_tta_nor_tiles() -> None:
+    names = {s.name for s in po.specs_for("obb")}
+    assert {"confidence", "nms_iou", "max_detections", "class_agnostic_nms", "min_size"} <= names
+    assert not names & {"tta", "tile_size", "mask_threshold", "simplify"}
+
+
 def test_a_regression_model_has_no_parameter_and_writes_targets() -> None:
     """#712: a predicted value has no confidence; only the targets to write are chosen."""
     assert po.specs_for("regression") == [] and po.schema("regression") == []

@@ -93,6 +93,7 @@ def test_fits():
     assert preannotate.fits("classification", Task.CLASSIFICATION)
     assert preannotate.fits("semantic", Task.SEGMENTATION) and preannotate.fits("instance", Task.SEGMENTATION)
     assert not preannotate.fits("detection", Task.SEGMENTATION)
+    assert preannotate.fits("obb", Task.SEGMENTATION) and not preannotate.fits("obb", Task.DETECTION)
     assert not preannotate.fits("unknown", Task.DETECTION)
 
 

@@ -76,6 +76,41 @@ class Evil:
         return (open, (str(self.marker), "w"))
 
 
+class SegmentationModel(torch.nn.Module):
+    """Answers like a YOLOv8 segmentation network: ``(predictions, (features, coefficients, protos))``.
+
+    One category, two mask coefficients: the first anchor (a 20 px box at the centre of the 64 px input) takes
+    the prototype that is inside everywhere, the second one scores too low to be kept.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.names = {0: "cat"}
+        self.yaml = {}
+        self.scale = torch.nn.Parameter(torch.ones(1))
+
+    def forward(self, x):
+        columns = torch.tensor([[32.0, 32.0, 20.0, 20.0, 0.9, 1.0, 0.0], [8.0, 8.0, 4.0, 4.0, 0.1, 0.0, 1.0]])
+        protos = torch.stack([torch.full((16, 16), 10.0), torch.full((16, 16), -10.0)])[None]
+        features = [torch.zeros(1, 65, 8, 8)]  # the head's feature maps come first (65 channels: not protos)
+        return (columns.T.unsqueeze(0) * self.scale, (features, columns[:, 5:].T[None], protos))
+
+
+class OBBModel(torch.nn.Module):
+    """Answers like a YOLOv8 oriented-box model: ``(1, 4 + categories + 1, anchors)``, the angle last."""
+
+    def __init__(self):
+        super().__init__()
+        self.names = {0: "ship"}
+        self.yaml = {}
+        self.scale = torch.nn.Parameter(torch.ones(1))
+
+    def forward(self, x):
+        # a 20 x 10 box at the centre of the 64 px input, turned a quarter (pi / 2)
+        column = torch.tensor([[32.0, 32.0, 20.0, 10.0, 0.9, np.pi / 2]])
+        return (column.T.unsqueeze(0) * self.scale, None)
+
+
 @pytest.fixture
 def fake_ultralytics(monkeypatch):
     package = types.ModuleType("ultralytics")
@@ -83,6 +118,9 @@ def fake_ultralytics(monkeypatch):
     tasks = types.ModuleType("ultralytics.nn.tasks")
     tasks.DetectionModel = DetectionModel
     monkeypatch.setattr(DetectionModel, "__module__", "ultralytics.nn.tasks")
+    for network in (SegmentationModel, OBBModel):
+        setattr(tasks, network.__name__, network)
+        monkeypatch.setattr(network, "__module__", "ultralytics.nn.tasks")
     for name, module in (("ultralytics", package), ("ultralytics.nn", nn), ("ultralytics.nn.tasks", tasks)):
         monkeypatch.setitem(sys.modules, name, module)
     return tasks
@@ -378,7 +416,7 @@ def test_an_onnx_file_with_other_outputs_is_refused(own, tmp_path, onnx_tools):
     net = DetectionModel()  # two outputs once exported, without the Ultralytics metadata
     net.forward = lambda x: (x[:, :1], x[:, :2].mean((2, 3)))
     export(net.eval(), tmp_path / "z.onnx", 64, onnx_tools)
-    with pytest.raises(ValueError, match="exported by Ultralytics"):
+    with pytest.raises(ValueError, match="ONNX layouts"):
         own.open_model({"format": "onnx", "path": str(tmp_path / "z.onnx")}, "cpu", 0.5)
 
 
@@ -389,3 +427,216 @@ def test_an_unknown_format_is_refused(own):
 
 def test_the_worker_keeps_ultralytics_offline(own):
     assert os.environ.get("YOLO_AUTOINSTALL") == "false" and os.environ.get("YOLO_OFFLINE") == "true"
+
+
+# -- YOLO segmentation and oriented boxes ------------------------------------------------------------------
+
+
+def ultralytics_spec(tmp_path, network, task="", mapping=None):
+    path = tmp_path / "yolo.pt"
+    torch.save({"model": network, "train_args": {"imgsz": 64}}, path)
+    return {"format": "ultralytics", "path": str(path), "task": task, "categories": [], "mapping": mapping}
+
+
+def test_an_ultralytics_segmentation_checkpoint_gives_masks(own, predict, tmp_path, capsys, fake_ultralytics):
+    own_spec = ultralytics_spec(tmp_path, SegmentationModel(), mapping={"cat": "gato"})
+    items = [{"id": "i0", "path": str(image(tmp_path, size=(64, 64)))}]
+    predict.predict({"own": own_spec, "threshold": 0.5, "model": "m3", "items": items, "device": "cpu"})
+    events = events_of(capsys)
+    assert next(e for e in events if e["event"] == "inspected")["found"]["task_kind"] == "instance"
+    (label,) = next(e for e in events if e["event"] == "prediction")["labels"]
+    assert label["label"] == "gato" and label["bbox"] == pytest.approx([22 / 64, 22 / 64, 20 / 64, 20 / 64])
+    # the prototype is inside everywhere: the mask is the 20 x 20 px box it is cut to
+    assert label["mask"]["size"] == [64, 64] and sum(label["mask"]["counts"][1::2]) == 400
+
+
+def test_an_ultralytics_obb_checkpoint_gives_four_point_polygons(
+    own, predict, tmp_path, capsys, fake_ultralytics
+):
+    own_spec = ultralytics_spec(tmp_path, OBBModel(), mapping={"ship": "boat"})
+    items = [{"id": "i0", "path": str(image(tmp_path, size=(64, 64)))}]
+    spec = {"own": own_spec, "threshold": 0.5, "model": "m3", "items": items, "device": "cpu"}
+    predict.predict({**spec, "options": {"tta": True}})  # an oriented box is never mirrored
+    (label,) = next(e for e in events_of(capsys) if e["event"] == "prediction")["labels"]
+    (ring,) = label["polygons"]  # turned a quarter: the 20 px side is upright
+    assert np.allclose(np.array(ring) * 64, [[37, 22], [37, 42], [27, 42], [27, 22]], atol=1e-3)
+    assert label["bbox"] == pytest.approx([27 / 64, 22 / 64, 10 / 64, 20 / 64]) and label["label"] == "boat"
+
+
+def test_an_obb_checkpoint_set_to_another_kind_is_refused_with_a_code(
+    own, predict, tmp_path, capsys, fake_ultralytics
+):
+    with pytest.raises(own.options.CodedFailure) as refused:
+        own.open_model(ultralytics_spec(tmp_path, OBBModel(), task="detection"), "cpu", 0.5)
+    assert refused.value.code == "own_model_obb_project"
+    own_spec = ultralytics_spec(tmp_path, OBBModel(), task="detection")
+    spec = {"own": own_spec, "threshold": 0.5, "model": "m1", "items": [], "device": "cpu"}
+    (tmp_path / "spec.json").write_text(json.dumps(spec))
+    assert predict.main(["predict.py", str(tmp_path / "spec.json")]) == 1
+    error = next(e for e in events_of(capsys) if e["event"] == "error")
+    assert error["code"] == "own_model_obb_project" and "oriented boxes" in error["message"]
+
+
+def test_a_yolo_network_runs_as_its_own_kind_only(own, tmp_path, fake_ultralytics):
+    with pytest.raises(ValueError, match="makes instance labels, not detection"):
+        own.open_model(ultralytics_spec(tmp_path, SegmentationModel(), task="detection"), "cpu", 0.5)
+    assert own.yolo_kind({"task": ""}, "obb") == "obb"
+
+
+def test_oriented_corners_turn_around_the_centre(own):
+    corners = own.oriented_corners(np.array([[10.0, 20.0, 4.0, 2.0]]), np.array([0.0]))
+    assert np.allclose(corners, [[[8, 19], [12, 19], [12, 21], [8, 21]]])
+
+
+def test_yolo_rows_read_the_extra_columns_of_both_layouts(own):
+    columns = np.array([[[10.0], [10.0], [4.0], [2.0], [0.9], [0.5]]])  # one anchor: box, score, angle
+    four, labels, scores, rest, centred = own.yolo_rows(columns, 1, 1, 0.5)
+    assert four.tolist() == [[10, 10, 4, 2]] and rest.tolist() == [[0.5]] and centred
+    rows = np.array([[[1.0, 2.0, 3.0, 4.0, 0.8, 0.0, 0.3]]])  # end-to-end: one row per object
+    four, labels, scores, rest, centred = own.yolo_rows(rows, 1, 1, 0.5)
+    assert labels.tolist() == [0] and rest.tolist() == [[0.3]] and not centred
+    assert own.corners_of(np.array([[10.0, 10.0, 4.0, 2.0]])).tolist() == [[8, 9, 12, 11]]
+
+
+def test_find_protos_needs_the_prototypes_of_the_coefficients(own):
+    protos = np.zeros((1, 32, 4, 4))
+    raw = [np.zeros((1, 37, 8)), [np.zeros((1, 70, 2, 2))], protos]
+    assert own.find_protos(raw, (1, 37, 8), 1) is protos
+    assert own.find_protos([np.zeros((1, 5, 38)), protos], (1, 5, 38), 1) is protos  # end-to-end rows
+    with pytest.raises(ValueError, match="mask prototypes"):
+        own.find_protos([np.zeros((1, 37, 8))], (1, 37, 8), 1)
+
+
+def test_yolo_masks_are_cut_to_their_box_and_brought_to_the_photo(own):
+    protos = np.full((1, 1, 8, 8), 10.0)
+    boxes = np.array([[0.0, 0.0, 16.0, 32.0], [0.0, 0.0, 32.0, 32.0]])
+    masks = own.yolo_masks(np.array([[1.0], [-1.0]]), protos, boxes, (64, 32), 32)
+    assert [m.shape for m in masks] == [(32, 64), (32, 64)]
+    # letterbox: the 64 x 32 photo fills the middle rows of the 32 px input; the box is its left half
+    assert masks[0][:, :32].all() and not masks[0][:, 32:].any() and not masks[1].any()
+
+
+# -- ONNX layouts (onnxruntime stood in for: the layouts are read from the session) -----------------------
+
+FLOAT, INT = "tensor(float)", "tensor(int64)"
+
+
+class FakeSession:
+    """An onnxruntime session with given inputs, outputs, metadata and answers; remembers its feeds."""
+
+    def __init__(self, inputs, outputs, answers, meta=None):
+        self.inputs = [types.SimpleNamespace(name="x", shape=shape, type=FLOAT) for shape in inputs]
+        self.outputs = [types.SimpleNamespace(name=n, shape=s, type=t) for n, s, t in outputs]
+        self.answers, self.meta, self.feeds = answers, meta or {}, []
+
+    def get_inputs(self):
+        return self.inputs
+
+    def get_outputs(self):
+        return self.outputs
+
+    def get_modelmeta(self):
+        return types.SimpleNamespace(custom_metadata_map=self.meta)
+
+    def run(self, names, feeds):
+        self.feeds.append(feeds)
+        return self.answers
+
+
+def outputs_of(*shapes, kind=FLOAT):
+    return [types.SimpleNamespace(name=f"o{i}", shape=s, type=kind) for i, s in enumerate(shapes)]
+
+
+@pytest.fixture
+def fake_onnxruntime(own, monkeypatch):
+    sessions = []
+    runtime = types.SimpleNamespace(
+        get_available_providers=lambda: ["CPUExecutionProvider"],
+        InferenceSession=lambda path, providers: sessions[-1],
+    )
+    monkeypatch.setattr(own, "onnxruntime", runtime)
+    return sessions
+
+
+def test_a_raw_yolo_segmentation_onnx_is_read_by_its_shapes(own, tmp_path, fake_onnxruntime):
+    predictions, (_, _, protos) = SegmentationModel()(torch.zeros(1, 3, 64, 64))
+    fake_onnxruntime.append(
+        FakeSession(
+            [[1, 3, 64, 64]],
+            [("output0", [1, 7, 2], FLOAT), ("output1", [1, 2, 16, 16], FLOAT)],
+            [predictions.detach().numpy(), protos.numpy()],
+        )
+    )
+    spec = {"format": "onnx", "path": "m.onnx", "task": "", "categories": []}
+    opened = own.open_model(spec, "cpu", 0.5)
+    assert opened.found == {"task_kind": "instance", "input": {"size": 64}}  # 2 anchors: not counted
+    assert opened.needs == ["categories"]
+    engine = own.open_model({**spec, "categories": ["cat"]}, "cpu", 0.5).engine
+    ran = engine.run(Image.open(image(tmp_path, size=(64, 64))).convert("RGB"))
+    assert ran["labels"] == [1] and ran["boxes"][0] == pytest.approx([22, 22, 42, 42], abs=0.01)
+    assert int(ran["masks"][0].sum()) == 400
+
+
+def test_a_raw_yolo_onnx_may_be_run_as_oriented_boxes(own, tmp_path, fake_onnxruntime):
+    predictions = OBBModel()(torch.zeros(1, 3, 64, 64))[0].detach().numpy()
+    fake_onnxruntime.append(FakeSession([[1, 3, 64, 64]], [("y", [1, 6, 1], FLOAT)], [predictions]))
+    spec = {"format": "onnx", "path": "m.onnx", "task": "", "categories": ["ship"]}
+    assert own.open_model(spec, "cpu", 0.5).kind == "detection"  # the shape alone tells boxes
+    engine = own.open_model({**spec, "task": "obb"}, "cpu", 0.5).engine
+    ran = engine.run(Image.open(image(tmp_path, size=(64, 64))).convert("RGB"))
+    assert np.allclose(ran["polygons"], [[[37, 22], [37, 42], [27, 42], [27, 22]]], atol=1e-3)
+
+
+def test_a_torchvision_style_onnx_detector_with_masks(own, tmp_path, fake_onnxruntime):
+    masks = np.zeros((2, 1, 32, 32), dtype="float32")
+    masks[0, 0, :16] = 0.9  # the top half of the input
+    session = FakeSession(
+        [[3, 32, 32]],
+        [
+            ("boxes", [None, 4], FLOAT),
+            ("labels", [None], INT),
+            ("scores", [None], FLOAT),
+            ("masks", [None, 1, 32, 32], FLOAT),
+        ],
+        [np.array([[0.0, 0.0, 32.0, 16.0], [1, 1, 2, 2]]), np.array([2, 1]), np.array([0.9, 0.2]), masks],
+        {"resize": "stretch", "image_size": "32", "mean": "[]", "std": "[]", "task": "instance"},
+    )
+    fake_onnxruntime.append(session)
+    spec = {"format": "onnx", "path": "m.onnx", "task": "", "categories": ["a", "b"], "input": {"size": 64}}
+    opened = own.open_model(spec, "cpu", 0.5)
+    expected = {"size": 32, "mean": [0.0, 0.0, 0.0], "std": [1.0, 1.0, 1.0], "resize": "stretch"}
+    assert opened.kind == "instance" and opened.found["input"] == expected
+    ran = opened.engine.run(Image.open(image(tmp_path, size=(64, 32))).convert("RGB"))
+    assert session.feeds[0]["x"].shape == (3, 32, 32)  # one image, no batch axis, the file's own side
+    assert ran["labels"] == [2] and ran["boxes"] == [pytest.approx([0, 0, 64, 16])]
+    assert ran["masks"][0].shape == (32, 64) and ran["masks"][0][:16].all() and not ran["masks"][0][16:].any()
+
+
+def test_box_roles_by_names_or_by_shapes(own):
+    named = [types.SimpleNamespace(name=n, shape=[None], type=FLOAT) for n in ("scores", "labels", "boxes")]
+    assert own.box_roles(named) == {"boxes": 2, "labels": 1, "scores": 0}
+    unnamed = [*outputs_of([None, 4]), *outputs_of([None], kind=INT), *outputs_of([None], [None, 17, 3])]
+    assert own.box_roles(unnamed) == {"boxes": 0, "labels": 1, "scores": 2, "keypoints": 3}
+    assert own.box_roles(unnamed[:2]) is None and own.box_roles([*unnamed, unnamed[0]]) is None
+
+
+def test_onnx_layouts_and_the_unknown_ones(own):
+    assert own.onnx_layout(outputs_of([1, 5]), {"names": "{0: 'a'}"}) == "ultralytics"
+    assert own.onnx_layout(outputs_of(["n", 5]), {}) == "logits"
+    assert own.onnx_layout(outputs_of([1, 3, 8, 8]), {}) == "map"
+    assert own.onnx_layout(outputs_of([1, 37, 8400], [1, 32, 160, 160]), {}) == "yolo"
+    with pytest.raises(ValueError, match=r"ONNX layouts.*\[\[1, 2, 3, 4, 5\]\]"):
+        own.onnx_layout(outputs_of([1, 2, 3, 4, 5]), {})
+
+
+def test_yolo_layout_counts_the_categories_of_the_column_layout(own):
+    assert own.yolo_layout(outputs_of([1, 84, 8400]), 0) == ("detection", 80)
+    assert own.yolo_layout(outputs_of([1, 116, 8400], [1, 32, 160, 160]), 0) == ("instance", 80)
+    assert own.yolo_layout(outputs_of([1, 56, 8400]), 17) == ("detection", 1)
+    assert own.yolo_layout(outputs_of([1, 300, 6]), 0) == ("detection", None)  # end-to-end rows: not told
+
+
+def test_metadata_input_reads_what_an_activelabel_export_records(own):
+    meta = {"resize": "letterbox", "image_size": "224", "mean": "[0.5, 0.5, 0.5]", "std": "[]"}
+    assert own.metadata_input(meta) == {"resize": "letterbox", "size": 224, "mean": [0.5, 0.5, 0.5]}
+    assert own.metadata_input({"resize": "other", "image_size": "x", "mean": "{"}) == {}

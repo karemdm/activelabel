@@ -3,8 +3,9 @@
 Usage: ``python predict.py spec.json``. The spec has ``checkpoint`` (``best.pt``), ``worker`` (the
 training worker module that builds the network: ``classification`` or ``detection``; a regression network is
 built by ``classification``), ``task`` (``classification``, ``detection``, ``keypoints``, ``instance``,
-``semantic`` or ``regression``), ``build`` (what that worker's ``build_model``
-reads), ``classes`` (in the order of the network's outputs), ``threshold`` (lowest confidence kept),
+``obb`` (oriented boxes, own models only), ``semantic`` or ``regression``), ``build`` (what that worker's
+``build_model`` reads), ``classes`` (in the order of the network's outputs), ``threshold`` (lowest confidence
+kept),
 ``model`` (the saved model's name, e.g. ``m1``), ``items`` (``[{"id", "path"}]``) and ``device`` (``auto``,
 ``cpu``, ``cuda:N`` or ``mps``; ``auto`` when absent). Optional: ``options`` (the inference parameters of the
 run, see ``activelabel/preannotate_options.py``: ``nms_iou``, ``max_detections``, ``class_agnostic_nms``,
@@ -28,7 +29,8 @@ the Hugging Face Hub (YOLO-World: through Ultralytics) and runs it as an engine 
 For a model trained elsewhere (an own model, #728) the spec has ``own`` instead (see ``own_model.py``): the
 file is read safely, an ``inspected`` event (``found``, ``needs``) says what it holds, and its ``mapping``
 turns its categories into project classes (no ``mapping``: its own category names, for the check run of the
-model).
+model). An oriented-box (``obb``) own model gives every label ``polygons`` (the four corners of its box,
+relative to the image) next to the box around them.
 
 Prints JSON lines on stdout: ``progress`` (``step``/``steps``), one ``prediction`` per image
 (``{"id", "labels"}`` in ActiveLabel's label format, coordinates relative to the image; a regression model
@@ -86,8 +88,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import tiles  # type: ignore[no-redef]
     import tta  # type: ignore[no-redef]
 
-KINDS = ("classification", "detection", "keypoints", "instance", "semantic", "regression")
-DETECTION_KINDS = ("detection", "keypoints", "instance")
+KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
+DETECTION_KINDS = ("detection", "keypoints", "instance", "obb")
 MAX_MASK_SIDE = tiles.MAX_MASK_SIDE
 #: Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE`` (``tiles.mask_step``).
 mask_step = tiles.mask_step
@@ -299,6 +301,7 @@ def detection_labels(
     model: str,
     keypoints: list[list[list[float]]] | None = None,
     masks: list[Any] | None = None,
+    polygons: list[list[list[float]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Objects at or above ``threshold``: relative box ``[x, y, w, h]``, class name (0 is background).
 
@@ -315,10 +318,12 @@ def detection_labels(
         keypoints: Per detection, a list of ``[x, y, visibility]`` points in pixels (optional).
         masks: One boolean 2-D array per detection, any resolution; adds a ``mask`` to each object
             (optional).
+        polygons: Per detection, the ``[x, y]`` corners of its oriented box in pixels; adds them as the
+            object's one ring of ``polygons`` (optional).
 
     Returns:
-        A list of labels with ``label``, ``bbox``, ``score``, ``model`` and, when given, ``keypoints``
-        and ``mask``.
+        A list of labels with ``label``, ``bbox``, ``score``, ``model`` and, when given, ``keypoints``,
+        ``mask`` and ``polygons``.
     """
     out = []
     for i, (box, label, score) in enumerate(zip(boxes, labels, scores, strict=True)):
@@ -346,6 +351,10 @@ def detection_labels(
             ]
         if masks is not None:
             item["mask"] = encode_mask(masks[i])
+        if polygons is not None:
+            item["polygons"] = [
+                [[round(_clamp(p[0] / width), 6), round(_clamp(p[1] / height), 6)] for p in polygons[i]]
+            ]
         out.append(item)
     return out
 
@@ -602,7 +611,7 @@ def flips(tta: bool, task: str, engine: Any, pairs: list[list[int]] | None) -> b
 
     Args:
         tta: whether the run asked for test-time augmentation.
-        task: kind of task (a regression model is never flipped).
+        task: kind of task (a regression or oriented-box model is never flipped).
         engine: the engine of an own model, or None.
         pairs: the project's left/right keypoint pairs (None when not known).
 
@@ -612,7 +621,7 @@ def flips(tta: bool, task: str, engine: Any, pairs: list[list[int]] | None) -> b
     Raises:
         ValueError: a keypoint model to flip without the left/right pairs.
     """
-    if not tta or task == "regression":
+    if not tta or task in ("regression", "obb"):  # oriented boxes are not mirrored
         return False
     if getattr(engine, "native_tta", False):
         engine.augment = True  # Ultralytics' own test-time augmentation (flips and scales)
@@ -750,6 +759,7 @@ def detection_answer(
         name,
         None if found["keypoints"] is None else [found["keypoints"][i] for i in picked],
         masks,
+        None if found.get("polygons") is None else [found["polygons"][i] for i in picked],
     )
     return written, detection_signals(boxes, labels, scores, width, height, classes, threshold, opts)
 
@@ -862,6 +872,8 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         if task in ("classification", "regression"):
             run.transform = worker.eval_transform(run.size, run.policy, run.mean, run.std)
     run.mask_threshold = float(opts.get("mask_threshold", MASK_THRESHOLD))
+    if hasattr(engine, "mask_threshold"):  # an own segmentation model draws its masks itself
+        engine.mask_threshold = run.mask_threshold
     run.iou, run.pairs = float(opts.get("nms_iou", 0.5)), spec.get("flip_pairs")
     run.flip = flips(bool(opts.get("tta")), task, engine, run.pairs)
     tile_setup(run, opts, threshold * SIGNAL_FLOOR)
@@ -925,7 +937,7 @@ def main(argv: list[str]) -> int:
         spec = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         totals = predict(spec)
     except Exception as exc:  # noqa: BLE001 - reported to ActiveLabel as an event
-        emit("error", message=str(exc) or type(exc).__name__)
+        emit("error", message=str(exc) or type(exc).__name__, **options.coded(exc))
         print(traceback.format_exc(), file=sys.stderr, flush=True)
         return 1
     emit("done", results=totals)

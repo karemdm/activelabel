@@ -7,15 +7,18 @@ check run on a few of the project's images worked. Formats (``FORMATS``):
 - ``checkpoint``: a PyTorch file (``.pt``, ``.pth``, ``.ckpt``) or a ``.safetensors`` file with the weights of
   an architecture of the catalogue (torchvision, timm or segmentation-models-pytorch): a bare ``state_dict``,
   ``{"state_dict": ...}`` or a checkpoint saved by ActiveLabel (which names its architecture and classes);
-- ``ultralytics``: a YOLO ``.pt`` of Ultralytics (detection, pose or classification);
-- ``onnx``: an ``.onnx`` file (an Ultralytics export, or a classifier or semantic segmentation network with
-  one output);
+- ``ultralytics``: a YOLO ``.pt`` of Ultralytics (detection, pose, classification, segmentation or oriented
+  boxes: OBB, written as four-point polygons, so only in a segmentation project);
+- ``onnx``: an ``.onnx`` file, read by the layout of its outputs (an Ultralytics export, a raw YOLO output, a
+  torchvision-style detector, or a classifier or semantic segmentation network with one output: see
+  ``workers/own_model.py``);
 - ``hf``: a Hugging Face model, as a ``.zip`` of its folder (``config.json``, ``preprocessor_config.json`` and
   ``.safetensors`` weights) or as a Hub id (downloaded into the temporary folder of each use, like a public
   model).
 
 An uploaded file is untrusted. The app process never unpickles it and never runs code from it: it reads bytes
-(a ``.pt`` is told apart by searching its pickle for Ultralytics module names), JSON (``config.json``, the
+(a ``.pt`` is told apart, and an Ultralytics network's kind of task told, by searching its pickle for
+Ultralytics module and class names), JSON (``config.json``, the
 header of a ``.safetensors`` file) and the listing of a zip, whose entries are checked before anything is
 written (no absolute path, no ``..``, no link, only JSON, text and ``.safetensors`` files, limited count and
 size). The training environment opens the weights with ``torch.load(weights_only=True)`` (Ultralytics: only
@@ -56,8 +59,8 @@ SUFFIXES = {
 #: Kinds of task each format can pre-annotate.
 FORMAT_KINDS: dict[str, tuple[str, ...]] = {
     "checkpoint": ("classification", "detection", "keypoints", "instance", "semantic"),
-    "ultralytics": ("classification", "detection", "keypoints"),
-    "onnx": ("classification", "detection", "keypoints", "semantic"),
+    "ultralytics": ("classification", "detection", "keypoints", "instance", "obb"),
+    "onnx": ("classification", "detection", "keypoints", "instance", "obb", "semantic"),
     "hf": ("classification", "detection", "semantic"),
 }
 #: Catalogue families whose architectures a ``checkpoint`` can name (YOLO and transformers have their
@@ -80,6 +83,15 @@ MAX_UNZIPPED_BYTES = 4 * 1024**3  # what a zip may hold once extracted
 MAX_ZIP_FILES = 200
 MAX_JSON_BYTES = 10 * 1024**2  # config.json, preprocessor_config.json, a .safetensors header
 MAX_PICKLE_SCAN = 64 * 1024**2  # bytes of a .pt searched for the Ultralytics module names
+#: Ultralytics network classes (as a pickle names them, protocol 2 or 4) and the kind of task of each.
+ULTRALYTICS_CLASSES = re.compile(rb"ultralytics\.nn\.tasks(?:\n|\x94?\x8c.)(\w+Model)\b", re.DOTALL)
+ULTRALYTICS_KINDS = {
+    "DetectionModel": "detection",
+    "PoseModel": "keypoints",
+    "ClassificationModel": "classification",
+    "SegmentationModel": "instance",
+    "OBBModel": "obb",
+}
 HF_SUFFIXES = (".json", ".safetensors", ".txt", ".md")
 HUB_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
 MAX_TEXT = 500  # name, licence and source are cut to this length
@@ -166,6 +178,25 @@ def _scan(data: bytes) -> bool:
     return b"ultralytics.nn" in data
 
 
+def _pickle_bytes(path: Path) -> bytes:
+    """The bytes of the pickle of a PyTorch file (its ``data.pkl`` in the zip format), read but not unpickled.
+
+    Args:
+        path: the ``.pt`` file.
+
+    Returns:
+        At most ``MAX_PICKLE_SCAN`` bytes (none when the zip has no such pickle, or a larger one).
+    """
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            for info in archive.infolist():
+                if info.filename.endswith("data.pkl") and info.file_size <= MAX_PICKLE_SCAN:
+                    return archive.read(info)
+        return b""
+    with path.open("rb") as handle:
+        return handle.read(MAX_PICKLE_SCAN)
+
+
 def is_ultralytics(path: Path) -> bool:
     """Whether a PyTorch file is an Ultralytics checkpoint, by its bytes only (nothing is unpickled).
 
@@ -175,14 +206,21 @@ def is_ultralytics(path: Path) -> bool:
     Returns:
         True when the pickle of the file names Ultralytics modules.
     """
-    if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as archive:
-            for info in archive.infolist():
-                if info.filename.endswith("data.pkl") and info.file_size <= MAX_PICKLE_SCAN:
-                    return _scan(archive.read(info))
-        return False
-    with path.open("rb") as handle:
-        return _scan(handle.read(MAX_PICKLE_SCAN))
+    return _scan(_pickle_bytes(path))
+
+
+def ultralytics_kind(data: bytes) -> str:
+    """The kind of task of an Ultralytics checkpoint, by the network class its pickle names.
+
+    Args:
+        data: bytes of the pickle.
+
+    Returns:
+        A kind of ``ULTRALYTICS_KINDS`` when the pickle names exactly one of those classes, else ``""``.
+    """
+    kinds = {ULTRALYTICS_KINDS.get(m.decode("ascii", "replace")) for m in ULTRALYTICS_CLASSES.findall(data)}
+    kinds.discard(None)
+    return str(kinds.pop()) if len(kinds) == 1 else ""
 
 
 def safetensors_header(path: Path) -> dict[str, Any]:
@@ -368,7 +406,11 @@ def stage_file(upload: Path, suffix: str, staging: Path) -> dict[str, Any]:
     if suffix == ".safetensors":
         safetensors_header(target)  # refused now when it is not one
         return {"format": "checkpoint", "file": name}
-    return {"format": "ultralytics" if is_ultralytics(target) else "checkpoint", "file": name}
+    data = _pickle_bytes(target)
+    if not _scan(data):
+        return {"format": "checkpoint", "file": name}
+    kind = ultralytics_kind(data)
+    return {"format": "ultralytics", "file": name, **({"task_kind": kind} if kind else {})}
 
 
 def stage_upload(stream: BinaryIO, filename: str, staging: Path) -> dict[str, Any]:
@@ -411,6 +453,27 @@ def check_hub_id(hub: str) -> str:
             "own_model_hub_id", "A Hugging Face model id looks like organisation/name.", hub=value[:100]
         )
     return value
+
+
+def check_fits(fields: dict[str, Any], project_type: Task) -> None:
+    """Refuse at once an upload whose files tell a kind of task the project can never keep.
+
+    Only oriented boxes (OBB) are refused this way: they become four-point polygons, which only a segmentation
+    project keeps (other kinds are shown on the card and checked when the model runs).
+
+    Args:
+        fields: what the files told (:func:`stage_file`).
+        project_type: type of the project.
+
+    Raises:
+        OwnModelError: ``own_model_obb_project`` for an oriented-box model outside a segmentation project.
+    """
+    if fields.get("task_kind") == "obb" and KIND_TASK["obb"] is not project_type:
+        raise OwnModelError(
+            "own_model_obb_project",
+            "This model gives oriented boxes (OBB): they are written as four-point polygons, which only a "
+            "segmentation project keeps.",
+        )
 
 
 def kinds_for(project_type: Task, fmt: str) -> list[str]:

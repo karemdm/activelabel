@@ -49,14 +49,15 @@ from activelabel.tasks_store import TaskStore
 
 SCOPES = ("unlabeled", "unreviewed")
 #: Kinds of task a model can pre-annotate now (segmentation masks become polygons: see ``mask_labels``;
-#: regression models predict values, #712).
-KINDS = ("classification", "detection", "keypoints", "instance", "semantic", "regression")
+#: oriented boxes of an own model, four-point polygons; regression models predict values, #712).
+KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
 #: The project type whose labels each kind of model makes.
 KIND_TASK = {
     "classification": Task.CLASSIFICATION,
     "detection": Task.DETECTION,
     "keypoints": Task.KEYPOINTS,
     "instance": Task.SEGMENTATION,
+    "obb": Task.SEGMENTATION,  # oriented boxes: polygons (a project has no rotated-box shape)
     "semantic": Task.SEGMENTATION,
     "regression": Task.REGRESSION,
 }

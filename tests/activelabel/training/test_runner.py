@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from api_client import make_client, upload
@@ -1152,6 +1153,37 @@ def test_an_own_model_of_another_kind_than_the_project_is_refused(setup):
     state.store.update(1, task="detection")
     with pytest.raises(RunnerError, match="the project is now"):
         runner.predictor(1, number, checking=True)
+
+
+def test_an_own_oriented_box_model_needs_a_segmentation_project(setup):
+    _, state, runner = setup
+    number = add_own_model(state, format="ultralytics", file="weights.pt", model="", task_kind="obb")
+    state.store.update(1, task="detection")
+    with pytest.raises(RunnerError) as refused:
+        runner.predictor(1, number, checking=True)
+    assert refused.value.code == "own_model_obb_project"
+    state.store.update(1, task="segmentation")
+    assert runner.predictor(1, number, checking=True).kind == "obb"
+
+
+def test_a_tool_process_error_keeps_its_code(setup, tmp_path):
+    """The prediction worker's ``error`` event may carry a code: the failure keeps it (#728)."""
+    _, _, runner = setup
+    event = {
+        "event": "error",
+        "message": "oriented boxes",
+        "code": "own_model_obb_project",
+        "params": {"n": 1},
+    }
+    cmd = [sys.executable, "-c", f"print({json.dumps(json.dumps(event))})"]
+    progress = SimpleNamespace(check=lambda: None, update=lambda *a, **k: None)
+    with pytest.raises(RunnerError) as failed:
+        runner._run_export(1, 0, "predict", cmd, tmp_path, tmp_path / "p.log", progress, None, "prediction")
+    assert (str(failed.value), failed.value.code, failed.value.params) == (
+        "oriented boxes",
+        "own_model_obb_project",
+        {"n": 1},
+    )
 
 
 def test_the_spec_of_an_own_checkpoint_rebuilds_its_architecture(setup):
