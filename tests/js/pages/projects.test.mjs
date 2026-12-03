@@ -33,7 +33,24 @@ async function render(projects) {
 test('without projects the home page invites to create or import one', async () => {
   const root = await render([]);
   assert.equal(root.querySelector('h2').textContent, 'No projects yet');
+  assert.ok(root.querySelector('.ds-empty.card'));
   assert.deepEqual([...root.querySelectorAll('a')].map((a) => a.getAttribute('href')), ['/projects/new', '/projects/import']);
+});
+
+test('a failed load shows an error state, not an empty home', async () => {
+  const root = document.createElement('div');
+  root.id = 'projects-root';
+  document.body.appendChild(root);
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{}' });
+  try {
+    await initProjects();
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+  }
+  assert.ok(root.querySelector('.error-state[role="alert"]'));
+  assert.equal(root.querySelector('.ds-empty'), null);
 });
 
 test('each project is a card that links to it, with its task and a coverage bar when it has images', async () => {

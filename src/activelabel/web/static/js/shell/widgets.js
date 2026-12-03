@@ -140,9 +140,35 @@ export function progressBar(done, total, label) {
   return bar;
 }
 
-/* An empty list says what is missing and puts the action in the same place; the header button is hidden then. */
-export function emptyState(iconName, text, ...actions) {
-  return el('div', { class: 'ds-empty' }, icon(iconName, 28), el('p', { class: 'muted' }, text), actions.length ? el('div', { class: 'ds-empty-actions' }, ...actions) : null);
+/* An empty list says what is missing and puts the action in the same place; the header button is hidden then.
+ * `content` is the text, or { text, title, level, card, compact }: a heading (level 1-6, default 2), a card around
+ * it, or the compact note (icon beside the text) for a small panel. */
+export function emptyState(iconName, content, ...actions) {
+  const o = typeof content === 'object' && content !== null ? content : { text: content };
+  const heading = o.title ? el(`h${o.level || 2}`, { class: 'ds-empty-title' }, o.title) : null;
+  return el('div', { class: `ds-empty${o.compact ? ' compact' : ''}${o.card ? ' card' : ''}` },
+    icon(iconName, o.compact ? 20 : 28), heading, el('p', { class: 'muted' }, o.text),
+    actions.length ? el('div', { class: 'ds-empty-actions' }, ...actions) : null);
+}
+
+/* A failure says what went wrong, in the danger colour, and may put the way out (retry, back) beside it. It is an
+ * alert, so a screen reader reads it when it appears. `content` is the message, or { text, title, card }. */
+export function errorState(content, ...actions) {
+  const o = typeof content === 'object' && content !== null ? content : { text: content };
+  return el('div', { class: `error-state${o.card ? ' card' : ''}`, role: 'alert' },
+    icon('error', 22),
+    el('div', { class: 'error-state-body' },
+      o.title ? el('h2', { class: 'error-state-title' }, o.title) : null,
+      el('p', null, o.text),
+      actions.length ? el('div', { class: 'ds-empty-actions' }, ...actions) : null));
+}
+
+const STATUS_TONE = { done: 'ok', ok: 'ok', failed: 'bad', bad: 'bad', warn: 'warn', warning: 'warn' };
+
+/** A small pill with the state of something, in words (colour only reinforces it). `status` is a job status
+ *  (done, failed, running, queued...) or a tone (ok, warn, bad); anything else is neutral. */
+export function statusBadge(status, text) {
+  return el('span', { class: `status-badge tone-${STATUS_TONE[status] || 'neutral'}`, 'data-status': status }, text);
 }
 
 /** The way on to another step (#336): "Next step" and an outlined button with the step's name. It is never a

@@ -65,6 +65,7 @@ test('a project that does not exist (404) shows the "no longer exists" card', as
     globalThis.fetch = real;
   }
   assert.equal(root.querySelector('h1').textContent, 'This project no longer exists');
+  assert.ok(root.querySelector('.ds-empty.card a.btn.primary'));
   root.remove();
   if (page) page.id = 'project-root';
 });

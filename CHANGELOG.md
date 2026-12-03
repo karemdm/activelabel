@@ -35,6 +35,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   *video - frames* (`to_frames`), *video - clips with objects* and *video - clips - <class>* (`to_clips`). The
   *Videos* block of the Curation step lists the clips with objects of each class (consecutive active frames with
   labels or pre-annotations) and opens their frames in the gallery or the clips in FiftyOne.
+### Changed
+
+- **Shared error, status and empty states (#816).** `errorState`, `statusBadge` and `emptyState` live in the shared
+  widgets module and use the colour tokens in light and dark. The home page, the project page, the import page, the
+  sync dialog, the features dialog and the job lists use them instead of their own copies, so a failure looks
+  and is announced (alert role) the same everywhere.
+
 ### Fixed
 
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps

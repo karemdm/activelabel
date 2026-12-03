@@ -6,7 +6,7 @@ import { fiftyoneMissing, fiftyoneMissingNote, loadFeatures, sayFiftyoneMissing 
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, num, t, tn, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
-import { classList, problemRow, progressBar } from '../shell/widgets.js';
+import { classList, emptyState, errorState, problemRow, progressBar } from '../shell/widgets.js';
 
 export function initImport() {
   const root = document.getElementById('import-root');
@@ -125,11 +125,9 @@ export function initImport() {
     const name = toolName(state.tool);
     if (state.error) {
       const notSet = state.error.status === 400;
-      fill(listBox, el('div', { class: 'card empty-note import-error', role: 'alert' }, icon('warning'),
-        el('div', null,
-          el('p', null, notSet ? t('import.not_configured', { tool: name }) : state.error.message),
-          notSet && ready(state.tool) && state.error.message ? el('p', { class: 'muted' }, state.error.message) : null,
-          ready(state.tool) ? el('p', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: loadItems }, t('import.retry'))) : null)));   // the card above has the one Configurar
+      fill(listBox, errorState({ text: notSet ? t('import.not_configured', { tool: name }) : state.error.message, card: true },
+        ...(notSet && ready(state.tool) && state.error.message ? [el('span', { class: 'muted' }, state.error.message)] : []),
+        ...(ready(state.tool) ? [el('button', { type: 'button', class: 'btn', onclick: loadItems }, t('import.retry'))] : [])));   // the card above has the one Configurar
       return;
     }
     if (state.items === null) {
@@ -167,8 +165,7 @@ export function initImport() {
     };
     const draw = () => {
       const rows = visible();
-      fill(tableBox, rows.length ? table(rows) : el('div', { class: 'empty-note' }, icon('info'),
-        el('p', null, state.items.length ? t('import.empty_search') : t('import.empty', { tool: name }))));
+      fill(tableBox, rows.length ? table(rows) : emptyState('info', { text: state.items.length ? t('import.empty_search') : t('import.empty', { tool: name }), compact: true }));
     };
     search.addEventListener('input', () => { state.search = search.value; draw(); });
     draw();
@@ -193,7 +190,7 @@ export function initImport() {
   function drawSide(side) {
     const item = state.selected;
     if (!item) {
-      fill(side, el('h2', null, t('import.panel_title')), el('div', { class: 'empty-note' }, icon('info'), el('p', null, t('import.select_hint'))));
+      fill(side, el('h2', null, t('import.panel_title')), emptyState('info', { text: t('import.select_hint'), compact: true }));
       return;
     }
     const tool = toolName(state.tool);
@@ -288,9 +285,8 @@ export function initImport() {
 
   function drawFailed(message) {
     fill(jobBox,
-      el('h2', { class: 'bad-title' }, icon('error', 22), t('import.failed_title')),
-      el('p', { class: 'job-error', role: 'alert' }, message || ''),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn primary', onclick: backToList }, t('import.back'))));
+      errorState({ title: t('import.failed_title'), text: message || '', card: true },
+        el('button', { type: 'button', class: 'btn primary', onclick: backToList }, t('import.back'))));
   }
 
   function drawJob(job) {
@@ -309,7 +305,7 @@ export function initImport() {
     }
     if (job.status === 'done') { drawResult(job.result || {}); return; }
     if (job.status === 'cancelled') {
-      fill(jobBox, el('p', { class: 'empty-note' }, icon('info'), t('import.cancelled')),
+      fill(jobBox, emptyState('info', { text: t('import.cancelled'), compact: true }),
         el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn primary', onclick: backToList }, t('import.back'))));
       return;
     }

@@ -5,7 +5,7 @@ import { openFeatures } from '../shell/features.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtDate, num, t, tn } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
-import { progressBar } from '../shell/widgets.js';
+import { emptyState, errorState, progressBar } from '../shell/widgets.js';
 
 export async function initProjects() {
   const root = document.getElementById('projects-root');
@@ -19,19 +19,16 @@ export async function initProjects() {
   try {
     list = await api('GET', '/projects');
   } catch (err) {
-    fill(root, el('p', { class: 'muted' }, t('common.load_failed')));
+    fill(root, errorState(t('common.load_failed')));
     toastError(err);
     return;
   }
   const projects = Array.isArray(list) ? list : (list && list.items) || [];
   if (!projects.length) {
     fill(root,
-      el('div', { class: 'empty card' },
-        el('h2', null, t('projects.empty_title')),
-        el('p', null, t('projects.empty_text')),
-        el('div', { class: 'empty-actions' },
-          el('a', { class: 'btn primary big', href: '/projects/new' }, t('projects.create_first')),
-          el('a', { class: 'btn big', href: '/projects/import' }, t('projects.import_first')))));
+      emptyState('images', { title: t('projects.empty_title'), text: t('projects.empty_text'), card: true },
+        el('a', { class: 'btn primary big', href: '/projects/new' }, t('projects.create_first')),
+        el('a', { class: 'btn big', href: '/projects/import' }, t('projects.import_first'))));
     return;
   }
   fill(root, el('ul', { class: 'project-grid' }, ...projects.map(projectCard)));
