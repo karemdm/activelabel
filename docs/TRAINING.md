@@ -840,7 +840,7 @@ To update the versions:
 | Method | Path | What |
 | --- | --- | --- |
 | GET | `/api/queue?project=` | the global work queue: running and waiting jobs of every project (or of one), with lane, position and estimates (docs/DESIGN.md, *Work queue*) |
-| POST | `/api/queue/{job_id}/cancel` | cancel a waiting or running job of any kind; answers the queue |
+| POST | `/api/jobs/{job_id}/cancel` | cancel a waiting or running job of any kind; answers the job (`/api/queue/{job_id}/cancel` does the same and answers the queue) |
 | GET | `/api/training/catalog?type=detection` | models and hyperparameter specs |
 | GET | `/api/training/augmentations?type=` | augmentation levels and, per kind of task, the techniques with their settings and the list of each preset |
 | GET | `/api/training/licences` | the licences to accept before a package is installed (`ultralytics`: AGPL-3.0) and whether each was accepted, with its date |

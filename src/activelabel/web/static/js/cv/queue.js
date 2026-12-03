@@ -1,7 +1,7 @@
 /* The queue of heavy work, from any screen (#603): a button in the top bar (and the shortcut Alt+Q) opens a
  * small panel with the trainings, pre-annotations, curation analyses and model exports that run or wait, with
  * their place in the queue, progress and Cancel. It reads the global queue (GET /api/queue, the scheduler of
- * #604) and, while the server has no such route, the activity lists of the projects. */
+ * #604) and cancels through the one cancel route of every job (POST /api/jobs/{id}/cancel). */
 import { jobMessage } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
@@ -19,42 +19,14 @@ const STEP_OF = { training: 'training', preannotate: 'annotations', analyze: 'cu
 
 const isActive = (status) => status === 'queued' || status === 'running';
 
-/** How a job of the activity lists is cancelled: the runs, pre-annotations, analyses and masks from boxes have their own route;
- *  an export cannot be stopped (null). */
-export function cancelPath(job) {
-  const n = job.params && job.params.number;
-  if (job.kind === 'training' && n != null) return `/projects/${job.project_id}/runs/${n}/cancel`;
-  if (job.kind === 'preannotate' && n != null) return `/projects/${job.project_id}/preannotations/${n}/cancel`;
-  if (job.kind === 'analyze') return `/jobs/${encodeURIComponent(job.id)}/cancel`;
-  if (job.kind === 'box_masks') return `/projects/${job.project_id}/box-masks/cancel`;
-  return null;
-}
-
 /** The rows of the panel from the scheduler's snapshot (`{items}`): the heavy work, running first, then waiting
  *  in the order of its place. Returns `[{ id, project_id, project_name, kind, status, position, done, total,
  *  message, cancel }]`, `cancel` being the route to POST to. */
 export function rowsFromQueue(snapshot) {
   const items = ((snapshot && snapshot.items) || []).filter((i) => HEAVY_KINDS.includes(i.kind) && isActive(i.status));
   return items
-    .map((i) => ({ ...pick(i), project_name: i.project_name || '', position: i.position ?? null, cancel: `/queue/${encodeURIComponent(i.id)}/cancel` }))
+    .map((i) => ({ ...pick(i), project_name: i.project_name || '', position: i.position ?? null, cancel: `/jobs/${encodeURIComponent(i.id)}/cancel` }))
     .sort(order);
-}
-
-/** The rows of the panel from the activity lists of the projects (before the global queue exists): `projects` is
- *  the project list and `jobsOf` maps a project id to its jobs. The waiting jobs are numbered in the order they
- *  were queued (the server runs the heavy work one at a time). Returns rows as rowsFromQueue. */
-export function rowsFromJobs(projects, jobsOf) {
-  const names = Object.fromEntries((projects || []).map((p) => [p.id, p.name]));
-  const rows = [];
-  for (const p of projects || []) {
-    for (const j of jobsOf[p.id] || []) {
-      if (!HEAVY_KINDS.includes(j.kind) || !isActive(j.status)) continue;
-      rows.push({ ...pick({ ...j, project_id: j.project_id ?? p.id }), project_name: names[p.id] || '', position: null, cancel: cancelPath({ ...j, project_id: j.project_id ?? p.id }) });
-    }
-  }
-  rows.filter((r) => r.status === 'queued').sort((a, b) => String(a.created).localeCompare(String(b.created)))
-    .forEach((r, i) => { r.position = i + 1; });
-  return rows.sort(order);
 }
 
 /* the fields the panel shows */
@@ -67,22 +39,9 @@ function order(a, b) {
   return (a.position ?? 0) - (b.position ?? 0);
 }
 
-/* the server answered that it has no global queue yet: the activity lists are read from then on */
-let noGlobalQueue = false;
-
-/** Reads the heavy work of every project: the global queue when the server has it, else the activity lists. */
+/** Reads the heavy work of every project from the global queue. */
 export async function loadQueue() {
-  if (!noGlobalQueue) {
-    try {
-      return rowsFromQueue(await api('GET', '/queue'));
-    } catch (err) {
-      if (err.status !== 404 && err.status !== 405) throw err;
-      noGlobalQueue = true;
-    }
-  }
-  const projects = (await api('GET', '/projects')) || [];
-  const lists = await Promise.all(projects.map((p) => api('GET', `/projects/${p.id}/jobs`).catch(() => [])));
-  return rowsFromJobs(projects, Object.fromEntries(projects.map((p, i) => [p.id, Array.isArray(lists[i]) ? lists[i] : []])));
+  return rowsFromQueue(await api('GET', '/queue'));
 }
 
 /** One line of the panel: what, of which project (a link to its step), where it is, progress and Cancel. */

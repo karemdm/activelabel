@@ -142,6 +142,7 @@ def test_cancel_asks_the_runner_first(tmp_path: Path, monkeypatch: pytest.Monkey
     client, state = make_client(tmp_path)
     asked: list[str] = []
     monkeypatch.setattr(state.runner, "cancel_job", lambda job_id: asked.append(job_id) or True)
+    monkeypatch.setattr(state.runner, "tool_job", lambda job_id: Job(job_id, 1, "training"))
     assert client.post("/api/queue/abc/cancel").status_code == 200
     assert asked == ["abc"]
 

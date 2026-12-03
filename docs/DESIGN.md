@@ -303,7 +303,7 @@ running.
 | GET | `/projects/{id}/jobs` | | running and recent jobs, newest first |
 | DELETE | `/projects/{id}/jobs` | | `{removed}`: the finished jobs leave the list |
 | GET | `/jobs/{job_id}` | | the job (of any project; imports belong to project 0); `params` says what it is about (for example `{"number": 3}` for the run, export or pre-annotation it belongs to) |
-| POST | `/jobs/{job_id}/cancel` | | job |
+| POST | `/jobs/{job_id}/cancel` | | the job after the request (404 `activity_not_found` for an unknown id). The one cancel route of the interface: a job of the runner (training run, pre-annotation, export, analysis, masks from boxes) is cancelled as from its own page, any other job is asked to stop. The routes `.../cancel` of each feature still work and answer that feature's state |
 
 ### Annotations and curation
 
@@ -425,7 +425,7 @@ recorded as `interrupted` only once the lock is held, so a job being queued is n
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
 | GET | `/queue` | `project` (optional): only that project's items (the lanes still count every project) | the queue (below) |
-| POST | `/queue/{job_id}/cancel` | | the queue of every project after cancelling (404 `activity_not_found` for an unknown id); a run or pre-annotation is cancelled as from its page |
+| POST | `/queue/{job_id}/cancel` | | as `POST /jobs/{job_id}/cancel`, answering the queue of every project after cancelling |
 
 ```
 {

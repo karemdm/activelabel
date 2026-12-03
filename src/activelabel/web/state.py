@@ -8,7 +8,7 @@ from fastapi import Request
 
 from activelabel.config import Settings
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import JobManager
+from activelabel.jobs import Job, JobManager
 from activelabel.projects import Project, ProjectNotFound, ProjectStore
 from activelabel.scheduler import Limits, Scheduler
 from activelabel.training.runner import TrainingRunner
@@ -108,6 +108,28 @@ class AppState:
                 "busy_training",
                 "Wait for the training, export or pre-annotation of this project to finish, or cancel it.",
             )
+
+    def cancel_job(self, job_id: str) -> Job:
+        """Cancel a waiting or running job of any kind, whoever owns it (the cancel path of the interface).
+
+        A job of the runner (training run, pre-annotation, export, curation analysis, masks from boxes...) is
+        cancelled as from its own page (:meth:`TrainingRunner.cancel_job`); any other job is one of the job
+        manager (imports, CVAT sync...) and is asked to stop.
+
+        Args:
+            job_id: Id of the job.
+
+        Returns:
+            The job after the request.
+
+        Raises:
+            KeyError: no job has this id.
+        """
+        if self.runner.cancel_job(job_id):
+            job = self.runner.tool_job(job_id)
+            if job is not None:
+                return job
+        return self.jobs.cancel(job_id)
 
 
 def get_state(request: Request) -> Any:

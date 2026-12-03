@@ -16,6 +16,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Curation and analysis jobs (#810): two starts at the same time (two tabs, a repeated request) queued the same
   analysis twice, and a status poll while a job was being queued could mark it `interrupted`. The eight analysis
   jobs now share one lifecycle that checks and queues under the state file's lock.
+- Cancelling from an activity list (`POST /api/jobs/{id}/cancel`) now also cancels a training run, pre-annotation,
+  export or analysis of the global queue, as its own page does; the queue panel uses this one route (#810).
 
 ### Changed
 
