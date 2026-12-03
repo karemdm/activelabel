@@ -7,6 +7,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 
@@ -120,9 +121,7 @@ export function initQueue() {
   button.setAttribute('aria-controls', 'queue-panel');
   button.after(panel);
   let rows = [];
-  let timer = null;
   let shown = null;     // the rows the list shows (it is drawn again only when they change)
-  let reads = 0;        // the latest read wins over a slower older one
   let lastError = '';   // a failing read is said once, not at every poll
 
   function draw() {
@@ -144,24 +143,19 @@ export function initQueue() {
       again.focus();
     }
   }
-  async function refresh() {
-    clearTimeout(timer);
-    if (!document.hidden) {
-      const mine = ++reads;
-      try {
-        const found = await loadQueue();
-        if (mine !== reads) return;
-        rows = found;
-        lastError = '';
-      } catch (err) {
-        if (mine !== reads) return;
-        if (!panel.hidden && err.message !== lastError) toastError(err);
-        lastError = err.message;
-      }
-      draw();
+  async function read() {
+    try {
+      rows = await loadQueue();
+      lastError = '';
+    } catch (err) {
+      if (!panel.hidden && err.message !== lastError) toastError(err);
+      lastError = err.message;
     }
-    timer = setTimeout(refresh, panel.hidden ? 15000 : 3000);
+    draw();
   }
+  /* slower while the panel is closed; the helper waits while the tab is hidden and reads once on return */
+  const poller = poll(read, { every: () => (panel.hidden ? 15000 : 3000), tries: Infinity });
+  const refresh = () => poller.start();
   async function cancel(row) {
     const ok = await confirmDialog({ title: t('queue.cancel_title'), text: t('queue.cancel_text', { what: tr(`job.kind.${row.kind}`, row.kind), project: row.project_name }), confirmLabel: t('queue.cancel_confirm'), cancelLabel: t('queue.keep') });
     if (!ok) return;
@@ -198,6 +192,5 @@ export function initQueue() {
     const inside = !e.target.isConnected || e.target.closest('dialog') || panel.contains(e.target) || button.contains(e.target);
     if (!panel.hidden && !inside && !document.querySelector('dialog[open]')) close(false);
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   refresh();
 }

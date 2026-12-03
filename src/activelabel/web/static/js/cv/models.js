@@ -10,6 +10,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
 import { fmtBytes, fmtDateTime, nf3, num, t, tn, tr } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
 
@@ -38,13 +39,13 @@ export function modelsPanel(page) {
   const labels = {};
   let catalog = [];
   let models = [];
-  let timer = null;
+  let quiet = false;   // the reads after the first one do not toast their errors
   let sig = '';
   /* the evaluation of each model (#611): its job, and what it found */
   const evals = evaluationStore(projectId, () => {
     sig = '';
     draw();
-    if (evals.busy()) { clearTimeout(timer); timer = setTimeout(() => load(true), 1000); }
+    if (evals.busy()) { quiet = true; poller.start(1000); }
   });
   const evalWays = {
     worst: (ids, n) => { ctx.panels.images.showIds(ids, n); showTab('images', true); },
@@ -350,8 +351,7 @@ export function modelsPanel(page) {
     ].filter(Boolean)));
   }
 
-  async function load(quiet = false) {
-    clearTimeout(timer);
+  async function read() {
     try {
       await ensureLabels();
       await ensurePublic();
@@ -363,8 +363,11 @@ export function modelsPanel(page) {
       renderStepper();
       draw();
     } catch (err) { if (!quiet) toastError(err); }
-    if (!node.hidden && (models.some(busy) || models.some(checking) || evals.busy())) timer = setTimeout(() => load(true), 2000);
+    quiet = true;
+    return !node.hidden && (models.some(busy) || models.some(checking) || evals.busy());
   }
+  const poller = poll(read, { every: 2000, tries: Infinity });
+  const load = (isQuiet = false) => { quiet = isQuiet; return poller.start(); };
 
   const publicBtn = el('button', { type: 'button', class: 'btn', onclick: (e) => addPublic(e.currentTarget) }, t('md.public_add_button'));
   const mdActions = el('div', { class: 'md-head-actions' },

@@ -4,6 +4,7 @@
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { nf2, num, parseNumber, t, tr } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
 const ACTIVE = (s) => s.status === 'queued' || s.status === 'running';
@@ -33,7 +34,6 @@ export function uniquenessBlock(page) {
   const controls = el('div', { class: 'uniq-controls', hidden: true });
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   let state = {};
-  let timer = null;
   let mapReady = false;   // the similarity map exists: the scores are made from its embeddings
   let sort = '';
   let below = null;
@@ -45,14 +45,13 @@ export function uniquenessBlock(page) {
   const query = () => ({ sort, uniqueBelow: below });
   const changed = () => { if (onChange) onChange(); };
 
-  async function load() {
-    clearTimeout(timer);
+  async function read() {
     const was = state.status;
     try {
       state = (await api('GET', `/projects/${projectId}/curation/uniqueness`)) || {};
     } catch (err) {
       if (err.status !== 404) toastError(err);
-      return;
+      return false;
     }
     const has = hasScores();
     const stale = !has && (sort || below != null);   // nothing left to sort or filter by
@@ -62,8 +61,10 @@ export function uniquenessBlock(page) {
       hadScores = has;
       changed();
     }
-    if (ACTIVE(state) && node.isConnected) timer = setTimeout(load, 2000);
+    return ACTIVE(state);
   }
+  const poller = poll(read, { every: 2000, node });
+  const load = () => poller.start();
 
   async function start(button) {
     button.disabled = true;
@@ -71,7 +72,7 @@ export function uniquenessBlock(page) {
       state = await api('POST', `/projects/${projectId}/curation/uniqueness`);
       toast(t('uniq.started'), 'info', 4000);
       draw();
-      timer = setTimeout(load, 1000);
+      poller.start(1000);
     } catch (err) {
       toastError(err);
       button.disabled = false;

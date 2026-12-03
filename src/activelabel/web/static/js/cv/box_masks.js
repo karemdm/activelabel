@@ -6,6 +6,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
 const ACTIVE = (job) => !!job && (job.status === 'queued' || job.status === 'running');
@@ -39,23 +40,23 @@ export function boxMasksBlock(page, hooks) {
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   const form = { task: null, model: null, first: 1, frames: null };
   let data = null;
-  let timer = null;
   let wasActive = false;
   const segmentation = () => !!(page.ctx && page.ctx.project) && page.ctx.project.task === 'segmentation';
 
-  async function load() {
-    clearTimeout(timer);
+  async function read() {
     node.hidden = !segmentation();
-    if (node.hidden) return;
+    if (node.hidden) return false;
     try {
       data = await api('GET', `/projects/${projectId}/box-masks`);
-    } catch (err) { toastError(err); return; }
+    } catch (err) { toastError(err); return false; }
     const active = ACTIVE(data.job);
     if (wasActive && !active && data.job.status === 'done') hooks.changed();
     wasActive = active;
     draw();
-    if (active && node.isConnected) timer = setTimeout(load, 2000);
+    return active;
   }
+  const poller = poll(read, { every: 2000, node });
+  const load = () => poller.start();
 
   /* the weights come down only now, and the first use installs the packages: both are said before it starts */
   function confirmStart(model) {
