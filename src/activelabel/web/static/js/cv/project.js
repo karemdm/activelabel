@@ -106,7 +106,7 @@ export function initProject() {
     busy: new Set(),  // work that leaving the page would lose (an upload in progress)
     jobStatus: new Map(),
     openWhenDone: new Map(),  // job id -> the tab reserved for its App (or null)
-    pollTimer: null,
+    stopPolling: () => {},   // set when the activity strip is made
     panels: {},
     weightless: new Set(),  // runs whose weights just went with a deleted model (until the list says has_weights: false)
     links: [],
@@ -157,8 +157,7 @@ export function initProject() {
   }
 
   function showMissing() {
-    clearTimeout(ctx.pollTimer);
-    ctx.pollTimer = null;
+    ctx.stopPolling();
     ctx.gone = true;
     fill(root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
       el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
@@ -322,6 +321,7 @@ export function initProject() {
     hasImages, planIsEmpty, diffView, openLightbox, issueName,
   };
   const { pollJobs, renderJobs, ...activities } = createActivities(page);
+  ctx.stopPolling = activities.stopPolling;
   Object.assign(page, activities);
   const { loadLinks, ...sync } = createSync(page);
   Object.assign(page, sync);

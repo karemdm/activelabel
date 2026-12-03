@@ -13,6 +13,7 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Changed
 
+- The screens that ask the server again and again while something runs (activities, queue, training, models, pre-annotation, box masks, similarity map, uniqueness, text search, video import, import from another tool) now share one `poll()` helper: it never has two requests in flight, pauses while the browser tab is hidden and reads once when the person comes back, and stops when the work is over, the screen is gone or the server keeps failing (#154).
 - CI: on a pull request, Windows runs only the tests of files, paths, processes and the command line (about 3 minutes instead of 10); main still runs everything on Linux and Windows.
 
 ### Added

@@ -11,6 +11,7 @@ import { api, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
 import { LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
 
@@ -140,7 +141,7 @@ export function trainingPanel(page) {
   const ACTIVE = (r) => r.status === 'queued' || r.status === 'running';
   let runs = [];
   let catalog = null;
-  let timer = null;
+  let quiet = false;   // set by `load(true)`: the read does not toast its error
   let loaded = false;
   const cards = new Map();   // run number -> {sig, node}
   const lastText = new Map();   // run number -> last announced status text
@@ -397,12 +398,7 @@ export function trainingPanel(page) {
     }));
   }
 
-  function schedule() {
-    clearTimeout(timer);
-    if (runs.some(ACTIVE)) timer = setTimeout(load, 2000);
-  }
-
-  async function load(quiet = false) {
+  async function read() {
     try {
       await ensureCatalog().catch(() => null);
       const d = await api('GET', `/projects/${projectId}/runs`);
@@ -410,16 +406,17 @@ export function trainingPanel(page) {
       loaded = true;
     } catch (err) {
       if (!quiet && !loaded) toastError(err);
-      schedule();
-      return;
+      return runs.some(ACTIVE);
     }
     ctx.runCount = runs.length;
     ctx.runActive = runs.filter(ACTIVE).length;
     runs.forEach(announce);
     if (node.isConnected) draw();
     renderStepper();
-    schedule();
+    return runs.some(ACTIVE);
   }
+  const poller = poll(read, { every: 2000, tries: Infinity });
+  const load = (isQuiet = false) => { quiet = isQuiet; return poller.start(); };
 
   async function cancelRun(r) {
     const ok = await confirmDialog({ title: t('tr.cancel_title', { n: r.number }), text: t('tr.cancel_text'), confirmLabel: t('tr.cancel') });
@@ -1266,7 +1263,6 @@ export function trainingPanel(page) {
     let data = null;
     let sig = '';
     let part = null;
-    let dtimer = null;
     let lastLive = '';
 
     function configBlock(r) {
@@ -1476,21 +1472,21 @@ export function trainingPanel(page) {
       if (text !== lastLive) { lastLive = text; live.textContent = text; }
     }
 
-    async function refresh() {
-      clearTimeout(dtimer);
+    async function read() {
       try {
         data = await api('GET', `/projects/${projectId}/runs/${number}`);
         if (childSel) childData = await api('GET', `/projects/${projectId}/runs/${number}/children/${childSel}`);
       } catch (err) {
-        if (err.status === 404) { dlg.close(); toastError(err); return; }
-        if (!data) { dlg.close(); toastError(err); return; }
+        if (err.status === 404 || !data) { dlg.close(); toastError(err); return false; }
       }
-      if (!dlg.isConnected) return;
+      if (!dlg.isConnected) return false;
       render();
-      if (ACTIVE(data)) dtimer = setTimeout(refresh, 2000);
+      return ACTIVE(data);
     }
+    const poller = poll(read, { every: 2000, node: dlg });
+    const refresh = () => poller.start();
 
-    dlg.addEventListener('close', () => { clearTimeout(dtimer); dlg.remove(); load(true); });
+    dlg.addEventListener('close', () => { poller.stop(); dlg.remove(); load(true); });
     document.body.appendChild(dlg);
     openModal(dlg);
     add(body, el('p', { class: 'muted' }, t('common.loading')));

@@ -6,6 +6,7 @@ import { openModal } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 
@@ -225,19 +226,8 @@ export function createActivities(page) {
     } catch (err) { toastError(err); }
   }
 
-  async function pollJobs() {
-    clearTimeout(ctx.pollTimer);
-    ctx.pollTimer = null;
-    let data;
-    try {
-      data = await api('GET', `/projects/${projectId}/jobs`);
-    } catch (err) {
-      if (err.status === 404) { showMissing(); return; }  // the project was deleted (maybe in another tab)
-      if (!ctx.pollFailing) toastError(err);
-      ctx.pollFailing = true;
-      ctx.pollTimer = setTimeout(pollJobs, 5000);
-      return;
-    }
+  async function readJobs() {
+    const data = await api('GET', `/projects/${projectId}/jobs`);
     if (ctx.pollFailing) { ctx.pollFailing = false; toast(t('jobs.back_online'), 'info', 3000); }
     const jobs = Array.isArray(data) ? data : (data && data.jobs) || [];
     ctx.jobs = jobs;
@@ -274,8 +264,18 @@ export function createActivities(page) {
       await refreshProject();
       Object.values(ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
     }
-    if (jobs.some(isActive)) ctx.pollTimer = setTimeout(pollJobs, 2000);
+    return jobs.some(isActive);
   }
+
+  /* a failing read is said once and tried again every 5 s; a 404 means the project was deleted (maybe in another tab) */
+  function readFailed(err) {
+    if (err.status === 404) { showMissing(); return false; }
+    if (!ctx.pollFailing) toastError(err);
+    ctx.pollFailing = true;
+    return undefined;
+  }
+  const poller = poll(readJobs, { every: 2000, retry: 5000, tries: Infinity, onError: readFailed });
+  const pollJobs = () => poller.start();
 
   async function jobStarted(job) {
     if (job && job.id) {
@@ -286,5 +286,5 @@ export function createActivities(page) {
   }
   const kindActive = (...kinds) => ctx.jobs.some((j) => kinds.includes(j.kind) && isActive(j));
 
-  return { isActive, isRemoteGone, isStale, jobError, jobStarted, kindActive, pollJobs, renderJobs, syncJobTool };
+  return { isActive, isRemoteGone, isStale, jobError, jobStarted, kindActive, pollJobs, renderJobs, syncJobTool, stopPolling: poller.stop, isPolling: () => poller.running };
 }

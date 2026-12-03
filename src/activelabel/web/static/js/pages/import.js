@@ -5,6 +5,7 @@ import { api, jobFailure } from '../shell/api.js';
 import { fiftyoneMissing, fiftyoneMissingNote, loadFeatures, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, num, t, tn, tr } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { toastError } from '../shell/toast.js';
 import { classList, emptyState, errorState, problemRow, progressBar } from '../shell/widgets.js';
 
@@ -15,7 +16,7 @@ export function initImport() {
     if (fiftyoneMissing() && root && !root.querySelector('#fo-missing')) root.prepend(fiftyoneMissingNote());
   });
   const SOURCES = ['cvat'];
-  const state = { tools: {}, tool: null, items: null, error: null, search: '', selected: null, job: null, timer: null, conn: {} };
+  const state = { tools: {}, tool: null, items: null, error: null, search: '', selected: null, job: null, conn: {} };
   const ready = (tool) => !!(state.tools[tool] && state.tools[tool].configured);
   /* "Ready" only once the server answered: saved settings alone may point to a server that is down (#634) */
   function badge(tool) {
@@ -246,23 +247,21 @@ export function initImport() {
     state.job = { id: job.id, name };
     showJobView(true);
     drawJob(job);
-    clearTimeout(state.timer);
-    state.timer = setTimeout(pollJob, 2000);
+    poller.start(2000);
   }
 
-  async function pollJob() {
-    let job;
-    try {
-      job = await api('GET', `/jobs/${encodeURIComponent(state.job.id)}`);
-    } catch (err) {
-      if (err.status === 404) { drawFailed(err.message); return; }
-      toastError(err);
-      state.timer = setTimeout(pollJob, 4000);
-      return;
-    }
+  async function readJob() {
+    const job = await api('GET', `/jobs/${encodeURIComponent(state.job.id)}`);
     drawJob(job);
-    if (job.status === 'queued' || job.status === 'running') state.timer = setTimeout(pollJob, 2000);
+    return job.status === 'queued' || job.status === 'running';
   }
+  /* a 404 means the job is gone; any other failure is shown and tried again after 4 s */
+  function readFailed(err) {
+    if (err.status === 404) { drawFailed(err.message); return false; }
+    toastError(err);
+    return undefined;
+  }
+  const poller = poll(readJob, { every: 2000, retry: 4000, tries: Infinity, onError: readFailed });
 
   async function cancel(button) {
     button.disabled = true;
@@ -277,7 +276,7 @@ export function initImport() {
   }
 
   function backToList() {
-    clearTimeout(state.timer);
+    poller.stop();
     state.job = null;
     showJobView(false);
     loadItems();

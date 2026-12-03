@@ -22,7 +22,7 @@ function makePage(jobs = []) {
   const jobsBox = document.createElement('section');
   document.body.appendChild(jobsBox);
   const ctx = {
-    jobs, jobStatus: new Map(), panels: {}, watchers: [], syncDismissed: new Set(), openWhenDone: new Map(), pollTimer: null,
+    jobs, jobStatus: new Map(), panels: {}, watchers: [], syncDismissed: new Set(), openWhenDone: new Map(),
   };
   const page = {
     ctx, jobsBox, projectId: 9, planIsEmpty: () => true, refreshProject: async () => true, showMissing: () => {}, showTab: () => {},
@@ -73,7 +73,7 @@ test('pollJobs reads the jobs of the project and draws them', async () => {
   }
   assert.deepEqual(asked, ['/api/projects/9/jobs']);
   assert.equal(ctx.jobs.length, 1);
-  assert.equal(ctx.pollTimer, null);  // nothing running: no next poll
+  assert.equal(acts.isPolling(), false);  // nothing running: no next poll
   assert.equal(jobsBox.hidden, false);
   jobsBox.remove();
 });
