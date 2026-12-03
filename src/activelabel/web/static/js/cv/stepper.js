@@ -56,6 +56,7 @@ export function createStepper(page) {
         'aria-current': ctx.tab === step ? 'step' : null,
         'data-step': step,
         'data-act': step,
+        'aria-label': `${t(`step.${step}`)}${state === 'todo' ? '' : ` (${t(`step.state_${state}`)})`}`,
         onclick: () => showTab(step),
       },
         el('span', { class: 'step-num', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 16) : state === 'attention' ? '!' : String(i + 1)),
@@ -65,7 +66,10 @@ export function createStepper(page) {
     };
     redraw(stepper, ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
       el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
-      ...steps.map(item))));
+      ...steps.map(item))),
+    /* a phone shows only the numbers on the bar: this line names the current step */
+    el('p', { class: 'step-now', 'aria-hidden': 'true' },
+      el('strong', null, t('project.step_now', { n: STEPS.indexOf(ctx.tab) + 1, total: STEPS.length })), ` · ${t(`step.${ctx.tab}`)}`));
     /* on a narrow screen the bar scrolls sideways: keep the current step in view */
     requestAnimationFrame(() => {  // after the bar is in the page and has its width
       const here = stepper.querySelector('.step.current');

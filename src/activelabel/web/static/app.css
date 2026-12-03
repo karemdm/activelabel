@@ -313,6 +313,10 @@ select { max-width: 100%; min-height: 40px; font: inherit; color: var(--text); b
 .step-group:has(.step.current) { border-color: var(--area); box-shadow: inset 0 3px 0 var(--area); }
 .step-group > .step { width: auto; }
 .step-group-title { grid-column: 1 / -1; margin: 0 0 0 0.6rem; font-size: 12px; line-height: 1.2; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); }
+.step-now { display: none; }
+.danger-zone { margin-top: var(--space-4); padding: var(--space-3); border: 1px solid var(--danger); border-radius: var(--radius); display: grid; gap: var(--space-2); justify-items: start; }
+.danger-zone h3 { margin: 0; color: var(--danger); font-size: var(--font-md, 1rem); }
+.danger-zone .hint { margin: 0; }
 .step-group:has(.step.current) .step-group-title { color: var(--area); }
 .step { display: flex; align-items: center; gap: 0.65rem; text-align: left; padding: var(--space-2) 0.65rem; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text); font: inherit; cursor: pointer; min-width: 0; width: 100%; transition: background-color var(--area-fade), border-color var(--area-fade); }
 .step:hover { background: var(--surface-2); border-color: var(--border); }
@@ -1362,10 +1366,15 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
   .stepper { flex-direction: column; gap: var(--space-2); overflow-x: visible; }
   .step-status, .stepper .step-tag { display: none; }
 }
-/* a phone: the steps of each card stack in one column, with their summary */
+/* a phone: the six steps are numbers in two cards side by side (no sideways scroll) and one line names the current step */
 @media (max-width: 560px) {
-  .step-group { grid-template-columns: minmax(0, 1fr); }
-  .step-status { display: -webkit-box; }
+  .stepper { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); overflow-x: visible; }
+  .step-group { flex: 1 1 0; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: var(--space-2) 0.3rem 0.4rem; gap: var(--space-1) 0; justify-items: center; }
+  .step-group-title { margin-left: 0; text-align: center; justify-self: stretch; }
+  .step { justify-content: center; padding: var(--space-1); min-height: 44px; min-width: 44px; width: auto; }
+  .step-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .step-now { display: block; flex: 1 1 100%; margin: 0; font-size: var(--font-sm); color: var(--muted); }
+  .step-now strong { color: var(--area, var(--primary)); }
 }
 
 /* tabs inside a step: one subject per tab */

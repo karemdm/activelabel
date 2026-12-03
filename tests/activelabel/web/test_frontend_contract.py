@@ -290,12 +290,15 @@ def test_the_step_cards_use_equal_columns_whatever_the_text():
 
 
 def test_the_step_cards_stack_without_sideways_scroll_on_small_screens():
-    """Under 900 px the cards stack; under 560 px each card's steps stack in one column."""
+    """Under 900 px the cards stack; under 560 px they sit side by side as numbers (#817)."""
     narrow = re.search(r"@media \(max-width: 900px\) \{(.*?)^\}", CSS, re.S | re.M)
     assert narrow and ".stepper { flex-direction: column" in narrow.group(1)
     assert "overflow-x: visible" in narrow.group(1)
-    phone = re.search(r"@media \(max-width: 560px\) \{\s*\.step-group \{([^}]*)\}", CSS)
-    assert phone and "grid-template-columns: minmax(0, 1fr)" in phone.group(1)
+    phone = re.search(r"@media \(max-width: 560px\) \{(.*?)^\}", CSS, re.S | re.M)
+    assert phone and ".stepper { flex-direction: row" in phone.group(1)
+    assert "overflow-x: visible" in phone.group(1)
+    assert re.search(r"\.step-now \{ display: block", phone.group(1))
+    assert re.search(r"\.step-text \{ position: absolute", phone.group(1))  # clipped, still read aloud
 
 
 def test_the_split_screen_uses_the_protections_the_api_offers():
