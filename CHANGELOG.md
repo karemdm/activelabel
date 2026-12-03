@@ -40,6 +40,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.
+- **Queueing a tool after a long session (#811).** Queueing a tool job (such as the similarity map) no longer
+  fails with an internal error when an earlier finished tool job has already dropped off the list of the last 50
+  jobs.
 - **CVAT task backups are streamed to disk (#815).** The backup that holds the original video of a CVAT video task is
   downloaded in chunks into a temporary file instead of being loaded whole into memory, so a large video no longer
   needs as much RAM as its size; the temporary file is removed on success, error and cancel.

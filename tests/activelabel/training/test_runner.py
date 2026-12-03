@@ -613,6 +613,17 @@ def test_a_tool_waits_in_its_device_lane_and_the_queue_cancels_it_through_its_ow
     assert done not in runner._tool_cancels
 
 
+def test_a_tool_dropped_from_the_job_list_leaves_the_cancel_table_without_an_error(setup):
+    """#811: a finished tool dropped by the job list (past its ``keep``) used to raise KeyError (500)."""
+    _, _, runner = setup
+    runner._jobs._keep = 1  # the list keeps 50 finished jobs; one makes the next submit drop the first tool
+    done = runner.enqueue_tool(1, "tool", lambda p: None, device="cpu", on_cancel=Flag())
+    wait_for(lambda: runner.tool_job(done).status == "done")
+    later = runner.enqueue_tool(1, "tool", lambda p: None, device="cpu", on_cancel=Flag())
+    assert runner.tool_job(done) is None and done not in runner._tool_cancels
+    assert later in runner._tool_cancels
+
+
 # -- the global queue: lanes, order and restart (#604) --------------------------------------
 
 
