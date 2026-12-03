@@ -56,7 +56,7 @@ def get_queue(project: int | None = Query(None), state: AppState = STATE) -> dic
 
 @router.post("/queue/{job_id}/cancel")
 def cancel_queued(job_id: str, state: AppState = STATE) -> dict[str, Any]:
-    """Cancel a waiting or running job of any project, whoever owns it (runner or job manager).
+    """Cancel a waiting or running job of any project (as ``POST /jobs/{job_id}/cancel``); answers the queue.
 
     Args:
         job_id: Id of the job.
@@ -65,9 +65,8 @@ def cancel_queued(job_id: str, state: AppState = STATE) -> dict[str, Any]:
     Returns:
         The queue after the request (as :func:`get_queue` for every project).
     """
-    if not state.runner.cancel_job(job_id):
-        try:
-            state.jobs.cancel(job_id)
-        except KeyError:
-            raise ApiError(404, "activity_not_found", JOB_GONE) from None
+    try:
+        state.cancel_job(job_id)
+    except KeyError:
+        raise ApiError(404, "activity_not_found", JOB_GONE) from None
     return _snapshot(state)

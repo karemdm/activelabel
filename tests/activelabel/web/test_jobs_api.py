@@ -1,5 +1,6 @@
 """Tests of the activity (jobs) endpoints (``activelabel.web.jobs_api``)."""
 
+import threading
 import time
 
 from api_client import make_client, upload
@@ -32,6 +33,21 @@ POLY = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.4]]
 def test_cancel_unknown_job(tmp_path):
     client, _ = make_client(tmp_path)
     assert client.post("/api/jobs/nope/cancel").status_code == 404
+
+
+def test_cancel_a_job_of_the_runner(tmp_path):
+    client, state = make_client(tmp_path)
+    stop, asked = threading.Event(), []
+    job_id = state.runner.enqueue_tool(
+        1,
+        "analysis",
+        lambda progress: stop.wait(5),
+        {},
+        device="cpu",
+        on_cancel=lambda: asked.append(stop.set()),
+    )
+    response = client.post(f"/api/jobs/{job_id}/cancel")
+    assert response.status_code == 200 and response.json()["id"] == job_id and asked == [None]
 
 
 def test_clear_jobs(tmp_path):

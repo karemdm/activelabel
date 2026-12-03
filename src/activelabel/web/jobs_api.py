@@ -65,17 +65,20 @@ def get_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
 
 @router.post("/jobs/{job_id}/cancel")
 def cancel_job(job_id: str, state: AppState = STATE) -> dict[str, Any]:
-    """Ask a job to stop.
+    """Cancel a waiting or running job of any kind (the one cancel route of the interface; #810).
 
     Args:
         job_id: Id of the job.
         state: The shared state of the application.
 
     Returns:
-        The job, asked to stop.
+        The job after the request.
+
+    Raises:
+        ApiError: 404 ``activity_not_found`` for an unknown id.
     """
     try:
-        job: Job = state.jobs.cancel(job_id)
+        job: Job = state.cancel_job(job_id)
     except KeyError:
         raise ApiError(404, "activity_not_found", JOB_GONE) from None
     return job.as_dict()

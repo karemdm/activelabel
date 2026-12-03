@@ -47,3 +47,31 @@ def test_busy_refuses_while_a_job_runs(state: AppState) -> None:
     finally:
         release.set()
         state.jobs.shutdown()
+
+
+def _stop(asked: list[str], stop: threading.Event) -> None:
+    asked.append("owner")
+    stop.set()
+
+
+def test_cancel_job_hands_a_runner_job_to_its_owner(state: AppState) -> None:
+    stop, asked = threading.Event(), []
+    job_id = state.runner.enqueue_tool(
+        1, "analysis", lambda progress: stop.wait(5), {}, device="cpu", on_cancel=lambda: _stop(asked, stop)
+    )
+    assert state.cancel_job(job_id).id == job_id and asked == ["owner"]
+
+
+def test_cancel_job_asks_a_light_job_to_stop(state: AppState) -> None:
+    stop = threading.Event()
+    job = state.jobs.submit(1, "sync", lambda progress: stop.wait(5))
+    try:
+        assert state.cancel_job(job.id) is job
+    finally:
+        stop.set()
+
+
+def test_cancel_job_of_an_unknown_id_raises_key_error(state: AppState) -> None:
+    with pytest.raises(KeyError):
+        state.cancel_job("nothing")
+    state.runner.shutdown()
