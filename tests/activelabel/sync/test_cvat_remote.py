@@ -29,9 +29,20 @@ class Resp:
         self.status_code = status
         self._body = body
         self.content = b"" if body is None else b"x"
+        self.chunk_sizes: list[int] = []
+        self.closed = False
 
     def json(self) -> Any:
         return self._body
+
+    def iter_content(self, chunk_size: int = 1) -> Any:
+        """Stream ``content`` in chunks like ``requests`` does with ``stream=True``."""
+        self.chunk_sizes.append(chunk_size)
+        for i in range(0, len(self.content), chunk_size):
+            yield self.content[i : i + chunk_size]
+
+    def close(self) -> None:
+        self.closed = True
 
 
 class FakeCvat:
@@ -48,6 +59,7 @@ class FakeCvat:
         self.fail: dict[tuple[str, str], int] = {}
         self.backup_polls = 0
         self.backup_zip = b""
+        self.last_download = Resp()
         self.status_only = False  # old CVAT without /api/requests
 
     # requests.Session surface
@@ -119,6 +131,7 @@ class FakeCvat:
         def backup_file(kw: dict[str, Any], rq: str) -> Resp:
             r = Resp(200, {})
             r.content = self.backup_zip
+            self.last_download = r
             return r
 
         def ann(kw: dict[str, Any], t: str) -> Resp:
@@ -1457,3 +1470,58 @@ def test_split_and_keyframe_attributes() -> None:
         {"spec_id": 99, "value": "keep"},
         {"spec_id": 31, "value": "blue"},
     ]
+
+
+def broken_stream(self: Resp, chunk_size: int = 1) -> Any:
+    """A download that dies in the middle."""
+    yield b"partial"
+    raise ConnectionError("reset")
+
+
+def cancelled_stream(self: Resp, chunk_size: int = 1) -> Any:
+    """A download interrupted by the user."""
+    yield b"partial"
+    raise KeyboardInterrupt
+
+
+def test_video_source_streams_the_backup_to_disk_in_chunks(
+    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tid = video_task(cvat, ["task.json", "data/clip.mp4"])
+    big = bytes(range(256)) * 1200
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("data/clip.mp4", big)
+    cvat.backup_zip = buf.getvalue()
+    monkeypatch.setattr(cvat_remote, "DOWNLOAD_CHUNK", 64 * 1024)
+    found = CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "dl")
+    assert found is not None and found[0].read_bytes() == big
+    sent = [kw for _, p, kw in cvat.calls if p.startswith("/api/backup/")]
+    assert sent and sent[0].get("stream") is True
+    assert cvat.last_download.chunk_sizes == [64 * 1024] and cvat.last_download.closed
+    assert not (tmp_path / "dl" / "backup.zip").exists()
+
+
+def test_video_source_removes_the_temporary_file_when_the_download_breaks(
+    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tid = video_task(cvat, ["task.json", "data/clip.mp4"])
+    monkeypatch.setattr(Resp, "iter_content", broken_stream)
+    with pytest.raises(ToolError):
+        CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "dl")
+    assert not (tmp_path / "dl" / "backup.zip").exists()
+    assert cvat.last_download.closed
+
+
+def test_video_source_removes_the_temporary_file_on_cancel_and_bad_archive(
+    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tid = video_task(cvat, ["task.json", "data/clip.mp4"])
+    cvat.backup_zip = b"not a zip"
+    with pytest.raises(ToolError, match="not a valid archive"):
+        CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "a")
+    assert not (tmp_path / "a" / "backup.zip").exists()
+    monkeypatch.setattr(Resp, "iter_content", cancelled_stream)
+    with pytest.raises(KeyboardInterrupt):
+        CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "b")
+    assert not (tmp_path / "b" / "backup.zip").exists()

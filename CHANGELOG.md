@@ -20,6 +20,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   labels or pre-annotations) and opens their frames in the gallery or the clips in FiftyOne.
 ### Fixed
 
+- **CVAT task backups are streamed to disk (#815).** The backup that holds the original video of a CVAT video task is
+  downloaded in chunks into a temporary file instead of being loaded whole into memory, so a large video no longer
+  needs as much RAM as its size; the temporary file is removed on success, error and cancel.
 - **Objects of several parts in CVAT tracks (#649).** Polygon tracks of one class sharing a CVAT group are read as
   one object per frame, with the smallest track id of the group, instead of one object per part; writing it back
   puts each part into its own track, a part added here starts a new track in the group (it used to be dropped) and
