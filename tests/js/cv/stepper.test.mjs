@@ -46,3 +46,16 @@ test('without images the data steps show the card that sends the person to step 
   assert.equal(ctx.panels.curation.node.hidden, true);
   assert.equal(ctx.panels.curation.mounted, false);
 });
+
+test('#817: the bar names the current step in one line and every step button has an accessible name', () => {
+  setMessages({ 'project.step_now': 'Step {n} of {total}', 'step.images': 'Images', 'step.curation': 'Curation', 'step.state_done': 'done' }, 'en');
+  const { stepper, parts } = makeStepper({ active: 3 });
+  parts.showTab('curation');
+  const now = stepper.querySelector('.step-now');
+  assert.equal(now.textContent, 'Step 3 of 6 · Curation');
+  assert.equal(stepper.querySelector('.step[data-step="images"]').getAttribute('aria-label'), 'Images (done)');
+  assert.equal(stepper.querySelector('.step[data-step="curation"]').getAttribute('aria-label'), 'Curation');
+  parts.showTab('images');
+  assert.equal(stepper.querySelector('.step-now').textContent, 'Step 1 of 6 · Images');
+  stepper.remove();
+});

@@ -37,6 +37,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   labels or pre-annotations) and opens their frames in the gallery or the clips in FiftyOne.
 ### Changed
 
+- **Step bar on phones and Delete out of the project header (#817).** On a phone (up to 560 px) the project step bar
+  shows the six steps as numbered buttons in two cards side by side, with no sideways scroll, and one line under it
+  names the current step ("Step 3 of 6 · Curation"); every step button keeps its accessible name. The destructive
+  *Delete* button left the project header, where a tap could reach it by mistake: it is now in a *Danger zone* at
+  the end of the *Edit* dialog and still asks for the project name before deleting.
 - **Shared error, status and empty states (#816).** `errorState`, `statusBadge` and `emptyState` live in the shared
   widgets module and use the colour tokens in light and dark. The home page, the project page, the import page, the
   sync dialog, the features dialog and the job lists use them instead of their own copies, so a failure looks

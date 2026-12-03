@@ -195,3 +195,21 @@ test('#702: a regression project hides the attribute editor and sends no attribu
     assert.equal(dialog.querySelector('#e-attr').hidden, false);
   } finally { restore(); }
 });
+
+test('#817: the header has no Delete button; Delete is in the danger zone of the edit dialog and asks for the name', async () => {
+  setMessages({ ...KEYPOINT_TEXTS, 'project.delete': 'Delete', 'project.danger_title': 'Danger zone', 'delete.title': 'Delete this project?', 'delete.confirm': 'Delete project' }, 'en');
+  const project = { id: 22, name: 'Birds', description: '', task: 'detection', classes: ['bird'] };
+  const { root, restore } = await openEditDialog(project, []);
+  try {
+    assert.equal(root.querySelector('.project-head-actions [data-act="delete-project"]'), null);
+    assert.ok(![...root.querySelectorAll('.project-head .btn')].some((b) => b.textContent === 'Delete'));
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    assert.equal(dialog.querySelector('.danger-zone h3').textContent, 'Danger zone');
+    dialog.querySelector('.danger-zone [data-act="delete-project"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(dialog.hasAttribute('open'), false);
+    const confirm = [...document.querySelectorAll('dialog')].find((d) => d.textContent.includes('Delete this project?'));
+    assert.ok(confirm, 'the confirmation dialog opens');
+    assert.ok(confirm.querySelector('input'), 'it asks to type the project name');
+  } finally { restore(); }
+});

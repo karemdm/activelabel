@@ -1,4 +1,4 @@
-/* The project page: its header (open in CVAT and FiftyOne, edit, delete), the step bar, the activity strip, the six steps and the page
+/* The project page: its header (open in CVAT and FiftyOne, edit; delete is in the edit dialog), the step bar, the activity strip, the six steps and the page
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './activities.js';
 import { annotationsPanel } from './annotations.js';
@@ -179,8 +179,7 @@ export function initProject() {
         /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
         editedNotice(ctx.fiftyoneEdited, { id: 'head-edited', onReview: showEdited })),
       el('div', { class: 'project-head-actions' },
-        el('button', { type: 'button', class: 'btn', onclick: openEdit }, t('project.edit')),
-        el('button', { type: 'button', class: 'btn danger-outline', onclick: openDelete }, t('project.delete'))));
+        el('button', { type: 'button', class: 'btn', onclick: openEdit }, t('project.edit'))));
   }
 
   const { gateDatasetNode, gateNode, hasImages, renderStepper, showTab, tabsView } = createStepper({ ctx, projectId, STEPS, stepper });
@@ -223,6 +222,11 @@ export function initProject() {
           el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node)),
         kp.node,
         attrs.node,
+        /* deleting is out of the header, where a tap can reach it by mistake: it lives here, with its own confirmation */
+        el('section', { class: 'danger-zone', 'aria-labelledby': 'e-danger' },
+          el('h3', { id: 'e-danger' }, t('project.danger_title')),
+          el('p', { class: 'hint' }, t('project.danger_text')),
+          el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-project', onclick: () => { dlg.close(); openDelete(); } }, t('project.delete'))),
         el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
     dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
     dlg.querySelector('form').addEventListener('submit', async (e) => {
