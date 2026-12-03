@@ -5,6 +5,7 @@ import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
 /* A saved model suggests labels for new images; a person reviews them in CVAT or FiftyOne. A regression model (#712)
@@ -80,7 +81,6 @@ export function preannotateBlock(page, hooks) {
   let settings = {};
   try { settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')[projectId] || {}; } catch (err) { settings = {}; }
   let data = null;
-  let timer = null;
   let sig = '';
   let wasActive = false;
   let seenRun = null;
@@ -107,23 +107,19 @@ export function preannotateBlock(page, hooks) {
       .catch(() => {});
   }
 
-  async function load() {
-    clearTimeout(timer);
+  async function read() {
     loadDevices();
-    try {
-      data = await api('GET', `/projects/${projectId}/preannotations`);
-    } catch (err) {
-      toastError(err);
-      if (wasActive && node.isConnected) timer = setTimeout(load, 5000);   // try again: a run may still be going
-      return;
-    }
+    data = await api('GET', `/projects/${projectId}/preannotations`);
     if (seenRun == null) seenRun = ((data.runs || [])[0] || {}).number || 0;   // runs before this visit are history
     const active = (data.runs || []).some(ACTIVE);
     if (wasActive && !active) hooks.changed();
     wasActive = active;
     draw();
-    if (active && node.isConnected) timer = setTimeout(load, 2000);
+    return active;
   }
+  /* when a read fails the error is shown, and a run that may still be going is asked again */
+  const poller = poll(read, { every: 2000, retry: 5000, tries: Infinity, node, onError: (err) => { toastError(err); return wasActive ? undefined : false; } });
+  const load = () => poller.start();
 
   function pickDefaults() {
     const models = (data.models || []).filter((m) => m.supported);

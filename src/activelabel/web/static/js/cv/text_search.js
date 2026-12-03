@@ -7,6 +7,7 @@ import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/feat
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
 const ACTIVE = (s) => !!s && (s.status === 'queued' || s.status === 'running');
@@ -51,7 +52,6 @@ export function textSearchBlock(page) {
   const filterLine = el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' });
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   let data = { available: {}, search: {}, zero_shot: {} };
-  let timer = null;
   let filter = null;      // what the grid shows now
   let query = '';         // the description being typed
   let template = null;    // the prompt of the classes being typed (null: the server's default)
@@ -64,15 +64,14 @@ export function textSearchBlock(page) {
     if (onFilter) onFilter(gridQuery(filter));
   };
 
-  async function load() {
-    clearTimeout(timer);
+  async function read() {
     const was = data.search && data.search.status;
     try {
       const got = (await api('GET', `/projects/${projectId}/curation/text-search`)) || {};
       data = { available: got.available || {}, search: got.search || {}, zero_shot: got.zero_shot || {} };
     } catch (err) {
       if (err.status !== 404) toastError(err);
-      return;
+      return false;
     }
     if (template == null) template = (data.zero_shot && data.zero_shot.template) || data.available.template || '';
     if (!query && data.search) query = data.search.asked || data.search.query || '';
@@ -80,8 +79,10 @@ export function textSearchBlock(page) {
     if (ACTIVE({ status: was }) && search.status === 'done' && search.query) setFilter({ textQuery: search.query, textCount: count });  // a new result: show it
     else if (filter && !data.available.ready) setFilter(null);   // the map changed: nothing left to show
     draw();
-    if ((ACTIVE(data.search) || ACTIVE(data.zero_shot)) && node.isConnected) timer = setTimeout(load, 1500);
+    return ACTIVE(data.search) || ACTIVE(data.zero_shot);
   }
+  const poller = poll(read, { every: 1500, node });
+  const load = () => poller.start();
 
   async function startSearch(e) {
     e.preventDefault();
@@ -90,7 +91,7 @@ export function textSearchBlock(page) {
       data.search = await api('POST', `/projects/${projectId}/curation/text-search`, { json: { query } });
       toast(t('ts.started'), 'info', 3000);
       draw();
-      timer = setTimeout(load, 800);
+      poller.start(800);
     } catch (err) {
       toastError(err);
       load();
@@ -103,7 +104,7 @@ export function textSearchBlock(page) {
       data.zero_shot = await api('POST', `/projects/${projectId}/curation/zero-shot`, { json: { template } });
       toast(t('ts.zs_started'), 'info', 3000);
       draw();
-      timer = setTimeout(load, 800);
+      poller.start(800);
     } catch (err) {
       toastError(err);
       load();

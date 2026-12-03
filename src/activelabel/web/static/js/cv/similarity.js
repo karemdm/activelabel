@@ -7,6 +7,7 @@ import { el, esc, fill, icon } from '../shell/dom.js';
 import { num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { confirmDialog, openModal, returnFocus } from '../shell/dialogs.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
+import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { deviceName } from './names.js';
 
@@ -212,7 +213,6 @@ export function similarityBlock(page) {
   let state = {};       // the state of the computation, without the points (#814)
   let map = null;       // {version, points}: the points, read once per map and kept
   let cluster = {};     // the regrouping of the map (#614)
-  let timer = null;
   let reqs = null;      // what the map needs (#664): packages to install, devices, images
   let device = 'auto';
   let picked = null;    // the embedding model the person chose (#627); null: the map's own, else the default
@@ -246,25 +246,26 @@ export function similarityBlock(page) {
   const mapPoints = () => (map && map.points) || { ids: [], xy: [], group: [] };
   const hasMap = () => mapPoints().ids.length > 0;
 
-  async function load() {
-    clearTimeout(timer);
+  async function read() {
     try {
       cluster = (await api('GET', `/projects/${projectId}/curation/similarity/clustering`)) || {};   // first: the groups it made are in the map read next
     } catch (err) {
       if (err.status !== 404) toastError(err);
-      return;
+      return false;
     }
     try {
       state = (await api('GET', `/projects/${projectId}/curation/similarity?points=0`)) || {};   // while it runs: the state only
       await loadPoints();
     } catch (err) {
       if (err.status !== 404) toastError(err);
-      return;
+      return false;
     }
     if (!reqs) await requirements();
     draw();
-    if ((ACTIVE(state) || ACTIVE(cluster)) && node.isConnected) timer = setTimeout(load, 2000);
+    return ACTIVE(state) || ACTIVE(cluster);
   }
+  const poller = poll(read, { every: 2000, node });
+  const load = () => poller.start();
 
   async function regroup(button) {
     const body = await regroupDialog({ images: mapPoints().ids.length, current: cluster });
@@ -273,7 +274,7 @@ export function similarityBlock(page) {
       cluster = await api('POST', `/projects/${projectId}/curation/similarity/clustering`, { json: body });
       toast(t('sim.regroup.started'), 'info', 4000);
       draw();
-      timer = setTimeout(load, 1000);
+      poller.start(1000);
     } catch (err) {
       toastError(err);
       load();   // a 409 means the state shown was old
@@ -311,7 +312,7 @@ export function similarityBlock(page) {
       takeState(await api('POST', `/projects/${projectId}/curation/similarity`, { json: { device, model: model() } }));
       toast(t('sim.started'), 'info', 4000);
       draw();
-      timer = setTimeout(load, 1000);
+      poller.start(1000);
     } catch (err) {
       toastError(err);
       button.disabled = false;
