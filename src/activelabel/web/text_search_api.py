@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.curation import embedding_models, similarity, similarity_job, text_search, text_search_job
+from activelabel.curation.state_store import JobRunning
 from activelabel.errors import CodedError
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
@@ -36,7 +37,7 @@ class ZeroShotBody(BaseModel):
 
 
 def _coded(exc: CodedError) -> ApiError:
-    """The HTTP error of a refused request: 409 for a conflict with the project, else 400.
+    """The HTTP error of a refused request: 409 for a conflict with the project or a running job, else 400.
 
     Args:
         exc: The coded error.
@@ -44,7 +45,8 @@ def _coded(exc: CodedError) -> ApiError:
     Returns:
         The API error, with the code and params of ``exc``.
     """
-    return ApiError(409 if exc.code in CONFLICTS else 400, exc.code, str(exc), **exc.params)
+    conflict = exc.code in CONFLICTS or isinstance(exc, JobRunning)
+    return ApiError(409 if conflict else 400, exc.code, str(exc), **exc.params)
 
 
 def _available(state: AppState, project_id: int) -> dict[str, Any]:

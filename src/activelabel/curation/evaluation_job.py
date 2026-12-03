@@ -27,7 +27,7 @@ from typing import Any
 from activelabel import fiftyone_bridge, optional, preannotate, preannotate_options
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.curation import evaluation_fiftyone, fiftyone_runs
-from activelabel.curation.state_store import StateStore
+from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.datasets import DatasetStore
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
@@ -94,6 +94,25 @@ def _patch(project_dir: Path, model: int, **fields: Any) -> dict[str, Any]:
         models[str(model)] = entry
         state.update(models=models)
     return entry
+
+
+def lifecycle(project_dir: Path, model: int) -> ToolJob:
+    """The lifecycle of the evaluation of one model (its entry in ``evaluations.json``).
+
+    Args:
+        project_dir: Folder of the project.
+        model: Number of the saved model.
+
+    Returns:
+        The lifecycle.
+    """
+    return ToolJob(
+        store(project_dir).lock,
+        partial(entry_of, project_dir, model),
+        partial(_patch, project_dir, model),
+        WORKER,
+        "evaluation_running",
+    )
 
 
 def active_model(project_dir: Path) -> int | None:
@@ -312,10 +331,18 @@ def start(
         busy = active_model(project_dir)
         if busy is not None:
             raise CodedError("evaluation_running", "Another model is being evaluated.", model=busy)
-        _patch(
-            project_dir,
-            model,
-            status=QUEUED,
+        enqueue = partial(
+            runner.enqueue_tool,
+            project.id,
+            KIND,
+            partial(run, runner, project, project_dir, model),
+            {"model": model},
+            device=device,
+            on_cancel=partial(cancel, runner, project.id, project_dir, model),
+        )
+        return lifecycle(project_dir, model).start(
+            runner,
+            enqueue,
             device=device,
             version=version,
             part=part,
@@ -331,15 +358,6 @@ def start(
             total=0,
             message="",
         )
-        job_id = runner.enqueue_tool(
-            project.id,
-            KIND,
-            partial(run, runner, project, project_dir, model),
-            {"model": model},
-            device=device,
-            on_cancel=partial(cancel, runner, project.id, project_dir, model),
-        )
-        return _patch(project_dir, model, job=job_id)
 
 
 def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str, Any]:
@@ -354,9 +372,7 @@ def state_of(runner: TrainingRunner, project_dir: Path, model: int) -> dict[str,
         The saved entry (``{}`` before the first evaluation) with ``active``: the model being evaluated
         now (any), or None.
     """
-    entry = entry_of(project_dir, model)
-    if entry.get("status") in ACTIVE and runner.tool_job(str(entry.get("job") or "")) is None:
-        entry = _patch(project_dir, model, status=FAILED, error="interrupted", finished=now(), phase="")
+    entry = lifecycle(project_dir, model).state(runner)
     return {**entry, "active": active_model(project_dir)} if entry else {"active": active_model(project_dir)}
 
 
@@ -372,15 +388,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, model: in
     Returns:
         The saved entry.
     """
-    state = store(project_dir)
-    with state.lock:
-        entry = entry_of(project_dir, model)
-        if entry.get("status") not in ACTIVE:
-            return entry
-        runner.cancel_tool(project_id, str(entry.get("job") or ""), WORKER)
-        if entry.get("status") == QUEUED:
-            return _patch(project_dir, model, status=CANCELLED, finished=now(), phase="")
-    return entry
+    return lifecycle(project_dir, model).cancel(runner, project_id)
 
 
 def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int, progress: Progress) -> None:

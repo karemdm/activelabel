@@ -19,6 +19,7 @@ from typing import Any
 from activelabel import fiftyone_bridge, optional
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.curation import fiftyone_runs, similarity, similarity_job
+from activelabel.curation.state_store import ToolJob
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
@@ -61,6 +62,19 @@ def _set(store: similarity.SimilarityStore, **fields: Any) -> dict[str, Any]:
     return entry
 
 
+def lifecycle(project_dir: Path) -> ToolJob:
+    """The lifecycle of the regrouping (the ``clustering`` entry of ``similarity.json``).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        The lifecycle (the regrouping runs in the app's process: cancelling stops it between two steps).
+    """
+    store = similarity.SimilarityStore(project_dir)
+    return ToolJob(store.lock, partial(_state, store), partial(_set, store), KIND, "clustering_running")
+
+
 def start(
     runner: TrainingRunner,
     project: Project,
@@ -69,7 +83,7 @@ def start(
     groups: int = 0,
     min_size: int = 5,
 ) -> dict[str, Any]:
-    """Queue the regrouping (the caller checked that neither it nor the map is queued or running).
+    """Queue the regrouping (the caller checked that the map is not queued or running).
 
     Args:
         runner: The training runner (its queue holds the heavy jobs of every project).
@@ -86,6 +100,7 @@ def start(
         CodedError: ``similarity_map_needed`` without a finished map; ``cluster_method_unknown``,
             ``cluster_groups_range`` or ``cluster_min_size_small`` for a method or number out of range
             (checked before anything is queued).
+        JobRunning: ``clustering_running`` when a regrouping is already queued or running.
     """
     store = similarity.SimilarityStore(project_dir)
     if store.read().get("points") is None or store.load_map_vectors() is None:
@@ -93,27 +108,26 @@ def start(
             "similarity_map_needed", "Compute the similarity map first: the groups are made on it."
         )
     _check(method, groups, min_size)
-    with store.lock:  # the job starts only after its id is saved (it reads the state first)
-        _set(
-            store,
-            status=QUEUED,
-            method=method,
-            groups=groups,
-            min_size=min_size,
-            created=now(),
-            started="",
-            finished="",
-            error="",
-        )
-        job_id = runner.enqueue_tool(
-            project.id,
-            KIND,
-            partial(run, project, project_dir),
-            {"method": method},
-            device=CPU,
-            on_cancel=partial(cancel, runner, project.id, project_dir),
-        )
-        return _set(store, job=job_id)
+    enqueue = partial(
+        runner.enqueue_tool,
+        project.id,
+        KIND,
+        partial(run, project, project_dir),
+        {"method": method},
+        device=CPU,
+        on_cancel=partial(cancel, runner, project.id, project_dir),
+    )
+    return lifecycle(project_dir).start(
+        runner,
+        enqueue,
+        method=method,
+        groups=groups,
+        min_size=min_size,
+        created=now(),
+        started="",
+        finished="",
+        error="",
+    )
 
 
 def _check(method: str, groups: int, min_size: int) -> None:
@@ -150,11 +164,7 @@ def state(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
     Returns:
         The entry (``{}`` when the map was never regrouped).
     """
-    store = similarity.SimilarityStore(project_dir)
-    entry = _state(store)
-    if entry.get("status") in ACTIVE and runner.tool_job(str(entry.get("job") or "")) is None:
-        entry = _set(store, status=FAILED, error="interrupted", finished=now())
-    return entry
+    return lifecycle(project_dir).state(runner)
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
@@ -168,15 +178,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
     Returns:
         The ``clustering`` entry.
     """
-    store = similarity.SimilarityStore(project_dir)
-    with store.lock:
-        entry = _state(store)
-        if entry.get("status") not in ACTIVE:
-            return entry
-        runner.cancel_tool(project_id, str(entry.get("job") or ""), KIND)
-        if entry.get("status") == QUEUED:
-            return _set(store, status=CANCELLED, finished=now())
-    return entry
+    return lifecycle(project_dir).cancel(runner, project_id)
 
 
 def _record(project: Project, project_dir: Path, entry: dict[str, Any], images: int) -> None:

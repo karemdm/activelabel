@@ -24,6 +24,7 @@ from typing import Any
 
 from activelabel import preannotate_options
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.curation.state_store import ToolJob
 from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
 from activelabel.images.manifest import Manifest
@@ -62,6 +63,56 @@ def sample(project_dir: Path, count: int = CHECK_IMAGES) -> list[dict[str, str]]
         return found
     step = len(found) / count
     return [found[int(i * step)] for i in range(count)]
+
+
+def lifecycle(project_dir: Path, number: int) -> ToolJob:
+    """The lifecycle of the check of one own model (the ``check`` of its card).
+
+    Args:
+        project_dir: Folder of the project.
+        number: Number of the saved model.
+
+    Returns:
+        The lifecycle.
+    """
+    store = ModelStore(project_dir)
+    return ToolJob(
+        store.lock,
+        partial(_check_of, store, number),
+        partial(_set_check, store, number),
+        WORKER,
+        "own_check_running",
+    )
+
+
+def _check_of(store: ModelStore, number: int) -> dict[str, Any]:
+    """The ``check`` of a model's card.
+
+    Args:
+        store: The saved models of the project.
+        number: Number of the saved model.
+
+    Returns:
+        A copy of the check (``{}`` before the first one).
+
+    Raises:
+        ModelNotFound: unknown model.
+    """
+    return dict(store.get(number).get("check") or {})
+
+
+def _set_check(store: ModelStore, number: int, **fields: Any) -> dict[str, Any]:
+    """Change some fields of the ``check`` of a model's card.
+
+    Args:
+        store: The saved models of the project.
+        number: Number of the saved model.
+        **fields: The fields to set.
+
+    Returns:
+        The check after the change.
+    """
+    return dict(store.set_check(number, **fields)["check"])
 
 
 class _Events:
@@ -124,18 +175,18 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path, number: i
         raise CodedError(
             "own_check_no_images", "Add images to the project first: the check runs the model on a few."
         )
-    with store.lock:  # the job starts only after its id is saved (it reads the state first)
-        store.set_check(
-            number, status=QUEUED, created=now(), started="", finished="", error="", error_code="", message=""
-        )
-        job_id = runner.enqueue_tool(
-            project.id,
-            KIND,
-            partial(run, runner, project, project_dir, number),
-            {"model": number},
-            on_cancel=partial(cancel, runner, project.id, project_dir, number),
-        )
-        return store.set_check(number, job=job_id)
+    enqueue = partial(
+        runner.enqueue_tool,
+        project.id,
+        KIND,
+        partial(run, runner, project, project_dir, number),
+        {"model": number},
+        on_cancel=partial(cancel, runner, project.id, project_dir, number),
+    )
+    lifecycle(project_dir, number).start(
+        runner, enqueue, created=now(), started="", finished="", error="", error_code="", message=""
+    )
+    return store.get(number)
 
 
 def state_of(runner: TrainingRunner, project_dir: Path, number: int) -> dict[str, Any]:
@@ -149,11 +200,7 @@ def state_of(runner: TrainingRunner, project_dir: Path, number: int) -> dict[str
     Returns:
         The card's ``check``.
     """
-    store = ModelStore(project_dir)
-    check = dict(store.get(number).get("check") or {})
-    if check.get("status") in ACTIVE and runner.tool_job(str(check.get("job") or "")) is None:
-        check = store.set_check(number, status=FAILED, error="interrupted", finished=now())["check"]
-    return check
+    return lifecycle(project_dir, number).state(runner)
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, number: int) -> dict[str, Any]:
@@ -168,14 +215,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, number: i
     Returns:
         The card's ``check``.
     """
-    store = ModelStore(project_dir)
-    check = dict(store.get(number).get("check") or {})
-    if check.get("status") not in ACTIVE:
-        return check
-    runner.cancel_tool(project_id, str(check.get("job") or ""), WORKER)
-    if check.get("status") == QUEUED:
-        return store.set_check(number, status=CANCELLED, finished=now())["check"]
-    return check
+    return lifecycle(project_dir, number).cancel(runner, project_id)
 
 
 def _tell(project_dir: Path, number: int, message: str) -> None:

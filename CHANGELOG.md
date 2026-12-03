@@ -11,6 +11,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Fixed
+
+- Curation and analysis jobs (#810): two starts at the same time (two tabs, a repeated request) queued the same
+  analysis twice, and a status poll while a job was being queued could mark it `interrupted`. The eight analysis
+  jobs now share one lifecycle that checks and queues under the state file's lock.
+
 ### Changed
 
 - The screens that ask the server again and again while something runs (activities, queue, training, models, pre-annotation, box masks, similarity map, uniqueness, text search, video import, import from another tool) now share one `poll()` helper: it never has two requests in flight, pauses while the browser tab is hidden and reads once when the person comes back, and stops when the work is over, the screen is gone or the server keeps failing (#154).

@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from activelabel import optional
+from activelabel.curation.state_store import JobRunning
 from activelabel.errors import CodedError
 from activelabel.storage import DamagedFile
 from activelabel.web.errors import (
@@ -29,6 +30,10 @@ def _app() -> TestClient:
     @app.get("/coded")
     def coded() -> None:
         raise ApiError(409, "busy", "Wait.", name="x")
+
+    @app.get("/running")
+    def running() -> None:
+        raise JobRunning("x_running", "Already queued.")
 
     @app.get("/damaged")
     def damaged() -> None:
@@ -55,6 +60,13 @@ def test_handlers_are_plain_functions_of_the_module() -> None:
     assert answer.status_code == 404
     assert json.loads(answer.body)["code"] == "gone"
     assert asyncio.run(damaged_file(None, DamagedFile("x", "a.json"))).status_code == 500  # type: ignore[arg-type]
+
+
+def test_a_job_already_running_answers_409_with_its_code() -> None:
+    response = _app().get("/running")
+    assert response.status_code == 409 and response.json()["code"] == "x_running"
+    refused = bad_request(JobRunning("x_running", "Already queued."))
+    assert isinstance(refused, ApiError) and refused.status_code == 409 and refused.code == "x_running"
 
 
 def test_bad_request_keeps_the_code_of_a_coded_error() -> None:
