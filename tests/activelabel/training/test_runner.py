@@ -1,5 +1,6 @@
 import copy
 import json
+import math
 import subprocess
 import sys
 import threading
@@ -35,6 +36,7 @@ from activelabel.training.runner import (
     download_env,
     failure_fields,
     pose_box,
+    rank_children,
     val_image_count,
     warning_entry,
     worker_key,
@@ -1422,3 +1424,24 @@ def test_an_open_vocabulary_model_looks_for_the_classes_kept_by_name(setup):
     state.store.update(1, classes=[])
     with pytest.raises(RunnerError, match="no class for this open-vocabulary model"):
         runner.predictor(1, number)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a_metric_that_is_not_a_number_ranks_last_and_is_never_the_best(bad):
+    """#732: a NaN (``json.loads`` reads it) or an infinite value never becomes the best child."""
+    entries = [{"id": f"c{i}", "combo": i, "fold": None, "values": {"lr": i}} for i in (1, 2, 3)]
+    results = {
+        "c1": {"val": {"accuracy": 0.4}},
+        "c2": {"val": {"accuracy": bad}},
+        "c3": {"val": {"accuracy": 0.7}},
+    }
+    for metric, order in (("accuracy", [3, 1, 2]), ("rmse", [1, 3, 2])):
+        rows = rank_children(
+            entries, {k: {"val": {metric: v["val"]["accuracy"]}} for k, v in results.items()}, metric, 1
+        )
+        assert [r["combo"] for r in rows["ranking"]] == order
+        last = rows["ranking"][-1]
+        assert last["mean"] is None and last["std"] is None and last["scores"] == {} and not last["complete"]
+        assert rows["best_child"] != "c2" and math.isfinite(rows["best_value"])
+    alone = rank_children(entries[1:2], {"c2": results["c2"]}, "accuracy", 1)
+    assert alone["best_child"] is None and alone["best_value"] is None
