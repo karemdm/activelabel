@@ -250,6 +250,68 @@ def test_a_public_imagenet_network_writes_the_mapped_class_of_its_best_category(
     assert totals == {"images": 1, "objects": 1, "unreadable": 0}
 
 
+class _ColourSegNet:
+    """A tiny torchvision-like semantic network: a 1x1 convolution, channel 1 follows red and 2 blue.
+
+    Channel 0 (the background) stays at zero; remembers the sides of its inputs.
+    """
+
+    def __init__(self):
+        self.shapes = []
+        self.conv = torch.nn.Conv2d(3, 3, 1)
+        with torch.no_grad():
+            self.conv.weight.copy_(torch.tensor([[0.0, 0, 0], [2, 0, 0], [0, 0, 2]]).view(3, 3, 1, 1))
+            self.conv.bias.zero_()
+
+    def to(self, device):
+        return self
+
+    def eval(self):
+        return self
+
+    def __call__(self, batch):
+        self.shapes.append(tuple(batch.shape[2:]))
+        return {"out": self.conv(batch)}
+
+
+def test_a_public_semantic_network_writes_the_mask_of_its_mapped_categories(
+    module, tmp_path, capsys, monkeypatch
+):
+    """#728, end to end in the worker: built by the segmentation worker, letterboxed, background dropped."""
+    if torch is None:
+        pytest.skip("needs torch")
+    monkeypatch.syspath_prepend(str(WORKERS))  # predict imports the worker that builds the network
+    net = _ColourSegNet()
+    asked = []
+    monkeypatch.setattr(
+        module.torchvision.models.segmentation,
+        "lraspp_mobilenet_v3_large",
+        lambda weights: asked.append(weights) or net,
+    )
+    path = tmp_path / "half.png"
+    photo = Image.new("RGB", (60, 40), (0, 0, 255))
+    photo.paste((255, 0, 0), (0, 0, 30, 40))  # the left half red, the right half blue
+    photo.save(path)
+    public = {
+        "builder": "lraspp_mobilenet_v3_large",
+        "categories": ["__background__", "c1", "c2"],
+        "mapping": {"c1": "red"},  # c2 (blue) is not mapped
+        "task": "semantic",
+        "build": {"model": "lraspp_mobilenet_v3_large", "family": "torchvision", "image_size": 32},
+    }
+    items = [{"id": "i0", "path": str(path)}]
+    spec = {"public": public, "task": "semantic", "threshold": 0.3, "model": "m4", "items": items}
+    totals = module.predict({**spec, "device": "cpu"})
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    (prediction,) = [e for e in events if e["event"] == "prediction"]
+    assert asked == ["DEFAULT"] and net.shapes == [(32, 32)]
+    (red,) = prediction["labels"]  # nothing for the blue half: its category is not mapped
+    assert red["label"] == "red" and red["model"] == "m4" and red["score"] > 0.3
+    assert red["mask"]["size"] == [40, 60] and red["mask"]["counts"][:2] == [0, 30]  # the left half, row 1
+    assert sum(red["mask"]["counts"][1::2]) == 30 * 40
+    assert totals == {"images": 1, "objects": 1, "unreadable": 0}
+
+
 def test_regression_labels_give_the_values_back_in_their_units(module):
     """#712: outputs are normalised targets; a value has no score, only the model."""
     out = module.regression_labels(

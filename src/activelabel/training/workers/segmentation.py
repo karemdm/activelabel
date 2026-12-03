@@ -541,6 +541,27 @@ def build_model(spec: dict[str, Any], pretrained: bool) -> Any:
     return model
 
 
+def voc_network(build: dict[str, Any]) -> Any:
+    """A torchvision network with its published COCO-VOC weights and classifier (public models, #728).
+
+    torchvision downloads the weights (into the job's temporary folder: ``TORCH_HOME``); the network answers
+    with the background and the 20 Pascal VOC categories, in that order.
+
+    Args:
+        build: ``model``, the torchvision name of a network of :data:`MODELS`.
+
+    Returns:
+        The network, as published.
+
+    Raises:
+        SpecError: not a torchvision segmentation network of :data:`MODELS`.
+    """
+    builder = getattr(torchvision.models.segmentation, str(build["model"]), None)
+    if builder is None or build["model"] not in MODELS:
+        raise SpecError(f"torchvision has no segmentation model '{build['model']}'.")
+    return builder(weights="DEFAULT")
+
+
 def head_modules(model: Any) -> list[Any]:
     """The parts that are not the backbone: the classifier and the aux classifier when present.
 

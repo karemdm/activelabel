@@ -405,3 +405,11 @@ test('a public model says its accuracy when known and the licence of its family 
   assert.equal(publicLicenceKey({ family: null, open_vocabulary: true }), 'md.public_license_open');
   assert.equal(publicLicenceKey({ family: null, open_vocabulary: false }), 'md.public_license');
 });
+
+test('a public segmentation model says its mask mAP or mIoU, and the VOC weights their licence (#728)', () => {
+  setMessages({ 'step.models': 'Models', 'md.public_stats_mask': 'mask {mask} box {map} · {mb} MB', 'md.public_stats_miou': 'mIoU {miou}% · {mb} MB' }, 'en');
+  assert.equal(publicStats({ box_map: 47.4, mask_map: 41.8, size_mb: 178 }), 'mask 41.8 box 47.4 · 178 MB');
+  assert.equal(publicStats({ box_map: null, top1: null, miou: 60.3, size_mb: 42 }), 'mIoU 60.3% · 42 MB');
+  assert.equal(publicLicenceKey({ task_kind: 'semantic', family: 'torchvision' }), 'md.public_license_voc');
+  assert.equal(publicLicenceKey({ task_kind: 'instance', family: null, open_vocabulary: false }), 'md.public_license');
+});

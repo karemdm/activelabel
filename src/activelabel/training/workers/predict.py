@@ -17,7 +17,9 @@ needs). For a public pretrained model the spec has ``public`` (``builder``, ``ca
 ``task``) instead of ``checkpoint``, ``worker`` and ``build``: torchvision downloads the weights, and
 categories missing from the mapping are dropped. A public classification network (#728) also has ``build``
 (``model``, ``family``, ``image_size``): the classification worker builds it with its ImageNet weights
-(torchvision or timm) and every photo is centre-cropped to its input, as ImageNet is evaluated. An
+(torchvision or timm) and every photo is centre-cropped to its input, as ImageNet is evaluated; a public
+semantic segmentation network has one too, built by the segmentation worker with torchvision's COCO-VOC
+weights, the photo letterboxed to its input. A public Mask R-CNN (instance masks) is a detector here. An
 open-vocabulary public model (#625) has ``queries`` (the
 texts to look for: the project classes as typed, or the texts written for them) and ``query_classes`` (the
 class of each text; older specs: the query itself) in its ``public`` part: ``open_vocab.py`` downloads it from
@@ -808,9 +810,20 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         size = int(public["build"]["image_size"])
         checkpoint = {"image_size": size, "resize": "center_crop", "mean": mean, "std": std}
         classes = [public["mapping"].get(c) for c in public["categories"]]
+    elif public and public.get("task") == "semantic":
+        # a semantic network of the catalogue with torchvision's COCO-VOC weights (#728): built by the
+        # segmentation worker, which downloads them; the photo is letterboxed (its shape kept) with the
+        # ImageNet normalisation, and channel 0 is the background, so the categories after it become project
+        # classes
+        worker = importlib.import_module("segmentation")
+        model = worker.voc_network(public["build"])
+        size = int(public["build"]["image_size"])
+        checkpoint = {"image_size": size, "resize": "letterbox", "mean": worker.MEAN, "std": worker.STD}
+        classes = [public["mapping"].get(c) for c in public["categories"][1:]]
     elif public:
-        # a public pretrained model: torchvision downloads its weights (into the run's temporary
-        # folder, removed afterwards); its categories become project classes through the mapping
+        # a public pretrained detector (also keypoints, instance masks): torchvision downloads its weights
+        # (into the run's temporary folder, removed afterwards); its categories become project classes through
+        # the mapping
         model = getattr(torchvision.models.detection, public["builder"])(weights="DEFAULT")
         classes = [public["mapping"].get(c) for c in public["categories"][1:]]
     else:

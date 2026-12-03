@@ -18,6 +18,7 @@ from activelabel.training.models import ModelStore
 from activelabel.training.public_models import (
     COCO_CATEGORIES,
     PUBLIC_MODELS,
+    VOC_CATEGORIES,
     get_public,
     public_for,
     suggest_mapping,
@@ -42,7 +43,13 @@ FAKE_PREDICT = textwrap.dedent(
 
 
 def test_catalogue_and_suggestions():
-    assert {m.task_kind for m in PUBLIC_MODELS} == {"detection", "keypoints", "classification"}
+    assert {m.task_kind for m in PUBLIC_MODELS} == {
+        "detection",
+        "keypoints",
+        "classification",
+        "instance",
+        "semantic",
+    }
     detector = get_public("coco_fasterrcnn_mobilenet_v3")
     assert detector is not None and detector.categories == COCO_CATEGORIES and "N/A" not in detector.classes()
     assert len(detector.classes()) == 80 and detector.classes()[0] == "person"
@@ -425,3 +432,140 @@ def test_a_public_classification_model_pre_annotates_through_its_mapping(setup, 
     assert runner.environment.ensured[-1][:2] == ["torch", "torchvision"]
     labels = next(iter(load_annotations(state.store.dir(1)).images.values()))
     assert [(lb.label, lb.score, lb.model) for lb in labels] == [("a", 0.9, f"m{card['number']}")]
+
+
+#: A 10 x 10 mask with the block of rows and columns 2 to 7 inside (run-length, zeros first).
+BLOCK_MASK = {"size": [10, 10], "counts": [22, 6, 4, 6, 4, 6, 4, 6, 4, 6, 4, 6, 22]}
+FAKE_SEG_PREDICT = textwrap.dedent(
+    f"""
+    import json, sys
+    from pathlib import Path
+
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    Path(spec["items"][0]["path"]).with_name("seg_spec.json").write_text(json.dumps(spec))
+    label = spec["public"]["mapping"]["cat"]
+    for step, item in enumerate(spec["items"], start=1):
+        labels = [{{"label": label, "score": 0.7, "model": spec["model"], "mask": {BLOCK_MASK!r}}}]
+        print(json.dumps({{"event": "prediction", "id": item["id"], "labels": labels}}), flush=True)
+        print(json.dumps({{"event": "progress", "step": step, "steps": len(spec["items"])}}), flush=True)
+    print(json.dumps({{"event": "done", "results": {{"images": len(spec["items"])}}}}), flush=True)
+    """
+)
+
+
+def test_segmentation_entries_are_mask_rcnn_and_semantic_networks_of_the_training_catalogue():
+    """#728: Mask R-CNN on COCO for instance masks; LR-ASPP and DeepLabV3 of the catalogue, VOC weights."""
+    found = public_for("segmentation")
+    assert [m.id for m in found] == [
+        "coco_maskrcnn_resnet50_v2",
+        "voc_lraspp_mobilenet_v3_large",
+        "voc_deeplabv3_mobilenet_v3_large",
+        "voc_deeplabv3_resnet50",
+    ]
+    mask_rcnn, *semantic = found
+    assert mask_rcnn.task_kind == "instance" and mask_rcnn.categories == COCO_CATEGORIES
+    assert mask_rcnn.mask_map is not None and mask_rcnn.box_map is not None and mask_rcnn.build() == {}
+    assert len(mask_rcnn.classes()) == 80 and mask_rcnn.as_dict()["family"] is None
+    for model in semantic:
+        network = get_model(model.builder)
+        assert network is not None and network.task_kind == "semantic" and network.family == "torchvision"
+        assert model.build() == {"model": network.library_name, "family": "torchvision", "image_size": 512}
+        assert model.packages == network.packages == ("torch", "torchvision") and model.size_mb > 0
+        assert model.categories == VOC_CATEGORIES and len(model.classes()) == 20  # the background dropped
+        assert model.miou is not None and model.box_map is None and "Pascal VOC" in model.source
+        assert licences_of_packages(model.packages) == []
+    assert [m.miou for m in semantic] == sorted(m.miou or 0 for m in semantic)  # from light to strong
+    assert suggest_mapping(semantic[0], ["Cat", "cachorro", "TVMonitor", "solda"]) == {
+        "cat": "Cat",
+        "dog": "cachorro",
+        "tvmonitor": "TVMonitor",
+    }
+    assert all(m.task_kind not in ("instance", "semantic") for m in public_for("detection"))
+
+
+def test_a_semantic_entry_of_a_network_the_catalogue_lacks_is_refused():
+    for model_id in ("nope", "resnet50", "smp_unet_resnet34"):  # unknown, classification, not torchvision
+        with pytest.raises(ValueError, match="no torchvision semantic segmentation model"):
+            public_models._voc(model_id, "note", 50.0)
+
+
+@pytest.fixture
+def seg(setup, tmp_path):
+    """A segmentation project (cat, dog) with 2 images in one task, and the fake predict script."""
+    client, state, runner = setup
+    (tmp_path / "predict.py").write_text(FAKE_SEG_PREDICT)
+    client.post("/api/projects", json={"name": "S", "task": "segmentation", "classes": ["cat", "dog"]})
+    paths = [make_image(tmp_path / "seg" / f"{k}.png", seed=70 + k, fmt="PNG") for k in range(2)]
+    assert upload(client, 2, paths).status_code == 200
+    return client, state, runner
+
+
+def _preannotate(client, number):
+    """Run a pre-annotation of the segmentation project with a model and wait for it to end.
+
+    Args:
+        client: the test client.
+        number: the number of the model.
+
+    Returns:
+        The finished run.
+    """
+    task = client.get("/api/projects/2/preannotations").json()["tasks"][0]["id"]
+    resp = client.post("/api/projects/2/preannotations", json={"model": number, "task": task})
+    assert resp.status_code == 200, resp.text
+    return wait_for(
+        lambda: (
+            (r := client.get("/api/projects/2/preannotations").json()["runs"][0])["status"]
+            in ("done", "failed")
+            and r
+        )
+    )
+
+
+def test_a_public_semantic_model_pre_annotates_masks_through_its_mapping(seg):
+    """#728: the spec names the network to build; each mask becomes a polygon of the mapped class."""
+    client, state, runner = seg
+    catalog = client.get("/api/projects/2/models/public-catalog").json()
+    assert {m["task_kind"] for m in catalog["models"]} == {"instance", "semantic"}
+    deeplab = next(m for m in catalog["models"] if m["id"] == "voc_deeplabv3_mobilenet_v3_large")
+    assert deeplab["suggested"] == {"cat": "cat", "dog": "dog"} and deeplab["licence"] is None
+    assert deeplab["family"] == "torchvision" and deeplab["miou"] == 60.3
+    wrong = client.post("/api/projects/1/models/public", json={"public": deeplab["id"], "mapping": {}})
+    assert wrong.status_code == 400  # segmentation labels: not for the classification project
+    body = {"public": deeplab["id"], "mapping": {"cat": "cat", "dog": "dog", "sheep": "dog"}}
+    card = client.post("/api/projects/2/models/public", json=body).json()
+    assert card["task_kind"] == "semantic" and card["model"] == "deeplabv3_mobilenet_v3_large"
+    assert card["classes"] == ["cat", "dog"] and card["export_formats"] == []
+    run = _preannotate(client, card["number"])
+    assert run["status"] == "done", run
+    spec = json.loads(next(Path(state.store.dir(2)).rglob("seg_spec.json")).read_text())
+    assert spec["task"] == "semantic" and spec["public"]["task"] == "semantic"
+    assert spec["public"]["build"] == {
+        "model": "deeplabv3_mobilenet_v3_large",
+        "family": "torchvision",
+        "image_size": 512,
+    }
+    assert spec["public"]["categories"] == list(VOC_CATEGORIES)
+    assert spec["public"]["mapping"] == body["mapping"]
+    assert runner.environment.ensured[-1][:2] == ["torch", "torchvision"]
+    labels = next(iter(load_annotations(state.store.dir(2)).images.values()))
+    (cat,) = labels
+    assert cat.label == "cat" and cat.score == 0.7 and cat.model == "m1" and cat.polygons
+    xs = [x for polygon in cat.polygons for x, _ in polygon]
+    assert 0.15 <= min(xs) and max(xs) <= 0.85  # the block of the mask, relative to the image
+
+
+def test_a_public_mask_rcnn_runs_as_an_instance_detector(seg):
+    """#728: Mask R-CNN needs no build: the prediction worker builds it by its torchvision detection name."""
+    client, state, runner = seg
+    body = {"public": "coco_maskrcnn_resnet50_v2", "mapping": {"cat": "cat"}}
+    card = client.post("/api/projects/2/models/public", json=body).json()
+    assert card["task_kind"] == "instance" and card["model"] == "maskrcnn_resnet50_fpn_v2"
+    run = _preannotate(client, card["number"])
+    assert run["status"] == "done", run
+    spec = json.loads(next(Path(state.store.dir(2)).rglob("seg_spec.json")).read_text())
+    assert spec["task"] == "instance" and "build" not in spec["public"]
+    assert spec["public"]["builder"] == "maskrcnn_resnet50_fpn_v2"
+    assert spec["public"]["categories"][1] == "person"
+    labels = next(iter(load_annotations(state.store.dir(2)).images.values()))
+    assert [lb.label for lb in labels] == ["cat"] and labels[0].polygons

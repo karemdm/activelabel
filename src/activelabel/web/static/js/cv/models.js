@@ -13,15 +13,18 @@ import { fmtBytes, fmtDateTime, nf3, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
 
-/** The facts of a public model: its accuracy (box mAP on COCO, or top-1 on ImageNet, when known) and download. */
+/** The facts of a public model: its accuracy (mask or box mAP on COCO, top-1 on ImageNet, mIoU, when known) and download. */
 export function publicStats(m) {
+  if (m.mask_map != null) return t('md.public_stats_mask', { mask: nf3.format(m.mask_map), map: nf3.format(m.box_map), mb: num(m.size_mb) });
   if (m.box_map != null) return t('md.public_stats', { map: nf3.format(m.box_map), mb: num(m.size_mb) });
   if (m.top1 != null) return t('md.public_stats_top1', { acc: num(Math.round(m.top1 * 10) / 10), mb: num(m.size_mb) });
+  if (m.miou != null) return t('md.public_stats_miou', { miou: num(m.miou), mb: num(m.size_mb) });
   return t('md.public_size', { mb: num(m.size_mb) });
 }
 
 /** The text key of the licence of a public model that needs none accepted (an ImageNet network says its family). */
 export function publicLicenceKey(m) {
+  if (m.task_kind === 'semantic') return 'md.public_license_voc';  // torchvision weights on COCO with the VOC categories
   if (m.family) return `md.public_license_${m.family}`;
   return m.open_vocabulary ? 'md.public_license_open' : 'md.public_license';
 }

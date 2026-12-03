@@ -250,8 +250,8 @@ project is its *type*.)
 6. **Models** keeps the runs you save (*Save as model*): compare the ones you tick (finished runs can be
    compared the same way in Training), choose the current one
    (*Make current*), download the weights and export ONNX or TorchScript (every kind of model but
-   regression). *Add a public model* adds a pretrained COCO model that needs no training (detection
-   and keypoints projects). *Send your own model* adds one trained elsewhere (a PyTorch checkpoint, a YOLO
+   regression). *Add a public model* adds a pretrained model that needs no training (COCO for detection,
+   keypoints and segmentation, ImageNet for classification). *Send your own model* adds one trained elsewhere (a PyTorch checkpoint, a YOLO
    `.pt`, ONNX or a Hugging Face model), checked on a few images first; the file is never run in the app
    ([docs/PREANNOTATE.md](docs/PREANNOTATE.md)). The
    current model pre-annotates new images (*Annotations*, *Pre-annotate*, or *Pre-annotate with this

@@ -328,7 +328,7 @@ treinamento (a política de redimensionamento fica nos metadados); os detectores
 valores de 0 a 1 e devolvem `boxes`, `labels`, `scores` (e `masks` ou `keypoints`), com zero detecções
 quando não há objetos. Os modelos YOLO são exportados pelo próprio Ultralytics, no formato dele. Detalhes de
 entrada, saídas, opset e da conferência com o PyTorch: [TRAINING.md](TRAINING.md) (Export). *Adicionar modelo público* inclui um modelo já treinado por outros, sem treinar nada (no COCO para
-detecção e pontos-chave, no ImageNet para classificação; em segmentação o botão não aparece); *Enviar modelo próprio* inclui um modelo
+detecção, pontos-chave e segmentação, no ImageNet para classificação; em regressão o botão não aparece); *Enviar modelo próprio* inclui um modelo
 treinado em outro lugar (veja *Pré-anotar*).
 
 *Avaliar* no cartão de um modelo roda o modelo nas imagens de **teste** da versão dos dados em que ele foi
@@ -471,6 +471,15 @@ classe, a imagem fica sem rótulo. Com tantas categorias, cada classe tem um cam
 nome (`cat`, `truck`) e a lista mostra só as que batem; Enter adiciona a primeira. A janela mostra a licença
 antes de adicionar: código BSD-3 (torchvision) ou Apache-2.0 (timm), e os termos do ImageNet, que são para
 pesquisa e ensino não comerciais (confira antes de um uso comercial).
+Num projeto de **segmentação**, há o **Mask R-CNN ResNet-50 v2** (torchvision, COCO, 80 categorias), que dá uma
+máscara por objeto, e, para máscaras por classe, redes semânticas do catálogo de treino com os pesos do
+torchvision treinados num subconjunto do COCO com as **20 categorias do Pascal VOC** (`person`, `car`, `cat`,
+`dog`, `diningtable`...): LR-ASPP MobileNetV3 (leve), DeepLabV3 MobileNetV3 (médio) e DeepLabV3 ResNet-50 (o mais
+preciso). O fundo e as categorias sem classe ligada ficam de fora; cada região de uma categoria ligada vira um
+polígono da classe, como num modelo de segmentação treinado. A janela mostra o mAP das máscaras (Mask R-CNN) ou o
+mIoU (semânticas) e a licença: código BSD-3 do torchvision e pesos treinados no COCO (confira os termos do COCO
+antes de usar os rótulos num produto). Para dar máscara às caixas já desenhadas, use *Máscaras a partir das
+caixas* (SAM 2.1).
 
 Um modelo treinado em **outro lugar** (por exemplo no projeto de pesquisa separado, num notebook ou por um
 colega) também pode pré-anotar: em *Modelos*, *Enviar modelo próprio*. É a ponte para os modelos treinados fora

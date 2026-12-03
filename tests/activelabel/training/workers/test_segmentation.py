@@ -304,6 +304,20 @@ def test_an_smp_model_is_built_by_decoder_and_encoder_and_answers_like_torchvisi
     assert fake.calls[-1] == ("FPN", "mobilenet_v2", None, 3)
 
 
+def test_a_voc_network_keeps_its_published_classifier(worker, monkeypatch):
+    """#728: a public semantic model is the torchvision network as published (background + 20 VOC outputs)."""
+    asked = []
+    monkeypatch.setattr(
+        worker.torchvision.models.segmentation,
+        "lraspp_mobilenet_v3_large",
+        lambda weights: asked.append(weights) or "net",
+    )
+    assert worker.voc_network({"model": "lraspp_mobilenet_v3_large"}) == "net" and asked == ["DEFAULT"]
+    for name in ("nope", "fcn_resnet101"):  # unknown to torchvision, or not one of the worker's networks
+        with pytest.raises(worker.SpecError, match="no segmentation model"):
+            worker.voc_network({"model": name})
+
+
 def test_smp_needs_its_package_and_sides_that_are_a_multiple_of_32(worker, monkeypatch, tmp_path):
     monkeypatch.setattr(worker, "smp", None)
     with pytest.raises(worker.SpecError, match="not installed"):
