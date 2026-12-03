@@ -10,7 +10,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_COLOURS, NO_GROUP, chosenModel, clusterStatusText, groupColour, mapSvg, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
+const { GROUP_COLOURS, NO_GROUP, chosenModel, clusterStatusText, dotRadius, drawMap, groupColour, mapCanvas, mapPosition, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
 
 setMessages({
   'sim.title': 'Similarity map',
@@ -77,13 +77,21 @@ setMessages({
 const READY = { packages: ['torch'], missing: [], install_needed: false, devices: ['auto', 'cpu', 'cuda:0'], images: 9, min_images: 5 };
 
 /** Runs fn with the API answering `body` (the requirements answer `reqs`); returns the [method, url, body] asked. */
+/** What the server answers for the map: the points count and version, and no points with `?points=0` (#814). */
+function asServer(body, url, opts) {
+  if (!body.points || (opts && opts.method === 'POST')) return body;
+  const answer = { ...body, points_count: body.points.ids.length, points_version: body.version || 'v1' };
+  if (url.endsWith('?points=0')) delete answer.points;
+  return answer;
+}
+
 async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
   const asked = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, opts) => {
     asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
     if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
-    const answer = url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster : body;
+    const answer = url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster : asServer(body, url, opts);
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
   try { await fn(asked); } finally { globalThis.fetch = real; }
@@ -111,15 +119,40 @@ test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'done' }), '');
 });
 
-test('the map draws one dot per image, coloured by group, y upwards', () => {
-  const svg = mapSvg({ xy: [[0, 0], [1, 1]], group: [0, 9] });
-  const doc = new JSDOM(svg).window.document;
-  const dots = [...doc.querySelectorAll('circle')];
-  assert.equal(dots.length, 2);
-  assert.equal(dots[0].getAttribute('cy'), '392.0');  // y = 0 is at the bottom
-  assert.match(dots[1].getAttribute('style'), /--group-2/);  // groups beyond the palette reuse the colours
-  assert.equal(groupColour(GROUP_COLOURS), 'var(--group-1)');
-  assert.match(svg, /aria-label="Map of 2 images"/);
+/** A canvas that records what is drawn on it (jsdom has no 2-D context). */
+function recordingCanvas() {
+  const calls = [];
+  const ctx = new Proxy({}, { get: (_, name) => (...args) => calls.push([name, ...args]), set: (_, name, value) => { calls.push(['set', name, value]); return true; } });
+  const canvas = document.createElement('canvas');
+  canvas.getContext = () => ctx;
+  return { canvas, calls };
+}
+
+test('the map is drawn on a canvas: one dot per image, coloured by group, y upwards', () => {
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, { xy: [[0, 0], [1, 1]], group: [0, 9] });
+  canvas.remove();
+  assert.equal(calls.filter((c) => c[0] === 'arc').length, 2);
+  assert.equal(canvas.width, 400);
+  assert.equal(calls.find((c) => c[0] === 'arc')[2], 392);   // y = 0 is at the bottom
+  assert.deepEqual(mapPosition([1, 1], 400), [392, 8]);
+  assert.equal(groupColour(GROUP_COLOURS), 'var(--group-1)');   // groups beyond the palette reuse the colours
+  assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // one fill per colour, not per dot
+});
+
+test('a large map draws small squares, one fill colour at a time, and the canvas is labelled', () => {
+  assert.deepEqual([dotRadius(10), dotRadius(5000), dotRadius(200000)], [4, 2, 1]);
+  const { canvas, calls } = recordingCanvas();
+  const xy = Array.from({ length: 30000 }, (_, i) => [(i % 100) / 100, (i % 77) / 77]);
+  drawMap(canvas, { xy, group: xy.map((_, i) => (i % 3 === 0 ? -1 : 0)) });
+  assert.equal(calls.filter((c) => c[0] === 'fillRect').length, 30000);
+  assert.equal(calls.filter((c) => c[0] === 'set' && c[1] === 'fillStyle').length, 2);
+  const labelled = mapCanvas();
+  labelled.show({ xy: [[0, 0], [1, 1]], group: [0, 0] });
+  assert.equal(labelled.getAttribute('aria-label'), 'Map of 2 images');
+  assert.equal(labelled.getAttribute('role'), 'img');
+  drawMap(document.createElement('canvas'), null);   // no 2-D context (jsdom): nothing is drawn, nothing breaks
 });
 
 test('a finished map shows its summary, groups and actions', async () => {
@@ -131,8 +164,8 @@ test('a finished map shows its summary, groups and actions', async () => {
   const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
   const asked = await withApi(state, () => block.load());
   assert.deepEqual(asked.map((a) => a.slice(0, 2)), [
-    ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity'],
-    ['GET', '/api/projects/3/curation/similarity/requirements']]);
+    ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity?points=0'],
+    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
   const text = block.node.textContent;
   assert.match(text, /3 images in 2 groups \(t-SNE\)/);
   assert.match(text, /Outdated/);
@@ -202,7 +235,6 @@ test('#667: the images without a group have a neutral colour, a row of their own
   assert.equal(groupColour(NO_GROUP), 'var(--group-none)');
   assert.equal(noiseCount(DONE.points), 1);
   assert.equal(noiseCount(null), 0);
-  assert.match(mapSvg(DONE.points), /--group-none/);
   const seen = [];
   const block = similarityBlock({ projectId: 3, onMap: (m) => seen.push(m) });
   await withApi(DONE, () => block.load());
@@ -377,4 +409,23 @@ test('a map shows its model, and another choice says that it replaces the map', 
   const select = block.node.querySelector('#sim-model');
   await withApi(MAP, async () => { select.value = 'dinov2_small'; select.dispatchEvent(new window.Event('change')); await tick(); await tick(); }, WITH_MODELS);
   assert.match(block.node.textContent, /Made with MobileNetV3 small: DINOv2 small replaces it\./);
+});
+
+test('#814: the points are read once per map; polling a running map asks for the state only', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const asked = await withApi(DONE, async () => { await block.load(); await block.load(); await block.load(); });
+  const maps = asked.filter((a) => a[1].includes('/curation/similarity') && !a[1].includes('/clustering') && !a[1].endsWith('/requirements'));
+  assert.equal(maps.filter((a) => a[1].endsWith('?points=0')).length, 3);   // the state, every time
+  assert.equal(maps.filter((a) => !a[1].endsWith('?points=0')).length, 1);   // the points, once
+  assert.equal(block.ready(), true);
+
+  const running = { ...DONE, status: 'running', phase: 'map' };   // the old map stays while a new one is computed
+  const during = await withApi(running, async () => { await block.load(); await block.load(); });
+  assert.equal(during.filter((a) => a[1].endsWith('/curation/similarity')).length, 0);
+  assert.match(block.node.textContent, /Building the map/);
+  assert.equal(block.node.querySelectorAll('canvas').length, 1);
+
+  const regrouped = { ...DONE, version: 'v2', points: { ...DONE.points, group: [1, 1, 1] } };   // a new version: read again
+  const after = await withApi(regrouped, () => block.load());
+  assert.equal(after.filter((a) => a[1].endsWith('/curation/similarity')).length, 1);
 });
