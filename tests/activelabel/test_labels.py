@@ -1,9 +1,14 @@
+import threading
+from unittest import mock
+
+from activelabel import labels
 from activelabel.labels import (
     AnnotationSet,
     Label,
     image_values,
     is_preannotation,
     load_annotations,
+    load_annotations_readonly,
     same_value,
     save_annotations,
     task_of,
@@ -78,3 +83,81 @@ def test_attributes_in_dict_round_trip(tmp_path):
     assert Label.from_dict({"label": "cat", "attributes": {}}).attributes is None
     save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["cat"], {"a": [label]}, {}))
     assert load_annotations(tmp_path).images["a"][0].attributes == {"color": "red", "size": 2.5, "ok": True}
+
+
+def _saved(tmp_path, name="a.jpg", label="cat"):
+    ground_truth = AnnotationSet(
+        Task.DETECTION, [label], {name: [Label(label, bbox=[0.1, 0.1, 0.2, 0.2])]}, {}
+    )
+    save_annotations(tmp_path, ground_truth)
+    return ground_truth
+
+
+def test_cache_hit_reads_the_file_once(tmp_path):
+    _saved(tmp_path)
+    with mock.patch.object(labels, "read_json", wraps=labels.read_json) as reader:
+        first = load_annotations_readonly(tmp_path)
+        second = load_annotations_readonly(tmp_path)
+    assert reader.call_count == 1
+    assert first is second
+
+
+def test_load_annotations_returns_an_editable_copy(tmp_path):
+    _saved(tmp_path)
+    mine = load_annotations(tmp_path)
+    mine.images["a.jpg"][0].bbox[0] = 0.9
+    mine.images.clear()
+    again = load_annotations(tmp_path)
+    assert again.images["a.jpg"][0].bbox[0] == 0.1
+
+
+def test_cache_invalidated_after_save(tmp_path):
+    _saved(tmp_path, label="cat")
+    assert load_annotations_readonly(tmp_path).classes == ["cat"]
+    _saved(tmp_path, label="dog")
+    assert load_annotations_readonly(tmp_path).classes == ["dog"]
+
+
+def test_cache_notices_an_external_change_and_a_removal(tmp_path):
+    _saved(tmp_path)
+    assert load_annotations_readonly(tmp_path) is not None
+    path = labels.annotations_path(tmp_path)
+    path.write_text(path.read_text(encoding="utf-8").replace("cat", "mouse"), encoding="utf-8")
+    assert load_annotations_readonly(tmp_path).classes == ["mouse"]
+    path.unlink()
+    assert load_annotations_readonly(tmp_path) is None
+
+
+def test_cache_is_bounded(tmp_path):
+    for number in range(labels._CACHE_SIZE + 3):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        _saved(folder)
+        load_annotations_readonly(folder)
+    assert len(labels._CACHE) <= labels._CACHE_SIZE
+
+
+def test_concurrent_readers_and_a_writer_never_fail(tmp_path):
+    _saved(tmp_path)
+    errors: list[Exception] = []
+
+    def read() -> None:
+        try:
+            for _ in range(30):
+                assert load_annotations(tmp_path).task is Task.DETECTION
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    def write() -> None:
+        try:
+            for number in range(10):
+                _saved(tmp_path, name=f"{number}.jpg")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=read) for _ in range(4)] + [threading.Thread(target=write)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []

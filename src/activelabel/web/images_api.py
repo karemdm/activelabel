@@ -20,6 +20,7 @@ from activelabel.labels import (
     annotations_lock,
     image_values,
     load_annotations,
+    load_annotations_readonly,
     save_annotations,
 )
 from activelabel.tasks import Task
@@ -320,7 +321,7 @@ def list_images(
     elif sort:
         sign = -1 if sort == "uniqueness_desc" else 1
         records = sorted(records, key=lambda r: (r.id not in scores, sign * scores.get(r.id, 0.0)))
-    annotations = load_annotations(state.store.dir(project_id))
+    annotations = load_annotations_readonly(state.store.dir(project_id))
     counts = {k: len(v) for k, v in annotations.images.items()} if annotations else {}
     classified = annotations is not None and annotations.task == Task.CLASSIFICATION
     measured = annotations is not None and annotations.task == Task.REGRESSION
