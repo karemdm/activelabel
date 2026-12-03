@@ -101,6 +101,7 @@ log = logging.getLogger(__name__)
 
 TIMEOUT = 60
 UPLOAD_TIMEOUT = 600
+DOWNLOAD_CHUNK = 1024 * 1024  # bytes read at a time when a backup is streamed to disk
 BATCH = 100  # images per CVAT task created by ``add``
 POLL_INTERVAL = 2.0  # seconds between checks of a task's data
 MAX_POLLS = 300  # checks before giving up (about ten minutes)
@@ -2093,19 +2094,72 @@ class CvatRemote:
             raise ToolError("CVAT did not finish the task backup in time.", "cvat_backup_timeout")
         if url.startswith("/"):
             url = f"{api.url}{url}"
-        try:
-            r = api._http.request("GET", url, auth=api._auth, timeout=UPLOAD_TIMEOUT)  # noqa: SLF001
-        except Exception:  # noqa: BLE001 - never echo the exception text
-            raise common.unreachable(api.url) from None
-        if r.status_code >= 400:
-            raise ToolError(
-                f"CVAT error {r.status_code} while downloading the backup of task {task_id}.",
-                "cvat_download_failed",
-                http=r.status_code,
-            )
         dest_dir.mkdir(parents=True, exist_ok=True)
         archive = dest_dir / "backup.zip"
-        archive.write_bytes(bytes(r.content))
+        try:
+            self._download_to(api, url, archive, f"the backup of task {task_id}")
+            return self._extract_video(archive, dest_dir, frames, (start, stop, step))
+        finally:
+            archive.unlink(missing_ok=True)
+
+    @staticmethod
+    def _download_to(api: _Api, url: str, dest: Path, what: str) -> None:
+        """Stream a CVAT download to ``dest`` in chunks, so that a large file never sits whole in memory.
+
+        The caller removes a partial ``dest`` when this raises.
+
+        Args:
+            api: The REST client of the server.
+            url: Absolute address of the file.
+            dest: File that receives the bytes.
+            what: Short description of the download, used in the error text.
+
+        Raises:
+            ToolError: CVAT cannot be reached (also in the middle of the download) or answers with an error.
+        """
+        try:
+            r = api._http.request("GET", url, auth=api._auth, timeout=UPLOAD_TIMEOUT, stream=True)  # noqa: SLF001
+        except Exception:  # noqa: BLE001 - never echo the exception text
+            raise common.unreachable(api.url) from None
+        try:
+            if r.status_code >= 400:
+                raise ToolError(
+                    f"CVAT error {r.status_code} while downloading {what}.",
+                    "cvat_download_failed",
+                    http=r.status_code,
+                )
+            chunks = r.iter_content(chunk_size=DOWNLOAD_CHUNK)
+            with dest.open("wb") as out:
+                while True:
+                    try:
+                        chunk = next(chunks, None)
+                    except Exception:  # noqa: BLE001 - never echo the exception text
+                        raise common.unreachable(api.url) from None
+                    if chunk is None:
+                        break
+                    out.write(chunk)
+        finally:
+            r.close()
+
+    @staticmethod
+    def _extract_video(
+        archive: Path, dest_dir: Path, frames: list[dict[str, Any]], selection: tuple[int, int, int]
+    ) -> tuple[Path, dict[str, int]]:
+        """Take the original video out of a task backup.
+
+        Args:
+            archive: The downloaded backup zip.
+            dest_dir: Folder where the video is written.
+            frames: The ``frames`` of the task meta (one entry for a video task).
+            selection: The ``(start, stop, step)`` frame selection of the task.
+
+        Returns:
+            The path of the video file and its selection ``{start, stop, step}``.
+
+        Raises:
+            ToolError: the archive is not valid or does not contain the video.
+        """
+        start, stop, step = selection
         try:
             with zipfile.ZipFile(archive) as zf:
                 names = [n for n in zf.namelist() if n.startswith("data/") and not n.endswith("/")]
@@ -2124,8 +2178,6 @@ class CvatRemote:
             raise ToolError(
                 "The task backup from CVAT is not a valid archive.", "cvat_backup_invalid"
             ) from None
-        finally:
-            archive.unlink(missing_ok=True)
         return target, {"start": start, "stop": stop, "step": step}
 
     # -- helpers --
