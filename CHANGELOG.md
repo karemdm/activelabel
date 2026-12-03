@@ -57,6 +57,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **A grid downloaded the pretrained weights once per child (#732).** Every child of a grid or all-folds run now
+  works in the run's temporary folder and its download caches, so the weights are downloaded once per run and
+  deleted with the folder at the end.
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.
