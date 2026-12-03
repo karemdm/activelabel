@@ -151,6 +151,52 @@ def test_a_later_job_never_jumps_ahead_inside_a_lane():
     probe.release("d")
 
 
+def test_light_jobs_of_different_projects_run_side_by_side():
+    probe = Probe(Scheduler())
+    probe.add(FakeJob("sync-a", device=LIGHT, project_id=1, kind="sync_apply"))
+    probe.add(FakeJob("fo-b", device=LIGHT, project_id=2, kind="fiftyone"))
+    assert sorted(probe.wait_started(2)) == ["fo-b", "sync-a"]
+    probe.release("sync-a", "fo-b")
+
+
+def test_light_jobs_of_one_project_run_one_at_a_time_in_order():
+    probe = Probe(Scheduler())
+    probe.add(FakeJob("a1", device=LIGHT, project_id=1, kind="sync_plan"))
+    probe.add(FakeJob("a2", device=LIGHT, project_id=1, kind="sync_apply"))
+    probe.add(FakeJob("b1", device=LIGHT, project_id=2, kind="fiftyone"))
+    assert sorted(probe.wait_started(2)) == ["a1", "b1"]  # b1 goes ahead of a2, which waits for a1
+    assert sorted(probe.settle()) == ["a1", "b1"]
+    probe.release("b1")
+    assert sorted(probe.settle()) == ["a1", "b1"]  # a2 still waits for its own project
+    probe.release("a1")
+    assert probe.wait_started(3)[-1] == "a2"
+    probe.release("a2")
+
+
+def test_the_light_lane_keeps_its_limit():
+    probe = Probe(Scheduler())
+    for number in (1, 2, 3):
+        probe.add(FakeJob(f"p{number}", device=LIGHT, project_id=number, kind="import_folder"))
+    assert sorted(probe.wait_started(2)) == ["p1", "p2"]
+    assert len(probe.settle()) == 2
+    probe.release("p1")
+    assert probe.wait_started(3)[-1] == "p3"
+    probe.release("p2", "p3")
+
+
+def test_heavy_jobs_stay_one_at_a_time_while_light_ones_run_side_by_side():
+    probe = Probe(Scheduler())
+    probe.add(FakeJob("train-a", project_id=1))
+    probe.add(FakeJob("train-b", project_id=2))
+    probe.add(FakeJob("sync-a", device=LIGHT, project_id=1))
+    probe.add(FakeJob("sync-b", device=LIGHT, project_id=2))
+    assert sorted(probe.wait_started(3)) == ["sync-a", "sync-b", "train-a"]
+    assert "train-b" not in probe.settle()
+    probe.release("train-a")
+    assert probe.wait_started(4)[-1] == "train-b"
+    probe.release("train-b", "sync-a", "sync-b")
+
+
 def test_discard_removes_a_waiting_job_only():
     probe = Probe(Scheduler())
     running, waiting, last = FakeJob("a"), FakeJob("b"), FakeJob("c")
@@ -188,7 +234,7 @@ def test_snapshot_shape_and_filter():
     probe.add(FakeJob("c", project_id=1, device="cuda:0"))
     probe.wait_started(2)
     snap = scheduler.snapshot()
-    assert snap["limits"] == {"cpu": 1, "gpu": 2, "light": 1}
+    assert snap["limits"] == {"cpu": 1, "gpu": 2, "light": 2}
     lanes = {lane["device"]: lane for lane in snap["lanes"]}
     assert lanes[CPU] == {"device": CPU, "limit": 1, "running": 1, "queued": 1}
     assert lanes["cuda:0"] == {"device": "cuda:0", "limit": 2, "running": 1, "queued": 0}

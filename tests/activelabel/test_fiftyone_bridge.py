@@ -321,6 +321,18 @@ def test_a_dead_or_hung_session_is_dropped_and_a_new_app_started(
     bridge._session = None
 
 
+def launch_holding_the_lock(dataset, view, port, task, job):
+    return f"locked={bridge._session_lock.locked()} port={port} task={task} job={job}"
+
+
+def test_launch_app_holds_the_session_lock(monkeypatch):
+    """Two light jobs may open FiftyOne at once (#813): the shared session is changed by one at a time."""
+    monkeypatch.setattr(bridge, "_launch_app", launch_holding_the_lock)
+    url = bridge.launch_app("dataset", None, port=5200, task=3, job=1)
+    assert url == "locked=True port=5200 task=3 job=1"
+    assert not bridge._session_lock.locked()
+
+
 def test_default_port_is_dedicated():
     assert bridge.APP_PORT == 5161
 

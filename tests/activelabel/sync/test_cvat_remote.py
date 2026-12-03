@@ -5,7 +5,9 @@ from __future__ import annotations
 import copy
 import io
 import re
+import time
 import zipfile
+from functools import partial
 from typing import Any
 
 import pytest
@@ -15,12 +17,14 @@ from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.attributes import AttributeSpec
 from activelabel.images.manifest import ImageRecord
 from activelabel.importing import cvat_import
+from activelabel.jobs import JobManager, Progress
 from activelabel.labels import Label
 from activelabel.projects import Project
 from activelabel.sync import cvat_remote, links
 from activelabel.sync.cvat_remote import CvatRemote, _meta_frames
 from activelabel.tasks import Task
 
+REAL_SLEEP = cvat_remote._sleep  # the fixture replaces it; the cancel tests need the real wait
 SETTINGS = ToolSettings("cvat", "https://cvat.test/", "ana", "s3cret-pw")
 
 
@@ -524,6 +528,67 @@ def test_add_times_out_and_reports_failure(
     failed = Resp(200, {"status": "failed", "message": "bad image"})
     monkeypatch.setattr(FakeCvat, "get_request", lambda self, kw, rq: failed)
     with pytest.raises(ToolError, match="bad image"):
+        CvatRemote().add(SETTINGS, str(pid), project(), make_images(tmp_path, ["a.jpg"]))
+
+
+def still_processing(cvat: FakeCvat, kw: dict[str, Any], rq: str) -> Resp:
+    cvat.polls += 1
+    return Resp(200, {"status": "started"})
+
+
+def add_in_a_job(pid: int, images: list[Any], progress: Progress) -> dict[str, Any]:
+    CvatRemote().add(SETTINGS, str(pid), project(), images)
+    return {}
+
+
+def wait_until(condition: Any, seconds: float = 5.0) -> None:
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.01)
+
+
+def test_cancel_stops_a_job_that_waits_for_cvat(
+    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid, _ = seeded(cvat)
+    monkeypatch.setattr(cvat_remote, "_sleep", REAL_SLEEP)
+    monkeypatch.setattr(cvat_remote, "POLL_INTERVAL", 30.0)  # a long pause: only the cancel ends it
+    monkeypatch.setattr(FakeCvat, "get_request", still_processing)
+    cvat.polls = 0
+    jobs = JobManager()
+    job = jobs.submit(7, "sync_apply", partial(add_in_a_job, pid, make_images(tmp_path, ["a.jpg"])))
+    wait_until(lambda: cvat.polls >= 1)
+    started = time.monotonic()
+    jobs.cancel(job.id)
+    wait_until(lambda: job.status == "cancelled")
+    assert job.status == "cancelled" and time.monotonic() - started < 2.0
+    assert cvat.polls == 1
+    assert not any(c[0] == "GET" and c[1].endswith("/status") for c in cvat.calls)
+
+
+def test_a_cancelled_job_does_not_poll_cvat_again(
+    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid, _ = seeded(cvat)
+    monkeypatch.setattr(FakeCvat, "get_request", still_processing)
+    # the job is cancelled during the first pause; the pause itself returns at once
+    monkeypatch.setattr(cvat_remote, "_sleep", lambda seconds: jobs.cancel(job.id))
+    cvat.polls = 0
+    jobs = JobManager()
+    job = jobs.submit(7, "sync_apply", partial(add_in_a_job, pid, make_images(tmp_path, ["a.jpg"])))
+    wait_until(lambda: job.status == "cancelled")
+    assert job.status == "cancelled" and cvat.polls == 1
+
+
+def test_waits_outside_a_job_still_end_after_max_polls(
+    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pid, _ = seeded(cvat)
+    monkeypatch.setattr(cvat_remote, "_sleep", REAL_SLEEP)
+    monkeypatch.setattr(cvat_remote, "POLL_INTERVAL", 0.0)
+    monkeypatch.setattr(cvat_remote, "MAX_POLLS", 2)
+    monkeypatch.setattr(FakeCvat, "get_request", still_processing)
+    with pytest.raises(ToolError, match="too long"):
         CvatRemote().add(SETTINGS, str(pid), project(), make_images(tmp_path, ["a.jpg"]))
 
 

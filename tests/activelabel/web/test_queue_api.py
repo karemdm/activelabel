@@ -92,7 +92,7 @@ def test_queue_lists_every_project_or_one_with_names(tmp_path: Path, lane: threa
 
     queue = client.get("/api/queue").json()
     assert set(queue) == {"limits", "lanes", "items", "interrupted"}
-    assert queue["limits"] == {"cpu": 1, "gpu": 1, "light": 1}
+    assert queue["limits"] == {"cpu": 1, "gpu": 1, "light": 2}
     by_id = {i["id"]: i for i in queue["items"]}
     assert {blocker.id, a["id"], b["id"], ghost.id} <= set(by_id)
     assert all(ITEM_FIELDS <= set(i) for i in queue["items"])

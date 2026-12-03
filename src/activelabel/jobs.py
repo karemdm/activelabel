@@ -2,7 +2,9 @@
 
 A job function receives a :class:`Progress`. It reports with ``progress.update(...)`` and
 calls ``progress.check()`` between steps: when someone cancels the job, ``check`` raises
-:class:`Cancelled` and the job stops at a safe point.
+:class:`Cancelled` and the job stops at a safe point. Code deep inside a job that has no
+:class:`Progress` at hand (the waits for CVAT, for example) calls :func:`check_cancelled` and
+:func:`pause`: they read the cancel flag of the job running in the current thread.
 """
 
 from __future__ import annotations
@@ -10,9 +12,11 @@ from __future__ import annotations
 import builtins
 import logging
 import threading
+import time
 import traceback
 import uuid
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
 from functools import partial
 from typing import Any
@@ -23,6 +27,9 @@ from activelabel.storage import now
 from activelabel.textcheck import message_of
 
 LOG = logging.getLogger(__name__)
+
+#: Cancel flag of the job that runs in the current thread (None outside a job).
+_CURRENT_CANCEL: ContextVar[threading.Event | None] = ContextVar("activelabel_job_cancel", default=None)
 
 
 def database_failure(exc: BaseException) -> bool:
@@ -63,6 +70,34 @@ def readable_error(exc: BaseException) -> str:
 
 class Cancelled(Exception):
     """The job was cancelled by the user."""
+
+
+def check_cancelled() -> None:
+    """Stop here if the job running in this thread was cancelled (nothing happens outside a job).
+
+    Raises:
+        Cancelled: when cancellation of the current job was requested.
+    """
+    cancel = _CURRENT_CANCEL.get()
+    if cancel is not None and cancel.is_set():
+        raise Cancelled
+
+
+def pause(seconds: float) -> None:
+    """Wait ``seconds``, waking up at once when the job running in this thread is cancelled.
+
+    Args:
+        seconds: How long to wait, in seconds.
+
+    Raises:
+        Cancelled: when cancellation of the current job was requested (before or during the wait).
+    """
+    cancel = _CURRENT_CANCEL.get()
+    if cancel is None:
+        time.sleep(seconds)
+        return
+    if cancel.wait(seconds):
+        raise Cancelled
 
 
 @dataclass
@@ -246,6 +281,7 @@ class JobManager:
             job.status, job.finished = CANCELLED, now()
             return
         job.status, job.started = RUNNING, now()
+        token = _CURRENT_CANCEL.set(cancel)
         try:
             job.result = function(Progress(job, cancel)) or {}
             job.status = DONE
@@ -259,6 +295,8 @@ class JobManager:
             job.error_params = dict(params) if isinstance(params, dict) else {}
             job.result = {}
             job.status = FAILED  # last: a reader that sees FAILED finds the error and the traceback
+        finally:
+            _CURRENT_CANCEL.reset(token)
         job.finished = now()
 
     def cancel(self, job_id: str) -> Job:

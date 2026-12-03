@@ -612,6 +612,18 @@ def test_a_video_that_could_not_be_used_is_reported(tasks_remote, tmp_path, monk
     assert result["tasks"] == 2
 
 
+def stop_the_job(*args, **kwargs):
+    raise Cancelled
+
+
+def test_cancelling_while_the_video_is_prepared_stops_the_import(tasks_remote, tmp_path, monkeypatch):
+    """A cancel during the CVAT backup wait is not a missing video: the import stops (#813)."""
+    tasks_remote.mark_video("10", frames=4)
+    monkeypatch.setattr(tasks_remote, "video_source", stop_the_job)
+    with pytest.raises(Cancelled):
+        run(ProjectStore(tmp_path / "projects"), tmp_path, kind="project", remote_id="1")
+
+
 def test_a_video_that_is_used_is_not_reported(tasks_remote, tmp_path):
     tasks_remote.mark_video("10", frames=4)
     result = run(ProjectStore(tmp_path / "projects"), tmp_path, kind="project", remote_id="1")

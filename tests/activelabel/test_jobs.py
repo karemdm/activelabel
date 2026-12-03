@@ -12,7 +12,9 @@ from activelabel.jobs import (
     QUEUED,
     RUNNING,
     JobManager,
+    check_cancelled,
     database_failure,
+    pause,
     readable_error,
 )
 from activelabel.scheduler import CPU, Limits, Scheduler
@@ -280,3 +282,48 @@ def test_a_stage_stops_a_cancelled_job():
 
     job = jobs.submit(1, "demo", work)
     assert wait(job).status == CANCELLED
+
+
+def pause_long(progress):
+    pause(30.0)
+    return {"reached": True}
+
+
+def test_pause_wakes_up_and_stops_when_the_job_is_cancelled():
+    jobs = JobManager()
+    job = jobs.submit(1, "sync_apply", pause_long)
+    end = time.time() + 5
+    while job.status != RUNNING and time.time() < end:
+        time.sleep(0.01)
+    started = time.time()
+    jobs.cancel(job.id)
+    assert wait(job).status == CANCELLED and time.time() - started < 2.0
+    assert job.result == {}
+
+
+def test_check_cancelled_and_pause_outside_a_job_only_wait():
+    check_cancelled()  # no job in this thread: nothing to stop
+    started = time.time()
+    pause(0.05)
+    assert time.time() - started >= 0.04
+
+
+GATE = threading.Event()
+
+
+def check_after_the_gate(progress):
+    GATE.wait(5)
+    check_cancelled()  # no Progress used: the flag comes from the job of this thread
+    return {"reached": True}
+
+
+def test_check_cancelled_reads_the_flag_of_the_job_of_the_thread():
+    GATE.clear()
+    jobs = JobManager()
+    job = jobs.submit(1, "sync_plan", check_after_the_gate)
+    end = time.time() + 5
+    while job.status != RUNNING and time.time() < end:
+        time.sleep(0.01)
+    jobs.cancel(job.id)
+    GATE.set()
+    assert wait(job).status == CANCELLED and job.result == {}

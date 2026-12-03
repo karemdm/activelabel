@@ -52,6 +52,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.
+- **Light jobs of different projects no longer wait for each other; CVAT waits can be cancelled (#813).** A
+  CVAT sync, import or "Open in FiftyOne" of one project no longer waits for a long CVAT operation of another
+  project: light jobs of different projects run side by side (two at a time), while those of the same project
+  still run one at a time and in order, and heavy work (training, pre-annotation, analyses) keeps one job at a
+  time per device. Cancelling a job that waits for CVAT to process uploaded images or to make a task backup
+  now stops it within moments instead of after the whole wait.
 - **Workers left running after a crash (#812).** When ActiveLabel stops abruptly, its training, export and
   pre-annotation workers may keep running. At the next start they are now found (by the `worker.json` each one
   writes in its temporary folder, with its process id and start time, or by their working folder) and stopped
