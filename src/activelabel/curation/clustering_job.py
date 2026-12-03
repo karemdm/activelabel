@@ -11,6 +11,7 @@ the steps (reading, grouping, writing); a running scikit-learn fit is not interr
 from __future__ import annotations
 
 import logging
+import uuid
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -246,7 +247,7 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
                 "group": [int(g) for g in labels],
             },
         }
-        store.update(groups=result["groups"], points=result["points"])
+        store.update(groups=result["groups"], points=result["points"], points_version=uuid.uuid4().hex)
         progress.update(message="Writing to FiftyOne")
         fiftyone_error = similarity_job._publish(project, Manifest(project_dir), project_dir, result)
         if not fiftyone_error:

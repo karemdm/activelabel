@@ -127,19 +127,80 @@ export function regroupDialog({ images, current = {} }) {
   });
 }
 
-/** SVG of the map: one dot per image, coloured by group (y grows upwards). */
-export function mapSvg(points) {
+const MAP_SIZE = 400;   // the map is laid out on a square of this side (CSS pixels); the canvas scales it
+const MAP_PAD = 8;
+
+/** The radius of a dot (CSS pixels at MAP_SIZE): large for a few images, small when they are many. */
+export function dotRadius(count) {
+  if (count <= 2000) return 4;
+  if (count <= 20000) return 2;
+  return 1;
+}
+
+/** The position of a point of the map on the canvas of `size` pixels (y grows upwards on the map). */
+export function mapPosition([x, y], size) {
+  const pad = MAP_PAD * size / MAP_SIZE;
+  return [pad + x * (size - 2 * pad), size - pad - y * (size - 2 * pad)];
+}
+
+/** The colour a group token has now, in the theme shown (a canvas does not understand `var(--x)`). */
+function resolvedColour(token, canvas) {
+  const probe = canvas.ownerDocument.createElement('span');
+  probe.style.color = token;
+  canvas.after(probe);
+  const colour = canvas.ownerDocument.defaultView.getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+}
+
+/** Draws the map on `canvas`: one dot per image, coloured by group, drawn group by group (one colour change each).
+ *  The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a 2-D context. */
+export function drawMap(canvas, points) {
   const xy = (points && points.xy) || [];
   const groups = (points && points.group) || [];
-  const size = 400;
-  const pad = 8;
-  const dots = xy.map(([x, y], i) => {
-    const cx = (pad + x * (size - 2 * pad)).toFixed(1);
-    const cy = (size - pad - y * (size - 2 * pad)).toFixed(1);
-    return `<circle cx="${cx}" cy="${cy}" r="4" style="fill:${groupColour(groups[i] ?? 0)}"></circle>`;
-  }).join('');
-  const label = t('sim.map_label', { n: num(xy.length) });
-  return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(label)}">${dots}</svg>`;
+  const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  const side = Math.max(1, Math.round((canvas.clientWidth || MAP_SIZE) * ratio));
+  if (canvas.width !== side) canvas.width = side;
+  if (canvas.height !== side) canvas.height = side;
+  const ctx = canvas.getContext && canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, side, side);
+  const byColour = new Map();
+  xy.forEach((point, i) => {
+    const token = groupColour(groups[i] ?? 0);
+    if (!byColour.has(token)) byColour.set(token, []);
+    byColour.get(token).push(point);
+  });
+  const r = dotRadius(xy.length) * side / MAP_SIZE;
+  ctx.globalAlpha = 0.85;
+  for (const [token, dots] of byColour) {
+    ctx.fillStyle = resolvedColour(token, canvas);
+    if (r <= 1.5) {   // tiny dots: squares are as good as circles and far cheaper
+      for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    } else {
+      ctx.beginPath();
+      for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 2 * Math.PI); }
+      ctx.fill();
+    }
+  }
+}
+
+/** The canvas of the map. `canvas.show(points)` draws a map; the canvas redraws itself when its box changes size
+ *  or the theme changes. Built once per block: its observers are registered once, however often the block redraws. */
+export function mapCanvas() {
+  const canvas = el('canvas', { class: 'sim-canvas', role: 'img' });
+  let shown = null;
+  const redraw = () => { if (canvas.isConnected && shown) drawMap(canvas, shown); };
+  canvas.show = (points) => {
+    const same = points === shown;
+    shown = points;
+    canvas.setAttribute('aria-label', t('sim.map_label', { n: num(((points && points.xy) || []).length) }));
+    if (!same) queueMicrotask(redraw);   // after the canvas is in the page, so it has its size
+  };
+  if (typeof ResizeObserver === 'function') new ResizeObserver(redraw).observe(canvas);
+  if (typeof MutationObserver === 'function') new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (typeof window !== 'undefined' && window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+  return canvas;
 }
 
 /** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise, model})` tells the
@@ -148,7 +209,8 @@ export function similarityBlock(page) {
   const { projectId, ctx, jobStarted, onMap } = page;
   const node = el('section', { class: 'sim', 'aria-labelledby': 'h-sim' });
   const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  let state = {};
+  let state = {};       // the state of the computation, without the points (#814)
+  let map = null;       // {version, points}: the points, read once per map and kept
   let cluster = {};     // the regrouping of the map (#614)
   let timer = null;
   let reqs = null;      // what the map needs (#664): packages to install, devices, images
@@ -167,6 +229,23 @@ export function similarityBlock(page) {
     return reqs;
   }
 
+  /** Reads the points when the map has some this page does not have yet (a new map or a regrouping), else keeps them. */
+  async function loadPoints() {
+    if (!(state.points_count > 0) || (map && map.version === state.points_version)) return;
+    const full = (await api('GET', `/projects/${projectId}/curation/similarity`)) || {};
+    map = { version: full.points_version, points: full.points || { ids: [], xy: [], group: [] } };
+  }
+
+  /** The state a POST answers with, without its points (they are read by `loadPoints`). */
+  function takeState(answer) {
+    const { points, ...rest } = answer || {};
+    state = rest;
+  }
+
+  const canvas = mapCanvas();
+  const mapPoints = () => (map && map.points) || { ids: [], xy: [], group: [] };
+  const hasMap = () => mapPoints().ids.length > 0;
+
   async function load() {
     clearTimeout(timer);
     try {
@@ -176,7 +255,8 @@ export function similarityBlock(page) {
       return;
     }
     try {
-      state = (await api('GET', `/projects/${projectId}/curation/similarity`)) || {};
+      state = (await api('GET', `/projects/${projectId}/curation/similarity?points=0`)) || {};   // while it runs: the state only
+      await loadPoints();
     } catch (err) {
       if (err.status !== 404) toastError(err);
       return;
@@ -187,8 +267,7 @@ export function similarityBlock(page) {
   }
 
   async function regroup(button) {
-    const done = (state.points && state.points.ids) || [];
-    const body = await regroupDialog({ images: done.length, current: cluster });
+    const body = await regroupDialog({ images: mapPoints().ids.length, current: cluster });
     if (!body) { returnFocus(button); return; }
     try {
       cluster = await api('POST', `/projects/${projectId}/curation/similarity/clustering`, { json: body });
@@ -229,7 +308,7 @@ export function similarityBlock(page) {
     button.disabled = true;
     try {
       if (!(await ready())) { button.disabled = false; return; }
-      state = await api('POST', `/projects/${projectId}/curation/similarity`, { json: { device, model: model() } });
+      takeState(await api('POST', `/projects/${projectId}/curation/similarity`, { json: { device, model: model() } }));
       toast(t('sim.started'), 'info', 4000);
       draw();
       timer = setTimeout(load, 1000);
@@ -241,7 +320,7 @@ export function similarityBlock(page) {
 
   async function cancel() {
     try {
-      state = await api('POST', `/projects/${projectId}/curation/similarity/cancel`);
+      takeState(await api('POST', `/projects/${projectId}/curation/similarity/cancel`));
       load();
     } catch (err) { toastError(err); }
   }
@@ -258,7 +337,7 @@ export function similarityBlock(page) {
   }
 
   function groupList() {
-    const noise = noiseCount(state.points);
+    const noise = noiseCount(mapPoints());
     return el('ul', { class: 'sim-groups' }, noise ? el('li', { class: 'sim-group sim-nogroup' },
       el('span', { class: 'sim-swatch', style: `background:${groupColour(NO_GROUP)}`, 'aria-hidden': 'true' }),
       el('span', null, el('strong', null, t('sim.no_group')), ' ', el('span', { class: 'muted' }, tn('sim.images_n', noise)))) : null,
@@ -272,8 +351,8 @@ export function similarityBlock(page) {
   function draw() {
     const active = ACTIVE(state);
     const regrouping = ACTIVE(cluster);
-    const done = state.points && (state.points.ids || []).length > 0;
-    if (onMap) onMap({ ready: !!done, noise: done ? noiseCount(state.points) : 0, model: state.backbone || '' });
+    const done = hasMap();
+    if (onMap) onMap({ ready: done, noise: done ? noiseCount(mapPoints()) : 0, model: state.backbone || '' });
     /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */
     const startBtn = el('button', { type: 'button', class: 'btn', disabled: active || regrouping, onclick: (e) => start(e.currentTarget) },
       done ? t('sim.recompute') : t('sim.compute'));
@@ -302,13 +381,14 @@ export function similarityBlock(page) {
       replaces ? ` ${t('sim.model_replaces', { old: modelLabel(models, state.backbone), new: chosen.label })}` : '') : null;
     const body = [];
     if (done) {
+      canvas.show(mapPoints());
       const groups = (state.groups || []).length;
-      body.push(el('p', null, t('sim.summary', { images: num(state.points.ids.length), groups: num(groups), method: tr(`sim.method.${state.method}`, state.method || '') }),
+      body.push(el('p', null, t('sim.summary', { images: num(mapPoints().ids.length), groups: num(groups), method: tr(`sim.method.${state.method}`, state.method || '') }),
         state.backbone ? ` ${t('sim.model_used', { model: modelLabel(models, state.backbone) })}` : ''));
       if (cluster.status === 'done' && cluster.method) body.push(el('p', null, t(`sim.regroup.done.${cluster.method}`, { groups: num(cluster.groups || 0), min_size: num(cluster.min_size || 0), noise: num(cluster.noise || 0) })));
       if (state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
       if (state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: state.fiftyone_error })));
-      body.push(el('div', { class: 'sim-body' }, el('div', { class: 'sim-map', html: mapSvg(state.points) }), groupList()));
+      body.push(el('div', { class: 'sim-body' }, el('div', { class: 'sim-map' }, canvas), groupList()));
       body.push(el('p', { class: 'muted' }, t('sim.fo_hint')));
     }
     fill(node,
@@ -325,6 +405,5 @@ export function similarityBlock(page) {
 
   draw();
   /* the map has embeddings: "Show similar" can use them (#613) */
-  const hasMap = () => !!(state.points && (state.points.ids || []).length > 0);
   return { node, load, ready: hasMap };
 }

@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import tempfile
 import time
+import uuid
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -224,6 +225,7 @@ def run(
             **result,
             status=DONE,
             finished=now(),
+            points_version=uuid.uuid4().hex,
             phase="",
             backbone=model,
             unreadable=events.unreadable + missing,  # else the new map would be "outdated" at once

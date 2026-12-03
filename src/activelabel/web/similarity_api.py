@@ -90,18 +90,34 @@ def similarity_requirements(
 
 
 @router.get("/projects/{project_id}/curation/similarity")
-def similarity_state(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def similarity_state(project_id: int, points: bool = True, state: AppState = STATE) -> dict[str, Any]:
     """The similarity map of a project: state of the computation and, once done, the map and its groups.
+
+    The interface polls this while a map is computed; with ``points=0`` the answer leaves the (large) points
+    out and says which version of them the map has, so the points are read once per map (#814).
 
     Args:
         project_id: Id of the project.
+        points: ``False`` leaves ``points`` out of the answer.
         state: The shared state of the application.
 
     Returns:
-        The saved state (``{}`` when the map was never computed) with ``outdated``.
+        The saved state (``{}`` when the map was never computed) with ``outdated``, ``points_count`` (images
+        on the map) and ``points_version`` (changes when the points do: a new map or a regrouping).
     """
     active = _active_ids(state, project_id)
-    return similarity_job.state(state.runner, state.store.dir(project_id), active)
+    data = similarity_job.state(state.runner, state.store.dir(project_id), active)
+    if not data:
+        return data
+    shown = data.get("points") or {}
+    data = {
+        **data,
+        "points_count": len(shown.get("ids") or []),
+        "points_version": str(data.get("points_version") or ""),
+    }
+    if not points:
+        data.pop("points", None)
+    return data
 
 
 @router.post("/projects/{project_id}/curation/similarity")
