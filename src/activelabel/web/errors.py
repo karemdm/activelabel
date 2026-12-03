@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.annotate.base import ToolError
+from activelabel.curation.state_store import JobRunning
 from activelabel.errors import CodedError
 from activelabel.jobs import database_failure
 from activelabel.optional import FeatureMissing, require_fiftyone
@@ -45,14 +46,17 @@ class ApiError(HTTPException):
 def bad_request(exc: Exception) -> HTTPException:
     """HTTP 400 for a rejected input (keeps the code of a :class:`~activelabel.errors.CodedError`).
 
+    A job that is already queued or running (:class:`~activelabel.curation.state_store.JobRunning`) is a
+    conflict: HTTP 409.
+
     Args:
         exc: The error that rejected the input.
 
     Returns:
-        A coded API error (HTTP 400) when ``exc`` has a code, else a plain HTTP 400.
+        A coded API error (HTTP 400, or 409 for a running job) when ``exc`` has a code, else a plain HTTP 400.
     """
     if isinstance(exc, CodedError):
-        return ApiError(400, exc.code, message_of(exc), **exc.params)
+        return ApiError(409 if isinstance(exc, JobRunning) else 400, exc.code, message_of(exc), **exc.params)
     return HTTPException(400, message_of(exc))
 
 
@@ -87,6 +91,22 @@ async def damaged_file(request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(
         {"detail": str(exc), "code": "file_damaged", "params": {"file": getattr(exc, "file", "")}},
         status_code=500,
+    )
+
+
+async def job_running(request: Request, exc: Exception) -> JSONResponse:
+    """Exception handler: HTTP 409 for a job that is already queued or running.
+
+    Args:
+        request: The request that failed (unused).
+        exc: The :class:`~activelabel.curation.state_store.JobRunning` raised.
+
+    Returns:
+        The JSON response with the code of the job (``uniqueness_running``...).
+    """
+    return JSONResponse(
+        {"detail": str(exc), "code": getattr(exc, "code", ""), "params": getattr(exc, "params", {})},
+        status_code=409,
     )
 
 
@@ -227,4 +247,5 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(ApiError, api_error)
     app.add_exception_handler(DamagedFile, damaged_file)
+    app.add_exception_handler(JobRunning, job_running)
     app.add_exception_handler(Exception, unexpected_error)

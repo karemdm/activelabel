@@ -22,6 +22,7 @@ import numpy as np
 from activelabel import fiftyone_bridge, optional
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.curation import embedding_models, issues, similarity, similarity_fiftyone
+from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels import load_annotations
@@ -88,6 +89,18 @@ class _Events:
             self._progress.update(done=event.get("step"), total=event.get("steps"))
 
 
+def lifecycle(project_dir: Path) -> ToolJob:
+    """The lifecycle of the computation of the map (its state is ``similarity.json``).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        The lifecycle.
+    """
+    return ToolJob.of(similarity.SimilarityStore(project_dir), WORKER, "similarity_running")
+
+
 def start(
     runner: TrainingRunner,
     project: Project,
@@ -95,7 +108,7 @@ def start(
     device: str = "auto",
     model: str = BACKBONE,
 ) -> dict[str, Any]:
-    """Queue the computation of the map (the caller checked that none is queued or running).
+    """Queue the computation of the map.
 
     Args:
         runner: The training runner (the job waits in the global queue, in the lane of its device).
@@ -109,22 +122,21 @@ def start(
 
     Raises:
         CodedError: ``embedding_model_unknown`` for a model that is not offered.
+        JobRunning: ``similarity_running`` when a computation is already queued or running.
     """
     embedding_models.get(model)
-    store = similarity.SimilarityStore(project_dir)
-    with store.lock:  # the job starts only after its id is saved (it reads the state first)
-        store.update(
-            status=QUEUED, created=now(), started="", finished="", error="", fiftyone_error="", phase=""
-        )
-        job_id = runner.enqueue_tool(
-            project.id,
-            KIND,
-            partial(run, runner, project, project_dir, device, model),
-            {},
-            device=device,
-            on_cancel=partial(cancel, runner, project.id, project_dir),
-        )
-        return store.update(job=job_id)
+    enqueue = partial(
+        runner.enqueue_tool,
+        project.id,
+        KIND,
+        partial(run, runner, project, project_dir, device, model),
+        {},
+        device=device,
+        on_cancel=partial(cancel, runner, project.id, project_dir),
+    )
+    return lifecycle(project_dir).start(
+        runner, enqueue, created=now(), started="", finished="", error="", fiftyone_error="", phase=""
+    )
 
 
 def state(runner: TrainingRunner, project_dir: Path, active_ids: set[str]) -> dict[str, Any]:
@@ -141,10 +153,7 @@ def state(runner: TrainingRunner, project_dir: Path, active_ids: set[str]) -> di
     Returns:
         The saved state (``{}`` without a map) with ``outdated`` (the images changed since the map was made).
     """
-    store = similarity.SimilarityStore(project_dir)
-    data = store.read()
-    if data.get("status") in ACTIVE and runner.tool_job(str(data.get("job") or "")) is None:
-        data = store.update(status=FAILED, error="interrupted", finished=now(), phase="")
+    data = lifecycle(project_dir).state(runner)
     if not data:
         return {}
     return {**data, "outdated": similarity.is_outdated(data, active_ids)}
@@ -161,15 +170,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
     Returns:
         The saved state.
     """
-    store = similarity.SimilarityStore(project_dir)
-    with store.lock:
-        data = store.read()
-        if data.get("status") not in ACTIVE:
-            return data
-        runner.cancel_tool(project_id, str(data.get("job") or ""), WORKER)
-        if data.get("status") == QUEUED:
-            return store.update(status=CANCELLED, finished=now(), phase="")
-    return data
+    return lifecycle(project_dir).cancel(runner, project_id)
 
 
 def run(

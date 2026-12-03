@@ -82,6 +82,19 @@ def test_one_computation_at_a_time_and_cancel(client, monkeypatch):
     assert test_client.post("/api/projects/9/curation/uniqueness/cancel").status_code == 404
 
 
+def test_a_start_that_passed_the_check_before_another_saved_is_refused(client, monkeypatch):
+    test_client, state, _ = client
+    save_vectors(state)
+    monkeypatch.setattr(uniqueness_job.uniqueness, "scores", slow_scores)
+    assert test_client.post(URL).json()["status"] == "queued"
+    job = uniqueness_job.state(state.runner, state.store.dir(1))["job"]
+    monkeypatch.setattr(uniqueness_job, "state", lambda *args: {})  # the API's check saw nothing queued
+    second = test_client.post(URL)
+    assert second.status_code == 409 and second.json()["code"] == "uniqueness_running"
+    assert uniqueness_job.lifecycle(state.store.dir(1)).read()["job"] == job  # Cancel still stops the one job
+    test_client.post(f"{URL}/cancel")
+
+
 def test_new_images_make_the_scores_outdated(client):
     test_client, state, tmp_path = client
     save_vectors(state)

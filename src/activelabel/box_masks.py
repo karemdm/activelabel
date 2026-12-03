@@ -36,7 +36,7 @@ from typing import Any
 
 from activelabel import preannotate
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.curation.state_store import StateStore
+from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE as IMAGE_ACTIVE
 from activelabel.images.manifest import Manifest
@@ -125,6 +125,18 @@ def store(project_dir: Path) -> StateStore:
         The store of ``box_masks.json``.
     """
     return StateStore(project_dir, STATE_FILE)
+
+
+def lifecycle(project_dir: Path) -> ToolJob:
+    """The lifecycle of the masks job (its state is ``box_masks.json``).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        The lifecycle.
+    """
+    return ToolJob.of(store(project_dir), WORKER, "box_masks_running")
 
 
 def to_segment(label: Label) -> bool:
@@ -457,7 +469,7 @@ def start(
     device: str = "auto",
     video: bool = False,
 ) -> dict[str, Any]:
-    """Queue the masks of the chosen images (the caller checked that none is queued or running).
+    """Queue the masks of the chosen images.
 
     Args:
         runner: The training runner (the job waits in the global queue, in the lane of its device).
@@ -474,35 +486,35 @@ def start(
 
     Raises:
         CodedError: ``sam_model_unknown`` for a model that is not offered.
+        JobRunning: ``box_masks_running`` when a masks job is already queued or running.
     """
     get_model(model)
-    state = store(project_dir)
-    with state.lock:  # the job starts only after its id is saved (it reads the state first)
-        state.update(
-            status=QUEUED,
-            created=now(),
-            started="",
-            finished="",
-            error="",
-            phase="",
-            message="",
-            model=model,
-            task=task_id,
-            device=device,
-            video=video,
-            done=0,
-            total=len(images),
-            result={},
-        )
-        job_id = runner.enqueue_tool(
-            project.id,
-            KIND,
-            partial(run, runner, project, project_dir, list(images), model, device, video=video),
-            {"task": task_id, "images": len(images), "video": video},
-            device=device,
-            on_cancel=partial(cancel, runner, project.id, project_dir),
-        )
-        return state.update(job=job_id)
+    enqueue = partial(
+        runner.enqueue_tool,
+        project.id,
+        KIND,
+        partial(run, runner, project, project_dir, list(images), model, device, video=video),
+        {"task": task_id, "images": len(images), "video": video},
+        device=device,
+        on_cancel=partial(cancel, runner, project.id, project_dir),
+    )
+    return lifecycle(project_dir).start(
+        runner,
+        enqueue,
+        created=now(),
+        started="",
+        finished="",
+        error="",
+        phase="",
+        message="",
+        model=model,
+        task=task_id,
+        device=device,
+        video=video,
+        done=0,
+        total=len(images),
+        result={},
+    )
 
 
 def current(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
@@ -515,11 +527,7 @@ def current(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
     Returns:
         The saved state (``{}`` when the job was never asked for).
     """
-    state = store(project_dir)
-    data = state.read()
-    if data.get("status") in ACTIVE and runner.tool_job(str(data.get("job") or "")) is None:
-        data = state.update(status=FAILED, error="interrupted", finished=now(), phase="")
-    return data
+    return lifecycle(project_dir).state(runner)
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
@@ -533,15 +541,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
     Returns:
         The saved state.
     """
-    state = store(project_dir)
-    with state.lock:
-        data = state.read()
-        if data.get("status") not in ACTIVE:
-            return data
-        runner.cancel_tool(project_id, str(data.get("job") or ""), WORKER)
-        if data.get("status") == QUEUED:
-            return state.update(status=CANCELLED, finished=now(), phase="")
-    return data
+    return lifecycle(project_dir).cancel(runner, project_id)
 
 
 class _Events:

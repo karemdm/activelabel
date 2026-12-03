@@ -27,7 +27,7 @@ import numpy as np
 from activelabel import fiftyone_bridge, optional
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.curation import embedding_models, similarity, text_search, text_search_fiftyone
-from activelabel.curation.state_store import StateStore
+from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
@@ -149,8 +149,21 @@ def store_of(kind: str, project_dir: Path) -> StateStore:
     )
 
 
+def lifecycle(kind: str, project_dir: Path) -> ToolJob:
+    """The lifecycle of a kind of job (its state is the kind's file).
+
+    Args:
+        kind: ``SEARCH`` or ``ZERO_SHOT``.
+        project_dir: Folder of the project.
+
+    Returns:
+        The lifecycle.
+    """
+    return ToolJob.of(store_of(kind, project_dir), WORKER, f"{kind}_running")
+
+
 def start_search(runner: TrainingRunner, project: Project, project_dir: Path, query: str) -> dict[str, Any]:
-    """Queue a search by description (the caller checked that none is queued or running).
+    """Queue a search by description.
 
     Args:
         runner: The training runner (its queue holds the heavy jobs of every project).
@@ -163,7 +176,8 @@ def start_search(runner: TrainingRunner, project: Project, project_dir: Path, qu
 
     Raises:
         CodedError: the errors of :func:`text_search.clean_text`, :func:`map_model` and
-            :func:`check_environment` (texts not embedded before need the environment).
+            :func:`check_environment` (texts not embedded before need the environment);
+            ``text_search_running`` (:class:`JobRunning`) when a search is already queued or running.
     """
     cleaned = text_search.clean_text(query)
     model = map_model(project_dir)
@@ -176,7 +190,7 @@ def start_search(runner: TrainingRunner, project: Project, project_dir: Path, qu
 def start_zero_shot(
     runner: TrainingRunner, project: Project, project_dir: Path, template: str = text_search.DEFAULT_TEMPLATE
 ) -> dict[str, Any]:
-    """Queue a zero-shot classification with the project's classes (the caller checked none is active).
+    """Queue a zero-shot classification with the project's classes.
 
     Args:
         runner: The training runner.
@@ -189,7 +203,8 @@ def start_zero_shot(
 
     Raises:
         CodedError: the errors of :func:`zero_shot_classes`, :func:`text_search.class_prompts`,
-            :func:`map_model` and :func:`check_environment`.
+            :func:`map_model` and :func:`check_environment`; ``zero_shot_running`` (:class:`JobRunning`)
+            when a classification is already queued or running.
     """
     classes = zero_shot_classes(project)
     prompts = text_search.class_prompts(classes, template)
@@ -226,28 +241,30 @@ def _start(
 
     Returns:
         The saved state.
+
+    Raises:
+        JobRunning: ``text_search_running`` or ``zero_shot_running`` when the same job is queued or running.
     """
-    store = store_of(kind, project_dir)
-    with store.lock:  # the job starts only after its id is saved (it reads the state first)
-        store.update(
-            status=QUEUED,
-            created=now(),
-            started="",
-            finished="",
-            error="",
-            fiftyone_error="",
-            phase="",
-            asked=asked,
-        )
-        job_id = runner.enqueue_tool(
-            project.id,
-            kind,
-            partial(run, runner, project, project_dir, kind, texts, finish),
-            {},
-            device=CPU,
-            on_cancel=partial(cancel, runner, project.id, project_dir, kind),
-        )
-        return store.update(job=job_id)
+    enqueue = partial(
+        runner.enqueue_tool,
+        project.id,
+        kind,
+        partial(run, runner, project, project_dir, kind, texts, finish),
+        {},
+        device=CPU,
+        on_cancel=partial(cancel, runner, project.id, project_dir, kind),
+    )
+    return lifecycle(kind, project_dir).start(
+        runner,
+        enqueue,
+        created=now(),
+        started="",
+        finished="",
+        error="",
+        fiftyone_error="",
+        phase="",
+        asked=asked,
+    )
 
 
 def state(runner: TrainingRunner, project_dir: Path, kind: str) -> dict[str, Any]:
@@ -264,10 +281,7 @@ def state(runner: TrainingRunner, project_dir: Path, kind: str) -> dict[str, Any
     Returns:
         The saved state (``{}`` before the first one), with ``outdated``.
     """
-    store = store_of(kind, project_dir)
-    data = store.read()
-    if data.get("status") in ACTIVE and runner.tool_job(str(data.get("job") or "")) is None:
-        data = store.update(status=FAILED, error="interrupted", finished=now(), phase="")
+    data = lifecycle(kind, project_dir).state(runner)
     if not data:
         return {}
     shown = similarity.SimilarityStore(project_dir).read().get("backbone")
@@ -286,15 +300,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path, kind: str
     Returns:
         The saved state.
     """
-    store = store_of(kind, project_dir)
-    with store.lock:
-        data = store.read()
-        if data.get("status") not in ACTIVE:
-            return data
-        runner.cancel_tool(project_id, str(data.get("job") or ""), WORKER)
-        if data.get("status") == QUEUED:
-            return store.update(status=CANCELLED, finished=now(), phase="")
-    return data
+    return lifecycle(kind, project_dir).cancel(runner, project_id)
 
 
 def run(

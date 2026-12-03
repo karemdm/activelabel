@@ -17,6 +17,7 @@ from typing import Any
 from activelabel import fiftyone_bridge, optional
 from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.curation import fiftyone_runs, similarity, uniqueness
+from activelabel.curation.state_store import ToolJob
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
@@ -32,8 +33,20 @@ FIELD = "uniqueness"  # field of the FiftyOne samples
 ACTIVE = (QUEUED, RUNNING)
 
 
+def lifecycle(project_dir: Path) -> ToolJob:
+    """The lifecycle of the scoring (its state is ``uniqueness.json``).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        The lifecycle (the scoring has no worker process: cancelling stops it between two chunks).
+    """
+    return ToolJob.of(uniqueness.UniquenessStore(project_dir), KIND, "uniqueness_running")
+
+
 def start(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[str, Any]:
-    """Queue the scoring (the caller checked that none is queued or running).
+    """Queue the scoring.
 
     Args:
         runner: The training runner (its queue holds the heavy jobs of every project).
@@ -45,23 +58,24 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[s
 
     Raises:
         CodedError: ``similarity_map_needed`` when the similarity map (its embeddings) was never computed.
+        JobRunning: ``uniqueness_running`` when a scoring is already queued or running.
     """
     if similarity.SimilarityStore(project_dir).load_map_vectors() is None:
         raise CodedError(
             "similarity_map_needed", "Compute the similarity map first: uniqueness uses its embeddings."
         )
-    store = uniqueness.UniquenessStore(project_dir)
-    with store.lock:  # the job starts only after its id is saved (it reads the state first)
-        store.update(status=QUEUED, created=now(), started="", finished="", error="", fiftyone_error="")
-        job_id = runner.enqueue_tool(
-            project.id,
-            KIND,
-            partial(run, project, project_dir),
-            {},
-            device=CPU,
-            on_cancel=partial(cancel, runner, project.id, project_dir),
-        )
-        return store.update(job=job_id)
+    enqueue = partial(
+        runner.enqueue_tool,
+        project.id,
+        KIND,
+        partial(run, project, project_dir),
+        {},
+        device=CPU,
+        on_cancel=partial(cancel, runner, project.id, project_dir),
+    )
+    return lifecycle(project_dir).start(
+        runner, enqueue, created=now(), started="", finished="", error="", fiftyone_error=""
+    )
 
 
 def state(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
@@ -74,11 +88,7 @@ def state(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
     Returns:
         The saved state (``{}`` before the first scoring).
     """
-    store = uniqueness.UniquenessStore(project_dir)
-    data = store.read()
-    if data.get("status") in ACTIVE and runner.tool_job(str(data.get("job") or "")) is None:
-        data = store.update(status=FAILED, error="interrupted", finished=now())
-    return data
+    return lifecycle(project_dir).state(runner)
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:
@@ -92,15 +102,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
     Returns:
         The saved state.
     """
-    store = uniqueness.UniquenessStore(project_dir)
-    with store.lock:
-        data = store.read()
-        if data.get("status") not in ACTIVE:
-            return data
-        runner.cancel_tool(project_id, str(data.get("job") or ""), KIND)
-        if data.get("status") == QUEUED:
-            return store.update(status=CANCELLED, finished=now())
-    return data
+    return lifecycle(project_dir).cancel(runner, project_id)
 
 
 def run(project: Project, project_dir: Path, progress: Progress) -> None:

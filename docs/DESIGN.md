@@ -411,8 +411,16 @@ dropped); the ones that were running are listed as `interrupted`: a training run
 (`interrupted`) and can be resumed from its last checkpoint (docs/TRAINING.md), the others are asked again.
 Before that, workers left running by an abrupt stop are stopped and their temporary folders removed
 (`training/orphans.py`; docs/TRAINING.md, *Storage*).
-A similarity map, a regrouping of it, a uniqueness scoring, a text search, a zero-shot classification, a label check or a model evaluation is not queued again: one left queued or running is shown as `interrupted` and is computed
-again from its button.
+A similarity map, a regrouping of it, a uniqueness scoring, a text search, a zero-shot classification, a label
+check, a model evaluation, masks from boxes or the check of an own model is not queued again: one left queued or
+running is shown as `interrupted` and is computed again from its button.
+
+These eight analysis jobs share one lifecycle, `ToolJob` in `activelabel.curation.state_store`: the job's state
+is an entry of a JSON state file, and every change that depends on it happens under that file's lock. Starting
+checks "not queued or running", saves `queued` and puts the job in the queue as one step, so two starts at the
+same time (two tabs, a repeated request) queue one job and the other gets HTTP 409 `<kind>_running`. Reading
+the state (the page's polling) writes nothing while the queue knows the job; a job the queue no longer knows is
+recorded as `interrupted` only once the lock is held, so a job being queued is never marked by mistake.
 
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
