@@ -1,7 +1,10 @@
+from dataclasses import replace
+
 import pytest
 import yaml
 
-from activelabel.training.catalog import MODELS, TILE_PARAM_NAMES
+from activelabel.training import config as config_module
+from activelabel.training.catalog import MODELS, TILE_PARAM_NAMES, get_model
 from activelabel.training.config import MAX_GRID, ConfigError, RunConfig, validate
 
 
@@ -222,3 +225,132 @@ def test_tile_settings_are_checked_and_refused_for_other_kinds():
         with pytest.raises(ConfigError) as error:
             validate(_cfg(**kw), project)
         assert error.value.code == "tiles_kind_unsupported"
+
+
+# -- the model as a grid dimension (#730) ------------------------------------------------------------------
+
+
+def _models(*ids, **kw):
+    return RunConfig(**{"dataset": 1, "model": "", "models": list(ids), "mode": "grid", **kw})
+
+
+def test_models_are_trained_smallest_first_and_the_first_is_the_model():
+    cfg = validate(_models("resnet50", "resnet18", "densenet121"), "classification")
+    assert cfg.models == ["densenet121", "resnet18", "resnet50"] and cfg.model == "densenet121"
+    assert cfg.grid == {} and cfg.grid_size() == 3 and cfg.is_composite()
+    assert cfg.model_ids() == cfg.models and _cfg().model_ids() == ["resnet18"]
+    one = validate(_models("resnet34", mode="single"), "classification")
+    assert one.models is None and one.model == "resnet34" and "models" not in one.to_dict()
+
+
+def test_from_dict_takes_the_model_from_models_and_keeps_them_in_the_yaml():
+    cfg = RunConfig.from_dict({"dataset": 1, "models": ["resnet34", "resnet18"], "mode": "grid"})
+    assert cfg.model == "resnet34" and cfg.models == ["resnet34", "resnet18"]
+    checked = validate(cfg, "classification")
+    text = checked.to_yaml()
+    assert yaml.safe_load(text)["models"] == ["resnet18", "resnet34"]
+    assert list(yaml.safe_load(text))[:5] == ["dataset", "dataset_fingerprint", "fold", "model", "models"]
+    assert RunConfig.from_yaml(text) == checked
+    assert "models" not in _cfg().to_dict()  # old configurations stay as they were
+
+
+@pytest.mark.parametrize(
+    "models, project, code",
+    [
+        ("resnet18", "classification", "models_not_list"),
+        ([], "classification", "models_not_list"),
+        (["resnet18", 3], "classification", "models_not_list"),
+        (["resnet18", "resnet18"], "classification", "models_repeat"),
+        (["resnet18", "nope"], "classification", "model_unknown"),
+        (["resnet18", "yolov8n"], "classification", "model_wrong_type"),
+        (["lraspp_mobilenet_v3_large", "maskrcnn_resnet50_fpn"], "segmentation", "models_task_kind_mixed"),
+    ],
+)
+def test_models_errors(models, project, code):
+    with pytest.raises(ConfigError) as error:
+        validate(RunConfig.from_dict({"dataset": 1, "models": models, "mode": "grid"}), project)
+    assert error.value.code == code
+
+
+def test_mixed_kinds_name_the_models_of_the_other_kind():
+    with pytest.raises(ConfigError) as error:
+        validate(_models("lraspp_mobilenet_v3_large", "maskrcnn_resnet50_fpn"), "segmentation")
+    assert error.value.params == {"models": ["maskrcnn_resnet50_fpn"], "model": "lraspp_mobilenet_v3_large"}
+
+
+def test_mode_must_match_the_number_of_models():
+    with pytest.raises(ConfigError) as error:
+        validate(_models("resnet18", "resnet34", mode="single"), "classification")
+    assert error.value.code == "single_run_has_models"
+    with pytest.raises(ConfigError) as error:
+        validate(_models("resnet18"), "classification")
+    assert error.value.code == "grid_needs_lists"
+
+
+def test_models_count_against_the_limit_with_the_lists_and_the_folds():
+    grid = {"lr": [0.1, 0.01], "batch_size": [4, 8, 16, 32]}
+    ok = validate(_models("resnet18", "resnet34", "resnet50", grid=grid, fold="all"), "classification", 2)
+    assert ok.grid_size() == 24 and len(ok.children(2)) == 48
+    with pytest.raises(ConfigError) as error:
+        validate(_models("resnet18", "resnet34", "resnet50", grid=grid, fold="all"), "classification", 3)
+    assert error.value.code == "grid_too_big" and error.value.params["total"] == 72
+
+
+def test_values_are_checked_against_every_model_and_name_it():
+    with pytest.raises(ConfigError) as error:
+        validate(_models("yolo26n", "resnet18", grid={"lr": [0.1, 0.01]}), "detection")
+    assert error.value.code == "model_wrong_type" and error.value.params["model"] == "resnet18"
+    with pytest.raises(ConfigError) as error:
+        validate(
+            _models("yolo26n", "fasterrcnn_mobilenet_v3_large_fpn", params={"mosaic": True}), "detection"
+        )
+    assert error.value.code == "param_unknown"
+    assert error.value.params["model"] == "fasterrcnn_mobilenet_v3_large_fpn"
+    with pytest.raises(ConfigError) as error:
+        validate(_models("resnet18", "resnet34", grid={"epochs": [0, 2]}), "classification")
+    assert error.value.code == "param_min" and error.value.params["model"] == "resnet18"
+
+
+def test_each_model_keeps_its_defaults_and_drops_what_its_library_has_not_got():
+    detector = "fasterrcnn_mobilenet_v3_large_fpn"
+    cfg = validate(
+        _models("yolo26l", detector, grid={"grad_clip": [0.0, 1.0]}, params={"epochs": 2}), "detection"
+    )
+    assert cfg.grid == {"grad_clip": [0.0, 1.0]}
+    kids = cfg.expand()
+    assert [(k.model, k.params.get("grad_clip")) for k in kids] == [
+        (detector, 0.0),
+        ("yolo26l", None),
+        (detector, 1.0),
+        ("yolo26l", None),
+    ]
+    assert all(k.params["epochs"] == 2 and "batch_size" not in k.params for k in kids)
+    batches = {k.model: k.effective_params()["batch_size"] for k in kids}
+    assert batches == {m: get_model(m).param("batch_size").default for m in (detector, "yolo26l")}
+
+
+def test_models_are_inside_each_combination_and_folds_inside_each_model():
+    cfg = validate(_models("resnet34", "resnet18", grid={"lr": [0.1, 0.01]}, fold="all"), "classification", 2)
+    kids = cfg.children(2)
+    assert [(k.params["lr"], k.model, k.fold) for k in kids] == [
+        (0.1, "resnet18", 0),
+        (0.1, "resnet18", 1),
+        (0.1, "resnet34", 0),
+        (0.1, "resnet34", 1),
+        (0.01, "resnet18", 0),
+        (0.01, "resnet18", 1),
+        (0.01, "resnet34", 0),
+        (0.01, "resnet34", 1),
+    ]
+    assert all(k.models is None and k.mode == "single" and not k.grid for k in kids)
+
+
+def test_a_start_from_pretrained_weights_is_refused_for_a_model_without_them(monkeypatch):
+    bare = replace(config_module.get_model("resnet34"), supports_pretrained=False)
+    real = config_module.get_model
+    monkeypatch.setattr(config_module, "get_model", lambda i: bare if i == "resnet34" else real(i))
+    with pytest.raises(ConfigError) as error:
+        validate(_models("resnet18", "resnet34", grid={"start": ["scratch", "transfer"]}), "classification")
+    assert error.value.code == "model_no_pretrained" and error.value.params == {"model": "resnet34"}
+    ok = validate(_models("resnet18", "resnet34", start="scratch"), "classification")
+    assert ok.models == ["resnet18", "resnet34"]

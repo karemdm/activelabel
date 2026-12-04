@@ -24,6 +24,7 @@ KEYS = (
     "dataset_fingerprint",
     "fold",
     "model",
+    "models",
     "start",
     "mode",
     "metric",
@@ -45,7 +46,9 @@ class RunConfig:
         dataset: dataset version number.
         dataset_fingerprint: fingerprint of that version when the run was created.
         fold: ``None`` (version without folds), ``"all"`` or a fold index (K-fold versions).
-        model: catalogue id.
+        model: catalogue id (with ``models``: the first of them in the order the run trains them).
+        models: the catalogue ids the grid varies as one more dimension (#730), in the order the run trains
+            them; ``None`` when the run has one model.
         start: ``transfer``, ``finetune`` or ``scratch``.
         mode: ``single`` or ``grid``.
         params: hyperparameters set explicitly (the rest take the catalogue default).
@@ -66,18 +69,23 @@ class RunConfig:
     metric: str = ""
     dataset_fingerprint: str = ""
     augmentations: list[dict[str, Any]] | None = None
+    models: list[str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Plain dict in a stable key order (params and grid sorted by name).
 
         Returns:
-            The options as a dict; ``augmentations`` only when there is a list.
+            The options as a dict; ``models`` and ``augmentations`` only when there is a list.
         """
-        out = {
+        out: dict[str, Any] = {
             "dataset": self.dataset,
             "dataset_fingerprint": self.dataset_fingerprint,
             "fold": self.fold,
             "model": self.model,
+        }
+        if self.models is not None:
+            out["models"] = list(self.models)
+        out |= {
             "start": self.start,
             "mode": self.mode,
             "metric": self.metric,
@@ -99,8 +107,8 @@ class RunConfig:
             The configuration (not yet checked against the catalogue: see ``validate``).
 
         Raises:
-            ConfigError: not a mapping, unknown key (for example a device or a path), or a missing
-                dataset or model.
+            ConfigError: not a mapping, unknown key (for example a device or a path), a missing dataset or
+                model (``models`` may take the place of ``model``), or ``models`` not a list of ids.
         """
         if not isinstance(data, dict):
             raise ConfigError("config_not_mapping", "The configuration must be a mapping of options.")
@@ -111,8 +119,9 @@ class RunConfig:
                 f"Unknown option(s): {', '.join(sorted(map(str, unknown)))}.",
                 options=sorted(map(str, unknown)),
             )
+        models = _model_ids(data.get("models"))
         for key in ("dataset", "model"):
-            if data.get(key) in (None, ""):
+            if data.get(key) in (None, "") and not (key == "model" and models):
                 raise ConfigError("config_choose", f"Choose the {key}.", field=key)
         params, grid = data.get("params") or {}, data.get("grid") or {}
         if not isinstance(params, dict) or not isinstance(grid, dict):
@@ -124,7 +133,7 @@ class RunConfig:
             raise ConfigError("dataset_not_number", "The dataset version must be a number.")
         return cls(
             dataset=dataset,
-            model=str(data["model"]),
+            model=str(data.get("model") or (models or [""])[0]),
             fold=data.get("fold"),
             start=data.get("start") or "transfer",
             mode=data.get("mode") or "single",
@@ -133,6 +142,7 @@ class RunConfig:
             metric=data.get("metric") or "",
             dataset_fingerprint=data.get("dataset_fingerprint") or "",
             augmentations=data.get("augmentations"),
+            models=models,
         )
 
     def to_yaml(self) -> str:
@@ -165,9 +175,17 @@ class RunConfig:
         """How many runs the grid makes (1 without a grid).
 
         Returns:
-            The product of the lengths of the grid lists (folds not counted).
+            The product of the lengths of the grid lists and of the number of models (folds not counted).
         """
-        return math.prod(len(v) for v in self.grid.values()) if self.grid else 1
+        return math.prod(len(v) for v in self.grid.values()) * len(self.model_ids())
+
+    def model_ids(self) -> list[str]:
+        """The catalogue ids this run trains, in the order it trains them.
+
+        Returns:
+            ``models``, or ``[model]`` when the run has one model.
+        """
+        return list(self.models) if self.models else [self.model]
 
     def effective_params(self, model: ModelSpec | None = None) -> dict[str, Any]:
         """Every parameter of the model (catalogue default unless set here), ``start`` included.
@@ -200,8 +218,8 @@ class RunConfig:
     def children(self, folds: int) -> list[RunConfig]:
         """Single-mode, single-fold configurations of the trainings this run makes.
 
-        Ordered by grid combination, then fold (``folds`` children per combination when the fold is
-        ``"all"``; one otherwise).
+        Ordered by grid combination (models inside), then fold (``folds`` children per combination when the
+        fold is ``"all"``; one otherwise).
 
         Args:
             folds: number of folds of the dataset version (used when the fold is ``"all"``).
@@ -215,37 +233,47 @@ class RunConfig:
     def expand(self) -> list[RunConfig]:
         """One single-mode configuration per grid combination, in a deterministic order.
 
-        Grid names are taken sorted; the first name changes slowest (``itertools.product``).
-        Without a grid it returns this configuration alone.
+        Grid names are taken sorted; the first name changes slowest (``itertools.product``). With ``models``
+        each combination of values is trained with every model in turn (models inside, #730), and a model
+        leaves out the settings its library has not got (``ModelSpec.without``). Without a grid or models it
+        returns this configuration alone.
 
         Returns:
             The configurations, one per combination.
         """
-        if not self.grid:
+        if not self.grid and not self.models:
             return [self]
         names = sorted(self.grid)
         out = []
         for combo in itertools.product(*(self.grid[n] for n in names)):
             values = dict(zip(names, combo, strict=True))
             start = values.pop("start", self.start)
-            out.append(
-                RunConfig(
-                    dataset=self.dataset,
-                    model=self.model,
-                    fold=self.fold,
-                    start=start,
-                    mode="single",
-                    params={**self.params, **values},
-                    metric=self.metric,
-                    dataset_fingerprint=self.dataset_fingerprint,
-                    augmentations=self.augmentations,
+            for model_id in self.model_ids():
+                spec = get_model(model_id)
+                without = spec.without if spec else ()
+                params = {k: v for k, v in {**self.params, **values}.items() if k not in without}
+                out.append(
+                    RunConfig(
+                        dataset=self.dataset,
+                        model=model_id,
+                        fold=self.fold,
+                        start=start,
+                        mode="single",
+                        params=params,
+                        metric=self.metric,
+                        dataset_fingerprint=self.dataset_fingerprint,
+                        augmentations=self.augmentations,
+                    )
                 )
-            )
         return out
 
 
 def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
     """Check a configuration against the catalogue and the dataset version.
+
+    With ``models`` (the model as one more dimension of a grid, #730) every fixed value and every grid value
+    is checked against each model, the models must share their kind of task, and the trainings counted
+    against :data:`MAX_GRID` are models x combinations x folds.
 
     Args:
         config: the configuration.
@@ -254,46 +282,21 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
 
     Returns:
         A normalised copy: default metric filled in, fold ``"all"`` for a K-fold version, the ``custom``
-        augmentation level set when a list of techniques is given.
+        augmentation level set when a list of techniques is given, ``models`` in the order the run trains
+        them (:func:`run_order`) with ``model`` the first of them (``models`` is ``None`` with one model).
 
     Raises:
         ConfigError: with a readable message (also for the augmentation techniques).
     """
-    model = get_model(config.model)
-    if model is None:
-        raise ConfigError("model_unknown", f"Unknown model '{config.model}'.", model=config.model)
-    if project_type not in model.types:
-        raise ConfigError(
-            "model_wrong_type",
-            f"The model '{config.model}' is not for {project_type} projects.",
-            model=config.model,
-            type=project_type,
-        )
+    models = run_order(_models_of(config, project_type))
     if config.mode not in MODES:
         raise ConfigError("mode_invalid", "The mode must be 'single' or 'grid'.")
     if config.start not in STARTS:
         raise ConfigError(
             "start_invalid", f"The start must be one of: {', '.join(STARTS)}.", choices=list(STARTS)
         )
-    if config.start != "scratch" and not model.supports_pretrained:
-        raise ConfigError(
-            "model_no_pretrained",
-            f"The model '{config.model}' has no pretrained weights: start from scratch.",
-            model=config.model,
-        )
-
-    fold = config.fold
-    if folds:
-        if fold is None:
-            fold = "all"
-        elif fold != "all" and (isinstance(fold, bool) or not isinstance(fold, int) or not 0 <= fold < folds):
-            raise ConfigError(
-                "fold_invalid", f"The fold must be 'all' or a number from 0 to {folds - 1}.", last=folds - 1
-            )
-    elif fold is not None:
-        raise ConfigError("fold_not_allowed", "This dataset version has no folds: leave the fold empty.")
-
-    metrics, default = METRICS[model.task_kind]
+    fold = _check_fold(config.fold, folds)
+    metrics, default = METRICS[models[0].task_kind]
     metric = config.metric or default
     if metric not in metrics:
         raise ConfigError(
@@ -301,40 +304,23 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
             f"The selection metric must be one of: {', '.join(metrics)}.",
             choices=list(metrics),
         )
-
-    _check_tiles(model, config)
-    params = _check_values(model, config.params)
-    grid: dict[str, list[Any]] = {}
-    for name, values in config.grid.items():
-        if name in model.without:
-            continue
-        if name in config.params:
-            raise ConfigError(
-                "param_fixed_and_grid",
-                f"'{name}' is both a fixed value and a grid list: use only one.",
-                name=name,
-            )
-        if not values:
-            raise ConfigError("grid_list_empty", f"The grid list of '{name}' is empty.", name=name)
-        checked = [_check_one(model, name, v) for v in values]
-        if len({repr(v) for v in checked}) != len(checked):
-            raise ConfigError("grid_list_repeats", f"The grid list of '{name}' repeats a value.", name=name)
-        grid[name] = checked
-    _check_schedule(model, params, grid)
-    if model.task_kind == "semantic":
+    params: dict[str, Any] = {}
+    for model in models:
+        _check_tiles(model, config)
+        params |= _check_values(model, config.params)
+    grid = _check_grid(models, config)
+    for model in models:
+        _check_pretrained(model, config.start, grid)
+        _check_schedule(model, params, grid)
+    if models[0].task_kind == "semantic":
         batches = [params["batch_size"]] if "batch_size" in params else []
         batches += grid.get("batch_size", [])
         if any(b < 2 for b in batches):
             raise ConfigError(
                 "segmentation_batch_size", "Segmentation models need a batch size of at least 2."
             )
-    if config.mode == "single" and grid:
-        raise ConfigError(
-            "single_run_has_grid", "A single run has no grid: use the grid mode or remove the lists."
-        )
-    if config.mode == "grid" and not grid:
-        raise ConfigError("grid_needs_lists", "Grid mode needs at least one list of values.")
-    size = math.prod(len(v) for v in grid.values()) if grid else 1
+    _check_mode(config.mode, grid, len(models))
+    size = math.prod(len(v) for v in grid.values()) * len(models)
     total = size * (folds if fold == "all" else 1)
     if total > MAX_GRID:
         what = "The grid makes" if fold != "all" else "The grid and the folds make"
@@ -348,7 +334,7 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
 
     return RunConfig(
         dataset=config.dataset,
-        model=config.model,
+        model=models[0].id,
         fold=fold,
         start=config.start,
         mode=config.mode,
@@ -356,8 +342,189 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
         grid=grid,
         metric=metric,
         dataset_fingerprint=config.dataset_fingerprint,
-        augmentations=_check_augmentations(model, params, grid, config.augmentations),
+        augmentations=_check_augmentations(models[0], params, grid, config.augmentations),
+        models=[m.id for m in models] if len(models) > 1 else None,
     )
+
+
+def run_order(models: list[ModelSpec]) -> list[ModelSpec]:
+    """The order a grid trains its models in: the smallest first, then the ones of unknown size (#730).
+
+    Args:
+        models: catalogue entries, in the order they were chosen.
+
+    Returns:
+        The models by ``params_m`` (ties and unknown sizes keep the order they were chosen in).
+    """
+    return sorted(models, key=lambda m: (m.params_m is None, m.params_m or 0.0))
+
+
+def _model_ids(value: Any) -> list[str] | None:
+    """The ``models`` option of a configuration, checked to be a list of ids.
+
+    Args:
+        value: the option as given (``None`` when absent).
+
+    Returns:
+        The ids, or ``None`` when the option is absent.
+
+    Raises:
+        ConfigError: ``models_not_list`` (not a list of non-empty texts, or an empty list).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, list) or not value or any(not isinstance(v, str) or not v for v in value):
+        raise ConfigError("models_not_list", "'models' must be a list of model ids.")
+    return list(value)
+
+
+def _models_of(config: RunConfig, project_type: str) -> list[ModelSpec]:
+    """The catalogue entries of a configuration's models, checked against the project type.
+
+    Args:
+        config: the configuration (``models``, else ``model``).
+        project_type: the project's type.
+
+    Returns:
+        The entries, in the order they were given.
+
+    Raises:
+        ConfigError: ``models_not_list``, ``models_repeat`` (params ``models``), ``model_unknown``,
+            ``model_wrong_type`` or ``models_task_kind_mixed`` (params ``models``: the ids of another kind of
+            task than ``model``, the first one).
+    """
+    ids = _model_ids(config.models) or [config.model]
+    repeated = sorted({i for i in ids if ids.count(i) > 1})
+    if repeated:
+        raise ConfigError(
+            "models_repeat", f"A model is chosen twice: {', '.join(repeated)}.", models=repeated
+        )
+    out = []
+    for model_id in ids:
+        model = get_model(model_id)
+        if model is None:
+            raise ConfigError("model_unknown", f"Unknown model '{model_id}'.", model=model_id)
+        if project_type not in model.types:
+            raise ConfigError(
+                "model_wrong_type",
+                f"The model '{model_id}' is not for {project_type} projects.",
+                model=model_id,
+                type=project_type,
+            )
+        out.append(model)
+    other = [m.id for m in out if m.task_kind != out[0].task_kind]
+    if other:
+        raise ConfigError(
+            "models_task_kind_mixed",
+            f"The models of a grid must do the same kind of task as {out[0].id}: {', '.join(other)} do not.",
+            models=other,
+            model=out[0].id,
+        )
+    return out
+
+
+def _check_fold(fold: Any, folds: int) -> int | str | None:
+    """Check the fold of a configuration against the dataset version.
+
+    Args:
+        fold: the fold option (``None``, ``"all"`` or an index).
+        folds: number of folds of the dataset version (0 when it has none).
+
+    Returns:
+        The fold; ``"all"`` for a K-fold version given none.
+
+    Raises:
+        ConfigError: ``fold_invalid`` or ``fold_not_allowed``.
+    """
+    if not folds:
+        if fold is not None:
+            raise ConfigError("fold_not_allowed", "This dataset version has no folds: leave the fold empty.")
+        return None
+    if fold is None:
+        return "all"
+    if fold != "all" and (isinstance(fold, bool) or not isinstance(fold, int) or not 0 <= fold < folds):
+        raise ConfigError(
+            "fold_invalid", f"The fold must be 'all' or a number from 0 to {folds - 1}.", last=folds - 1
+        )
+    return fold
+
+
+def _check_grid(models: list[ModelSpec], config: RunConfig) -> dict[str, list[Any]]:
+    """Check the grid lists against every model.
+
+    Args:
+        models: the run's catalogue entries.
+        config: the configuration (its fixed values and grid lists).
+
+    Returns:
+        The checked lists, without the settings no model's library has (``ModelSpec.without``).
+
+    Raises:
+        ConfigError: a name both fixed and a list, an empty list, a repeated value or a value not valid for
+            one of the models.
+    """
+    grid: dict[str, list[Any]] = {}
+    for name, values in config.grid.items():
+        owners = [m for m in models if name not in m.without]
+        if not owners:
+            continue
+        if name in config.params:
+            raise ConfigError(
+                "param_fixed_and_grid",
+                f"'{name}' is both a fixed value and a grid list: use only one.",
+                name=name,
+            )
+        if not values:
+            raise ConfigError("grid_list_empty", f"The grid list of '{name}' is empty.", name=name)
+        checked = [[_check_one(m, name, v) for v in values] for m in owners][0]
+        if len({repr(v) for v in checked}) != len(checked):
+            raise ConfigError("grid_list_repeats", f"The grid list of '{name}' repeats a value.", name=name)
+        grid[name] = checked
+    return grid
+
+
+def _check_pretrained(model: ModelSpec, start: str, grid: dict[str, list[Any]]) -> None:
+    """Refuse a start from pretrained weights for a model that has none (the fixed start or a grid list).
+
+    Args:
+        model: catalogue entry.
+        start: the fixed start of the configuration.
+        grid: the checked grid lists (``start`` may be one).
+
+    Raises:
+        ConfigError: ``model_no_pretrained``.
+    """
+    starts = grid.get("start") or [start]
+    if not model.supports_pretrained and any(s != "scratch" for s in starts):
+        raise ConfigError(
+            "model_no_pretrained",
+            f"The model '{model.id}' has no pretrained weights: start from scratch.",
+            model=model.id,
+        )
+
+
+def _check_mode(mode: str, grid: dict[str, list[Any]], models: int) -> None:
+    """Check that the mode matches the grid lists and the number of models.
+
+    Args:
+        mode: ``single`` or ``grid``.
+        grid: the checked grid lists.
+        models: how many models the run trains.
+
+    Raises:
+        ConfigError: a single run with lists (``single_run_has_grid``) or with several models
+            (``single_run_has_models``), or a grid with neither (``grid_needs_lists``).
+    """
+    if mode == "single" and grid:
+        raise ConfigError(
+            "single_run_has_grid", "A single run has no grid: use the grid mode or remove the lists."
+        )
+    if mode == "single" and models > 1:
+        raise ConfigError(
+            "single_run_has_models", "A single run trains one model: use the grid mode to compare models."
+        )
+    if mode == "grid" and not grid and models < 2:
+        raise ConfigError("grid_needs_lists", "Grid mode needs at least one list of values or two models.")
 
 
 def _values(model: ModelSpec, params: dict[str, Any], grid: dict[str, list[Any]], name: str) -> list[Any]:
@@ -484,7 +651,8 @@ def _check_one(model: ModelSpec, name: str, value: Any) -> Any:
         The value in its right Python type.
 
     Raises:
-        ConfigError: the model has no such hyperparameter, or the value is not valid for it.
+        ConfigError: the model has no such hyperparameter, or the value is not valid for it (the params
+            name the model as ``model``, for a grid of several models).
     """
     spec = model.param(name)
     if spec is None:
@@ -494,7 +662,7 @@ def _check_one(model: ModelSpec, name: str, value: Any) -> Any:
     try:
         return spec.check(value)
     except CodedError as error:
-        raise ConfigError(error.code, message_of(error), **error.params) from None
+        raise ConfigError(error.code, message_of(error), **{**error.params, "model": model.id}) from None
 
 
 def _check_values(model: ModelSpec, values: dict[str, Any]) -> dict[str, Any]:

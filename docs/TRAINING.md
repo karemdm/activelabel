@@ -182,7 +182,7 @@ Options chosen on the screen and saved in `config.yaml`:
 | --- | --- |
 | Data | dataset version; for K-fold versions, all folds or one fold |
 | Model | model; start: **transfer learning** (pretrained, backbone frozen, only the head trains) / **fine-tuning** (pretrained, everything trains; backbone learning rate × factor) / **from scratch** |
-| Mode | **single run**, **grid search** (lists of values for some hyperparameters: every combination is a run; at most 50). The values are separated by commas (`0.01, 0.001`); in Portuguese, where the comma is the decimal sign, by `;` or a comma followed by a space (`0,01; 0,001`), and a list of whole numbers by any comma. Thousands may be grouped the way the language writes them (`1.000` in Portuguese, `1,000` in English; `0.001` stays a decimal), and `0,1,0,2` in Portuguese is answered with the separator to use |
+| Mode | **single run**, **grid search** (lists of values for some hyperparameters, and optionally several models: every combination is a run; at most 50, see *Models as a grid dimension*). The values are separated by commas (`0.01, 0.001`); in Portuguese, where the comma is the decimal sign, by `;` or a comma followed by a space (`0,01; 0,001`), and a list of whole numbers by any comma. Thousands may be grouped the way the language writes them (`1.000` in Portuguese, `1,000` in English; `0.001` stays a decimal), and `0,1,0,2` in Portuguese is answered with the separator to use |
 | Hyperparameters | from the catalogue: epochs, batch size, gradient accumulation, learning rate, optimizer (SGD, Adam, AdamW), weight decay, gradient clipping, weight EMA, scheduler and warmup epochs, image size, resize policy, augmentation level (see below), early stopping patience, mixed precision, seed, deterministic mode, the backbone rate factor (fine-tuning only), and model-specific ones (label smoothing, class weights, class-balanced sampling, loss and focal gamma, trainable backbone layers, score threshold, tiles of large images) |
 | Device | *Automatic*, *CPU*, *GPU n* or *Apple GPU (MPS)*: where this run trains (see *Principles*); not part of the saved configuration |
 | Selection | metric that chooses the best epoch / best run, per type: classification accuracy (default) or macro F1; detection, instance segmentation and keypoints mAP50-95 (default) or mAP50; semantic segmentation mIoU (default) or pixel accuracy. Higher is better, except for the error metrics (RMSE and MAE, `catalog.LOWER_IS_BETTER`): the best epoch, the plateau schedule, the ranking of a grid and the comparison then take the lowest value (the spec says `lower_is_better`) |
@@ -399,7 +399,7 @@ A grid search or a run over *all folds* of a K-fold version trains several **chi
 another in the same place of the queue (never two at once, on the run's device) and the same temporary folder: every child works in it and uses its download caches, so the pretrained
 weights are downloaded once per run and reused by the next children (they are deleted with the folder when
 the run ends). Children are ordered by grid combination, then fold; at most 50
-trainings per run (combinations × folds). In the work queue the job of the run counts **epochs** over every
+trainings per run (models × combinations × folds). In the work queue the job of the run counts **epochs** over every
 child (`done` / `total` of `/api/queue`), so its time left covers the whole run; a child that stops before its
 last epoch (`patience`, a failure) takes the epochs it did not train out of the total. A child that fails is recorded and the others go on; the
 run fails only if every child fails, or when the failure would repeat in every child: then the grid **stops
@@ -555,12 +555,24 @@ The thresholds are named constants in the module.
 | `log.txt` | output of the training process (every child, each after a `== c<k>: … ==` line) |
 | `c<k>/` | a child of a grid / all-folds run: `config.yaml` (single mode, one fold), `metrics.jsonl`, `results.json` |
 
-For a grid / all-folds run, `run.json` lists `children` (`id`, `combo`, `fold`, `values`, `status`,
+For a grid / all-folds run, `run.json` lists `children` (`id`, `combo`, `fold`, `model`, `values`, `status`,
 `best`, `error`, `error_code`), `trainings`, `current` (the child training now), `best_child` and, when the grid
 stopped early, `stopped_at`; `results.json`
-adds `ranking` (`rank`, `combo`, `values`, `children`, `scores`, `mean`, `std`, `complete`, `closed`: every
+adds `ranking` (`rank`, `combo`, `values`, `model`, `params_m`, `children`, `scores`, `mean`, `std`, `complete`, `closed`: every
 child of the combination done or failed), `best_combo`, `best_child`, `best_value`, `folds`, `metric` and, for a
 cancelled run or a grid that stopped early, `partial: true`.
+
+**Models as a grid dimension.** A grid can also vary the model: the option `models` lists catalogue ids (for
+example YOLO generations × sizes n/s/m/l/x, several timm architectures, or smp decoder × encoder pairs) that
+do the same kind of task, and every combination of the grid lists is trained with each of them (`model` is
+then the first one; a configuration without `models` has one model, as before). A grid with two or more
+models needs no list of values. Each model keeps its own defaults for what the configuration leaves out (a
+large YOLO keeps its small batch); every fixed value and grid value is checked against every model, and the
+error names the model. The licences of all the models must be accepted. The run trains, for each combination
+of values, the models from the smallest (`params_m`) to the largest, so a run cancelled half way has tried
+every model; the weights of each model are downloaded once per run. A child's `values` has `model` when the
+grid varies it, and its entry always has `model`; the ranking rows have `model` and `params_m`. A model saved
+from such a run takes the configuration of its best child, so it is the model that child trained.
 
 *Repeat* (*Repetir*) opens the *New training* dialog filled with the run's `config.yaml` (model, start, mode,
 metric, fixed values or grid lists, the custom augmentation list, dataset version and fold, and the device of the
