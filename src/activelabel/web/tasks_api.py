@@ -28,6 +28,7 @@ from activelabel.tasks_store import (
     clean_name,
     jobs,
 )
+from activelabel.web.annotations_api import keep_uploaded_annotations
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.images_api import delete_image_files, ingest_uploads
 from activelabel.web.state import AppState, get_state
@@ -366,7 +367,8 @@ def create_task(
         state: The shared state of the application.
 
     Returns:
-        ``{task, report}``.
+        ``{task, report}``; when annotation files came along, ``report.annotations_token`` is the token of
+        the copy kept for step 2 (null when they could not be used).
     """
     manifest = state.manifest(project_id)
     store = TaskStore(state.store.dir(project_id))
@@ -386,6 +388,8 @@ def create_task(
                 {"code": "no_images_added", "message": "No image was added to the task.", "report": report},
             )
         task = store.create(task_name, size, added, open=open)
+    if report["other_files_count"]:  # annotation files came with the images: step 2 opens with their report
+        report["annotations_token"] = keep_uploaded_annotations(state, project_id, files)
     return {"task": _view(state, project_id, task), "report": report}
 
 
@@ -409,6 +413,8 @@ def append_images(project_id: int, task_id: int, files: FILES, state: AppState =
             raise ApiError(409, "task_closed", "This task is closed: its images are fixed.")
         report, added = ingest_uploads(manifest, files)
         store.append(task_id, added)
+    if report["other_files_count"]:
+        report["annotations_token"] = keep_uploaded_annotations(state, project_id, files)
     return report
 
 
