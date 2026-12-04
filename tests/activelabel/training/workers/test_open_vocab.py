@@ -181,9 +181,10 @@ def test_yolo_world_looks_for_the_queries_as_its_classes(world, monkeypatch):
 def test_a_real_yolo_world_built_from_its_configuration_runs(world, monkeypatch):
     """Ultralytics' YOLO-World v2 S without weights; random text features stand in for CLIP (no download)."""
     ultralytics = pytest.importorskip("ultralytics")
+    tasks = pytest.importorskip("ultralytics.nn.tasks")
     torch = world.torch
     monkeypatch.setattr(
-        ultralytics.nn.tasks.WorldModel,
+        tasks.WorldModel,
         "get_text_pe",
         lambda self, text, **kwargs: torch.randn(1, len(text), 512),
     )
