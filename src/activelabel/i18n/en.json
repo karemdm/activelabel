@@ -1961,6 +1961,7 @@
   "error.project_name_empty": "Give the project a name.",
   "error.project_name_taken": "A project named '{name}' already exists.",
   "error.workspace_in_use": "The workspace {workspace} is already in use by the ActiveLabel server at {url} (process {pid}). Stop that server, or start this one on another workspace (ACTIVELABEL_WORKSPACE).",
+  "error.workspace_newer": "The workspace {workspace} was written by a newer version of ActiveLabel (format {version}; this version reads up to {supported}). Update ActiveLabel to open it; nothing was changed.",
   "error.project_name_too_long": "The name is too long (at most {max} characters).",
   "error.project_not_found": "This project does not exist (it may have been deleted).",
   "error.description_too_long": "The description is too long (at most {max} characters).",

@@ -74,6 +74,17 @@ def test_a_second_server_on_the_same_workspace_stops_with_a_message(served, monk
     assert f"(processo {os.getpid()})" in err
 
 
+def test_a_workspace_of_a_newer_version_is_not_served(served, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
+    (tmp_path / "format.json").write_text('{"format_version": 999}', encoding="utf-8")
+    assert cli.main(["serve"]) == 1
+    assert "app" not in served
+    err = capsys.readouterr().err
+    assert f"O workspace {tmp_path} foi gravado por uma versão mais nova do ActiveLabel (formato 999" in err
+    with acquire(tmp_path, "http://127.0.0.1:9129"):  # the lock was freed
+        pass
+
+
 def test_the_message_follows_the_language(served, monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("ACTIVELABEL_LANG", "en")
     with acquire(tmp_path, "http://127.0.0.1:9127"):

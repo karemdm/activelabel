@@ -1,7 +1,6 @@
 """Tests of the format migrations: nothing written for old data, backups, additions only, idempotence."""
 
 import json
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -140,14 +139,26 @@ def test_removed_or_changed_reports_the_first_place():
     assert removed_or_changed({"a": 1}, {"a": [1]}) == "a"
 
 
-def test_newer_workspace_is_left_alone_with_a_warning(tmp_path, caplog):
+def test_newer_workspace_is_refused_and_no_file_rewritten(tmp_path):
+    """#846: after a downgrade the first write dropped the fields of the newer version."""
     root = make_workspace(tmp_path)
     (root / migrations.WORKSPACE_FILE).write_text('{"format_version": 9}', encoding="utf-8")
     before = snapshot(root)
-    with caplog.at_level(logging.WARNING, logger="activelabel.migrations"):
-        assert migrate(root, (Migration(2, "x", STEP_FILES, add_field),)) is None
-    assert "newer than this version" in caplog.text
+    with pytest.raises(migrations.WorkspaceNewer) as refused:
+        migrate(root, (Migration(2, "x", STEP_FILES, add_field),))
+    assert refused.value.code == "workspace_newer"
+    assert refused.value.params == {"workspace": str(root), "version": 9, "supported": 2}
     assert snapshot(root) == before
+
+
+def test_refuse_newer_gives_the_version_of_a_workspace_this_code_reads(tmp_path):
+    assert migrations.refuse_newer(tmp_path / "new") == 0
+    marker = tmp_path / migrations.WORKSPACE_FILE
+    marker.write_text(json.dumps({"format_version": migrations.FORMAT_VERSION}), encoding="utf-8")
+    assert migrations.refuse_newer(tmp_path) == migrations.FORMAT_VERSION
+    marker.write_text(json.dumps({"format_version": migrations.FORMAT_VERSION + 1}), encoding="utf-8")
+    with pytest.raises(migrations.WorkspaceNewer):
+        migrations.refuse_newer(tmp_path)
 
 
 def test_damaged_format_file_raises(tmp_path):
