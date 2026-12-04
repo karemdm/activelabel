@@ -1248,7 +1248,8 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
         ImportError: onnxruntime is missing.
         ValueError: outputs ActiveLabel cannot read, an Ultralytics task it does not run, or another kind of
             task than a YOLO network's.
-        options.CodedFailure: an oriented-box model set to another kind (:func:`yolo_kind`).
+        options.CodedFailure: an oriented-box model set to another kind (:func:`yolo_kind`), or an ONNX
+            file without any input (``own_model_onnx_no_input``).
     """
     if onnxruntime is None:
         raise ImportError("onnxruntime is not installed in the training environment.")
@@ -1259,6 +1260,10 @@ def open_onnx(own: dict[str, Any], device: str, threshold: float) -> Opened:
     ]
     session = onnxruntime.InferenceSession(str(own["path"]), providers=wanted)
     meta = dict(session.get_modelmeta().custom_metadata_map or {})
+    if not session.get_inputs():
+        raise options.CodedFailure(
+            "This ONNX file has no input to give an image to.", "own_model_onnx_no_input"
+        )
     shape = session.get_inputs()[0].shape
     fixed = shape[-1] if len(shape) in (3, 4) and isinstance(shape[-1], int) else None
     outputs = session.get_outputs()

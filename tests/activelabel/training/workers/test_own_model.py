@@ -59,7 +59,7 @@ class DetectionModel(torch.nn.Module):
 
     def forward(self, x, augment=False):
         assert x.shape[1:] == (3, 64, 64)
-        out = self.boxes.T.unsqueeze(0) * self.scale
+        out = self.boxes.T.unsqueeze(0) * self.scale + x.mean() * 0  # keeps the input in an exported graph
         if augment:  # Ultralytics' test-time augmentation (#325): told apart here by a lower score
             out = out.clone()
             out[:, 4] = 0.8
@@ -410,6 +410,21 @@ def test_an_ultralytics_onnx_export_is_read_from_its_metadata(own, tmp_path, onn
     assert opened.found["categories"] == ["cat", "dog"] and opened.kind == "detection"
     ran = opened.engine.run(Image.open(image(tmp_path, size=(64, 64))).convert("RGB"))
     assert ran["labels"] == [1] and ran["boxes"][0] == pytest.approx([22.0, 22.0, 42.0, 42.0], abs=0.5)
+
+
+def test_an_onnx_file_without_an_input_is_refused(own, tmp_path, onnx_tools):
+    helper = onnx_tools.helper
+    constant = helper.make_node(
+        "Constant", [], ["out"], value=helper.make_tensor("v", onnx_tools.TensorProto.FLOAT, [1], [1.0])
+    )
+    output = helper.make_tensor_value_info("out", onnx_tools.TensorProto.FLOAT, [1])
+    graph = helper.make_graph([constant], "no_input", [], [output])
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)])
+    model.ir_version = 8
+    onnx_tools.save(model, str(tmp_path / "n.onnx"))
+    with pytest.raises(own.options.CodedFailure) as refused:
+        own.open_model({"format": "onnx", "path": str(tmp_path / "n.onnx")}, "cpu", 0.5)
+    assert refused.value.code == "own_model_onnx_no_input"
 
 
 def test_an_onnx_file_with_other_outputs_is_refused(own, tmp_path, onnx_tools):
