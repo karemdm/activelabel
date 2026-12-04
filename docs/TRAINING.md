@@ -399,7 +399,9 @@ A grid search or a run over *all folds* of a K-fold version trains several **chi
 another in the same place of the queue (never two at once, on the run's device) and the same temporary folder: every child works in it and uses its download caches, so the pretrained
 weights are downloaded once per run and reused by the next children (they are deleted with the folder when
 the run ends). Children are ordered by grid combination, then fold; at most 50
-trainings per run (combinations × folds). A child that fails is recorded and the others go on; the
+trainings per run (combinations × folds). In the work queue the job of the run counts **epochs** over every
+child (`done` / `total` of `/api/queue`), so its time left covers the whole run; a child that stops before its
+last epoch (`patience`, a failure) takes the epochs it did not train out of the total. A child that fails is recorded and the others go on; the
 run fails only if every child fails. At the end the combinations are ranked by the mean of the
 selection metric on validation over their folds (± standard deviation); a value that is not a finite number
 (NaN or infinity, from a training that diverged) counts as missing, shown as "—", so it ranks last and is never

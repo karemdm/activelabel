@@ -75,6 +75,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **A NaN metric could be chosen as the best of a grid (#732).** A child whose selection metric is NaN or infinite
   (a training that diverged) now counts as having no value: its combination ranks last, shows "—" and is never
   the best.
+- **The queue's time left of a training was wrong (#732).** A training job reported the steps of one epoch, then
+  the epoch, against a total of steps, and a grid started again from zero at each child. Its progress now counts
+  epochs over the whole run (every child added up; a child that stops early, by `patience` or a failure, leaves its
+  untrained epochs out), so the queue shows "done / total" epochs and a time left that holds for the whole grid.
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.

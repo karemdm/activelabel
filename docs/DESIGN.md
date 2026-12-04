@@ -428,7 +428,8 @@ again from its button.
     "status": "running" | "queued",
     "position": 1,            // place in its lane, from 1 (null while running)
     "done", "total", "message", "created", "started",
-    "eta_seconds": 120.5,     // running: estimated seconds left, from done/total (null when unknown)
+    "eta_seconds": 120.5,     // running: estimated seconds left, from done/total (null when unknown;
+                              // a training counts epochs over all its children)
     "wait_seconds": 120.5     // queued: estimated seconds before it starts (only on a lane of limit 1
                               // when every job ahead is running with a known estimate; else null)
   }],

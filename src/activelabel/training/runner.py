@@ -556,12 +556,85 @@ def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, A
 
 
 @dataclass
+class EpochClock:
+    """Progress of a training job in epochs, over every training of its run (the queue's time left).
+
+    The queue estimates the time left of a job from the time so far divided by its ``done`` (#732), so the
+    job's ``done`` and ``total`` count the same unit over the whole job: epochs, those of every child of a
+    grid or all-folds run added up. A training that ends before its last epoch (``patience``, a failure)
+    takes the epochs it did not train out of ``total``; a resumed one does not count the epochs it does not
+    train again.
+
+    Attributes:
+        total: epochs the job plans to train (a resumed training's included).
+        before: epochs trained by the trainings of the job that ended.
+        current: last epoch reported by the training in progress.
+        skipped: epochs a resumed training does not train again.
+    """
+
+    total: int
+    before: int = 0
+    current: int = 0
+    skipped: int = 0
+
+    def report(self, progress: Progress) -> None:
+        """Give the job its epochs done and planned.
+
+        Args:
+            progress: progress handle of the job.
+        """
+        done = self.before + self.current - self.skipped
+        progress.update(done=done, total=max(0, self.total - self.skipped))
+
+    def epoch(self, progress: Progress, epoch: int) -> None:
+        """The training in progress finished an epoch.
+
+        Args:
+            progress: progress handle of the job.
+            epoch: the epoch (1-based) the training finished.
+        """
+        self.current = epoch
+        self.report(progress)
+
+    def resumed(self, progress: Progress, epoch: int) -> None:
+        """The training in progress goes on after ``epoch``, trained by an earlier job.
+
+        Args:
+            progress: progress handle of the job.
+            epoch: the last epoch of the checkpoint.
+        """
+        self.skipped += epoch
+        self.current = epoch
+        self.report(progress)
+
+    def ended(self, planned: int) -> None:
+        """The training in progress ended: its epochs are done, those it did not train leave the total.
+
+        The job sees the new total at the next epoch (this never checks for cancellation).
+
+        Args:
+            planned: epochs the training was given.
+        """
+        self.total -= max(0, planned - self.current)
+        self.before += self.current
+        self.current = 0
+
+
+@dataclass
 class _Target:
-    """Where one training writes: its folder (metrics, results, weights), the log and its status."""
+    """Where one training writes: its folder (metrics, results, weights), the log and its status.
+
+    Attributes:
+        dir: folder of the training's files.
+        log: the log file.
+        update: changes the training's status fields.
+        clock: the job's progress in epochs (shared by the children of a run).
+    """
 
     dir: Path
     log: Path
     update: Callable[..., Any]
+    clock: EpochClock
 
 
 def _drop_metrics_after(path: Path, epoch: int) -> None:
@@ -2122,7 +2195,9 @@ class TrainingRunner:
         )
         progress.check()
         store.update(number, phase="training")
-        target = _Target(run_dir, run_dir / "log.txt", lambda **f: store.update(number, **f))
+        clock = EpochClock(int(spec["params"]["epochs"]))
+        clock.report(progress)
+        target = _Target(run_dir, run_dir / "log.txt", lambda **f: store.update(number, **f), clock)
         self._train(key, target, progress, [python, str(script), str(spec_file)], tmp, spec)
 
     def _run_children(
@@ -2177,6 +2252,9 @@ class TrainingRunner:
                 }
             )
         store.update(number, children=entries, trainings=len(entries), phase="training")
+        planned = [int(child.effective_params(model)["epochs"]) for child in children]
+        clock = EpochClock(sum(planned))
+        clock.report(progress)
         log_file = run_dir / "log.txt"
         for i, child in enumerate(children):
             try:
@@ -2218,7 +2296,7 @@ class TrainingRunner:
                     resize=spec["params"]["resize"],
                     **({"tiling": spec["tiling"]} if "tiling" in spec else {}),
                 )
-                target = _Target(child_dir, log_file, partial(_update_child, store, number, i))
+                target = _Target(child_dir, log_file, partial(_update_child, store, number, i), clock)
                 # the run's folder is the cache and working folder of every child: one download per run
                 self._train(key, target, progress, [*cmd, str(spec_file)], tmp, spec)
             except Cancelled:
@@ -2233,6 +2311,8 @@ class TrainingRunner:
                     log.write(f"{cid} failed: {message}\n")
             else:
                 store.update_child(number, i, status=DONE, finished=now())
+            finally:
+                clock.ended(planned[i])
         self._finish_children(store, number, config.metric or model.default_metric(), n_folds)
 
     def _finish_children(self, store: RunStore, number: int, metric: str, n_folds: int) -> None:
@@ -2404,7 +2484,7 @@ class TrainingRunner:
                 target.update(warnings=[dict(w) for w in state["warnings"]])
         elif kind == "progress":
             done, total = event.get("step"), event.get("steps")
-            progress.update(done=done, total=total, message=event.get("phase"))
+            progress.update(message=event.get("phase"))  # the job counts epochs (EpochClock), not steps
             if time.monotonic() - state["last"] >= PROGRESS_EVERY:
                 state["last"] = time.monotonic()
                 target.update(
@@ -2423,11 +2503,12 @@ class TrainingRunner:
             if row.get("best"):
                 fields["best"] = {"epoch": row.get("epoch"), "value": row.get(metric_key)}
             target.update(**fields)
-            progress.update(done=row.get("epoch", 0))
+            target.clock.epoch(progress, int(row.get("epoch") or 0))
             log.write(text + "\n")
             log.flush()
         elif kind == "resumed":
             _drop_metrics_after(target.dir / "metrics.jsonl", int(event.get("epoch") or 0))
+            target.clock.resumed(progress, int(event.get("epoch") or 0))
             log.write(f"resumed after epoch {event.get('epoch')}\n")
             log.flush()
         elif kind == "setup":

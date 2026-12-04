@@ -15,7 +15,7 @@ from training_fakes import FakeEnv, finished, tmp_dirs, wait_for
 
 from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import CANCELLED, QUEUED
+from activelabel.jobs import CANCELLED, QUEUED, Progress
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.preannotate import PreannotationStore
 from activelabel.scheduler import Scheduler
@@ -29,6 +29,7 @@ from activelabel.training.licences import LICENCES, LicenceNotAccepted, LicenceS
 from activelabel.training.models import ModelStore
 from activelabel.training.own_models import effective, new_card, run_digest
 from activelabel.training.runner import (
+    EpochClock,
     RunnerError,
     TrainingRunner,
     _objects,
@@ -1445,3 +1446,60 @@ def test_a_metric_that_is_not_a_number_ranks_last_and_is_never_the_best(bad):
         assert rows["best_child"] != "c2" and math.isfinite(rows["best_value"])
     alone = rank_children(entries[1:2], {"c2": results["c2"]}, "accuracy", 1)
     assert alone["best_child"] is None and alone["best_value"] is None
+
+
+# -- the queue's time left counts epochs over the whole job (#732) ------------------------------
+
+
+def record_progress(monkeypatch):
+    seen = []
+    real = Progress.update
+
+    def update(self, done=None, total=None, message=None):
+        if done is not None or total is not None:
+            job = self._job
+            seen.append((job.done if done is None else done, job.total if total is None else total))
+        real(self, done, total, message)
+
+    monkeypatch.setattr(Progress, "update", update)
+    return seen
+
+
+def test_a_grid_reports_its_epochs_over_every_child_to_the_queue(setup, monkeypatch):
+    """The job's done/total are epochs of the whole run, never the steps of one epoch of one child."""
+    _, state, runner = setup
+    seen = record_progress(monkeypatch)
+    store = RunStore(state.store.dir(1))
+    # the fake trains 2 epochs: the child given 3 ends early and its third epoch leaves the total
+    n = composite(state, mode="grid", grid={"epochs": [3, 2]})
+    runner.enqueue(1, n)
+    assert wait_for(finished(store, n))["status"] == "done"
+    assert seen == [(0, 5), (1, 5), (2, 5), (3, 4), (4, 4)]
+
+
+def test_a_single_run_reports_its_epochs_to_the_queue(setup, monkeypatch):
+    _, state, runner = setup
+    seen = record_progress(monkeypatch)
+    n = new_run(state, epochs=2)
+    runner.enqueue(1, n)
+    assert wait_for(finished(RunStore(state.store.dir(1)), n))["status"] == "done"
+    assert seen == [(0, 2), (1, 2), (2, 2)]
+
+
+class Reports:
+    def __init__(self):
+        self.seen = []
+
+    def update(self, done=None, total=None, message=None):
+        self.seen.append((done, total))
+
+
+def test_epoch_clock_leaves_out_the_epochs_a_resumed_training_does_not_train_again():
+    clock, progress = EpochClock(10), Reports()
+    clock.report(progress)
+    clock.resumed(progress, 4)  # the checkpoint holds epoch 4: 6 epochs are left to train
+    clock.epoch(progress, 5)
+    clock.epoch(progress, 6)
+    clock.ended(10)
+    clock.report(progress)
+    assert progress.seen == [(0, 10), (0, 6), (1, 6), (2, 6), (2, 2)]
