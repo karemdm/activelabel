@@ -54,7 +54,7 @@ Rules that shape the design:
   `queue.json` across restarts (docs/DESIGN.md, *Work queue*). `AppState.busy(project)` answers 409 to
   calls that change a project while one of its jobs is queued or running.
 - Workers do not need ActiveLabel (the training environment does not have it): they read a `spec.json`,
-  share only their sibling helper modules (`options.py`, `augment.py`) and talk back with one JSON object per
+  share only their sibling helper modules (`common.py`, `options.py`, `augment.py`) and talk back with one JSON object per
   line (`log`, `warning`, `setup`, `progress`, `epoch`, `done`, `error`; `prediction` for pre-annotation).
 - The device (`auto`, `cpu`, `cuda:N`, `mps`) is chosen per run or pre-annotation and checked against the
   computer when it is created; it is recorded in `run.json`, never in the configuration, so a configuration

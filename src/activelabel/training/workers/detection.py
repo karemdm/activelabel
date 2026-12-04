@@ -18,10 +18,8 @@ from __future__ import annotations
 
 import json
 import os
-import random
 import sys
 import time
-import traceback
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -38,11 +36,20 @@ from torchvision.transforms.functional import pil_to_tensor
 
 try:
     from activelabel.training.workers import augment, curves, hf_models, options
+    from activelabel.training.workers.common import (
+        SpecError,
+        emit,
+        report_step,
+        run,
+        save_checkpoint,
+        seed_everything,
+    )
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
+    from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
 METRICS = ("map50_95", "map50")
 TASKS = ("detection", "instance", "keypoints")
@@ -53,22 +60,8 @@ EVAL_SCORE_THRESH = 0.0  # evaluation sees every detection (COCO), whatever the 
 Array = Any
 
 
-class SpecError(ValueError):
-    """The spec cannot be used (the message is readable)."""
-
-
 # ---------------------------------------------------------------------------
 # Pure helpers (no torch)
-
-
-def emit(event: str, **fields: Any) -> None:
-    """Print one event line.
-
-    Args:
-        event: Event name (``log``, ``warning``, ``setup``, ``progress``, ``epoch``, ``done`` or ``error``).
-        **fields: Extra fields of the JSON object.
-    """
-    print(json.dumps({"event": event, **fields}), flush=True)
 
 
 def load_spec(path: str | Path) -> dict[str, Any]:
@@ -628,20 +621,6 @@ def collate(batch: list[Any]) -> tuple[Any, ...]:
     return tuple(zip(*batch, strict=True))
 
 
-def seed_everything(seed: int, torch: Any) -> None:
-    """Seed Python, numpy and torch.
-
-    Args:
-        seed: The seed.
-        torch: The torch module.
-    """
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
-
-
 def _new_conv(old: Any, out_channels: int, torch: Any, kernel: int, padding: int, prior: float | None) -> Any:
     """A new convolution with the input channels of ``old``, small random weights and a prior-based bias.
 
@@ -1041,31 +1020,6 @@ def make_loader(
     )
 
 
-def report_step(epoch: int, epochs: int, step: int, steps: int) -> None:
-    """Tell the runner about the progress of a training epoch (about twenty times per epoch).
-
-    Args:
-        epoch: the epoch (from 1).
-        epochs: how many epochs the run has.
-        step: the batch just done (from 1).
-        steps: batches in the epoch.
-    """
-    if step == steps or step % max(1, steps // 20) == 0:
-        emit("progress", phase="training", epoch=epoch, epochs=epochs, step=step, steps=steps)
-
-
-def save_checkpoint(path: Path, model: Any, meta: dict[str, Any], epoch: int) -> None:
-    """Write the weights of ``model`` with what is needed to rebuild it.
-
-    Args:
-        path: the ``.pt`` file.
-        model: the network.
-        meta: classes, model name, family, image size... saved next to the weights.
-        epoch: the epoch the weights come from.
-    """
-    torch.save({"state_dict": model.state_dict(), **meta, "epoch": epoch}, path)
-
-
 def train(spec: dict[str, Any]) -> dict[str, Any]:
     """Train, keep the best epoch by the selection metric, evaluate the test part.
 
@@ -1261,15 +1215,7 @@ def main(argv: list[str]) -> int:
     Returns:
         Process exit code: 0 on success, 1 after an ``error`` event.
     """
-    try:
-        spec = load_spec(argv[1])
-        results = train(spec)
-    except Exception as exc:  # noqa: BLE001 - reported to the runner as an event
-        emit("error", message=str(exc) or type(exc).__name__, **options.coded(exc))
-        print(traceback.format_exc(), file=sys.stderr, flush=True)
-        return 1
-    emit("done", results=results)
-    return 0
+    return run(argv, load_spec, train)
 
 
 if __name__ == "__main__":
