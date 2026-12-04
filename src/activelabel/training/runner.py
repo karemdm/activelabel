@@ -698,6 +698,43 @@ def _pump_lines(stream: IO[str], lines: queue.Queue[str | None]) -> None:
     lines.put(None)
 
 
+def _tool_line(
+    state: dict[str, Any], on_event: Callable[[dict[str, Any]], None] | None, text: str, log: IO[str]
+) -> None:
+    """Handle one output line of a tool process (export, pre-annotation): log it and keep its outcome.
+
+    ``prediction`` events are not written to the log; plain text lines are, and the last three are kept for
+    the error message.
+
+    Args:
+        state: mutable state of the process (``results``, ``tail``, ``error`` with ``error_code`` and
+            ``error_params``).
+        on_event: function that receives every JSON event of the process.
+        text: the line without its line break.
+        log: open log file.
+    """
+    try:
+        event = json.loads(text)
+    except ValueError:
+        event = None
+    if not (isinstance(event, dict) and event.get("event") == "prediction"):
+        log.write(text + "\n")
+        log.flush()
+    if not isinstance(event, dict):
+        if text.strip():
+            state["tail"] = [*state["tail"], text.strip()][-3:]  # for the error message
+        return
+    if on_event is not None:
+        on_event(event)
+    if event.get("event") == "done":
+        state["results"] = event.get("results") or {}
+    elif event.get("event") == "error":
+        state["error"] = str(event.get("message", "error"))
+        params = event.get("params")
+        state["error_code"] = str(event.get("code") or "")
+        state["error_params"] = dict(params) if isinstance(params, dict) else {}
+
+
 def _send_message(update: Callable[..., Any], message: str) -> None:
     """Show a set-up message (environment preparation) through ``update(message=...)``.
 
@@ -2067,9 +2104,55 @@ class TrainingRunner:
                 without results.
             Cancelled: the job was cancelled (the process tree is killed).
         """
-        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         key = (project_id, number, fmt)
         state: dict[str, Any] = {"results": None, "error": "", "tail": []}
+        try:
+            code = self._run_process(
+                cmd, tmp, log_file, progress, self._export_procs, key, partial(_tool_line, state, on_event)
+            )
+        finally:
+            with self._lock:
+                self._export_procs.pop(key, None)
+        if code != 0 or state["error"] or state["results"] is None:
+            detail = f" Last output: {' | '.join(state['tail'])}" if state["tail"] else ""
+            raise RunnerError(
+                state["error"] or f"The {what} process stopped with code {code}.{detail}",
+                state.get("error_code", ""),
+                state.get("error_params"),
+            )
+        return dict(state["results"])
+
+    def _run_process[K](
+        self,
+        cmd: list[str],
+        tmp: Path,
+        log_file: Path,
+        progress: Progress,
+        procs: dict[K, subprocess.Popen[str]],
+        key: K,
+        on_line: Callable[[str, IO[str]], None],
+    ) -> int:
+        """Run a worker or tool process and give each output line to ``on_line`` until the process ends.
+
+        The process is registered in ``procs`` under ``key`` (so that it can be cancelled); the caller removes
+        it when it needs to.
+
+        Args:
+            cmd: command line of the process.
+            tmp: temporary folder (working directory and download cache).
+            log_file: file that receives the process output (opened for appending).
+            progress: progress handle of the job (checked for cancellation).
+            procs: registry of the running processes.
+            key: key of the process in ``procs``.
+            on_line: function called with each line (without its line break) and the open log file.
+
+        Returns:
+            The exit code of the process.
+
+        Raises:
+            Cancelled: the job was cancelled (the process tree is killed).
+        """
+        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         with log_file.open("a", encoding="utf-8", errors="replace") as log:
             proc = subprocess.Popen(
                 cmd,
@@ -2085,7 +2168,7 @@ class TrainingRunner:
             )
             orphans.record_worker(proc, tmp)
             with self._lock:
-                self._export_procs[key] = proc
+                procs[key] = proc
             lines: queue.Queue[str | None] = queue.Queue()
 
             assert proc.stdout is not None
@@ -2100,44 +2183,15 @@ class TrainingRunner:
                         continue
                     if line is None:
                         break
-                    text = line.rstrip("\r\n")
-                    try:
-                        event = json.loads(text)
-                    except ValueError:
-                        event = None
-                    if not (isinstance(event, dict) and event.get("event") == "prediction"):
-                        log.write(text + "\n")
-                        log.flush()
-                    if not isinstance(event, dict):
-                        if text.strip():
-                            state["tail"] = [*state["tail"], text.strip()][-3:]  # for the error message
-                        continue
-                    if on_event is not None:
-                        on_event(event)
-                    if event.get("event") == "done":
-                        state["results"] = event.get("results") or {}
-                    elif event.get("event") == "error":
-                        state["error"] = str(event.get("message", "error"))
-                        params = event.get("params")
-                        state["error_code"] = str(event.get("code") or "")
-                        state["error_params"] = dict(params) if isinstance(params, dict) else {}
+                    on_line(line.rstrip("\r\n"), log)
                 code = proc.wait()
-                progress.check()
+                progress.check()  # a cancelled job also ends its pipe: do not report it as a failure
             except BaseException:
                 kill_tree(proc)
                 raise
             finally:
                 reader.join(timeout=2)
-                with self._lock:
-                    self._export_procs.pop(key, None)
-        if code != 0 or state["error"] or state["results"] is None:
-            detail = f" Last output: {' | '.join(state['tail'])}" if state["tail"] else ""
-            raise RunnerError(
-                state["error"] or f"The {what} process stopped with code {code}.{detail}",
-                state.get("error_code", ""),
-                state.get("error_params"),
-            )
-        return dict(state["results"])
+        return code
 
     # -- one run -----------------------------------------------------------
 
@@ -2591,49 +2645,9 @@ class TrainingRunner:
         """
         run_dir = target.dir
         metric_key = selection_key(spec["metric"])
-        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-        env = {**os.environ, **download_env(tmp)}
-        lines: queue.Queue[str | None] = queue.Queue()
         state: dict[str, Any] = {"results": None, "error": "", "last": 0.0, "warnings": []}
-        with target.log.open("a", encoding="utf-8", errors="replace") as log:
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                cwd=tmp,
-                env=env,
-                creationflags=creation,
-            )
-            orphans.record_worker(proc, tmp)
-            with self._lock:
-                self._procs[key] = proc
-
-            assert proc.stdout is not None
-            reader = threading.Thread(target=_pump_lines, args=(proc.stdout, lines), daemon=True)
-            reader.start()
-            try:
-                eof = False
-                while not eof:
-                    progress.check()
-                    try:
-                        line = lines.get(timeout=self._poll)
-                    except queue.Empty:
-                        continue
-                    if line is None:
-                        eof = True
-                        continue
-                    self._handle(line.rstrip("\r\n"), target, progress, log, metric_key, state)
-                code = proc.wait()
-                progress.check()  # a cancelled run also ends its pipe: do not report it as a failure
-            except BaseException:
-                kill_tree(proc)
-                raise
-            finally:
-                reader.join(timeout=2)
+        handle = partial(self._handle, target=target, progress=progress, metric_key=metric_key, state=state)
+        code = self._run_process(cmd, tmp, target.log, progress, self._procs, key, handle)
         if code != 0 or state["error"]:
             raise RunnerError(
                 state["error"] or f"The training process stopped with code {code}.",
@@ -2648,9 +2662,9 @@ class TrainingRunner:
     def _handle(
         self,
         text: str,
+        log: IO[str],
         target: _Target,
         progress: Progress,
-        log: Any,
         metric_key: str,
         state: dict[str, Any],
     ) -> None:
@@ -2658,9 +2672,9 @@ class TrainingRunner:
 
         Args:
             text: the line without its line break.
+            log: open log file.
             target: where this training writes its files and status.
             progress: progress handle of the job.
-            log: open log file.
             metric_key: key of the selection metric in ``epoch`` events.
             state: mutable state of the process (``results``, ``error`` with ``error_code`` and
                 ``error_params``, ``last`` write time, ``warnings`` as ``{code, params, message}``,
