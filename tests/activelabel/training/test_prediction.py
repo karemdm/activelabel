@@ -1,14 +1,13 @@
-import importlib.util
 import json
 import textwrap
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
 import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_PREDICT, FakeEnv, tmp_dirs, wait_for
+from worker_loader import load_worker
 
 from activelabel import jobs, preannotate
 from activelabel.active_learning import signals
@@ -48,12 +47,7 @@ def pre(setup, tmp_path):
 
 
 def worker_module():
-    pytest.importorskip("torch", reason="the training workers import torch, absent from the app environment")
-    path = Path(__file__).parents[3] / "src/activelabel/training/workers/predict.py"
-    spec = importlib.util.spec_from_file_location("predict_under_test", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_worker("predict")
 
 
 def test_worker_label_conversion():
