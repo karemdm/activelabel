@@ -180,7 +180,8 @@ flowchart TB
   the choices of the computer and refuses one it does not have), checked again by the worker with PyTorch,
   and recorded in `run.json`, never in the configuration. Pre-annotation takes the same choice.
 - **Workers** (`training/workers/`). Standalone scripts that run in the training environment, which has no
-  ActiveLabel: they import torch and friends at the top, and their shared helpers (`options.py`:
+  ActiveLabel: they import torch and friends at the top, and their shared helpers (`common.py`: event
+  lines, seed, progress, checkpoint and entry point of the training workers; `options.py`:
   resize policy, schedules, mixed precision, batch fitting; `augment.py`: augmentation techniques) sit next
   to them and are imported by file name when ActiveLabel is not installed. Their pure helpers are tested
   through `tests/helpers/worker_loader.py`, and the job *training workers* runs them with a real CPU

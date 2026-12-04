@@ -20,7 +20,6 @@ import math
 import os
 import sys
 import time
-import traceback
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -31,32 +30,20 @@ from torch.utils.data import DataLoader
 
 try:
     from activelabel.training.workers import augment, classification, options
+    from activelabel.training.workers.common import SpecError, emit, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import classification  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
+    from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
 
 METRICS = ("rmse", "mae", "r2")
 LOSSES = ("mse", "mae", "huber")
 MAX_POINTS = 2000  # predicted-vs-actual pairs kept in results.json, over all targets
 
 
-class SpecError(ValueError):
-    """The spec cannot be used (the message is readable)."""
-
-
 # ---------------------------------------------------------------------------
 # Pure helpers (no torch)
-
-
-def emit(event: str, **fields: Any) -> None:
-    """Print one event line.
-
-    Args:
-        event: Event name (``log``, ``warning``, ``setup``, ``progress``, ``epoch``, ``done`` or ``error``).
-        **fields: Extra fields of the JSON object.
-    """
-    print(json.dumps({"event": event, **fields}), flush=True)
 
 
 def load_spec(path: str | Path) -> dict[str, Any]:
@@ -384,19 +371,6 @@ def batch_loss(model: Any, batch: Any, device: str, loss_fn: Any) -> Any:
     return loss_fn(model(images).float(), values, mask)
 
 
-def report_step(epoch: int, epochs: int, step: int, steps: int) -> None:
-    """Tell the runner about the progress of a training epoch (about twenty times per epoch).
-
-    Args:
-        epoch: the epoch (from 1).
-        epochs: how many epochs the run has.
-        step: the batch just done (from 1).
-        steps: batches in the epoch.
-    """
-    if step == steps or step % max(1, steps // 20) == 0:
-        emit("progress", phase="training", epoch=epoch, epochs=epochs, step=step, steps=steps)
-
-
 def train(spec: dict[str, Any]) -> dict[str, Any]:
     """Train, keep the best epoch by the selection metric (RMSE and MAE: lowest), evaluate the test part.
 
@@ -596,15 +570,7 @@ def main(argv: list[str]) -> int:
     Returns:
         Process exit code: 0 on success, 1 after an ``error`` event.
     """
-    try:
-        spec = load_spec(argv[1])
-        results = train(spec)
-    except Exception as exc:  # noqa: BLE001 - reported to the runner as an event
-        emit("error", message=str(exc) or type(exc).__name__, **options.coded(exc))
-        print(traceback.format_exc(), file=sys.stderr, flush=True)
-        return 1
-    emit("done", results=results)
-    return 0
+    return run(argv, load_spec, train)
 
 
 if __name__ == "__main__":
