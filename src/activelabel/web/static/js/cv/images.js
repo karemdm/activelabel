@@ -221,7 +221,7 @@ export function imagesPanel(page) {
         el('div', null,
           el('strong', null, t('images.annotations_found')),
           el('p', { class: 'muted' }, tn('images.annotations_found_n', r.other_files_count)),
-          el('button', { type: 'button', class: 'btn primary', onclick: () => { newDlg.close(); showTab('annotations', true); } }, t('images.go_annotations')))));
+          el('button', { type: 'button', class: 'btn primary', onclick: () => { newDlg.close(); showTab('annotations', true); if (ctx.panels.annotations) ctx.panels.annotations.openFiles(); } }, t('images.go_annotations')))));
     }
     fill(reportBox, el('div', { class: 'card report-card' }, el('h3', null, t('images.result')), ...rows));
   }

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from activelabel.annotations.convert import conversion_possible, convert_annotations
 from activelabel.annotations.folders import folder_classes, split_folders
-from activelabel.annotations.importer import apply
+from activelabel.annotations.importer import apply, completion_preview
 from activelabel.annotations.models import ParseResult, Problem, ValidationReport
 from activelabel.annotations.parsing import (
     FORMATS,
@@ -38,6 +38,7 @@ __all__ = [
     "apply",
     "build_target",
     "cleanup_staging",
+    "completion_preview",
     "conversion_possible",
     "convert_annotations",
     "detect_format",

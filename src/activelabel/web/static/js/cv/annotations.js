@@ -92,14 +92,14 @@ export function annotationsPanel(page) {
   }
 
   /* the report of a check not yet applied or discarded comes back after a reload of the page */
-  async function loadPending() {
-    if (busy || reportBox.childNodes.length) return;
+  async function loadPending(force = false) {
+    if (busy || (!force && reportBox.childNodes.length)) return;
     let report = null;
     try {
       ({ report } = await api('GET', `/projects/${projectId}/annotations/pending`));
     } catch (err) { /* no report to show */ }
     report = report || lastKept();
-    if (report && !busy && !reportBox.childNodes.length) renderValidation(report);
+    if (report && !busy && (force || !reportBox.childNodes.length)) renderValidation(report);
   }
 
   function renderValidation(report) {
@@ -133,12 +133,19 @@ export function annotationsPanel(page) {
     const nothing = !(counts.labels_total > 0);  // nothing the project could use: the way on is another file
     const other = el('button', { type: 'button', class: `btn${nothing ? ' primary' : ' small'}`, 'data-action': 'other', onclick: () => fileInput.click() }, t('ann.choose_other'));
 
+    /* "Complete" leaves the annotated images as they are: say how many, and how many annotations stay out */
+    const skip = report.completion || {};
+    const skipNote = el('div', { class: 'hint', 'data-role': 'completion-skipped' },
+      el('p', null, tn('ann.completion_images', skip.images_skipped || 0)),
+      el('p', null, tn('ann.completion_labels', skip.labels_skipped || 0)));
+    skipNote.hidden = !(skip.images_skipped > 0);
     const modeBox = el('fieldset', { class: 'mode-box' },
       el('legend', null, t('ann.mode_title')),
       ...['merge', 'replace'].map((m) =>
         el('label', { class: 'radio-row' },
-          el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; } }),
-          el('span', null, el('strong', null, t(`ann.mode_${m}`)), el('span', { class: 'muted' }, ` — ${t(`ann.mode_${m}.help`)}`)))));
+          el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); } }),
+          el('span', null, el('strong', null, t(`ann.mode_${m}`)), el('span', { class: 'muted' }, ` — ${t(`ann.mode_${m}.help`)}`)))),
+      skipNote);
 
     const optionList = el('ul', { class: 'options' },
       nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,
@@ -368,6 +375,8 @@ export function annotationsPanel(page) {
   };
   panel.refresh = () => { placeTabs(); loadGt(); loadVideoTasks(); annotate.refresh(); };
   panel.show = annotate.show;
+  /* from step 1, after a zip with annotation files: open "Load files" on the report the server kept for them */
+  panel.openFiles = () => { annTabs.select('files', true); loadPending(true); };
   /* a finished activity opens the tab it belongs to, then its card */
   panel.preannotateWith = (number) => { pre.choose(number); annTabs.select('preannotate'); };
   panel.reveal = (sessionId) => { annTabs.select(sessionId === 'sync' ? 'cvat' : 'fiftyone'); annotate.reveal(sessionId); };

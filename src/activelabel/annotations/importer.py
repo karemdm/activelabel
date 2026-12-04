@@ -30,7 +30,27 @@ from activelabel.storage import now
 from activelabel.tasks import Task
 
 ACTIONS = (IMPORT, CHANGE_TASK, CONVERT, DISCARD)
-MODES = ("replace", "merge")
+MODES = (
+    "replace",
+    "merge",
+)  # ``merge`` is the old API name of "complete": only images without labels are filled
+
+
+def completion_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
+    """What the ``merge`` mode (shown as "Complete") would leave out because the images already have labels.
+
+    Args:
+        existing: the labels the project has now, or None.
+        labels: the labels read from the files, by image id.
+
+    Returns:
+        ``images_skipped`` (images of the files that have labels and are already annotated, so they
+        keep the current ones) and ``labels_skipped`` (the labels of those images that would not enter).
+    """
+    if existing is None:
+        return {"images_skipped": 0, "labels_skipped": 0}
+    skipped = [items for key, items in labels.items() if items and existing.images.get(key)]
+    return {"images_skipped": len(skipped), "labels_skipped": sum(len(items) for items in skipped)}
 
 
 def _drop_unusable(task: Task, labels: dict[str, list[Label]]) -> dict[str, int]:
@@ -172,9 +192,10 @@ def apply(
         token: staging token from :func:`activelabel.annotations.staging.stage`.
         action: import, change_task_and_import, convert_and_import or discard.
         mode: ``replace`` swaps the labels of the active images (the labels of excluded images are kept, and
-            the old file is copied first, see :mod:`activelabel.backups`); ``merge`` adds labels only for
-            images that have none yet and keeps the existing ones; only the classes of the labels added
-            are added to the project.
+            the old file is copied first, see :mod:`activelabel.backups`); ``merge`` (shown as
+            "Complete") adds labels only for images that have none yet: the images that already have labels
+            keep them and the labels of the files for those images are not imported; only the classes of
+            the labels added are added to the project.
 
     Returns:
         Summary: action, mode, format, task, images/labels imported, kept (merge), added classes,

@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections import Counter
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Form
+from fastapi import APIRouter, Form, UploadFile
 from pydantic import BaseModel
 
 from activelabel import annotations as ann
 from activelabel.attributes import as_text, effective_values
+from activelabel.errors import CodedError
 from activelabel.labels import (
     load_annotations,
 )
@@ -172,15 +173,45 @@ def _check_staged(
         raise _unreadable(str(exc)) from exc
     if not report.can_import:  # the only option left is to discard: nothing to keep aside
         ann.discard_staged(project_dir, token)
+    existing = load_annotations(project_dir)
     out = {
         **report.as_dict(),
         "token": token,
-        "has_annotations": load_annotations(project_dir) is not None,
+        "has_annotations": existing is not None,
+        "completion": ann.completion_preview(existing, result.labels),
         "task": target.task if target else None,
     }
     if report.can_import:  # the files are kept aside: the report stays until they are applied or discarded
         ann.set_report(project_dir, token, out)
     return out
+
+
+def keep_uploaded_annotations(state: AppState, project_id: int, files: list[UploadFile]) -> str | None:
+    """Keep the annotation files of an image upload (loose or inside a zip) for step 2, with their report.
+
+    The images were stored already, so the report matches the files against them. The upload itself never
+    fails because of this: files that cannot be read are simply not kept.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        files: The uploaded files (images, zips, annotation files).
+
+    Returns:
+        The token of the kept files (step 2 shows their report, see ``pending``), or None when nothing
+        could be kept.
+    """
+    for item in files:
+        item.file.seek(0)  # the image ingest has read the streams
+    try:
+        token = ann.stage(state.store.dir(project_id), [(f.filename or "annotations", f.file) for f in files])
+    except (CodedError, ValueError):
+        return None
+    try:
+        _check_staged(state, project_id, token, None, None)
+    except ApiError:  # the check discards files it cannot use
+        return None
+    return token
 
 
 @router.post("/projects/{project_id}/images/class-folders")

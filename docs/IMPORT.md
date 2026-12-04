@@ -97,9 +97,17 @@ confirmation first.
   is refused (`class_folders_not_classification`). The folder names come from the images already stored, so
   nothing is sent again and a big upload is still streamed in chunks. The folder names are read from every
   active image of the project, as in *Import annotations*.
-- **Mode**: *replace* (the default) or *merge* (`mode` of the apply request). Merge only adds labels to images that
-  have none yet, keeps the existing ones (`images_kept`), adds only the classes of the labels it added, and is
-  refused when the existing labels are of another type; it makes no safety copy because nothing is removed.
+- **Mode**: *replace* (the default) or *merge* (`mode` of the apply request), which the interface calls
+  *Complete*. Complete only fills images that have no labels yet: an image that is already annotated keeps its
+  labels and the labels of the file for it are not imported (a second file with other classes for the same
+  images adds nothing). The check says it before anything is applied: `completion` has `images_skipped` (images
+  of the file that are already annotated) and `labels_skipped` (their labels that would not enter), shown under
+  the mode choice. The apply summary counts those images in `images_kept`. Complete adds only the classes of the
+  labels it added, is refused when the existing labels are of another type, and makes no safety copy because
+  nothing is removed.
+- **Annotation files sent with images** (a .zip or loose files in *New task*): the server keeps the annotation
+  files aside as the check would and answers the upload with `annotations_token`; *Go to step 2* opens *Load
+  files* on their report, so the same files are not chosen again.
 - A check that finds nothing usable (unknown format, unreadable file, no labels) is not kept aside: the
   files are removed at once and the answer is a 400 with a code (`annotation_format_unknown`,
   `annotation_not_json`, `annotation_not_xml` or `annotation_not_text` with the file name and the line and

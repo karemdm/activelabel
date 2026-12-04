@@ -13,6 +13,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **Importing annotations: the "Merge" mode is now "Complete", and says what it does** (part of #873). It fills
+  only images that have no annotations; annotated images keep theirs. The check shows how many annotated images
+  are kept and how many annotations of the file will not enter (`completion`); the API value stays `merge`. A .zip
+  sent in *New task* that holds annotation files is kept for step 2, which opens on its report instead of asking
+  for the same file again.
 - **Importing YOLO or COCO now keeps the class order of the file** (#876). A project with no classes adopts the
   `names` of `data.yaml` (ids 0, 1, ...) or the `categories` of the COCO file (by `category_id`) in that order,
   instead of the order the labels use them; a project that has classes keeps them and gets the new ones in the
