@@ -414,7 +414,12 @@ selection metric on validation over their folds (± standard deviation); a value
 (NaN or infinity, from a training that diverged) counts as missing, shown as "—", so it ranks last and is never
 the best. The best fold of the best
 combination is the run's result: its curves, results and weights are copied to the run's folder, and
-the other children keep their curves and results but no weights. The ranking value (the mean over folds)
+the other children keep their curves and results but no weights. The weights do not pile up during the run
+either: after each child only those of the best child so far (among the combinations whose children all
+ended) and of the combination in progress stay on disk. A run that is **cancelled**, or a grid that stopped
+early, still ranks the children that finished: `results.json` gets the ranking with `partial: true`, and its
+best (only a combination whose children all ended, done or failed, can be the best; there may be none) is
+copied to the run's folder like a finished run's, while every other child's weights are deleted. The ranking value (the mean over folds)
 is the run's headline value; the weights of a model saved from such a run are those of the best fold,
 not an average. So the run card shows the headline value labelled *mean over the folds*, while the
 validation values of its results, of the model card (*best fold*, with the mean beside it) and of the
@@ -553,8 +558,9 @@ The thresholds are named constants in the module.
 For a grid / all-folds run, `run.json` lists `children` (`id`, `combo`, `fold`, `values`, `status`,
 `best`, `error`, `error_code`), `trainings`, `current` (the child training now), `best_child` and, when the grid
 stopped early, `stopped_at`; `results.json`
-adds `ranking` (`rank`, `combo`, `values`, `children`, `scores`, `mean`, `std`, `complete`),
-`best_combo`, `best_child`, `best_value`, `folds` and `metric`.
+adds `ranking` (`rank`, `combo`, `values`, `children`, `scores`, `mean`, `std`, `complete`, `closed`: every
+child of the combination done or failed), `best_combo`, `best_child`, `best_value`, `folds`, `metric` and, for a
+cancelled run or a grid that stopped early, `partial: true`.
 
 *Repeat* (*Repetir*) opens the *New training* dialog filled with the run's `config.yaml` (model, start, mode,
 metric, fixed values or grid lists, the custom augmentation list, dataset version and fold, and the device of the
@@ -567,8 +573,8 @@ at the top of the dialog. `POST /api/projects/{id}/runs/{n}/reproduce` still sta
 only goes to the server log.
 
 **Cancel** kills the worker process: the run gets the status `cancelled` and keeps its partial curves
-(`metrics.jsonl`) and its log, but not usable results, and it cannot be saved as a model (only a
-finished run can). Deleting a run that is running answers **409** ("cancel it before deleting"). A run
+(`metrics.jsonl`) and its log, but not usable results (a grid or all-folds run: the partial ranking of the
+children that finished, above), and it cannot be saved as a model (only a finished run can). Deleting a run that is running answers **409** ("cancel it before deleting"). A run
 that was running when ActiveLabel stopped ends as failed (`interrupted`) and can be resumed from its
 last checkpoint; queued runs, pre-annotations and exports go back in line in their old order.
 When ActiveLabel stopped abruptly (a crash, a closed console, a process killed from the task manager), its

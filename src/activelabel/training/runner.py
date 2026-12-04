@@ -17,7 +17,9 @@ records ``tiling`` (a grid run: on each child).
 A grid search or a run over every fold of a K-fold version trains several *children* one after
 another (``r<N>/c1``, ``c2``...), in the same slot of the queue and the same temporary folder
 (pretrained weights are downloaded once). The run ranks the grid combinations by the mean of the
-selection metric over the folds; only the weights of the best child are kept, in the run's folder.
+selection metric over the folds; only the weights of the best child are kept, in the run's folder (during
+the run, those of the best child so far). A cancelled grid, or one stopped early by a failure every child
+would meet, ranks the children that finished (a *partial* ranking).
 """
 
 from __future__ import annotations
@@ -894,10 +896,11 @@ def rank_children(
         (``best_value`` is the mean over the folds, ``best_fold_value`` the score of ``best_child``).
         A ranking row has
         ``rank``, ``combo``, ``values``, ``children``, ``scores`` (per finished child), ``mean``,
-        ``std`` and ``complete``; complete combinations come first. A value that is not a finite number
-        counts as missing, so a combination without any finite value has no ``mean`` and ranks last.
-        ``best_child`` is the best fold
-        of the best combination (``None`` when no child finished).
+        ``std``, ``complete`` and ``closed`` (every child done or failed: not cancelled, skipped or still
+        to train; an entry without ``status`` counts as done); closed then complete combinations come
+        first. A value that is not a finite number counts as missing, so a combination without any finite
+        value has no ``mean`` and ranks last. ``best_child`` is the best fold of the best combination, which
+        must be closed (``None`` when no closed combination has a value).
     """
     combos: dict[int, list[dict[str, Any]]] = {}
     for entry in entries:
@@ -920,16 +923,23 @@ def rank_children(
                 "mean": statistics.fmean(values) if values else None,
                 "std": statistics.pstdev(values) if values else None,
                 "complete": len(values) == len(members),
+                "closed": all(e.get("status", DONE) in (DONE, FAILED) for e in members),
             }
         )
     sign = -1.0 if lower_is_better(metric) else 1.0  # the best mean first either way
     ranking.sort(
-        key=lambda r: (r["mean"] is not None, r["complete"], sign * (r["mean"] or 0.0), -r["combo"]),
+        key=lambda r: (
+            r["mean"] is not None and r["closed"],
+            r["mean"] is not None,
+            r["complete"],
+            sign * (r["mean"] or 0.0),
+            -r["combo"],
+        ),
         reverse=True,
     )
     for position, row in enumerate(ranking, start=1):
         row["rank"] = position
-    top = ranking[0] if ranking and ranking[0]["mean"] is not None else None
+    top = ranking[0] if ranking and ranking[0]["mean"] is not None and ranking[0]["closed"] else None
     best_child = max(top["scores"], key=lambda c: sign * top["scores"][c]) if top else None
     return {
         "ranking": ranking,
@@ -2256,10 +2266,13 @@ class TrainingRunner:
         """Train every child of a grid or all-folds run, then rank them and keep the best weights.
 
         Each child has its spec (and tiles) in ``tmp/<id>``, but all of them run in ``tmp`` itself, the
-        download cache of the run, so the pretrained weights are downloaded once and reused. A failed child
+        download cache of the run, so the pretrained weights are downloaded once and reused. After each
+        child only the weights of the best child so far are kept, with those of the combination in progress
+        (:meth:`_keep_best_weights`). A failed child
         is recorded and the others still train, unless the failure would repeat in all of them
         (:func:`stops_grid`): the children left are then ``skipped`` and the run fails with the child's
-        code. A cancellation marks the remaining children cancelled and propagates.
+        code. A cancellation marks the remaining children cancelled and propagates. Either way the children
+        that finished are ranked (a partial ranking, :meth:`_finish_partial`) first.
 
         Args:
             key: ``(project_id, run number)``.
@@ -2278,6 +2291,7 @@ class TrainingRunner:
         """
         project_id, number = key
         run_dir = store.path(number)
+        metric = config.metric or model.default_metric()
         n_folds = len(version.get("folds") or []) if config.fold == "all" else 1
         children = config.children(len(version.get("folds") or []))
         names = sorted(config.grid)
@@ -2304,6 +2318,7 @@ class TrainingRunner:
             except Cancelled:  # cancelled between two children: the rest never start
                 for j in range(i, len(entries)):
                     store.update_child(number, j, status=CANCELLED, finished=now())
+                self._finish_partial(store, number, metric, n_folds)
                 raise
             cid = entries[i]["id"]
             child_dir = run_dir / cid
@@ -2346,6 +2361,7 @@ class TrainingRunner:
             except Cancelled:
                 for j in range(i, len(entries)):
                     store.update_child(number, j, status=CANCELLED, finished=now())
+                self._finish_partial(store, number, metric, n_folds)
                 raise
             except Exception as exc:  # noqa: BLE001 - the other children still train, unless it stops the grid
                 failure = failure_fields(exc)
@@ -2355,6 +2371,7 @@ class TrainingRunner:
                     log.write(f"{cid} failed: {message}\n")
                 if stops_grid(failure, prepared, run["children"][:i]):
                     self._stop_grid(store, number, i, log_file)
+                    self._finish_partial(store, number, metric, n_folds)
                     raise RunnerError(
                         f"The grid stopped at {cid}, the trainings left would fail the same way: {message}",
                         failure["error_code"],
@@ -2364,7 +2381,8 @@ class TrainingRunner:
                 store.update_child(number, i, status=DONE, finished=now())
             finally:
                 clock.ended(planned[i])
-        self._finish_children(store, number, config.metric or model.default_metric(), n_folds)
+            self._keep_best_weights(store, number, metric, n_folds)
+        self._finish_children(store, number, metric, n_folds)
 
     @staticmethod
     def _stop_grid(store: RunStore, number: int, index: int, log_file: Path) -> None:
@@ -2384,8 +2402,11 @@ class TrainingRunner:
         with log_file.open("a", encoding="utf-8") as log:
             log.write(f"grid stopped at {cid}: {len(entries) - index - 1} trainings not started\n")
 
-    def _finish_children(self, store: RunStore, number: int, metric: str, n_folds: int) -> None:
-        """Rank the combinations; copy the best child's curves, results and weights to the run.
+    @staticmethod
+    def _rank_so_far(
+        store: RunStore, number: int, metric: str, n_folds: int
+    ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any] | None], dict[str, Any]]:
+        """Rank the children of a run as they are now (:func:`rank_children`).
 
         Args:
             store: runs of the project.
@@ -2393,17 +2414,90 @@ class TrainingRunner:
             metric: selection metric.
             n_folds: folds per combination.
 
-        Raises:
-            RunnerError: no child finished.
+        Returns:
+            The ``children`` of ``run.json``, the results of each one (``None`` unless it is done) and the
+            summary of the ranking.
         """
-        run_dir = store.path(number)
         entries = store.get(number).get("children") or []
         results = {
             e["id"]: (store.results(number, e["id"]) if e["status"] == DONE else None) for e in entries
         }
-        summary = rank_children(entries, results, metric, n_folds)
+        return entries, results, rank_children(entries, results, metric, n_folds)
+
+    @staticmethod
+    def _drop_weights(run_dir: Path, entries: list[dict[str, Any]], keep: set[str]) -> None:
+        """Delete the weights (``*.pt``) of the children not in ``keep`` (B6 of #732: up to 100 files).
+
+        Args:
+            run_dir: folder of the run.
+            entries: the ``children`` of ``run.json``.
+            keep: ids of the children whose weights stay.
+        """
+        for entry in entries:
+            if entry["id"] not in keep:
+                for weights in (run_dir / entry["id"]).glob("*.pt"):
+                    weights.unlink(missing_ok=True)
+
+    def _keep_best_weights(self, store: RunStore, number: int, metric: str, n_folds: int) -> None:
+        """After a child: keep the weights of the best child so far and of the combination in progress.
+
+        Args:
+            store: runs of the project.
+            number: number of the run.
+            metric: selection metric.
+            n_folds: folds per combination.
+        """
+        entries, _, summary = self._rank_so_far(store, number, metric, n_folds)
+        keep = {row_id for row in summary["ranking"] if not row["closed"] for row_id in row["children"]}
+        if summary["best_child"] is not None:
+            keep.add(summary["best_child"])
+        self._drop_weights(store.path(number), entries, keep)
+
+    def _finish_partial(self, store: RunStore, number: int, metric: str, n_folds: int) -> None:
+        """Rank the children that finished before a cancellation or an early stop and drop the other weights.
+
+        It never raises: a failure here is logged, and the cancellation or failure of the run goes on.
+
+        Args:
+            store: runs of the project.
+            number: number of the run.
+            metric: selection metric.
+            n_folds: folds per combination.
+        """
+        try:
+            self._finish_children(store, number, metric, n_folds, partial=True)
+        except Exception:  # noqa: BLE001 - the run still ends cancelled or failed
+            LOG.exception("Could not rank the finished trainings of run %s", number)
+
+    def _finish_children(
+        self, store: RunStore, number: int, metric: str, n_folds: int, partial: bool = False
+    ) -> None:
+        """Rank the combinations; copy the best child's curves, results and weights to the run.
+
+        Only the best child keeps weights, in the run's folder: those of every child are deleted. A
+        ``partial`` ranking (a cancelled run, or a grid that stopped early) is marked ``partial`` in
+        ``results.json``; only a closed combination can be its best, and it may have none.
+
+        Args:
+            store: runs of the project.
+            number: number of the run.
+            metric: selection metric.
+            n_folds: folds per combination.
+            partial: the run did not train every child.
+
+        Raises:
+            RunnerError: no child finished (not for a ``partial`` ranking).
+        """
+        run_dir = store.path(number)
+        entries, results, summary = self._rank_so_far(store, number, metric, n_folds)
         best_id = summary["best_child"]
-        if best_id is None:
+        if best_id is not None:
+            best_dir = run_dir / best_id
+            for name in ("metrics.jsonl", "best.pt", "last.pt"):
+                if (best_dir / name).exists():
+                    shutil.copy2(best_dir / name, run_dir / name)
+        self._drop_weights(run_dir, entries, set())
+        if best_id is None and not partial:
             failed = [e for e in entries if e.get("error")]
             first = failed[0] if failed else {}
             raise RunnerError(
@@ -2411,15 +2505,12 @@ class TrainingRunner:
                 str(first.get("error_code") or ""),
                 first.get("error_params"),
             )
-        best_dir = run_dir / best_id
-        for name in ("metrics.jsonl", "best.pt", "last.pt"):
-            if (best_dir / name).exists():
-                shutil.copy2(best_dir / name, run_dir / name)
-        for entry in entries:  # only the best child keeps weights (in the run's folder)
-            for weights in (run_dir / entry["id"]).glob("*.pt"):
-                weights.unlink(missing_ok=True)
-        best_results = results[best_id] or {}
-        write_json(run_dir / "results.json", {**best_results, **summary, "metric": metric})
+        best_results = (results[best_id] or {}) if best_id is not None else {}
+        extra = {"partial": True} if partial else {}
+        write_json(run_dir / "results.json", {**best_results, **summary, "metric": metric, **extra})
+        if best_id is None:
+            store.update(number, current=None)
+            return
         store.update(
             number,
             current=None,

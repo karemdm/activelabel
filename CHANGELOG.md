@@ -92,6 +92,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   `weights_download_failed`, for example without internet), a child that cannot be prepared, or the first two
   children failing with the same code now stop the grid early: the run fails with that code, `run.json` records
   `stopped_at` and the children left get the status `skipped`. Out of GPU memory never stops a grid.
+- **A cancelled grid lost its ranking and left the weights of every child on disk (#732).** A cancelled grid (or
+  one that stopped early) now ranks the children that finished (`results.json` with `partial: true`; only a
+  combination whose children all ended can be the best) and keeps the best one's weights in the run's folder,
+  deleting the others. During a grid only the weights of the best child so far and of the combination in
+  progress stay on disk, instead of `best.pt` and `last.pt` of every child until the end.
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.
