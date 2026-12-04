@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import io
 import re
+import threading
 import time
 import zipfile
 from functools import partial
@@ -571,11 +572,19 @@ def test_a_cancelled_job_does_not_poll_cvat_again(
 ) -> None:
     pid, _ = seeded(cvat)
     monkeypatch.setattr(FakeCvat, "get_request", still_processing)
-    # the job is cancelled during the first pause; the pause itself returns at once
-    monkeypatch.setattr(cvat_remote, "_sleep", lambda seconds: jobs.cancel(job.id))
+    # the job is cancelled during the first pause; the pause waits until the job is known
+    submitted: dict[str, Any] = {}
+    known = threading.Event()
+    monkeypatch.setattr(
+        cvat_remote,
+        "_sleep",
+        lambda seconds: known.wait(5) and jobs.cancel(submitted["job"].id),
+    )
     cvat.polls = 0
     jobs = JobManager()
     job = jobs.submit(7, "sync_apply", partial(add_in_a_job, pid, make_images(tmp_path, ["a.jpg"])))
+    submitted["job"] = job
+    known.set()
     wait_until(lambda: job.status == "cancelled")
     assert job.status == "cancelled" and cvat.polls == 1
 
