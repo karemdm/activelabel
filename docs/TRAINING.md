@@ -607,11 +607,12 @@ children that finished, above), and it cannot be saved as a model (only a finish
 that was running when ActiveLabel stopped ends as failed (`interrupted`) and can be resumed from its
 last checkpoint; queued runs, pre-annotations and exports go back in line in their old order.
 When ActiveLabel stopped abruptly (a crash, a closed console, a process killed from the task manager), its
-workers may still be running: each worker writes `worker.json` (process id and start time) in its temporary
-folder, and at the next start the workers found by that file or working inside the folder are stopped,
-with everything they started, before the folder is removed. So a resumed run never shares its device (GPU
-memory) or its run folder with an older worker. A worker that cannot be stopped is logged and its folder is
-kept.
+workers may still be running: each worker writes `worker.json` (process id and start time, and the same for
+the server that started it) in its temporary folder, and at the next start the workers found by that file or
+working inside the folder are stopped, with everything they started, before the folder is removed. So a
+resumed run never shares its device (GPU memory) or its run folder with an older worker. A worker that cannot
+be stopped is logged and its folder is kept. A folder whose server is still running is not an orphan: its
+workers are left alone and the folder is kept.
 
 ## Models (step 6)
 

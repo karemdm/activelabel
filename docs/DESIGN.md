@@ -419,7 +419,7 @@ waiting ones are queued again in the same order (a job whose project, run, model
 dropped); the ones that were running are listed as `interrupted`: a training run is then `failed`
 (`interrupted`) and can be resumed from its last checkpoint (docs/TRAINING.md), the others are asked again.
 Before that, workers left running by an abrupt stop are stopped and their temporary folders removed
-(`training/orphans.py`; docs/TRAINING.md, *Storage*).
+(`training/orphans.py`; docs/TRAINING.md, *Storage*); a worker whose server is still running is never touched.
 A similarity map, a regrouping of it, a uniqueness scoring, a text search, a zero-shot classification, a label
 check, a model evaluation, masks from boxes or the check of an own model is not queued again: one left queued or
 running is shown as `interrupted` and is computed again from its button.
