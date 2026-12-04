@@ -1258,7 +1258,9 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-cmp .tr-cmp-box.primary { cursor: default; }
 .tr-cmp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
 .tr-cmp-count { margin: 0; font-weight: 600; }
+@media (max-width: 600px) { .tr-cmp-rows { max-height: none; overflow-y: visible; } .tr-cmp-arch { flex-basis: 100%; } }
 .tr-form-error { margin: var(--space-2) 0 0; padding: 0.6rem 0.8rem; border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font-weight: 600; overflow-wrap: anywhere; }
+.form-actions > .tr-count-foot { flex: 1 0 100%; margin: 0; }
 .form-actions > .tr-blocked { flex: 1 0 100%; margin: 0; }   /* #635: why Start is off, above the buttons that stay in view */
 
 .tr-detail-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }

@@ -646,6 +646,8 @@ export function trainingPanel(page) {
     const modeHelp = el('p', { class: 'hint' });
     const summary = el('p', { class: 'tr-combos', role: 'status', 'data-testid': 'tr-count' });
     /* what the server's dry run adds to the count: time, download and the problem of a model (#730) */
+    /* the same count beside "Start", in view whichever setting the person is editing (not announced twice) */
+    const countFoot = el('p', { class: 'tr-combos tr-count-foot', 'aria-hidden': 'true', hidden: true });
     const estimate = el('p', { class: 'hint tr-estimate', role: 'status', hidden: true, 'data-testid': 'tr-estimate' });
     const planError = el('p', { class: 'tr-form-error', role: 'status', hidden: true });
 
@@ -1042,15 +1044,18 @@ export function trainingPanel(page) {
       if (grid && !bad) {
         const level = levelOf(total, limits);
         if (factors.every((f) => f.name === 'fold')) { summary.textContent = t('tr.grid_need'); summary.classList.add('bad'); blocked = true; }
-        else if (level === 'over') { summary.textContent = `${countText(factors, paramName)} · ${t('tr.trainings_max', { n: limits.max })}`; summary.classList.add('bad'); blocked = true; }
-        else if (level === 'warn') { summary.textContent = `${countText(factors, paramName)} · ${t('tr.near_limit', { n: limits.max })}`; summary.classList.add('warn'); }
-        else { summary.textContent = countText(factors, paramName); summary.classList.add('ok'); }
+        else if (level === 'over') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${t('tr.trainings_max', { n: limits.max })}`; summary.classList.add('bad'); blocked = true; }
+        else if (level === 'warn') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${t('tr.near_limit', { n: limits.max })}`; summary.classList.add('warn'); }
+        else { summary.textContent = countText(factors, (n) => lower(paramName(n))); summary.classList.add('ok'); }
       } else if (grid) summary.textContent = '';
       else if (folds > 1) { summary.textContent = t('tr.folds_runs', { k: folds }); summary.classList.add('ok'); }
       planBlocked = false;
       if (grid && !bad && !blocked) askPlan(); else dropPlan();
       if (!grid) modeHelp.textContent = folds > 1 ? t('tr.mode_single_folds_help') : t('tr.mode_single_help');   // one run per fold, not one run
       create.disabled = blocked || planBlocked;
+      countFoot.hidden = summary.hidden || !summary.textContent;
+      countFoot.className = `${summary.className} tr-count-foot`;
+      countFoot.textContent = summary.textContent;
       blockedWhy.hidden = !wrong.length;
       blockedWhy.textContent = wrong.length ? t('tr.blocked_fields', { fields: wrong.join(', ') }) : '';
       formError.hidden = true;
@@ -1140,7 +1145,7 @@ export function trainingPanel(page) {
           el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
       el('div', { class: 'tr-adv-wrap' }, advBox),
       formError,
-      el('div', { class: 'form-actions' }, blockedWhy, create, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel'))));
+      el('div', { class: 'form-actions' }, countFoot, blockedWhy, create, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel'))));
     add(advBox, paramsBox, moreBox);
     const dlg = el('dialog', { class: 'dialog wide tr-dialog', 'aria-label': t('tr.new_title') }, form);
 
