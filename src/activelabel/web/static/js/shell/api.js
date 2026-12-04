@@ -4,6 +4,8 @@ import { I18N, nf, t, tn, tr } from './i18n.js';
 /* how the interface names the values an error carries (the server sends raw ids, names and numbers) */
 export const ERROR_PARAMS = {
   runs: (n) => `r${n}`,
+  versions: (n) => `v${n}`,
+  models: (n) => `m${n}`,
   field: (field) => tr(`error.field.${field}`, field),
   threshold: (name) => tr(`threshold.${name}`, name),   // the label of the field, as in the Limits panel
   file: (file) => file || t('error.this_file'),
