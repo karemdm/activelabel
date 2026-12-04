@@ -159,7 +159,7 @@ def load_names(ctx: ParseContext, files: list[Path]) -> tuple[dict[int, str] | N
                 break
     if names:
         for index in sorted(names):
-            ctx.add_class(names[index])
+            ctx.add_class(names[index], index)
     return names, kpt
 
 

@@ -102,7 +102,8 @@ class ParseResult:
     Attributes:
         format: coco, yolo, voc, cvat, folders, cvatvideo, mot or regression.
         labels: labels per image id. Images matched without objects have an empty list.
-        classes: class names in file order (declared ones first, then by first use).
+        classes: class names in file order (declared first, by id, then by first use).
+        class_ids: the id the file gives to each declared class (YOLO class index, COCO ``category_id``).
         files: names of the annotation files read.
         images_total: images offered to the parser (the project's active images).
         unmatched_count: annotation entries whose image was not found.
@@ -120,6 +121,7 @@ class ParseResult:
     classes: list[str]
     files: list[str]
     images_total: int
+    class_ids: dict[str, int] = field(default_factory=dict)
     unmatched_count: int = 0
     unmatched: list[str] = field(default_factory=list)
     problems: list[Problem] = field(default_factory=list)

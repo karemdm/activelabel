@@ -8,6 +8,7 @@ from ann_helpers import make_project
 from activelabel.annotations import apply, load_staged, parse, stage, validate
 from activelabel.annotations.importer import _attribute_changes
 from activelabel.annotations.models import ParseResult
+from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task
 
@@ -378,3 +379,72 @@ def test_a_regression_import_ignores_attributes(tmp_path):
     result = ParseResult("cvat", {}, ["age"], [], 1, attributes=found)
     assert _attribute_changes(project, Task.REGRESSION, result) == []
     assert [a["name"] for a in _attribute_changes(project, Task.DETECTION, result)] == ["color"]
+
+
+# -- class order follows the files (#876) -------------------------------------------------------------
+ORDERED = ["zebra", "apple", "mango"]  # not alphabetical, and the labels use them as mango, zebra, apple
+
+
+def _ordered_yolo():
+    lines = "2 0.5 0.5 0.2 0.4\n0 0.5 0.5 0.2 0.4\n1 0.3 0.3 0.2 0.2\n"
+    return _yolo_files(", ".join(ORDERED), lines)
+
+
+def test_a_yolo_import_adopts_the_declared_class_order(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection")
+    token = stage(store.dir(project.id), _ordered_yolo())
+    summary = apply(store, project.id, manifest, token, "import")
+    assert store.get(project.id).classes == ORDERED
+    assert load_annotations(store.dir(project.id)).classes == ORDERED  # type: ignore[union-attr]
+    assert summary["class_map"] == []  # the ids already are the positions
+
+
+def test_a_project_with_classes_keeps_them_and_gets_the_new_ones_in_file_order(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection", classes=["mango"])
+    token = stage(store.dir(project.id), _ordered_yolo())
+    summary = apply(store, project.id, manifest, token, "import")
+    assert store.get(project.id).classes == ["mango", "zebra", "apple"]
+    assert summary["class_map"] == [
+        {"id": 0, "class": "zebra"},
+        {"id": 1, "class": "apple"},
+        {"id": 2, "class": "mango"},
+    ]
+
+
+def test_a_merge_import_orders_the_new_classes_as_the_file_does(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection")
+    save_annotations(store.dir(project.id), AnnotationSet(Task.DETECTION, [], {}, {}))
+    token = stage(store.dir(project.id), _ordered_yolo())
+    apply(store, project.id, manifest, token, "import", mode="merge")
+    assert store.get(project.id).classes == ORDERED
+
+
+def test_a_coco_import_orders_the_classes_by_category_id(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection")
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": [{"id": 3, "name": "mango"}, {"id": 1, "name": "zebra"}, {"id": 2, "name": "apple"}],
+        "annotations": [{"image_id": 1, "category_id": 3, "bbox": [0, 0, 50, 25]}],
+    }
+    token = stage(store.dir(project.id), [("labels.json", io.BytesIO(json.dumps(data).encode()))])
+    summary = apply(store, project.id, manifest, token, "import")
+    assert store.get(project.id).classes == ["zebra", "apple", "mango"]
+    assert summary["class_map"] == [  # category ids start at 1: every class sits one place before its id
+        {"id": 1, "class": "zebra"},
+        {"id": 2, "class": "apple"},
+        {"id": 3, "class": "mango"},
+    ]
+
+
+def test_a_yolo_export_imported_into_an_empty_project_exports_the_same_data_yaml(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png", "b.png"], task="detection")
+    labels = [Label(name, bbox=[0.1, 0.1, 0.3, 0.3]) for name in ("mango", "zebra", "apple")]
+    original = data_yaml({"train": "images"}, ORDERED)
+    exported = [
+        ("data.yaml", io.BytesIO(original.encode())),
+        ("labels/a.txt", io.BytesIO("\n".join(label_lines(Task.DETECTION, labels, ORDERED)).encode())),
+    ]
+    apply(store, project.id, manifest, stage(store.dir(project.id), exported), "import")
+    classes = store.get(project.id).classes
+    assert data_yaml({"train": "images"}, classes) == original
+    assert [line.split()[0] for line in label_lines(Task.DETECTION, labels, classes)] == ["2", "0", "1"]

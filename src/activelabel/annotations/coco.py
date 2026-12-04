@@ -45,6 +45,21 @@ def parse_coco(ctx: ParseContext, files: list[Path]) -> None:
         ctx.files.append(path.name)
 
 
+def _in_id_order(categories: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The categories by ascending ``id``: the class order a model trained on the file uses.
+
+    Args:
+        categories: the ``categories`` of a COCO file.
+
+    Returns:
+        The categories sorted by id; as listed when the ids cannot be compared.
+    """
+    try:
+        return sorted(categories, key=lambda cat: cat["id"])
+    except TypeError:
+        return list(categories)
+
+
 def _parse_one(ctx: ParseContext, data: dict[str, Any]) -> None:
     """Read one decoded COCO document into ``ctx``: classes, image entries, then annotations.
 
@@ -54,9 +69,9 @@ def _parse_one(ctx: ParseContext, data: dict[str, Any]) -> None:
             ``annotations``.
     """
     cats: dict[Any, dict[str, Any]] = {}
-    for cat in data.get("categories") or []:
+    for cat in _in_id_order(data.get("categories") or []):
         cats[cat["id"]] = cat
-        ctx.add_class(str(cat["name"]))
+        ctx.add_class(str(cat["name"]), cat["id"] if isinstance(cat["id"], int) else None)
         points = cat.get("keypoints")
         if isinstance(points, list) and points:
             ctx.set_keypoints([str(n) for n in points], from_coco_skeleton(cat.get("skeleton"), len(points)))

@@ -132,6 +132,7 @@ class ParseContext:
         self.target = target
         self.labels: dict[str, list[Label]] = {}
         self.classes: list[str] = []
+        self.class_ids: dict[str, int] = {}
         self.files: list[str] = []
         self.keypoint_names: list[str] = []
         self.keypoint_skeleton: list[list[int]] = []
@@ -170,12 +171,15 @@ class ParseContext:
         prob = self._problems.setdefault(code, Problem(level, code, message))
         prob.add(example, n)
 
-    def add_class(self, name: str) -> None:
-        """Remember a class name (first seen first).
+    def add_class(self, name: str, file_id: int | None = None) -> None:
+        """Remember a class name (first seen first) and, when the file declares it, the id the file gives it.
 
         Args:
             name: class name.
+            file_id: the id of the class in the file (YOLO class index, COCO ``category_id``), or None.
         """
+        if file_id is not None:
+            self.class_ids.setdefault(name, file_id)
         if name not in self._class_seen:
             self._class_seen.add(name)
             self.classes.append(name)
@@ -488,6 +492,7 @@ class ParseContext:
             format=self.fmt,
             labels=self.labels,
             classes=self.classes,
+            class_ids=self.class_ids,
             files=self.files,
             images_total=len(self.images),
             unmatched_count=self.unmatched_count,

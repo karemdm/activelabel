@@ -160,6 +160,10 @@ confirmation first.
 - **Shapes outside the image are reported**: a box is clipped to the image (`box_clipped`); a polygon vertex or
   a keypoint outside it is moved to its border and the report says so (`geometry_clipped`), since the shape
   changed.
+- Class order: a project with no classes takes the classes in the order the files declare them (YOLO `names` by
+  id, COCO `categories` by `category_id`), then the ones only the labels use. A project that has classes keeps
+  them and appends the new ones in that order. When an id of the file is not the position of its class in the
+  project, the apply answer lists `class_map` (`{id, class}` per declared class) and the summary shows it.
 - In a classification project an image with labels of several classes keeps the first one; the apply answer
   says how many images were reduced (`classes_reduced`).
 - *Change the type to {task} and import* always rewrites the stored type of the saved annotations as well
