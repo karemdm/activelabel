@@ -268,7 +268,10 @@ def test_warning_event(det_project, tmp_path):
     with (tmp_path / "log.txt").open("w", encoding="utf-8") as log:
         for _ in range(2):
             target = runner_module._Target(
-                store.path(n), tmp_path / "log.txt", lambda **f: store.update(n, **f)
+                store.path(n),
+                tmp_path / "log.txt",
+                lambda **f: store.update(n, **f),
+                runner_module.EpochClock(1),
             )
             runner._handle(line, target, None, log, "val_map50_95", state)
     assert store.get(n)["warnings"] == [{"code": "", "params": {}, "message": "boxes only"}]
