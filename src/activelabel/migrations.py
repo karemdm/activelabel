@@ -17,7 +17,8 @@ ones a workspace still needs, when the server starts:
 * it is idempotent: a file that already says the step's version is skipped, and the workspace version moves
   on after each step, so running it again (or after an interruption) changes nothing more. A step's
   ``change`` must itself be idempotent, for the unversioned files of an interrupted step;
-* a workspace newer than this code is left alone and read as it is (the newer fields are ignored).
+* a workspace newer than this code is refused (:class:`WorkspaceNewer`): this code would drop the fields it
+  does not know at its first write, so the server does not start on it and nothing is written (#846).
 """
 
 from __future__ import annotations
@@ -90,6 +91,48 @@ class MigrationError(CodedError):
             file=file,
             where=where,
         )
+
+
+class WorkspaceNewer(CodedError):
+    """The workspace was written by a newer version of ActiveLabel than this one."""
+
+    def __init__(self, workspace: Path, version: int, supported: int) -> None:
+        """Keep the workspace and both versions.
+
+        Args:
+            workspace: The workspace folder.
+            version: The format version of the workspace.
+            supported: The newest format version this code knows.
+        """
+        super().__init__(
+            "workspace_newer",
+            f"The workspace {workspace} has format {version}, newer than this version of ActiveLabel "
+            f"reads ({supported}); update ActiveLabel to open it. Nothing was changed.",
+            workspace=str(workspace),
+            version=version,
+            supported=supported,
+        )
+
+
+def refuse_newer(workspace: Path, migrations: tuple[Migration, ...] = MIGRATIONS) -> int:
+    """Check that this code can write a workspace: its format is not newer than the newest one it knows.
+
+    Args:
+        workspace: The workspace folder (it may not exist yet).
+        migrations: The steps, oldest first (injectable for tests).
+
+    Returns:
+        The format version of the workspace (0 for a new one).
+
+    Raises:
+        WorkspaceNewer: The workspace has a newer format.
+        DamagedFile: ``format.json`` cannot be read.
+    """
+    version = workspace_version(workspace)
+    newest = max((m.version for m in migrations), default=FORMAT_VERSION)
+    if version > newest:
+        raise WorkspaceNewer(workspace, version, newest)
+    return version
 
 
 def workspace_version(workspace: Path) -> int:
@@ -255,16 +298,12 @@ def migrate(workspace: Path, migrations: tuple[Migration, ...] = MIGRATIONS) -> 
     Raises:
         MigrationError: a step would remove or change data; the files of that step are untouched, the
             steps before it stay applied and the backup holds the files as they were.
+        WorkspaceNewer: the workspace has a newer format than this code knows; nothing is written.
     """
     if not workspace.is_dir():
         return None
-    start = workspace_version(workspace)
+    start = refuse_newer(workspace, migrations)
     newest = max((m.version for m in migrations), default=FORMAT_VERSION)
-    if start > newest:
-        log.warning(
-            "The workspace has format %s, newer than this version (%s): it is read as is.", start, newest
-        )
-        return None
     steps = [m for m in migrations if m.version > start and m.change is not None]
     if not steps:
         return None

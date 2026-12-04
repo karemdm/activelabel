@@ -88,7 +88,7 @@ dependencies of the app and a workspace check command.
 
 - Stored objects carry `format_version` and the server migrates older data at start-up (`migrations.py`).
   A migration may only add data, so the release before it still reads the files; a workspace newer than the
-  code is read as it is, with the newer fields ignored. A change that removes or renames a field still needs
+  code is refused at start-up (`workspace_newer`), since its first write would drop the newer fields. A change that removes or renames a field still needs
   a deliberate, documented step.
 - Dataset versions copy the labels (good for reproducibility) but there is no tool to verify a workspace
   or repair one (missing image file, orphan thumbnail, run without config).

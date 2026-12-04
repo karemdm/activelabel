@@ -135,7 +135,10 @@ lists (`images.json`, `videos.json`) and `projects/next_id.json` have the versio
 ignore fields they do not know. At start-up, `activelabel.migrations.migrate` runs the steps the workspace
 still needs: it copies the files they touch to `format-backups/` first, a step may only add fields (one that
 would remove or change a value is refused before anything is written, so the release before still reads
-the files), and it is idempotent. When no step changes a file, as from 0 to 1, nothing is written.
+the files), and it is idempotent. When no step changes a file, as from 0 to 1, nothing is written. A
+workspace whose `format.json` is newer than the code is refused: `activelabel serve` stops with code 1 and the
+message `workspace_newer` before anything is written, since this code would drop the fields it does not know
+at its first write.
 
 `ACTIVELABEL_WORKSPACE` can be any folder (an empty variable counts as not set); the FiftyOne database is
 not inside it (FiftyOne keeps its own, see its documentation).

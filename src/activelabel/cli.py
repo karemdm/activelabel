@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 import uvicorn
 
-from activelabel import workspace_lock
+from activelabel import migrations, workspace_lock
 from activelabel.config import Settings
 from activelabel.constants import SERVER_URL_ENV
 from activelabel.i18n import translate
@@ -24,7 +24,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: the arguments after the program name; None reads ``sys.argv``.
 
     Returns:
-        The exit code: 0 when the server stopped normally, 1 when another server already uses the workspace.
+        The exit code: 0 when the server stopped normally, 1 when another server already uses the workspace
+        or the workspace was written by a newer version.
     """
     parser = argparse.ArgumentParser(prog="activelabel", description="Image datasets from curation to models")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -44,6 +45,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(translate(f"error.{exc.code}", settings.language, **exc.params), file=sys.stderr)
             return 1
         with lock:
+            try:
+                migrations.refuse_newer(settings.workspace)  # its first write would drop the newer fields
+            except migrations.WorkspaceNewer as exc:
+                print(translate(f"error.{exc.code}", settings.language, **exc.params), file=sys.stderr)
+                return 1
             print(f"activelabel: {url}", file=sys.stderr)
             os.environ[SERVER_URL_ENV] = url  # the FiftyOne plugin calls back this server (#703)
             if args.open:

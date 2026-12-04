@@ -21,6 +21,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **A workspace written by a newer version is no longer opened** (closes #846). `activelabel serve` stops with a
+  message naming the workspace and both format versions, instead of reading it and dropping the newer fields at
+  its first write.
 - **One server per workspace** (part of #846). `activelabel serve` holds an exclusive lock on
   `<workspace>/server.lock` while it runs; a second server on the same workspace stops with a message that names
   the workspace and the address and process id of the server already using it, instead of overwriting its files.
