@@ -10,20 +10,28 @@ A worker is recognised by the ``worker.json`` marker written next to it (process
 process id reused by the operating system is not mistaken for it) and by its working folder (a worker
 that started just before the crash, before the marker was written). Both checks work on Windows, Linux
 and macOS through ``psutil``.
+
+The marker also names the server that started the worker (its process id and start time). While that server
+is alive the folder is its own, not an orphan: its workers are left running and the folder is kept, so a
+second server started on the same workspace by mistake never stops the trainings of the first (#846).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import psutil
 
 LOG = logging.getLogger(__name__)
 
-#: Marker of the worker of a temporary folder: ``{"pid", "started"}`` (start time in seconds since the epoch).
+#: Marker of the worker of a temporary folder: ``{"pid", "started", "server": {"pid", "started"}}``. Start
+#: times are in seconds since the epoch; ``server`` is the process that started the worker (absent in older
+#: markers).
 MARKER = "worker.json"
 #: Largest difference (seconds) between the recorded and the actual start time of the same process.
 START_TOLERANCE = 1.0
@@ -40,29 +48,58 @@ def record_worker(proc: subprocess.Popen[str], folder: Path) -> None:
     """
     try:
         started = psutil.Process(proc.pid).create_time()
-        (folder / MARKER).write_text(json.dumps({"pid": proc.pid, "started": started}), encoding="utf-8")
+        server = {"pid": os.getpid(), "started": psutil.Process().create_time()}
+        marker = {"pid": proc.pid, "started": started, "server": server}
+        (folder / MARKER).write_text(json.dumps(marker), encoding="utf-8")
     except (psutil.Error, OSError):
         LOG.warning("Could not record the worker of %s", folder, exc_info=True)
 
 
-def _marked(folder: Path) -> psutil.Process | None:
-    """The live process that the marker of a folder names.
+def _marker(folder: Path) -> dict[str, Any]:
+    """The marker of a folder.
 
     Args:
         folder: a temporary folder of a job.
 
     Returns:
-        The process, or None when there is no readable marker, the process ended or its id now belongs to
-        another process (a different start time).
+        Its content, or an empty dict when it is missing or not readable.
     """
     try:
         data = json.loads((folder / MARKER).read_text(encoding="utf-8"))
-        process = psutil.Process(int(data["pid"]))
-        if abs(process.create_time() - float(data["started"])) > START_TOLERANCE:
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _alive(entry: Any) -> psutil.Process | None:
+    """The live process that a ``{"pid", "started"}`` entry of a marker names.
+
+    Args:
+        entry: the entry (anything else, such as None for a missing entry, names no process).
+
+    Returns:
+        The process, or None when the entry is not readable, the process ended or its id now belongs to
+        another process (a different start time).
+    """
+    try:
+        process = psutil.Process(int(entry["pid"]))
+        if abs(process.create_time() - float(entry["started"])) > START_TOLERANCE:
             return None
         return process if process.status() != psutil.STATUS_ZOMBIE else None
-    except (OSError, ValueError, TypeError, KeyError, psutil.Error):
+    except (ValueError, TypeError, KeyError, psutil.Error):
         return None
+
+
+def owned_by_live_server(folder: Path) -> bool:
+    """Whether the server that started the worker of a folder is still running.
+
+    Args:
+        folder: a temporary folder of a job.
+
+    Returns:
+        ``True`` when the marker names a server process that is alive (the folder is in use, not an orphan).
+    """
+    return _alive(_marker(folder).get("server")) is not None
 
 
 def _inside(path: str | None, folder: Path) -> bool:
@@ -93,7 +130,7 @@ def live_workers(folder: Path) -> list[psutil.Process]:
         The live processes, without repeats (empty when the folder is free).
     """
     found: dict[int, psutil.Process] = {}
-    marked = _marked(folder)
+    marked = _alive(_marker(folder))
     if marked is not None:
         found[marked.pid] = marked
     for process in psutil.process_iter(["cwd"]):
@@ -139,9 +176,13 @@ def free_folder(folder: Path) -> bool:
         folder: a temporary folder of a job.
 
     Returns:
-        ``True`` when no worker runs in the folder any more (it can be removed); ``False`` when a worker
-        could not be stopped (the folder must stay: the worker still uses it).
+        ``True`` when no worker runs in the folder any more (it can be removed); ``False`` when the folder
+        belongs to a server that is still running (:func:`owned_by_live_server`; nothing is stopped) or a
+        worker could not be stopped (the folder must stay: the worker still uses it).
     """
+    if owned_by_live_server(folder):
+        LOG.warning("%s belongs to another server that is still running; it is kept", folder)
+        return False
     workers = live_workers(folder)
     if not workers:
         return True

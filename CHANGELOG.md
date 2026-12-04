@@ -28,6 +28,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   (409 `task_used_by_versions`) while a version holds images of the task; the dialog names the versions, the images
   affected, and the training runs and models linked to them, and offers *Delete the task and the versions*. Runs and
   models are kept; a version used by an unfinished run still blocks it.
+- **A starting server no longer stops the workers of another running server** (part of #846). The marker of a
+  worker also records the server that started it; at start-up, only workers whose server has ended are stopped,
+  and the temporary folder of a server that is still running is kept.
 - **Importing annotations: the "Merge" mode is now "Complete", and says what it does** (part of #873). It fills
   only images that have no annotations; annotated images keep theirs. The check shows how many annotated images
   are kept and how many annotations of the file will not enter (`completion`); the API value stays `merge`. A .zip

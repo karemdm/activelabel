@@ -277,12 +277,30 @@ def test_recover_stops_a_worker_left_running_before_removing_its_folder(setup):
     worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], cwd=folder)
     try:
         orphans.record_worker(worker, folder)
+        marker = json.loads((folder / orphans.MARKER).read_text(encoding="utf-8"))
+        marker["server"]["started"] -= 3600  # the server that started it ended (crash)
+        (folder / orphans.MARKER).write_text(json.dumps(marker), encoding="utf-8")
         runner.recover()
         assert worker.wait(5) is not None  # stopped, so resuming never puts two workers on one device
         assert not folder.exists() and store.get(n)["error"] == "interrupted"
     finally:
         if worker.poll() is None:
             worker.kill()
+        worker.wait()
+
+
+def test_recover_leaves_alone_the_worker_of_another_live_server(setup):
+    """#846: a second server on the same workspace killed the running training of the first."""
+    _, _, runner = setup
+    folder = runner.tmp_root / "r8-live"
+    folder.mkdir(parents=True)
+    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], cwd=folder)
+    try:
+        orphans.record_worker(worker, folder)  # started by this process, which is alive
+        runner.recover()
+        assert worker.poll() is None and folder.exists()
+    finally:
+        worker.kill()
         worker.wait()
 
 
