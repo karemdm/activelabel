@@ -443,3 +443,77 @@ def test_a_flip_without_pairs_is_refused_when_the_project_has_none_and_accepted_
         tmp_path / "pairs", {"keypoint_names": ["a", "l", "r"], "keypoint_flip_pairs": [[1, 2]]}
     )
     assert client.post(RUNS, json=custom).status_code == 200
+
+
+# -- the model as a grid dimension and the plan of a run (#730) --------------------------------------------
+
+PLAN = "/api/projects/1/training/plan"
+YOLO_GRID = {
+    "dataset": 1,
+    "mode": "grid",
+    "models": ["yolo26s", "yolo26n", "fasterrcnn_mobilenet_v3_large_fpn"],
+}
+
+
+def test_a_grid_of_models_needs_every_licence_and_is_created_with_them(tmp_path):
+    client, _ = _setup(tmp_path)
+    body = {**YOLO_GRID, "params": {"epochs": 1}, "grid": {"lr": [0.01, 0.001]}, "device": "cpu"}
+    refused = client.post(RUNS, json=body)
+    assert refused.status_code == 400 and refused.json()["code"] == "licence_not_accepted"
+    client.post("/api/training/licences/ultralytics/accept", json={"accept": True})
+    run = client.post(RUNS, json=body).json()
+    assert run["models"] == ["yolo26n", "yolo26s", "fasterrcnn_mobilenet_v3_large_fpn"]
+    assert run["model"] == "yolo26n" and run["mode"] == "grid"
+
+
+def test_the_catalog_gives_the_limits_of_a_grid(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.get("/api/training/catalog").json()["grid"] == {"max": 50, "warn_at": 40}
+
+
+def test_the_plan_counts_and_breaks_down_the_trainings_without_creating_anything(tmp_path):
+    client, _ = _setup(tmp_path, kfold=2)
+    body = {
+        **YOLO_GRID,
+        "grid": {"lr": [0.01, 0.001], "batch_size": [8]},
+        "params": {"epochs": 3},
+        "fold": "all",
+    }
+    plan = client.post(PLAN, json=body).json()
+    assert plan["count"] == 12 and plan["combinations"] == 6 and plan["folds"] == 2
+    assert [(f["name"], f["count"]) for f in plan["factors"]] == [("model", 3), ("lr", 2), ("fold", 2)]
+    assert plan["factors"][0]["values"] == ["yolo26n", "yolo26s", "fasterrcnn_mobilenet_v3_large_fpn"]
+    assert (plan["max"], plan["warn_at"], plan["level"]) == (50, 40, "ok")
+    assert plan["licences"] == [{"id": "ultralytics", "name": "AGPL-3.0", "accepted": False}]
+    assert plan["error"]["code"] == "licence_not_accepted" and not plan["valid"]
+    assert plan["epochs"] == 36 and plan["download_mb"] > 0 and plan["estimate"] is None
+    client.post("/api/training/licences/ultralytics/accept", json={"accept": True})
+    plan = client.post(PLAN, json=body).json()
+    assert plan["valid"] and plan["error"] is None and plan["licences"][0]["accepted"]
+    assert client.get(RUNS).json() == {"runs": []}
+
+
+def test_the_plan_counts_a_selection_over_the_limit_and_says_why(tmp_path):
+    client, _ = _setup(tmp_path)
+    body = {**YOLO_GRID, "grid": {"lr": [0.1, 0.01, 0.001], "batch_size": [4, 8, 16, 32, 64, 2]}}
+    plan = client.post(PLAN, json=body).json()
+    assert plan["count"] == 54 and plan["level"] == "over" and plan["folds"] == 1
+    assert plan["error"]["code"] == "grid_too_big" and plan["error"]["params"]["total"] == 54
+    assert plan["epochs"] is None and plan["download_mb"] is None
+
+
+def test_the_plan_of_a_single_run_and_of_a_wrong_selection(tmp_path):
+    client, _ = _setup(tmp_path)
+    plan = client.post(
+        PLAN, json={"dataset": 1, "model": "fasterrcnn_mobilenet_v3_large_fpn", "device": "x"}
+    ).json()
+    assert plan["count"] == 1 and plan["factors"] == [] and plan["valid"] and plan["licences"] == []
+    assert plan["epochs"] == 10
+    missing = client.post(PLAN, json={"dataset": 9, "model": "fasterrcnn_mobilenet_v3_large_fpn"}).json()
+    assert missing["error"]["code"] == "dataset_not_found" and missing["count"] == 1
+    wrong = client.post(PLAN, json={"dataset": 1, "models": ["yolo26n", "resnet18"], "mode": "grid"}).json()
+    assert wrong["count"] == 2 and wrong["error"]["code"] == "model_wrong_type"
+    assert wrong["error"]["params"]["model"] == "resnet18"
+    odd = client.post(PLAN, json={"dataset": "x", "models": "yolo26n", "grid": []}).json()
+    assert odd["count"] == 1 and odd["error"]["code"] == "models_not_list"
+    assert client.post("/api/projects/9/training/plan", json={}).status_code == 404

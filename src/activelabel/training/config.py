@@ -17,7 +17,10 @@ from activelabel.textcheck import message_of
 from activelabel.training import augmentations
 from activelabel.training.catalog import METRICS, STARTS, TILE_KINDS, TILE_PARAM_NAMES, ModelSpec, get_model
 
+#: most trainings (models x combinations x folds) one run may make
 MAX_GRID = 50
+#: from this number of trainings the new-run dialog warns that the run is close to the limit (#730)
+WARN_GRID = 40
 MODES = ("single", "grid")
 KEYS = (
     "dataset",
