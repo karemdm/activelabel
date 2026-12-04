@@ -77,7 +77,7 @@ def test_accumulator(w):
 def test_accumulator_curves_follow_the_ap50_matching(w):
     acc = w.APAccumulator(2)
     ious = np.array([[0.9, 0.0], [0.3, 0.0], [0.0, 0.0]])  # the second "a" overlaps too little: wrong
-    acc.add(np.array([0.9, 0.6, 0.2]), np.array([0, 0, 1]), np.array([0, 1]), ious)
+    acc.add(np.array([0.9, 0.4, 0.2]), np.array([0, 0, 1]), np.array([0, 1]), ious)
     report = acc.curve_report(["a", "b"], "box")
     assert report["match"] == "box" and report["iou"] == 0.5
     assert len(report["confidence"]) == len(report["classes"]["a"]["f1"]) <= 101
