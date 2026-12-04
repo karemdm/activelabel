@@ -139,13 +139,20 @@ export function annotationsPanel(page) {
       el('p', null, tn('ann.completion_images', skip.images_skipped || 0)),
       el('p', null, tn('ann.completion_labels', skip.labels_skipped || 0)));
     skipNote.hidden = !(skip.images_skipped > 0);
+    /* "Add objects": how many objects of the file enter and how many are left out as already there */
+    const add = report.addition || {};
+    const addNote = el('div', { class: 'hint', 'data-role': 'addition-counts' },
+      el('p', null, tn('ann.addition_objects', add.objects_added || 0)),
+      el('p', null, tn('ann.addition_skipped', add.objects_skipped || 0)));
+    const showNotes = (m) => { skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); addNote.hidden = m !== 'add'; };
+    addNote.hidden = true;
     const modeBox = el('fieldset', { class: 'mode-box' },
       el('legend', null, t('ann.mode_title')),
-      ...['merge', 'replace'].map((m) =>
+      ...['merge', 'add', 'replace'].map((m) =>
         el('label', { class: 'radio-row' },
-          el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); } }),
+          el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; showNotes(m); } }),
           el('span', null, el('strong', null, t(`ann.mode_${m}`)), el('span', { class: 'muted' }, ` — ${t(`ann.mode_${m}.help`)}`)))),
-      skipNote);
+      skipNote, addNote);
 
     const optionList = el('ul', { class: 'options' },
       nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,

@@ -97,14 +97,23 @@ confirmation first.
   is refused (`class_folders_not_classification`). The folder names come from the images already stored, so
   nothing is sent again and a big upload is still streamed in chunks. The folder names are read from every
   active image of the project, as in *Import annotations*.
-- **Mode**: *replace* (the default) or *merge* (`mode` of the apply request), which the interface calls
-  *Complete*. Complete only fills images that have no labels yet: an image that is already annotated keeps its
+- **Mode**: *replace* (the default), *merge* or *add* (`mode` of the apply request); the interface calls them
+  *Replace*, *Complete* and *Add objects*. Complete only fills images that have no labels yet: an image that is already annotated keeps its
   labels and the labels of the file for it are not imported (a second file with other classes for the same
   images adds nothing). The check says it before anything is applied: `completion` has `images_skipped` (images
   of the file that are already annotated) and `labels_skipped` (their labels that would not enter), shown under
   the mode choice. The apply summary counts those images in `images_kept`. Complete adds only the classes of the
   labels it added, is refused when the existing labels are of another type, and makes no safety copy because
   nothing is removed.
+  *Add objects* (`add`) is for a second file with more objects of the same images: images without labels get
+  everything from the file; an annotated image keeps its labels and gets those of the file that it does not
+  have, and an object is skipped when the image has one of the same class (ignoring case) at the same place: boxes
+  with an IoU of at least 0.95, polygons whose masks overlap with an IoU of at least 0.95, keypoints that have the
+  same visible points within 0.01 of the image size. Duplicates inside the file are skipped too. A classification
+  image that already has a class keeps it (it has one class), and a regression image only receives the
+  targets it has no value for. The check shows it as `addition` (`objects_added`, `objects_skipped`) under the
+  mode choice; the apply summary has `labels_skipped`. It adds only the classes of the objects that enter, is
+  refused when the existing labels are of another type, and makes a safety copy (reason `add`) first.
 - **Annotation files sent with images** (a .zip or loose files in *New task*): the server keeps the annotation
   files aside as the check would and answers the upload with `annotations_token`; *Go to step 2* opens *Load
   files* on their report, so the same files are not chosen again.

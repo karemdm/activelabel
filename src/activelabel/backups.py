@@ -20,7 +20,7 @@ from activelabel.labels import AnnotationSet, annotations_lock, annotations_path
 from activelabel.projects import ProjectStore
 from activelabel.storage import DamagedFile, read_json
 
-REASONS = ("classes", "task", "apply", "sync", "rename", "replace", "restore")
+REASONS = ("classes", "task", "apply", "sync", "rename", "replace", "add", "restore")
 KEEP_BACKUPS = 20  # copies kept per project; older ones are deleted when a new one is made
 STAMP = "%Y%m%dT%H%M%S"
 NAME = re.compile(

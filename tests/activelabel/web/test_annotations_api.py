@@ -560,3 +560,19 @@ def test_annotation_files_of_a_later_chunk_are_kept_for_step_two(tmp_path):
         client.get("/api/projects/1/annotations/pending").json()["report"]["token"]
         == later["annotations_token"]
     )
+
+
+def test_the_check_says_what_add_objects_does_and_apply_adds_them(tmp_path):
+    client, state = setup_project(tmp_path)
+    ids = [r.id for r in state.manifest(1).active()]
+    box = [4 / 64, 4 / 48, 20 / 64, 10 / 48]
+    _save_labels(state, [[Label("cat", bbox=box)], []])
+    files = [("files", ("instances.json", coco_all(["0.png", "1.png"]).encode()))]
+    report = client.post("/api/projects/1/annotations", files=files).json()
+    assert report["addition"] == {"objects_added": 1, "objects_skipped": 1}
+    summary = client.post(
+        f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "add"}
+    ).json()
+    assert summary["labels_imported"] == 1 and summary["labels_skipped"] == 1
+    final = load_annotations(state.store.dir(1)).images
+    assert len(final[ids[0]]) == 1 and len(final[ids[1]]) == 1

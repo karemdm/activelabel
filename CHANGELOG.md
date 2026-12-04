@@ -11,6 +11,14 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Added
+
+- **Importing annotations: the "Add objects" mode** (closes #873). Images without annotations get everything from
+  the file; annotated images keep theirs and get the objects of the file that they do not have, skipping the same
+  class at the same place (IoU of 0.95 or more for boxes and polygons, points within a small distance). The check
+  shows how many objects enter and how many are skipped as already there (`addition`); the API value is `add`, and a
+  safety copy is made first.
+
 ### Fixed
 
 - **Importing annotations: the "Merge" mode is now "Complete", and says what it does** (part of #873). It fills

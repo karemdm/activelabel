@@ -80,7 +80,7 @@ Principles (from what went wrong in the previous tool):
   fiftyone.json       {"dataset": "<name>"}: the project's FiftyOne dataset (see below)
   annotations.json    ground truth in the internal format (activelabel.labels); a label may carry `tags`
   tags.json           {"images": {"<image id>": [tags]}}: image tags brought back from FiftyOne (docs/ANNOTATION.md)
-  annotations.<UTC time>Z[.<reason>].bak.json   backup made before a change that removes or rewrites annotations (a replacing import, class removal, a task change that discards labels, FiftyOne or CVAT apply, a class renamed in CVAT, a restore); the newest 20 are kept; see activelabel/backups.py
+  annotations.<UTC time>Z[.<reason>].bak.json   backup made before a change that removes or rewrites annotations (a replacing or adding import, class removal, a task change that discards labels, FiftyOne or CVAT apply, a class renamed in CVAT, a restore); the newest 20 are kept; see activelabel/backups.py
   curation.json       thresholds and near-duplicate groups
   datasets/v<N>.json  frozen dataset versions: train/val/test split + label copy (docs/DATASETS.md)
   datasets/counter.json  {"next": N+1}: numbers are never reused
@@ -187,7 +187,7 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
      type found vs project type (clear sentence), images matched, classes (new ones marked), problems
      with examples; then the possible actions as buttons with one-line explanations
      (*Import*, *Change the type to {task} and import*, *Convert to {task} and import*,
-     *Discard*); *Replace* or *Complete* (API mode `merge`) when the project already has annotations. When the project
+     *Discard*); *Replace*, *Complete* (API mode `merge`) or *Add objects* (`add`) when the project already has annotations. When the project
      has video tasks, a *For task* selector matches files made for a video by frame number
      (docs/VIDEO.md, *Loading annotations of a video*).
    - **Curation**: the actions are at the top of the step: *Analyze images* (job), *Reset analysis*,
@@ -312,7 +312,7 @@ running.
 | POST | `/projects/{id}/annotations` | multipart `files`, optional `task` (video task id), `class_name` | validation report + `token` (+ `task`) |
 | GET | `/projects/{id}/annotations/pending` | | `{report}`: the report of the last check not yet applied or discarded (kept in `staging/<token>.report.json`), or `null` |
 | POST | `/projects/{id}/images/class-folders` | none; classification projects only (400 `class_folders_not_classification`) | `{found: false}` when the images are not in class folders, else `{found: true, split_folders}` plus the report of an annotation check (format `folders`) and its `token`, to apply (`merge`) or discard with the routes below (#568) |
-| POST | `/projects/{id}/annotations/{token}/apply` | `{action, mode}` (`action`: `import`, `change_task_and_import`, `convert_and_import` or `discard`; `mode`: `replace` by default, or `merge`) | import summary |
+| POST | `/projects/{id}/annotations/{token}/apply` | `{action, mode}` (`action`: `import`, `change_task_and_import`, `convert_and_import` or `discard`; `mode`: `replace` by default, `merge` or `add`) | import summary |
 | DELETE | `/projects/{id}/annotations/{token}` | | discard staged files |
 | GET | `/projects/{id}/annotations` | | summary of the ground truth (with `attribute_counts`: `{attribute: {value: labels}}`, a label without a value counted under the default) |
 | GET | `/projects/{id}/annotations/backups` | | safety copies of the annotations, newest first: `name`, `created` (UTC), `images`, `labels`, `reason`, `valid` |

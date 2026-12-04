@@ -5,7 +5,15 @@ import zipfile
 import pytest
 from ann_helpers import make_project
 
-from activelabel.annotations import apply, completion_preview, load_staged, parse, stage, validate
+from activelabel.annotations import (
+    addition_preview,
+    apply,
+    completion_preview,
+    load_staged,
+    parse,
+    stage,
+    validate,
+)
 from activelabel.annotations.importer import _attribute_changes
 from activelabel.annotations.models import ParseResult
 from activelabel.exporting.yolo import data_yaml, label_lines
@@ -469,3 +477,54 @@ def test_apply_merge_with_other_classes_for_annotated_images_adds_nothing(proj):
     token = stage(store.dir(project.id), [coco_file("det")])
     summary = apply(store, project.id, manifest, token, "import", mode="merge")
     assert summary["images_kept"] == 2 and summary["labels_imported"] == 0 and summary["classes_added"] == []
+
+
+def _annotated_a_and_b(proj):
+    store, project, manifest = proj
+    ids = {r.name: r.id for r in manifest.all()}
+    old = {
+        ids["a.png"]: [Label("cat", bbox=[0, 0, 0.5, 0.5])],
+        ids["b.png"]: [Label("dog", bbox=[0.5, 0.5, 0.2, 0.2])],
+    }
+    save_annotations(store.dir(project.id), AnnotationSet(Task.DETECTION, ["cat", "dog"], old, {}))
+    return ids
+
+
+def test_addition_preview_counts_the_objects_that_enter_and_those_already_there(proj):
+    ids = _annotated_a_and_b(proj)
+    store, project, _ = proj
+    existing = load_annotations(store.dir(project.id))
+    new = {
+        ids["a.png"]: [Label("cat", bbox=[0, 0, 0.5, 0.5]), Label("cat", bbox=[0.6, 0, 0.1, 0.1])],
+        ids["c.png"]: [Label("cat", bbox=[0, 0, 0.2, 0.2]), Label("cat")],  # the second has no box: unusable
+    }
+    assert addition_preview(existing, new) == {"objects_added": 2, "objects_skipped": 1}
+    assert addition_preview(None, new)["objects_skipped"] == 0
+
+
+def test_apply_add_appends_the_objects_the_images_do_not_have_and_makes_a_backup(proj):
+    ids = _annotated_a_and_b(proj)
+    store, project, manifest = proj
+    token = stage(store.dir(project.id), [coco_file("det")])
+    summary = apply(store, project.id, manifest, token, "import", mode="add")
+    assert summary["mode"] == "add" and summary["backup"].endswith(".add.bak.json")
+    assert summary["labels_imported"] == 1 and summary["labels_skipped"] == 1
+    assert summary["images_added"] == 1 and summary["images_kept"] == 1
+    final = load_annotations(store.dir(project.id)).images
+    assert len(final[ids["a.png"]]) == 1  # the same box: not repeated
+    assert [lb.label for lb in final[ids["b.png"]]] == ["dog", "cat"]
+
+
+def test_apply_add_fills_images_without_annotations_and_appends_to_the_others(proj):
+    store, project, manifest = proj
+    ids = {r.name: r.id for r in manifest.all()}
+    save_annotations(
+        store.dir(project.id),
+        AnnotationSet(Task.DETECTION, ["dog"], {ids["a.png"]: [Label("dog", bbox=[0.9, 0.9, 0.1, 0.1])]}, {}),
+    )
+    token = stage(store.dir(project.id), [coco_file("det")])
+    summary = apply(store, project.id, manifest, token, "import", mode="add")
+    assert summary["labels_imported"] == 2 and summary["labels_skipped"] == 0
+    final = load_annotations(store.dir(project.id)).images
+    assert len(final[ids["a.png"]]) == 2 and len(final[ids["b.png"]]) == 1
+    assert summary["classes_added"] == [] and summary["images_added"] == 2

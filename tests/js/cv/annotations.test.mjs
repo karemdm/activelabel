@@ -331,6 +331,28 @@ test('Complete says how many annotated images are kept and how many annotations 
   });
 });
 
+test('Add objects shows how many objects enter and how many are skipped (#873)', async () => {
+  setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_merge': 'Complete', 'ann.mode_add': 'Add objects', 'ann.mode_replace': 'Replace', 'ann.addition_objects_other': '{n} objects added', 'ann.addition_skipped_other': '{n} objects skipped' }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project.counts = { annotated: 3 };
+  const report = mkReport({ can_import: true, options: ['import', 'discard'], counts: { labels_total: 5 }, addition: { objects_added: 6, objects_skipped: 2 } });
+  await withFetch(() => ({ report }), async () => {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const note = panel.node.querySelector('[data-role=addition-counts]');
+    assert.equal(note.hidden, true);  // Complete is the default
+    const add = panel.node.querySelector('input[name=ann-mode][value=add]');
+    add.checked = true;
+    add.dispatchEvent(new window.Event('change'));
+    assert.equal(note.hidden, false);
+    assert.ok(note.textContent.includes('6 objects added') && note.textContent.includes('2 objects skipped'));
+    panel.node.remove();
+  });
+});
+
 test('openFiles shows the report the server kept after an upload in step 1 (#873)', async () => {
   setMessages({ 'ann.report_title': 'Check of the files' }, 'en');
   window.sessionStorage.clear();
