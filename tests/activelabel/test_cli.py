@@ -1,13 +1,17 @@
+import os
+
 import pytest
 
 from activelabel import cli
+from activelabel.workspace_lock import acquire, holder
 
 
 @pytest.fixture
-def served(monkeypatch):
-    """Replace the server, the app and the browser with recorders."""
+def served(monkeypatch, tmp_path):
+    """Replace the server, the app and the browser with recorders, on a workspace of the test."""
     calls: dict[str, object] = {"opened": []}
-    monkeypatch.setattr(cli, "create_app", lambda: "the-app")
+    monkeypatch.setenv("ACTIVELABEL_WORKSPACE", str(tmp_path))
+    monkeypatch.setattr(cli, "create_app", lambda settings: "the-app")
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: calls["opened"].append(url))  # type: ignore[attr-defined]
     return calls
@@ -48,3 +52,30 @@ def test_a_command_is_required(served, capsys):
 def test_the_port_must_be_a_number(served):
     with pytest.raises(SystemExit):
         cli.main(["serve", "--port", "x"])
+
+
+def test_serve_holds_the_workspace_while_it_runs_and_frees_it_after(served, monkeypatch, tmp_path):
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: seen.update(holder(tmp_path)))
+    assert cli.main(["serve", "--port", "9125"]) == 0
+    assert seen == {"pid": os.getpid(), "url": "http://127.0.0.1:9125"}
+    with acquire(tmp_path, "http://127.0.0.1:9126"):  # free again
+        pass
+
+
+def test_a_second_server_on_the_same_workspace_stops_with_a_message(served, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
+    with acquire(tmp_path, "http://127.0.0.1:9127"):
+        assert cli.main(["serve", "--port", "9128"]) == 1
+    assert "app" not in served
+    err = capsys.readouterr().err
+    assert f"O workspace {tmp_path} já está em uso" in err
+    assert "pelo servidor do ActiveLabel em http://127.0.0.1:9127 " in err
+    assert f"(processo {os.getpid()})" in err
+
+
+def test_the_message_follows_the_language(served, monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("ACTIVELABEL_LANG", "en")
+    with acquire(tmp_path, "http://127.0.0.1:9127"):
+        assert cli.main(["serve"]) == 1
+    assert "is already in use by the ActiveLabel server at http://127.0.0.1:9127" in capsys.readouterr().err

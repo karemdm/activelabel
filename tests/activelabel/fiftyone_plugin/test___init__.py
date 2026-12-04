@@ -104,9 +104,10 @@ def test_without_an_announced_server_the_dataset_is_left_alone(isolated):
     assert dataset.saved == 0
 
 
-def test_the_serve_command_announces_its_address(monkeypatch):
+def test_the_serve_command_announces_its_address(monkeypatch, tmp_path):
     monkeypatch.setenv(SERVER_URL_ENV, "")  # restored by monkeypatch at the end
-    monkeypatch.setattr(cli, "create_app", lambda: "the-app")
+    monkeypatch.setenv("ACTIVELABEL_WORKSPACE", str(tmp_path))  # serve locks its workspace
+    monkeypatch.setattr(cli, "create_app", lambda settings: "the-app")
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: None)
     cli.main(["serve", "--host", "0.0.0.0", "--port", "8167"])
     assert os.environ[SERVER_URL_ENV] == "http://127.0.0.1:8167"
