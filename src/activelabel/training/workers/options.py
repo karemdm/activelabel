@@ -50,6 +50,8 @@ import os
 import platform
 import random
 import re
+import socket
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -122,6 +124,36 @@ class OutOfMemory(CodedFailure, RuntimeError):
     code = "out_of_memory"
 
 
+#: Code of a failure to download the pretrained weights (no internet, the server refused): the same in every
+#: training of a grid, which then stops (#732).
+DOWNLOAD_FAILED = "weights_download_failed"
+#: Class names of the network errors of the download libraries (requests, huggingface_hub), which this module
+#: does not import.
+NETWORK_ERROR_NAMES = ("ConnectionError", "ConnectTimeout", "ReadTimeout", "LocalEntryNotFoundError")
+
+
+def network_failure(exc: BaseException) -> bool:
+    """Whether a failure comes from the network: the error itself or one it was raised from or during.
+
+    Args:
+        exc: the error that stopped the process.
+
+    Returns:
+        True for a URL, connection, timeout or name resolution error (of the standard library or of a
+        download library), anywhere in the chain of causes.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, urllib.error.URLError | ConnectionError | TimeoutError | socket.gaierror):
+            return True
+        if type(current).__name__ in NETWORK_ERROR_NAMES:
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
 def coded(exc: BaseException) -> dict[str, Any]:
     """The ``code`` and ``params`` fields of an ``error`` event for a failure.
 
@@ -129,10 +161,13 @@ def coded(exc: BaseException) -> dict[str, Any]:
         exc: the error that stopped the process.
 
     Returns:
-        ``{"code", "params"}`` for a :class:`CodedFailure`, else an empty dict (the message alone).
+        ``{"code", "params"}`` for a :class:`CodedFailure`, ``{"code": "weights_download_failed"}`` for a
+        network failure (:func:`network_failure`), else an empty dict (the message alone).
     """
     if isinstance(exc, CodedFailure):
         return {"code": exc.code, "params": dict(exc.params)}
+    if network_failure(exc):
+        return {"code": DOWNLOAD_FAILED, "params": {}}
     return {}
 
 

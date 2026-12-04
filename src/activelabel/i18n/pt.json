@@ -2227,6 +2227,7 @@
   "error.device_invalid": "O dispositivo deve ser automático, CPU, uma GPU (cuda:N) ou MPS.",
   "error.device_unavailable": "O dispositivo {device} não está disponível neste computador.",
   "error.out_of_memory": "Nem um batch de 1 imagem cabe na memória da GPU: diminua o tamanho da imagem ou treine na CPU.",
+  "error.weights_download_failed": "Não foi possível baixar os pesos pré-treinados (sem conexão com a internet, ou o servidor recusou): verifique a conexão e tente de novo, ou comece do zero.",
   "error.run_not_resumable": "Só um treino que falhou ou foi cancelado pode ser retomado.",
   "error.resume_composite": "Retomar uma busca em grid ou um treino com todos os folds fica para depois.",
   "error.resume_no_checkpoint": "Este treino não tem checkpoint para retomar.",

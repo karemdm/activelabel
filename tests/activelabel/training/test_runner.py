@@ -1503,3 +1503,53 @@ def test_epoch_clock_leaves_out_the_epochs_a_resumed_training_does_not_train_aga
     clock.ended(10)
     clock.report(progress)
     assert progress.seen == [(0, 10), (0, 6), (1, 6), (2, 6), (2, 2)]
+
+
+# -- a failure every child would meet stops the grid early (#732) --------------------------------
+
+
+@pytest.mark.parametrize(
+    ("code", "statuses"),
+    [
+        ("weights_download_failed", ["failed", "skipped", "skipped"]),  # systematic: stops at the first
+        ("boom_code", ["failed", "failed", "skipped"]),  # the first two fail the same way
+        ("out_of_memory", ["failed", "failed", "failed"]),  # another child may fit: never stops
+    ],
+)
+def test_a_failure_that_would_repeat_in_every_child_stops_the_grid(setup, code, statuses):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", params={"fake": "fail", "code": code}, grid={"epochs": [1, 2, 3]})
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "failed" and run["error_code"] == code
+    assert [c["status"] for c in run["children"]] == statuses
+    stopped = "skipped" in statuses
+    assert ("The grid stopped at" in run["error"]) is stopped
+    assert run.get("stopped_at") == (f"c{statuses.index('skipped')}" if stopped else None)
+    assert ("trainings not started" in (store.path(n) / "log.txt").read_text()) is stopped
+
+
+def test_a_child_that_cannot_be_prepared_stops_the_grid(setup, monkeypatch):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+
+    def missing(*_args, **_kwargs):
+        raise RunnerError("Images are missing.", "dataset_images_missing", {"count": 2})
+
+    monkeypatch.setattr(runner_module, "build_spec", missing)
+    n = composite(state, mode="grid", grid={"score": [0.3, 0.9]})
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert [c["status"] for c in run["children"]] == ["failed", "skipped"]
+    assert (run["error_code"], run["error_params"]) == ("dataset_images_missing", {"count": 2})
+
+
+def test_stops_grid_rules():
+    first = {"status": "failed", "error_code": "x"}
+    assert runner_module.stops_grid({"error_code": ""}, False, [])  # the preparation failed
+    assert not runner_module.stops_grid({"error_code": ""}, True, [first])
+    assert not runner_module.stops_grid({"error_code": "x"}, True, [])  # never on one failure alone
+    assert runner_module.stops_grid({"error_code": "x"}, True, [first])
+    assert not runner_module.stops_grid({"error_code": "x"}, True, [{"status": "done"}])
+    assert not runner_module.stops_grid({"error_code": "x"}, True, [first, first])  # only the first two

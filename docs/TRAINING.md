@@ -402,7 +402,14 @@ the run ends). Children are ordered by grid combination, then fold; at most 50
 trainings per run (combinations × folds). In the work queue the job of the run counts **epochs** over every
 child (`done` / `total` of `/api/queue`), so its time left covers the whole run; a child that stops before its
 last epoch (`patience`, a failure) takes the epochs it did not train out of the total. A child that fails is recorded and the others go on; the
-run fails only if every child fails. At the end the combinations are ranked by the mean of the
+run fails only if every child fails, or when the failure would repeat in every child: then the grid **stops
+early**. It stops at a child whose preparation fails (its spec or tiles), at a failure with a systematic code
+(images missing or changed on disk, `dataset_images_missing` / `dataset_images_changed`; a device that is not
+there, `device_unavailable` / `device_invalid`; the pretrained weights that cannot be downloaded, for example
+without internet, `weights_download_failed`), and when the first two children fail with the same code. A
+failure without a code or out of GPU memory (`out_of_memory`: another batch size or model may fit) never stops
+it. The children left get the status `skipped` (never started, not failed), `run.json` records `stopped_at`
+(the child that stopped it) and the run fails with that child's code and message. At the end the combinations are ranked by the mean of the
 selection metric on validation over their folds (± standard deviation); a value that is not a finite number
 (NaN or infinity, from a training that diverged) counts as missing, shown as "—", so it ranks last and is never
 the best. The best fold of the best
@@ -544,7 +551,8 @@ The thresholds are named constants in the module.
 | `c<k>/` | a child of a grid / all-folds run: `config.yaml` (single mode, one fold), `metrics.jsonl`, `results.json` |
 
 For a grid / all-folds run, `run.json` lists `children` (`id`, `combo`, `fold`, `values`, `status`,
-`best`, `error`), `trainings`, `current` (the child training now) and `best_child`; `results.json`
+`best`, `error`, `error_code`), `trainings`, `current` (the child training now), `best_child` and, when the grid
+stopped early, `stopped_at`; `results.json`
 adds `ranking` (`rank`, `combo`, `values`, `children`, `scores`, `mean`, `std`, `complete`),
 `best_combo`, `best_child`, `best_value`, `folds` and `metric`.
 
