@@ -5,7 +5,7 @@ import zipfile
 import pytest
 from ann_helpers import make_project
 
-from activelabel.annotations import apply, load_staged, parse, stage, validate
+from activelabel.annotations import apply, completion_preview, load_staged, parse, stage, validate
 from activelabel.annotations.importer import _attribute_changes
 from activelabel.annotations.models import ParseResult
 from activelabel.exporting.yolo import data_yaml, label_lines
@@ -448,3 +448,24 @@ def test_a_yolo_export_imported_into_an_empty_project_exports_the_same_data_yaml
     classes = store.get(project.id).classes
     assert data_yaml({"train": "images"}, classes) == original
     assert [line.split()[0] for line in label_lines(Task.DETECTION, labels, classes)] == ["2", "0", "1"]
+
+
+def test_completion_preview_counts_the_annotated_images_and_their_new_labels():
+    existing = AnnotationSet(Task.DETECTION, ["cat"], {"a": [Label("cat", bbox=[0, 0, 1, 1])], "b": []}, {})
+    new = {
+        "a": [Label("dog", bbox=[0, 0, 1, 1]), Label("dog", bbox=[0, 0, 2, 2])],
+        "b": [Label("dog")],
+        "c": [],
+    }
+    assert completion_preview(existing, new) == {"images_skipped": 1, "labels_skipped": 2}
+    assert completion_preview(None, new) == {"images_skipped": 0, "labels_skipped": 0}
+
+
+def test_apply_merge_with_other_classes_for_annotated_images_adds_nothing(proj):
+    store, project, manifest = proj
+    ids = {r.name: r.id for r in manifest.all()}
+    old = {i: [Label("dog", bbox=[0, 0, 1, 1])] for i in ids.values()}
+    save_annotations(store.dir(project.id), AnnotationSet(Task.DETECTION, ["dog"], old, {}))
+    token = stage(store.dir(project.id), [coco_file("det")])
+    summary = apply(store, project.id, manifest, token, "import", mode="merge")
+    assert summary["images_kept"] == 2 and summary["labels_imported"] == 0 and summary["classes_added"] == []

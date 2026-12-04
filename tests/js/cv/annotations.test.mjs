@@ -308,3 +308,41 @@ test('#336: pre-annotations waiting for review are the summary\'s one primary ac
     globalThis.fetch = real;
   }
 });
+
+test('Complete says how many annotated images are kept and how many annotations stay out (#873)', async () => {
+  setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_merge': 'Complete', 'ann.mode_replace': 'Replace', 'ann.completion_images_other': '{n} images kept', 'ann.completion_labels_other': '{n} annotations out' }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project.counts = { annotated: 3 };
+  const report = mkReport({ can_import: true, options: ['import', 'discard'], counts: { labels_total: 5 }, completion: { images_skipped: 4, labels_skipped: 7 } });
+  await withFetch(() => ({ report }), async () => {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const note = panel.node.querySelector('[data-role=completion-skipped]');
+    assert.ok(note.textContent.includes('4 images kept') && note.textContent.includes('7 annotations out'));
+    assert.equal(note.hidden, false);
+    const replace = panel.node.querySelector('input[name=ann-mode][value=replace]');
+    replace.checked = true;
+    replace.dispatchEvent(new window.Event('change'));
+    assert.equal(note.hidden, true);  // only the Complete mode leaves images out
+    panel.node.remove();
+  });
+});
+
+test('openFiles shows the report the server kept after an upload in step 1 (#873)', async () => {
+  setMessages({ 'ann.report_title': 'Check of the files' }, 'en');
+  window.sessionStorage.clear();
+  const report = mkReport({ can_import: true, options: ['import', 'discard'] });
+  let pending = null;
+  await withFetch(() => ({ report: pending }), async () => {
+    const panel = await mountPanel();
+    assert.equal(panel.node.querySelector('.ann-report').textContent, '');
+    pending = report;
+    panel.openFiles();
+    await wait();
+    assert.ok(panel.node.querySelector('.ann-report').textContent.includes('Check of the files'));
+    panel.node.remove();
+  });
+});

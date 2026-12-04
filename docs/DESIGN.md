@@ -187,7 +187,7 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
      type found vs project type (clear sentence), images matched, classes (new ones marked), problems
      with examples; then the possible actions as buttons with one-line explanations
      (*Import*, *Change the type to {task} and import*, *Convert to {task} and import*,
-     *Discard*); *Replace* or *Merge* when the project already has annotations. When the project
+     *Discard*); *Replace* or *Complete* (API mode `merge`) when the project already has annotations. When the project
      has video tasks, a *For task* selector matches files made for a video by frame number
      (docs/VIDEO.md, *Loading annotations of a video*).
    - **Curation**: the actions are at the top of the step: *Analyze images* (job), *Reset analysis*,

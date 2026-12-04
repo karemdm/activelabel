@@ -468,3 +468,55 @@ def test_the_check_can_be_discarded(tmp_path):
     assert client.delete(f"/api/projects/1/annotations/{token}").json() == {"discarded": True}
     assert client.get("/api/projects/1").json()["classes"] == []
     assert client.get("/api/projects/1/annotations/pending").json()["report"] is None
+
+
+def test_the_check_says_what_complete_leaves_out(tmp_path):
+    """A second file for images that are already annotated: nothing enters, and the report says so first."""
+    client, state = setup_project(tmp_path)
+    ids = [r.id for r in state.manifest(1).active()]
+    box = [0.1, 0.1, 0.3, 0.3]
+    _save_labels(state, [[Label("car", bbox=box)], []])
+    files = [("files", ("instances.json", coco(["0.png", "1.png"]).encode()))]
+    report = client.post("/api/projects/1/annotations", files=files).json()
+    assert report["completion"] == {"images_skipped": 1, "labels_skipped": 1}
+    summary = client.post(
+        f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import", "mode": "merge"}
+    ).json()
+    assert summary["images_kept"] == 1 and summary["labels_imported"] == 0
+    assert load_annotations(state.store.dir(1)).images[ids[0]][0].label == "car"
+
+
+def test_the_check_of_a_project_without_annotations_leaves_nothing_out(tmp_path):
+    client, _ = setup_project(tmp_path)
+    files = [("files", ("instances.json", coco(["0.png", "1.png"]).encode()))]
+    assert client.post("/api/projects/1/annotations", files=files).json()["completion"] == {
+        "images_skipped": 0,
+        "labels_skipped": 0,
+    }
+
+
+def test_a_zip_of_images_and_labels_opens_step_two_on_its_report(tmp_path):
+    """Annotation files inside the zip sent in "New task" are kept: no second upload of the same file."""
+    client, state = new_project(tmp_path, task="detection")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for seed, name in enumerate(["0.png", "1.png"]):
+            archive.writestr(name, png(tmp_path, seed))
+        archive.writestr("instances.json", coco(["0.png", "1.png"]))
+    sent = send_zip(client, buffer.getvalue())
+    assert sent["added"] == 2 and sent["other_files_count"] == 1
+    pending = client.get("/api/projects/1/annotations/pending").json()["report"]
+    assert pending["token"] == sent["annotations_token"]
+    assert pending["format"] == "coco" and pending["counts"]["images_matched"] == 2
+    summary = client.post(
+        f"/api/projects/1/annotations/{pending['token']}/apply", json={"action": "import"}
+    ).json()
+    assert summary["labels_imported"] == 1
+    assert len(load_annotations(state.store.dir(1)).images) == 2
+
+
+def test_a_zip_of_images_only_keeps_nothing_for_step_two(tmp_path):
+    client, state = new_project(tmp_path, task="detection")
+    sent = send_zip(client, zip_of(tmp_path, ["0.png", "1.png"]))
+    assert "annotations_token" not in sent
+    assert staged(state) == []

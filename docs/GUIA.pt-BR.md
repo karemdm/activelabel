@@ -178,7 +178,8 @@ FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no
   problemas. Rótulos sem a forma do tipo do projeto são avisados e ficam de fora. Nada é importado
   até você escolher: *Importar*, *Mudar o tipo para {tipo} e importar* (quando as anotações
   são de outro tipo), *Converter para {tipo} e importar* (por exemplo contornos em caixas) ou
-  *Descartar*. Se o projeto já tem anotações, escolha também *Mesclar* ou *Substituir*.
+  *Descartar*. Se o projeto já tem anotações, escolha também *Completar* (só as imagens ainda sem
+  anotação recebem as do arquivo) ou *Substituir*.
   Anotações feitas para um vídeo inteiro vão para uma task de vídeo, casadas pelo número do
   frame ([VIDEO.md](VIDEO.md)).
 
