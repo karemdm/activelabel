@@ -574,6 +574,23 @@ every model; the weights of each model are downloaded once per run. A child's `v
 grid varies it, and its entry always has `model`; the ranking rows have `model` and `params_m`. A model saved
 from such a run takes the configuration of its best child, so it is the model that child trained.
 
+**Before a run starts.** `POST /api/projects/{id}/training/plan` takes the body of a new run and creates
+nothing: it answers `count` (the trainings the selection makes), `combinations`, `folds`, `factors` (each
+dimension with two values or more, in the order the run trains them: `model`, the grid names, `fold`, each
+`{name, count, values}`, whose counts multiply to `count`), `max` and `warn_at` (50 and 40), `level` (`ok`,
+`warn` from 40, `over` above 50), `valid` and `error` (`{code, message, params}` of the first problem, the one
+creating the run would answer), `licences` (`{id, name, accepted}` of the licences the models need),
+`download_mb` (the pretrained weights, once per model; 0 when every training starts from scratch), `epochs`
+(planned over every training: an upper bound, since `patience` may stop a training earlier) and `estimate`.
+The count is read from the selection even when it is not valid, so the dialog can say how far it is over the
+limit. The estimate is a range (`seconds`, `seconds_low`, `seconds_high`) from the finished trainings of the
+project: each gives the median time of its epochs per training image at a 224 px image (time grows with the
+number of images and with the image area), and a planned training takes epochs × that rate × its images ×
+its area, plus about ten seconds of start-up. `basis` is `history` when every model has finished trainings
+of its own, `similar` when some only have others of the same kind of task (scaled by their number of
+parameters, with a wider range), and `runs` the number of trainings it is based on; without any, the
+estimate is `null`. It leaves out installing the training environment and downloading weights.
+
 *Repeat* (*Repetir*) opens the *New training* dialog filled with the run's `config.yaml` (model, start, mode,
 metric, fixed values or grid lists, the custom augmentation list, dataset version and fold, and the device of the
 run when this computer has it): it can be started as it is or changed first. When the dataset version was deleted
@@ -869,7 +886,8 @@ To update the versions:
 | --- | --- | --- |
 | GET | `/api/queue?project=` | the global work queue: running and waiting jobs of every project (or of one), with lane, position and estimates (docs/DESIGN.md, *Work queue*) |
 | POST | `/api/jobs/{job_id}/cancel` | cancel a waiting or running job of any kind; answers the job (`/api/queue/{job_id}/cancel` does the same and answers the queue) |
-| GET | `/api/training/catalog?type=detection` | models and hyperparameter specs |
+| GET | `/api/training/catalog?type=detection` | models and hyperparameter specs; `grid`: `{max, warn_at}` |
+| POST | `/api/projects/{id}/training/plan` | what a run would make, without creating it (see *Before a run starts*) |
 | GET | `/api/training/augmentations?type=` | augmentation levels and, per kind of task, the techniques with their settings and the list of each preset |
 | GET | `/api/training/licences` | the licences to accept before a package is installed (`ultralytics`: AGPL-3.0) and whether each was accepted, with its date |
 | POST | `/api/training/licences/{id}/accept` | `{"accept": true}`: record the acceptance in the workspace settings |

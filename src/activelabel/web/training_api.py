@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,8 @@ from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.jobs import DONE
 from activelabel.projects import Project
 from activelabel.storage import now
-from activelabel.training import augmentations, devices
+from activelabel.textcheck import message_of
+from activelabel.training import augmentations, devices, plan
 from activelabel.training.catalog import (
     COMMON_PARAMS,
     DEFAULT_ARCH,
@@ -24,10 +26,11 @@ from activelabel.training.catalog import (
     get_model,
     models_for,
 )
-from activelabel.training.config import ConfigError, RunConfig, validate
+from activelabel.training.config import MAX_GRID, WARN_GRID, ConfigError, RunConfig, validate
 from activelabel.training.environment import TrainingEnvironment
 from activelabel.training.licences import (
     LICENCES,
+    Licence,
     LicenceNotAccepted,
     LicenceStore,
     licence_of_model,
@@ -155,13 +158,15 @@ def _summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _checked(state: AppState, project: Project, config: RunConfig) -> RunConfig:
+def _checked(state: AppState, project: Project, config: RunConfig, licences: bool = True) -> RunConfig:
     """Validate against the catalogue and the dataset version; fill in its fingerprint.
 
     Args:
         state: The shared state of the application.
         project: The project.
         config: The configuration to check.
+        licences: whether the licences of the models must have been accepted (the plan of a run reports
+            them apart).
 
     Returns:
         The configuration, validated and with the dataset fingerprint.
@@ -190,7 +195,7 @@ def _checked(state: AppState, project: Project, config: RunConfig) -> RunConfig:
             raise bad_request(error) from None
     specs = [m for i in checked.model_ids() if (m := get_model(i)) is not None]
     needed = [lc for m in specs if (lc := licence_of_model(m)) is not None]
-    if needed:  # every model of a grid needs its licence accepted (#730)
+    if needed and licences:  # every model of a grid needs its licence accepted (#730)
         try:
             LicenceStore(state.settings.workspace).require(list({lc.id: lc for lc in needed}.values()))
         except LicenceNotAccepted as error:
@@ -268,9 +273,10 @@ def catalog(type: str | None = None) -> dict[str, Any]:  # noqa: A002 - the quer
         type: Project type to list the models of (all when omitted).
 
     Returns:
-        ``{models, common, metrics, default_arch}``: each model has its ``arch`` and ``variant`` (the dialog's
-        architecture and size fields), ``experimental``, ``params_m`` and ``file_mb``; ``default_arch`` is the
-        architecture a family proposes first (``{"ultralytics": "YOLO26"}``).
+        ``{models, common, metrics, default_arch, grid}``: each model has its ``arch`` and ``variant`` (the
+        dialog's architecture and size fields), ``experimental``, ``params_m`` and ``file_mb``;
+        ``default_arch`` is the architecture a family proposes first (``{"ultralytics": "YOLO26"}``); ``grid``
+        is ``{max, warn_at}``, the most trainings a run may make and the number from which the dialog warns.
     """
     if type is not None and type not in ASKED_TYPES:
         raise ApiError(
@@ -284,6 +290,7 @@ def catalog(type: str | None = None) -> dict[str, Any]:  # noqa: A002 - the quer
         "common": [p.as_dict() for p in COMMON_PARAMS],
         "metrics": {kind: {"choices": list(v[0]), "default": v[1]} for kind, v in METRICS.items()},
         "default_arch": dict(DEFAULT_ARCH),
+        "grid": {"max": MAX_GRID, "warn_at": WARN_GRID},
     }
 
 
@@ -504,6 +511,106 @@ def create_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -
     except ConfigError as error:
         raise bad_request(error) from None
     return _create(state, project, config, _device(state, choice))
+
+
+@router.post("/projects/{project_id}/training/plan")
+def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> dict[str, Any]:
+    """What a selection of the new-run dialog would make, without creating anything (#730).
+
+    Args:
+        project_id: Id of the project.
+        body: the same body as creating a run (``device`` is ignored).
+        state: The shared state of the application.
+
+    Returns:
+        ``{count, combinations, folds, factors, max, warn_at, level, valid, error, licences, download_mb,
+        epochs, estimate}`` (docs/TRAINING.md, *Before a run starts*). ``count`` and ``factors`` are read from
+        the selection even when it is not valid; ``error`` is ``{code, message, params}`` of the first
+        problem, the one creating the run would answer; ``download_mb``, ``epochs`` and ``estimate`` are
+        ``None`` while the selection is not valid (``licence_not_accepted`` aside).
+    """
+    project = state.project(project_id)
+    options = {k: v for k, v in body.items() if k != "device"}
+    version = _plan_version(state, project_id, options.get("dataset"))
+    folds = len((version or {}).get("folds") or [])
+    found = plan.factors(options, folds)
+    count = math.prod(f["count"] for f in found)
+    fold_count = next((f["count"] for f in found if f["name"] == "fold"), 1)
+    answer: dict[str, Any] = {
+        "count": count,
+        "combinations": count // fold_count,
+        "folds": fold_count,
+        "factors": found,
+        "max": MAX_GRID,
+        "warn_at": WARN_GRID,
+        "level": plan.level(count),
+        "error": None,
+        "licences": [],
+        "download_mb": None,
+        "epochs": None,
+        "estimate": None,
+    }
+    needed = _plan_licences(options)
+    licence_store = LicenceStore(state.settings.workspace)
+    answer["licences"] = [
+        {"id": lc.id, "name": lc.name, "accepted": licence_store.is_accepted(lc.id)} for lc in needed
+    ]
+    try:
+        checked = _checked(state, project, RunConfig.from_dict(options), licences=False)
+    except ConfigError as error:
+        answer["error"] = {"code": error.code, "message": message_of(error), "params": error.params}
+    except ApiError as error:
+        answer["error"] = {"code": error.code, "message": str(error.detail), "params": error.params}
+    else:
+        children = checked.children(folds)
+        answer["download_mb"] = plan.download_mb(checked)
+        answer["epochs"] = sum(int(c.effective_params()["epochs"]) for c in children)
+        answer["estimate"] = plan.estimate(plan.History(state.store.dir(project_id)), children, version or {})
+        try:
+            licence_store.require(needed)
+        except LicenceNotAccepted as error:
+            answer["error"] = {"code": error.code, "message": message_of(error), "params": error.params}
+    answer["valid"] = answer["error"] is None
+    return answer
+
+
+def _plan_version(state: AppState, project_id: int, dataset: Any) -> dict[str, Any] | None:
+    """The stored dataset version a selection names, for its folds and images.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        dataset: the ``dataset`` of the selection.
+
+    Returns:
+        The version, or ``None`` when the selection names none that exists.
+    """
+    if isinstance(dataset, bool) or not isinstance(dataset, int):
+        return None
+    try:
+        return DatasetStore(state.store.dir(project_id)).read(dataset)
+    except (DatasetNotFound, KeyError):
+        return None
+
+
+def _plan_licences(options: dict[str, Any]) -> list[Licence]:
+    """The licences the models of a selection need.
+
+    Args:
+        options: the selection (``models``, else ``model``).
+
+    Returns:
+        Each licence once (unknown model ids are left out).
+    """
+    models = options.get("models")
+    ids: list[Any] = models if isinstance(models, list) else [options.get("model")]
+    found: dict[str, Licence] = {}
+    for model_id in ids:
+        spec = get_model(model_id) if isinstance(model_id, str) else None
+        licence = licence_of_model(spec) if spec else None
+        if licence is not None:
+            found[licence.id] = licence
+    return list(found.values())
 
 
 @router.get("/projects/{project_id}/runs/{number}")
