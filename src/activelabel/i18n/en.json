@@ -2111,6 +2111,7 @@
   "error.own_model_hub_id": "A Hugging Face model id looks like organisation/name.",
   "error.own_model_no_file": "Send a weights file or a Hugging Face model id.",
   "error.own_model_kind": "This kind of task does not fit the format or the project.",
+  "error.own_model_onnx_no_input": "This ONNX file has no input to give an image to.",
   "error.own_model_obb_project": "This model gives oriented boxes (OBB): they are written as four-point polygons, which only a segmentation project keeps.",
   "error.own_model_architecture": "Choose an architecture of the catalogue (torchvision, timm or segmentation-models-pytorch) of this kind of task.",
   "error.own_model_categories": "List the model's categories in the order of its outputs, each once.",
