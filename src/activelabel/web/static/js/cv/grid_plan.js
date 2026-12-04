@@ -1,0 +1,81 @@
+/* The count of a grid search before it starts (#730): how many trainings the selection makes, as which factors,
+ * how close that is to the limit, and the time the server estimates for it. Same rule as the server:
+ * trainings = models x product of the grid lists x folds, refused above the limit. */
+import { nf1, num, t, tn } from '../shell/i18n.js';
+
+/** Trainings at which the screen starts to warn, and the most a grid may make, until the server's own say so. */
+export const DEFAULT_LIMITS = { max: 50, warn_at: 40 };
+
+/**
+ * The dimensions of a grid with two or more values, in the order the server runs them.
+ *
+ * @param {object} p The selection.
+ * @param {number} p.models How many models are compared (1 when the model is not a dimension).
+ * @param {Object<string, number>} p.lists Hyperparameter name -> how many values it has.
+ * @param {number} p.folds Folds trained for every combination (1 for a hold-out version or one fold).
+ * @returns {{name: string, count: number}[]} Model first, then the hyperparameters by name, then folds.
+ */
+export function gridFactors({ models, lists, folds }) {
+  const factors = [];
+  if (models > 1) factors.push({ name: 'model', count: models });
+  for (const name of Object.keys(lists).sort()) if (lists[name] > 1) factors.push({ name, count: lists[name] });
+  if (folds > 1) factors.push({ name: 'fold', count: folds });
+  return factors;
+}
+
+/** Trainings a list of factors makes (1 without factors). */
+export const trainingsOf = (factors) => factors.reduce((n, f) => n * f.count, 1);
+
+/** How the count stands against the limits: "ok", "warn" (from `warn_at` up to the maximum) or "over". */
+export function levelOf(count, { max, warn_at: warnAt }) {
+  if (count > max) return 'over';
+  return count >= warnAt ? 'warn' : 'ok';
+}
+
+/**
+ * The visible count: "12 treinos = 3 modelos × 2 learning rate × 2 batch size × 2 folds".
+ *
+ * @param {{name: string, count: number}[]} factors The dimensions with two or more values.
+ * @param {function(string): string} paramName The interface's name of a hyperparameter.
+ * @returns {string} The sentence; without factors, just the count.
+ */
+export function countText(factors, paramName) {
+  const total = trainingsOf(factors);
+  const part = (f) => {
+    if (f.name === 'model') return tn('tr.factor_models', f.count);
+    if (f.name === 'fold') return t('tr.factor_folds', { n: num(f.count) });
+    return t('tr.factor_values', { n: num(f.count), name: paramName(f.name) });
+  };
+  return factors.length > 1 ? t('tr.count_eq', { total: tn('tr.trainings', total), parts: factors.map(part).join(' × ') }) : tn('tr.trainings', total);
+}
+
+/** "about 1 h 30 min" for a number of seconds (rounded to five minutes from ten minutes on, to the minute below). */
+export function durationText(seconds) {
+  const s = Math.max(0, seconds);
+  if (s < 60) return t('tr.est_under_minute');
+  const minutes = s < 600 ? Math.round(s / 60) : Math.round(s / 300) * 5;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? (m ? t('tr.est_h_min', { h: num(h), m: num(m) }) : t('tr.est_h', { h: num(h) })) : t('tr.est_min', { m: num(m) });
+}
+
+/**
+ * What the server's dry run says about time and download, as one line, or '' when it has nothing to say.
+ * An estimate is shown as a range; without history only the work (trainings x epochs) is named.
+ *
+ * @param {object|null} plan The answer of the plan endpoint.
+ * @returns {string} The line.
+ */
+export function estimateText(plan) {
+  if (!plan || !plan.valid) return '';
+  const parts = [];
+  const e = plan.estimate;
+  if (e && e.seconds != null) {
+    const range = durationText(e.seconds_low) === durationText(e.seconds_high) ? durationText(e.seconds) : t('tr.est_range', { low: durationText(e.seconds_low), high: durationText(e.seconds_high) });
+    parts.push(t(e.basis === 'history' ? 'tr.est_history' : 'tr.est_similar', { range, n: num(e.runs || 0) }));
+  } else if (plan.epochs) {
+    parts.push(t('tr.est_none', { trainings: tn('tr.trainings', plan.count), epochs: num(plan.epochs) }));
+  }
+  if (plan.download_mb) parts.push(t('tr.est_download', { mb: nf1.format(plan.download_mb) }));
+  return parts.join(' · ');
+}

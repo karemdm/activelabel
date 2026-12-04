@@ -5,9 +5,11 @@ import { realSplitText, staleCount } from './datasets.js';
 import { axisTop } from './chart_scale.js';
 import { regressionBlock } from './regression_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
+import { DEFAULT_LIMITS, countText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
+import { modelCompare } from './model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
 import { deviceName } from './names.js';
-import { api, errorParams, jobFailure } from '../shell/api.js';
+import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
 import { LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
@@ -129,6 +131,9 @@ export function openLicence(licence, onAccepted) {
   check.focus();
 }
 
+/** Wait after the last change of the new-run form before the server's dry run is asked (milliseconds). */
+const PLAN_DELAY_MS = 400;
+
 export function trainingPanel(page) {
   const { ctx, projectId, renderStepper } = page;
   const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
@@ -137,7 +142,6 @@ export function trainingPanel(page) {
   const cmpBarBox = el('div', { class: 'cmp-bar-box' });
   const cmpBox = el('div', { class: 'cmp-box' });
   const announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  const MAX_GRID = 50;
   const ACTIVE = (r) => r.status === 'queued' || r.status === 'running';
   let runs = [];
   let catalog = null;
@@ -199,7 +203,7 @@ export function trainingPanel(page) {
       if (r.phase === 'evaluating') return t('tr.ph_evaluating');
       return r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
     }
-    const names = { done: t('tr.st_done'), failed: t('tr.st_failed'), cancelled: t('tr.st_cancelled') };
+    const names = { done: t('tr.st_done'), failed: t('tr.st_failed'), cancelled: t('tr.st_cancelled'), skipped: t('tr.st_skipped') };
     return names[r.status] || String(r.status);
   }
   function percentOf(r) {
@@ -293,7 +297,7 @@ export function trainingPanel(page) {
       el('div', { class: 'tr-run-head' },
         comparableRun(r) ? compareCheck({ id: `${id}-cmp`, label: runName(r.number), checked: chosen.has(r.number), onChange: (on) => choose([r.number], on) }) : null,
         el('h3', { id: `${id}-t` }, runName(r.number)),
-        el('span', { class: 'tr-model' }, m ? modelName(m) : r.model),
+        el('span', { class: 'tr-model' }, r.models && r.models.length > 1 ? tn('tr.models_count', r.models.length) : m ? modelName(m) : r.model),
         badge(r)),
       el('p', { class: 'muted tr-meta' }, meta.join(' · ')),
       pct != null ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null,
@@ -510,6 +514,7 @@ export function trainingPanel(page) {
       versions = ((await api('GET', `/projects/${projectId}/datasets`)).versions || []).filter((v) => !v.incomplete).sort((a, b) => b.version - a.version);
     } catch (err) { toastError(err); return; }
     const models = cat.models || [];
+    const limits = { ...DEFAULT_LIMITS, ...(cat.grid || {}) };   // most trainings of a grid, and where the screen starts to warn
     /* a family whose licence was not accepted (Ultralytics, AGPL-3.0) cannot be chosen until it is (#213) */
     const licenceOf = (f) => licences.find((l) => l.id === f) || null;
     const blocked = (f) => !!licenceOf(f) && !licenceOf(f).accepted;
@@ -596,6 +601,9 @@ export function trainingPanel(page) {
     let touched = !!presetModel;   // the person (or the repeated run) chose a model: the size this computer suits is no longer proposed
     /* architecture (or generation) and size (or variant) of the family (#632); the task is the project's */
     const picker = modelPicker({ models, family: st.family, model: st.model, onChange: (m, sizeOnly) => { st.model = m.id; drawModel(sizeOnly); } });
+    /* other versions and sizes of the family to train and compare in a grid (#730): one more dimension of it */
+    const compare = modelCompare({ models, onChange: () => changed() });
+    const compareBox = el('div', { class: 'tr-cmp-wrap', hidden: true }, compare.node);
     picker.archField.addEventListener('change', () => { touched = true; });
     picker.variantField.addEventListener('change', () => { touched = true; });
     /* another family: its default model, with the values that still apply carried over (#312) */
@@ -636,7 +644,10 @@ export function trainingPanel(page) {
         return el('label', { for: input.id, class: 'seg-opt' }, input, t(`tr.mode_${m}`));
       }));
     const modeHelp = el('p', { class: 'hint' });
-    const summary = el('p', { class: 'tr-combos', role: 'status' });
+    const summary = el('p', { class: 'tr-combos', role: 'status', 'data-testid': 'tr-count' });
+    /* what the server's dry run adds to the count: time, download and the problem of a model (#730) */
+    const estimate = el('p', { class: 'hint tr-estimate', role: 'status', hidden: true, 'data-testid': 'tr-estimate' });
+    const planError = el('p', { class: 'tr-form-error', role: 'status', hidden: true });
 
     // selection metric
     const metricSel = sel('tr-metric');
@@ -907,6 +918,7 @@ export function trainingPanel(page) {
         }
       }
       modeHelp.textContent = t(mode === 'grid' ? 'tr.mode_grid_help' : 'tr.mode_single_help');
+      compareBox.hidden = mode !== 'grid';
       if (mode === 'grid') advBox.open = true;  // a grid search is about the values: show them
       drawParams();
     }
@@ -949,11 +961,41 @@ export function trainingPanel(page) {
       }
       shownModel = m;
       drawCpuWarning();
+      compare.setPrimary(m);
       setMode(st.mode);
     }
     familySel.addEventListener('change', () => { touched = true; chooseFamily(familySel.value); });
     metricSel.addEventListener('change', () => { st.metric = metricSel.value; });
     deviceSel.addEventListener('change', drawCpuWarning);
+
+    /* the server's dry run of the selection (#730): time and download of the grid, and the problem a model would
+       raise at "Start" (a value out of range for one of them, a licence not accepted), a moment after the last change */
+    let planBlocked = false;
+    let planTimer = null;
+    let planSeq = 0;
+    function dropPlan() {
+      clearTimeout(planTimer);
+      planSeq += 1;
+      estimate.hidden = true;
+      planError.hidden = true;
+    }
+    function askPlan() {
+      clearTimeout(planTimer);
+      planSeq += 1;
+      const mine = planSeq;
+      planTimer = setTimeout(async () => {
+        let plan;
+        try { plan = await api('POST', `/projects/${projectId}/training/plan`, { json: requestBody() }); } catch (e) { return; }   // the estimate is a help: without it the count stands
+        if (mine !== planSeq) return;
+        planBlocked = !!plan.error;
+        create.disabled = create.disabled || planBlocked;
+        planError.hidden = !plan.error;
+        planError.textContent = plan.error ? errorMessage({ detail: plan.error }) : '';
+        const line = estimateText(plan);
+        estimate.hidden = !line;
+        estimate.textContent = line;
+      }, PLAN_DELAY_MS);
+    }
 
     function changed() {
       let combos = 1;
@@ -991,18 +1033,24 @@ export function trainingPanel(page) {
       }
       const grid = st.mode === 'grid';
       const folds = st.fold === 'all' ? Math.max(1, foldCount(versionOf())) : 1;   // a hold-out version has 0 folds: one run per combination
-      const total = combos * folds;
+      const nModels = grid ? compare.ids().length : 1;
+      const factors = gridFactors({ models: nModels, lists: Object.fromEntries(Object.entries(reads).map(([name, list]) => [name, grid ? list.length : 1])), folds });
+      const total = trainingsOf(factors);
       summary.hidden = !grid && folds < 2;
-      summary.classList.remove('bad', 'ok');
+      summary.classList.remove('bad', 'ok', 'warn');
       let blocked = bad > 0;
       if (grid && !bad) {
-        if (combos < 2) { summary.textContent = t('tr.grid_need'); summary.classList.add('bad'); blocked = true; }
-        else if (total > MAX_GRID) { summary.textContent = t('tr.trainings_max', { total, n: MAX_GRID }); summary.classList.add('bad'); blocked = true; }
-        else { summary.textContent = folds > 1 ? t('tr.combos_folds', { c: tn('tr.combos', combos), k: folds, total }) : tn('tr.combos', combos); summary.classList.add('ok'); }
+        const level = levelOf(total, limits);
+        if (factors.every((f) => f.name === 'fold')) { summary.textContent = t('tr.grid_need'); summary.classList.add('bad'); blocked = true; }
+        else if (level === 'over') { summary.textContent = `${countText(factors, paramName)} · ${t('tr.trainings_max', { n: limits.max })}`; summary.classList.add('bad'); blocked = true; }
+        else if (level === 'warn') { summary.textContent = `${countText(factors, paramName)} · ${t('tr.near_limit', { n: limits.max })}`; summary.classList.add('warn'); }
+        else { summary.textContent = countText(factors, paramName); summary.classList.add('ok'); }
       } else if (grid) summary.textContent = '';
       else if (folds > 1) { summary.textContent = t('tr.folds_runs', { k: folds }); summary.classList.add('ok'); }
+      planBlocked = false;
+      if (grid && !bad && !blocked) askPlan(); else dropPlan();
       if (!grid) modeHelp.textContent = folds > 1 ? t('tr.mode_single_folds_help') : t('tr.mode_single_help');   // one run per fold, not one run
-      create.disabled = blocked;
+      create.disabled = blocked || planBlocked;
       blockedWhy.hidden = !wrong.length;
       blockedWhy.textContent = wrong.length ? t('tr.blocked_fields', { fields: wrong.join(', ') }) : '';
       formError.hidden = true;
@@ -1040,6 +1088,7 @@ export function trainingPanel(page) {
         st.aug = Object.fromEntries(preset.augmentations.map((e) => [e.name, { ...e.params }]));
         st.augLevel = 'custom';
       }
+      if (Array.isArray(preset.models)) compare.select(preset.models);
       if (preset.fold != null && foldCount(versionOf())) { st.fold = String(preset.fold); foldSel.value = st.fold; }
       if ([...deviceSel.options].some((o) => o.value === preset.device)) deviceSel.value = preset.device;
       setMode(st.mode);
@@ -1063,6 +1112,12 @@ export function trainingPanel(page) {
       const folds = foldCount(versionOf());
       const body = { dataset: st.dataset, fold: folds ? (st.fold === 'all' ? 'all' : Number(st.fold)) : null, model: st.model, start: st.start, mode: st.mode, metric: st.metric, params, grid, device: deviceSel.value };
       if (params.augmentation === 'custom') body.augmentations = augEntries();
+      const ids = st.mode === 'grid' ? compare.ids() : [];
+      if (ids.length > 1) {
+        body.models = ids;
+        /* a setting left at the default of the chosen model stays out, so every other model keeps its own default */
+        for (const spec of active) if (!(spec.name in grid) && params[spec.name] === spec.default && spec.name !== 'augmentation') delete params[spec.name];
+      }
       return body;
     }
 
@@ -1079,7 +1134,8 @@ export function trainingPanel(page) {
           el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), picker.summary, cpuWarning, modelNote, modelChanges)),
         el('div', { class: 'tr-col' },
           el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), startBox, startHelp),
-          el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), modeBox, modeHelp, summary),
+          el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), modeBox, modeHelp, summary, estimate, planError),
+          compareBox,
           el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
           el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
       el('div', { class: 'tr-adv-wrap' }, advBox),
@@ -1105,7 +1161,7 @@ export function trainingPanel(page) {
         formError.scrollIntoView({ block: 'nearest' });
       }
     });
-    dlg.addEventListener('close', () => { dlg.remove(); returnFocus(trigger, opener, node.querySelector('.ds-empty-actions .btn')); });
+    dlg.addEventListener('close', () => { dropPlan(); dlg.remove(); returnFocus(trigger, opener, node.querySelector('.ds-empty-actions .btn')); });
     drawFolds();
     drawStale();
     drawModel();
@@ -1277,7 +1333,7 @@ export function trainingPanel(page) {
       return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' },
         el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')),
         el('dl', { class: 'tr-dl' },
-          row(t('tr.model'), m ? modelName(m) : c.model),
+          row(t('tr.model'), Array.isArray(c.models) && c.models.length > 1 ? c.models.map(modelText).join(', ') : m ? modelName(m) : c.model),
           row(t('tr.dataset'), datasetText(r)),
           row(t('tr.start'), startName(c.start || r.start)),
           row(t('tr.mode'), c.mode === 'grid' ? t('tr.mode_grid') : t('tr.mode_single')),
@@ -1335,9 +1391,11 @@ export function trainingPanel(page) {
 
     let childSel = null;   // training (child) whose curves and results are shown; null = the run's own
     let childData = null;
-    const valueText = (k, v) => (k === 'start' ? startName(v) : paramText(v));
+    const modelText = (id) => { const m = modelOf(id); return m ? modelName(m) : String(id); };
+    const valueText = (k, v) => (k === 'start' ? startName(v) : k === 'model' ? modelText(v) : paramText(v));
+    const columnName = (k) => (k === 'start' ? t('tr.start') : k === 'model' ? t('tr.model') : paramName(k));
     const childLabel = (c) => [
-      Object.entries(c.values || {}).map(([k, v]) => `${k === 'start' ? t('tr.start') : paramName(k)} ${valueText(k, v)}`).join(', '),
+      Object.entries(c.values || {}).map(([k, v]) => (k === 'model' ? valueText(k, v) : `${columnName(k)} ${valueText(k, v)}`)).join(', '),
       c.fold != null ? t('ds.fold', { n: Number(c.fold) + 1 }) : ''].filter(Boolean).join(' · ') || c.id;
 
     async function showChild(id) {
@@ -1357,6 +1415,7 @@ export function trainingPanel(page) {
       const metric = (r.config && r.config.metric) || res.metric || '';
       const names = Object.keys(kids[0].values || {});
       const perCombo = kids.filter((c) => c.combo === kids[0].combo).length;
+      const sized = names.includes('model') && !!res.ranking;   // models compared: their size in millions of parameters
       const shown = childSel || (ACTIVE(r) ? r.current : r.best_child);
       /* the row whose curves are shown says so with a label, not a filled button (#336); the others offer theirs */
       const viewBtn = (id, label) => (shown === id
@@ -1366,7 +1425,8 @@ export function trainingPanel(page) {
           onclick: () => showChild(id === (ACTIVE(r) ? r.current : r.best_child) ? null : id) }, t('tr.show_curves')));
       const head = el('tr', null,
         el('th', { scope: 'col' }, '#'),
-        ...names.map((k) => el('th', { scope: 'col' }, k === 'start' ? t('tr.start') : paramName(k))),
+        ...names.map((k) => el('th', { scope: 'col' }, columnName(k))),
+        sized ? el('th', { scope: 'col' }, t('tr.params_m')) : null,
         perCombo > 1 ? el('th', { scope: 'col' }, t('tr.per_fold')) : null,
         el('th', { scope: 'col' }, res.ranking && perCombo > 1 ? t('tr.mean_std', { m: metricName(metric) }) : metricName(metric)),
         el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('tr.curves'))));
@@ -1381,7 +1441,8 @@ export function trainingPanel(page) {
           const mean = row.mean == null ? '—' : perCombo > 1 ? `${nf3.format(row.mean)} ± ${nf3.format(row.std || 0)}` : nf3.format(row.mean);
           return el('tr', { class: row.combo === res.best_combo ? 'best' : null },
             el('th', { scope: 'row' }, row.mean == null ? '—' : String(row.rank)),
-            ...names.map((k) => el('td', null, valueText(k, (row.values || {})[k]))),
+            ...names.map((k) => el('td', null, valueText(k, (row.values || {})[k] ?? (k === 'model' ? row.model : undefined)))),
+            sized ? el('td', { class: 'num muted' }, row.params_m == null ? '—' : nf1.format(row.params_m)) : null,
             perCombo > 1 ? el('td', { class: 'muted' }, ids.map((id) => (id in scores ? nf3.format(scores[id]) : '—')).join(' · ')) : null,
             el('td', { class: 'num', title: failed.length ? failed.map((c) => c.error).join('\n') : null },
               el('strong', null, mean), failed.length ? el('span', { class: 'tr-fail-note' }, ` ${tn('tr.failed_n', failed.length)}`) : null),
@@ -1395,9 +1456,16 @@ export function trainingPanel(page) {
           el('td', { class: 'num', title: c.error || null }, c.best && c.best.value != null ? nf3.format(c.best.value) : el('span', { class: 'muted' }, phaseText(c))),
           el('td', null, c.status !== 'queued' ? viewBtn(c.id, childLabel(c)) : null)));
       }
+      /* a grid cut short (cancelled, or stopped by a failure that would repeat in every training): the ranking is partial */
+      const stopped = r.stopped_at ? kids.find((c) => c.id === r.stopped_at) : null;
+      const notStarted = kids.filter((c) => c.status === 'skipped').length;
       return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-children' },
-        el('h3', { id: 'trd-children', class: 'section-title' }, res.ranking ? t('tr.ranking') : t('tr.trainings_title')),
+        el('h3', { id: 'trd-children', class: 'section-title' }, res.ranking ? t('tr.ranking') : t('tr.trainings_title'),
+          res.partial ? el('span', { class: 'tr-badge partial', 'data-testid': 'tr-partial' }, icon('warning', 14), t('tr.partial')) : null),
         el('p', { class: 'muted tr-note' }, res.ranking ? t(perCombo > 1 ? 'tr.ranking_help_folds' : 'tr.ranking_help', { k: perCombo }) : tn('tr.trainings', kids.length)),
+        res.partial ? el('p', { class: 'tr-note', 'data-testid': 'tr-partial-help' }, t('tr.partial_help')) : null,
+        stopped ? el('p', { class: 'tr-form-error', role: 'status', 'data-testid': 'tr-stopped' }, icon('error', 16),
+          el('span', null, tn('tr.stopped_at', notStarted, { name: childLabel(stopped), n: notStarted }), stopped.error ? ` ${jobFailure(stopped)}` : '')) : null,
         el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-rank' },
           el('caption', { class: 'sr-only' }, res.ranking ? t('tr.ranking') : t('tr.trainings_title')),
           el('thead', null, head), el('tbody', null, ...rows))));
