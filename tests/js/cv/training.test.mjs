@@ -397,3 +397,118 @@ test('tilingText says the tiles a training was cut into, and nothing for whole i
   assert.equal(tilingText(undefined), '', 'a run made before #331 has no tiling');
   assert.equal(tilingText({ size: 0 }), '');
 });
+
+test('a grid counts the compared models with the other dimensions, warns near the limit and sends `models` (#730)', async () => {
+  setMessages({
+    'tr.trainings_one': '{n} training', 'tr.trainings_other': '{n} trainings', 'tr.count_eq': '{total} = {parts}', 'tr.factor_models_one': '{n} model', 'tr.factor_models_other': '{n} models',
+    'tr.factor_values': '{n} values of {name}', 'tr.near_limit': 'Close to {n}.', 'tr.trainings_max': 'Over {n}.', 'tr.grid_need': 'Give two values.', 'tr.p.lr': 'learning rate', 'tr.p.epochs': 'epochs',
+    'tr.est_history': 'Time: {range}', 'tr.est_range': '{low} to {high}', 'tr.est_h_min': '{h} h {m} min', 'tr.est_h': '{h} h', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
+    'tr.compare_models': 'Models to compare', 'tr.compare_n': '{n} models compared', 'tr.compare_one': '1 model', 'tr.compare_clear': 'Only the chosen',
+  }, 'en');
+  const saved = ANSWERS['/api/training/catalog'];
+  const lr = { name: 'lr', kind: 'float', default: 0.01, min: 0, max: 1, help: 'Rate' };
+  const sized = (variant) => ({ ...model(`net${variant}`, 'torchvision'), arch: 'Net', variant, params: [SPEC, lr] });
+  ANSWERS['/api/training/catalog'] = { models: ['n', 's', 'm'].map(sized), common: [], metrics: {}, grid: { max: 12, warn_at: 9 } };
+  const posts = [];
+  const real = globalThis.fetch;
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  try {
+    globalThis.fetch = async (url, init = {}) => {
+      if (init.method === 'POST') posts.push({ url, body: JSON.parse(init.body) });
+      const plan = url === '/api/projects/5/training/plan';
+      const body = plan ? { valid: true, error: null, count: 6, epochs: 60, download_mb: 0, estimate: { seconds: 5400, seconds_low: 4300, seconds_high: 7000, basis: 'history', runs: 2 } }
+        : init.method === 'POST' ? { number: 9 } : ANSWERS[url.split('?')[0]];
+      return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
+    };
+    panel.startWith(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const compare = document.querySelector('[data-testid="tr-compare"]');
+    assert.ok(compare.closest('.tr-cmp-wrap').hidden, 'models are not a dimension of a single run');
+    const grid = document.getElementById('tr-mode-grid');
+    grid.checked = true;
+    grid.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.equal(compare.closest('.tr-cmp-wrap').hidden, false);
+    const count = document.querySelector('[data-testid="tr-count"]');
+    const start = document.querySelector('dialog[open] button[type="submit"]');
+    assert.equal(count.textContent, 'Give two values.');
+    assert.equal(start.disabled, true);
+    const tick = (id, on = true) => { const box = compare.querySelector(`input[value="${id}"]`); box.checked = on; box.dispatchEvent(new window.Event('change', { bubbles: true })); };
+    tick('nets');
+    assert.equal(count.textContent, '2 trainings');
+    tick('netm');
+    assert.equal(count.textContent, '3 trainings');
+    const rate = document.getElementById('tr-p-lr');
+    rate.value = '0.01, 0.001';
+    rate.dispatchEvent(new window.Event('input'));
+    assert.equal(count.textContent, '6 trainings = 3 models × 2 values of learning rate');
+    assert.ok(count.classList.contains('ok'));
+    rate.value = '0.01, 0.001, 0.0001';
+    rate.dispatchEvent(new window.Event('input'));
+    assert.equal(count.textContent, '9 trainings = 3 models × 3 values of learning rate · Close to 12.');
+    assert.ok(count.classList.contains('warn'));
+    assert.equal(start.disabled, false);
+    rate.value = '0.01, 0.001, 0.0001, 0.00001';
+    rate.dispatchEvent(new window.Event('input'));
+    assert.match(count.textContent, /^12 trainings/);
+    tick('netn', false);   // the chosen model stays: it cannot be unticked
+    assert.equal(compare.querySelector('input[value="netn"]').disabled, true);
+    rate.value = '0.01, 0.001, 0.0001, 0.00001, 0.000001';
+    rate.dispatchEvent(new window.Event('input'));
+    assert.match(count.textContent, /Over 12\.$/);
+    assert.equal(start.disabled, true, 'over the limit keeps Start off');
+    rate.value = '0.01, 0.001';
+    rate.dispatchEvent(new window.Event('input'));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.equal(document.querySelector('[data-testid="tr-estimate"]').textContent, 'Time: 1 h 10 min to 1 h 55 min');
+    const asked = posts.filter((p) => p.url.endsWith('/training/plan')).pop();
+    assert.deepEqual(asked.body.models, ['netn', 'nets', 'netm']);
+    assert.deepEqual(asked.body.grid, { lr: [0.01, 0.001] });
+    assert.equal('epochs' in asked.body.params, false, 'a value left at the default stays out so every model keeps its own');
+    start.click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const made = posts.find((p) => p.url === '/api/projects/5/runs');
+    assert.equal(made.body.mode, 'grid');
+    assert.deepEqual(made.body.models, ['netn', 'nets', 'netm']);
+  } finally {
+    globalThis.fetch = real;
+    ANSWERS['/api/training/catalog'] = saved;
+    panel.node.remove();
+  }
+});
+
+test('a grid that compared models names them in the ranking, marks a partial result and says where it stopped (#730)', async () => {
+  setMessages({
+    'tr.detail_title': 'Run {n}', 'tr.models_count_other': '{n} models', 'tr.partial': 'Partial', 'tr.partial_help': 'Only finished trainings are ranked.', 'tr.model': 'Model', 'tr.params_m': 'Parameters (M)',
+    'tr.stopped_at_one': 'Stopped at {name}: {n} not started.', 'tr.stopped_at_other': 'Stopped at {name}: {n} not started.', 'tr.st_skipped': 'Not started', 'tr.ranking': 'Ranking',
+    'tr.trainings_one': '{n} training', 'tr.trainings_other': '{n} trainings',
+  }, 'en');
+  const child = (id, combo, mdl, status, extra = {}) => ({ id, combo, fold: null, model: mdl, values: { model: mdl }, status, ...extra });
+  const kids = [child('c1', 0, 'frcnn', 'done', { best: { value: 0.5 } }), child('c2', 1, 'retina', 'failed', { error: 'boom' }), child('c3', 2, 'yolo', 'skipped')];
+  const run = { number: 4, status: 'failed', model: 'frcnn', models: ['frcnn', 'retina', 'yolo'], mode: 'grid', fold: null, trainings: 3, warnings: [], stopped_at: 'c2', best_child: 'c1',
+    children: kids, results: { partial: true, metric: 'map', best_combo: 0, ranking: [{ combo: 0, rank: 1, mean: 0.5, std: 0, children: ['c1'], scores: { c1: 0.5 }, values: { model: 'frcnn' }, model: 'frcnn', params_m: 41.8 }] },
+    config: { models: ['frcnn', 'retina', 'yolo'], mode: 'grid' } };
+  ANSWERS['/api/projects/5/runs'] = { runs: [run] };
+  ANSWERS['/api/projects/5/runs/4'] = run;
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  await withApi(async () => {
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.match(panel.node.querySelector('#run-4 .tr-model').textContent, /3/);
+    const open = panel.node.querySelector('#run-4 [data-act="detail"]');
+    open.click();
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  });
+  const dialog = document.querySelector('dialog.tr-dialog');
+  assert.ok(dialog.querySelector('[data-testid="tr-partial"]'));
+  assert.match(dialog.querySelector('[data-testid="tr-stopped"]').textContent, /Stopped at frcnn|Stopped at retina/);
+  assert.match(dialog.querySelector('[data-testid="tr-stopped"]').textContent, /1 not started/);
+  const heads = [...dialog.querySelectorAll('table.tr-rank th')].map((th) => th.textContent);
+  assert.ok(heads.includes('Model') && heads.includes('Parameters (M)'));
+  assert.match(dialog.querySelector('table.tr-rank tbody').textContent, /41\.8/);
+  dialog.close();
+  delete ANSWERS['/api/projects/5/runs/4'];
+  ANSWERS['/api/projects/5/runs'] = { runs: [] };
+  panel.node.remove();
+});

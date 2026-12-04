@@ -1165,6 +1165,7 @@ button.tr-badge { cursor: pointer; }
 button.tr-badge:hover { filter: brightness(0.96); }
 .tr-badge.alert { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
 .tr-badge.cancelled { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.tr-badge.partial { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); margin-left: var(--space-2); vertical-align: middle; }
 .tr-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .tr-badge.running .tr-dot { animation: tr-pulse 1.2s ease-in-out infinite; }
 @keyframes tr-pulse { 50% { opacity: 0.25; } }
@@ -1243,6 +1244,20 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-combos { margin: 0.4rem 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tr-combos.ok { color: var(--ok); }
 .tr-combos.bad { color: var(--danger); }
+.tr-combos.warn { color: var(--warn); }
+.tr-combos { overflow-wrap: anywhere; }
+.tr-estimate { margin: var(--space-1) 0 0; }
+/* models and sizes compared in a grid (#730): one row per architecture, one box per size */
+.tr-cmp-rows { display: flex; flex-direction: column; gap: var(--space-2); max-height: 22rem; overflow-y: auto; padding: var(--space-1); }
+.tr-cmp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tr-cmp-arch { flex: 0 0 8.5rem; font-weight: 600; overflow-wrap: anywhere; }
+.tr-cmp .tr-cmp-box { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 0.8rem; margin: 0; position: relative; line-height: 1.2; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); font-weight: 600; cursor: pointer; }
+.tr-cmp .tr-cmp-box:hover { background: var(--surface-2); }
+.tr-cmp .tr-cmp-box:has(input:checked) { border-color: var(--area); background: var(--area-soft); box-shadow: inset 0 0 0 1px var(--area); }
+.tr-cmp .tr-cmp-box:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tr-cmp .tr-cmp-box.primary { cursor: default; }
+.tr-cmp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
+.tr-cmp-count { margin: 0; font-weight: 600; }
 .tr-form-error { margin: var(--space-2) 0 0; padding: 0.6rem 0.8rem; border: 1px solid var(--danger); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger); font-weight: 600; overflow-wrap: anywhere; }
 .form-actions > .tr-blocked { flex: 1 0 100%; margin: 0; }   /* #635: why Start is off, above the buttons that stay in view */
 
