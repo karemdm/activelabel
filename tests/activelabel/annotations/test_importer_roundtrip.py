@@ -412,7 +412,8 @@ def test_boxes_import_is_exact(tmp_path, fmt):
     summary = rig.load(BUILDERS[fmt](V1))
     assert summary["format"] == fmt and summary["labels_imported"] == 4
     same_images(rig.stored(), {**expected_boxes(V1), "e.png": None}, fmt)
-    assert rig.classes() == CLASSES
+    # COCO orders its classes by category id (dog 1, cat 4, bird 9); the other formats by their own order
+    assert rig.classes() == (sorted(CLASSES, key=COCO_IDS.get) if fmt == "coco" else CLASSES)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("fmt", FORMATS)

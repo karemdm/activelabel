@@ -212,6 +212,10 @@ export function annotationsPanel(page) {
     fill(reportBox, el('div', { class: 'card report-card' },
       el('p', { class: 'report-line ok' }, icon('check'), el('strong', null, t('ann.applied'))),
       lines.length ? el('dl', { class: 'facts' }, ...lines) : null,
+      /* the ids of the file are not the positions of the project's classes: say which class each id became */
+      (s.class_map || []).length ? el('div', { class: 'class-map' },
+        el('p', { class: 'muted' }, t('summary.class_map')),
+        el('ul', { class: 'plain' }, ...s.class_map.map((row) => el('li', null, `${row.id} → ${row.class}`)))) : null,
       /* the problems of the check stay in view: the summary counts them and points here */
       (report.problems || []).length ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow)) : null));
   }

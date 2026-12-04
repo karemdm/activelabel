@@ -400,6 +400,7 @@
   "summary.images_kept": "Images that kept their previous annotations",
   "summary.converted": "Annotations converted",
   "summary.classes_added": "New classes added to the project",
+  "summary.class_map": "Class ids in the file → class in the project (the order changed)",
   "summary.problems": "Problems found (listed below)",
   "tag.blurry": "Blurry",
   "tag.dark": "Dark",

@@ -11,6 +11,14 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Fixed
+
+- **Importing YOLO or COCO now keeps the class order of the file** (#876). A project with no classes adopts the
+  `names` of `data.yaml` (ids 0, 1, ...) or the `categories` of the COCO file (by `category_id`) in that order,
+  instead of the order the labels use them; a project that has classes keeps them and gets the new ones in the
+  file's order. When the ids of the file and the order of the project differ, the import summary lists each id and
+  the class it became (`class_map`).
+
 ## 0.6.1 - 2026-12-04
 
 ### Fixed

@@ -60,14 +60,16 @@ def _drop_unusable(task: Task, labels: dict[str, list[Label]]) -> dict[str, int]
 def _with_new_classes(
     project_classes: list[str], label_lists: Iterable[list[Label]], declared: Iterable[str]
 ) -> list[str]:
-    """The project's classes followed by the classes of ``label_lists`` and ``declared`` it does not have.
+    """The project's classes followed by the classes of ``declared`` and ``label_lists`` it does not have.
 
-    Names are compared ignoring case; a declared name that differs only in case keeps the project's spelling.
+    The new classes come in the order the files declare them (YOLO ``names``, COCO ``categories``), then those
+    only the labels use, by first use. Names are compared ignoring case; a declared name that differs only in
+    case keeps the project's spelling.
 
     Args:
         project_classes: classes the project has.
         label_lists: label lists whose classes are added when the project lacks them.
-        declared: class names declared in the files, added after those.
+        declared: class names in the order of the files, added first.
 
     Returns:
         The project's classes followed by the new ones.
@@ -75,16 +77,34 @@ def _with_new_classes(
     classes = list(project_classes)
     canon = {c.lower(): c for c in classes}
     seen = set(canon)
+    for name in declared:
+        if name.lower() not in seen:
+            classes.append(name)
+            seen.add(name.lower())
     for items in label_lists:
         for lb in items:
             if lb.label.lower() not in seen:
                 classes.append(lb.label)
                 seen.add(lb.label.lower())
-    for name in declared:  # classes declared in the files but not used
-        if name.lower() not in seen:
-            classes.append(canon.get(name.lower(), name))
-            seen.add(name.lower())
     return classes
+
+
+def _class_map(classes: list[str], class_ids: dict[str, int]) -> list[dict[str, Any]]:
+    """The ids the files give to their classes, when they differ from the position in the project.
+
+    Args:
+        classes: the classes of the project after the import.
+        class_ids: the id each declared class has in the files.
+
+    Returns:
+        ``{"id": <id in the file>, "class": <class in the project>}`` per declared class, ordered by id; empty
+        when every class sits at the position its id says.
+    """
+    position = {c.lower(): i for i, c in enumerate(classes)}
+    declared = sorted((i, c) for c, i in class_ids.items() if c.lower() in position)
+    if all(position[c.lower()] == i for i, c in declared):
+        return []
+    return [{"id": i, "class": classes[position[c.lower()]]} for i, c in declared]
 
 
 def _schema_changes(
@@ -163,7 +183,8 @@ def apply(
         ``classes_reduced``
         counts the images that had several classes (classification) or several values of one target
         (regression) and kept only the first; ``attributes_added`` names the label attributes the files
-        brought to the project.
+        brought to the project; ``class_map`` lists ``{id, class}`` (the id in the file and the class of the
+        project) for the classes the files declare, and is empty when the ids and the project's order agree.
 
     Raises:
         ValueError: unknown action or mode, action not allowed for these files, nothing to import,
@@ -250,7 +271,9 @@ def apply(
                 else:
                     final.setdefault(key, [])
             # only classes of the labels that were added: a skipped image must not add its class
-            new_classes = _with_new_classes(project.classes, imported, [])
+            used = {lb.label.lower() for items in imported for lb in items}
+            declared = [c for c in result.classes if c.lower() in used]
+            new_classes = _with_new_classes(project.classes, imported, declared)
             check_classes(new_classes)
         elif target is not None and existing is not None:
             # the files are for one video task: only the images of that task are replaced
@@ -300,6 +323,7 @@ def apply(
         "labels_dropped": dropped,
         "backup": backup,
         "classes_added": [c for c in updated.classes if c not in project.classes],
+        "class_map": _class_map(updated.classes, result.class_ids),
         "attributes_added": [
             a["name"] for a in attributes if a["name"] not in {b["name"] for b in project.attributes}
         ],
