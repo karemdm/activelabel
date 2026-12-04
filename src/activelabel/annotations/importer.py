@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any
 
+from activelabel.annotations.duplicates import add_labels
 from activelabel.annotations.models import ParseResult
 from activelabel.annotations.parsing import detect_format, parse
 from activelabel.annotations.staging import discard_staged, get_target, load_staged
@@ -30,10 +31,8 @@ from activelabel.storage import now
 from activelabel.tasks import Task
 
 ACTIONS = (IMPORT, CHANGE_TASK, CONVERT, DISCARD)
-MODES = (
-    "replace",
-    "merge",
-)  # ``merge`` is the old API name of "complete": only images without labels are filled
+#: ``merge`` is the old API name of "complete" (images without labels are filled); ``add``: "Add objects"
+MODES = ("replace", "merge", "add")
 
 
 def completion_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
@@ -51,6 +50,30 @@ def completion_preview(existing: AnnotationSet | None, labels: dict[str, list[La
         return {"images_skipped": 0, "labels_skipped": 0}
     skipped = [items for key, items in labels.items() if items and existing.images.get(key)]
     return {"images_skipped": len(skipped), "labels_skipped": sum(len(items) for items in skipped)}
+
+
+def addition_preview(existing: AnnotationSet | None, labels: dict[str, list[Label]]) -> dict[str, int]:
+    """What the ``add`` mode (shown as "Add objects") would do with the labels of the files.
+
+    Args:
+        existing: the labels the project has now, or None.
+        labels: the labels read from the files, by image id (those the task cannot use are not counted).
+
+    Returns:
+        ``objects_added`` (labels that would enter) and ``objects_skipped`` (labels of annotated images
+        left out because the image already has them).
+    """
+    if existing is None:
+        return {"objects_added": sum(len(v) for v in labels.values()), "objects_skipped": 0}
+    usable = {k: [replace(lb) for lb in v] for k, v in labels.items()}
+    _drop_unusable(existing.task, usable)
+    added = skipped = 0
+    for key, items in usable.items():
+        current = existing.images.get(key)
+        entering, left_out = add_labels(existing.task, current, items) if current else (items, 0)
+        added += len(entering)
+        skipped += left_out
+    return {"objects_added": added, "objects_skipped": skipped}
 
 
 def _drop_unusable(task: Task, labels: dict[str, list[Label]]) -> dict[str, int]:
@@ -192,13 +215,18 @@ def apply(
         token: staging token from :func:`activelabel.annotations.staging.stage`.
         action: import, change_task_and_import, convert_and_import or discard.
         mode: ``replace`` swaps the labels of the active images (the labels of excluded images are kept, and
-            the old file is copied first, see :mod:`activelabel.backups`); ``merge`` (shown as
-            "Complete") adds labels only for images that have none yet: the images that already have labels
-            keep them and the labels of the files for those images are not imported; only the classes of
-            the labels added are added to the project.
+            the old file is copied first, see :mod:`activelabel.backups`); ``merge`` (shown as "Complete")
+            adds labels only for images that have none yet: the images that already have labels keep them
+            and the labels of the files for those images are not imported; ``add`` (shown as "Add objects")
+            also fills images without labels, and appends to the annotated ones the labels of the files that
+            they do not have (see :func:`activelabel.annotations.duplicates.add_labels`), after a safety copy.
+            In both only the classes of the labels added are added to the project, and both are refused for
+            labels of another task.
 
     Returns:
-        Summary: action, mode, format, task, images/labels imported, kept (merge), added classes,
+        Summary: action, mode, format, task, images/labels imported, kept (merge, add), ``labels_skipped``
+        (add: labels the images already had), added classes,
+
         ``backup`` (the copy of the previous file, empty when there was none) and
         ``labels_dropped`` (``{reason: count}`` of labels without the shape the task needs) and
         ``classes_reduced``
@@ -276,13 +304,24 @@ def apply(
         existing = load_annotations(project_dir)
         kept = added = n_labels = 0
         final: dict[str, list[Label]]
-        if mode == "merge" and existing is not None:
+        skipped = 0
+        if mode in ("merge", "add") and existing is not None:
             if existing.task != task and any(existing.images.values()):
-                raise ValueError("Existing labels are of another task; use replace instead of merge.")
+                raise ValueError(f"Existing labels are of another task; use replace instead of {mode}.")
             final = dict(existing.images)
             imported: list[list[Label]] = []
             for key, items in labels.items():
-                if final.get(key):
+                if final.get(key) and mode == "add":
+                    entering, left_out = add_labels(task, final[key], items)
+                    skipped += left_out
+                    if entering:
+                        final[key] = final[key] + entering
+                        added += 1
+                        n_labels += len(entering)
+                        imported.append(entering)
+                    else:
+                        kept += 1
+                elif final.get(key):
                     kept += 1
                 elif items:
                     final[key] = items
@@ -316,7 +355,7 @@ def apply(
             final.update(labels)
             added = sum(1 for v in labels.values() if v)
             n_labels = sum(len(v) for v in labels.values())
-        backup = make_backup(project_dir, "replace") if mode == "replace" else ""
+        backup = make_backup(project_dir, mode) if mode != "merge" else ""
         source = {"format": fmt, "files": result.files, "imported": now(), "mode": mode}
         save_annotations(project_dir, AnnotationSet(task, new_classes, final, source))
         changes: dict[str, Any] = {}
@@ -338,6 +377,7 @@ def apply(
         "images_imported": added,  # the same number under both names (``images_imported`` is the old one)
         "labels_imported": n_labels,
         "images_kept": kept,
+        "labels_skipped": skipped,
         "images_added": added,
         "converted": converted,
         "classes_reduced": reduced,

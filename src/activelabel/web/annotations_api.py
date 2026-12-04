@@ -179,6 +179,7 @@ def _check_staged(
         "token": token,
         "has_annotations": existing is not None,
         "completion": ann.completion_preview(existing, result.labels),
+        "addition": ann.addition_preview(existing, result.labels),
         "task": target.task if target else None,
     }
     if report.can_import:  # the files are kept aside: the report stays until they are applied or discarded

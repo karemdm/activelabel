@@ -1,0 +1,51 @@
+from activelabel.annotations.duplicates import add_labels, same_object
+from activelabel.labels import Label
+from activelabel.tasks import Task
+
+SQUARE = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]]
+
+
+def test_boxes_are_the_same_object_from_an_iou_of_095_with_the_same_class():
+    box = Label("Cat", bbox=[0.1, 0.1, 0.4, 0.4])
+    assert same_object(box, Label("cat", bbox=[0.1, 0.1, 0.4, 0.4]))
+    assert same_object(box, Label("cat", bbox=[0.101, 0.1, 0.4, 0.4]))
+    assert not same_object(box, Label("cat", bbox=[0.15, 0.1, 0.4, 0.4]))
+    assert not same_object(box, Label("dog", bbox=[0.1, 0.1, 0.4, 0.4]))
+
+
+def test_polygons_are_compared_by_the_area_they_cover():
+    ring = Label("cat", polygons=[SQUARE])
+    assert same_object(ring, Label("cat", polygons=[[SQUARE[3], *SQUARE[:3]]]))  # same shape, other start
+    shifted = [[x + 0.1, y] for x, y in SQUARE]
+    assert not same_object(ring, Label("cat", polygons=[shifted]))
+
+
+def test_keypoints_must_be_at_the_same_places_with_the_same_visibility():
+    pose = Label("p", keypoints=[[0.2, 0.2, 2], [0.4, 0.4, 2], [0, 0, 0]])
+    assert same_object(pose, Label("p", keypoints=[[0.205, 0.2, 2], [0.4, 0.395, 1], [0.9, 0.9, 0]]))
+    assert not same_object(pose, Label("p", keypoints=[[0.3, 0.2, 2], [0.4, 0.4, 2], [0, 0, 0]]))
+    assert not same_object(pose, Label("p", keypoints=[[0.2, 0.2, 2], [0.4, 0.4, 2], [0.5, 0.5, 2]]))
+    assert not same_object(pose, Label("p", keypoints=[[0.2, 0.2, 2]]))
+
+
+def test_add_labels_keeps_the_new_objects_and_counts_the_present_ones():
+    current = [Label("cat", bbox=[0.1, 0.1, 0.4, 0.4])]
+    incoming = [
+        Label("cat", bbox=[0.1, 0.1, 0.4, 0.4]),
+        Label("cat", bbox=[0.6, 0.6, 0.2, 0.2]),
+        Label("cat", bbox=[0.6, 0.6, 0.2, 0.2]),  # repeated inside the file
+    ]
+    entering, skipped = add_labels(Task.DETECTION, current, incoming)
+    assert entering == [incoming[1]] and skipped == 2
+
+
+def test_add_labels_classification_keeps_the_class_of_the_image():
+    assert add_labels(Task.CLASSIFICATION, [Label("cat")], [Label("dog")]) == ([], 1)
+
+
+def test_add_labels_regression_adds_only_the_missing_targets():
+    current = [Label("age", value=3.0)]
+    entering, skipped = add_labels(
+        Task.REGRESSION, current, [Label("Age", value=4.0), Label("size", value=1.0)]
+    )
+    assert [lb.label for lb in entering] == ["size"] and skipped == 1

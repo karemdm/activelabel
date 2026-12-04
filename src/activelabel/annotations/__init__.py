@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from activelabel.annotations.convert import conversion_possible, convert_annotations
 from activelabel.annotations.folders import folder_classes, split_folders
-from activelabel.annotations.importer import apply, completion_preview
+from activelabel.annotations.importer import addition_preview, apply, completion_preview
 from activelabel.annotations.models import ParseResult, Problem, ValidationReport
 from activelabel.annotations.parsing import (
     FORMATS,
@@ -35,6 +35,7 @@ __all__ = [
     "VIDEO_ONLY",
     "ValidationReport",
     "VideoTarget",
+    "addition_preview",
     "apply",
     "build_target",
     "cleanup_staging",

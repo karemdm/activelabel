@@ -179,7 +179,8 @@ FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no
   até você escolher: *Importar*, *Mudar o tipo para {tipo} e importar* (quando as anotações
   são de outro tipo), *Converter para {tipo} e importar* (por exemplo contornos em caixas) ou
   *Descartar*. Se o projeto já tem anotações, escolha também *Completar* (só as imagens ainda sem
-  anotação recebem as do arquivo) ou *Substituir*.
+  anotação recebem as do arquivo), *Somar objetos* (as já anotadas recebem também os objetos do arquivo que
+  ainda não têm, sem duplicar os iguais) ou *Substituir*.
   Anotações feitas para um vídeo inteiro vão para uma task de vídeo, casadas pelo número do
   frame ([VIDEO.md](VIDEO.md)).
 

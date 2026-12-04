@@ -390,7 +390,7 @@ image. The edit is a local change for the other ways of editing:
 Before anything that removes or rewrites annotations in bulk, `annotations.json` is copied next to itself as
 `annotations.<UTC time>Z.<reason>.bak.json`. The reason is one of: `classes` (a used class was removed),
 `task` (a task change that discards the labels), `apply` (FiftyOne edits applied), `sync` (CVAT synchronised),
-`rename` (a class renamed in CVAT), `replace` (an import that replaces) or `restore` (the file a restore
+`rename` (a class renamed in CVAT), `replace` (an import that replaces), `add` (an import that adds objects) or `restore` (the file a restore
 replaced). Copies made by older versions have no `Z`; their time is the file's modification time. Only the
 newest 20 copies of a project are kept (`KEEP_BACKUPS` in `activelabel/backups.py`): making a new one deletes
 the oldest beyond that.

@@ -136,7 +136,8 @@ project is its *type*.)
      not have the shape of the project's type are reported and left out. Nothing is imported until you choose *Import*,
      *Change the type to {task} and import*, *Convert to {task} and import* (for example outlines to
      boxes) or *Discard*; when the project already has annotations you also choose *Complete* (only
-     images without annotations are filled) or *Replace*. Files made for a whole video go to a video task by frame number
+     images without annotations are filled), *Add objects* (annotated images also get the objects of the file
+     they do not have yet) or *Replace*. Files made for a whole video go to a video task by frame number
      ([docs/VIDEO.md](docs/VIDEO.md)).
 
    Review in CVAT goes only through the synchronisation (docs/SYNC.md).
