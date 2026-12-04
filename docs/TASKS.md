@@ -64,7 +64,12 @@ processing) keep their names; the new concepts live in `activelabel.tasks_store`
 - Ids are never reused; a deleted task's id is not given again.
 - **Migration**: a project without `tasks.json` that has images gets one task, `"Task 1"`, with
   every image in manifest order and `job_size: null`. Done on first read, then saved.
-- Deleting a task deletes its images (files, annotations, thumbnails), after confirmation.
+- Deleting a task deletes its images (files, annotations, thumbnails), after confirmation. While a data split
+  version holds images of the task, the deletion is refused (409 `task_used_by_versions`, with `versions`, `images`,
+  `runs` and `models` in `params`): the dialog then lists those versions, the training runs that used them and the
+  models saved from those runs, and offers *Delete the task and the versions* (`delete_versions: true`). Only the
+  versions are deleted with the task: runs and models stay (the runs cannot be repeated, the models keep working).
+  A version used by a queued or running training run is refused (`dataset_in_use`) until the run ends.
 - Deleting images (the existing *delete* action) removes them from their task; a task left empty
   is removed.
 
@@ -77,7 +82,7 @@ processing) keep their names; the new concepts live in `activelabel.tasks_store`
 | POST | `/api/projects/{id}/tasks/{tid}/images` | multipart `files` | upload report — only while the task is being created by a chunked upload (see below) |
 | PATCH | `/api/projects/{id}/tasks/{tid}` | `{name?, open?}` (`open: false` closes the task and, when it holds no image, removes it: the answer has `removed: true`; reopening a closed task is refused: 409 `task_closed`) | task view |
 | POST | `/api/projects/{id}/tasks/from-video` | see docs/VIDEO.md | job (the task is created closed) |
-| DELETE | `/api/projects/{id}/tasks/{tid}` | `{confirm: true}` | `{deleted: n images}` |
+| DELETE | `/api/projects/{id}/tasks/{tid}` | `{confirm: true, delete_versions?}` | `{deleted: n images}` |
 
 Task view: `{id, name, created, job_size, open, incomplete, source, images, active, annotated, jobs: [{n, first,
 last, images, active, annotated}], remote?: {...}, cvat}` (`first`/`last`: 1-based positions in the task;

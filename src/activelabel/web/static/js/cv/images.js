@@ -5,7 +5,7 @@ import { imageGrid, openLightbox } from './grid.js';
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem, nextTaskNumber, partName } from './names.js';
 import { CVAT_FIXABLE, cvatTarget } from '../integrations/open.js';
 import { jobMessage, toolName } from '../integrations/tools.js';
-import { api, errorMessage } from '../shell/api.js';
+import { api, errorMessage, errorParams } from '../shell/api.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../shell/features.js';
 import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
@@ -604,7 +604,24 @@ export function imagesPanel(page) {
     });
     if (!ok) return;
     try {
-      const r = await api('DELETE', `/projects/${projectId}/tasks/${task.id}`, { json: { confirm: true } });
+      const send = (extra) => api('DELETE', `/projects/${projectId}/tasks/${task.id}`, { json: { confirm: true, ...extra } });
+      let r;
+      try {
+        r = await send({});
+      } catch (err) {
+        /* frozen data split versions hold images of the task: name them and delete the task only if the person also deletes them (#875) */
+        if (err.code !== 'task_used_by_versions') throw err;
+        const p = err.params || {};
+        const text = [
+          tn('tasks.delete_versions_text', p.images, errorParams({ versions: p.versions })),
+          p.runs && p.runs.length ? t('tasks.delete_versions_runs', errorParams({ runs: p.runs })) : null,
+          p.models && p.models.length ? t('tasks.delete_versions_models', errorParams({ models: p.models })) : null,
+        ].filter(Boolean).join(' ');
+        const again = await confirmDialog({ title: t('tasks.delete_versions_title', { name: task.name }), text, confirmLabel: t('tasks.delete_versions_confirm') });
+        if (!again) return;
+        r = await send({ delete_versions: true });
+        if (ctx.panels.datasets.mounted) ctx.panels.datasets.refresh(); else ctx.panels.datasets.count();
+      }
       toast(tn('tasks.deleted', Number(r && r.deleted) || 0), 'success', 5000);
     } catch (err) { toastError(err); await reloadIfChanged(err); return; }
     expanded.delete(task.id);

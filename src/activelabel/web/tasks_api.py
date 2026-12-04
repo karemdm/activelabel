@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials, sessions
+from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.video import VideoStore
 from activelabel.importing.common import RemoteNotFound
@@ -29,6 +30,7 @@ from activelabel.tasks_store import (
     jobs,
 )
 from activelabel.web.annotations_api import keep_uploaded_annotations
+from activelabel.web.datasets_api import versions_using_images
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.images_api import delete_image_files, ingest_uploads
 from activelabel.web.state import AppState, get_state
@@ -49,6 +51,7 @@ class DeleteTask(BaseModel):
     """Body of DELETE /projects/{id}/tasks/{tid}."""
 
     confirm: bool = False
+    delete_versions: bool = False
 
 
 def task_view(task: ImageTask, active: set[str], annotated: set[str]) -> dict[str, Any]:
@@ -452,14 +455,32 @@ def change_task(project_id: int, task_id: int, body: TaskChanges, state: AppStat
     return _view(state, project_id, task)
 
 
+def _labelled(prefix: str, numbers: list[int]) -> str:
+    """Numbers as readable text, as the screens name them.
+
+    Args:
+        prefix: ``v`` for versions, ``#`` for runs.
+        numbers: The numbers.
+
+    Returns:
+        For example ``v1, v2``.
+    """
+    return ", ".join(f"{prefix}{n}" for n in numbers)
+
+
 @router.delete("/projects/{project_id}/tasks/{task_id}")
 def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState = STATE) -> dict[str, int]:
     """Delete a task and its images (files, thumbnails, annotations). Needs ``confirm: true``.
 
+    Refused with 409 ``task_used_by_versions`` while a dataset version holds images of the task (the
+    version could not be used or exported afterwards): ``delete_versions: true`` deletes those versions
+    too. Runs and models trained on them are kept (they cannot be repeated); a version used by a queued or
+    running run is refused with 409 ``dataset_in_use``.
+
     Args:
         project_id: Id of the project.
         task_id: Id of the task.
-        body: The confirmation.
+        body: The confirmation, and ``delete_versions`` to delete the versions that use the task.
         state: The shared state of the application.
 
     Returns:
@@ -475,6 +496,31 @@ def delete_task(project_id: int, task_id: int, body: DeleteTask, state: AppState
                 "Deleting a task deletes its images and cannot be undone: confirm it first.",
             )
         state.busy(project_id, training=True)  # checked before anything changes (deleting images needs it)
+        used = versions_using_images(state, project_id, set(task.images))
+        if used["versions"] and not body.delete_versions:
+            raise ApiError(
+                409,
+                "task_used_by_versions",
+                f"Data split version(s) {_labelled('v', used['versions'])} use {used['images']} image(s) of "
+                "this task: deleting it would break them. Delete the task together with those versions "
+                "to go on.",
+                versions=used["versions"],
+                images=used["images"],
+                details=used["details"],
+                runs=used["runs"],
+                models=used["models"],
+            )
+        if used["active_runs"]:
+            raise ApiError(
+                409,
+                "dataset_in_use",
+                f"Training run(s) {_labelled('#', used['active_runs'])} use these versions and have not "
+                "finished: cancel them first.",
+                runs=used["active_runs"],
+            )
+        datasets = DatasetStore(state.store.dir(project_id))
+        for number in used["versions"]:
+            datasets.delete(number)
         # images first: their task goes with its last image; deleting the task first would leave
         # them without a task for a moment, and reading the tasks would rebuild one with a new id
         deleted = delete_image_files(state, project_id, list(task.images))

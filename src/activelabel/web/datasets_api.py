@@ -17,6 +17,7 @@ from activelabel.datasets import DatasetNotFound, DatasetStore, Plan, parse_opti
 from activelabel.errors import CodedError
 from activelabel.exporting.version import check_export, export_version
 from activelabel.tasks_store import TaskStore
+from activelabel.training.models import ModelStore
 from activelabel.training.runs import QUEUED, RUNNING, RunStore
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
@@ -81,7 +82,7 @@ def _numbers(runs: list[int]) -> str:
     return ", ".join(f"#{n}" for n in runs)
 
 
-def _runs_using(state: AppState, project_id: int, version: int) -> tuple[list[int], list[int]]:
+def runs_using(state: AppState, project_id: int, version: int) -> tuple[list[int], list[int]]:
     """Numbers of the unfinished and of the finished training runs that use a dataset version.
 
     Args:
@@ -103,6 +104,51 @@ def _runs_using(state: AppState, project_id: int, version: int) -> tuple[list[in
             continue  # a run whose configuration is unreadable cannot name its version
         (active if run["status"] in (QUEUED, RUNNING) else finished).append(run["number"])
     return active, finished
+
+
+def versions_using_images(state: AppState, project_id: int, image_ids: set[str]) -> dict[str, Any]:
+    """The dataset versions that hold any of the images, with the runs and models that depend on them.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        image_ids: Ids of the images (for example those of a task).
+
+    Returns:
+        ``{versions, details, images, active_runs, runs, models}``: the version numbers (oldest first), one
+        ``{version, images}`` per version with its number of affected images, how many distinct images are
+        affected, the numbers of the queued or running runs, of the finished runs, and of the models saved
+        from those runs. Empty lists when no version uses the images.
+    """
+    store = DatasetStore(state.store.dir(project_id))
+    details: list[dict[str, int]] = []
+    affected: set[str] = set()
+    active: list[int] = []
+    finished: list[int] = []
+    for card in reversed(store.versions()):
+        try:
+            hit = image_ids.intersection(store.image_ids(card["version"]))
+        except (DatasetNotFound, CodedError):
+            continue
+        if not hit:
+            continue
+        details.append({"version": card["version"], "images": len(hit)})
+        affected |= hit
+        now, done = runs_using(state, project_id, card["version"])
+        active += now
+        finished += done
+    runs = sorted(set(finished))
+    models = [
+        m["number"] for m in reversed(ModelStore(state.store.dir(project_id)).list()) if m.get("run") in runs
+    ]
+    return {
+        "versions": [d["version"] for d in details],
+        "details": details,
+        "images": len(affected),
+        "active_runs": sorted(set(active)),
+        "runs": runs,
+        "models": models,
+    }
 
 
 def _store(state: AppState, project_id: int) -> DatasetStore:
@@ -220,7 +266,7 @@ def delete_dataset(
     store = _store(state, project_id)
     if not (body and body.confirm):
         raise ApiError(400, "confirm_required", "Confirm the deletion of this dataset version.")
-    active, finished = _runs_using(state, project_id, number)
+    active, finished = runs_using(state, project_id, number)
     if active:
         raise ApiError(
             409,

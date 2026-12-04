@@ -163,6 +163,51 @@ test('deleting a task that is in CVAT says that it stays there (#684)', async ()
   assert.match(texts[1], /In CVAT the task stays\./);
 });
 
+test('deleting a task used by data split versions names them and deletes only after a second confirmation (#875)', async () => {
+  window.HTMLDialogElement.prototype.close = function close(value) {
+    this.returnValue = value || '';
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+  setMessages({
+    'tasks.delete_text_other': 'The task and its {n} images go.',
+    'tasks.delete_versions_text_other': 'Versions {versions} use {n} images.',
+    'tasks.delete_versions_runs': 'Runs {runs} stay.',
+    'tasks.delete_versions_models': 'Models {models} stay.',
+    'tasks.delete_versions_confirm': 'Delete both',
+  }, 'en');
+  const panel = await panelWithTask({ ...TASK, cvat: 'not_linked' }, [CVAT_LINK], []);
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init && init.method === 'DELETE') {
+      sent.push(JSON.parse(init.body));
+      const used = { code: 'task_used_by_versions', detail: 'used', params: { versions: [1, 2], images: 5, runs: [3], models: [4] } };
+      return sent.length === 1
+        ? { ok: false, status: 409, text: async () => JSON.stringify(used) }
+        : { ok: true, status: 200, text: async () => JSON.stringify({ deleted: 2 }) };
+    }
+    const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.node.querySelector('.task-list .icon-btn.danger, .task-list button.danger').click();
+    document.querySelector('dialog[aria-label="tasks.delete_title"]').close('ok');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
+    assert.equal(second.querySelector('p').textContent, 'Versions v1, v2 use 5 images. Runs r3 stay. Models m4 stay.');
+    assert.equal(second.querySelector('button[type="submit"]').textContent, 'Delete both');
+    assert.deepEqual(sent, [{ confirm: true }]);  // nothing is deleted until the second answer
+    second.close('ok');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+  assert.deepEqual(sent, [{ confirm: true }, { confirm: true, delete_versions: true }]);
+});
+
 test('a task card shows the last edit session: tool, when and state (#526)', async () => {
   setMessages({ 'tasks.last_session': 'Last session: {tool}, {when} ({status})', 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.status.applied': 'Applied' }, 'en');
   const task = { ...TASK, last_session: { tool: 'fiftyone', at: '2026-11-26T10:20:00', status: 'applied' } };

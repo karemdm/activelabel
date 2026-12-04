@@ -382,6 +382,10 @@ Deleting a version asks for confirmation. When training runs that have not finis
 (`dataset_in_use`) and the interface shows its text; when finished runs used it, the interface asks again
 (*Delete version vN anyway?*, naming the runs, "Saved models keep working") and only then deletes it.
 
+Deleting a task whose images a version holds is refused until the versions are deleted too (see docs/TASKS.md);
+deleting single images from the *Images* step still leaves the version with those images missing, which the
+version shows as removed images.
+
 A version holds only image ids and a copy of the labels in the internal format. It is not converted to
 any model format: the training runner writes a `spec.json` (image paths and targets) for the worker,
 which builds the model's targets in memory (docs/TRAINING.md).

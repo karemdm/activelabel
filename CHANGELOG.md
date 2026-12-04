@@ -24,6 +24,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **One server per workspace** (part of #846). `activelabel serve` holds an exclusive lock on
   `<workspace>/server.lock` while it runs; a second server on the same workspace stops with a message that names
   the workspace and the address and process id of the server already using it, instead of overwriting its files.
+- **Deleting a task no longer breaks the data split versions that use its images** (#875). The deletion is refused
+  (409 `task_used_by_versions`) while a version holds images of the task; the dialog names the versions, the images
+  affected, and the training runs and models linked to them, and offers *Delete the task and the versions*. Runs and
+  models are kept; a version used by an unfinished run still blocks it.
 - **Importing annotations: the "Merge" mode is now "Complete", and says what it does** (part of #873). It fills
   only images that have no annotations; annotated images keep theirs. The check shows how many annotated images
   are kept and how many annotations of the file will not enter (`completion`); the API value stays `merge`. A .zip

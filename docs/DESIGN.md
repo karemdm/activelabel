@@ -251,7 +251,7 @@ the upload `report`). The `code` values of the other errors are:
 | 405 | `method_not_allowed` |
 | other | `http_error` (any other plain HTTP status that has no code of its own) |
 | 501 | `fiftyone_not_installed` (`params.install`) |
-| 409 | `busy`, `busy_training`, `similarity_running`, `task_closed`, `labels_changed`, `classes_new`, `already_applied`, `already_discarded`, `annotations_changed`, `session_finished`, `dataset_part_empty`, `dataset_in_use`, `dataset_used_by_runs`, `run_running`, `run_config_damaged`, `model_in_use`, `model_file_in_use`, `export_running`, `preannotation_running`, `video_in_use`, `video_task_running` |
+| 409 | `busy`, `busy_training`, `similarity_running`, `task_closed`, `labels_changed`, `classes_new`, `already_applied`, `already_discarded`, `annotations_changed`, `session_finished`, `dataset_part_empty`, `dataset_in_use`, `dataset_used_by_runs`, `task_used_by_versions`, `run_running`, `run_config_damaged`, `model_in_use`, `model_file_in_use`, `export_running`, `preannotation_running`, `video_in_use`, `video_task_running` |
 
 `tool_error` (400) is a failure of a remote tool (CVAT) that has no code of its own: `detail` is its message and `params` has
 `tool` and `reason`. A failure with a code (`cvat_*`, see below) is answered with that code. `tool_unsupported` (400) is a session of a discontinued tool (docs/ANNOTATION.md).

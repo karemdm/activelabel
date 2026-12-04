@@ -264,3 +264,65 @@ def test_grouping_errors_carry_their_codes(tmp_path):
     ):
         reply = client.post(BASE + "/preview", json=body)
         assert reply.status_code == 400 and reply.json()["code"] == code, (body, reply.text)
+
+
+def _two_tasks(tmp_path):
+    """A project with a version built from task 1 only, and a second task (not in the version)."""
+    client, state, _ = _setup(tmp_path)
+    extra = [make_image(tmp_path / "more" / f"{k}.png", seed=100 + k, fmt="PNG") for k in range(6)]
+    assert upload(client, 1, extra).status_code == 200
+    assert client.post(BASE, json={"seed": 1, "tasks": [1]}).status_code == 200
+    return client, state
+
+
+def test_deleting_a_task_used_by_a_version_is_refused_and_lists_it(tmp_path):
+    """#875: the 409 names the version and its affected images, and nothing is deleted."""
+    client, state = _two_tasks(tmp_path)
+    reply = client.request("DELETE", "/api/projects/1/tasks/1", json={"confirm": True})
+    assert reply.status_code == 409 and reply.json()["code"] == "task_used_by_versions"
+    params = reply.json()["params"]
+    assert (
+        params["versions"] == [1]
+        and params["images"] == 30
+        and params["details"] == [{"version": 1, "images": 30}]
+    )
+    assert params["runs"] == [] and params["models"] == []
+    assert len(client.get(BASE).json()["versions"]) == 1
+    assert len(state.manifest(1).all()) == 36
+
+
+def test_a_task_that_no_version_uses_is_deleted_as_before(tmp_path):
+    client, state = _two_tasks(tmp_path)
+    reply = client.request("DELETE", "/api/projects/1/tasks/2", json={"confirm": True})
+    assert reply.status_code == 200 and reply.json() == {"deleted": 6}
+    assert len(client.get(BASE).json()["versions"]) == 1
+
+
+def test_a_task_is_deleted_with_its_versions_and_their_runs_and_models_stay(tmp_path):
+    client, state = _two_tasks(tmp_path)
+    runs = RunStore(state.store.dir(1))
+    runs.create(RunConfig(dataset=1, model="resnet18", params={"epochs": 2}, metric="accuracy"))
+    runs.update(1, status="done")
+    model = state.store.dir(1) / "models" / "m1"
+    model.mkdir(parents=True)
+    (model / "model.json").write_text('{"number": 1, "run": 1}', encoding="utf-8")
+    refused = client.request("DELETE", "/api/projects/1/tasks/1", json={"confirm": True}).json()["params"]
+    assert refused["runs"] == [1] and refused["models"] == [1]
+    reply = client.request(
+        "DELETE", "/api/projects/1/tasks/1", json={"confirm": True, "delete_versions": True}
+    )
+    assert reply.status_code == 200 and reply.json() == {"deleted": 30}
+    assert client.get(BASE).json()["versions"] == []
+    assert [r["number"] for r in runs.list()] == [1] and (model / "model.json").exists()
+
+
+def test_a_task_whose_version_has_an_unfinished_run_cannot_be_deleted(tmp_path):
+    client, state = _two_tasks(tmp_path)
+    RunStore(state.store.dir(1)).create(
+        RunConfig(dataset=1, model="resnet18", params={"epochs": 2}, metric="accuracy")
+    )
+    reply = client.request(
+        "DELETE", "/api/projects/1/tasks/1", json={"confirm": True, "delete_versions": True}
+    )
+    assert reply.status_code == 409 and reply.json()["code"] == "dataset_in_use"
+    assert len(client.get(BASE).json()["versions"]) == 1 and len(state.manifest(1).all()) == 36
