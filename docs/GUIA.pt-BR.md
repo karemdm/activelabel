@@ -521,7 +521,7 @@ Mais: [ARCHITECTURE.md](ARCHITECTURE.md) (arquitetura, modelo de dados e fluxos,
 
 | Variável | Padrão | O que faz |
 | --- | --- | --- |
-| `ACTIVELABEL_WORKSPACE` | `~/.activelabel` | Onde ficam projetos, imagens e anotações |
+| `ACTIVELABEL_WORKSPACE` | `~/.activelabel` | Onde ficam projetos, imagens e anotações; um servidor por workspace (um segundo `serve` nele para com uma mensagem) |
 | `ACTIVELABEL_LANG` | `en` | Idioma padrão da interface (`en` ou `pt`) |
 | `ACTIVELABEL_IMPORT_ROOT` | (desligado) | Pasta desta máquina cujas subpastas podem ser importadas pelo caminho (só pela API, sem botão na interface) |
 | `ACTIVELABEL_ALLOWED_HOSTS` | (nenhum) | Outros nomes, separados por vírgula, em que o servidor responde, por exemplo o nome desta máquina na rede local ao servir com `--host` |

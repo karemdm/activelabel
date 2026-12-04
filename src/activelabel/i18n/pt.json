@@ -1954,6 +1954,7 @@
   "error.v.extra_forbidden": "campo desconhecido",
   "error.project_name_empty": "Dê um nome ao projeto.",
   "error.project_name_taken": "Já existe um projeto chamado '{name}'.",
+  "error.workspace_in_use": "O workspace {workspace} já está em uso pelo servidor do ActiveLabel em {url} (processo {pid}). Pare esse servidor ou inicie este em outro workspace (ACTIVELABEL_WORKSPACE).",
   "error.project_name_too_long": "O nome é longo demais (no máximo {max} caracteres).",
   "error.project_not_found": "Este projeto não existe (talvez tenha sido excluído).",
   "error.description_too_long": "A descrição é longa demais (no máximo {max} caracteres).",

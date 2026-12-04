@@ -57,6 +57,7 @@ Principles (from what went wrong in the previous tool):
 
 ```
 <workspace>/                       ACTIVELABEL_WORKSPACE (default ~/.activelabel)
+  server.lock                      held by the running server (one per workspace); pid and address of that server
   tools.json                       address and user of CVAT (secrets: system keyring only)
   settings.json                    choices kept for the whole workspace: the accepted licences (docs/TRAINING.md, Licences)
   format.json                      {"format_version": N}: format of the workspace, written by a migration (absent: 0)
@@ -138,6 +139,14 @@ the files), and it is idempotent. When no step changes a file, as from 0 to 1, n
 
 `ACTIVELABEL_WORKSPACE` can be any folder (an empty variable counts as not set); the FiftyOne database is
 not inside it (FiftyOne keeps its own, see its documentation).
+
+**One server per workspace.** The locks of the stores only exclude threads of one process, so two servers on
+one workspace would overwrite each other's JSON files. `activelabel serve` takes an exclusive lock of the
+operating system on `<workspace>/server.lock` (`msvcrt.locking` on Windows, `fcntl.flock` elsewhere) before it
+starts and keeps it until it exits; a second server on the same workspace stops with code 1 and the message
+`workspace_in_use`, naming the workspace and the address and process id of the server that holds it. The
+system frees the lock when the process ends, even after a crash, so the file left behind never blocks a start.
+Child processes (training and pre-annotation workers) do not inherit it.
 
 **The project's FiftyOne dataset.** FiftyOne keeps every dataset of the machine in one database, so two
 workspaces (for example a test server and the real one) must not share a name. A new project gets

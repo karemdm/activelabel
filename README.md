@@ -284,7 +284,7 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (architecture, data model and
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `ACTIVELABEL_WORKSPACE` | `~/.activelabel` | Where projects, images and annotations are stored |
+| `ACTIVELABEL_WORKSPACE` | `~/.activelabel` | Where projects, images and annotations are stored; one server per workspace (a second `serve` on it stops with a message) |
 | `ACTIVELABEL_LANG` | `en` | Default interface language (`en` or `pt`) |
 | `ACTIVELABEL_IMPORT_ROOT` | (off) | Folder of this machine whose sub-folders may be imported by path (`POST /api/projects/{id}/images/folder`; there is no button for it in the interface) |
 | `ACTIVELABEL_ALLOWED_HOSTS` | (none) | Other host names, separated by commas, the server answers at, e.g. the name of this machine on the local network when it serves with `--host` |
