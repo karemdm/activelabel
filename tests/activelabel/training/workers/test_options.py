@@ -1,3 +1,6 @@
+import socket
+import urllib.error
+
 import numpy as np
 import pytest
 from PIL import Image
@@ -431,6 +434,25 @@ def test_failures_carry_a_code_and_params(o):
     assert o.coded(bad.value)["code"] == "device_invalid"
     assert o.coded(ValueError("plain")) == {}
     assert o.CodedFailure("x").code == "training_failed"
+
+
+class ConnectTimeout(OSError):  # named like the requests error, which the workers do not import
+    pass
+
+
+def test_a_download_without_network_has_its_own_code(o):
+    """#732: a grid stops on it, since every child would fail the same way."""
+    download = {"code": "weights_download_failed", "params": {}}
+    assert o.coded(urllib.error.URLError("no route")) == download
+    assert o.coded(ConnectTimeout("slow")) == download
+    try:
+        try:
+            raise socket.gaierror("name")
+        except OSError as inner:
+            raise RuntimeError("Could not load the weights") from inner
+    except RuntimeError as outer:
+        assert o.coded(outer) == download
+    assert o.coded(FileNotFoundError("data")) == {}
 
 
 # -- class imbalance (#147) ----------------------------------------------------

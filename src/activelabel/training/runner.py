@@ -112,6 +112,21 @@ DIGEST_SKIPS = ("output_dir", "device", "resume", "digest")
 LATER_OPTIONS = ("accumulate", "grad_clip", "ema", "sampling", "deterministic", *TILE_PARAM_NAMES)
 #: Statuses of a run that can be resumed.
 RESUMABLE = (FAILED, CANCELLED)
+#: Status of a child of a grid that never started because the grid stopped early (#732): not a failure.
+SKIPPED = "skipped"
+#: Failure codes every child of a grid would meet the same way (missing or changed data, the device, no
+#: network for the pretrained weights, ``workers/options.py``): the grid stops at the first one (#732).
+SYSTEMATIC_FAILURES = frozenset(
+    {
+        "dataset_images_missing",
+        "dataset_images_changed",
+        "device_unavailable",
+        "device_invalid",
+        "weights_download_failed",
+    }
+)
+#: Failure codes of one child that never stop a grid: another batch size or model of the grid may fit.
+ISOLATED_FAILURES = frozenset({"out_of_memory"})
 
 
 class RunnerError(RuntimeError):
@@ -818,6 +833,32 @@ def saved_key(entry: dict[str, Any]) -> QueueKey | None:
         return (str(entry["kind"]), int(entry["project_id"]), number, str(params.get("format") or ""))
     except (KeyError, TypeError, ValueError):
         return None
+
+
+def stops_grid(failure: dict[str, Any], prepared: bool, earlier: list[dict[str, Any]]) -> bool:
+    """Whether the failure of a child stops its grid: the children left would fail the same way (#732).
+
+    A child that fails while it is prepared (its spec, its tiles) or with a systematic code
+    (:data:`SYSTEMATIC_FAILURES`) stops the grid; so does the second child when it fails with the same code as
+    the first. A failure without a code or with an isolated one (:data:`ISOLATED_FAILURES`) never does, after
+    the preparation.
+
+    Args:
+        failure: the child's :func:`failure_fields`.
+        prepared: whether the child's spec was ready and its training had started.
+        earlier: the entries of ``children`` before this child.
+
+    Returns:
+        True when the grid stops here.
+    """
+    code = str(failure.get("error_code") or "")
+    if not prepared:
+        return True
+    if not code or code in ISOLATED_FAILURES:
+        return False
+    if code in SYSTEMATIC_FAILURES:
+        return True
+    return len(earlier) == 1 and earlier[0].get("status") == FAILED and earlier[0].get("error_code") == code
 
 
 def _describe(entry: dict[str, Any]) -> str:
@@ -2216,8 +2257,9 @@ class TrainingRunner:
 
         Each child has its spec (and tiles) in ``tmp/<id>``, but all of them run in ``tmp`` itself, the
         download cache of the run, so the pretrained weights are downloaded once and reused. A failed child
-        is recorded and the others still train; a cancellation marks the remaining children cancelled and
-        propagates.
+        is recorded and the others still train, unless the failure would repeat in all of them
+        (:func:`stops_grid`): the children left are then ``skipped`` and the run fails with the child's
+        code. A cancellation marks the remaining children cancelled and propagates.
 
         Args:
             key: ``(project_id, run number)``.
@@ -2232,7 +2274,7 @@ class TrainingRunner:
 
         Raises:
             Cancelled: the job was cancelled.
-            RunnerError: every child failed.
+            RunnerError: every child failed, or one failure stopped the grid.
         """
         project_id, number = key
         run_dir = store.path(number)
@@ -2270,6 +2312,7 @@ class TrainingRunner:
             with log_file.open("a", encoding="utf-8") as log:
                 log.write(f"== {cid}: {_describe(entries[i])} ==\n")
 
+            prepared = False
             try:
                 spec = build_spec(self._project_dir(project_id), child, model, child_dir, version, device)
                 spec_dir = tmp / cid
@@ -2297,23 +2340,49 @@ class TrainingRunner:
                     **({"tiling": spec["tiling"]} if "tiling" in spec else {}),
                 )
                 target = _Target(child_dir, log_file, partial(_update_child, store, number, i), clock)
+                prepared = True
                 # the run's folder is the cache and working folder of every child: one download per run
                 self._train(key, target, progress, [*cmd, str(spec_file)], tmp, spec)
             except Cancelled:
                 for j in range(i, len(entries)):
                     store.update_child(number, j, status=CANCELLED, finished=now())
                 raise
-            except Exception as exc:  # noqa: BLE001 - the other children still train
+            except Exception as exc:  # noqa: BLE001 - the other children still train, unless it stops the grid
                 failure = failure_fields(exc)
                 message = failure["error"]
-                store.update_child(number, i, status=FAILED, finished=now(), **failure)
+                run = store.update_child(number, i, status=FAILED, finished=now(), **failure)
                 with log_file.open("a", encoding="utf-8") as log:
                     log.write(f"{cid} failed: {message}\n")
+                if stops_grid(failure, prepared, run["children"][:i]):
+                    self._stop_grid(store, number, i, log_file)
+                    raise RunnerError(
+                        f"The grid stopped at {cid}, the trainings left would fail the same way: {message}",
+                        failure["error_code"],
+                        failure["error_params"],
+                    ) from exc
             else:
                 store.update_child(number, i, status=DONE, finished=now())
             finally:
                 clock.ended(planned[i])
         self._finish_children(store, number, config.metric or model.default_metric(), n_folds)
+
+    @staticmethod
+    def _stop_grid(store: RunStore, number: int, index: int, log_file: Path) -> None:
+        """Mark the children after ``index`` as never started (``skipped``) and record where the grid stopped.
+
+        Args:
+            store: runs of the project.
+            number: number of the run.
+            index: position of the child whose failure stops the grid.
+            log_file: the run's log.
+        """
+        entries = store.get(number).get("children") or []
+        for j in range(index + 1, len(entries)):
+            store.update_child(number, j, status=SKIPPED)
+        cid = entries[index]["id"]
+        store.update(number, stopped_at=cid, current=None)
+        with log_file.open("a", encoding="utf-8") as log:
+            log.write(f"grid stopped at {cid}: {len(entries) - index - 1} trainings not started\n")
 
     def _finish_children(self, store: RunStore, number: int, metric: str, n_folds: int) -> None:
         """Rank the combinations; copy the best child's curves, results and weights to the run.

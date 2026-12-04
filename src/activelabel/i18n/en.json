@@ -2227,6 +2227,7 @@
   "error.device_invalid": "The device must be automatic, CPU, a GPU (cuda:N) or MPS.",
   "error.device_unavailable": "The device {device} is not available on this computer.",
   "error.out_of_memory": "Not even a batch of 1 image fits in the GPU memory: lower the image size or train on the CPU.",
+  "error.weights_download_failed": "Could not download the pretrained weights (no internet connection, or the server refused): check the connection and try again, or train from scratch.",
   "error.run_not_resumable": "Only a failed or cancelled run can be resumed.",
   "error.resume_composite": "Resuming a grid or all-folds run comes later.",
   "error.resume_no_checkpoint": "This run has no checkpoint to resume from.",

@@ -79,6 +79,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   the epoch, against a total of steps, and a grid started again from zero at each child. Its progress now counts
   epochs over the whole run (every child added up; a child that stops early, by `patience` or a failure, leaves its
   untrained epochs out), so the queue shows "done / total" epochs and a time left that holds for the whole grid.
+- **A failure that repeats in every child no longer fails a grid child by child (#732).** Images missing or
+  changed on disk, a device that is not there, pretrained weights that cannot be downloaded (new code
+  `weights_download_failed`, for example without internet), a child that cannot be prepared, or the first two
+  children failing with the same code now stop the grid early: the run fails with that code, `run.json` records
+  `stopped_at` and the children left get the status `skipped`. Out of GPU memory never stops a grid.
 - **`annotations.json` is cached by modification time (#809).** The ground truth is parsed once while the file keeps
   its modification time and size (small bounded cache, thread-safe, cleared on every write of the app); the home page
   counts and the image grid pages no longer re-read it for every project and page.

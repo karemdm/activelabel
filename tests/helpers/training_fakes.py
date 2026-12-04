@@ -50,7 +50,9 @@ FAKE_WORKER = textwrap.dedent(
             while not Path(gate).exists():
                 time.sleep(0.05)
     if fake == "fail":
-        print(json.dumps({"event": "error", "message": "boom"}), flush=True)
+        code = spec["params"].get("code")
+        error = {"event": "error", "message": "boom", **({"code": code} if code else {})}
+        print(json.dumps(error), flush=True)
         sys.exit(1)
     (out / "times.json").write_text(json.dumps([started, time.time()]))
     (out / "best.pt").write_text("weights")
