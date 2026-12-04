@@ -1651,3 +1651,62 @@ def test_only_a_closed_combination_can_be_the_best():
     assert summary["best_child"] == "c3"
     alone = rank_children(entries[:2], results, "accuracy", 2)
     assert alone["best_child"] is None and alone["ranking"][0]["mean"] == 0.9
+
+
+def test_a_grid_over_models_trains_each_child_with_its_model(setup):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    grid = {"score": [0.3, 0.9]}
+    n = composite(state, models=["resnet18", "resnet34"], mode="grid", params={"epochs": 2}, grid=grid)
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert [(c["model"], c["values"]) for c in run["children"]] == [
+        ("resnet18", {"model": "resnet18", "score": 0.3}),
+        ("resnet34", {"model": "resnet34", "score": 0.3}),
+        ("resnet18", {"model": "resnet18", "score": 0.9}),
+        ("resnet34", {"model": "resnet34", "score": 0.9}),
+    ]
+    assert [c["combo"] for c in run["children"]] == [1, 2, 3, 4] and run["trainings"] == 4
+    assert [store.child_config(n, f"c{k}").model for k in (1, 2)] == ["resnet18", "resnet34"]
+    ranking = store.results(n)["ranking"]
+    assert [(r["combo"], r["model"], r["params_m"]) for r in ranking[:2]] == [
+        (3, "resnet18", 11.7),
+        (4, "resnet34", 21.8),
+    ]
+    assert run["best_child"] == "c3" and len(runner.environment.ensured) == 1
+    log = (store.path(n) / "log.txt").read_text()
+    assert "== c2: model=resnet34, score=0.3 ==" in log
+    detail = client.get(f"/api/projects/1/runs/{n}").json()
+    assert detail["models"] == ["resnet18", "resnet34"] and detail["config"]["models"] == [
+        "resnet18",
+        "resnet34",
+    ]
+    assert client.get("/api/projects/1/runs").json()["runs"][0]["models"] == ["resnet18", "resnet34"]
+    card = ModelStore(state.store.dir(1)).save_run(n)
+    assert card["model"] == "resnet18" and card["child"] == "c3"
+
+
+def test_a_grid_runs_each_model_with_its_own_worker_and_installs_every_package_once(setup):
+    _, state, runner = setup
+    script = runner._scripts("classification")
+    kinds = []
+    runner._scripts = lambda kind: kinds.append(kind) or script
+    store = RunStore(state.store.dir(1))
+    n = composite(state, models=["resnet18", "efficientnet_b0"], mode="grid", params={"epochs": 1})
+    runner.enqueue(1, n)
+    assert wait_for(finished(store, n))["status"] == "done"
+    assert sorted(set(kinds)) == sorted({worker_key(get_model(m)) for m in ("resnet18", "efficientnet_b0")})
+    packages = runner.environment.ensured[0]
+    assert len(packages) == len(set(packages))
+    for model in ("resnet18", "efficientnet_b0"):
+        assert set(get_model(model).packages) <= set(packages)
+
+
+def test_a_grid_whose_model_left_the_catalogue_fails(setup):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, models=["resnet18", "gone-model"], mode="grid", params={"epochs": 1})
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "failed" and "gone-model" in run["error"]

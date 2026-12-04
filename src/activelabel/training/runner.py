@@ -878,6 +878,52 @@ def _describe(entry: dict[str, Any]) -> str:
     return ", ".join(parts) or "training"
 
 
+def run_models(config: RunConfig) -> dict[str, ModelSpec]:
+    """The catalogue entry of each model a run trains.
+
+    Args:
+        config: the run's configuration (``models``, else ``model``).
+
+    Returns:
+        Id to catalogue entry, in the order the run trains them.
+
+    Raises:
+        RunnerError: a model is no longer in the catalogue.
+    """
+    out = {}
+    for model_id in config.model_ids():
+        model = get_model(model_id)
+        if model is None:
+            raise RunnerError(f"Unknown model '{model_id}'.")
+        out[model_id] = model
+    return out
+
+
+def child_entry(config: RunConfig, child: RunConfig, index: int, n_folds: int) -> dict[str, Any]:
+    """The entry of a child in the ``children`` of ``run.json``.
+
+    Args:
+        config: the configuration of the grid or all-folds run.
+        child: the child's single-mode configuration (from :meth:`RunConfig.children`).
+        index: the child's position (0 for the first).
+        n_folds: folds per combination (1 without K-fold).
+
+    Returns:
+        ``{id, combo, fold, model, values, status}``: ``values`` holds the child's value of each grid list,
+        plus ``model`` when the run varies the model (#730).
+    """
+    values: dict[str, Any] = {"model": child.model} if config.models else {}
+    values |= {n: (child.start if n == "start" else child.params.get(n)) for n in sorted(config.grid)}
+    return {
+        "id": f"c{index + 1}",
+        "combo": index // n_folds + 1,
+        "fold": child.fold,
+        "model": child.model,
+        "values": values,
+        "status": QUEUED,
+    }
+
+
 def rank_children(
     entries: list[dict[str, Any]], results: dict[str, dict[str, Any] | None], metric: str, n_folds: int
 ) -> dict[str, Any]:
@@ -886,7 +932,7 @@ def rank_children(
     Higher is better, except for the error metrics of :data:`activelabel.training.catalog.LOWER_IS_BETTER`.
 
     Args:
-        entries: the ``children`` of ``run.json`` (``id``, ``combo``, ``fold``, ``values``).
+        entries: the ``children`` of ``run.json`` (``id``, ``combo``, ``fold``, ``values``, ``model``).
         results: ``results.json`` of each finished child by id (``None`` for a failed one).
         metric: selection metric (a key of ``results["val"]``).
         n_folds: folds per combination (1 without K-fold).
@@ -894,8 +940,9 @@ def rank_children(
     Returns:
         ``{"ranking", "best_combo", "best_child", "best_value", "best_fold_value", "folds"}``
         (``best_value`` is the mean over the folds, ``best_fold_value`` the score of ``best_child``).
-        A ranking row has
-        ``rank``, ``combo``, ``values``, ``children``, ``scores`` (per finished child), ``mean``,
+        A ranking row has ``rank``, ``combo``, ``values``, ``model`` and its ``params_m`` (``None`` for a
+        child recorded before the model was kept, or a size the catalogue does not know), ``children``,
+        ``scores`` (per finished child), ``mean``,
         ``std``, ``complete`` and ``closed`` (every child done or failed: not cancelled, skipped or still
         to train; an entry without ``status`` counts as done); closed then complete combinations come
         first. A value that is not a finite number counts as missing, so a combination without any finite
@@ -914,10 +961,14 @@ def rank_children(
             if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
                 scores[entry["id"]] = float(value)
         values = list(scores.values())
+        model = members[0].get("model")
+        spec = get_model(str(model)) if model else None
         ranking.append(
             {
                 "combo": combo,
                 "values": members[0].get("values") or {},
+                "model": model,
+                "params_m": spec.params_m if spec else None,
                 "children": [e["id"] for e in members],
                 "scores": scores,
                 "mean": statistics.fmean(values) if values else None,
@@ -2188,14 +2239,17 @@ class TrainingRunner:
         project_id, number = key
         run_dir = store.path(number)
         config = store.config(number)
-        model = get_model(config.model)
-        if model is None:
-            raise RunnerError(f"Unknown model '{config.model}'.")
-        script = self._scripts(worker_key(model))
+        models = run_models(config)
+        model = models[config.model]
+        scripts = {i: self._scripts(worker_key(m)) for i, m in models.items()}  # an unsupported one fails now
+        script = scripts[config.model]
 
         env = self.environment
+        packages = [p for m in models.values() for p in m.packages]  # every model of a grid: one install
         env.ensure(
-            [*model.packages, *EXTRA_PACKAGES], progress.check, partial(_report_step, store, number, progress)
+            list(dict.fromkeys([*packages, *EXTRA_PACKAGES])),
+            progress.check,
+            partial(_report_step, store, number, progress),
         )
         progress.check()
 
@@ -2221,8 +2275,8 @@ class TrainingRunner:
         python = str(env.python())
         device = str(store.get(number).get("device_choice") or "auto")
         if config.is_composite():
-            cmd = [python, str(script)]
-            self._run_children(key, store, progress, config, model, version, cmd, tmp, device)
+            commands = {i: [python, str(path)] for i, path in scripts.items()}
+            self._run_children(key, store, progress, config, models, version, commands, tmp, device)
             return
         spec = build_spec(project_dir, config, model, run_dir, version, device)
         run = store.get(number)
@@ -2257,9 +2311,9 @@ class TrainingRunner:
         store: RunStore,
         progress: Progress,
         config: RunConfig,
-        model: ModelSpec,
+        models: dict[str, ModelSpec],
         version: dict[str, Any],
-        cmd: list[str],
+        commands: dict[str, list[str]],
         tmp: Path,
         device: str = "auto",
     ) -> None:
@@ -2279,9 +2333,11 @@ class TrainingRunner:
             store: runs of the project.
             progress: progress handle of the job.
             config: configuration of the composite run.
-            model: catalogue entry of the model.
+            models: catalogue entry of each model the run trains, by id (several when the grid varies the
+                model, #730).
             version: the dataset version.
-            cmd: worker command without the spec file (the spec of each child is appended).
+            commands: worker command of each model without the spec file (the spec of each child is
+                appended).
             tmp: temporary folder of the run.
             device: the device the run asked for.
 
@@ -2291,24 +2347,12 @@ class TrainingRunner:
         """
         project_id, number = key
         run_dir = store.path(number)
-        metric = config.metric or model.default_metric()
+        metric = config.metric or models[config.model].default_metric()
         n_folds = len(version.get("folds") or []) if config.fold == "all" else 1
         children = config.children(len(version.get("folds") or []))
-        names = sorted(config.grid)
-        entries: list[dict[str, Any]] = []
-        for i, child in enumerate(children):
-            values = {n: (child.start if n == "start" else child.params.get(n)) for n in names}
-            entries.append(
-                {
-                    "id": f"c{i + 1}",
-                    "combo": i // n_folds + 1,
-                    "fold": child.fold,
-                    "values": values,
-                    "status": QUEUED,
-                }
-            )
+        entries = [child_entry(config, child, i, n_folds) for i, child in enumerate(children)]
         store.update(number, children=entries, trainings=len(entries), phase="training")
-        planned = [int(child.effective_params(model)["epochs"]) for child in children]
+        planned = [int(child.effective_params(models[child.model])["epochs"]) for child in children]
         clock = EpochClock(sum(planned))
         clock.report(progress)
         log_file = run_dir / "log.txt"
@@ -2329,6 +2373,7 @@ class TrainingRunner:
 
             prepared = False
             try:
+                model = models[child.model]
                 spec = build_spec(self._project_dir(project_id), child, model, child_dir, version, device)
                 spec_dir = tmp / cid
                 spec_dir.mkdir(parents=True, exist_ok=True)
@@ -2357,7 +2402,7 @@ class TrainingRunner:
                 target = _Target(child_dir, log_file, partial(_update_child, store, number, i), clock)
                 prepared = True
                 # the run's folder is the cache and working folder of every child: one download per run
-                self._train(key, target, progress, [*cmd, str(spec_file)], tmp, spec)
+                self._train(key, target, progress, [*commands[child.model], str(spec_file)], tmp, spec)
             except Cancelled:
                 for j in range(i, len(entries)):
                     store.update_child(number, j, status=CANCELLED, finished=now())

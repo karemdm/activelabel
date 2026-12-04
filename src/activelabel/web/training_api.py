@@ -122,8 +122,9 @@ def _summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     Returns:
         The run with the main fields of its configuration; ``warnings`` as ``{code, params, message}``
         and ``error_code`` / ``error_params`` (empty when the failure has no code), for the translations;
-        ``alerts`` as ``{code, params}`` (a finished run made before the alerts gets them from its results,
-        without the validation size check).
+        ``models`` (the models the run trains: one unless a grid varies the model); ``alerts`` as
+        ``{code, params}`` (a finished run made before the alerts gets them from its results, without the
+        validation size check).
     """
     alerts = run.get("alerts")
     if alerts is None and run.get("status") == DONE:
@@ -144,6 +145,7 @@ def _summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     return {
         **run,
         "model": config.model,
+        "models": config.model_ids(),
         "dataset": config.dataset,
         "fold": config.fold,
         "start": config.start,
@@ -179,7 +181,6 @@ def _checked(state: AppState, project: Project, config: RunConfig) -> RunConfig:
         checked = validate(config, project.task.value, len(version["folds"] or []))
     except ConfigError as error:
         raise bad_request(error) from None
-    model = get_model(checked.model)
     if checked.augmentations is not None and project.task.value == "keypoints":
         try:  # a flip with no pairs of its own takes the ones of the dataset version (#315)
             augmentations.with_default_pairs(
@@ -187,10 +188,11 @@ def _checked(state: AppState, project: Project, config: RunConfig) -> RunConfig:
             )
         except augmentations.AugmentationError as error:
             raise bad_request(error) from None
-    licence = licence_of_model(model) if model is not None else None
-    if licence is not None:
+    specs = [m for i in checked.model_ids() if (m := get_model(i)) is not None]
+    needed = [lc for m in specs if (lc := licence_of_model(m)) is not None]
+    if needed:  # every model of a grid needs its licence accepted (#730)
         try:
-            LicenceStore(state.settings.workspace).require([licence])
+            LicenceStore(state.settings.workspace).require(list({lc.id: lc for lc in needed}.values()))
         except LicenceNotAccepted as error:
             raise bad_request(error) from None
     if version.get("incomplete"):
