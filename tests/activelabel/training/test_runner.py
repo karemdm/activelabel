@@ -1553,3 +1553,101 @@ def test_stops_grid_rules():
     assert runner_module.stops_grid({"error_code": "x"}, True, [first])
     assert not runner_module.stops_grid({"error_code": "x"}, True, [{"status": "done"}])
     assert not runner_module.stops_grid({"error_code": "x"}, True, [first, first])  # only the first two
+
+
+# -- a cancelled grid keeps a partial ranking; only the best weights stay on disk (#732) ----------------
+
+
+def child_weights(store, n):
+    return sorted(p.relative_to(store.path(n)).as_posix() for p in store.path(n).glob("c*/*.pt"))
+
+
+def test_a_grid_keeps_only_the_weights_of_its_best_child_so_far(setup, monkeypatch):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", params={"epochs": 2}, grid={"score": [0.3, 0.9, 0.5]})
+    seen = []
+    real_train = runner._train
+
+    def train(*args, **kwargs):
+        seen.append(child_weights(store, n))
+        real_train(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "_train", train)
+    runner.enqueue(1, n)
+    assert wait_for(finished(store, n))["status"] == "done"
+    assert seen == [[], ["c1/best.pt", "c1/last.pt"], ["c2/best.pt", "c2/last.pt"]]
+    assert child_weights(store, n) == [] and (store.path(n) / "best.pt").exists()
+
+
+def test_the_folds_of_a_combination_keep_their_weights_until_it_closes(setup, monkeypatch):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, dataset=2, fold="all", mode="grid", grid={"score": [0.4, 0.8]})
+    seen = []
+    real_train = runner._train
+
+    def train(*args, **kwargs):
+        seen.append(child_weights(store, n))
+        real_train(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "_train", train)
+    runner.enqueue(1, n)
+    assert wait_for(finished(store, n))["status"] == "done"
+    # c2 closes combination 1: only its best fold (c2, score 0.41) keeps weights; c3 is in combination 2
+    assert seen[2] == ["c2/best.pt", "c2/last.pt"]
+    assert seen[3] == ["c2/best.pt", "c2/last.pt", "c3/best.pt", "c3/last.pt"]
+
+
+def test_a_cancelled_grid_ranks_the_children_that_finished_and_keeps_the_best_weights(setup, monkeypatch):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", params={"epochs": 2}, grid={"score": [0.3, 0.9, 0.5]})
+    real_train = runner._train
+    calls = []
+
+    def train_then_cancel(*args, **kwargs):
+        calls.append(1)
+        real_train(*args, **kwargs)
+        if len(calls) == 2:  # c1 and c2 finished: cancel before c3
+            client.post(f"/api/projects/1/runs/{n}/cancel")
+
+    monkeypatch.setattr(runner, "_train", train_then_cancel)
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "cancelled"
+    assert [c["status"] for c in run["children"]] == ["done", "done", "cancelled"]
+    results = store.results(n)
+    assert results["partial"] is True and results["best_child"] == "c2" and results["best_combo"] == 2
+    assert [(r["combo"], r["closed"]) for r in results["ranking"]] == [(2, True), (1, True), (3, False)]
+    assert run["best_child"] == "c2" and run["best"]["value"] == 0.9
+    assert child_weights(store, n) == [] and (store.path(n) / "best.pt").exists()
+
+
+def test_a_grid_cancelled_in_its_first_child_has_no_best_and_no_weights(setup):
+    client, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="grid", grid={"fake": ["sleep"], "epochs": [1, 2]})
+    runner.enqueue(1, n)
+    wait_for(lambda: (store.path(n) / "c1" / "metrics.jsonl").exists() and store.metrics(n, "c1"))
+    client.post(f"/api/projects/1/runs/{n}/cancel")
+    run = wait_for(finished(store, n))
+    assert run["status"] == "cancelled" and run.get("best_child") is None
+    results = store.results(n)
+    assert results["partial"] is True and results["best_child"] is None
+    assert child_weights(store, n) == [] and not (store.path(n) / "best.pt").exists()
+
+
+def test_only_a_closed_combination_can_be_the_best():
+    entries = [
+        {"id": "c1", "combo": 1, "fold": 0, "status": "done"},
+        {"id": "c2", "combo": 1, "fold": 1, "status": "cancelled"},
+        {"id": "c3", "combo": 2, "fold": 0, "status": "done"},
+        {"id": "c4", "combo": 2, "fold": 1, "status": "failed"},
+    ]
+    results = {"c1": {"val": {"accuracy": 0.9}}, "c3": {"val": {"accuracy": 0.5}}}
+    summary = rank_children(entries, results, "accuracy", 2)
+    assert [(r["combo"], r["closed"]) for r in summary["ranking"]] == [(2, True), (1, False)]
+    assert summary["best_child"] == "c3"
+    alone = rank_children(entries[:2], results, "accuracy", 2)
+    assert alone["best_child"] is None and alone["ranking"][0]["mean"] == 0.9
