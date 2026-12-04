@@ -15,10 +15,12 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.curation.quality import hamming
 from activelabel.curation.similarity import PAIR_LIMIT, SimilarityStore
 from activelabel.errors import CodedError
-from activelabel.images.manifest import Manifest
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs import Progress
+from activelabel.labels import is_preannotation, load_annotations_readonly
 from activelabel.storage import read_json, write_json
 
 DARK, BRIGHT, LOW_CONTRAST, BLURRY = "dark", "bright", "low_contrast", "blurry"
@@ -26,6 +28,8 @@ SMALL, ODD_ASPECT, GRAYSCALE, NEAR_DUPLICATE = "small", "odd_aspect", "grayscale
 #: The stored file is gone or is not the imported one any more (#620): found by :func:`flag_files`.
 FILE_MISSING, FILE_CHANGED = "file_missing", "file_changed"
 FILE_ISSUES = (FILE_MISSING, FILE_CHANGED)
+#: Problems that count against an image when a near-duplicate group chooses the one to keep (#874).
+KEEP_PROBLEMS = frozenset({DARK, BRIGHT, LOW_CONTRAST, BLURRY, GRAYSCALE})
 ISSUES = (DARK, BRIGHT, LOW_CONTRAST, BLURRY, SMALL, ODD_ASPECT, GRAYSCALE, NEAR_DUPLICATE, *FILE_ISSUES)
 
 
@@ -273,6 +277,63 @@ def _group_duplicates(
     return [g for g in groups.values() if len(g) > 1]
 
 
+def _keep_rank(
+    record: ImageRecord, objects: dict[str, int], problems: dict[str, list[str]]
+) -> tuple[int, int, int, float, str]:
+    """Sort key of :func:`choose_kept` (the largest wins).
+
+    Args:
+        record: the image.
+        objects: reviewed labels per image id.
+        problems: the issues found so far per image id.
+
+    Returns:
+        ``(objects, -problems, area, sharpness, id)``.
+    """
+    bad = len(KEEP_PROBLEMS.intersection(problems.get(record.id, ())))
+    return (
+        objects.get(record.id, 0),
+        -bad,
+        record.width * record.height,
+        record.metrics.get("sharpness", 0),
+        record.id,
+    )
+
+
+def choose_kept(group: list[ImageRecord], objects: dict[str, int], problems: dict[str, list[str]]) -> str:
+    """The image of a near-duplicate group to keep: annotated first, then in the best shape and the biggest.
+
+    Preference, in this order: more reviewed objects (an annotated original is never dropped for an
+    unannotated copy); fewer of the problems in :data:`KEEP_PROBLEMS` (grayscale, blurry, dark, bright, low
+    contrast); larger area; sharper; the larger id (so the choice is stable).
+
+    Args:
+        group: the images of one group (at least one).
+        objects: reviewed labels per image id (missing means 0).
+        problems: the issues found so far per image id.
+
+    Returns:
+        The id of the image to keep.
+    """
+    return max(group, key=lambda r: _keep_rank(r, objects, problems)).id
+
+
+def reviewed_objects(project_dir: Path) -> dict[str, int]:
+    """Number of reviewed labels (not pre-annotations) of each annotated image.
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        ``{image id: count}``; empty without annotations.
+    """
+    annotations = load_annotations_readonly(project_dir)
+    if annotations is None:
+        return {}
+    counts = {i: sum(not is_preannotation(lb) for lb in labels) for i, labels in annotations.images.items()}
+    return {i: n for i, n in counts.items() if n}
+
+
 def map_links(project_dir: Path, max_distance: float) -> list[tuple[str, str]]:
     """Pairs of images the similarity map found almost the same, within ``max_distance``.
 
@@ -298,11 +359,13 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     night photos is softer than one of text), the ceiling avoids flagging sharp images of an
     unusually sharp project, the floor catches hopelessly blurry images in a blurry project.
 
-    Near duplicates are grouped by perceptual hash; in each group the image with the largest
-    resolution (then the sharpest) is kept unflagged and the others get ``near_duplicate``. Pairs the
+    Near duplicates are grouped by perceptual hash, chaining (A~B, B~C make one group); pairs the
     similarity map found almost the same (``embedding_distance``, see :func:`map_links`) join those
-    groups: crops, brightness changes and neighbouring video frames the hash misses.
-    Which image each one repeats is saved in ``curation.json`` (``duplicate_of``). The same
+    groups: crops, brightness changes and neighbouring video frames the hash misses. In each group
+    :func:`choose_kept` picks the image to keep, and only the images within ``phash_distance`` of it (or
+    linked to it by the map) get ``near_duplicate``: the far end of a chain is not suggested against it
+    (#874). The whole group, flagged or not, is saved in ``curation.json`` (``duplicate_of``) so a data split
+    keeps it together. The same
     file cannot be stored twice (ids are content hashes), but identical video frames can (their ids
     are salted): they are near duplicates at distance 0. Excluded and unmeasured images are neither
     flagged nor counted.
@@ -351,13 +414,16 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     groups = _group_duplicates(
         [r.id for r in hashed], [r.phash for r in hashed], thresholds.phash_distance, links
     )
+    objects = reviewed_objects(manifest.project_dir)
+    linked = {frozenset(pair) for pair in links}
     for group in groups:
-        best = max(
-            group, key=lambda i: (by_id[i].width * by_id[i].height, by_id[i].metrics.get("sharpness", 0), i)
-        )
+        best = choose_kept([by_id[i] for i in group], objects, flags)
         for image_id in group:
-            if image_id != best:
-                duplicate_of[image_id] = best
+            if image_id == best:
+                continue
+            duplicate_of[image_id] = best
+            near = (by_id[image_id].phash, by_id[best].phash)
+            if frozenset((image_id, best)) in linked or hamming(*near) <= thresholds.phash_distance:
                 flags[image_id].append(NEAR_DUPLICATE)
 
     current = {r.id: r.issues for r in measured}

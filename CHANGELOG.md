@@ -19,6 +19,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   file's order. When the ids of the file and the order of the project differ, the import summary lists each id and
   the class it became (`class_map`).
 
+- **Near duplicates (#874).** The image kept from a group is now chosen by one rule: the annotated one (more
+  reviewed objects) first, then the one with fewer problems (grayscale, blurry, dark, bright, low contrast),
+  then the larger area, the sharper and the id; an annotated original is no longer suggested for deletion in
+  favour of an unannotated grayscale copy. Only the images within the near-duplicate limit of the kept one are
+  suggested for deletion, so the far end of a chain (A~B~C) is not; the whole group still stays together in
+  the data split.
+
 ## 0.6.1 - 2026-12-04
 
 ### Fixed

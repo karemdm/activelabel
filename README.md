@@ -152,6 +152,9 @@ project is its *type*.)
    With a similarity map, pairs of images the network sees as almost the same (crops, brightness
    changes, neighbouring video frames the hash misses) are near duplicates too; the limit is
    *Near duplicate from the similarity map* under *Other thresholds* (0 turns it off).
+   In a group of near duplicates the image kept is the annotated one, then the one without problems
+   (grayscale, blurry, dark...), the largest and the sharpest; only the images within the limit of that
+   one are suggested for exclusion (the far end of a chain of look-alikes is not).
    *Open in FiftyOne* opens the same filter in the FiftyOne App; images tagged `exclude` there can
    be brought back with *Bring exclusions from FiftyOne*. *Distribution of the annotations* shows, as bars,
    the objects and images per class, the images by number of objects and the size of the boxes (#623); the FiftyOne

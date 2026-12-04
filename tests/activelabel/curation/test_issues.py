@@ -9,6 +9,7 @@ from sample_images import make_image
 from activelabel.curation.issues import (
     Thresholds,
     _group_duplicates,
+    choose_kept,
     curation_path,
     flag_files,
     flag_issues,
@@ -24,7 +25,9 @@ from activelabel.curation.summary import suggest_exclusions, summary
 from activelabel.errors import CodedError
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
+from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.storage import write_json
+from activelabel.tasks import Task
 
 
 def test_measure_and_issues(tmp_path):
@@ -222,3 +225,60 @@ def test_hash_pairs_yields_the_close_pairs_with_their_bits():
     assert found == {(0, 1): 2}
     assert not list(hash_pairs(hashes, 1))
     assert {(a, b) for a, b, _ in hash_pairs(hashes, 64)} == {(0, 1), (0, 2), (1, 2)}
+
+
+def _hashed(image_id, phash, width=64, height=48, **metrics):
+    measures = {"brightness": 128.0, "contrast": 50.0, "sharpness": 100.0, **metrics}
+    return ImageRecord(
+        image_id,
+        f"{image_id}.png",
+        f"images/{image_id}.png",
+        width,
+        height,
+        1,
+        "2026",
+        metrics=measures,
+        phash=phash,
+    )
+
+
+def test_choose_kept_prefers_the_annotated_image_then_the_one_without_problems():
+    big, small = _hashed("big", "0" * 16, 128, 96), _hashed("small", "0" * 16)
+    assert choose_kept([big, small], {}, {}) == "big"
+    assert choose_kept([big, small], {"small": 2}, {}) == "small"  # the annotated one wins over the area
+    assert choose_kept([big, small], {"small": 1, "big": 3}, {}) == "big"  # more objects
+    assert choose_kept([big, small], {}, {"big": ["grayscale"]}) == "small"  # fewer problems
+    assert choose_kept([big, _hashed("sharp", "0" * 16, 128, 96, sharpness=500.0)], {}, {}) == "sharp"
+    assert choose_kept([_hashed("a", "0" * 16), _hashed("b", "0" * 16)], {}, {}) == "b"  # id breaks the tie
+
+
+def test_the_annotated_original_is_kept_over_a_bigger_grayscale_copy(tmp_path):
+    manifest = Manifest(tmp_path)
+    manifest.add([_hashed("original", "0" * 16), _hashed("copy", "0" * 16, 128, 96, grayscale=1.0)])
+    save_annotations(
+        tmp_path, AnnotationSet(Task.DETECTION, ["a"], {"original": [Label("a", bbox=[0, 0, 1, 1])]}, {})
+    )
+    flag_issues(manifest, LIMITS)
+    assert "near_duplicate" in manifest.get("copy").issues
+    assert "near_duplicate" not in manifest.get("original").issues
+    assert load_duplicate_of(tmp_path) == {"copy": "original"}
+
+
+def test_a_chain_is_grouped_but_only_the_close_ones_are_suggested(tmp_path):
+    manifest = Manifest(tmp_path)
+    # A~B and B~C within 6 bits, A and C 8 bits apart; A is the biggest, so it is kept
+    manifest.add(
+        [
+            _hashed("a", "0000000000000000", 128, 96),
+            _hashed("b", "000000000000000f"),
+            _hashed("c", "00000000000000ff"),
+        ]
+    )
+    flag_issues(manifest, LIMITS)
+    assert "near_duplicate" in manifest.get("b").issues
+    assert "near_duplicate" not in manifest.get("c").issues  # too far from the kept image
+    assert "c" not in suggest_exclusions(manifest)
+    assert load_duplicate_of(tmp_path) == {
+        "b": "a",
+        "c": "a",
+    }  # the data split still keeps the chain together
