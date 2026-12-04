@@ -182,7 +182,7 @@ DOCS_DIR = Path(__file__).resolve().parents[3] / "docs"
 
 
 def test_fold_is_not_translated_in_portuguese():
-    """#536: the owner keeps the term "fold" in Portuguese; "dobra(s)" must not come back."""
+    """#536: the term "fold" stays in English in Portuguese; "dobra(s)" must not come back."""
     texts = [f"pt.json {key}: {value}" for key, value in load("pt").items()]
     texts += [
         f"{path.name}: {line}"
