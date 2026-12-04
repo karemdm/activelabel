@@ -3,7 +3,7 @@
 Every training run, pre-annotation and export works in its own temporary folder under
 ``<workspace>/training/tmp``, and the worker's download caches point inside it (``TORCH_HOME``,
 ``HF_HOME`` for timm and Hugging Face, ``XDG_CACHE_HOME``, ``YOLO_CONFIG_DIR`` and the working folder,
-where Ultralytics saves its weights: see ``runner.download_env``). So whatever was downloaded goes away
+where Ultralytics saves its weights: see ``processes.download_env``). So whatever was downloaded goes away
 with the folder, whatever the outcome; the trained weights (``best.pt``, ``last.pt``) are written to the
 run's own folder, never to the temporary one, and caches outside ActiveLabel are never touched.
 """

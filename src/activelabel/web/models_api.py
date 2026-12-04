@@ -20,6 +20,7 @@ from activelabel.textcheck import message_of
 from activelabel.training import own_checks, own_models
 from activelabel.training.licences import LicenceNotAccepted, LicenceStore, licences_of_packages
 from activelabel.training.models import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
+from activelabel.training.processes import RunnerError
 from activelabel.training.public_models import (
     PublicModel,
     get_public,
@@ -27,7 +28,6 @@ from activelabel.training.public_models import (
     suggest_mapping,
     suggest_names,
 )
-from activelabel.training.runner import RunnerError
 from activelabel.training.runs import RunNotFound
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state

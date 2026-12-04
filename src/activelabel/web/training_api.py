@@ -36,8 +36,9 @@ from activelabel.training.licences import (
     licence_of_model,
 )
 from activelabel.training.models import WEIGHTS, ModelStore
+from activelabel.training.processes import EXTRA_PACKAGES, RunnerError
 from activelabel.training.quality import quality_alerts
-from activelabel.training.runner import EXTRA_PACKAGES, RunnerError, check_resume
+from activelabel.training.runner import check_resume
 from activelabel.training.runs import QUEUED, RunBusy, RunNotFound, RunStore
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state

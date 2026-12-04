@@ -15,7 +15,7 @@ flowchart TB
   API["FastAPI routers<br/>web/*_api.py"]
   DOM["Domain code<br/>labels, datasets, sync,<br/>curation, training"]
   JOB["Job manager<br/>activities of the projects"]
-  RUN["Training runner<br/>runs, exports, pre-annotations"]
+  RUN["Training runner<br/>runs (runner.py), exports (export.py),<br/>pre-annotations (prediction.py)"]
   SCH["Global queue<br/>one lane per device"]
   ENV["Training environment<br/>separate Python and workers"]
   DISK[("Workspace on disk<br/>JSON, images, weights")]

@@ -11,7 +11,7 @@ from activelabel.curation import mistakenness_job
 from activelabel.errors import CodedError
 from activelabel.training import devices
 from activelabel.training.models import ModelNotFound
-from activelabel.training.runner import RunnerError
+from activelabel.training.processes import RunnerError
 from activelabel.web.errors import ApiError, bad_request, need_fiftyone
 from activelabel.web.state import AppState, get_state
 

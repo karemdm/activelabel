@@ -26,13 +26,8 @@ from activelabel.training.catalog import (
     models_for,
 )
 from activelabel.training.config import ConfigError, RunConfig, validate
-from activelabel.training.runner import (
-    FAMILY_WORKER_FILES,
-    RESOLVED_PARAMS,
-    WORKER_FILES,
-    WORKERS_DIR,
-    worker_key,
-)
+from activelabel.training.processes import FAMILY_WORKER_FILES, WORKER_FILES, WORKERS_DIR, worker_key
+from activelabel.training.runner import RESOLVED_PARAMS
 
 #: Families listed in the catalogue that no worker trains yet (the API refuses them, the form hides them).
 NOT_TRAINABLE: set[str] = set()

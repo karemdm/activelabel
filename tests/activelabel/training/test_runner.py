@@ -1,5 +1,4 @@
 import copy
-import io
 import json
 import math
 import subprocess
@@ -16,7 +15,7 @@ from training_fakes import FakeEnv, finished, tmp_dirs, wait_for
 
 from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import CANCELLED, QUEUED, Job, Progress
+from activelabel.jobs import CANCELLED, QUEUED, Progress
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.preannotate import PreannotationStore
 from activelabel.scheduler import Scheduler
@@ -29,21 +28,17 @@ from activelabel.training.config import RunConfig, validate
 from activelabel.training.licences import LICENCES, LicenceNotAccepted, LicenceStore, licences_of_packages
 from activelabel.training.models import ModelStore
 from activelabel.training.own_models import effective, new_card, run_digest
+from activelabel.training.processes import RunnerError, worker_key
 from activelabel.training.runner import (
     EpochClock,
-    RunnerError,
     TrainingRunner,
     _objects,
-    _tool_line,
     build_spec,
-    download_env,
     failure_fields,
     pose_box,
     rank_children,
     val_image_count,
     warning_entry,
-    worker_key,
-    worker_script,
 )
 from activelabel.training.runs import RunStore
 
@@ -117,17 +112,6 @@ def test_yolo_run_needs_the_accepted_licence_before_anything_is_installed(setup)
         run["error_code"] != "licence_not_accepted"
     )  # past the licence: this classification version has no boxes
     assert runner.environment.ensured[0][0] == "ultralytics"
-
-
-def test_worker_key_and_script_pick_the_yolo_worker_for_its_family():
-    assert worker_key(get_model("yolov8n")) == "ultralytics" == worker_key(get_model("yolo11s-pose"))
-    assert worker_key(get_model("resnet18")) == "classification"
-    assert worker_key(get_model("maskrcnn_resnet50_fpn")) == "instance"
-    assert (
-        worker_script("ultralytics").name == "yolo.py" and worker_script("semantic").name == "segmentation.py"
-    )
-    with pytest.raises(RunnerError, match="comes later"):
-        worker_script("nothing")
 
 
 def composite(state, **kwargs):
@@ -362,11 +346,6 @@ def test_val_image_count_reads_the_part_or_the_fold_of_the_best_child(setup):
     assert val_image_count(project, store, single) is None
     gone = composite(state, dataset=99)
     assert val_image_count(project, store, gone) is None
-
-
-def test_download_env(tmp_path):
-    env = download_env(tmp_path)
-    assert all(env[k].startswith(str(tmp_path)) for k in ("TORCH_HOME", "HF_HOME", "TMPDIR", "TEMP", "TMP"))
 
 
 def test_jobs_carry_the_number_of_their_run(setup):
@@ -1013,10 +992,6 @@ def test_cancelled_run_deletes_its_downloads(setup):
     run = wait_for(lambda: store.get(n) if store.get(n).get("downloads") else None)
     assert run["status"] == "cancelled" and run["downloads"]["deleted"] is True
     assert run["downloads"]["bytes"] == 16 and tmp_dirs(runner) == []
-
-
-def test_download_env_sends_ultralytics_settings_inside(tmp_path):
-    assert download_env(tmp_path)["YOLO_CONFIG_DIR"] == str(tmp_path / "yolo-config")
 
 
 def _deleted_run(**_fields):
@@ -1712,39 +1687,3 @@ def test_a_grid_whose_model_left_the_catalogue_fails(setup):
     runner.enqueue(1, n)
     run = wait_for(finished(store, n))
     assert run["status"] == "failed" and "gone-model" in run["error"]
-
-
-def test_tool_line_logs_text_keeps_the_tail_and_records_results_and_errors():
-    state = {"results": None, "error": "", "tail": []}
-    events = []
-    log = io.StringIO()
-    for text in ["a", "", "b", "c", "d"]:
-        _tool_line(state, events.append, text, log)
-    _tool_line(state, events.append, json.dumps({"event": "prediction", "id": 1}), log)
-    _tool_line(state, events.append, json.dumps({"event": "done", "results": {"size": 3}}), log)
-    _tool_line(
-        state, None, json.dumps({"event": "error", "message": "bad", "code": "x", "params": {"n": 1}}), log
-    )
-    assert state["tail"] == ["b", "c", "d"]
-    assert state["results"] == {"size": 3}
-    assert (state["error"], state["error_code"], state["error_params"]) == ("bad", "x", {"n": 1})
-    assert [e["event"] for e in events] == ["prediction", "done"]
-    assert "prediction" not in log.getvalue() and '"done"' in log.getvalue()
-
-
-def test_run_process_gives_every_line_and_returns_the_exit_code(tmp_path):
-    runner = TrainingRunner(tmp_path, lambda project_id: tmp_path)
-    procs = {}
-    seen = []
-    code = runner._run_process(
-        [sys.executable, "-c", "print('one'); print('two'); raise SystemExit(3)"],
-        tmp_path,
-        tmp_path / "log.txt",
-        Progress(Job("j", 1, "training"), threading.Event()),
-        procs,
-        "k",
-        lambda text, log: seen.append(text),
-    )
-    assert code == 3
-    assert seen == ["one", "two"]
-    assert "k" in procs  # the caller removes it

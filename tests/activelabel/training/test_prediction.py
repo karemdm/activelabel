@@ -20,7 +20,9 @@ from activelabel.tasks_store import TaskStore
 from activelabel.training import runs
 from activelabel.training.config import RunConfig
 from activelabel.training.models import ModelNotFound, ModelStore
-from activelabel.training.runner import Predictor, RunnerError, TrainingRunner
+from activelabel.training.prediction import Predictor
+from activelabel.training.processes import RunnerError
+from activelabel.training.runner import TrainingRunner
 from activelabel.training.runs import RunStore
 
 
