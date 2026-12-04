@@ -273,17 +273,17 @@ def test_warning_event(det_project, tmp_path):
                 lambda **f: store.update(n, **f),
                 runner_module.EpochClock(1),
             )
-            runner._handle(line, target, None, log, "val_map50_95", state)
+            runner._handle(line, log, target, None, "val_map50_95", state)
     assert store.get(n)["warnings"] == [{"code": "", "params": {}, "message": "boxes only"}]
     coded = {"event": "warning", "message": "halved", "code": "batch_halved", "params": {"from": 8, "to": 4}}
-    runner._handle(json.dumps(coded), target, None, io.StringIO(), "val_map50_95", state)
+    runner._handle(json.dumps(coded), io.StringIO(), target, None, "val_map50_95", state)
     assert store.get(n)["warnings"][-1] == {
         "code": "batch_halved",
         "params": {"from": 8, "to": 4},
         "message": "halved",
     }
     failed = {"event": "error", "message": "no memory", "code": "out_of_memory", "params": {"smallest": 1}}
-    runner._handle(json.dumps(failed), target, None, io.StringIO(), "val_map50_95", state)
+    runner._handle(json.dumps(failed), io.StringIO(), target, None, "val_map50_95", state)
     assert (state["error_code"], state["error_params"]) == ("out_of_memory", {"smallest": 1})
     assert (tmp_path / "log.txt").read_text(encoding="utf-8").count("boxes only") == 2
 
