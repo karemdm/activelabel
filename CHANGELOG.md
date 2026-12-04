@@ -11,8 +11,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+## 0.6.1 - 2026-12-04
+
 ### Fixed
 
+- **The server failed every request with opentelemetry-api 1.46.0.** That release breaks FastAPI (`get_logger()`
+  TypeError); the dependency is now held below 1.46 (`opentelemetry-api<1.46`).
 - Curation and analysis jobs (#810): two starts at the same time (two tabs, a repeated request) queued the same
   analysis twice, and a status poll while a job was being queued could mark it `interrupted`. The eight analysis
   jobs now share one lifecycle that checks and queues under the state file's lock.
@@ -21,11 +25,17 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Changed
 
+- The training runner is split by job (#159): exports in `training/export.py`, predictions in
+  `training/prediction.py`, and the worker scripts, `RunnerError` and the one process loop shared by training,
+  export and prediction in `training/processes.py`; `runner.py` keeps the queue, training, grids and recovery.
 - The screens that ask the server again and again while something runs (activities, queue, training, models, pre-annotation, box masks, similarity map, uniqueness, text search, video import, import from another tool) now share one `poll()` helper: it never has two requests in flight, pauses while the browser tab is hidden and reads once when the person comes back, and stops when the work is over, the screen is gone or the server keeps failing (#154).
 - CI: on a pull request, Windows runs only the tests of files, paths, processes and the command line (about 3 minutes instead of 10); main still runs everything on Linux and Windows.
 
 ### Added
 
+- **Models and sizes in a grid (#730).** A grid can vary the model and its size as one more dimension, beside
+  the hyperparameters. Before it starts, the plan of the run tells how many trainings it holds, the limit, the
+  weights to download and the expected time, and the count of trainings stays in view beside *Start*.
 - **Own YOLO segmentation and oriented-box models, and more ONNX layouts (#728).** An Ultralytics `.pt` of
   segmentation pre-annotates with masks that become polygons, and one of oriented boxes (OBB) with a four-point
   polygon per object; its kind of task is read from the network class its pickle names, without unpickling it.
