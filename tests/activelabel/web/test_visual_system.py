@@ -235,7 +235,7 @@ def test_the_model_size_is_a_row_of_buttons_that_wraps_in_two_rows_on_a_phone():
             "tr.size_facts",
         ):
             assert texts.get(key), (lang, key)
-    assert "YOLO12" not in JS  # the owner's decision on #632: not offered
+    assert "YOLO12" not in JS  # #632: not offered
 
 
 def test_the_queue_count_reads_on_its_colour_and_the_panel_fits_a_phone():
