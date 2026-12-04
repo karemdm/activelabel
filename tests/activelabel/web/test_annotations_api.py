@@ -520,3 +520,43 @@ def test_a_zip_of_images_only_keeps_nothing_for_step_two(tmp_path):
     sent = send_zip(client, zip_of(tmp_path, ["0.png", "1.png"]))
     assert "annotations_token" not in sent
     assert staged(state) == []
+
+
+def _yolo_zip(tmp_path):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("data.yaml", "names:\n  0: zebra\n  1: apple\n")
+        for seed in range(2):
+            archive.writestr(f"images/img{seed}.png", png(tmp_path, seed))
+            archive.writestr(f"labels/img{seed}.txt", "1 0.5 0.5 0.2 0.2\n")
+    return buffer.getvalue()
+
+
+def test_the_zip_sent_by_the_new_task_dialog_opens_step_two_on_its_report(tmp_path):
+    """The dialog uploads through POST /tasks (first chunk) and /tasks/{id}/images (the rest), not /images."""
+    client, _ = new_project(tmp_path, task="detection")
+    created = client.post(
+        "/api/projects/1/tasks", files=[("files", ("set.zip", _yolo_zip(tmp_path)))], data={"open": "true"}
+    ).json()
+    token = created["report"]["annotations_token"]
+    pending = client.get("/api/projects/1/annotations/pending").json()["report"]
+    assert pending["token"] == token and pending["format"] == "yolo"
+    assert pending["classes_found"] == ["zebra", "apple"] and pending["counts"]["images_matched"] == 2
+
+
+def test_annotation_files_of_a_later_chunk_are_kept_for_step_two(tmp_path):
+    client, _ = new_project(tmp_path, task="detection")
+    created = client.post(
+        "/api/projects/1/tasks",
+        files=[("files", ("a.png", png(tmp_path, 0))), ("files", ("b.png", png(tmp_path, 1)))],
+        data={"open": "true"},
+    ).json()
+    later = client.post(
+        f"/api/projects/1/tasks/{created['task']['id']}/images",
+        files=[("files", ("instances.json", coco(["a.png", "b.png"]).encode()))],
+    ).json()
+    assert later["annotations_token"]
+    assert (
+        client.get("/api/projects/1/annotations/pending").json()["report"]["token"]
+        == later["annotations_token"]
+    )
