@@ -151,6 +151,9 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       YOLO_AUTOINSTALL: "false"  # Ultralytics must not pip install anything by itself
+    defaults:
+      run:
+        shell: bash  # explicit bash runs with -eo pipefail: "pytest | tee" keeps the exit code of pytest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -181,6 +184,7 @@ jobs:
         run: |
           files=$(git grep -lE 'importorskip\("(torch|torchvision|timm|sklearn|ultralytics|transformers|onnx|onnxruntime|segmentation_models_pytorch)|worker_loader' -- 'tests/activelabel/training')
           echo "$files"
+          set -o pipefail
           python -m pytest -q -rs -m "not integration" $files | tee "$RUNNER_TEMP/pytest.log"
           if grep -E "SKIPPED.*(could not import|not installed|torch|timm|sklearn|scikit|ultralytics|transformers|onnx|segmentation.models|smp)" "$RUNNER_TEMP/pytest.log"; then
             echo "a training test was skipped for a missing package" >&2
