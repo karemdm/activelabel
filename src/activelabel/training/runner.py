@@ -4,7 +4,9 @@ A run goes through the phases ``environment`` (packages), ``preparing`` (the tem
 ``spec.json``) and ``training`` (the worker process). The worker is a standalone script that talks
 by JSON lines on stdout (see ``workers/``); the runner turns them into ``run.json``,
 ``metrics.jsonl``, ``results.json`` and ``log.txt``. Every download goes to a temporary folder that
-is removed when the run ends, whatever the outcome.
+is removed when the run ends, whatever the outcome. Exports (``export.py``) and predictions
+(``prediction.py``) are bases of :class:`TrainingRunner`; the process handling they share is in
+``processes.py``.
 
 A single run that failed or was cancelled can be *resumed* (:func:`check_resume`): the worker reads its
 ``last.pt`` and goes on from the next epoch, provided the spec is the same (its ``digest``); the metrics
@@ -28,8 +30,6 @@ import hashlib
 import json
 import logging
 import math
-import os
-import queue
 import shutil
 import statistics
 import subprocess
@@ -42,26 +42,31 @@ from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
-from activelabel import __version__, preannotate, preannotate_options
-from activelabel.active_learning import signals
+from activelabel import __version__, preannotate
 from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Job, JobFunction, JobManager, Progress
 from activelabel.keypoints import schema_for
 from activelabel.labels import Label, geometry_problem
-from activelabel.projects import ProjectStore
-from activelabel.scheduler import CPU, Scheduler, device_lane
+from activelabel.scheduler import Scheduler, device_lane
 from activelabel.storage import now, write_json
 from activelabel.tasks import Task
-from activelabel.training import augmentations, downloads, orphans, tiling
+from activelabel.training import augmentations, orphans, tiling
 from activelabel.training.catalog import TILE_PARAM_NAMES, ModelSpec, get_model, lower_is_better
 from activelabel.training.config import RunConfig
 from activelabel.training.environment import TrainingEnvironment, kill_tree, remove_tree
-from activelabel.training.models import EXPORT_FILES, FORMATS, ModelError, ModelNotFound, ModelStore
-from activelabel.training.own_models import blocker, effective
-from activelabel.training.own_models import packages as own_packages
-from activelabel.training.public_models import get_public
+from activelabel.training.export import ModelExports
+from activelabel.training.models import ModelStore
+from activelabel.training.prediction import Predictions
+from activelabel.training.processes import (
+    COMES_LATER,
+    EXTRA_PACKAGES,
+    PROGRESS_EVERY,
+    RunnerError,
+    worker_key,
+    worker_script,
+)
 from activelabel.training.quality import quality_alerts
 from activelabel.training.runs import (
     CANCELLED,
@@ -74,30 +79,12 @@ from activelabel.training.runs import (
 )
 
 LOG = logging.getLogger(__name__)
-WORKERS_DIR = Path(__file__).parent / "workers"
-#: Worker script (a file of ``workers/``) of each kind of task.
-WORKER_FILES = {
-    "classification": "classification.py",
-    "detection": "detection.py",
-    "instance": "detection.py",
-    "keypoints": "detection.py",
-    "semantic": "segmentation.py",
-    "regression": "regression.py",
-}
-#: Worker script of the families that have their own (the others use ``WORKER_FILES`` by kind of task).
-FAMILY_WORKER_FILES = {"ultralytics": "yolo.py"}
 OBJECT_KINDS = ("detection", "instance", "keypoints", "semantic")
-EXTRA_PACKAGES = ("pillow", "numpy")  # the workers need nothing else
-EXPORT_SCRIPT = WORKERS_DIR / "export_onnx.py"
-PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
-#: Packages an export format needs besides the model's (installed only when a model is exported).
-EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx",), "torchscript": ()}
 #: Hyperparameters the runner reads itself and hands to the worker in another form: the ``augmentation``
 #: level becomes the list of techniques ``spec["augmentations"]``, and the tile settings (#331) the tiles of
 #: ``spec["parts"]`` (``tiling.py``).
 RESOLVED_PARAMS = ("augmentation", *TILE_PARAM_NAMES)
 PACKAGES_RECORDED = ("torch", "torchvision", "timm", "pillow", "numpy")
-COMES_LATER = "comes later"
 #: Kinds of job of the runner (all heavy: each one waits for its device in the global queue).
 RUNNER_KINDS = ("training", "preannotate", "export")
 #: A job of the runner as it is put back in line: ``(kind, project id, number, export format or "")``.
@@ -106,7 +93,6 @@ QueueKey = tuple[str, int, int, str]
 Restorer = Callable[[dict[str, Any]], None]
 #: Status fields of a child that are also shown on the run itself (progress of the current child).
 TOP_FIELDS = ("phase", "epoch", "step", "steps", "message")
-PROGRESS_EVERY = 1.0  # seconds between run.json writes for step progress
 #: Spec keys that do not define the training (a resumed run may differ in them).
 DIGEST_SKIPS = ("output_dir", "device", "resume", "digest")
 #: Options added after runs could be resumed: at the model's default they stay out of the digest, so a run
@@ -129,22 +115,6 @@ SYSTEMATIC_FAILURES = frozenset(
 )
 #: Failure codes of one child that never stop a grid: another batch size or model of the grid may fit.
 ISOLATED_FAILURES = frozenset({"out_of_memory"})
-
-
-class RunnerError(RuntimeError):
-    """A readable reason why a run cannot start or failed, with a translation code when there is one."""
-
-    def __init__(self, message: str, code: str = "", params: dict[str, Any] | None = None) -> None:
-        """Keep the message and, when known, its code and parameters.
-
-        Args:
-            message: the readable (English) message.
-            code: a key ``error.<code>`` of the translations ("" when the failure has none).
-            params: the values the translated text names.
-        """
-        super().__init__(message)
-        self.code = code
-        self.params = dict(params or {})
 
 
 def failure_fields(exc: BaseException) -> dict[str, Any]:
@@ -202,63 +172,6 @@ def val_image_count(project_dir: Path, store: RunStore, number: int) -> int | No
     if folds:
         return len(folds[config.fold if isinstance(config.fold, int) and config.fold < len(folds) else 0])
     return len((version.get("parts") or {}).get("val") or [])
-
-
-def worker_key(model: ModelSpec) -> str:
-    """What picks the worker of a model: its family when the family has its own worker, else its kind of task.
-
-    Args:
-        model: catalogue entry.
-
-    Returns:
-        A key of ``FAMILY_WORKER_FILES`` or ``WORKER_FILES``.
-    """
-    return model.family if model.family in FAMILY_WORKER_FILES else model.task_kind
-
-
-def worker_script(task_kind: str) -> Path:
-    """Script that trains this kind of task.
-
-    Args:
-        task_kind: kind of task of the model (a key of ``WORKER_FILES``), or a family with its own worker
-            (a key of ``FAMILY_WORKER_FILES``).
-
-    Returns:
-        Path of the worker script in ``workers/``.
-
-    Raises:
-        RunnerError: the kind of task has no worker yet.
-    """
-    name = FAMILY_WORKER_FILES.get(task_kind) or WORKER_FILES.get(task_kind)
-    script = WORKERS_DIR / name if name else None
-    if script is None or not script.exists():
-        raise RunnerError(f"Training {task_kind} models {COMES_LATER}.")
-    return script
-
-
-def download_env(tmp: Path) -> dict[str, str]:
-    """Environment variables that send every download and cache of the worker to ``tmp``.
-
-    Args:
-        tmp: temporary folder of the run.
-
-    Returns:
-        Variable names and values (cache folders inside ``tmp``, unbuffered UTF-8 output).
-    """
-    cache = {
-        "TORCH_HOME": tmp / "torch",
-        "HF_HOME": tmp / "hf",
-        "XDG_CACHE_HOME": tmp / "cache",
-        "PIP_CACHE_DIR": tmp / "pip",
-        "YOLO_CONFIG_DIR": tmp / "yolo-config",  # Ultralytics settings; its weights go to the working folder
-        "TMPDIR": tmp,
-        "TEMP": tmp,
-        "TMP": tmp,
-    }
-    out = {k: str(v) for k, v in cache.items()}
-    out["PYTHONUNBUFFERED"] = "1"
-    out["PYTHONIOENCODING"] = "utf-8"
-    return out
 
 
 def spec_digest(spec: dict[str, Any], neutral: Mapping[str, Any] | None = None) -> str:
@@ -686,65 +599,6 @@ def _finished_or_gone(job: Job | None) -> bool:
     return job is None or job.status in (DONE, FAILED, CANCELLED)
 
 
-def _pump_lines(stream: IO[str], lines: queue.Queue[str | None]) -> None:
-    """Move the lines of a process's output to a queue (``None`` marks the end); runs in a thread.
-
-    Args:
-        stream: output stream of the process.
-        lines: queue that receives every line, then ``None`` at the end of the stream.
-    """
-    for line in stream:
-        lines.put(line)
-    lines.put(None)
-
-
-def _tool_line(
-    state: dict[str, Any], on_event: Callable[[dict[str, Any]], None] | None, text: str, log: IO[str]
-) -> None:
-    """Handle one output line of a tool process (export, pre-annotation): log it and keep its outcome.
-
-    ``prediction`` events are not written to the log; plain text lines are, and the last three are kept for
-    the error message.
-
-    Args:
-        state: mutable state of the process (``results``, ``tail``, ``error`` with ``error_code`` and
-            ``error_params``).
-        on_event: function that receives every JSON event of the process.
-        text: the line without its line break.
-        log: open log file.
-    """
-    try:
-        event = json.loads(text)
-    except ValueError:
-        event = None
-    if not (isinstance(event, dict) and event.get("event") == "prediction"):
-        log.write(text + "\n")
-        log.flush()
-    if not isinstance(event, dict):
-        if text.strip():
-            state["tail"] = [*state["tail"], text.strip()][-3:]  # for the error message
-        return
-    if on_event is not None:
-        on_event(event)
-    if event.get("event") == "done":
-        state["results"] = event.get("results") or {}
-    elif event.get("event") == "error":
-        state["error"] = str(event.get("message", "error"))
-        params = event.get("params")
-        state["error_code"] = str(event.get("code") or "")
-        state["error_params"] = dict(params) if isinstance(params, dict) else {}
-
-
-def _send_message(update: Callable[..., Any], message: str) -> None:
-    """Show a set-up message (environment preparation) through ``update(message=...)``.
-
-    Args:
-        update: function that stores the status fields.
-        message: text to show.
-    """
-    update(message=message)
-
-
 def _report_step(store: RunStore, number: int, progress: Progress, message: str) -> None:
     """Show a set-up message (environment preparation) in the job and in the run.
 
@@ -771,88 +625,6 @@ def _update_child(store: RunStore, number: int, index: int, **fields: Any) -> No
     top = {k: v for k, v in fields.items() if k in TOP_FIELDS}
     own = {k: v for k, v in fields.items() if k != "message"}
     store.update_child(number, index, top=top, **own)
-
-
-class _PredictionEvents:
-    """Collects the events of a pre-annotation process: labels and confidence per image, unreadable images."""
-
-    def __init__(
-        self,
-        runs: preannotate.PreannotationStore,
-        number: int,
-        progress: Progress,
-        total: int,
-        min_region: float = preannotate.MIN_REGION,
-        simplify: float = preannotate.SIMPLIFY,
-    ) -> None:
-        """Start collecting events of one pre-annotation run.
-
-        Args:
-            runs: store of the pre-annotation runs.
-            number: number of the pre-annotation run.
-            progress: progress handle of the job.
-            total: number of images sent to the process (used until it reports its own total).
-            min_region: smallest mask region kept, as a share of the image.
-            simplify: outline simplification of the masks, as a share of the perimeter.
-        """
-        self.predictions: dict[str, list[Label]] = {}
-        self.signals: dict[str, dict[str, Any]] = {}  # the confidence summary of each image (active learning)
-        self.min_region = min_region
-        self.simplify = simplify
-        self.unreadable: list[str] = []
-        self._runs = runs
-        self._number = number
-        self._progress = progress
-        self._total = total
-        self._last = 0.0
-
-    def __call__(self, event: dict[str, Any]) -> None:
-        """Take one event of the process (``prediction``, ``skipped`` or ``progress``).
-
-        Args:
-            event: a JSON event of the process; other kinds are ignored.
-        """
-        kind = event.get("event")
-        if kind == "prediction":
-            self.predictions[str(event["id"])] = preannotate.mask_labels(
-                event.get("labels") or [], self.min_region, self.simplify
-            )
-            if isinstance(event.get("signals"), dict):
-                self.signals[str(event["id"])] = event["signals"]
-        elif kind == "skipped":
-            self.unreadable.append(str(event.get("id")))
-        elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
-            self._last = time.monotonic()
-            self._runs.update(self._number, done=event.get("step", 0), total=event.get("steps", self._total))
-            self._progress.update(done=event.get("step"), total=event.get("steps"))
-
-
-@dataclass(frozen=True)
-class Predictor:
-    """A saved model checked for predicting on a project's images (:meth:`TrainingRunner.predictor`).
-
-    Attributes:
-        card: the model card.
-        folder: the model's folder.
-        public: the catalogue entry of a public model; None for a model trained here.
-        model: the catalogue model of a model trained here; None for a public model.
-        kind: kind of task of the model (``classification``, ``detection``...).
-        project: the project, as it is now.
-        removed: classes of the model the project does not have.
-        packages: packages the worker needs in the training environment.
-        checking: an own model run by its check (#728): its settings may still be incomplete and it predicts
-            its own category names (no mapping).
-    """
-
-    card: dict[str, Any]
-    folder: Path
-    public: Any
-    model: ModelSpec | None
-    kind: str
-    project: Any
-    removed: list[str]
-    packages: tuple[str, ...]
-    checking: bool = False
 
 
 def saved_key(entry: dict[str, Any]) -> QueueKey | None:
@@ -1042,7 +814,7 @@ def rank_children(
 _remove_tree = remove_tree
 
 
-class TrainingRunner:
+class TrainingRunner(ModelExports, Predictions):
     """Training runs, pre-annotations and exports of every project; each waits for its device in the queue."""
 
     def __init__(
@@ -1117,19 +889,6 @@ class TrainingRunner:
         if self._gpus is None:
             self._gpus = (self.environment.gpu_count(), self.environment.mps_hint())
         return device_lane(device, *self._gpus)
-
-    def _project(self, project_id: int) -> Any:
-        """The project (type and classes), read from its folder when no lookup was given.
-
-        Args:
-            project_id: id of the project.
-
-        Returns:
-            The project.
-        """
-        if self._project_lookup is not None:
-            return self._project_lookup(project_id)
-        return ProjectStore(self._project_dir(project_id).parent).get(project_id)
 
     # -- public ------------------------------------------------------------
 
@@ -1209,115 +968,6 @@ class TrainingRunner:
                 time.sleep(0.05)
                 run = store.get(number)
         return run
-
-    def enqueue_export(self, project_id: int, number: int, fmt: str) -> dict[str, Any]:
-        """Queue the export of a saved model (in the same queue as the training runs).
-
-        An export already queued or running is left as it is.
-
-        Args:
-            project_id: id of the project.
-            number: number of the saved model.
-            fmt: export format (one of ``FORMATS``).
-
-        Returns:
-            The model card.
-
-        Raises:
-            ModelNotFound: unknown model.
-            ModelError: unknown format, a public model (it has no weights to export) or a model that cannot
-                be exported to that format (``export_not_available``).
-        """
-        if fmt not in FORMATS:
-            raise ModelError(
-                "format_invalid", f"The format must be one of: {', '.join(FORMATS)}.", choices=list(FORMATS)
-            )
-        store = ModelStore(self._project_dir(project_id))
-        card = store.get(number)
-        if card.get("source") == "public":
-            raise ModelError(
-                "public_model_no_export",
-                "A public model has no weights here to export (they are downloaded when used).",
-            )
-        if fmt not in card["export_formats"]:
-            raise ModelError(
-                "export_not_available",
-                f"Models of this kind cannot be exported to {fmt} yet: download the PyTorch weights.",
-                format=fmt,
-            )
-        if ((card.get("exports") or {}).get(fmt) or {}).get("status") in (QUEUED, RUNNING):
-            return card
-        card = store.set_export(number, fmt, status=QUEUED, error="", message="", requested=now())
-        self._submit_export(project_id, number, fmt)
-        return card
-
-    def _submit_export(self, project_id: int, number: int, fmt: str) -> None:
-        """Put the job of an export (already marked queued on the model card) in the queue, on the CPU lane.
-
-        Args:
-            project_id: id of the project.
-            number: number of the saved model.
-            fmt: export format.
-        """
-        self._jobs.submit(
-            project_id,
-            "export",
-            lambda p: self._export(project_id, number, fmt, p),
-            {"number": number, "format": fmt},
-            device=CPU,
-        )
-
-    def enqueue_preannotation(self, project_id: int, number: int) -> None:
-        """Queue a stored pre-annotation run (in the same queue as the training runs).
-
-        Args:
-            project_id: id of the project.
-            number: number of the pre-annotation run.
-        """
-        try:
-            run = preannotate.PreannotationStore(self._project_dir(project_id)).get(number)
-            device = str(run.get("device") or "auto")
-        except preannotate.RunNotFound:
-            device = "auto"  # deleted meanwhile: the job ends at once
-        job = self._jobs.submit(
-            project_id,
-            "preannotate",
-            lambda p: self._preannotate(project_id, number, p),
-            {"number": number},
-            device=self._lane(device),
-        )
-        with self._lock:
-            self._pre_jobs[(project_id, number)] = job.id
-
-    def cancel_preannotation(self, project_id: int, number: int) -> None:
-        """Cancel a queued or running pre-annotation (nothing is written for a cancelled run).
-
-        Args:
-            project_id: id of the project.
-            number: number of the pre-annotation run.
-
-        Raises:
-            preannotate.RunNotFound: unknown run.
-        """
-        runs = preannotate.PreannotationStore(self._project_dir(project_id))
-        run = runs.get(number)
-        if run["status"] not in (QUEUED, RUNNING):
-            return
-        with self._lock:
-            job_id = self._pre_jobs.get((project_id, number))
-            proc = self._export_procs.get((project_id, number, "predict"))
-        if job_id:
-            self._jobs.cancel(job_id)
-        if proc is not None:
-            kill_tree(proc)
-        if run["status"] == QUEUED:
-            runs.update(number, status=CANCELLED, finished=now())
-            with self._lock:
-                self._pre_jobs.pop((project_id, number), None)
-        else:
-            deadline = time.monotonic() + 10
-            while runs.get(number)["status"] == RUNNING and time.monotonic() < deadline:
-                time.sleep(0.05)
 
     def enqueue_tool(
         self,
@@ -1605,594 +1255,6 @@ class TrainingRunner:
         for proc in procs:
             kill_tree(proc)
 
-    # -- export of a saved model ---------------------------------------------
-
-    def _export(self, project_id: int, number: int, fmt: str, progress: Progress) -> None:
-        """Job of an export: set up the environment, run the export process and record the outcome.
-
-        The result (done, cancelled or failed with a readable error) is written on the model card; the
-        temporary folder and the half-written file are always removed.
-
-        Args:
-            project_id: id of the project.
-            number: number of the saved model.
-            fmt: export format.
-            progress: progress handle of the job (checked for cancellation).
-        """
-        store = ModelStore(self._project_dir(project_id))
-        try:
-            store.set_export(number, fmt, status=RUNNING, started=now(), message="")
-        except KeyError:
-            return  # the model was deleted while waiting
-        tmp: Path | None = None
-        try:
-            card = store.get(number)
-            folder = store.path(number)
-            part = (folder / EXPORT_FILES[fmt]).with_suffix(".part")
-            config = RunConfig.from_yaml((folder / "config.yaml").read_text(encoding="utf-8"))
-            model = get_model(card["model"])
-            if model is None:
-                raise RunnerError(f"Unknown model '{card['model']}'.")
-            if fmt not in model.export_formats:
-                raise RunnerError(
-                    f"Export of {model.task_kind} models {COMES_LATER}: download the PyTorch weights."
-                )
-            worker = self._scripts(worker_key(model)).stem
-            (folder / EXPORT_FILES[fmt]).unlink(missing_ok=True)  # an old export is not kept as the new one
-            part.unlink(missing_ok=True)
-
-            self.environment.ensure(
-                [*model.packages, *EXTRA_PACKAGES, *EXPORT_PACKAGES[fmt]],
-                progress.check,
-                partial(_send_message, partial(store.set_export, number, fmt)),
-            )
-            progress.check()
-            store.set_export(number, fmt, message="")
-            self.tmp_root.mkdir(parents=True, exist_ok=True)
-            tmp = Path(tempfile.mkdtemp(prefix=f"m{number}-{fmt}-", dir=self.tmp_root))
-            spec = {
-                "checkpoint": str((folder / "best.pt").resolve()),
-                "output": str((folder / EXPORT_FILES[fmt]).resolve()),
-                "format": fmt,
-                "worker": worker,
-                "task": model.task_kind,
-                "build": {
-                    "model": model.library_name,
-                    "family": model.family,
-                    "classes": list(card.get("classes") or []),
-                    "params": config.effective_params(model),
-                    "start": config.start,
-                },
-            }
-            spec_file = tmp / "spec.json"
-            spec_file.write_text(json.dumps(spec), encoding="utf-8")
-            script = self._scripts(model.task_kind).parent / EXPORT_SCRIPT.name
-            cmd = [str(self.environment.python()), str(script), str(spec_file)]
-            info = self._run_export(project_id, number, fmt, cmd, tmp, folder / "export.log", progress)
-            store.set_export(number, fmt, status=DONE, finished=now(), message="", **info)
-        except Cancelled:
-            self._drop_partial_export(store, number, fmt)
-            store.set_export(number, fmt, status=CANCELLED, finished=now(), message="")
-        except ModelNotFound:
-            self._export_failed(store, number, fmt, "This model was deleted.")
-        except FileNotFoundError:
-            message = "A file of this model is missing (best.pt): save the training run as a model again."
-            self._export_failed(store, number, fmt, message)
-        except Exception as exc:  # noqa: BLE001 - shown to the person
-            self._export_failed(store, number, fmt, str(exc) or type(exc).__name__)
-        finally:
-            self._drop_partial_export(store, number, fmt)
-            if tmp is not None:
-                _remove_tree(tmp)
-
-    @staticmethod
-    def _drop_partial_export(store: ModelStore, number: int, fmt: str) -> None:
-        """Remove the half-written export file (before a status says the export is over).
-
-        Args:
-            store: models of the project.
-            number: number of the saved model.
-            fmt: export format.
-        """
-        try:
-            (store.path(number) / EXPORT_FILES[fmt]).with_suffix(".part").unlink(missing_ok=True)
-        except OSError:
-            pass
-
-    @staticmethod
-    def _export_failed(store: ModelStore, number: int, fmt: str, message: str) -> None:
-        """Remove the partial file and mark the export as failed (nothing is recorded if the model is gone).
-
-        Args:
-            store: models of the project.
-            number: number of the saved model.
-            fmt: export format.
-            message: error to show.
-        """
-        TrainingRunner._drop_partial_export(store, number, fmt)
-        try:
-            store.set_export(number, fmt, status=FAILED, error=message, finished=now())
-        except ModelNotFound:
-            pass  # the model folder is gone: nothing to record
-
-    def _preannotate(self, project_id: int, number: int, progress: Progress) -> None:
-        """Job of a pre-annotation: check the model and project, predict, then write the labels.
-
-        The confidence summary of each image is kept for active learning
-        (:mod:`activelabel.active_learning.signals`).
-        Nothing is written when the project's type or classes changed meanwhile. The outcome (done with
-        counts, cancelled or failed with a readable error) is written on the pre-annotation run.
-
-        Args:
-            project_id: id of the project.
-            number: number of the pre-annotation run.
-            progress: progress handle of the job (checked for cancellation).
-        """
-        project_dir = self._project_dir(project_id)
-        runs = preannotate.PreannotationStore(project_dir)
-        try:
-            run = runs.get(number)
-        except preannotate.RunNotFound:
-            run = None
-        if run is None or run["status"] != QUEUED:  # deleted, or cancelled while waiting
-            with self._lock:
-                self._pre_jobs.pop((project_id, number), None)
-            return
-        runs.update(number, status=RUNNING, started=now(), phase="environment")
-        tmp: Path | None = None
-        try:
-            predictor = self.predictor(project_id, int(run["model"]))
-            project, kind, removed = predictor.project, predictor.kind, predictor.removed
-            image_ids = preannotate.targets(project_dir, int(run["task"]), str(run["scope"]))
-            if not image_ids:
-                raise RunnerError("No image of this task needs pre-annotation now.")
-            manifest = Manifest(project_dir)
-            records = manifest.load()
-            items = []
-            for image_id in image_ids:
-                path = manifest.file_path(records[image_id])
-                if path is not None and path.exists():
-                    items.append({"id": image_id, "path": str(path.resolve())})
-            if not items:
-                raise RunnerError("None of the images of this task could be read.")
-
-            update = partial(_send_message, partial(runs.update, number))
-            self.environment.ensure([*predictor.packages, *EXTRA_PACKAGES], progress.check, update)
-            progress.check()
-            runs.update(number, phase="predicting", message="", total=len(items), done=0)
-            self.tmp_root.mkdir(parents=True, exist_ok=True)
-            tmp = Path(tempfile.mkdtemp(prefix=f"p{number}-", dir=self.tmp_root))
-            # a run stored before the settings existed has only its threshold: the defaults for the rest
-            stored = run.get("options")
-            options = preannotate_options.resolve(
-                kind, stored if stored is not None else {"confidence": float(run["threshold"])}
-            )
-            keep = run.get("classes")
-            device = str(run.get("device") or "auto")
-            spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
-            spec_file = tmp / "spec.json"
-            spec_file.write_text(json.dumps(spec), encoding="utf-8")
-            events = _PredictionEvents(
-                runs,
-                number,
-                progress,
-                len(items),
-                float(options.get("min_region", preannotate.MIN_REGION)),
-                float(options.get("simplify", preannotate.SIMPLIFY)),
-            )
-            script = self._scripts(kind).parent / PREDICT_SCRIPT.name
-            cmd = [str(self.environment.python()), str(script), str(spec_file)]
-            log_file = project_dir / "preannotations" / f"p{number}.log"
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            self._run_export(
-                project_id, number, "predict", cmd, tmp, log_file, progress, events, "pre-annotation"
-            )
-            now_project = self._project(project_id)  # it may have been edited while the model ran
-            if now_project.task is not project.task or list(now_project.classes) != list(project.classes):
-                raise RunnerError(
-                    "The project's type or classes changed while the pre-annotation was running: "
-                    "nothing was written. Run it again."
-                )
-            counts: dict[str, Any] = dict(
-                preannotate.apply_predictions(
-                    project_dir, now_project, events.predictions, str(run["scope"]), keep
-                )
-            )
-            counts["unreadable"] = len(events.unreadable)
-            counts["removed_classes"] = removed  # classes of the model the project does not have
-            signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
-            runs.update(number, status=DONE, finished=now(), phase="", done=len(items), counts=counts)
-        except Cancelled:
-            runs.update(number, status=CANCELLED, finished=now(), phase="")
-        except ModelNotFound:
-            runs.update(number, status=FAILED, error="This model was deleted.", finished=now(), phase="")
-        except FileNotFoundError:
-            message = "A file of this model is missing (best.pt): save the training run as a model again."
-            runs.update(number, status=FAILED, error=message, finished=now(), phase="")
-        except Exception as exc:  # noqa: BLE001 - shown to the person
-            runs.update(number, status=FAILED, error=str(exc) or type(exc).__name__, finished=now(), phase="")
-        finally:
-            with self._lock:
-                self._pre_jobs.pop((project_id, number), None)
-            if tmp is not None:
-                self._record_downloads(lambda **f: runs.update(number, **f), tmp)
-
-    def predictor(self, project_id: int, model_number: int, checking: bool = False) -> Predictor:
-        """A saved model of a project, checked for making predictions on the project's images now.
-
-        Args:
-            project_id: id of the project.
-            model_number: number of the saved model.
-            checking: for the check run of an own model (#728): it may have no kind of task, mapping or
-                successful check yet.
-
-        Returns:
-            The model, its kind of task and the classes of the model the project no longer has.
-
-        Raises:
-            ModelNotFound: unknown model.
-            RunnerError: a public model gone from the catalogue, an unknown model, a kind not supported,
-                a model whose labels do not fit the project, no class in common or another skeleton, or an
-                own model that is not ready (see ``own_models.blocker``).
-        """
-        project_dir = self._project_dir(project_id)
-        models = ModelStore(project_dir)
-        card = models.get(model_number)
-        folder = models.path(model_number)
-        if card.get("source") == "own":
-            return self._own_predictor(project_id, card, folder, checking)
-        public = get_public(str(card.get("public") or "")) if card.get("source") == "public" else None
-        if card.get("source") == "public" and public is None:
-            raise RunnerError("This public model is no longer in the catalogue.")
-        model = None if public else get_model(card["model"])
-        if public is None and model is None:
-            raise RunnerError(f"Unknown model '{card['model']}'.")
-        kind = public.task_kind if public else model.task_kind  # type: ignore[union-attr]
-        if model is not None and (model.family == "ultralytics" or kind not in preannotate.KINDS):
-            raise RunnerError(f"Pre-annotation with {kind} models {COMES_LATER}.")
-        project = self._project(project_id)
-        if not preannotate.fits(kind, project.task):
-            raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
-        if public is not None and public.open_vocabulary and not project.classes:
-            raise RunnerError("The project has no class for this open-vocabulary model to look for.")
-        model_classes = list(card.get("classes") or [])
-        removed = [c for c in model_classes if c not in project.classes]
-        if model_classes and len(removed) == len(model_classes):
-            raise RunnerError(
-                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}."
-            )
-        expected_points, have_points = card.get("num_keypoints"), preannotate.project_keypoints(project_dir)
-        if kind == "keypoints" and expected_points and have_points and expected_points != have_points:
-            raise RunnerError(
-                f"This model finds {expected_points} keypoints per object, but the labels of the "
-                f"project have {have_points}: use a model trained on this skeleton."
-            )
-        packages = public.packages if public else model.packages  # type: ignore[union-attr]
-        return Predictor(card, folder, public, model, kind, project, removed, tuple(packages))
-
-    def _own_predictor(
-        self, project_id: int, card: dict[str, Any], folder: Path, checking: bool
-    ) -> Predictor:
-        """An own model (#728), checked for predicting on the project's images.
-
-        Args:
-            project_id: id of the project.
-            card: the model's card.
-            folder: the model's folder.
-            checking: for its check run (see :meth:`predictor`).
-
-        Returns:
-            The model, its card filled with what its files told (``own_models.effective``).
-
-        Raises:
-            RunnerError: not ready to pre-annotate (outside a check), a kind of task that does not fit the
-                project (``own_model_obb_project`` for oriented boxes outside a segmentation project), or no
-                class of its mapping left in the project.
-        """
-        reason = "" if checking else blocker(card)
-        if reason:
-            raise RunnerError(f"This own model is not ready to pre-annotate ({reason}): check it first.")
-        full = effective(card)
-        kind = str(full.get("task_kind") or "")
-        project = self._project(project_id)
-        if kind == "obb" and not preannotate.fits(kind, project.task):
-            raise RunnerError(
-                "This model gives oriented boxes (OBB): they are written as four-point polygons, which only "
-                "a segmentation project keeps.",
-                "own_model_obb_project",
-            )
-        if kind and not preannotate.fits(kind, project.task):
-            raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
-        removed = [] if checking else [c for c in full.get("classes") or [] if c not in project.classes]
-        if full.get("classes") and len(removed) == len(full["classes"]):
-            raise RunnerError(
-                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}."
-            )
-        model = get_model(str(full.get("model") or "")) if full.get("format") == "checkpoint" else None
-        return Predictor(full, folder, None, model, kind, project, removed, own_packages(full), checking)
-
-    def prediction_spec(
-        self,
-        predictor: Predictor,
-        items: list[dict[str, str]],
-        options: dict[str, Any],
-        keep: Any,
-        device: str,
-        prompts: dict[str, list[str]] | None = None,
-    ) -> dict[str, Any]:
-        """What the prediction worker (``predict.py``) reads.
-
-        Args:
-            predictor: the checked model (:meth:`predictor`).
-            items: ``[{"id", "path"}]`` of the images to predict.
-            options: inference settings (``preannotate_options.resolve``; ``confidence`` is the threshold,
-                absent for a regression model).
-            keep: the classes to keep (None: every class; regression: the targets).
-            device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
-            prompts: the texts an open-vocabulary model looks for, per class (recorded by the run; a class
-                without texts is looked for by its name).
-
-        Returns:
-            The spec (``spec.json``); the ``public`` part of an open-vocabulary model (#625) has the
-            ``queries`` (the texts to look for: the names of the project's classes to keep, or their texts)
-            and ``query_classes`` (the class of each text, which its objects are written with); that of a
-            public classification or semantic segmentation network (#728) has the ``build`` the
-            classification or segmentation worker reads (``PublicModel.build``).
-        """
-        card = predictor.card
-        spec: dict[str, Any] = {
-            "task": predictor.kind,
-            "classes": list(card.get("classes") or []),
-            "threshold": float(options.get("confidence", 0.0)),  # a regression model has no confidence
-            "options": options,
-            "keep": keep,
-            "model": f"m{card['number']}",
-            "items": items,
-            "device": device,
-        }
-        if predictor.kind == "keypoints":  # a flip test-time augmentation swaps left and right points (#325)
-            schema = predictor.project.keypoint_schema()
-            spec["flip_pairs"] = preannotate_options.flip_pairs(schema, card.get("num_keypoints"))
-        if card.get("source") == "own":
-            spec["own"] = self._own_spec(predictor)
-        elif predictor.public is not None:
-            spec["public"] = {
-                "builder": predictor.public.builder,
-                "categories": list(predictor.public.categories),
-                "mapping": dict(card.get("mapping") or {}),
-                "task": predictor.public.task_kind,
-            }
-            build = predictor.public.build()  # a network of the catalogue with its published weights (#728)
-            if build:
-                spec["public"]["build"] = build
-            if predictor.public.open_vocabulary:  # the classes to look for, by name or by their texts (#625)
-                pairs = [
-                    (text, c)
-                    for c in predictor.project.classes
-                    if keep is None or c in keep
-                    for text in (prompts or {}).get(c) or [c]
-                ]
-                spec["public"]["queries"] = [text for text, _ in pairs]
-                spec["public"]["query_classes"] = [c for _, c in pairs]
-        else:
-            model = predictor.model
-            assert model is not None
-            config = RunConfig.from_yaml((predictor.folder / "config.yaml").read_text(encoding="utf-8"))
-            spec["checkpoint"] = str((predictor.folder / "best.pt").resolve())
-            spec["worker"] = self._scripts(model.task_kind).stem
-            spec["build"] = {
-                "model": model.library_name,
-                "family": model.family,
-                "classes": list(card.get("classes") or []),
-                "params": config.effective_params(model),
-                "start": config.start,
-            }
-        return spec
-
-    def _own_spec(self, predictor: Predictor) -> dict[str, Any]:
-        """The ``own`` part of the prediction spec of an own model (see ``workers/own_model.py``).
-
-        Args:
-            predictor: the checked own model (its card already filled by ``own_models.effective``).
-
-        Returns:
-            Its format, file or Hub id, settings and mapping (``None`` while it is checked); a checkpoint of a
-            known architecture also has the ``worker`` and ``build`` that rebuild the network.
-        """
-        card = predictor.card
-        name = card.get("file")
-        own: dict[str, Any] = {
-            "format": card["format"],
-            "path": str((predictor.folder / name).resolve()) if name else None,
-            "hub": card.get("hub"),
-            "task": predictor.kind,
-            "categories": list(card.get("categories") or []),
-            "input": dict(card.get("input") or {}),
-            "num_keypoints": card.get("num_keypoints"),
-            "mapping": None if predictor.checking else dict(card.get("mapping") or {}),
-        }
-        model = predictor.model
-        if model is not None and model.task_kind == predictor.kind:
-            params = {p.name: p.default for p in model.param_specs()}
-            params["image_size"] = int(own["input"].get("size") or model.image_size)
-            own["worker"] = self._scripts(model.task_kind).stem
-            own["build"] = {
-                "model": model.library_name,
-                "family": model.family,
-                "params": params,
-                "start": "scratch",
-            }
-        return own
-
-    def predict(
-        self,
-        project_id: int,
-        predictor: Predictor,
-        items: list[dict[str, str]],
-        options: dict[str, Any],
-        device: str,
-        progress: Progress,
-        events: Callable[[dict[str, Any]], None],
-        log_file: Path,
-        tell: Callable[[str], None],
-        logits: bool = False,
-        worker: str = "predict",
-    ) -> None:
-        """Run a saved model on images in the training environment (label checks, #612; inside a job).
-
-        Args:
-            project_id: id of the project.
-            predictor: the checked model (:meth:`predictor`).
-            items: ``[{"id", "path"}]`` of the images.
-            options: inference settings (``confidence`` is the lowest score kept).
-            device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
-            progress: progress handle of the job (checked for cancellation; its process is killed).
-            events: receives every JSON event of the worker (``prediction``, ``skipped``, ``progress``).
-            log_file: file that receives the worker's output.
-            tell: shows what the environment set-up is doing.
-            logits: a classification model also sends its raw outputs (``logits`` of each prediction).
-            worker: the name the process is known by, which :meth:`cancel_tool` kills: each kind of job has
-                its own, so cancelling one never stops another job's worker.
-        """
-        self.environment.ensure([*predictor.packages, *EXTRA_PACKAGES], progress.check, tell)
-        progress.check()
-        self.tmp_root.mkdir(parents=True, exist_ok=True)
-        tmp = Path(tempfile.mkdtemp(prefix=f"q{project_id}-", dir=self.tmp_root))
-        try:
-            spec = {**self.prediction_spec(predictor, items, options, None, device), "logits": logits}
-            spec_file = tmp / "spec.json"
-            spec_file.write_text(json.dumps(spec), encoding="utf-8")
-            script = self._scripts(predictor.kind or "classification").parent / PREDICT_SCRIPT.name
-            cmd = [str(self.environment.python()), str(script), str(spec_file)]
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            self._run_export(project_id, 0, worker, cmd, tmp, log_file, progress, events, "prediction")
-        finally:
-            _remove_tree(tmp)
-
-    def _run_export(
-        self,
-        project_id: int,
-        number: int,
-        fmt: str,
-        cmd: list[str],
-        tmp: Path,
-        log_file: Path,
-        progress: Progress,
-        on_event: Callable[[dict[str, Any]], None] | None = None,
-        what: str = "export",
-    ) -> dict[str, Any]:
-        """Run a tool process (export, pre-annotation); returns the ``done`` event's results.
-
-        ``on_event`` receives every JSON event; ``prediction`` lines are not written to the log.
-
-        Args:
-            project_id: id of the project.
-            number: number of the model (export) or of the pre-annotation run.
-            fmt: export format, or ``"predict"`` for a pre-annotation (part of the process key).
-            cmd: command line of the process.
-            tmp: temporary folder (working directory and download cache).
-            log_file: file that receives the process output.
-            progress: progress handle of the job (checked for cancellation).
-            on_event: function that receives every JSON event of the process.
-            what: name of the process in the error message.
-
-        Returns:
-            The ``results`` of the ``done`` event.
-
-        Raises:
-            RunnerError: the process failed, reported an error (with its code, when it gave one) or ended
-                without results.
-            Cancelled: the job was cancelled (the process tree is killed).
-        """
-        key = (project_id, number, fmt)
-        state: dict[str, Any] = {"results": None, "error": "", "tail": []}
-        try:
-            code = self._run_process(
-                cmd, tmp, log_file, progress, self._export_procs, key, partial(_tool_line, state, on_event)
-            )
-        finally:
-            with self._lock:
-                self._export_procs.pop(key, None)
-        if code != 0 or state["error"] or state["results"] is None:
-            detail = f" Last output: {' | '.join(state['tail'])}" if state["tail"] else ""
-            raise RunnerError(
-                state["error"] or f"The {what} process stopped with code {code}.{detail}",
-                state.get("error_code", ""),
-                state.get("error_params"),
-            )
-        return dict(state["results"])
-
-    def _run_process[K](
-        self,
-        cmd: list[str],
-        tmp: Path,
-        log_file: Path,
-        progress: Progress,
-        procs: dict[K, subprocess.Popen[str]],
-        key: K,
-        on_line: Callable[[str, IO[str]], None],
-    ) -> int:
-        """Run a worker or tool process and give each output line to ``on_line`` until the process ends.
-
-        The process is registered in ``procs`` under ``key`` (so that it can be cancelled); the caller removes
-        it when it needs to.
-
-        Args:
-            cmd: command line of the process.
-            tmp: temporary folder (working directory and download cache).
-            log_file: file that receives the process output (opened for appending).
-            progress: progress handle of the job (checked for cancellation).
-            procs: registry of the running processes.
-            key: key of the process in ``procs``.
-            on_line: function called with each line (without its line break) and the open log file.
-
-        Returns:
-            The exit code of the process.
-
-        Raises:
-            Cancelled: the job was cancelled (the process tree is killed).
-        """
-        creation = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-        with log_file.open("a", encoding="utf-8", errors="replace") as log:
-            proc = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                stdin=subprocess.DEVNULL,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                cwd=tmp,
-                env={**os.environ, **download_env(tmp)},
-                creationflags=creation,
-            )
-            orphans.record_worker(proc, tmp)
-            with self._lock:
-                procs[key] = proc
-            lines: queue.Queue[str | None] = queue.Queue()
-
-            assert proc.stdout is not None
-            reader = threading.Thread(target=_pump_lines, args=(proc.stdout, lines), daemon=True)
-            reader.start()
-            try:
-                while True:
-                    progress.check()
-                    try:
-                        line = lines.get(timeout=self._poll)
-                    except queue.Empty:
-                        continue
-                    if line is None:
-                        break
-                    on_line(line.rstrip("\r\n"), log)
-                code = proc.wait()
-                progress.check()  # a cancelled job also ends its pipe: do not report it as a failure
-            except BaseException:
-                kill_tree(proc)
-                raise
-            finally:
-                reader.join(timeout=2)
-        return code
-
     # -- one run -----------------------------------------------------------
 
     def _write_positions(self) -> None:
@@ -2212,22 +1274,6 @@ class TrainingRunner:
                 self.store(key[0]).update(key[1], queue_position=position)
             except (RunNotFound, KeyError):
                 continue
-
-    @staticmethod
-    def _record_downloads(update: Callable[..., Any], tmp: Path) -> None:
-        """Delete a job's temporary folder and record on the job what it had downloaded (``downloads``).
-
-        Args:
-            update: writes fields on the run or pre-annotation run.
-            tmp: the temporary folder of the job.
-        """
-        report = downloads.clean(tmp, _remove_tree)
-        try:
-            update(downloads=report)
-        except (KeyError, RunNotFound, preannotate.RunNotFound):
-            pass  # the run was deleted meanwhile
-        except Exception:  # noqa: BLE001 - the outcome of the job is already recorded
-            LOG.exception("Could not record the downloads of %s", tmp.name)
 
     def _execute(self, key: tuple[int, int], progress: Progress) -> None:
         """Job of a training run: mark it running, call ``_run`` and record done, cancelled or failed.

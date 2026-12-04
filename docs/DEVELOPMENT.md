@@ -98,7 +98,8 @@ src/activelabel/
   sync/                  three-way sync engine, links, remote adapter (cvat)
   importing/             import a whole project from CVAT
   training/              catalog, config, runs, models, public_models, environment, devices, licences,
-                         augmentations, runner, workers/
+                         augmentations, runner (queue and training runs), processes, export, prediction,
+                         workers/
   i18n/                  en.json, pt.json
   web/                   app.py, state.py, guard.py (LocalOnly), errors.py, one *_api.py router per area, pages.py,
                          templates/*.html, static/js/ (ES modules) and app.css
@@ -112,7 +113,7 @@ Where to start for common changes:
 | --- | --- |
 | A new annotation format | `annotations/` (a parser, then `detect_format` and `parse` in `annotations/parsing.py`), tests in `tests/activelabel/annotations/` |
 | A new curation issue | `curation/issues.py` (flag, threshold, `ISSUES`), the `issue.*`, `tag.*` and `threshold.*` texts in `i18n`, and `static/js/cv/names.js` (`ISSUES`) with the Curation step in `static/js/cv/curation.js` |
-| A new model in the catalogue | `training/catalog.py` (data only) and, for a new kind of task, a worker in `training/workers/` and `WORKER_FILES` in `runner.py` |
+| A new model in the catalogue | `training/catalog.py` (data only) and, for a new kind of task, a worker in `training/workers/` and `WORKER_FILES` in `processes.py` |
 | A new endpoint | the router of its area in `web/`, a test in `tests/activelabel/web/`, and the table in `docs/DESIGN.md` or the document of that area |
 | A new screen text | `i18n/en.json` and `i18n/pt.json` (same key, same placeholders) |
 | A step of the project page | its module in `static/js/cv/` (`images.js`, `annotations.js`, `curation.js`, `datasets.js`, `training.js`, `models.js`); what the steps share comes in the `page` object built by `cv/project.js` |
@@ -188,7 +189,7 @@ flowchart TB
   PyTorch: `classification.py`, `detection.py` (detection, instance segmentation and keypoints),
   `segmentation.py` (semantic), `regression.py` (regression, with the classification networks), `yolo.py`
   (Ultralytics, only after its licence is accepted), `predict.py` (pre-annotation), `embed.py` (embeddings of the similarity map of the curation) and `export_onnx.py`.
-  `WORKER_FILES` in `runner.py` maps a kind of task to its script; other heavy work (the similarity map)
+  `WORKER_FILES` in `processes.py` maps a kind of task to its script; other heavy work (the similarity map)
   goes into the global queue, in the lane of its device, with `TrainingRunner.enqueue_tool` and starts its
   worker with `run_worker`.
 - **Protocol.** The runner writes `spec.json` (image paths, class indexes, labels of each part, model,

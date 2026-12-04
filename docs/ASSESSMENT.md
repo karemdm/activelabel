@@ -47,9 +47,9 @@ dependencies of the app and a workspace check command.
 1. **Large interface modules.** The interface is split into ES modules without a build step, but some are
    still big (`cv/training.js` has more than 1,200 lines, `cv/images.js` about 900). The modules have unit
    and browser tests; there is no lint for JavaScript.
-2. **Large modules.** `sync/engine.py` (more than 1,800 lines), `training/runner.py` (about 1,750), `datasets.py`
-   (about 1,800) mix several concerns. The runner holds training, export,
-   pre-annotation, recovery and process handling in one class.
+2. **Large modules.** `sync/engine.py` (more than 1,800 lines), `training/runner.py` (about 1,800) and `datasets.py`
+   (about 1,800) mix several concerns. The runner still holds the queue, training, grids and recovery in one
+   class (exports, predictions and process handling are in `export.py`, `prediction.py` and `processes.py`).
 3. **Duplication.** Each router has its
    own `_store`, `_find`, `_settings` and `_tool` helpers with small differences; the "stage a file, check
    the token, find the project folder" pattern is repeated. The per-folder lock registry is re-implemented in several modules

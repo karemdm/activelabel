@@ -14,10 +14,12 @@ from sample_images import make_image
 from activelabel.datasets import DatasetStore
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.tasks import Task
+from activelabel.training import processes
 from activelabel.training import runner as runner_module
 from activelabel.training.catalog import get_model
 from activelabel.training.config import RunConfig
-from activelabel.training.runner import RunnerError, build_spec, worker_script
+from activelabel.training.processes import RunnerError, worker_script
+from activelabel.training.runner import build_spec
 from activelabel.training.runs import RunStore
 
 WORKER = Path(__file__).parents[4] / "src" / "activelabel" / "training" / "workers" / "detection.py"
@@ -199,7 +201,7 @@ def test_worker_mapping(tmp_path, monkeypatch):
     for kind in ("detection", "instance", "keypoints"):
         assert worker_script(kind).name == "detection.py"
     assert worker_script("classification").name == "classification.py"
-    monkeypatch.setattr(runner_module, "WORKERS_DIR", tmp_path)
+    monkeypatch.setattr(processes, "WORKERS_DIR", tmp_path)
     with pytest.raises(RunnerError, match="comes later"):
         worker_script("semantic")  # no segmentation.py there
     (tmp_path / "segmentation.py").write_text("")

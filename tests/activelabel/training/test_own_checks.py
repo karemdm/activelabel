@@ -16,7 +16,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled
 from activelabel.training import own_checks, own_models
 from activelabel.training.models import ModelNotFound, ModelStore
-from activelabel.training.runner import RunnerError
+from activelabel.training.processes import RunnerError
 
 JOB = "job-1"
 
