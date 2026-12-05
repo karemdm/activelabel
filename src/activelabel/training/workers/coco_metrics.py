@@ -19,6 +19,14 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
 
 IOU_THRESHOLDS = np.round(np.arange(0.5, 0.951, 0.05), 2)
 DEFAULT_KEYPOINT_SIGMA = 0.07  # keypoints.DEFAULT_SIGMA: the tolerance of a point without its own (#878)
+# the object sizes of the AP by size (#886): the area of the box relative to the image, in
+# [low, high); the same buckets as curation.distributions.AREA_BUCKETS (the box sizes chart)
+AREA_RANGES = (
+    ("tiny", 0.0, 0.01),
+    ("small", 0.01, 0.05),
+    ("medium", 0.05, 0.25),
+    ("large", 0.25, float("inf")),
+)
 KEYPOINT_AREA_FACTOR = 0.53  # OKS scale s**2 = 0.53 x box area, COCO's ratio of a person's mask to its box
 RECALL_POINTS = np.linspace(0.0, 1.0, 101)
 Array = Any
@@ -99,7 +107,8 @@ class APAccumulator:
     AP is averaged over IoU thresholds .50:.05:.95 (``ap50_95``) and also reported at .50 (``ap50``);
     the mean is taken over the classes that have ground truth. Ground-truth objects marked as ignored
     (as COCO does for a pose without labelled points) are not counted, and a detection that only
-    matches an ignored object is dropped (neither a true nor a false positive).
+    matches an ignored object is dropped (neither a true nor a false positive); so is a detection marked
+    as ignored that matches nothing (COCO's ``areaRng``: one outside the size being measured).
     """
 
     def __init__(self, n_classes: int, thresholds: Array = IOU_THRESHOLDS) -> None:
@@ -116,10 +125,18 @@ class APAccumulator:
         self.thresholds = [float(t) for t in thresholds]
         if 0.5 not in self.thresholds:
             raise ValueError("The IoU thresholds must include 0.5 (it gives ap50).")
-        self._records: list[list[tuple[Array, Array, Array]]] = [[] for _ in range(n_classes)]
+        self._records: list[list[tuple[Array, Array, Array, Array]]] = [[] for _ in range(n_classes)]
         self._n_gt = [0] * n_classes
 
-    def add(self, scores: Array, labels: Array, gt_labels: Array, ious: Array, ignore: Array = None) -> None:
+    def add(
+        self,
+        scores: Array,
+        labels: Array,
+        gt_labels: Array,
+        ious: Array,
+        ignore: Array = None,
+        ignore_unmatched: Array = None,
+    ) -> None:
         """Add one image.
 
         Args:
@@ -128,17 +145,25 @@ class APAccumulator:
             gt_labels: 0-based class of each ground-truth object.
             ious: ``(detections, ground truth)`` IoU matrix (of boxes, masks or keypoints).
             ignore: Per ground-truth object, True when it must be ignored (None = none is).
+            ignore_unmatched: Per detection, True when it is dropped if it matches no object (None = none is).
         """
         scores, labels, gt_labels = np.asarray(scores), np.asarray(labels), np.asarray(gt_labels)
         ious = np.asarray(ious).reshape(len(labels), len(gt_labels))
         ignored = np.zeros(len(gt_labels), dtype=bool) if ignore is None else np.asarray(ignore, dtype=bool)
+        loose = (
+            np.zeros(len(labels), dtype=bool)
+            if ignore_unmatched is None
+            else np.asarray(ignore_unmatched, dtype=bool)
+        )
         for c in {int(x) for x in labels} | {int(x) for x in gt_labels}:
             if not 0 <= c < self.n_classes:
                 continue
             pred, truth = np.where(labels == c)[0], np.where(gt_labels == c)[0]
             self._n_gt[c] += int((~ignored[truth]).sum())
             if len(pred):
-                self._records[c].append((scores[pred], ious[np.ix_(pred, truth)], ignored[truth]))
+                self._records[c].append(
+                    (scores[pred], ious[np.ix_(pred, truth)], ignored[truth], loose[pred])
+                )
 
     def _hits(self, c: int, threshold: float) -> tuple[Array, Array]:
         """Scores and true-positive flags of class ``c`` at an IoU ``threshold`` (greedy matching).
@@ -149,15 +174,16 @@ class APAccumulator:
 
         Returns:
             ``(scores, hits)`` of the class's detections, each image's detections sorted by score;
-            detections that only match an ignored object are left out.
+            detections that only match an ignored object, or match nothing and are marked to be ignored
+            then, are left out.
         """
         all_scores: list[Array] = []
         all_hits: list[Array] = []
-        for scores, ious, ignored in self._records[c]:
+        for scores, ious, ignored, loose in self._records[c]:
             order = np.argsort(-scores, kind="stable")
             used = np.zeros(ious.shape[1], dtype=bool)
             hits = np.zeros(len(scores), dtype=bool)
-            keep = np.ones(len(scores), dtype=bool)
+            keep = ~loose[order]  # kept only when it matches an object that counts
             for rank, i in enumerate(order):
                 for pool in (~ignored, ignored):  # objects that count first, as in COCO
                     candidates = np.where(used | ~pool, -1.0, ious[i])
@@ -297,12 +323,14 @@ class DetectionEvaluation:
             sigmas: the OKS tolerance of each point (keypoints; None: the default for every point).
         """
         self.sigmas = sigmas
+        self._sizes = {name: APAccumulator(n_classes) for name, _, _ in AREA_RANGES}
+        self._objects = dict.fromkeys(self._sizes, 0)
         self.confusion = curves.ConfusionAccumulator(n_classes)
         self._boxes = APAccumulator(n_classes)
         self._masks = APAccumulator(n_classes) if task == "instance" else None
         self._points = APAccumulator(n_classes) if task == "keypoints" else None
 
-    def add(self, pred: dict[str, Array], gt: dict[str, Array]) -> None:
+    def add(self, pred: dict[str, Array], gt: dict[str, Array], size: tuple[int, int] | None = None) -> None:
         """Add one image.
 
         Args:
@@ -310,9 +338,12 @@ class DetectionEvaluation:
                 ``masks`` (``(N, H, W)``, above 0 inside) or ``keypoints`` (``(N, K, 3)`` pixels).
             gt: the objects: ``boxes``, ``labels`` (0-based) and, by task, ``masks`` or ``keypoints``
                 (``(M, K, 3)``, visibility 0 for a point not labelled).
+            size: ``(width, height)`` of the image, for the box AP by object size (None: not counted there).
         """
         ious = box_iou(pred["boxes"], gt["boxes"])
         self._boxes.add(pred["scores"], pred["labels"], gt["labels"], ious)
+        if size is not None:
+            self._add_sizes(pred, gt, ious, size)
         if self._masks is not None:
             ious = mask_iou(pred["masks"], gt["masks"])
             self._masks.add(pred["scores"], pred["labels"], gt["labels"], ious)
@@ -326,6 +357,54 @@ class DetectionEvaluation:
             unlabelled = ~(np.asarray(gt["keypoints"])[..., 2] > 0).any(1)
             self._points.add(pred["scores"], pred["labels"], gt["labels"], oks, unlabelled)
 
+    def _add_sizes(
+        self, pred: dict[str, Array], gt: dict[str, Array], ious: Array, size: tuple[int, int]
+    ) -> None:
+        """Add one image to the box AP of each object size, as COCO's ``areaRng`` does.
+
+        In each range the objects of another size are ignored, and so is a detection of another size that
+        matches nothing; the size is the area of the box relative to the image.
+
+        Args:
+            pred: the detections (``boxes``, ``scores``, ``labels``).
+            gt: the objects (``boxes``, ``labels``).
+            ious: their box IoU.
+            size: ``(width, height)`` of the image.
+        """
+        image = float(size[0]) * float(size[1]) or 1.0
+        relative = {}
+        for key, boxes in (("pred", pred["boxes"]), ("gt", gt["boxes"])):
+            box = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
+            relative[key] = (box[:, 2] - box[:, 0]) * (box[:, 3] - box[:, 1]) / image
+        for name, low, high in AREA_RANGES:
+            inside_gt = (relative["gt"] >= low) & (relative["gt"] < high)
+            inside_pred = (relative["pred"] >= low) & (relative["pred"] < high)
+            self._objects[name] += int(inside_gt.sum())
+            self._sizes[name].add(
+                pred["scores"], pred["labels"], gt["labels"], ious, ~inside_gt, ~inside_pred
+            )
+
+    def by_size(self, classes: list[str]) -> dict[str, dict[str, Any]]:
+        """The box AP of each object size (#886).
+
+        Args:
+            classes: class names, in index order.
+
+        Returns:
+            ``{name: {"map50", "map50_95", "objects"}}`` for each range of :data:`AREA_RANGES`, the means over
+            the classes with objects of that size; a size without objects has ``None`` for both (not 0).
+        """
+        out: dict[str, dict[str, Any]] = {}
+        for name, accumulator in self._sizes.items():
+            summary = accumulator.summary(classes)
+            empty = not self._objects[name]
+            out[name] = {
+                "map50": None if empty else summary["map50"],
+                "map50_95": None if empty else summary["map50_95"],
+                "objects": self._objects[name],
+            }
+        return out
+
     def result(self, classes: list[str]) -> dict[str, Any]:
         """The scores of the part.
 
@@ -335,9 +414,12 @@ class DetectionEvaluation:
         Returns:
             ``map50``, ``map50_95``, ``per_class`` and ``curves`` (precision x recall and F1 x confidence of
             each class) plus ``mask_map50``, ``mask_map50_95`` and ``mask_per_class`` (instances) or
-            ``kp_map50`` and ``kp_map50_95`` (keypoints).
+            ``kp_map50`` and ``kp_map50_95`` (keypoints), and ``by_size`` (:meth:`by_size`) when the images
+            gave their size.
         """
         out: dict[str, Any] = self._boxes.summary(classes)
+        if any(self._objects.values()):
+            out["by_size"] = self.by_size(classes)
         # the curves follow the objects the task draws: masks for instances, boxes otherwise
         drawn = self._masks.curve_report(classes, "mask") if self._masks is not None else None
         out["curves"] = drawn or self._boxes.curve_report(classes, "box")

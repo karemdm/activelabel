@@ -339,6 +339,8 @@ def test_evaluate_writes_curves_the_suggestion_and_the_matrix_of_objects(w):
     spec = {"task": "detection", "classes": ["cat", "dog"]}
     val = w.evaluate(StandInDetector(torch), loader, spec, "cpu", torch)
     assert set(val["curves"]["classes"]) == {"cat"} and val["curves"]["match"] == "box"
+    # 10 x 10 boxes on a 64 x 64 image: 2.4 % of it, the "small" objects (#886)
+    assert val["by_size"]["small"]["objects"] == 2 and val["by_size"]["tiny"]["map50"] is None
     # one cat right at any confidence up to 0.9; the stray cat (0.3) only lowers the precision below it
     assert val["suggested_threshold"] == pytest.approx(0.6, abs=0.01)
     confusion = val["confusion"]
@@ -382,3 +384,9 @@ def test_evaluate_measures_the_oks_with_the_tolerances_of_the_spec(w, sigmas, hi
     spec = {"task": "keypoints", "classes": ["person"], "keypoint_sigmas": sigmas}
     result = w.evaluate(StandInPose(torch), loader, spec, "cpu", torch)
     assert (result["kp_map50"] == 1.0) is hit and result["map50"] == 1.0
+
+
+def test_visible_size_leaves_out_the_letterbox_bands(w):
+    """#886: the object sizes are relative to the photo, not to the bands letterbox adds."""
+    assert w.visible_size((64, 32, 0, 16), 64) == (64, 32)  # an 80 x 40 photo letterboxed into 64 x 64
+    assert w.visible_size((128, 64, -32, 0), 64) == (64, 64)  # the same photo center-cropped

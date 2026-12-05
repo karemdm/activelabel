@@ -11,6 +11,13 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Added
+
+- **AP by object size** (#886). Detection, instance and keypoint runs record the box AP50 and AP50-95 of tiny,
+  small, medium and large objects (the buckets of the box sizes chart), with their object counts, measured as
+  COCO's area ranges; the run detail shows them as *By object size*, with a dash for a size without objects.
+  Existing numbers do not change; older runs have no such line.
+
 ### Changed
 
 - **Instrument visual system** (closes #859). Colours, type, space, radius and control heights come from one

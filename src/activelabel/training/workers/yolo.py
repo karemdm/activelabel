@@ -658,7 +658,7 @@ def evaluate_part(
             verbose=False,
         )[0]
         pred = predictions(found, task, points, width, height)
-        evaluation.add(pred, ground_truth(objects, task, points, width, height))
+        evaluation.add(pred, ground_truth(objects, task, points, width, height), (width, height))
     result: Scores = evaluation.result(classes)
     if threshold is None:
         result.update(curves.suggestions(result["curves"]))

@@ -375,11 +375,28 @@ class DetectionDataset:
         target = build_target(self.items[index], width, height, self.task, self.num_keypoints)
         if self.augmentations:
             image, target = augment.augment_objects(image, target, self.augmentations)
+        visible = image.size
         if self.size:
             target = options.fit_target(target, width, height, self.size, self.resize)
             image = options.fit_image(image, self.size, self.resize)
+            visible = visible_size(options.fit_layout(width, height, self.size, self.resize), self.size)
+        target["content_size"] = np.array(visible, dtype=np.int64)  # the photo without letterbox bands (#886)
         tensor = pil_to_tensor(image).float() / 255.0
         return tensor, {k: torch.from_numpy(np.ascontiguousarray(v)) for k, v in target.items()}
+
+
+def visible_size(layout: tuple[int, int, int, int], size: int) -> tuple[int, int]:
+    """The part of the square input the photo covers (letterbox leaves bands; center_crop cuts the photo).
+
+    Args:
+        layout: ``(scaled width, scaled height, left, top)`` of ``options.fit_layout``.
+        size: side of the square input.
+
+    Returns:
+        ``(width, height)`` in pixels of the photo inside the input.
+    """
+    width, height, left, top = layout
+    return min(left + width, size) - max(left, 0), min(top + height, size) - max(top, 0)
 
 
 def collate(batch: list[Any]) -> tuple[Any, ...]:
@@ -679,7 +696,7 @@ def _evaluate_batches(
     with torch.no_grad():
         for images, targets in loader:
             outputs = model([i.to(device) for i in images])
-            for out, tgt in zip(outputs, targets, strict=True):
+            for image, out, tgt in zip(images, outputs, targets, strict=True):
                 pred = {
                     "boxes": out["boxes"].cpu().numpy(),
                     "scores": out["scores"].cpu().numpy(),
@@ -693,7 +710,9 @@ def _evaluate_batches(
                     pred["keypoints"] = out["keypoints"].cpu().numpy()
                     hit, seen = pck_counts(pred, gt)
                     correct, total = correct + hit, total + seen
-                evaluation.add(pred, gt)
+                content = tgt.get("content_size")
+                size = tuple(int(v) for v in content) if content is not None else image.shape[:0:-1]
+                evaluation.add(pred, gt, (int(size[0]), int(size[1])))
     result = evaluation.result(classes)
     if task == "keypoints":
         result["pck"] = correct / total if total else 0.0

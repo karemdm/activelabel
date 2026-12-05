@@ -570,6 +570,7 @@ def test_evaluate_part_gives_the_numbers_of_the_detection_worker(w, fake, tmp_pa
     assert scores["map50"] == pytest.approx(want["map50"], abs=1e-6)
     assert scores["map50_95"] == pytest.approx(want["map50_95"], abs=1e-6)
     assert scores["per_class"] == want["per_class"]
+    assert scores["by_size"]["large"]["objects"] == 2  # a quarter of the 80 x 40 photo (#886)
 
 
 @pytest.mark.parametrize("task", ["instance", "keypoints"])
