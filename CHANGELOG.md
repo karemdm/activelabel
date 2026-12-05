@@ -20,6 +20,15 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Changed
 
+- **Active learning: object entropy is the default for detection, keypoints and instances** (#883). The
+  default strategy was *Mean box confidence*, which only looked at the objects kept at the run's minimum
+  confidence: an image with one object at 0.95 and five candidates at 0.45 scored 0.05, and no image could score
+  above `1 -` the threshold. *Object entropy* takes the highest binary entropy over every candidate kept in the
+  summary (down to half the minimum confidence), so that image now scores 0.99 and ranks before an image with
+  only sure objects (0.29). The batches suggested by default change for these kinds; *Mean box confidence* is
+  still offered and gives the same numbers as before. The strategy used is returned with the suggestion and kept
+  in each round, so past rounds stay as they were.
+
 - **Instrument visual system** (closes #859). Colours, type, space, radius and control heights come from one
   token file, `web/static/tokens.css`, with light and dark values that also follow the system theme. One accent
   marks actions, selection and focus on every page; the task type keeps its colour on its badge and cards. Fonts

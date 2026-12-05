@@ -6,7 +6,12 @@ from activelabel.active_learning import uncertainty
 def test_strategies_per_kind_with_the_default_first():
     assert uncertainty.strategies("classification") == ("entropy", "margin", "least_confidence")
     for kind in ("detection", "keypoints", "instance"):
-        assert uncertainty.strategies(kind) == ("mean_confidence", "min_confidence", "count_disagreement")
+        assert uncertainty.strategies(kind) == (
+            "object_entropy",
+            "mean_confidence",
+            "min_confidence",
+            "count_disagreement",
+        )
     assert uncertainty.strategies("semantic") == ("pixel_confidence",)
 
 
@@ -119,3 +124,23 @@ def test_score_refuses_a_strategy_of_another_kind():
 def test_score_refuses_every_strategy_of_a_regression_model():
     with pytest.raises(ValueError, match="does not fit"):
         uncertainty.score("regression", "entropy", {"entropy": 0.5})
+
+
+def test_binary_entropy_is_one_at_half_and_zero_at_the_ends():
+    assert uncertainty.binary_entropy(0.5) == pytest.approx(1.0)
+    assert uncertainty.binary_entropy(0.0) == 0.0 and uncertainty.binary_entropy(1.0) == 0.0
+    assert uncertainty.binary_entropy(0.95) == pytest.approx(uncertainty.binary_entropy(0.05))
+
+
+def test_object_entropy_sees_candidates_below_the_threshold():
+    hesitant = {"scores": [0.95, 0.45, 0.45, 0.45, 0.45, 0.45]}  # one sure object, five candidates below 0.5
+    sure = {"scores": [0.95, 0.95, 0.95]}
+    hesitant_value = uncertainty.score("detection", "object_entropy", hesitant, 0.5)
+    sure_value = uncertainty.score("detection", "object_entropy", sure, 0.5)
+    assert hesitant_value > sure_value
+    assert hesitant_value > 0.5  # not capped at 1 - threshold like the mean confidence
+    assert uncertainty.score("detection", "mean_confidence", hesitant, 0.5) == pytest.approx(0.05)
+
+
+def test_object_entropy_of_an_image_without_candidates_is_zero():
+    assert uncertainty.score("instance", "object_entropy", {"scores": []}, 0.5) == 0.0
