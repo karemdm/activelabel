@@ -520,6 +520,8 @@ def save_annotations(project_dir: Path, annotations: AnnotationSet) -> None:
     """
     annotations.source = {**annotations.source, "saved": now()}
     try:
-        write_json(annotations_path(project_dir), annotations.as_dict())
+        write_json(
+            annotations_path(project_dir), annotations.as_dict(), indent=None
+        )  # compact: faster (#902)
     finally:
         invalidate_annotations(project_dir)

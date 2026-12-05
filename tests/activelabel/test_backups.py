@@ -120,6 +120,17 @@ def test_restore_refuses_a_copy_that_cannot_be_read(project):
     assert load_annotations(folder) is not None  # untouched
 
 
+def test_the_copies_kept_fit_in_the_size_limit_and_the_newest_is_always_kept(project):
+    """A big project's copies are tens of MB each: the count alone could take GBs (#902)."""
+    _, _, folder = project
+    names = [make_backup(folder, "classes") for _ in range(4)]
+    size = (folder / names[0]).stat().st_size
+    assert prune_backups(folder, max_bytes=2 * size) == names[::-1][2:]
+    assert [b["name"] for b in list_backups(folder)] == names[::-1][:2]
+    assert prune_backups(folder, max_bytes=1) == names[::-1][1:2]  # too big alone: the newest stays
+    assert [b["name"] for b in list_backups(folder)] == names[-1:]
+
+
 def test_only_the_newest_copies_are_kept(project):
     _, _, folder = project
     old = folder / "annotations.20200101T000000Z.sync.bak.json"

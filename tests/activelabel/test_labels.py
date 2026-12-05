@@ -1,3 +1,4 @@
+import json
 import threading
 from unittest import mock
 
@@ -5,6 +6,7 @@ from activelabel import labels
 from activelabel.labels import (
     AnnotationSet,
     Label,
+    annotations_path,
     image_values,
     is_preannotation,
     load_annotations,
@@ -161,3 +163,14 @@ def test_concurrent_readers_and_a_writer_never_fail(tmp_path):
     for thread in threads:
         thread.join()
     assert errors == []
+
+
+def test_annotations_are_saved_compact_and_an_indented_file_still_loads(tmp_path):
+    """Compact JSON is about five times faster to write than indented (#902); old files keep loading."""
+    labels = {"a": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
+    save_annotations(tmp_path, AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    text = annotations_path(tmp_path).read_text(encoding="utf-8")
+    assert chr(10) not in text.strip()
+    annotations_path(tmp_path).write_text(json.dumps(json.loads(text), indent=1), encoding="utf-8")
+    loaded = load_annotations(tmp_path)
+    assert loaded is not None and loaded.images["a"][0].label == "cat"
