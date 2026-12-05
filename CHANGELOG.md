@@ -57,6 +57,14 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **Regression with several targets: selection by the normalised error** (#885). The best epoch, early
+  stopping and the ranking of a grid used the plain mean of RMSE or MAE over the targets, in their units, so a
+  target of large scale decided alone. With two targets or more they now use `rmse_norm` / `mae_norm`, the mean
+  of each target's error divided by its standard deviation in the training part, and `results.json` records the
+  choice in `selection`. A multi-target run can pick another best epoch and a grid another order than before;
+  the `rmse`, `mae` and `r2` numbers themselves do not change, nor anything with one target or with R². Older
+  runs, without `selection`, keep their ranking.
+
 - **Keypoint mAP: a tolerance per point that does not depend on their number** (#878). The OKS gave every
   point the tolerance σ = 1/K, so with few points a prediction 20 % of the box side off still matched at every
   threshold (OKS 0.98 with 2 points) and the keypoint mAP of projects with different skeletons could not be

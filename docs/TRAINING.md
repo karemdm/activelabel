@@ -158,7 +158,14 @@ same start modes, learning rates and `backbone_lr_factor`). The worker is `regre
 - the loss (`loss`) is `mse` (default), `mae` or `huber` (`huber_delta`, in standard deviations of the target);
 - the augmentations keep the value of an image: flips, rotation, colour, blur and grey; no crop (it can cut
   what is counted), no mixup, cutmix or erasing;
-- the selection metric is RMSE (default), MAE or R²: RMSE and MAE are better lower (see *Selection*).
+- the selection metric is RMSE (default), MAE or R²: RMSE and MAE are better lower (see *Selection*);
+- with more than one target, RMSE and MAE select through their **normalised** mean (#885): each target's error is
+  divided by its standard deviation in the training part, then averaged (`rmse_norm`, `mae_norm`; per target
+  `nrmse`, `nmae`). The plain mean in real units lets a target of large scale (a mass in grams) hide a small one
+  (an age in years), although the loss weighs them alike. The best epoch, early stopping, the learning rate on
+  plateau and the ranking of a grid use it; `results.json` says which value chose in `selection`, the run's best
+  value and the table per target stay in real units, and the run detail says when the normalised error was used.
+  With one target, and with R² (already without unit), nothing changes.
 
 A saved regression model pre-annotates the values of the images (#712, docs/PREANNOTATE.md): the prediction worker
 (`predict.py`) rebuilds the network with `classification.build_model`, reads the photo as in the evaluation (the
@@ -453,7 +460,7 @@ cases, and against hand-computed examples (`tests/activelabel/training/test_metr
 | AP, mAP50, mAP50-95 (box, mask) | COCO: detections ranked by score over the whole part; greedy match, per image, to the unmatched object of the class with the highest IoU ≥ t; precision made monotone; mean of the precision at 101 recall points (0, 0.01 … 1; 0 beyond the last recall reached) | mAP50 at IoU 0.50 (required among the thresholds), mAP50-95 the mean over 0.50:0.05:0.95; mean over the classes with ground truth in the part. Every detection the model returns is used (up to 100 per image): `score_thresh` only limits what a saved model shows or pre-annotates |
 | Keypoint mAP (`kp_map50`, `kp_map50_95`) | AP as above with OKS instead of IoU: OKS = mean over the labelled points of exp(−d² / (2·s²·(2σ)²)) | s² = 0.53 × the area of the object's box (COCO's ratio of a person's outline to its box, also Ultralytics'); σ per point (#878): the `sigmas` of the keypoint schema when it has one per point, COCO's 17 values when the points are COCO's body (`nose`, `left_eye` … `right_ankle`, in that order), otherwise 0.07 for every point, whatever their number; `results.json` keeps them as `oks: {sigmas, area_factor}`. A pose without any labelled point is ignored (not counted, and a detection on it is neither a hit nor a miss), as COCO does. Results without `oks` were measured with σ = 1/K and s² = the whole box area: their keypoint mAP is higher, the more so the fewer the points (a point 20 % of the box side off had OKS 0.98 with 2 points; it is now 0.15), and is not comparable with newer runs |
 | PCK@0.1 | labelled points within 0.1 × the longer side of the object's box / labelled points | predictions with score ≥ 0.5 are paired with objects of the same class at box IoU ≥ 0.5 (greedy by score); the points of an unpaired object count as wrong |
-| MAE, RMSE, R² (regression) | per target: mean absolute error, root of the mean squared error, 1 − squared error / total variance, over the images with a value of the target | `mae`, `rmse` and `r2` are the means over the targets that have values; R² is 0 when the real values of a target do not vary; `per_target` has each target's scores and `count`; `points` keeps up to 2000 `[real, predicted]` pairs over the targets for the charts |
+| MAE, RMSE, R² (regression) | per target: mean absolute error, root of the mean squared error, 1 − squared error / total variance, over the images with a value of the target | `mae`, `rmse` and `r2` are the means over the targets that have values; `mae_norm` and `rmse_norm` the means of each target's error divided by its standard deviation in the training part (the selection with several targets, #885); R² is 0 when the real values of a target do not vary; `per_target` has each target's scores, `nmae`, `nrmse` and `count`; `points` keeps up to 2000 `[real, predicted]` pairs over the targets for the charts |
 | K-fold mean ± std | mean of the per-fold validation values and their **population** standard deviation (ddof = 0) | not a pooled metric over all folds; folds have about the same size |
 
 Segmentation metrics are measured on the images resized to the run's `image_size` by the run's resize policy

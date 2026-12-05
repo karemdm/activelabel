@@ -749,8 +749,11 @@ def rank_children(
         n_folds: folds per combination (1 without K-fold).
 
     Returns:
-        ``{"ranking", "best_combo", "best_child", "best_value", "best_fold_value", "folds"}``
-        (``best_value`` is the mean over the folds, ``best_fold_value`` the score of ``best_child``).
+        ``{"ranking", "best_combo", "best_child", "best_value", "best_fold_value", "folds", "selection"}``
+        (``best_value`` is the mean over the folds of ``metric``, ``best_fold_value`` its value for
+        ``best_child``). The combinations are ranked by ``selection``: the ``selection`` the workers wrote
+        in their results (a regression with several targets ranks by the normalised error, #885), else
+        ``metric``; the ranking rows hold that value.
         A ranking row has ``rank``, ``combo``, ``values``, ``model`` and its ``params_m`` (``None`` for a
         child recorded before the model was kept, or a size the catalogue does not know), ``children``,
         ``scores`` (per finished child), ``mean``,
@@ -760,17 +763,13 @@ def rank_children(
         value has no ``mean`` and ranks last. ``best_child`` is the best fold of the best combination, which
         must be closed (``None`` when no closed combination has a value).
     """
+    key = next((str(r["selection"]) for r in results.values() if r and r.get("selection")), metric)
     combos: dict[int, list[dict[str, Any]]] = {}
     for entry in entries:
         combos.setdefault(int(entry["combo"]), []).append(entry)
     ranking: list[dict[str, Any]] = []
     for combo, members in combos.items():
-        scores: dict[str, float] = {}
-        for entry in members:
-            value = ((results.get(entry["id"]) or {}).get("val") or {}).get(metric)
-            # NaN or infinity (a diverged training; json.loads reads NaN) is no score: ranked last, never best
-            if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-                scores[entry["id"]] = float(value)
+        scores = _child_scores(members, results, key)
         values = list(scores.values())
         model = members[0].get("model")
         spec = get_model(str(model)) if model else None
@@ -803,14 +802,40 @@ def rank_children(
         row["rank"] = position
     top = ranking[0] if ranking and ranking[0]["mean"] is not None and ranking[0]["closed"] else None
     best_child = max(top["scores"], key=lambda c: sign * top["scores"][c]) if top else None
+    real = top["scores"] if top else {}
+    if top and key != metric:  # the run's best value stays in the metric's units
+        real = _child_scores([e for e in entries if e["id"] in top["scores"]], results, metric)
     return {
         "ranking": ranking,
         "best_combo": top["combo"] if top else None,
         "best_child": best_child,
-        "best_value": top["mean"] if top else None,
-        "best_fold_value": top["scores"][best_child] if top and best_child else None,
+        "best_value": statistics.fmean(real.values()) if real else None,
+        "best_fold_value": real.get(best_child) if best_child else None,
         "folds": n_folds,
+        "selection": key,
     }
+
+
+def _child_scores(
+    members: list[dict[str, Any]], results: dict[str, dict[str, Any] | None], key: str
+) -> dict[str, float]:
+    """The validation value of each finished child that has a finite one.
+
+    Args:
+        members: The children (``id``).
+        results: ``results.json`` of each finished child by id (``None`` for a failed one).
+        key: The value of ``results["val"]`` to read.
+
+    Returns:
+        Child id -> value; NaN or infinity (a diverged training; ``json.loads`` reads NaN) is no score, so
+        that child ranks last and is never the best.
+    """
+    scores: dict[str, float] = {}
+    for entry in members:
+        value = ((results.get(entry["id"]) or {}).get("val") or {}).get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            scores[entry["id"]] = float(value)
+    return scores
 
 
 _remove_tree = remove_tree

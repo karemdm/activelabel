@@ -105,34 +105,42 @@ def target_stats(items: list[dict[str, Any]], n: int) -> tuple[list[float], list
     return means, stds
 
 
-def _one_target(truth: list[float], predicted: list[float]) -> dict[str, float]:
-    """MAE, RMSE and R² of one target.
+def _one_target(truth: list[float], predicted: list[float], spread: float = 1.0) -> dict[str, float]:
+    """MAE, RMSE and R² of one target, and the errors divided by the target's spread.
 
     Args:
         truth: The real values.
         predicted: The predictions, in the same order.
+        spread: The standard deviation of the target in the training part (1 when it does not vary).
 
     Returns:
-        ``mae``, ``rmse``, ``r2`` and ``count``; R² is 0 when the real values do not vary (it is not
-        defined then) and all are 0 without values.
+        ``mae``, ``rmse``, ``r2``, ``count``, ``nmae`` and ``nrmse`` (MAE and RMSE divided by ``spread``,
+        without unit); R² is 0 when the real values do not vary (it is not defined then) and all are 0
+        without values.
     """
     count = len(truth)
     if not count:
-        return {"mae": 0.0, "rmse": 0.0, "r2": 0.0, "count": 0}
+        return {"mae": 0.0, "rmse": 0.0, "r2": 0.0, "count": 0, "nmae": 0.0, "nrmse": 0.0}
     errors = [p - t for t, p in zip(truth, predicted, strict=True)]
     mean = sum(truth) / count
     total = sum((t - mean) ** 2 for t in truth)
     squared = sum(e * e for e in errors)
+    mae, rmse = sum(abs(e) for e in errors) / count, math.sqrt(squared / count)
     return {
-        "mae": sum(abs(e) for e in errors) / count,
-        "rmse": math.sqrt(squared / count),
+        "mae": mae,
+        "rmse": rmse,
         "r2": 1.0 - squared / total if total > 0 else 0.0,
         "count": count,
+        "nmae": mae / spread,
+        "nrmse": rmse / spread,
     }
 
 
 def evaluation(
-    truth: list[list[float | None]], predicted: list[list[float]], targets: list[str]
+    truth: list[list[float | None]],
+    predicted: list[list[float]],
+    targets: list[str],
+    spreads: list[float] | None = None,
 ) -> dict[str, Any]:
     """Regression metrics per target and over the targets.
 
@@ -140,21 +148,44 @@ def evaluation(
         truth: Real values per image (None where the image has no value of a target).
         predicted: Predictions per image, one per target.
         targets: The target names, in output order.
+        spreads: Standard deviation of each target in the training part (:func:`target_stats`); 1 each
+            when not given.
 
     Returns:
-        ``mae``, ``rmse`` and ``r2`` (the mean over the targets that have values), ``per_target``
-        (``{target: {mae, rmse, r2, count}}``) and ``points`` (see :func:`sample_points`).
+        ``mae``, ``rmse`` and ``r2`` (the mean over the targets that have values, in their units),
+        ``mae_norm`` and ``rmse_norm`` (the mean of each target's error divided by its spread: every target
+        weighs alike, whatever its unit), ``per_target`` (``{target: {mae, rmse, r2, count, nmae, nrmse}}``)
+        and ``points`` (see :func:`sample_points`).
     """
+    spread = spreads or [1.0] * len(targets)
     per_target: dict[str, dict[str, float]] = {}
     for k, name in enumerate(targets):
         pairs = [(row[k], pred[k]) for row, pred in zip(truth, predicted, strict=True)]
         known = [(float(t), float(p)) for t, p in pairs if t is not None]
-        per_target[name] = _one_target([t for t, _ in known], [p for _, p in known])
+        per_target[name] = _one_target([t for t, _ in known], [p for _, p in known], spread[k] or 1.0)
     scored = [m for m in per_target.values() if m["count"]]
+    keys = {"mae": "mae", "rmse": "rmse", "r2": "r2", "mae_norm": "nmae", "rmse_norm": "nrmse"}
     overall = {
-        key: (sum(m[key] for m in scored) / len(scored) if scored else 0.0) for key in ("mae", "rmse", "r2")
+        key: (sum(m[source] for m in scored) / len(scored) if scored else 0.0) for key, source in keys.items()
     }
     return {**overall, "per_target": per_target, "points": sample_points(truth, predicted, targets)}
+
+
+def selection_key(metric: str, targets: list[str]) -> str:
+    """The value of the results that picks the best epoch, stops early and ranks a grid (#885).
+
+    With more than one target the mean RMSE or MAE in real units lets a target of large scale (a mass in
+    grams) hide a small one (an age in years); the normalised mean (``rmse_norm``, ``mae_norm``) weighs them
+    alike, as the training loss does. With one target, and for R² (already without unit), the metric itself.
+
+    Args:
+        metric: The selection metric of the run (``rmse``, ``mae`` or ``r2``).
+        targets: The target names.
+
+    Returns:
+        ``<metric>_norm`` for RMSE and MAE with two targets or more, else ``metric``.
+    """
+    return f"{metric}_norm" if metric in ("mae", "rmse") and len(targets) > 1 else metric
 
 
 def sample_points(
@@ -418,6 +449,13 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     eval_tf = classification.eval_transform(size, policy, mean, std)
     parts = spec["parts"]
     stats = target_stats(parts["train"], len(targets))
+    key = selection_key(metric, targets)
+    if key != metric:
+        emit(
+            "log",
+            message=f"Selection: {key} (the {metric.upper()} of each target divided by its standard "
+            "deviation in the training part, averaged), so targets of different units weigh alike.",
+        )
     emit(
         "log", message=f"Targets normalised with the training part: means {[round(v, 4) for v in stats[0]]}."
     )
@@ -499,10 +537,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         train_loss, _, _ = run_epoch(model, train_loader, device, loss_fn, stats, stepper, on_step)
         model.eval()
         val_loss, truth, predicted = run_epoch(scored, val_loader, device, loss_fn, stats)
-        scores = evaluation(truth, predicted, targets)
-        schedule.end_epoch(scores[metric])
+        scores = evaluation(truth, predicted, targets, stats[1])
+        schedule.end_epoch(scores[key])
         ran = epoch
-        improved = options.improves(scores[metric], best["scores"][metric] if best else None, lower)
+        improved = options.improves(scores[key], best["scores"].get(key) if best else None, lower)
         if improved:
             best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}
             since_best = 0
@@ -542,6 +580,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     results: dict[str, Any] = {
         "metric": metric,
+        "selection": key,
         "best_epoch": best["epoch"],
         "epochs_run": ran,
         "stopped_early": ran < epochs,
@@ -556,7 +595,11 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         test_loss, truth, predicted = run_epoch(
             model, loader(parts["test"], eval_tf, False), device, loss_fn, stats
         )
-        results["test"] = {"loss": test_loss, **evaluation(truth, predicted, targets), "targets": targets}
+        results["test"] = {
+            "loss": test_loss,
+            **evaluation(truth, predicted, targets, stats[1]),
+            "targets": targets,
+        }
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
     return results
 

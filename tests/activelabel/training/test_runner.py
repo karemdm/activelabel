@@ -1719,3 +1719,19 @@ def test_a_grid_whose_model_left_the_catalogue_fails(setup):
     runner.enqueue(1, n)
     run = wait_for(finished(store, n))
     assert run["status"] == "failed" and "gone-model" in run["error"]
+
+
+def test_a_grid_with_several_regression_targets_ranks_by_the_normalised_error():
+    """#885: the large target no longer decides alone; the best value stays in the metric's units."""
+    entries = [{"id": f"c{i}", "combo": i, "fold": None, "values": {"lr": i}} for i in (1, 2)]
+    results = {
+        "c1": {"selection": "rmse_norm", "val": {"rmse": 50.25, "rmse_norm": 0.3}},
+        "c2": {"selection": "rmse_norm", "val": {"rmse": 55.05, "rmse_norm": 0.105}},
+    }
+    rows = rank_children(entries, results, "rmse", 1)
+    assert rows["selection"] == "rmse_norm" and rows["best_child"] == "c2"
+    assert [r["combo"] for r in rows["ranking"]] == [2, 1] and rows["ranking"][0]["mean"] == 0.105
+    assert rows["best_value"] == 55.05 and rows["best_fold_value"] == 55.05
+    old = {k: {"val": {"rmse": v["val"]["rmse"]}} for k, v in results.items()}  # a run before #885
+    before = rank_children(entries, old, "rmse", 1)
+    assert before["selection"] == "rmse" and before["best_child"] == "c1" and before["best_value"] == 50.25

@@ -1281,12 +1281,12 @@ export function trainingPanel(page) {
         el('tbody', null, ...shown.map(([name, v]) => el('tr', null, el('th', { scope: 'row', title: name }, name), ...keys.map((k) => el('td', null, v[k] == null ? '' : fmtCell(k, v[k])))))))));
   }
 
-  function partResults(part) {
+  function partResults(part, selection = '') {
     const scalars = Object.entries(part).filter(([k, v]) => typeof v === 'number' && k !== 'suggested_threshold');   // in the curves
     const classes = part.classes || Object.keys(part.per_class || {});
     return el('div', { class: 'tr-part' },
       scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : nf3.format(v))))) : null,
-      regressionBlock(part),
+      regressionBlock(part, selection),
       curvesBlock(part),
       sizeBlock(part),
       objectConfusion(part),
@@ -1428,6 +1428,7 @@ export function trainingPanel(page) {
       const names = Object.keys(kids[0].values || {});
       const perCombo = kids.filter((c) => c.combo === kids[0].combo).length;
       const sized = names.includes('model') && !!res.ranking;   // models compared: their size in millions of parameters
+      const rankedBy = (res.ranking && res.selection) || metric;   // several regression targets: their normalised error (#885)
       const shown = childSel || (ACTIVE(r) ? r.current : r.best_child);
       /* the row whose curves are shown says so with a label, not a filled button (#336); the others offer theirs */
       const viewBtn = (id, label) => (shown === id
@@ -1440,7 +1441,7 @@ export function trainingPanel(page) {
         ...names.map((k) => el('th', { scope: 'col' }, columnName(k))),
         sized ? el('th', { scope: 'col' }, t('tr.params_m')) : null,
         perCombo > 1 ? el('th', { scope: 'col' }, t('tr.per_fold')) : null,
-        el('th', { scope: 'col' }, res.ranking && perCombo > 1 ? t('tr.mean_std', { m: metricName(metric) }) : metricName(metric)),
+        el('th', { scope: 'col' }, res.ranking && perCombo > 1 ? t('tr.mean_std', { m: metricName(rankedBy) }) : metricName(rankedBy)),
         el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('tr.curves'))));
       let rows;
       if (res.ranking) {
@@ -1531,7 +1532,7 @@ export function trainingPanel(page) {
       return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-results' },
         el('h3', { id: 'trd-results', class: 'section-title' }, t('tr.results')),
         res.best_epoch != null ? el('p', { class: 'muted' }, t('tr.best_summary', { best: res.best_epoch, n: res.epochs_run != null ? res.epochs_run : res.best_epoch }), res.stopped_early ? ` ${t('tr.stopped_early')}` : '') : null,
-        pick, partResults(res[part]));
+        pick, partResults(res[part], res.selection));
     }
 
     function render() {
