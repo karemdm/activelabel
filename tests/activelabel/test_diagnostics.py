@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,6 +52,27 @@ def test_the_home_folder_becomes_a_tilde_in_every_spelling() -> None:
     out = scrub(text, HOME)
     assert "someone" not in out
     assert out.startswith("~")
+
+
+def test_the_short_spelling_of_the_home_folder_becomes_a_tilde_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(diagnostics, "short_path", lambda path: r"C:\Users\SOMEON~1")
+    text = r"C:\Users\SOMEON~1\AppData\Local\Temp\x | C:/Users/SOMEON~1/y | C:\\Users\\SOMEON~1\\z"
+    out = scrub(text, HOME)
+    assert "SOMEON" not in out
+    assert out == r"~\AppData\Local\Temp\x | ~/y | ~\\z"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="short names exist only on Windows")
+def test_the_short_spelling_of_a_real_folder_is_read(tmp_path: Path) -> None:
+    folder = tmp_path / "a folder with a long name"
+    folder.mkdir()
+    short = diagnostics.short_path(folder)
+    assert short is None or Path(short).resolve() == folder.resolve()
+
+
+def test_there_is_no_short_spelling_outside_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(diagnostics.sys, "platform", "linux")
+    assert diagnostics.short_path(Path("/home/someone")) is None
 
 
 def test_secret_names_are_recognised() -> None:

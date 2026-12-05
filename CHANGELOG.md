@@ -16,7 +16,7 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **Download diagnostics** (closes #849). *Installed parts* has a button that downloads a zip with the server log,
   the versions, `format.json`, `queue.json`, the jobs, the integrity check of every project and, from the training
   environment, `install.log`, `env.json`, `pip freeze` and the device data. Passwords, tokens and the home folder
-  are left out (the keyring is never read). The install log of the training environment now moves to
+  are left out, the home folder also in its Windows short form (the keyring is never read). The install log of the training environment now moves to
   `install.log.1` when it passes 2 MB instead of growing with every install.
 
 - **Server log in the workspace** (#849). The server writes `<workspace>/logs/activelabel.log` (5 MB, four older
