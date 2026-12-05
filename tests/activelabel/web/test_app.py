@@ -29,6 +29,8 @@ def test_lifespan_recovers_cleans_and_shuts_down(tmp_path: Path) -> None:
     old_export = state.settings.workspace / "tmp" / "exports" / "left.zip"
     old_export.parent.mkdir(parents=True)
     old_export.write_bytes(b"zip")
+    trash = state.store.root / ".trash-9-abc"
+    trash.mkdir()
     calls: list[str] = []
     state.runner.recover = lambda others=None: calls.append("recover")  # type: ignore[method-assign]
     state.runner.shutdown = lambda: calls.append("runner")  # type: ignore[method-assign]
@@ -38,6 +40,7 @@ def test_lifespan_recovers_cleans_and_shuts_down(tmp_path: Path) -> None:
     assert calls == ["recover", "jobs", "runner"]
     assert not staging.exists() or not any(staging.iterdir())
     assert not old_export.exists()
+    assert not trash.exists()
 
 
 def test_scripts_are_served_as_javascript_on_every_system(tmp_path: Path) -> None:

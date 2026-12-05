@@ -20,6 +20,8 @@ the release notes, generated from the merged pull requests and grouped by label 
   safety copy is made first.
 
 ### Fixed
+- **Deleting a project is all or nothing.** The folder is renamed first and removed afterwards; if Windows keeps a
+  file open, the rest is removed at the next start instead of leaving a half-empty project and an error (#850).
 - **Red buttons keep their color on hover.** The hover style of plain buttons turned the text of a delete button
   white on a light background, so the button almost disappeared under the mouse.
 
