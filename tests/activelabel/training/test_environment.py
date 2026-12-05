@@ -4,6 +4,7 @@ import os
 import re
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -427,3 +428,30 @@ def test_a_package_that_needs_a_newer_python_is_refused_with_a_reason():
     assert envmod.python_floor_problem(["torch", "transformers"], (3, 11)) is None
     problem = envmod.python_floor_problem(["torch", "transformers==5.23.0"], (3, 10))
     assert problem is not None and "3.11" in problem and "transformers" in problem
+
+
+def test_a_large_install_log_is_moved_aside_and_starts_again(tmp_path: Path) -> None:
+    log = tmp_path / "install.log"
+    log.write_text("old " * 100, encoding="utf-8")
+    (tmp_path / "install.log.1").write_text("older", encoding="utf-8")
+    envmod.rotate_log(log, max_bytes=100)
+    assert not log.exists()
+    assert (tmp_path / "install.log.1").read_text(encoding="utf-8").startswith("old ")
+
+
+def test_a_small_or_missing_install_log_is_left_alone(tmp_path: Path) -> None:
+    log = tmp_path / "install.log"
+    envmod.rotate_log(log, max_bytes=100)
+    log.write_text("short", encoding="utf-8")
+    envmod.rotate_log(log, max_bytes=100)
+    assert log.read_text(encoding="utf-8") == "short" and not (tmp_path / "install.log.1").exists()
+
+
+def test_each_install_command_rotates_the_log_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    log = tmp_path / "install.log"
+    log.write_text("x" * 50, encoding="utf-8")
+    monkeypatch.setattr(envmod, "INSTALL_LOG_MAX_BYTES", 10)
+    code = envmod.run_logged([sys.executable, "-c", "print('done')"], log, lambda: None)
+    assert code == 0
+    assert (tmp_path / "install.log.1").read_text(encoding="utf-8") == "x" * 50
+    assert "done" in log.read_text(encoding="utf-8")

@@ -67,7 +67,8 @@ Principles (from what went wrong in the previous tool):
   projects/next_id.json            next project id (ids are never reused)
   projects/<id>/...                one folder per project (below)
   training/                        training environment (docs/TRAINING.md)
-    env/ , env.json, install.log   the Python environment (env.json: only when it lives elsewhere, written when the environment is created)
+    env/ , env.json, install.log   the Python environment (env.json: only when it lives elsewhere, written when the environment is created;
+                                   install.log moves to install.log.1 when it passes 2 MB)
     tmp/                           temporary folder of a run; removed when the run ends
 
 <workspace>/projects/<id>/
@@ -161,6 +162,14 @@ curation and the training every second or two, and those lines would hide the re
 The unhandled errors of the page (`error` and `unhandledrejection`, `shell/client_errors.js`) are sent to
 `POST /api/client-errors` and written as warnings of `activelabel.web.client`: each different error once and
 at most ten per page; a report that cannot be sent is dropped.
+
+**Diagnostics package.** `GET /api/diagnostics` (`activelabel.diagnostics`) answers a zip to attach to a
+problem report: the server log with its older parts, `summary.json` (versions, system and the answer of
+`GET /api/features`), the `ACTIVELABEL_*` and `FIFTYONE_*` variables, `format.json`, `queue.json`, the jobs of
+this run of the server, the integrity check of every project and, from the training environment,
+`install.log`, `env.json`, `pip freeze` and the device data. The keyring is never read and `tools.json` is
+left out; every text is scrubbed: the home folder becomes `~`, and the user and password of an address and
+the value of any name with KEY, TOKEN, SECRET, PASSWORD or AUTHORIZATION become `***`.
 
 **The project's FiftyOne dataset.** FiftyOne keeps every dataset of the machine in one database, so two
 workspaces (for example a test server and the real one) must not share a name. A new project gets

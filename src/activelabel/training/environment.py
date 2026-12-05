@@ -258,8 +258,29 @@ def kill_tree(proc: subprocess.Popen[str]) -> None:
     proc.wait()
 
 
+#: Size above which ``install.log`` is moved to ``install.log.1`` (replacing it) before the next command.
+INSTALL_LOG_MAX_BYTES = 2 * 1024 * 1024
+
+
+def rotate_log(log: Path, max_bytes: int = INSTALL_LOG_MAX_BYTES) -> None:
+    """Move a log that grew past ``max_bytes`` to ``<name>.1`` (one older part is kept), so it starts again.
+
+    Args:
+        log: the log file (it may not exist).
+        max_bytes: size above which the log is moved.
+    """
+    try:
+        if log.stat().st_size <= max_bytes:
+            return
+        log.replace(log.with_name(log.name + ".1"))
+    except OSError:
+        return  # missing, or held by another process: it is moved next time
+
+
 def run_logged(cmd: list[str], log: Path, check: CheckFn, poll: float = 0.5) -> int:
     """Run ``cmd`` appending its output to ``log``; poll ``check`` and kill the process tree if it raises.
+
+    A log that grew past :data:`INSTALL_LOG_MAX_BYTES` is moved aside first (:func:`rotate_log`).
 
     Args:
         cmd: command line.
@@ -271,6 +292,7 @@ def run_logged(cmd: list[str], log: Path, check: CheckFn, poll: float = 0.5) -> 
         The exit code of the process.
     """
     log.parent.mkdir(parents=True, exist_ok=True)
+    rotate_log(log, INSTALL_LOG_MAX_BYTES)
     with log.open("a", encoding="utf-8", errors="replace") as out:
         out.write(f"\n$ {' '.join(cmd)}\n")
         out.flush()

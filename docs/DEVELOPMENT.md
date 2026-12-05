@@ -176,7 +176,7 @@ flowchart TB
   needs, plus Pillow and NumPy, at the tested versions of `PINNED_VERSIONS`; PyTorch comes with CUDA support
   when `nvidia-smi` finds an NVIDIA GPU (`CUDA_TAGS`), and as the CPU build otherwise. How to move the pins
   to newer versions is in docs/TRAINING.md (*Pinned package versions*). Progress goes to the run as visible
-  steps and to `training/install.log`.
+  steps and to `training/install.log` (moved to `install.log.1` when it passes 2 MB).
 - **Device.** Chosen when the run is created (`auto`, `cpu`, `cuda:N` or `mps`; `training/devices.py` lists
   the choices of the computer and refuses one it does not have), checked again by the worker with PyTorch,
   and recorded in `run.json`, never in the configuration. Pre-annotation takes the same choice.
@@ -227,7 +227,8 @@ functions, after the check.
 
 `GET /api/features` reports what is installed and `DELETE /api/training/environment` removes the training
 environment (`web/features_api.py`); both are in [DESIGN.md](DESIGN.md). In the interface, *Installed parts* on the home page shows
-both (FiftyOne with the command that adds it; the training environment with its size, packages and *Remove*),
+both (FiftyOne with the command that adds it; the training environment with its size, packages and *Remove*;
+*Download diagnostics*, the package of `GET /api/diagnostics`),
 and every button that needs FiftyOne is dimmed without it and says, when pressed, how to install it (a
 `501 fiftyone_not_installed` from the server is shown the same way).
 
