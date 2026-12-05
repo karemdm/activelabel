@@ -56,6 +56,7 @@ from activelabel.web import (
     video_curation_api,
 )
 from activelabel.web.access import TokenGate
+from activelabel.web.body_limit import MB, BodyLimit, upload_folders
 from activelabel.web.errors import install_error_handlers
 from activelabel.web.guard import LocalOnly
 from activelabel.web.state import AppState
@@ -161,6 +162,11 @@ def create_app(
     app.state.activelabel = state
     app.state.settings = state.settings
     install_error_handlers(app)
+    app.add_middleware(  # innermost: the token and the Host/Origin checks answer before the size
+        BodyLimit,
+        max_bytes=state.settings.max_upload_mb * MB,
+        folders=upload_folders(state.settings.workspace),
+    )
     if access_token:
         app.add_middleware(TokenGate, token=access_token)  # inside the Host and Origin checks
     app.add_middleware(LocalOnly, allowed_hosts=state.settings.allowed_hosts)

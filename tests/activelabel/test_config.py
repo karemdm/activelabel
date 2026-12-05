@@ -34,3 +34,10 @@ def test_queue_limits_default_to_one_and_ignore_bad_values():
     for bad in ("", "  ", "abc", "0", "-4", "1.5"):
         settings = Settings.from_env({"ACTIVELABEL_QUEUE_CPU": bad, "ACTIVELABEL_QUEUE_GPU": bad})
         assert (settings.queue_cpu, settings.queue_gpu) == (1, 1), bad
+
+
+def test_the_upload_limit_is_in_megabytes_with_a_default_for_bad_values():
+    assert Settings.from_env({}).max_upload_mb == 20 * 1024
+    assert Settings.from_env({"ACTIVELABEL_MAX_UPLOAD_MB": " 300 "}).max_upload_mb == 300
+    for bad in ("", "x", "0", "-5", "1.5"):
+        assert Settings.from_env({"ACTIVELABEL_MAX_UPLOAD_MB": bad}).max_upload_mb == 20 * 1024
