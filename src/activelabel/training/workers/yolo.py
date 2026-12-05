@@ -54,14 +54,14 @@ except ImportError:  # the licence was not accepted, or the package is missing: 
 try:
     from activelabel.training.workers import classification as scoring
     from activelabel.training.workers import curves, options
-    from activelabel.training.workers.coco_metrics import DetectionEvaluation
+    from activelabel.training.workers.coco_metrics import DetectionEvaluation, oks_convention
     from activelabel.training.workers.common import SpecError, emit, fill_rings, report_step, run
     from activelabel.training.workers.rings import merge_rings
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import classification as scoring  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from coco_metrics import DetectionEvaluation  # type: ignore[no-redef]
+    from coco_metrics import DetectionEvaluation, oks_convention  # type: ignore[no-redef]
     from common import SpecError, emit, fill_rings, report_step, run  # type: ignore[no-redef]
     from rings import merge_rings  # type: ignore[no-redef]
 
@@ -632,7 +632,7 @@ def evaluate_part(
     Args:
         model: the ``YOLO`` model of the best weights.
         items: the spec items of the part.
-        spec: the job spec (``task``, ``classes``, ``num_keypoints``, ``params``).
+        spec: the job spec (``task``, ``classes``, ``num_keypoints``, ``keypoint_sigmas``, ``params``).
         device: the device the run picked.
         threshold: the confidence suggested by the validation part when this is another part (the test);
             ``None`` for the validation part, which suggests its own.
@@ -644,7 +644,7 @@ def evaluate_part(
     task, classes = spec["task"], spec["classes"]
     points = int(spec.get("num_keypoints") or 0)
     size, policy = int(spec["params"]["image_size"]), str(spec["params"]["resize"])
-    evaluation = DetectionEvaluation(len(classes), task)
+    evaluation = DetectionEvaluation(len(classes), task, spec.get("keypoint_sigmas"))
     for item in items:
         photo, objects = part_photo(item, size, policy)
         width, height = photo.size
@@ -1128,6 +1128,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             ultralytics = score_numbers(recorder.best["scores"])
             results["val"] = {**val, "ultralytics": ultralytics, "classes": classes}
             results["map_source"] = "coco"
+            if task == "keypoints":
+                results["oks"] = oks_convention(spec.get("keypoint_sigmas"), points)
             if spec["parts"].get("test"):
                 suggested = val.get("suggested_threshold")
                 test = evaluate_part(best, spec["parts"]["test"], spec, device, suggested)

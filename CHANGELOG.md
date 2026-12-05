@@ -22,6 +22,13 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **Keypoint mAP: a tolerance per point that does not depend on their number** (#878). The OKS gave every
+  point the tolerance σ = 1/K, so with few points a prediction 20 % of the box side off still matched at every
+  threshold (OKS 0.98 with 2 points) and the keypoint mAP of projects with different skeletons could not be
+  compared. Each point now has its own σ: the keypoint schema's optional `sigmas`, COCO's 17 values for the COCO
+  body, otherwise 0.07; the scale is 0.53 × the box area, as in COCO and Ultralytics. The `kp_map50` and
+  `kp_map50_95` of new keypoint runs (torchvision and YOLO) are therefore lower than before, most of all with
+  few points. `results.json` records the convention under `oks`; older results have none and stay readable.
 - **YOLO mAP is the COCO mAP of the other workers** (#882). Ultralytics' own validation interpolates and
   matches its own way and keeps 300 detections per image, so a YOLO model and a torchvision one were ranked
   by different rules. Once a YOLO run ends, its best weights are scored again on the validation and test parts

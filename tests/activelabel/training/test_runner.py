@@ -1124,6 +1124,7 @@ def test_build_spec_flip_pair_must_name_a_point_the_labels_have(setup):
 
     spec = build_spec(project_dir, config([[0, 1]]), model, run_dir, version)
     assert spec["num_keypoints"] == 2
+    assert spec["keypoint_sigmas"] == [0.07, 0.07]  # the default tolerance of each point (#878)
     with pytest.raises(RunnerError, match="name point 5, but the labels have 2 points"):
         build_spec(project_dir, config([[0, 5]]), model, run_dir, version)
 

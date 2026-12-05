@@ -18,6 +18,8 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import curves  # type: ignore[no-redef]
 
 IOU_THRESHOLDS = np.round(np.arange(0.5, 0.951, 0.05), 2)
+DEFAULT_KEYPOINT_SIGMA = 0.07  # keypoints.DEFAULT_SIGMA: the tolerance of a point without its own (#878)
+KEYPOINT_AREA_FACTOR = 0.53  # OKS scale s**2 = 0.53 x box area, COCO's ratio of a person's mask to its box
 RECALL_POINTS = np.linspace(0.0, 1.0, 101)
 Array = Any
 
@@ -212,21 +214,23 @@ class APAccumulator:
         return curves.curves_report(classes, match)
 
 
-def oks_matrix(pred: Array, gt: Array, areas: Array, boxes: Array = None) -> Array:
+def oks_matrix(pred: Array, gt: Array, areas: Array, boxes: Array = None, sigmas: Array = None) -> Array:
     """``(detections, ground truth)`` object keypoint similarity (OKS), as in COCO.
 
     ``pred`` and ``gt`` are ``(N, K, 3)`` absolute ``[x, y, visibility]``; ``areas`` is the scale
-    ``s**2`` of each ground-truth object (its box area). Every point has the same tolerance
-    ``sigma = 1 / K`` (COCO's per-point values exist only for the 17 body points); only the ground
-    truth's labelled points count. An object without labelled points has OKS 0, or, with ``boxes``,
-    COCO's value: every predicted point is measured to the object's box enlarged to three times its
-    size (0 inside it), so a detection on such an object can match it and be ignored with it.
+    ``s**2`` of each ground-truth object (:class:`DetectionEvaluation` gives ``0.53 x`` its box area). Point
+    ``k`` has the tolerance ``sigmas[k]`` (the default, :data:`DEFAULT_KEYPOINT_SIGMA` for every point, does
+    not depend on the number of points, #878); only the ground truth's labelled points count. An object
+    without labelled points has OKS 0, or, with ``boxes``, COCO's value: every predicted point is measured to
+    the object's box enlarged to three times its size (0 inside it), so a detection on such an object can
+    match it and be ignored with it.
 
     Args:
         pred: Predicted keypoints, ``(N, K, 3)``.
         gt: Ground-truth keypoints, ``(M, K, 3)``.
-        areas: Box area of each ground-truth object.
+        areas: Scale ``s**2`` of each ground-truth object.
         boxes: ``(M, 4)`` xyxy boxes of the ground truth (None = no fallback for objects without points).
+        sigmas: ``K`` tolerances, one per point (None: :data:`DEFAULT_KEYPOINT_SIGMA` for each).
 
     Returns:
         The ``(N, M)`` OKS matrix.
@@ -235,10 +239,13 @@ def oks_matrix(pred: Array, gt: Array, areas: Array, boxes: Array = None) -> Arr
     if not len(pred) or not len(gt):
         return np.zeros((len(pred), len(gt)))
     visible = gt[..., 2] > 0
-    variance = (2.0 / gt.shape[1]) ** 2
+    count = gt.shape[1]
+    tolerance = np.full(count, DEFAULT_KEYPOINT_SIGMA) if sigmas is None else np.asarray(sigmas, np.float64)
+    variance = (2.0 * tolerance.reshape(count)) ** 2  # (K,)
     squared = ((pred[:, None, :, :2] - gt[None, :, :, :2]) ** 2).sum(-1)  # (D, G, K)
-    scale = 2.0 * variance * (np.asarray(areas, dtype=np.float64) + np.spacing(1))
-    similarity = np.exp(-squared / scale[None, :, None])
+    area = np.asarray(areas, dtype=np.float64).reshape(-1)
+    scale = 2.0 * variance[None, :] * (area[:, None] + np.spacing(1))  # (G, K)
+    similarity = np.exp(-squared / scale[None])
     counts = visible.sum(1)
     total = (similarity * visible[None]).sum(-1)
     out = np.where(counts > 0, total / np.maximum(counts, 1), 0.0)
@@ -248,9 +255,24 @@ def oks_matrix(pred: Array, gt: Array, areas: Array, boxes: Array = None) -> Arr
         low, high = box[:, :2] - size, box[:, 2:] + size  # COCO: x - w .. x + 2w
         points = pred[:, None, :, :2]  # (D, 1, K, 2)
         outside = np.maximum(0.0, low[None, :, None] - points) + np.maximum(0.0, points - high[None, :, None])
-        fallback = np.exp(-(outside**2).sum(-1) / scale[None, :, None]).mean(-1)
+        fallback = np.exp(-(outside**2).sum(-1) / scale[None]).mean(-1)
         out = np.where(counts > 0, out, fallback)
     return out
+
+
+def oks_convention(sigmas: list[float] | None, points: int) -> dict[str, Any]:
+    """How the keypoint mAP of a run was measured, for its ``results.json`` (#878).
+
+    Args:
+        sigmas: the tolerance of each point the run was given (None: the default for every point).
+        points: how many points each object has.
+
+    Returns:
+        ``{"sigmas", "area_factor"}``: the tolerance of each point and the factor of the box area that is the
+        scale ``s**2``. Results without it were measured with ``sigma = 1 / K`` and the whole box area.
+    """
+    used = [float(s) for s in sigmas] if sigmas is not None else [DEFAULT_KEYPOINT_SIGMA] * points
+    return {"sigmas": used, "area_factor": KEYPOINT_AREA_FACTOR}
 
 
 class DetectionEvaluation:
@@ -266,13 +288,15 @@ class DetectionEvaluation:
             threshold, known only at the end).
     """
 
-    def __init__(self, n_classes: int, task: str) -> None:
+    def __init__(self, n_classes: int, task: str, sigmas: list[float] | None = None) -> None:
         """Start empty.
 
         Args:
             n_classes: number of classes (0-based indices below it are counted).
             task: ``detection``, ``instance`` or ``keypoints``.
+            sigmas: the OKS tolerance of each point (keypoints; None: the default for every point).
         """
+        self.sigmas = sigmas
         self.confusion = curves.ConfusionAccumulator(n_classes)
         self._boxes = APAccumulator(n_classes)
         self._masks = APAccumulator(n_classes) if task == "instance" else None
@@ -296,8 +320,8 @@ class DetectionEvaluation:
         self.confusion.add(pred["scores"], pred["labels"], gt["labels"], ious)
         if self._points is not None:
             boxes = np.asarray(gt["boxes"], dtype=np.float64).reshape(-1, 4)
-            areas = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
-            oks = oks_matrix(pred["keypoints"], gt["keypoints"], areas, boxes)
+            areas = KEYPOINT_AREA_FACTOR * (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+            oks = oks_matrix(pred["keypoints"], gt["keypoints"], areas, boxes, self.sigmas)
             # COCO ignores poses without labelled points
             unlabelled = ~(np.asarray(gt["keypoints"])[..., 2] > 0).any(1)
             self._points.add(pred["scores"], pred["labels"], gt["labels"], oks, unlabelled)

@@ -148,3 +148,14 @@ def test_cvat_without_a_skeleton_or_with_a_bare_one_gives_nothing():
 def test_cvat_skeleton_without_a_drawing_still_names_the_points():
     rows = [{"id": 1, "name": "body", "type": "skeleton"}, {"id": 2, "name": "a", "parent_id": 1}]
     assert kp.cvat_schema(rows) == (["a"], [])
+
+
+def test_sigmas_follow_the_schema_then_coco_then_the_default():
+    """#878: the OKS tolerance of each point does not depend on how many points there are."""
+    assert kp.sigmas_for(None, 3) == [kp.DEFAULT_SIGMA] * 3
+    assert kp.sigmas_for({"names": ["a", "b"]}, 2) == [kp.DEFAULT_SIGMA] * 2
+    body = {"names": [n.replace("_", " ").title() for n in kp.COCO_BODY]}  # "Left Eye" is COCO's left_eye
+    assert kp.sigmas_for(body, 17) == list(kp.COCO_SIGMAS)
+    assert kp.sigmas_for({"names": ["a", "b"], "sigmas": [0.1, 0.02]}, 2) == [0.1, 0.02]
+    for wrong in ([0.1], [0.1, 0], [0.1, "x"], [0.1, True], "0.1"):
+        assert kp.sigmas_for({"names": ["a", "b"], "sigmas": wrong}, 2) == [kp.DEFAULT_SIGMA] * 2

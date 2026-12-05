@@ -523,6 +523,10 @@ def test_instance_and_pose_report_their_own_scores(w, fake, tmp_path, capsys, ta
     epoch = next(e for e in events(capsys) if e["event"] == "epoch")
     assert f"val_{prefix}_map50_95" in epoch and f"{prefix}_map50" in results["val"]
     assert f"{prefix}_map50" in results["val"]["ultralytics"]
+    if task == "keypoints":  # the OKS of the keypoint mAP is recorded (#878)
+        assert results["oks"] == {"sigmas": [0.07, 0.07], "area_factor": 0.53}
+    else:
+        assert "oks" not in results
 
 
 VAL_BOX = [8.0, 8.0, 48.0, 28.0]  # the object of make_spec, [0.1, 0.2, 0.5, 0.5] of an 80 x 40 photo
