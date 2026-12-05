@@ -86,6 +86,17 @@ test('the dialog shows FiftyOne and the training environment, and removes the en
   assert.deepEqual([del[1], del[2]], ['/api/training/environment', '{"confirm":true}']);
 });
 
+test('the dialog offers the diagnostics package as a download (#849)', async () => {
+  await withApi({ 'GET /api/features': MISSING }, async () => {
+    await f.openFeatures();
+    const dlg = document.querySelector('dialog[open]');
+    const link = dlg.querySelector('#feat-diag-download');
+    assert.equal(link.getAttribute('href'), '/api/diagnostics');
+    assert.ok(link.hasAttribute('download'));
+    dlg.close();
+  });
+});
+
 test('a FiftyOne button is dimmed and aria-disabled without FiftyOne, and back when it is installed (#675)', () => {
   f.setFeatures(null);
   const button = document.createElement('button');

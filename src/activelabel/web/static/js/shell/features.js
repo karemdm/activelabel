@@ -1,6 +1,7 @@
 /* The installed parts (#658, light install #218): FiftyOne is an extra of the Python package and the training
  * packages live in their own environment. GET /api/features says what is there; the dialog shows both, with the
- * command that adds FiftyOne and the removal of the training environment (DELETE /api/training/environment).
+ * command that adds FiftyOne and the removal of the training environment (DELETE /api/training/environment),
+ * and the download of the diagnostics package (GET /api/diagnostics, #849).
  * The buttons that need FiftyOne ask `fiftyoneMissing()` and, when it is missing, say why and how to add it
  * instead of failing when pressed. */
 import { api } from './api.js';
@@ -159,6 +160,15 @@ function environmentCard(env, redraw) {
     error);
 }
 
+/* the zip with the server log, versions, queue, jobs, integrity check and training environment, without secrets */
+function diagnosticsCard() {
+  return el('section', { class: 'card feature-card', 'aria-labelledby': 'feat-diag' },
+    el('div', { class: 'feature-head' }, el('h3', { id: 'feat-diag' }, icon('info', 20), t('features.diag_title'))),
+    el('p', { class: 'muted' }, t('features.diag_help')),
+    el('div', { class: 'form-actions' },
+      el('a', { class: 'btn', id: 'feat-diag-download', href: '/api/diagnostics', download: '' }, icon('download', 16), t('features.diag_download'))));
+}
+
 /** The "Installed parts" dialog. `trigger` gets the focus back when it closes. */
 export async function openFeatures(trigger = null) {
   const body = el('div', { class: 'feature-cards', 'aria-live': 'polite' }, el('p', { class: 'muted' }, t('common.loading')));
@@ -170,7 +180,7 @@ export async function openFeatures(trigger = null) {
   const draw = () => {
     const f = features();
     if (!f) { fill(body, errorState(t('common.load_failed'))); return; }
-    fill(body, fiftyoneCard(f.fiftyone || {}), environmentCard(f.training_environment || {}, draw));
+    fill(body, fiftyoneCard(f.fiftyone || {}), environmentCard(f.training_environment || {}, draw), diagnosticsCard());
   };
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger && trigger.isConnected) trigger.focus(); });
   document.body.appendChild(dlg);

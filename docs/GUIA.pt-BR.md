@@ -60,6 +60,11 @@ instalação, e o resto funciona. *GET /api/features* mostra o que está instala
 de treino ocupa; *DELETE /api/training/environment* remove esse ambiente (o próximo treino instala de novo o
 que precisar).
 
+O log do servidor fica em `<workspace>/logs/activelabel.log`. Em *Componentes instalados*, na página inicial,
+*Baixar diagnóstico* gera um zip com o log, as versões, a fila, as atividades, a verificação de integridade dos
+projetos e o ambiente de treino, para anexar a um relato de problema (senhas, tokens e a pasta pessoal ficam
+de fora).
+
 ## Rodar
 
 ```bash

@@ -66,6 +66,11 @@ command, and the rest works. *GET /api/features* tells what is installed and how
 environment takes; *DELETE /api/training/environment* removes that environment (the next run installs what
 it needs again). See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), *Light install*.
 
+The server log is in `<workspace>/logs/activelabel.log`. *Installed parts*, on the home page, also has
+*Download diagnostics*: a zip with the log, the versions, the queue, the jobs, the integrity check of the
+projects and the training environment, to attach to a problem report (passwords, tokens and the home folder
+are left out).
+
 ## Run
 
 ```bash
