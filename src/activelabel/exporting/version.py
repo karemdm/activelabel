@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,6 +34,8 @@ from activelabel.labels import Label
 from activelabel.tasks import Task
 
 FORMATS = ("yolo", "coco")
+#: Folder of the workspace where the zips of the exports are written (emptied when the server starts).
+EXPORTS_DIR = Path("tmp") / "exports"
 _UNSAFE = re.compile(r'[<>:"\\|?*\x00-\x1f]')
 
 
@@ -381,10 +384,36 @@ def export_version(
         CodedError: unknown format (``export_format_invalid``), a task the format cannot hold
             (``export_regression``, ``export_coco_classification``), a version without images
             (``export_empty``) or whose images left the project (``export_images_missing``).
+        OSError: an image could not be read or the zip could not be written (the zip is then removed).
     """
     data, task, items = _prepare(project_dir, number, fmt, with_images)
-    manifest = Manifest(project_dir)
     texts = (_yolo_files if fmt == "yolo" else _coco_files)(task, data, items)
+    try:
+        _write_zip(Manifest(project_dir), task, items, texts, target, with_images)
+    except BaseException:
+        target.unlink(missing_ok=True)  # a failed export (missing file, full disk...) leaves no partial zip
+        raise
+    return _summary(data, task, items, fmt, with_images)
+
+
+def _write_zip(
+    manifest: Manifest,
+    task: Task,
+    items: list[ExportItem],
+    texts: dict[str, str],
+    target: Path,
+    with_images: bool,
+) -> None:
+    """Write the zip of an export.
+
+    Args:
+        manifest: the images of the project.
+        task: the task of the version.
+        items: the images of the version.
+        texts: path in the zip to text (the label files).
+        target: the zip file to write.
+        with_images: put the image files in the zip.
+    """
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for path, text in texts.items():
             archive.writestr(path, text)
@@ -394,4 +423,26 @@ def export_version(
                 archive.write(
                     manifest.file_path(it.record), f"{folder}{it.group}/{it.name}", zipfile.ZIP_STORED
                 )
-    return _summary(data, task, items, fmt, with_images)
+
+
+def exports_dir(workspace: Path) -> Path:
+    """The folder where the zips of the exports are written, created when missing.
+
+    Args:
+        workspace: the workspace folder.
+
+    Returns:
+        ``<workspace>/tmp/exports``.
+    """
+    folder = workspace / EXPORTS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def clear_exports(workspace: Path) -> None:
+    """Remove the zips a previous server left behind (called when the server starts).
+
+    Args:
+        workspace: the workspace folder.
+    """
+    shutil.rmtree(workspace / EXPORTS_DIR, ignore_errors=True)

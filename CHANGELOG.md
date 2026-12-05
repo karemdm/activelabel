@@ -21,6 +21,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **A failed export of a data split version leaves no file behind** (part of #848). The zip is written in
+  `<workspace>/tmp/exports` (emptied when the server starts) instead of the system's temporary folder, and any
+  error while it is written (an unreadable image, a full disk) removes it.
 - **A workspace written by a newer version is no longer opened** (closes #846). `activelabel serve` stops with a
   message naming the workspace and both format versions, instead of reading it and dropping the newer fields at
   its first write.

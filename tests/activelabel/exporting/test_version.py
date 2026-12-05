@@ -11,7 +11,14 @@ from ann_helpers import make_manifest
 
 from activelabel.annotations.parsing import parse
 from activelabel.errors import CodedError
-from activelabel.exporting.version import check_export, export_version, groups_of
+from activelabel.exporting import version
+from activelabel.exporting.version import (
+    check_export,
+    clear_exports,
+    export_version,
+    exports_dir,
+    groups_of,
+)
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels import Label
 from activelabel.storage import write_json
@@ -267,6 +274,31 @@ def test_images_gone_from_the_project_are_refused_and_counted(tmp_path):
     with pytest.raises(CodedError) as again:
         check_export(project_dir, 1, "yolo", with_images=False)
     assert again.value.params == {"count": 1}  # the deleted record is gone; the file check is for images only
+
+
+def test_an_error_while_writing_leaves_no_partial_zip(tmp_path, monkeypatch):
+    project_dir, _, ids = _setup(tmp_path, ["a.png", "b.png"])
+    _version(project_dir, "detection", {"train": ids}, {i: DETECTION for i in ids})
+    real = zipfile.ZipFile.write
+
+    def fail_on_second(self, filename, arcname=None, *args, **kwargs):
+        if str(arcname).endswith("b.png"):
+            raise OSError("disk full")
+        return real(self, filename, arcname, *args, **kwargs)
+
+    monkeypatch.setattr(version.zipfile.ZipFile, "write", fail_on_second)
+    with pytest.raises(OSError, match="disk full"):
+        export_version(project_dir, 1, "yolo", tmp_path / "o.zip")
+    assert not (tmp_path / "o.zip").exists()
+
+
+def test_the_exports_folder_is_in_the_workspace_and_cleared(tmp_path):
+    folder = exports_dir(tmp_path)
+    assert folder == tmp_path / "tmp" / "exports" and folder.is_dir()
+    (folder / "old.zip").write_bytes(b"zip")
+    clear_exports(tmp_path)
+    assert not folder.exists()
+    clear_exports(tmp_path)  # nothing to clear is fine
 
 
 EYES = {

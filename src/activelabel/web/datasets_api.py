@@ -15,7 +15,7 @@ from starlette.background import BackgroundTask
 
 from activelabel.datasets import DatasetNotFound, DatasetStore, Plan, parse_options, plan_split
 from activelabel.errors import CodedError
-from activelabel.exporting.version import check_export, export_version
+from activelabel.exporting.version import check_export, export_version, exports_dir
 from activelabel.tasks_store import TaskStore
 from activelabel.training.models import ModelStore
 from activelabel.training.runs import QUEUED, RUNNING, RunStore
@@ -331,17 +331,20 @@ def export_dataset(
         The zip, as a download (the temporary file is removed after it is sent).
     """
     project = state.project(project_id)
-    handle, name = tempfile.mkstemp(suffix=".zip", prefix="activelabel-export-")
+    handle, name = tempfile.mkstemp(
+        suffix=".zip", prefix="export-", dir=exports_dir(state.settings.workspace)
+    )
     os.close(handle)
     target = Path(name)
     try:
         export_version(state.store.dir(project_id), number, format, target, images)
-    except DatasetNotFound:
-        target.unlink(missing_ok=True)
-        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
-    except CodedError as error:
-        target.unlink(missing_ok=True)
-        raise bad_request(error) from None
+    except BaseException as error:
+        target.unlink(missing_ok=True)  # a refused or failed export leaves nothing on disk
+        if isinstance(error, DatasetNotFound):
+            raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+        if isinstance(error, CodedError):
+            raise bad_request(error) from None
+        raise
     label = re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-") or "project"
     return FileResponse(
         target,
