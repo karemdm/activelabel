@@ -13,6 +13,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **Boxes to masks keeps the drawn box** (#879). The object gets the outline SAM made and keeps the box a
+  person drew, instead of taking the box of the outline (which was one pixel smaller and moved with the mask).
 - **One pixel convention for polygons** (#879). Polygons made from masks (SAM, segmentation models) now follow
   the pixel edges, like those of CVAT and COCO, instead of the centres of the border pixels, and the training
   workers fill a polygon as pycocotools does instead of with PIL. Before, the mask of a drawn polygon came out

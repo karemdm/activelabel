@@ -280,7 +280,8 @@ def apply_masks(project_dir: Path, found: dict[str, list[dict[str, Any]]], model
     """Turn the boxes SAM segmented into pre-annotations with their outline.
 
     Each object of the worker names the box it was made from (``label`` and ``bbox`` as sent): only a box to
-    segment that is still there, unchanged, is replaced; everything else is left as it is.
+    segment that is still there, unchanged, gets the outline (and keeps its box); everything else is left as
+    it is.
 
     Args:
         project_dir: Folder of the project.
@@ -322,6 +323,7 @@ def apply_masks(project_dir: Path, found: dict[str, list[dict[str, Any]]], model
                     continue
                 source = labels[at]
                 made[0].track, made[0].tags, made[0].attributes = source.track, source.tags, source.attributes
+                made[0].bbox = source.bbox  # the person's box stays: the outline only adds the mask
                 labels[at] = made[0]
                 written += 1
             counts["objects"] += written
@@ -446,6 +448,8 @@ def apply_video_masks(
                 made[0].track = item["track"]
                 if at < len(labels):
                     made[0].tags, made[0].attributes = labels[at].tags, labels[at].attributes
+                    if to_segment(labels[at]):  # a person's box (a key frame) stays; a suggestion is replaced
+                        made[0].bbox = labels[at].bbox
                     labels[at] = made[0]
                 else:
                     labels.append(made[0])
