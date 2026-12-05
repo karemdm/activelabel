@@ -1,4 +1,5 @@
 import io
+import os
 import threading
 import zipfile
 from pathlib import Path
@@ -211,6 +212,37 @@ def test_thumbnail_cached_and_regenerated(manifest, tmp_path):
     assert thumbnail(manifest, record) == path and path.stat().st_mtime_ns == mtime
     path.unlink()
     assert thumbnail(manifest, record).exists()
+
+
+def test_thumbnail_retries_when_windows_holds_the_file(manifest, tmp_path, monkeypatch):
+    ingest_files(manifest, [("a.png", io.BytesIO(_bytes(tmp_path, "a.png", fmt="PNG")))])
+    record = manifest.all()[0]
+    real_replace, failures = os.replace, []
+
+    def flaky(src, dst):
+        if len(failures) < 2:
+            failures.append(src)
+            raise PermissionError("in use")
+        real_replace(src, dst)
+
+    monkeypatch.setattr("activelabel.images.ingest.os.replace", flaky)
+    monkeypatch.setattr("activelabel.storage.RETRY_DELAY", 0)
+    assert thumbnail(manifest, record).exists() and len(failures) == 2
+
+
+def test_thumbnail_keeps_existing_file_when_replace_stays_blocked(manifest, tmp_path, monkeypatch):
+    ingest_files(manifest, [("a.png", io.BytesIO(_bytes(tmp_path, "a.png", fmt="PNG")))])
+    record = manifest.all()[0]
+    target = manifest.project_dir / "thumbs" / f"{record.id}.jpg"
+
+    def blocked(src, dst):
+        target.write_bytes(b"other request")
+        raise PermissionError("in use")
+
+    monkeypatch.setattr("activelabel.images.ingest.os.replace", blocked)
+    monkeypatch.setattr("activelabel.storage.RETRY_DELAY", 0)
+    assert thumbnail(manifest, record) == target
+    assert target.read_bytes() == b"other request" and not list(target.parent.glob("*.part"))
 
 
 def test_report_as_dict_caps_lists():

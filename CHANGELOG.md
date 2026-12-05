@@ -66,6 +66,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **Thumbnails on Windows.** Saving a thumbnail now retries while another request is serving the same file,
+  instead of failing the request (#850).
 - **The server failed every request with opentelemetry-api 1.46.0.** That release breaks FastAPI (`get_logger()`
   TypeError); the dependency is now held below 1.46 (`opentelemetry-api<1.46`).
 - Curation and analysis jobs (#810): two starts at the same time (two tabs, a repeated request) queued the same
