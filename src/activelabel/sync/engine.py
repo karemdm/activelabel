@@ -38,7 +38,7 @@ from activelabel.storage import now, read_json, write_json
 from activelabel.sync import links
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject, RemoteTask
 from activelabel.tasks import CVAT_NO_VALUES_MESSAGE, Task
-from activelabel.tasks_store import ImageTask, TaskStore
+from activelabel.tasks_store import STALE_UPLOAD_SECONDS, ImageTask, TaskStore
 from activelabel.tasks_store import jobs as task_jobs
 
 log = logging.getLogger(__name__)
@@ -677,7 +677,9 @@ def make_plan(
         raise SyncError(CVAT_NO_VALUES_MESSAGE, "cvat_not_for_regression")
     project_dir = store.dir(project_id)
     manifest = Manifest(project_dir)
-    local_tasks = TaskStore(project_dir).load()
+    task_store = TaskStore(project_dir)
+    task_store.close_stale(STALE_UPLOAD_SECONDS)  # a cut-off upload is no longer "open" (as the list shows)
+    local_tasks = task_store.load()
     scoped_tasks, scope_ids = _scope(local_tasks, scope, task_id, job)
     link = links.get_link(project_dir, tool)
     link_items: dict[str, dict[str, Any]] = (link or {}).get("items", {})

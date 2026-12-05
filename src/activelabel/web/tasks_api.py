@@ -25,6 +25,7 @@ from activelabel.tasks_store import (
     ImageTask,
     TaskNotFound,
     TaskStore,
+    as_shown,
     check_job_size,
     clean_name,
     jobs,
@@ -165,9 +166,9 @@ def list_tasks(project_id: int, refresh: bool = False, state: AppState = STATE) 
         ``{tasks}`` in creation order.
     """
     store = _store(state, project_id)
-    store.close_stale(STALE_UPLOAD_SECONDS)  # uploads cut off since the last look are closed and marked
     active, annotated = _sets(state, project_id)
-    views = [task_view(t, active, annotated) for t in store.load()]
+    # an upload cut off shows closed and incomplete; a GET saves nothing (#903), the next change does
+    views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated) for t in store.load()]
     remote = remote_status(state, project_id, refresh)
     configured = credentials.is_configured(credentials.load_settings(state.settings.workspace, "cvat"))
     link = links.get_link(state.store.dir(project_id), "cvat")
@@ -411,6 +412,7 @@ def append_images(project_id: int, task_id: int, files: FILES, state: AppState =
     """
     manifest = state.manifest(project_id)
     store = TaskStore(state.store.dir(project_id))
+    store.close_stale(STALE_UPLOAD_SECONDS)  # a chunk after a long pause finds its task closed, as listed
     with store.locked():  # nothing is stored unless the task exists and is open
         if not _find(store, task_id).open:
             raise ApiError(409, "task_closed", "This task is closed: its images are fixed.")

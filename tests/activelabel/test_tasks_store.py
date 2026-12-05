@@ -5,7 +5,16 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.tasks_store import ImageTask, TaskClosed, TaskNotFound, TaskStore, check_job_size, jobs
+from activelabel.tasks_store import (
+    ImageTask,
+    TaskClosed,
+    TaskNotFound,
+    TaskStore,
+    as_shown,
+    check_job_size,
+    is_stale,
+    jobs,
+)
 
 
 def _task(n: int, job_size: int | None) -> ImageTask:
@@ -136,6 +145,20 @@ def test_an_upload_left_open_is_closed_and_marked_incomplete(tmp_path):
     assert [t.id for t in store.close_stale(3600)] == [2]
     assert [(t.open, t.incomplete) for t in store.load()] == [(False, True), (False, True)]
     assert store.close_stale(0) == []  # nothing is open any more
+
+
+def test_a_cut_off_upload_is_shown_closed_before_it_is_saved_so(tmp_path):
+    store = TaskStore(tmp_path)
+    store.create("A", images=["a"], open=True)
+    fresh = store.load()[0]
+    assert not is_stale(fresh, 3600) and as_shown(fresh, 3600) is fresh
+    _age(tmp_path, 1, 7200)
+    old = store.load()[0]
+    assert is_stale(old, 3600)
+    shown = as_shown(old, 3600)
+    assert (shown.open, shown.incomplete, shown.touched) == (False, True, "")
+    assert store.load()[0].open is True  # showing it saved nothing
+    assert not is_stale(shown, 0)  # a closed task is never stale
 
 
 def test_appending_keeps_an_upload_alive_and_closing_it_is_complete(tmp_path):
