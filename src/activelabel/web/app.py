@@ -18,6 +18,7 @@ from starlette.types import Scope
 from activelabel import __version__
 from activelabel.annotations import cleanup_staging
 from activelabel.config import Settings
+from activelabel.exporting.version import clear_exports
 from activelabel.migrations import migrate
 from activelabel.web import (
     active_learning_api,
@@ -93,7 +94,7 @@ class RevalidatedStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(state: AppState, app: FastAPI) -> AsyncIterator[None]:
-    """Start-up and shutdown: migrate the stored format, recover the queue, clean staging, stop the workers.
+    """Start-up and shutdown: migrate, recover the queue, clean staging and old exports, stop the workers.
 
     Args:
         state: The shared state of the application.
@@ -111,6 +112,7 @@ async def lifespan(state: AppState, app: FastAPI) -> AsyncIterator[None]:
     )
     for project in state.store.list():  # staged annotation files nobody applied or discarded
         cleanup_staging(state.store.dir(project.id))
+    clear_exports(state.settings.workspace)  # zips of exports a previous server left behind
     yield
     state.jobs.shutdown()
     state.runner.shutdown()

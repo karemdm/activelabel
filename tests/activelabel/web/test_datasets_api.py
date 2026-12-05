@@ -1,5 +1,4 @@
 import io
-import tempfile
 import zipfile
 
 from api_client import make_client, upload
@@ -223,19 +222,18 @@ def test_export_downloads_a_zip_of_the_version(tmp_path):
     assert sorted(names) == [f"annotations/instances_{p}.json" for p in ("test", "train", "val")]
 
 
-def test_export_refusals_are_coded_and_a_failed_export_leaves_no_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
-    (tmp_path / "tmp").mkdir()
-    client, _, _ = _setup(tmp_path)
+def test_export_refusals_are_coded_and_a_failed_export_leaves_no_file(tmp_path):
+    client, state, _ = _setup(tmp_path)
+    exports = state.settings.workspace / "tmp" / "exports"
     client.post(BASE, json={})
     for url in (f"{BASE}/1/export", f"{BASE}/1/export/check"):
         bad = client.get(url, params={"format": "voc"})
         assert bad.status_code == 400 and bad.json()["code"] == "export_format_invalid"
         assert client.get(url.replace("/1/", "/9/"), params={"format": "yolo"}).status_code == 404
     assert client.get("/api/projects/9/datasets/1/export", params={"format": "yolo"}).status_code == 404
-    assert list((tmp_path / "tmp").iterdir()) == []  # the download leaves nothing behind either
+    assert list(exports.iterdir()) == []  # the download leaves nothing behind either
     client.get(f"{BASE}/1/export", params={"format": "yolo"})
-    assert list((tmp_path / "tmp").iterdir()) == []
+    assert list(exports.iterdir()) == []
 
 
 def test_preview_and_version_carry_the_grouping_and_the_leak_report(tmp_path):

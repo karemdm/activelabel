@@ -300,7 +300,8 @@ A version can be taken to other tools as a zip: the images and the labels of the
 froze, so pre-annotations are not in it), split as the version is. The version card has *Exportar* (*Export*)
 with one button per format. The server checks first (`/export/check`) and says why a version cannot be
 exported; then the browser downloads `<project>-v<N>-<format>.zip`. The zip is built from the project's images
-and may take a while for a large version. `images=false` leaves the image files out (labels only).
+and may take a while for a large version; it is written in `<workspace>/tmp/exports` (emptied when the server
+starts) and a failed export leaves nothing there. `images=false` leaves the image files out (labels only).
 
 Each part is a *group* (`train`, `val`, `test`; the empty ones are left out). A K-fold version has a group per
 fold (`fold_1`...) and `test`.
