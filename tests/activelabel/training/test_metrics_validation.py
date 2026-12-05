@@ -2,7 +2,8 @@
 
 Covers the classification, segmentation and detection workers and the K-fold ranking of the runner. Every
 worked example carries its derivation in a comment above the assertion. The workers need torch, so the
-``cls``, ``seg`` and ``det`` fixtures skip where torch is absent; ``rank_children`` needs nothing.
+``cls``, ``seg`` and ``det`` fixtures skip where torch is absent; ``rank_children`` and the COCO metrics
+(``coco_metrics``) need nothing.
 """
 
 import math
@@ -15,6 +16,7 @@ import pytest
 from worker_loader import load_worker
 
 from activelabel.training.runner import rank_children
+from activelabel.training.workers import coco_metrics
 
 TOLERANCE = 1e-12
 
@@ -112,7 +114,6 @@ def random_labels(rng: np.random.Generator, n_classes: int, size: int) -> tuple[
 
 def add_image(
     acc: Any,
-    det: Any,
     detections: list[tuple[list[float], int, float]],
     ground_truth: list[tuple[list[float], int]],
 ) -> None:
@@ -120,7 +121,6 @@ def add_image(
 
     Args:
         acc: the accumulator.
-        det: the detection worker module (for ``box_iou``).
         detections: ``(box, class, score)`` of every detection.
         ground_truth: ``(box, class)`` of every object.
     """
@@ -129,7 +129,7 @@ def add_image(
     labels = np.array([d[1] for d in detections], dtype=int)
     gt_boxes = np.array([g[0] for g in ground_truth], dtype=float).reshape(-1, 4)
     gt_labels = np.array([g[1] for g in ground_truth], dtype=int)
-    acc.add(scores, labels, gt_labels, det.box_iou(boxes, gt_boxes))
+    acc.add(scores, labels, gt_labels, coco_metrics.box_iou(boxes, gt_boxes))
 
 
 def keypoint_loader(torch: Any) -> list[Any]:
@@ -318,31 +318,29 @@ def test_segmentation_matches_scikit_learn(seg):
 # ---------------------------------------------------------------------------------------------------------
 
 
-def test_average_precision_is_coco_101_points(det):
+def test_average_precision_is_coco_101_points():
     """The AP interpolates 101 recall points (COCO), not the exact area under the curve (VOC 2010)."""
     # sorted by score: hit, miss, hit, miss with 3 objects
     # precision 1, 1/2, 2/3, 1/2 and recall 1/3, 1/3, 2/3, 2/3; monotone envelope 1, 2/3, 2/3, 1/2
     # recall points 0.00..0.33 (34 points) take 1; 0.34..0.66 (33 points) take 2/3;
     # 0.67..1.00 are never reached and take 0 -> (34 + 33 * 2/3) / 101 = 56 / 101
-    ap = det.average_precision([0.9, 0.8, 0.7, 0.6], [True, False, True, False], 3)
+    ap = coco_metrics.average_precision([0.9, 0.8, 0.7, 0.6], [True, False, True, False], 3)
     assert ap == pytest.approx(56 / 101)
     # the all-points area would be 1/3 * 1 + 1/3 * 2/3 = 5/9 (0.5556): a different number
     assert ap != pytest.approx(5 / 9, abs=1e-4)
     assert 5 / 9 - ap == pytest.approx(1 / 909)  # 5/9 - 56/101 = (505 - 504) / 909
 
 
-def test_two_image_case_matches_pycocotools(det):
+def test_two_image_case_matches_pycocotools():
     """Two images, two classes: the values pycocotools 2.x COCOeval gives (bbox, iscrowd 0)."""
-    acc = det.APAccumulator(2)
+    acc = coco_metrics.APAccumulator(2)
     add_image(
         acc,
-        det,
         [([0, 0, 10, 10], 0, 0.9), ([1, 1, 11, 11], 0, 0.8), ([20, 20, 40, 36], 1, 0.7)],
         [([0, 0, 10, 10], 0), ([20, 20, 40, 40], 1)],
     )
     add_image(
         acc,
-        det,
         [([0, 0, 20, 16], 0, 0.85), ([50, 50, 60, 60], 1, 0.95), ([0, 0, 20, 11], 0, 0.6)],
         [([0, 0, 20, 20], 0)],
     )
@@ -365,37 +363,37 @@ def test_two_image_case_matches_pycocotools(det):
     assert out["per_class"]["b"]["support"] == 1
 
 
-def test_matching_rules(det):
+def test_matching_rules():
     """Threshold equality is a hit, images are matched separately and classes without objects are skipped."""
     # an IoU exactly equal to the threshold counts as a hit
-    acc = det.APAccumulator(1, thresholds=[0.5])
+    acc = coco_metrics.APAccumulator(1, thresholds=[0.5])
     acc.add(np.array([0.9]), np.array([0]), np.array([0]), np.array([[0.5]]))
     assert acc.summary(["a"])["map50"] == 1.0
-    below = det.APAccumulator(1, thresholds=[0.5])
+    below = coco_metrics.APAccumulator(1, thresholds=[0.5])
     below.add(np.array([0.9]), np.array([0]), np.array([0]), np.array([[0.4999]]))
     assert below.summary(["a"])["map50"] == 0.0
     # detections of image 1 never match objects of image 2: the detection sits on an image without the
     # object (false positive) and the object of image 2 is missed -> AP 0 with support 1
-    apart = det.APAccumulator(1, thresholds=[0.5])
+    apart = coco_metrics.APAccumulator(1, thresholds=[0.5])
     apart.add(np.array([0.9]), np.array([0]), np.array([], dtype=int), np.zeros((1, 0)))
     apart.add(np.array([], dtype=float), np.array([], dtype=int), np.array([0]), np.zeros((0, 1)))
     assert apart.summary(["a"])["map50"] == 0.0
     assert apart.summary(["a"])["per_class"]["a"]["support"] == 1
     # class 1 only has a false positive and no object: it is not in per_class nor in the mean
-    mixed = det.APAccumulator(2, thresholds=[0.5])
+    mixed = coco_metrics.APAccumulator(2, thresholds=[0.5])
     mixed.add(np.array([0.9, 0.8]), np.array([0, 1]), np.array([0]), np.array([[1.0], [0.0]]))
     out = mixed.summary(["a", "b"])
     assert list(out["per_class"]) == ["a"]
     assert out["map50"] == 1.0
 
 
-def test_mask_iou_without_masks(det):
+def test_mask_iou_without_masks():
     """Empty mask sets give empty IoU matrices (regression for GitHub issue #344)."""
-    assert det.mask_iou(np.zeros((0, 4, 4)), np.ones((1, 4, 4))).shape == (0, 1)
-    assert det.mask_iou(np.ones((1, 4, 4)), np.zeros((0, 4, 4))).shape == (1, 0)
-    assert det.mask_iou(np.zeros((0, 4, 4)), np.zeros((0, 4, 4))).shape == (0, 0)
-    acc = det.APAccumulator(1)
-    ious = det.mask_iou(np.zeros((0, 4, 4)), np.ones((1, 4, 4)))
+    assert coco_metrics.mask_iou(np.zeros((0, 4, 4)), np.ones((1, 4, 4))).shape == (0, 1)
+    assert coco_metrics.mask_iou(np.ones((1, 4, 4)), np.zeros((0, 4, 4))).shape == (1, 0)
+    assert coco_metrics.mask_iou(np.zeros((0, 4, 4)), np.zeros((0, 4, 4))).shape == (0, 0)
+    acc = coco_metrics.APAccumulator(1)
+    ious = coco_metrics.mask_iou(np.zeros((0, 4, 4)), np.ones((1, 4, 4)))
     acc.add(np.zeros(0), np.zeros(0, dtype=int), np.array([0]), ious)
     # the object is missed: AP 0 but it counts in the support
     out = acc.summary(["a"])
@@ -403,21 +401,21 @@ def test_mask_iou_without_masks(det):
     assert out["per_class"]["a"]["support"] == 1
 
 
-def test_oks_worked_example(det):
+def test_oks_worked_example():
     """OKS of two keypoints with a known offset, with and without a visible second point."""
     gt = np.array([[[10.0, 10.0, 2.0], [30.0, 30.0, 2.0]]])
     pred = np.array([[[12.0, 14.0, 1.0], [30.0, 30.0, 1.0]]])
     areas = np.array([100.0])
     # K = 2 -> sigma = 1/K = 0.5, variance (2 * sigma)^2 = 1, denominator 2 * variance * area = 200
     # point 1: d^2 = 2^2 + 4^2 = 20 -> exp(-20 / 200) = exp(-0.1); point 2 is exact -> exp(0) = 1
-    assert det.oks_matrix(pred, gt, areas)[0, 0] == pytest.approx((math.exp(-0.1) + 1) / 2)
+    assert coco_metrics.oks_matrix(pred, gt, areas)[0, 0] == pytest.approx((math.exp(-0.1) + 1) / 2)
     # point 2 not labelled (visibility 0): only point 1 counts -> OKS = exp(-0.1)
     hidden = gt.copy()
     hidden[0, 1, 2] = 0
-    assert det.oks_matrix(pred, hidden, areas)[0, 0] == pytest.approx(math.exp(-0.1))
+    assert coco_metrics.oks_matrix(pred, hidden, areas)[0, 0] == pytest.approx(math.exp(-0.1))
     # no visible point: the object matches nothing
     blind = np.zeros((1, 2, 3))
-    assert det.oks_matrix(pred, blind, areas)[0, 0] == 0.0
+    assert coco_metrics.oks_matrix(pred, blind, areas)[0, 0] == 0.0
 
 
 def test_keypoint_map_ignores_objects_without_points(det):
