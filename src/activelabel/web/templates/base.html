@@ -12,6 +12,7 @@
         if (q === 'light' || q === 'dark') { localStorage.setItem('vl-theme', q); }
         var saved = localStorage.getItem('vl-theme');
         if (saved === 'light' || saved === 'dark') { document.documentElement.dataset.theme = saved; }
+        if (localStorage.getItem('vl-sidebar') === 'collapsed') { document.documentElement.classList.add('side-collapsed'); }
       } catch (e) { /* storage blocked: follow the system theme */ }
     })();
   </script>
@@ -39,6 +40,12 @@
       </button>
     </nav>
     <div id="side-project" class="side-project"></div>
+    <div class="side-foot">
+      <button type="button" class="side-link side-collapse" id="side-collapse" aria-controls="sidebar" aria-expanded="true">
+        <svg class="side-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M16 10l-2 2 2 2"/></g></svg>
+        <span class="side-label">{{ t('nav.collapse') }}</span>
+      </button>
+    </div>
   </aside>
   <div class="nav-scrim" id="nav-scrim" hidden></div>
   <div class="app-main">
@@ -52,6 +59,11 @@
       </a>
       <nav class="crumbs" id="crumbs" aria-label="{{ t('nav.breadcrumb') }}"></nav>
       <div class="topbar-tools">
+        <button type="button" class="search-btn" id="search-toggle" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" aria-label="{{ t('search.open') }}" title="{{ t('search.open') }}">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></g></svg>
+          <span class="search-btn-label" aria-hidden="true">{{ t('search.button') }}</span>
+          <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
+        </button>
         <div class="lang-switch" role="group" aria-label="{{ t('nav.language') }}">
           {% for code in languages %}
           <a href="?lang={{ code }}" hreflang="{{ code }}" lang="{{ code }}" data-lang="{{ code }}"

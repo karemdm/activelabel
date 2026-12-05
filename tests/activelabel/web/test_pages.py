@@ -157,6 +157,19 @@ def test_the_sidebar_holds_the_queue_and_the_steps_and_opens_as_a_drawer(client)
     assert '<div class="nav-scrim" id="nav-scrim" hidden></div>' in home
 
 
+def test_the_top_bar_searches_and_the_sidebar_folds(client):
+    """#860: the top bar has the search with its shortcut; the sidebar footer has "Recolher menu" with
+    aria-expanded, and the page reads the folded state before it is drawn (no jump on load)."""
+    home = client.get("/?lang=pt").text
+    side = home[home.index('<aside class="sidebar"') : home.index("</aside>")]
+    assert 'id="side-collapse" aria-controls="sidebar" aria-expanded="true"' in side
+    assert "Recolher menu" in side
+    head = home[: home.index("<body")]
+    assert "localStorage.getItem('vl-sidebar') === 'collapsed'" in head
+    assert 'id="search-toggle" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"' in home
+    assert "Ctrl K" in home
+
+
 def test_dynamic_translation_keys_exist():
     en = messages("en")
     wanted = [f"task.{t}" for t in TASKS] + [f"task.{t}.help" for t in TASKS]

@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM(`<!doctype html><html><body>
+  <button type="button" id="search-toggle">Search</button><button type="button" id="other">Other</button>
+</body></html>`, { url: 'http://localhost/projects/7' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, location: window.location, CustomEvent: window.CustomEvent,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+/* jsdom has no modal dialogs: enough of one for the window to open and close */
+window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close = function close() {
+  if (!this.hasAttribute('open')) return;
+  this.removeAttribute('open');
+  this.dispatchEvent(new window.Event('close'));
+};
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { SEARCH_LIMIT, fold, initSearch, searchItems } = await import('../../../src/activelabel/web/static/js/shell/search.js');
+const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
+
+setMessages({
+  'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Datasets',
+  'step.training': 'Training', 'step.models': 'Models', 'search.step_of': 'Step of {project}', 'search.none': 'Nothing found with that name.',
+}, 'en');
+
+const PROJECTS = [
+  { id: 7, name: 'Cats', task: 'detection' },
+  { id: 8, name: 'Pães e bolos', task: 'classification' },
+  { id: 9, name: 'Street trains', task: 'detection' },
+];
+/* the API answers the list of projects */
+globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PROJECTS) });
+const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
+const taskLabel = (task) => ({ detection: 'Detection', classification: 'Classification' }[task]);
+const OPTIONS = { projectId: '7', steps: STEPS, taskLabel };
+const search = initSearch(OPTIONS);
+
+test('fold compares names without case, accents or the spaces around them', () => {
+  assert.equal(fold('  Pães '), 'paes');
+  assert.equal(fold(null), '');
+});
+
+test('with nothing typed: the steps of the project on screen, then the projects', () => {
+  const items = searchItems(PROJECTS, '', OPTIONS);
+  assert.equal(items.length, SEARCH_LIMIT);
+  assert.deepEqual(items.slice(0, 2).map((i) => [i.kind, i.label, i.hint, i.href]), [
+    ['step', 'Images', 'Step of Cats', '/projects/7#images'],
+    ['step', 'Annotations', 'Step of Cats', '/projects/7#annotations'],
+  ]);
+  assert.deepEqual(items.slice(6).map((i) => [i.kind, i.label, i.hint, i.href]), [
+    ['project', 'Cats', 'Detection', '/projects/7'],
+    ['project', 'Pães e bolos', 'Classification', '/projects/8'],
+  ]);
+  /* away from a project there are no steps to find */
+  assert.deepEqual(searchItems(PROJECTS, '', { steps: STEPS }).map((i) => i.kind), ['project', 'project', 'project']);
+});
+
+test('a name that starts with the text comes first; accents and case do not matter', () => {
+  assert.deepEqual(searchItems(PROJECTS, 'tra', { ...OPTIONS, projectId: 7 }).map((i) => i.label), ['Training', 'Street trains']);
+  assert.deepEqual(searchItems(PROJECTS, 'PAES').map((i) => i.href), ['/projects/8']);
+  assert.deepEqual(searchItems(PROJECTS, 'zebra', OPTIONS), []);
+});
+
+test('Ctrl K opens the window over the page, the arrows move, Enter opens the step of the page on screen', async () => {
+  const other = document.getElementById('other');
+  other.focus();
+  let opened = null;
+  document.addEventListener(PANEL_OPEN, (e) => { opened = e.detail.panel; }, { once: true });
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+  assert.ok(search.palette.open);
+  assert.equal(opened, 'search');
+  const input = search.palette.querySelector('[role="combobox"]');
+  assert.equal(document.activeElement, input);
+  await new Promise((resolve) => setTimeout(resolve, 10));   // the projects arrive
+  input.value = 'cur';
+  input.dispatchEvent(new window.Event('input'));
+  const options = search.palette.querySelectorAll('[role="option"]');
+  assert.equal(options.length, 1);
+  assert.equal(input.getAttribute('aria-activedescendant'), options[0].id);
+  assert.equal(options[0].getAttribute('aria-selected'), 'true');
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+  assert.equal(search.palette.open, false);
+  assert.equal(location.hash, '#curation');
+  assert.equal(document.activeElement, other);   // the keyboard goes back where it was
+});
+
+test('the arrows go round the results and a name with no match says so', async () => {
+  document.getElementById('search-toggle').click();
+  assert.ok(search.palette.open);
+  const input = search.palette.querySelector('[role="combobox"]');
+  input.value = 'a';
+  input.dispatchEvent(new window.Event('input'));
+  const count = search.palette.querySelectorAll('[role="option"]').length;
+  assert.ok(count > 1);
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowUp' }));
+  assert.equal(search.palette.querySelector('[aria-selected="true"]').id, `search-opt-${count - 1}`);
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
+  assert.equal(search.palette.querySelector('[aria-selected="true"]').id, 'search-opt-0');
+  input.value = 'zebra';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(search.palette.querySelector('.search-empty').textContent, 'Nothing found with that name.');
+  search.palette.close();
+});

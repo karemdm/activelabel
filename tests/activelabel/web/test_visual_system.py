@@ -285,3 +285,25 @@ def test_the_queue_is_a_row_of_the_sidebar_and_its_panel_fits_a_phone():
         r"left: var\(--space-4\); right: var\(--space-4\); width: auto;",
         CSS,
     )
+
+
+def test_the_sidebar_folds_to_a_column_of_icons_on_a_wide_screen_only():
+    """#860: folded, the sidebar is 64 px of icons whose names stay for screen readers and show in a tooltip;
+    the drawer below 960 px is always unfolded and has no "Recolher menu"."""
+    wide = CSS[CSS.index("@media (min-width: 961px) {") :]
+    wide = wide[: wide.index("\n}\n")]
+    assert ".side-collapsed { --sidebar-w: 64px; }" in wide
+    hidden_label = r"\.side-collapsed \.side-label[^{]*\{ position: absolute; width: 1px; height: 1px;"
+    assert re.search(hidden_label, wide)
+    assert "display: none" not in wide.split(".side-collapsed .side-label")[1].split("}")[0]
+    assert "@media (max-width: 960px) { .side-foot { display: none; } }" in CSS
+    assert re.search(r"^\.side-tip \{ position: fixed; z-index: var\(--z-toast\);", CSS, re.M)
+    assert "pointer-events: none" in CSS[CSS.index(".side-tip {") :].split("}")[0]
+
+
+def test_the_search_palette_keeps_44px_targets_on_a_phone():
+    """#860: the results are rows of 44 px and on a phone the search is a 44 px button with no label."""
+    assert re.search(r"^\.search-opt \{[^}]*min-height: 44px;", CSS, re.M)
+    phone = CSS[CSS.index(".search-empty {") :]
+    assert ".search-btn { width: 44px; min-height: 44px;" in phone
+    assert ".search-btn-label, .search-kbd { display: none; }" in phone

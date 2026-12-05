@@ -10,7 +10,7 @@ import { imagesPanel } from './images.js';
 import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
-import { createStepper } from './stepper.js';
+import { STEPS, createStepper } from './stepper.js';
 import { trainingPanel } from './training.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
@@ -117,7 +117,6 @@ export function initProject() {
     fiftyoneEdited: null,  // answer of GET /annotate: the sessions and how many images were edited in the App (#700)
     editedWatchers: [],  // called with it each time it is read
   };
-  const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
 
   // ---- header, stepper, panels skeleton
   const headerBox = el('header', { class: 'project-head card' });

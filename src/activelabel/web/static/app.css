@@ -98,14 +98,52 @@ code { font-family: var(--font-mono); font-size: 0.9em; word-break: break-all; }
   .topbar-brand { display: inline-flex; }
   .side-link, .step { min-height: 44px; }
 }
-/* on a phone the breadcrumb names only the page itself */
+/* the footer of the sidebar: "Recolher menu" folds it into a column of icons (#860); never in the drawer */
+.side-foot { margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
+.side-collapse[aria-expanded="false"] .side-icon { transform: scaleX(-1); }
+@media (max-width: 960px) { .side-foot { display: none; } }
+@media (min-width: 961px) {
+  .side-collapsed { --sidebar-w: 64px; }
+  .side-collapsed .sidebar { padding-left: var(--space-2); padding-right: var(--space-2); overflow-x: hidden; }
+  .side-collapsed .sidebar .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+  /* the names stay for screen readers; the eye gets them from the tooltip */
+  .side-collapsed .sidebar .brand span, .side-collapsed .side-label, .side-collapsed .side-proj-name, .side-collapsed .step-title, .side-collapsed .step-group-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .side-collapsed .side-link, .side-collapsed .step { position: relative; justify-content: center; padding: 0; min-height: var(--control-h); }
+  .side-collapsed .side-proj { justify-content: center; padding: 0; }
+  .side-collapsed .step-group + .step-group { padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
+  .side-collapsed .step-metric, .side-collapsed .step-pulse { display: none; }
+  .side-collapsed .queue-btn .queue-count { position: absolute; top: 0; right: 2px; min-width: 1rem; padding: 0 0.2rem; font-size: var(--text-2xs); line-height: 1rem; }
+  .side-collapsed .queue-btn.is-running::after { position: absolute; bottom: 4px; right: 8px; }
+}
+.side-tip { position: fixed; z-index: var(--z-toast); transform: translateY(-50%); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--shell-border); background: var(--gray-900); color: var(--gray-0); font-size: var(--text-xs); white-space: nowrap; box-shadow: var(--shadow-lg); pointer-events: none; }
+.side-tip[hidden] { display: none; }
+/* the search of the top bar (#860): a field-like button with its shortcut, and a window of results */
+.search-btn { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-2) 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.search-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.search-btn-label { min-width: 6rem; text-align: left; }
+.search-kbd, .search-esc { padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font: var(--text-2xs)/1.4 var(--font-mono); color: var(--text-secondary); }
+dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px, calc(100vw - 2rem)); }
+.search-field { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-default); color: var(--text-secondary); }
+.search-input { flex: 1; min-width: 0; min-height: var(--control-h); border: 0; background: none; color: var(--text-primary); font: inherit; font-size: var(--text-md); outline: none; }
+.search-input::-webkit-search-cancel-button { display: none; }
+.search-list { max-height: 50vh; overflow-y: auto; margin: 0; padding: var(--space-2); }
+.search-list:empty { display: none; }
+.search-opt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); cursor: pointer; }
+.search-opt[aria-selected="true"] { background: var(--bg-hover); box-shadow: inset 2px 0 0 var(--accent); }
+.search-opt-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-weight: var(--weight-medium); }
+.search-opt-hint { flex: none; color: var(--text-secondary); font-size: var(--text-xs); }
+.search-empty { margin: 0; padding: var(--space-4); }
+@media (max-width: 760px) {
+  .search-btn { width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .search-btn-label, .search-kbd { display: none; }
+}
+/* on a phone the breadcrumb names only the page itself, with the room of the logo (the drawer has it) */
 @media (max-width: 520px) {
+  .topbar .topbar-brand { display: none; }
   .crumbs li:not(:last-child) { display: none; }
   .crumbs li + li::before { content: none; }
 }
 .topbar-tools { display: flex; align-items: center; gap: var(--space-2); }
-/* the queue of heavy work (#603): the top bar button with its count and the panel under it */
-.topbar-tools { position: relative; }
 /* a button that is not available yet but still says why when pressed (a title is never seen on touch, #602) */
 .btn.is-unavailable { opacity: 0.6; cursor: help; }
 /* the installed parts (#658): two cards side by side, a command in a box with Copy */

@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const queue = await import('../../../src/activelabel/web/static/js/cv/queue.js');
-const { HEAVY_KINDS, loadQueue, queueRow, rowsFromQueue } = queue;
+const { HEAVY_KINDS, initQueue, loadQueue, queueRow, rowsFromQueue } = queue;
+const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({
   'job.kind.training': 'Training', 'job.kind.export': 'Model export', 'queue.running': 'Running', 'queue.position': 'Waiting · #{n}',
@@ -59,4 +60,36 @@ test('a row names the work, links to its project step, says where it is and offe
   const running = queueRow({ id: 'e', project_id: 3, project_name: 'Cats', kind: 'export', status: 'running', done: 1, total: 4, message: '', cancel: null }, () => {});
   assert.ok(running.querySelector('[role="progressbar"]'));
   assert.match(running.textContent, /Cannot be cancelled/);
+});
+
+/** Waits (a few ms at a time, up to about a second) until `ok()` is true. */
+async function until(ok) {
+  for (let i = 0; i < 200 && !ok(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  return ok();
+}
+
+test('#860: the queue row of the sidebar has a dot while a job runs, none while the work only waits', async () => {
+  document.body.innerHTML = '<aside id="sidebar"><button type="button" id="queue-toggle" aria-expanded="false"></button></aside>';
+  const button = document.getElementById('queue-toggle');
+  let snapshot = { items: [{ id: 'q1', project_id: 1, kind: 'training', status: 'running' }] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(snapshot) });
+  const panel = initQueue();
+  try {
+    assert.ok(await until(() => button.classList.contains('is-running')));
+    assert.equal(button.querySelector('.queue-count').hidden, false);
+    snapshot = { items: [{ id: 'q2', project_id: 1, kind: 'training', status: 'queued', position: 1 }] };
+    let opened = null;
+    document.addEventListener(PANEL_OPEN, (e) => { opened = e.detail.panel; }, { once: true });
+    panel.open();
+    assert.equal(opened, 'queue');   // the drawer hears it and closes, so the two never overlap
+    assert.ok(await until(() => !button.classList.contains('is-running')));
+    assert.equal(button.querySelector('.queue-count').textContent, '1');
+    panel.close(true);
+    assert.equal(document.activeElement, button);
+    assert.equal(button.getAttribute('aria-expanded'), 'false');
+  } finally {
+    panel.stop();
+    globalThis.fetch = real;
+  }
 });

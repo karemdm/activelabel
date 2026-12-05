@@ -191,6 +191,15 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
 
 ## Screens
 
+Every page shares one frame: a **sidebar** on the left with *Projects*, *Job queue* (Alt+Q opens the same
+panel; a count of the heavy jobs and a dot while one runs) and, on a project page, the project's six steps;
+and a 52 px **top bar** with the breadcrumb, the search, the language and the theme. The search (Ctrl K, or
+Cmd K on a Mac) finds a project by its name and a step of the project on screen; the arrows move, Enter opens,
+Esc closes. *Collapse menu* in the sidebar footer folds it into a 64 px column of icons whose names show in a
+tooltip on hover or keyboard focus; the choice is kept in the browser (`localStorage`, `vl-sidebar`). Below
+960 px the sidebar is a drawer opened by the menu button, always unfolded; the overlay, Esc, a step or a link,
+and a panel that opens over the page (the queue, the search) close it.
+
 1. **Projects** — cards that fill the row: name, `#id`, type, images (active / excluded), annotation
    coverage ("{done} of {total} images annotated"), date. Buttons *New project* and *Import project*.
 2. **New project** — two columns: name and description (the id is automatic),
@@ -198,9 +207,10 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
    segmentation, keypoints) and classes (optional, can come from the annotations). Editing a project
    uses the same layout.
 3. **Project page** — header (name, `#id`, type, edit, delete; the classes stay on one line with *See all*
-   opening the full list) and the six steps in a compact **step bar**: two groups (*Data*, *Model*), a marker
-   on each step (done, needs attention, in progress) and the current step scrolled into view on a narrow
-   screen. Texts and dialogs share one pattern (title with a close button, both staying in view, sticky footer,
+   opening the full list); the six steps are rows of the sidebar in two groups (*Data*, *Model*), each with
+   a marker (done, needs attention, in progress), a short number (active images, annotated images, images
+   with problems, versions, trainings, models) and its status in a tooltip; the current step is highlighted.
+   Texts and dialogs share one pattern (title with a close button, both staying in view, sticky footer,
    Cancel focused in destructive ones, touch targets of at least 36 px and 44 × 44 px on a phone, text of at
    least 12 px). The steps (the three below,
    then *Data split*, *Training* and *Models*, see [DATASETS.md](DATASETS.md) and
