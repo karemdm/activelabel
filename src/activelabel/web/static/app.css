@@ -220,6 +220,7 @@ code { font-family: var(--mono); font-size: 0.9em; word-break: break-all; }
 .btn.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--primary); }
 .btn.danger { background: var(--danger); color: var(--surface); border-color: var(--danger); }
+.btn.danger:hover:not(:disabled) { filter: brightness(1.08); background: var(--danger); }
 .btn.danger-outline { color: var(--danger); border-color: var(--danger); }
 .btn.big { min-height: 52px; font-size: var(--font-lg); padding: 0.6rem 1.6rem; }
 .btn.small { min-height: var(--touch); padding: 0.15rem 0.7rem; font-size: var(--font-sm); }

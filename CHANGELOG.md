@@ -20,6 +20,8 @@ the release notes, generated from the merged pull requests and grouped by label 
   safety copy is made first.
 
 ### Fixed
+- **Red buttons keep their color on hover.** The hover style of plain buttons turned the text of a delete button
+  white on a light background, so the button almost disappeared under the mouse.
 
 - **A workspace written by a newer version is no longer opened** (closes #846). `activelabel serve` stops with a
   message naming the workspace and both format versions, instead of reading it and dropping the newer fields at
