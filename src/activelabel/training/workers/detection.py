@@ -37,7 +37,7 @@ from torchvision.transforms.functional import pil_to_tensor
 
 try:
     from activelabel.training.workers import augment, curves, hf_models, options
-    from activelabel.training.workers.coco_metrics import APAccumulator, box_iou, mask_iou, oks_matrix
+    from activelabel.training.workers.coco_metrics import DetectionEvaluation, box_iou
     from activelabel.training.workers.common import (
         SpecError,
         emit,
@@ -52,7 +52,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import curves  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from coco_metrics import APAccumulator, box_iou, mask_iou, oks_matrix  # type: ignore[no-redef]
+    from coco_metrics import DetectionEvaluation, box_iou  # type: ignore[no-redef]
     from common import (  # type: ignore[no-redef]
         SpecError,
         emit,
@@ -667,10 +667,7 @@ def _evaluate_batches(
         The dict of :func:`evaluate` without the suggestions and the matrix, and the images of the part as a
         ``curves.ConfusionAccumulator`` (the matrix needs the suggested threshold, known only at the end).
     """
-    confusion = curves.ConfusionAccumulator(len(classes))
-    boxes_ap = APAccumulator(len(classes))
-    masks_ap = APAccumulator(len(classes)) if task == "instance" else None
-    points_ap = APAccumulator(len(classes)) if task == "keypoints" else None
+    evaluation = DetectionEvaluation(len(classes), task)
     correct = total = 0
     with torch.no_grad():
         for images, targets in loader:
@@ -679,40 +676,21 @@ def _evaluate_batches(
                 pred = {
                     "boxes": out["boxes"].cpu().numpy(),
                     "scores": out["scores"].cpu().numpy(),
-                    "labels": out["labels"].cpu().numpy(),
+                    "labels": out["labels"].cpu().numpy() - 1,
                 }
                 gt = {k: v.numpy() for k, v in tgt.items()}
-                ious = box_iou(pred["boxes"], gt["boxes"])
-                boxes_ap.add(pred["scores"], pred["labels"] - 1, gt["labels"] - 1, ious)
-                if masks_ap is not None:
-                    masks = (out["masks"][:, 0] > 0.5).cpu().numpy()
-                    ious = mask_iou(masks, gt["masks"])
-                    masks_ap.add(pred["scores"], pred["labels"] - 1, gt["labels"] - 1, ious)
-                # the matrix pairs as the curves do: by mask IoU for instances, by box IoU otherwise
-                confusion.add(pred["scores"], pred["labels"] - 1, gt["labels"] - 1, ious)
-                if points_ap is not None:
+                gt["labels"] = gt["labels"] - 1
+                if task == "instance":
+                    pred["masks"] = (out["masks"][:, 0] > 0.5).cpu().numpy()
+                if task == "keypoints":
                     pred["keypoints"] = out["keypoints"].cpu().numpy()
-                    areas = (gt["boxes"][:, 2] - gt["boxes"][:, 0]) * (gt["boxes"][:, 3] - gt["boxes"][:, 1])
-                    ious = oks_matrix(pred["keypoints"], gt["keypoints"], areas, gt["boxes"])
-                    unlabelled = ~(gt["keypoints"][..., 2] > 0).any(1)  # COCO ignores poses without points
-                    points_ap.add(pred["scores"], pred["labels"] - 1, gt["labels"] - 1, ious, unlabelled)
                     hit, seen = pck_counts(pred, gt)
                     correct, total = correct + hit, total + seen
-    result: dict[str, Any] = boxes_ap.summary(classes)
-    # the curves follow the objects the task draws: masks for instances, boxes otherwise
-    drawn = masks_ap.curve_report(classes, "mask") if masks_ap is not None else None
-    result["curves"] = drawn or boxes_ap.curve_report(classes, "box")
-    if masks_ap is not None:
-        masks_summary = masks_ap.summary(classes)
-        result["mask_map50"] = masks_summary["map50"]
-        result["mask_map50_95"] = masks_summary["map50_95"]
-        result["mask_per_class"] = masks_summary["per_class"]
-    if points_ap is not None:
-        points_summary = points_ap.summary(classes)
-        result["kp_map50"] = points_summary["map50"]
-        result["kp_map50_95"] = points_summary["map50_95"]
+                evaluation.add(pred, gt)
+    result = evaluation.result(classes)
+    if task == "keypoints":
         result["pck"] = correct / total if total else 0.0
-    return result, confusion
+    return result, evaluation.confusion
 
 
 def epoch_scores(result: dict[str, Any]) -> dict[str, float]:

@@ -96,3 +96,34 @@ def test_ignored_objects_follow_coco():
     only = coco_metrics.APAccumulator(1, thresholds=[0.5])
     only.add([0.9], [0], [0], np.array([[0.7]]), ignore=[True])
     assert only.summary(["a"]) == {"map50": 0.0, "map50_95": 0.0, "per_class": {}}
+
+
+def test_oks_of_an_object_without_points_uses_its_enlarged_box():
+    """COCO: with no labelled point, each predicted point is measured to the box enlarged 3x (0 inside)."""
+    gt = np.zeros((1, 2, 3))
+    box = np.array([[10.0, 10.0, 20.0, 20.0]])  # enlarged: 0..30 on both axes
+    inside = np.array([[[5.0, 5.0, 1], [25.0, 25.0, 1]]])
+    assert coco_metrics.oks_matrix(inside, gt, [100.0], box)[0, 0] == pytest.approx(1.0)
+    outside = np.array([[[40.0, 15.0, 1], [15.0, 15.0, 1]]])  # 10 px right of the enlarged box
+    # sigma 1/2 -> variance 1, denominator 2 * 1 * 100: (exp(-100 / 200) + 1) / 2
+    assert coco_metrics.oks_matrix(outside, gt, [100.0], box)[0, 0] == pytest.approx((np.exp(-0.5) + 1) / 2)
+    assert coco_metrics.oks_matrix(inside, gt, [100.0])[0, 0] == 0.0  # without boxes: no fallback
+
+
+def test_detection_evaluation_scores_boxes_masks_and_points():
+    """One evaluator for every worker: boxes always, masks or OKS by task, the matrix by the drawn shape."""
+    masks = np.zeros((1, 20, 20), bool)
+    masks[0, 2:12, 2:12] = True
+    gt = {"boxes": np.array([[2.0, 2.0, 12.0, 12.0]]), "labels": np.array([0]), "masks": masks}
+    shifted = np.zeros((1, 20, 20), bool)
+    shifted[0, 2:12, 4:14] = True  # mask IoU 80/120: a hit at 0.5, a miss from 0.7 on
+    pred = {"boxes": gt["boxes"], "scores": np.array([0.9]), "labels": np.array([0]), "masks": shifted}
+    instance = coco_metrics.DetectionEvaluation(2, "instance")
+    instance.add(pred, gt)
+    result = instance.result(["a", "b"])
+    assert result["map50_95"] == 1.0 and result["mask_map50"] == 1.0 and 0 < result["mask_map50_95"] < 1
+    assert result["curves"]["match"] == "mask" and "kp_map50" not in result
+    points = coco_metrics.DetectionEvaluation(2, "keypoints")
+    gt_points = {"boxes": gt["boxes"], "labels": gt["labels"], "keypoints": np.array([[[5.0, 5.0, 2]]])}
+    points.add({**pred, "keypoints": np.array([[[5.0, 5.0, 1]]])}, gt_points)
+    assert points.result(["a", "b"])["kp_map50_95"] == 1.0

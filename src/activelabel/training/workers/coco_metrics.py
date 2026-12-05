@@ -251,3 +251,78 @@ def oks_matrix(pred: Array, gt: Array, areas: Array, boxes: Array = None) -> Arr
         fallback = np.exp(-(outside**2).sum(-1) / scale[None, :, None]).mean(-1)
         out = np.where(counts > 0, out, fallback)
     return out
+
+
+class DetectionEvaluation:
+    """The mAP, curves and confusion matrix of one part, from the detections and objects of each image.
+
+    The torchvision/transformers worker and the YOLO worker give their predictions here, so their numbers
+    come from the same matching and the same AP: box AP always, mask AP for instances (``task`` ``instance``)
+    and OKS AP for keypoints (a pose without labelled points is ignored, as COCO does). The curves follow the
+    objects the task draws (masks for instances, boxes otherwise) and so does the confusion matrix.
+
+    Attributes:
+        confusion: the images of the part as a ``curves.ConfusionAccumulator`` (its matrix needs the suggested
+            threshold, known only at the end).
+    """
+
+    def __init__(self, n_classes: int, task: str) -> None:
+        """Start empty.
+
+        Args:
+            n_classes: number of classes (0-based indices below it are counted).
+            task: ``detection``, ``instance`` or ``keypoints``.
+        """
+        self.confusion = curves.ConfusionAccumulator(n_classes)
+        self._boxes = APAccumulator(n_classes)
+        self._masks = APAccumulator(n_classes) if task == "instance" else None
+        self._points = APAccumulator(n_classes) if task == "keypoints" else None
+
+    def add(self, pred: dict[str, Array], gt: dict[str, Array]) -> None:
+        """Add one image.
+
+        Args:
+            pred: the detections: ``boxes`` (xyxy pixels), ``scores``, ``labels`` (0-based) and, by task,
+                ``masks`` (``(N, H, W)``, above 0 inside) or ``keypoints`` (``(N, K, 3)`` pixels).
+            gt: the objects: ``boxes``, ``labels`` (0-based) and, by task, ``masks`` or ``keypoints``
+                (``(M, K, 3)``, visibility 0 for a point not labelled).
+        """
+        ious = box_iou(pred["boxes"], gt["boxes"])
+        self._boxes.add(pred["scores"], pred["labels"], gt["labels"], ious)
+        if self._masks is not None:
+            ious = mask_iou(pred["masks"], gt["masks"])
+            self._masks.add(pred["scores"], pred["labels"], gt["labels"], ious)
+        # the matrix pairs as the curves do: by mask IoU for instances, by box IoU otherwise
+        self.confusion.add(pred["scores"], pred["labels"], gt["labels"], ious)
+        if self._points is not None:
+            boxes = np.asarray(gt["boxes"], dtype=np.float64).reshape(-1, 4)
+            areas = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+            oks = oks_matrix(pred["keypoints"], gt["keypoints"], areas, boxes)
+            # COCO ignores poses without labelled points
+            unlabelled = ~(np.asarray(gt["keypoints"])[..., 2] > 0).any(1)
+            self._points.add(pred["scores"], pred["labels"], gt["labels"], oks, unlabelled)
+
+    def result(self, classes: list[str]) -> dict[str, Any]:
+        """The scores of the part.
+
+        Args:
+            classes: class names, in index order.
+
+        Returns:
+            ``map50``, ``map50_95``, ``per_class`` and ``curves`` (precision x recall and F1 x confidence of
+            each class) plus ``mask_map50``, ``mask_map50_95`` and ``mask_per_class`` (instances) or
+            ``kp_map50`` and ``kp_map50_95`` (keypoints).
+        """
+        out: dict[str, Any] = self._boxes.summary(classes)
+        # the curves follow the objects the task draws: masks for instances, boxes otherwise
+        drawn = self._masks.curve_report(classes, "mask") if self._masks is not None else None
+        out["curves"] = drawn or self._boxes.curve_report(classes, "box")
+        if self._masks is not None:
+            masks = self._masks.summary(classes)
+            out.update(
+                mask_map50=masks["map50"], mask_map50_95=masks["map50_95"], mask_per_class=masks["per_class"]
+            )
+        if self._points is not None:
+            points = self._points.summary(classes)
+            out.update(kp_map50=points["map50"], kp_map50_95=points["map50_95"])
+        return out
