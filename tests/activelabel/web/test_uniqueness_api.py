@@ -69,6 +69,19 @@ def test_the_scores_are_computed_and_shown(client):
     assert done["status"] == "done" and len(done["scores"]) == 6 and done["outdated"] is False
 
 
+def test_polling_can_leave_the_scores_out(client):
+    """A light answer while the computation runs (#902): the state without the score of every image."""
+    test_client, state, _ = client
+    save_vectors(state)
+    test_client.post(URL)
+    done = wait_for(finished(test_client))
+    light = test_client.get(URL, params={"scores": "false"}).json()
+    assert "scores" not in light and light["scored"] == len(done["scores"]) == 6
+    assert {k: v for k, v in done.items() if k != "scores"} == {
+        k: v for k, v in light.items() if k != "scored"
+    }
+
+
 def test_one_computation_at_a_time_and_cancel(client, monkeypatch):
     test_client, state, _ = client
     save_vectors(state)

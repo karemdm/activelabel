@@ -41,6 +41,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   page. Without these parameters the answer is unchanged. The gallery controls come with the gallery
   redesign.
 
+- **A light answer to poll the uniqueness scoring** (#902). `GET .../curation/uniqueness?scores=false` answers
+  the state without the score of every image (`scored` says how many), and the check against the active
+  images now runs only once the scoring is done. Without the parameter the answer is unchanged.
+
 - **An access token when the server listens on the network** (#903). `serve --host` with an address other
   than loopback used to let any machine of the network read and change everything. It now makes a token for
   each run and prints the address to open with it; the first visit turns it into an `HttpOnly`,

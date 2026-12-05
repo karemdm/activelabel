@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-def _shown(state: AppState, project_id: int) -> dict[str, Any]:
+def _shown(state: AppState, project_id: int, scores: bool = True) -> dict[str, Any]:
     """The state of the uniqueness with ``outdated`` and ``other_model``.
 
     ``outdated``: the scored images differ from the active ones. ``other_model``: the similarity map now was
@@ -24,36 +24,42 @@ def _shown(state: AppState, project_id: int) -> dict[str, Any]:
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
+        scores: Keep the ``scores`` in the answer; False answers ``scored`` (how many) instead, for polling.
 
     Returns:
-        The saved state (``{}`` when it was never computed); the ``scores`` stay in it.
+        The saved state (``{}`` when it was never computed).
     """
     state.project(project_id)  # 404 for an unknown project
     data = uniqueness_job.state(state.runner, state.store.dir(project_id))
     if not data:
         return {}
-    active = {r.id for r in state.manifest(project_id).active()}
     scored = data.get("scores")
     outdated = False
     if data.get("status") == "done" and isinstance(scored, dict):  # images without embeddings are `missing`
+        active = {r.id for r in state.manifest(project_id).active()}  # only once done (#902)
         outdated = bool(set(scored) - active) or len(active - set(scored)) != data.get("missing", 0)
+    if not scores:
+        data = {k: v for k, v in data.items() if k != "scores"}
+        data["scored"] = len(scored) if isinstance(scored, dict) else 0
     map_model = similarity.SimilarityStore(state.store.dir(project_id)).read().get("backbone")
     other_model = bool(map_model and data.get("backbone") and map_model != data["backbone"])
     return {**data, "outdated": outdated, "other_model": other_model}
 
 
 @router.get("/projects/{project_id}/curation/uniqueness")
-def uniqueness_state(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def uniqueness_state(project_id: int, scores: bool = True, state: AppState = STATE) -> dict[str, Any]:
     """The uniqueness of a project: state of the computation and, once done, the score of each image.
 
     Args:
         project_id: Id of the project.
+        scores: ``false`` leaves the scores out (``scored`` says how many): a light answer to poll while the
+            computation runs (#902).
         state: The shared state of the application.
 
     Returns:
         The saved state (``{}`` when it was never computed) with ``outdated``.
     """
-    return _shown(state, project_id)
+    return _shown(state, project_id, scores)
 
 
 @router.post("/projects/{project_id}/curation/uniqueness")
