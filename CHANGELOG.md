@@ -60,6 +60,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Changed
 
+- **Opening a thumbnail or an image file no longer rebuilds every record of the project** (#902). Reading
+  one image used to build one record per image of the manifest; a page of 240 thumbnails of a project with
+  50 000 images built 12 million. The parsed manifest now keeps an index by id, valid while the file is the
+  same, and one image builds one record. The file format is unchanged.
+
 - **Training: a warning when rebalanced sampling and inverse class weights are both on** (#884). For
   classification and semantic segmentation, `sampling` `balanced` or `repeat_factor` together with
   `class_weights=inverse` favours the rare classes twice. The new-run dialog now says so (for a grid, how many
