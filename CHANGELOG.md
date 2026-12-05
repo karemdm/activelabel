@@ -11,6 +11,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+## 0.6.2 - 2026-12-05
+
 ### Added
 
 - **Download diagnostics** (closes #849). *Installed parts* has a button that downloads a zip with the server log,
