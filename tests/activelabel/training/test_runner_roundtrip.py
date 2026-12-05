@@ -20,6 +20,7 @@ from api_client import make_client, upload
 from PIL import Image, ImageDraw
 from sample_images import make_image
 
+from activelabel import preannotate
 from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels import AnnotationSet, Label, save_annotations
@@ -34,6 +35,7 @@ SIZES = [(64, 48), (80, 40)]  # width, height: never square, alternating per ima
 IMAGES = 10
 SPLIT = {"train": 60, "val": 20, "test": 20}
 KEYPOINT_NAMES = ["head", "hand", "foot"]
+PAINT_SCALE = 4  # paint() draws the rings this many times larger
 
 Ring = tuple[tuple[float, float], ...]
 
@@ -355,7 +357,10 @@ def poly(*rings: Ring, bbox: tuple[float, float, float, float] | None = None, cl
 
 
 def paint(rings: tuple[Ring, ...], width: int, height: int, value: int = 1) -> np.ndarray:
-    """An independent rendering of rings (absolute pixels) with PIL.
+    """An independent rendering of rings (absolute pixels, pixel-edge convention) with PIL.
+
+    PIL takes an integer coordinate as a pixel centre: the rings are drawn four times larger and each pixel
+    reads the sub-pixel at its centre (4c + 2 is 4 (c + 0.5)), so a pixel is inside when its centre is.
 
     Args:
         rings: the rings.
@@ -366,11 +371,11 @@ def paint(rings: tuple[Ring, ...], width: int, height: int, value: int = 1) -> n
     Returns:
         ``(height, width)`` uint8 array.
     """
-    image = Image.new("L", (width, height), 0)
+    image = Image.new("L", (width * PAINT_SCALE, height * PAINT_SCALE), 0)
     draw = ImageDraw.Draw(image)
     for ring in rings:
-        draw.polygon([tuple(p) for p in ring], fill=value)
-    return np.array(image, dtype=np.uint8)
+        draw.polygon([(x * PAINT_SCALE, y * PAINT_SCALE) for x, y in ring], fill=value)
+    return np.array(image, dtype=np.uint8)[PAINT_SCALE // 2 :: PAINT_SCALE, PAINT_SCALE // 2 :: PAINT_SCALE]
 
 
 def iou(a: np.ndarray, b: np.ndarray) -> float:
@@ -729,6 +734,17 @@ def test_polygon_with_two_rings_fills_both_and_a_nested_ring_is_not_a_hole(det: 
     assert det.polygon_mask([outer, inner], 100, 100)[50, 50] == 1  # documented: rings are not holes
     classes = seg.rasterize_mask([{"label": 0, "polygons": [outer, inner]}], 100, 100, ["a"])
     assert classes.getpixel((50, 50)) == 1
+
+
+@pytest.mark.parametrize("side", [5, 10, 32])
+def test_mask_to_polygon_to_training_mask_is_the_same_mask(det: Any, seg: Any, side: int) -> None:
+    """#879: a mask made into a polygon (SAM, models) comes back pixel for pixel in both training workers."""
+    mask = np.zeros((60, 70), dtype=bool)
+    mask[7 : 7 + side, 9 : 9 + side] = True
+    rings = preannotate.mask_polygons(mask, min_region=0)
+    assert (det.polygon_mask(rings, 70, 60) == mask).all()
+    classes = np.array(seg.rasterize_mask([{"label": 0, "polygons": rings}], 70, 60, ["a"]))
+    assert (classes == mask).all()
 
 
 # ---------------------------------------------------------------------------------------------------

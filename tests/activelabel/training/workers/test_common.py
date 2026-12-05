@@ -21,6 +21,21 @@ def events(capsys):
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 
+def test_fill_rings_takes_the_pixels_whose_centre_is_inside(common):
+    """#879: pixel-edge convention, the mask pycocotools gives for the same polygons."""
+    square = [[0.5, 0.5], [0.6, 0.5], [0.6, 0.6], [0.5, 0.6]]
+    mask = common.fill_rings([square], 100, 100)
+    assert mask.dtype == bool and mask.sum() == 100 and mask[50:60, 50:60].all()
+    # right triangle (0, 0) (4, 0) (0, 4) on 4 x 4: the centres (c + 0.5, r + 0.5) with c + r < 3 -> rows of
+    # 3, 2, 1 and 0 pixels = 6, as pycocotools
+    assert common.fill_rings([[[0, 0], [1, 0], [0, 1]]], 4, 4).sum() == 6
+    # a ring inside another is not a hole; points outside the image are clamped; under 3 points fill nothing
+    inner = [[0.52, 0.52], [0.58, 0.52], [0.58, 0.58]]
+    assert common.fill_rings([square, inner], 100, 100).sum() == 100
+    assert common.fill_rings([[[-1, -1], [2, -1], [2, 2], [-1, 2]]], 7, 5).all()
+    assert not common.fill_rings([[[0, 0], [1, 1]]], 7, 5).any() and not common.fill_rings(None, 7, 5).any()
+
+
 def test_emit_prints_one_json_line(common, capsys):
     common.emit("log", message="hi")
     assert events(capsys) == [{"event": "log", "message": "hi"}]

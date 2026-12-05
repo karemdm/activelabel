@@ -46,6 +46,13 @@ def test_rasterize_background_box_only_and_degenerate(worker):
     assert dict((v, c) for c, v in mask.getcolors())[2] == 25
     assert {v for _, v in mask.getcolors()} == {0, 2}
     assert worker.count_box_only({"train": [{"objects": objs}], "val": [{"objects": [objs[0]]}]}) == 2
+
+
+def test_rasterize_a_square_with_pixel_edges(worker):
+    """#879: a polygon with edges on 50 and 60 paints 10 x 10 pixels, as pycocotools (PIL painted 11 x 11)."""
+    ring = [[0.5, 0.5], [0.6, 0.5], [0.6, 0.6], [0.5, 0.6]]
+    mask = worker.rasterize_mask([{"label": 0, "polygons": [ring]}], 100, 100, CLASSES)
+    assert dict((v, c) for c, v in mask.getcolors())[1] == 100
     with pytest.raises(worker.SpecError):
         worker.rasterize_mask([{"label": "bird", "bbox": [0, 0, 1, 1]}], 4, 4, CLASSES)
     with pytest.raises(worker.SpecError):

@@ -129,6 +129,12 @@ def test_polygon_mask_size(w):
     assert w.polygon_mask(None, 7, 5).sum() == 0
 
 
+def test_polygon_mask_fills_a_square_with_pixel_edges_like_pycocotools(w):
+    """#879: edges on 50 and 60 are 10 x 10 pixels (pycocotools); PIL drew 11 x 11 = 121."""
+    mask = w.polygon_mask([[[0.5, 0.5], [0.6, 0.5], [0.6, 0.6], [0.5, 0.6]]], 100, 100)
+    assert mask.sum() == 100 and mask[50:60, 50:60].all()
+
+
 def test_keypoints(w):
     arr = w.keypoints_array([[0.5, 0.5, 2], [0.1, 0.1, 0]], 3, 10, 20)
     assert arr.tolist() == [[5.0, 10.0, 2.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]

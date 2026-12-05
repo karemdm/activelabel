@@ -213,7 +213,7 @@ Supported: classification, detection, keypoints, **regression** (the values of t
 (torchvision; semantic segmentation also with the segmentation_models_pytorch family; Hugging Face transformers: SegFormer, DETR, RT-DETR
 and Mask2Former). A segmentation model predicts masks; the worker (which has no OpenCV) sends each mask as a
 run-length code of at most a fixed size on its longer side, and ActiveLabel turns it into polygons: the
-outer outline of every region (holes are not kept), regions smaller than `min_region` of the image (0.02 % by
+outer outline of every region along the pixel edges, as in CVAT and COCO (holes are not kept), regions smaller than `min_region` of the image (0.02 % by
 default) are dropped as noise, and each outline is simplified (Douglas-Peucker, tolerance `simplify` of its
 perimeter, 0.4 % by default, at least one pixel). An instance gives one object with all its regions as rings; the mask of a whole class from a
 semantic model becomes one object per region. Every polygon object also gets its bounding box. YOLO

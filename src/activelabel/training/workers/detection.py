@@ -27,7 +27,7 @@ from typing import Any
 import numpy as np
 import torch
 import torchvision
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 from torch.utils.data import DataLoader
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 from torchvision.models.detection.keypoint_rcnn import KeypointRCNNPredictor
@@ -39,6 +39,7 @@ try:
     from activelabel.training.workers.common import (
         SpecError,
         emit,
+        fill_rings,
         report_step,
         run,
         save_checkpoint,
@@ -49,7 +50,15 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import curves  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import (  # type: ignore[no-redef]
+        SpecError,
+        emit,
+        fill_rings,
+        report_step,
+        run,
+        save_checkpoint,
+        seed_everything,
+    )
 
 METRICS = ("map50_95", "map50")
 TASKS = ("detection", "instance", "keypoints")
@@ -106,7 +115,7 @@ def load_spec(path: str | Path) -> dict[str, Any]:
 
 
 def polygon_mask(polygons: list[list[list[float]]] | None, width: int, height: int) -> Array:
-    """``(height, width)`` uint8 mask, 1 inside the rings (relative points), drawn with PIL.
+    """``(height, width)`` uint8 mask, 1 inside the rings (relative points, pixel-edge convention).
 
     Args:
         polygons: Rings of relative ``[x, y]`` points (``None`` or empty gives an empty mask).
@@ -114,15 +123,9 @@ def polygon_mask(polygons: list[list[list[float]]] | None, width: int, height: i
         height: Mask height in pixels.
 
     Returns:
-        The mask array.
+        The mask array, the pixels pycocotools would fill (see ``common.fill_rings``).
     """
-    image = Image.new("L", (width, height), 0)
-    draw = ImageDraw.Draw(image)
-    for ring in polygons or []:
-        points = [(min(max(p[0], 0.0), 1.0) * width, min(max(p[1], 0.0), 1.0) * height) for p in ring]
-        if len(points) >= 3:
-            draw.polygon(points, fill=1)
-    return np.array(image, dtype=np.uint8)
+    return fill_rings(polygons, width, height).astype(np.uint8)
 
 
 def keypoints_array(keypoints: list[list[float]] | None, count: int, width: int, height: int) -> Array:

@@ -74,6 +74,25 @@ def test_mask_polygons_drop_specks():
     assert all(0 <= x <= 1 and 0 <= y <= 1 for x, y in rings[0])
 
 
+@pytest.mark.parametrize("side", [5, 10, 32])
+def test_mask_polygons_follow_the_pixel_edges(side):
+    """#879: the ring of a square of pixels runs on its edges (CVAT/COCO), not through the border centres."""
+    mask = np.zeros((50, 60), dtype=bool)
+    mask[7 : 7 + side, 9 : 9 + side] = True
+    (ring,) = preannotate.mask_polygons(mask, min_region=0)
+    xs, ys = sorted({x * 60 for x, _ in ring}), sorted({y * 50 for _, y in ring})
+    assert xs == pytest.approx([9, 9 + side], abs=1e-4) and ys == pytest.approx([7, 7 + side], abs=1e-4)
+
+
+def test_mask_polygons_keep_the_inner_corner_of_an_l():
+    mask = np.zeros((40, 40), dtype=bool)
+    mask[8:24, 8:16] = True  # a 16 x 8 column
+    mask[16:24, 16:24] = True  # and an 8 x 8 foot on its right
+    (ring,) = preannotate.mask_polygons(mask, min_region=0)
+    corners = {(round(x * 40), round(y * 40)) for x, y in ring}
+    assert corners == {(8, 8), (16, 8), (16, 16), (24, 16), (24, 24), (8, 24)}  # (16, 16): the inner corner
+
+
 def test_mask_labels_instance_and_semantic():
     mask = np.zeros((40, 80), dtype=bool)
     mask[10:30, 10:30] = True
