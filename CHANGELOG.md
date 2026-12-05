@@ -35,6 +35,8 @@ the release notes, generated from the merged pull requests and grouped by label 
   resume (a sync, an import) is written to the log and listed as `interrupted` in the work queue (#850).
 - **A finished job never shows its end time empty.** The end time is now recorded before the status turns to done,
   failed or cancelled, so a poll that sees the final status always finds both (#850).
+- **`--open` waits for the server.** The browser opened before the migrations and the server were ready, so the
+  first page could be "connection refused"; it now opens once the server accepts connections (#850).
 - **Red buttons keep their color on hover.** The hover style of plain buttons turned the text of a delete button
   white on a light background, so the button almost disappeared under the mouse.
 
