@@ -31,6 +31,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   objects from the same code. Ultralytics' numbers of the best epoch stay in `val.ultralytics`, and the epochs
   and the choice of the best one still follow them. Old results are read as they are; they have no
   `map_source`.
+- **The comparison marks a YOLO mAP from Ultralytics** (#882). A YOLO run or model scored by Ultralytics' own
+  validation (before the shared COCO evaluation) is tagged *Ultralytics mAP* in the comparison of models and
+  of runs, and a warning appears when the chosen columns mix it with COCO mAPs. Nothing changes in the saved
+  results.
 - **Boxes to masks keeps the drawn box** (#879). The object gets the outline SAM made and keeps the box a
   person drew, instead of taking the box of the outline (which was one pixel smaller and moved with the mask).
 - **An object in several parts is one object in YOLO** (#880). The YOLO worker and the YOLO export wrote one

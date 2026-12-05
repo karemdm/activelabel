@@ -1,7 +1,7 @@
 /* Step 6, Models: the saved models (from training runs, public ones and own ones sent as a file, #728), comparing the
  * chosen ones, downloading, choosing the current one and pre-annotating with one. */
 import { mappingEditor } from './class_mapping.js';
-import { compareBar, compareCheck, compareTable, isBestFold } from './compare.js';
+import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
 import { modelName } from './model_picker.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
@@ -211,6 +211,7 @@ export function modelsPanel(page) {
     if (cols.length < 2) return null;
     return compareTable({
       id: 'md-compare', title: t('md.compare'), help: t('md.compare_help'), cols, resultsOf: (m) => m.results, sizeOf: (m) => m.size, versionOf: (m) => m.dataset,
+      sourceOf: (m) => mapSource(m.results, (catalog.find((x) => x.id === m.model) || {}).family),
       head: (m) => [`m${m.number}`, m.current ? el('span', { class: 'md-star', title: t('md.current') }, icon('star', 12)) : null, el('span', { class: 'md-arch' }, archName(m))],
     });
   }

@@ -1,6 +1,6 @@
 /* Step 5, Training: the runs of the project (list, progress, charts, detail), the new-run dialog (family,
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
-import { compareBar, compareCheck, compareTable, isBestFold } from './compare.js';
+import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { realSplitText, staleCount } from './datasets.js';
 import { axisTop } from './chart_scale.js';
 import { regressionBlock } from './regression_results.js';
@@ -398,6 +398,7 @@ export function trainingPanel(page) {
     fill(cmpBox, compareTable({
       id: 'tr-compare', title: t('tr.compare'), help: t('tr.compare_help'), cols,
       resultsOf: (r) => (details.get(r.number) || {}).data && details.get(r.number).data.results,
+      sourceOf: (r) => mapSource(((details.get(r.number) || {}).data || {}).results, (modelOf(r.model) || {}).family),
       head: (r) => { const m = modelOf(r.model); return [`#${r.number}`, el('span', { class: 'md-arch' }, m ? modelName(m) : r.model)]; },
     }));
   }

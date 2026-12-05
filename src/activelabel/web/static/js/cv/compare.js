@@ -60,6 +60,23 @@ export function mixedVersions(cols, versionOf) {
   return seen.length > 1 ? seen : [];
 }
 
+/** Where the mAP of a run or model comes from (#882): `'ultralytics'` for a YOLO result scored by Ultralytics' own
+ *  validation (made before the YOLO worker used the shared COCO evaluation), `'coco'` for the evaluation every
+ *  worker shares; null when the result has no mAP. `results.map_source` says it; an older result of the
+ *  `ultralytics` family has none and is Ultralytics'. */
+export function mapSource(results, family) {
+  const val = (results || {}).val || {};
+  if (typeof val.map50_95 !== 'number' && typeof val.map50 !== 'number') return null;
+  if (results.map_source) return results.map_source;
+  return family === 'ultralytics' ? 'ultralytics' : 'coco';
+}
+
+/** Whether the chosen columns mix mAPs of different implementations (see mapSource): their values do not
+ *  measure the same thing. `sourceOf(col)` is the source of a column (null: no mAP, left out). */
+export function mixedSources(cols, sourceOf) {
+  return new Set(cols.map(sourceOf).filter(Boolean)).size > 1;
+}
+
 /** Whether the validation values of a run or model are those of the best fold of a K-fold version, not the mean
  *  over the folds (#257): the weights of a run over every fold come from its best fold, and so do `results.val`. */
 export const isBestFold = (col) => !!col && col.fold === 'all';
@@ -67,9 +84,14 @@ export const isBestFold = (col) => !!col && col.fold === 'all';
 /** The comparison table of the chosen columns. `cols` are the runs or models, `head(col)` the nodes of a column
  *  header, `resultsOf` and `sizeOf` as in comparisonRows, `id` the id of the section, `title` its heading and
  *  `help` the line under it; `versionOf(col)`, when given, shows a warning if the columns come from different
- *  dataset versions (see mixedVersions). */
-export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = null, versionOf = null }) {
+ *  dataset versions (see mixedVersions); `sourceOf(col)`, when given, tags the columns whose mAP is Ultralytics'
+ *  and warns when the columns mix the two implementations (see mapSource). */
+export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = null, versionOf = null, sourceOf = null }) {
   const versions = versionOf ? mixedVersions(cols, versionOf) : [];
+  const ultralytics = (c) => !!sourceOf && sourceOf(c) === 'ultralytics';
+  const warnings = [];
+  if (versions.length) warnings.push(t('cmp.mixed_splits', { versions: versions.map((v) => `v${v}`).join(', ') }));
+  if (sourceOf && mixedSources(cols, sourceOf)) warnings.push(t('cmp.mixed_map'));
   const { groups, zeroClasses } = comparisonRows(cols, resultsOf, sizeOf);
   const cell = (row, v, best) => el('td', { class: `num${best ? ' best' : ''}` }, v == null ? '—' : row.size ? fmtBytes(v) : nf3.format(v));
   const body = [];
@@ -84,13 +106,12 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
     el('h3', { id: `${id}-t`, class: 'section-title' }, title),
     el('p', { class: 'muted tr-note' }, help),
     cols.some(isBestFold) ? el('p', { class: 'muted tr-note cmp-kfold' }, icon('info', 14), ` ${t('cmp.kfold_note')}`) : null,
-    versions.length
-      ? el('ul', { class: 'tr-warnings cmp-mixed' }, el('li', null, icon('warning', 14),
-          el('span', null, t('cmp.mixed_splits', { versions: versions.map((v) => `v${v}`).join(', ') }))))
+    warnings.length
+      ? el('ul', { class: 'tr-warnings cmp-mixed' }, ...warnings.map((text) => el('li', null, icon('warning', 14), el('span', null, text))))
       : null,
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table md-table' },
       el('caption', { class: 'sr-only' }, title),
-      el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.metric')), ...cols.map((c) => el('th', { scope: 'col' }, ...head(c), isBestFold(c) ? el('span', { class: 'muted cmp-fold-tag' }, t('md.best_fold')) : null)))),
+      el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.metric')), ...cols.map((c) => el('th', { scope: 'col' }, ...head(c), isBestFold(c) ? el('span', { class: 'muted cmp-fold-tag' }, t('md.best_fold')) : null, ultralytics(c) ? el('span', { class: 'muted cmp-fold-tag', title: t('cmp.map_ultralytics_help') }, t('cmp.map_ultralytics')) : null)))),
       el('tbody', null, ...body))),
     zeroClasses.length
       ? el('details', { class: 'cmp-zero' },
