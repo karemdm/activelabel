@@ -99,8 +99,9 @@ export function scatterChart(name, pairs, r2) {
 const cell = (v, format) => el('td', null, Number.isFinite(v) ? format(v) : '–');
 
 /** The block of a part of a regression run: the table per target and the charts, or null for another task or an
- *  older run without `per_target`. */
-export function regressionBlock(part) {
+ *  older run without `per_target`. `selection` is the value that chose the best epoch (`rmse_norm` or `mae_norm`
+ *  when several targets are weighed alike, #885): a note then says so. */
+export function regressionBlock(part, selection = '') {
   if (!hasTargets(part)) return null;
   const sig = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 4 });
   const rows = targetRows(part);
@@ -117,6 +118,7 @@ export function regressionBlock(part) {
   return el('div', { class: 'tr-block tr-regression' },
     el('h4', null, t('tr.reg_targets')),
     el('p', { class: 'muted tr-note' }, t('tr.reg_help')),
+    /_norm$/.test(selection || '') ? el('p', { class: 'muted tr-note', id: 'tr-reg-selection' }, t('tr.reg_selection_norm', { metric: t(`tr.metric.${selection.replace(/_norm$/, '')}`) })) : null,
     table,
     drawn.length ? el('div', { class: 'tr-charts tr-scatters' }, ...drawn) : null,
     rows.length > MAX_CHARTS && drawn.length ? el('p', { class: 'muted tr-note' }, t('tr.reg_shown', { n: MAX_CHARTS, total: num(rows.length) })) : null);

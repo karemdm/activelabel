@@ -16,6 +16,7 @@ setMessages({
   'tr.reg_scatter': 'Predicted × actual', 'tr.reg_actual': 'Actual', 'tr.reg_predicted': 'Predicted', 'tr.reg_ident': 'perfect prediction',
   'tr.reg_points_one': '{n} image', 'tr.reg_points_other': '{n} images', 'tr.reg_shown': 'First {n} of {total}.',
   'tr.metric.rmse': 'RMSE', 'tr.metric.mae': 'MAE', 'tr.metric.r2': 'R²', 'tr.metric.support': 'Images',
+  'tr.reg_selection_norm': 'Selected by the {metric} of each target divided by its spread.',
 }, 'en');
 
 const PART = {
@@ -109,4 +110,10 @@ test('with many targets only the first MAX_CHARTS are drawn', () => {
   assert.equal(block.querySelectorAll('tbody tr').length, MAX_CHARTS + 3);
   assert.equal(block.querySelectorAll('figure').length, MAX_CHARTS);
   assert.match(block.textContent, /First 12 of 15\./);
+});
+
+test('a run selected by the normalised error says so; one selected by the metric itself does not (#885)', () => {
+  assert.equal(regressionBlock(PART, 'rmse_norm').querySelector('#tr-reg-selection').textContent, 'Selected by the RMSE of each target divided by its spread.');
+  assert.equal(regressionBlock(PART, 'rmse').querySelector('#tr-reg-selection'), null);
+  assert.equal(regressionBlock(PART).querySelector('#tr-reg-selection'), null);
 });
