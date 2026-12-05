@@ -1,6 +1,7 @@
 """Tests of the integrity check of a project (``activelabel.integrity``)."""
 
 import io
+import threading
 
 import pytest
 from sample_images import make_image
@@ -8,7 +9,8 @@ from sample_images import make_image
 from activelabel.datasets import DatasetStore, parse_options, plan_split
 from activelabel.images.ingest import ingest_files, thumbnail
 from activelabel.images.manifest import Manifest
-from activelabel.integrity import check_project
+from activelabel.integrity import check_project, missing_file_ids, rebuild_thumbnails
+from activelabel.jobs import Job, Progress
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.projects import ProjectStore
 from activelabel.tasks import Task
@@ -85,3 +87,21 @@ def test_the_check_changes_nothing(project):
     before = _snapshot(folder)
     check_project(folder)
     assert _snapshot(folder) == before
+
+
+def test_missing_file_ids_lists_only_the_images_without_file(project):
+    folder, manifest, ids = project
+    manifest.file_path(manifest.get(ids[2])).unlink()
+    assert missing_file_ids(folder) == [ids[2]]
+
+
+def test_rebuild_thumbnails_keeps_the_good_ones_and_reports_what_it_did(project):
+    folder, manifest, ids = project
+    kept = thumbnail(manifest, manifest.get(ids[0]))
+    stamp = kept.stat().st_mtime_ns
+    (folder / "thumbs" / "stray.jpg").write_bytes(b"x")
+    manifest.file_path(manifest.get(ids[1])).write_bytes(b"not an image")
+    progress = Progress(Job("j", 1, "rebuild_thumbnails"), threading.Event())
+    assert rebuild_thumbnails(folder, progress) == {"removed": 1, "made": len(ids) - 2, "failed": 1}
+    assert kept.stat().st_mtime_ns == stamp
+    assert not (folder / "thumbs" / "stray.jpg").exists()

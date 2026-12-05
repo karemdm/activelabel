@@ -312,6 +312,8 @@ running.
 | POST | `/projects/{id}/images/exclude` | `{ids, reason}` | `{changed}` |
 | POST | `/projects/{id}/images/restore` | `{ids}` | `{changed}` |
 | GET | `/projects/{id}/integrity` | | read-only check (`activelabel/integrity.py`, also usable by a diagnostic package): `{ok, images, missing_files: [{id, name}], versions: [{version, not_in_project, missing_files}], orphan_annotations, orphan_thumbnails}`; `ok` ignores stray thumbnails (cache only) |
+| POST | `/projects/{id}/integrity/remove-missing` | `{confirm, delete_versions}` | removes the images whose file is gone, with their annotations: `{deleted, versions}` (the versions deleted); 400 `confirm_required`; 409 `missing_used_by_versions` while a split version uses them (as deleting a task, #875: `delete_versions: true` deletes those versions too), 409 `dataset_in_use` |
+| POST | `/projects/{id}/integrity/thumbnails` | | job `rebuild_thumbnails` (light): deletes the stray thumbnails and makes the missing ones; result `{removed, made, failed}` |
 | POST | `/projects/{id}/images/delete` | `{ids, confirm: true}` | `{deleted}` |
 | GET | `/projects/{id}/jobs` | | running and recent jobs, newest first |
 | DELETE | `/projects/{id}/jobs` | | `{removed}`: the finished jobs leave the list |

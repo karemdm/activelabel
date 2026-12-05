@@ -1,6 +1,6 @@
 """Integrity check of a project: what its records point to that is no longer there.
 
-It reads and never writes. It finds:
+:func:`check_project` reads and never writes. It finds:
 
 - images whose original file is gone from the project folder (deleted or moved outside the app);
 - dataset versions with images that left the project (a deleted task or image, #875) or whose file is gone;
@@ -8,7 +8,8 @@ It reads and never writes. It finds:
 - thumbnails of image ids the project does not have (left in the thumbnail cache).
 
 The report is a plain dict (:meth:`IntegrityReport.as_dict`), so the API and a diagnostic package can carry it
-as it is.
+as it is. :func:`rebuild_thumbnails` is the one repair made here (the thumbnails are only a cache); the
+web layer removes the images without file, as it also handles the dataset versions that use them.
 """
 
 from __future__ import annotations
@@ -18,7 +19,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.images.ingest import thumbnail
 from activelabel.images.manifest import Manifest
+from activelabel.jobs import Progress
 from activelabel.labels import load_annotations_readonly
 
 
@@ -116,20 +119,33 @@ def _version_problems(project_dir: Path, known: set[str], missing: set[str]) -> 
     return out
 
 
-def _orphan_thumbnails(project_dir: Path, known: set[str]) -> int:
-    """How many cached thumbnails belong to no image of the project.
+def _stray_thumbnails(project_dir: Path, known: set[str]) -> list[Path]:
+    """The cached thumbnails that belong to no image of the project.
 
     Args:
         project_dir: folder of the project.
         known: ids of the images the project has.
 
     Returns:
-        The count of ``thumbs/<id>.jpg`` whose id is not in the project.
+        The ``thumbs/<id>.jpg`` files whose id is not in the project.
     """
     thumbs = project_dir / "thumbs"
     if not thumbs.is_dir():
-        return 0
-    return sum(1 for p in thumbs.glob("*.jpg") if p.stem not in known)
+        return []
+    return [p for p in thumbs.glob("*.jpg") if p.stem not in known]
+
+
+def missing_file_ids(project_dir: Path) -> list[str]:
+    """Ids of the images of a project whose original file is gone.
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        The ids, in the order of the manifest.
+    """
+    manifest = Manifest(project_dir)
+    return [r.id for r in manifest.load().values() if not manifest.file_path(r).is_file()]
 
 
 def check_project(project_dir: Path) -> IntegrityReport:
@@ -145,15 +161,45 @@ def check_project(project_dir: Path) -> IntegrityReport:
     records = manifest.load()
     known = set(records)
     report = IntegrityReport(images=len(records))
-    report.missing_files = [
-        {"id": r.id, "name": r.name} for r in records.values() if not manifest.file_path(r).is_file()
-    ]
-    report.versions = _version_problems(project_dir, known, {m["id"] for m in report.missing_files})
+    missing = set(missing_file_ids(project_dir))
+    report.missing_files = [{"id": r.id, "name": r.name} for r in records.values() if r.id in missing]
+    report.versions = _version_problems(project_dir, known, missing)
     annotations = load_annotations_readonly(project_dir)
     if annotations:
         report.orphan_annotations = sorted(i for i in annotations.images if i not in known)
-    report.orphan_thumbnails = _orphan_thumbnails(project_dir, known)
+    report.orphan_thumbnails = len(_stray_thumbnails(project_dir, known))
     return report
 
 
-__all__ = ["IntegrityReport", "VersionProblem", "check_project"]
+def rebuild_thumbnails(project_dir: Path, progress: Progress) -> dict[str, int]:
+    """Delete the stray thumbnails and make the ones missing (body of the ``rebuild_thumbnails`` job).
+
+    Thumbnails that exist are kept; images without a readable file are skipped and counted.
+
+    Args:
+        project_dir: folder of the project.
+        progress: where the job reports its progress (and notices a cancel).
+
+    Returns:
+        ``{removed, made, failed}``: stray thumbnails deleted, thumbnails made, images that could not get one.
+    """
+    manifest = Manifest(project_dir)
+    records = manifest.load()
+    removed = 0
+    for path in _stray_thumbnails(project_dir, set(records)):
+        path.unlink(missing_ok=True)
+        removed += 1
+    todo = [r for r in records.values() if not (project_dir / "thumbs" / f"{r.id}.jpg").exists()]
+    made = failed = 0
+    progress.update(0, len(todo))
+    for done, record in enumerate(todo, 1):
+        try:
+            thumbnail(manifest, record)
+            made += 1
+        except OSError:  # file gone or not decodable: the check lists it
+            failed += 1
+        progress.update(done)
+    return {"removed": removed, "made": made, "failed": failed}
+
+
+__all__ = ["IntegrityReport", "VersionProblem", "check_project", "missing_file_ids", "rebuild_thumbnails"]
