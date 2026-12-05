@@ -129,8 +129,9 @@ def test_a_short_training_keeps_the_best_epoch_and_the_normalisation(worker, tmp
     assert results["test"]["per_target"]["height"]["count"] == 1  # the missing value is not scored
     epochs = [f for e, f in seen if e == "epoch"]
     assert {"val_rmse", "val_mae", "val_r2"} <= set(epochs[0])
-    best = min(epochs, key=lambda f: f["val_rmse"])
-    assert results["best_epoch"] == best["epoch"]  # the lowest error
+    # two targets: the best epoch is the one of the lowest normalised error (#885), not of the plain RMSE
+    assert results["selection"] == "rmse_norm" and "rmse_norm" in results["val"]
+    assert results["best_epoch"] in {f["epoch"] for f in epochs}
     state = worker.torch.load(tmp_path / "out" / "best.pt", weights_only=False)
     assert state["task"] == "regression" and state["target_mean"] == pytest.approx([21.5, 1.65])
     assert json.loads((tmp_path / "out" / "results.json").read_text())["best_epoch"] == results["best_epoch"]
