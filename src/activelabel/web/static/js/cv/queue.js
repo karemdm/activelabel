@@ -15,8 +15,8 @@ import { progressBar, statusBadge } from '../shell/widgets.js';
 /** The kinds of work the queue shows (one at a time per device; the light jobs are not in it). */
 export const HEAVY_KINDS = ['training', 'preannotate', 'analyze', 'export', 'box_masks'];
 
-/* the step of the project page where a kind of work is followed */
-const STEP_OF = { training: 'training', preannotate: 'annotations', analyze: 'curation', export: 'models', box_masks: 'annotations' };
+/** The step of the project page where each kind of work is followed. */
+export const STEP_OF = { training: 'training', preannotate: 'annotations', analyze: 'curation', export: 'models', box_masks: 'annotations' };
 
 const isActive = (status) => status === 'queued' || status === 'running';
 

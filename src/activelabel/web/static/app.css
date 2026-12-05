@@ -290,6 +290,27 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .pl-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
 .pl-none[hidden] { display: none; }
 .pl-none p { margin: 0; }
+/* below the list: the running jobs and the recent activity, side by side on a wide screen */
+.pl-activity { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); align-items: start; margin-top: var(--space-6); }
+.pl-panel { padding: 0; }
+.pl-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.pl-panel-head h2 { margin: 0; font-size: var(--text-md); }
+.pl-jobs, .pl-feed { list-style: none; margin: 0; padding: var(--space-2) 0; }
+.pl-jobs > li, .pl-feed > li { display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-4); font-size: var(--text-sm); }
+.pl-jobs > li { flex-direction: column; gap: var(--space-2); }
+.pl-jobs > li.pl-empty { color: var(--text-secondary); }
+.pl-job-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+.pl-job-top a { margin-left: auto; color: var(--accent-text); }
+.pl-job-progress { display: flex; align-items: center; gap: var(--space-2); }
+.pl-job-progress .progress { flex: 1; }
+.pl-feed > li { align-items: flex-start; }
+.pl-feed a { color: var(--text-primary); font-weight: var(--weight-medium); text-decoration: none; }
+.pl-feed a:hover { text-decoration: underline; }
+.pl-feed small { display: block; color: var(--text-secondary); font-size: var(--text-xs); }
+.pl-ev-ic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--bg-sunken); color: var(--text-secondary); }
+.pl-ev-ic.tone-ok { background: var(--success-soft); color: var(--success-text); }
+.pl-ev-ic.tone-bad { background: var(--danger-soft); color: var(--danger-text); }
+@media (max-width: 1200px) { .pl-activity { grid-template-columns: 1fr; } }
 /* the list view: one card per row, the cover on the left */
 .project-grid.is-list { grid-template-columns: 1fr; gap: var(--space-3); }
 .is-list .project-card { flex-direction: row; }
