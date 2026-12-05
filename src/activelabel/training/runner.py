@@ -1064,7 +1064,10 @@ class TrainingRunner(ModelExports, Predictions):
         return self._run_export(project_id, 0, name, cmd, tmp, log_file, progress, on_event, name)
 
     def has_active(self, project_id: int) -> bool:
-        """Whether a training run, ONNX export or pre-annotation of the project is queued or running.
+        """Whether a job of the project is queued or running.
+
+        Every kind counts: training runs, ONNX exports and pre-annotations, and the tool jobs (curation
+        analyses, masks from boxes...).
 
         Args:
             project_id: id of the project.
@@ -1088,7 +1091,7 @@ class TrainingRunner(ModelExports, Predictions):
 
         Args:
             others: how to queue again the saved jobs of the rest of the app, by kind (``analyze``,
-                ``video_task``...); saved jobs of other kinds are dropped.
+                ``video_task``...); saved jobs of other kinds are logged and listed as interrupted.
         """
         try:
             if self.tmp_root.exists():
@@ -1126,6 +1129,13 @@ class TrainingRunner(ModelExports, Predictions):
                     self._requeue(key)
                 elif key is None and str(entry.get("kind")) in restorers:
                     restorers[str(entry.get("kind"))](entry)
+                elif key is None:
+                    LOG.warning(
+                        "Saved job %s (%s) cannot be queued again; listed as interrupted",
+                        entry.get("id"),
+                        entry.get("kind"),
+                    )
+                    self._jobs.scheduler.mark_interrupted(entry)
             except Exception:  # noqa: BLE001 - one job must not stop the others
                 LOG.exception("Could not queue the saved job %s again", entry.get("id"))
         for key in pending:

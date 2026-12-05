@@ -413,6 +413,15 @@ class Scheduler:
         except OSError:
             LOG.exception("Could not write %s", self.path)
 
+    def mark_interrupted(self, entry: dict[str, Any]) -> None:
+        """List a saved job that cannot be queued again as interrupted (:meth:`snapshot` shows it).
+
+        Args:
+            entry: the saved job (from :meth:`saved`).
+        """
+        with self._lock:
+            self._interrupted.append({**entry, "status": "interrupted"})
+
     def saved(self) -> list[dict[str, Any]]:
         """The jobs ``queue.json`` held when the app started, oldest first (read once).
 

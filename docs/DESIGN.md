@@ -431,7 +431,8 @@ cancel flag before each poll and wake up when it is set.
 
 The waiting and running jobs are written to `<workspace>/queue.json` on every change. At start-up the
 waiting ones are queued again in the same order (a job whose project, run, model or video is gone is
-dropped); the ones that were running are listed as `interrupted`: a training run is then `failed`
+dropped); the ones that were running, and the waiting ones that nothing can queue again (a sync or an import,
+for example), are logged and listed as `interrupted`: a training run is then `failed`
 (`interrupted`) and can be resumed from its last checkpoint (docs/TRAINING.md), the others are asked again.
 Before that, workers left running by an abrupt stop are stopped and their temporary folders removed
 (`training/orphans.py`; docs/TRAINING.md, *Storage*); a worker whose server is still running is never touched.

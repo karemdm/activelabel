@@ -825,7 +825,20 @@ def test_recover_queues_again_in_the_saved_order_across_projects(setup, fresh, t
     # file order first (b1, then a2), then what the file does not list, oldest first (a1, a3)
     assert calls == [("training", 2, b1), ("training", 1, a2), ("training", 1, a1), ("training", 1, a3)]
     assert [e["id"] for e in restored] == ["x2"]  # the rest of the app queues its own jobs again
-    assert [e["id"] for e in runner.scheduler.snapshot()["interrupted"]] == ["x3"]
+    # the running job, and the queued one that nothing can queue again (a damaged entry), are listed
+    assert [e["id"] for e in runner.scheduler.snapshot()["interrupted"]] == ["x3", "x7"]
+
+
+def test_recover_lists_a_saved_job_nobody_restores_as_interrupted(setup, fresh, tmp_path, caplog):
+    saved = [{"id": "s1", "project_id": 1, "kind": "sync_apply", "status": "queued", "params": {}}]
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
+    runner = fresh(Scheduler(queue))
+    with caplog.at_level("WARNING"):
+        runner.recover({})
+    (entry,) = runner.scheduler.snapshot()["interrupted"]
+    assert (entry["id"], entry["status"], entry["kind"]) == ("s1", "interrupted", "sync_apply")
+    assert "s1" in caplog.text
 
 
 def test_recover_without_a_queue_file_queues_every_queued_run_oldest_first(setup, fresh):
