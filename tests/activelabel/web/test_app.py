@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import mimetypes
 import re
 from pathlib import Path
@@ -73,3 +74,12 @@ def test_entry_module_and_imported_modules_are_revalidated(tmp_path: Path) -> No
         responses = [client.get(entry.group(1)), client.get(f"/static/js/{imported.removeprefix('./')}")]
     assert [r.status_code for r in responses] == [200, 200]
     assert all(r.headers["cache-control"] == "no-cache" and "etag" in r.headers for r in responses)
+
+
+def test_the_server_log_is_open_while_the_server_runs(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    with TestClient(create_app(Settings(workspace=workspace))):
+        logging.getLogger("activelabel.web").warning("while running")
+    logging.getLogger("activelabel.web").warning("after stopping")
+    text = (workspace / "logs" / "activelabel.log").read_text(encoding="utf-8")
+    assert "while running" in text and "after stopping" not in text
