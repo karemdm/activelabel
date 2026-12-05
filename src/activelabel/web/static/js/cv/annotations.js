@@ -12,7 +12,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { nextStep, problemRow } from '../shell/widgets.js';
+import { dropZone, nextStep, problemRow } from '../shell/widgets.js';
 
 export function annotationsPanel(page) {
   const { ctx, projectId, refreshProject, tabsView } = page;
@@ -48,14 +48,9 @@ export function annotationsPanel(page) {
     drawTask();
   }
 
-  const drop = el('div', { class: 'dropzone small', id: 'ann-drop' },
-    icon('upload', 28),
-    el('p', { class: 'drop-title' }, t('ann.drop_title')),
-    el('p', { class: 'muted' }, t('ann.drop_help')),
+  const drop = dropZone({ id: 'ann-drop', iconName: 'upload', title: t('ann.drop_title'), help: t('ann.drop_help') },
+    (dt) => upload([...dt.files]),
     el('button', { type: 'button', class: 'btn primary', onclick: () => fileInput.click() }, t('ann.choose')));
-  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
-  drop.addEventListener('drop', (e) => upload([...e.dataTransfer.files]));
   fileInput.addEventListener('change', () => { upload([...fileInput.files]); fileInput.value = ''; });
 
   async function upload(files) {
