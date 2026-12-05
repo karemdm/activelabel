@@ -11,6 +11,16 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Fixed
+
+- **One pixel convention for polygons** (#879). Polygons made from masks (SAM, segmentation models) now follow
+  the pixel edges, like those of CVAT and COCO, instead of the centres of the border pixels, and the training
+  workers fill a polygon as pycocotools does instead of with PIL. Before, the mask of a drawn polygon came out
+  one pixel larger on each side in training (a 10 × 10 square trained as 11 × 11) and a mask turned into a
+  polygon one pixel smaller (10 × 10 became 9 × 9). Segmentation models trained from now on see masks one
+  pixel tighter around drawn polygons; their mask mAP is not comparable to that of earlier versions trained on
+  the same data. Saved polygons and results are read as before.
+
 ## 0.6.2 - 2026-12-05
 
 ### Added

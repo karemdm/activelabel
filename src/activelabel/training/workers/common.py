@@ -27,6 +27,40 @@ class SpecError(ValueError):
     """The spec cannot be used (the message is readable)."""
 
 
+def fill_rings(rings: list[list[list[float]]] | None, width: int, height: int) -> Any:
+    """``(height, width)`` boolean mask of the pixels whose centre lies inside some ring.
+
+    Rings use the pixel-edge convention of CVAT and COCO (pixel ``i`` covers ``[i, i + 1]``), so a square with
+    edges on 50 and 60 fills 10 x 10 pixels, as pycocotools does (PIL would draw 11 x 11). Each ring is filled
+    by the even-odd rule and the rings are joined (a ring inside another is not a hole). Points outside the
+    image are clamped to its border.
+
+    Args:
+        rings: Rings of relative ``[x, y]`` points (``None``, empty and rings under 3 points fill nothing).
+        width: Mask width in pixels.
+        height: Mask height in pixels.
+
+    Returns:
+        The boolean array.
+    """
+    mask = numpy.zeros((height, width), dtype=bool)
+    for ring in rings or []:
+        if len(ring) < 3:
+            continue
+        points = numpy.clip(numpy.asarray([p[:2] for p in ring], dtype=float), 0.0, 1.0) * (width, height)
+        x0, y0 = points[:, 0], points[:, 1]
+        x1, y1 = numpy.roll(x0, -1), numpy.roll(y0, -1)
+        rows = numpy.arange(height) + 0.5
+        crosses = (y0[None, :] <= rows[:, None]) != (y1[None, :] <= rows[:, None])
+        row, edge = numpy.nonzero(crosses)
+        at = x0[edge] + (rows[row] - y0[edge]) * (x1[edge] - x0[edge]) / (y1[edge] - y0[edge])
+        # the centre col + 0.5 is right of a crossing at x when col >= x - 0.5: the parity flips there
+        flips = numpy.zeros((height, width + 1), dtype=numpy.int64)
+        numpy.add.at(flips, (row, numpy.clip(numpy.ceil(at - 0.5), 0, width).astype(int)), 1)
+        mask |= numpy.cumsum(flips, axis=1)[:, :width] % 2 == 1
+    return mask
+
+
 def emit(event: str, **fields: Any) -> None:
     """Print one event line.
 

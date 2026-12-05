@@ -36,7 +36,7 @@ from typing import Any
 import numpy
 import torch
 import torchvision
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 from torch.utils.data import DataLoader
 
 try:
@@ -44,6 +44,7 @@ try:
     from activelabel.training.workers.common import (
         SpecError,
         emit,
+        fill_rings,
         report_step,
         run,
         save_checkpoint,
@@ -53,7 +54,15 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import augment  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
+    from common import (  # type: ignore[no-redef]
+        SpecError,
+        emit,
+        fill_rings,
+        report_step,
+        run,
+        save_checkpoint,
+        seed_everything,
+    )
 
 try:
     import segmentation_models_pytorch as smp
@@ -205,8 +214,9 @@ def count_box_only(parts: dict[str, list[dict[str, Any]]]) -> int:
 def rasterize_mask(objects: list[dict[str, Any]], width: int, height: int, classes: list[str]) -> Any:
     """Class mask (PIL ``L``, 0 = background) of the objects; later objects paint over earlier ones.
 
-    Every ring of an object is filled with its class (rings are not treated as holes). An object
-    without a usable polygon is drawn as its filled bounding box; one with neither is skipped.
+    Every ring of an object is filled with its class (rings are not treated as holes) by the pixel-edge
+    convention of ``common.fill_rings``. An object without a usable polygon is drawn as its filled bounding
+    box; one with neither is skipped.
 
     Args:
         objects: Spec objects (``label``, ``polygons`` and ``bbox``, relative coordinates).
@@ -220,20 +230,17 @@ def rasterize_mask(objects: list[dict[str, Any]], width: int, height: int, class
     Raises:
         SpecError: An object has an unknown class.
     """
-    mask = Image.new("L", (width, height), 0)
-    draw = ImageDraw.Draw(mask)
+    mask = numpy.zeros((height, width), dtype="uint8")
     for obj in objects:
         value = class_id(obj["label"], classes)
         if _has_polygons(obj):
-            for ring in obj["polygons"]:
-                if len(ring) >= 3:
-                    draw.polygon([(x * width, y * height) for x, y in ring], fill=value)
+            mask[fill_rings(obj["polygons"], width, height)] = value
         elif obj.get("bbox"):
             x, y, w, h = obj["bbox"]
             x0, y0 = round(x * width), round(y * height)
             x1, y1 = max(x0, round((x + w) * width) - 1), max(y0, round((y + h) * height) - 1)
-            draw.rectangle([x0, y0, x1, y1], fill=value)
-    return mask
+            mask[max(y0, 0) : y1 + 1, max(x0, 0) : x1 + 1] = value
+    return Image.fromarray(mask)  # uint8 2-D: mode L
 
 
 def resize_pair(image: Any, mask: Any, size: int, policy: str = options.LEGACY_RESIZE) -> tuple[Any, Any]:

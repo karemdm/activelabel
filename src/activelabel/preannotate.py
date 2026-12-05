@@ -158,28 +158,55 @@ def mask_polygons(
 ) -> list[list[list[float]]]:
     """Outer outlines of the regions of a boolean mask as relative rings (holes are not kept).
 
-    Regions below ``min_region`` of the image are dropped and every outline is simplified
-    (Douglas-Peucker, tolerance ``simplify`` of its perimeter, at least 1 pixel).
+    The outlines follow the pixel edges (pixel ``i`` covers ``[i, i + 1]``), the convention of CVAT and COCO:
+    a ring rasterized back with pycocotools or the training workers gives the same pixels. Regions below
+    ``min_region`` of the image are dropped and every outline is simplified (Douglas-Peucker, tolerance
+    ``simplify`` of its perimeter, at least 1 pixel).
 
     Args:
         mask: a boolean 2-D array.
-        min_region: smallest region kept, as a share of the image (0 keeps every region of 2 pixels or more).
+        min_region: smallest region kept, as a share of the image (0: regions of 2 pixels or more).
         simplify: simplification tolerance, as a share of each outline's perimeter (0: 1 pixel).
 
     Returns:
-        One ring per region: points ``[x, y]`` relative to the width and height (0..1), at least 3 each.
+        One ring per region: points ``[x, y]`` relative to the width and height (0..1), at least 3 each (a
+        region whose simplified outline has fewer points, a thin line of pixels, is dropped).
     """
     height, width = mask.shape
-    found, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     rings = []
-    for contour in found:
-        if cv2.contourArea(contour) < max(2.0, min_region * width * height):
+    for outline in _pixel_edge_outlines(mask):
+        if cv2.contourArea(outline) < max(2.0, min_region * width * height):
             continue
-        tolerance = max(1.0, simplify * cv2.arcLength(contour, True))
-        points = cv2.approxPolyDP(contour, tolerance, True).reshape(-1, 2)
+        tolerance = max(1.0, simplify * cv2.arcLength(outline, True))
+        points = cv2.approxPolyDP(outline, tolerance, True).reshape(-1, 2)
         if len(points) >= 3:
-            rings.append([[round((x + 0.5) / width, 6), round((y + 0.5) / height, 6)] for x, y in points])
+            rings.append([[round(float(x) / width, 6), round(float(y) / height, 6)] for x, y in points])
     return rings
+
+
+def _pixel_edge_outlines(mask: Any) -> list[Any]:
+    """Outer outlines of the regions of a boolean mask along the pixel edges, in pixels.
+
+    OpenCV traces the centres of the border pixels. On the mask doubled in size every pixel edge lies between
+    an odd and an even sub-pixel, and a border sub-pixel on the left or top of a region is even, on the right
+    or bottom odd: ``ceil(p / 2)`` takes each traced point to the pixel corner on the outer side.
+
+    Args:
+        mask: a boolean 2-D array.
+
+    Returns:
+        One float32 array of ``[x, y]`` pixel corners (shape ``(n, 1, 2)``) per region, without repeated
+        consecutive points.
+    """
+    doubled = np.repeat(np.repeat(mask.astype(np.uint8), 2, axis=0), 2, axis=1)
+    found, _ = cv2.findContours(doubled, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    outlines = []
+    for contour in found:
+        corners = (contour.reshape(-1, 2) + 1) // 2
+        keep = np.any(corners != np.roll(corners, 1, axis=0), axis=1)
+        corners = corners[keep] if keep.any() else corners[:1]
+        outlines.append(corners.astype(np.float32).reshape(-1, 1, 2))
+    return outlines
 
 
 def _box_of(rings: list[list[list[float]]]) -> list[float]:
