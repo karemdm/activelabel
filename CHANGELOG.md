@@ -18,6 +18,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   groups, each with its state, its number and its summary, leading to the step. The links to a step
   (`#images` … `#models`) open that step as before; the overview is also `#overview` and the first item of the
   steps in the sidebar. Folded, the sidebar's tooltip on a step now gives its state too ("Models · No model").
+- **Filters and facets in the image list API** (#901). `GET /api/projects/{id}/images` takes `annotated`
+  (`yes`/`no`), `classes`, `objects_min`/`objects_max` and `size` (`tiny`, `small`, `medium`, `large`, the
+  box-area buckets of the distributions), combined with AND, the values of one filter with OR, and sorts by
+  `name`, `added` or `objects`. With `facets=1` it also answers the images per value of each filter among the
+  images the other filters keep, so a gallery can show counts that match the server without reading every
+  page. Without these parameters the answer is unchanged. The gallery controls come with the gallery
+  redesign.
 
 - **An access token when the server listens on the network** (#903). `serve --host` with an address other
   than loopback used to let any machine of the network read and change everything. It now makes a token for

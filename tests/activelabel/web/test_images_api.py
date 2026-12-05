@@ -210,3 +210,73 @@ def test_a_detection_image_item_has_no_class_list(tmp_path):
     labels = {first: [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
     save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
     assert "classes" not in client.get("/api/projects/1/images").json()["items"][0]
+
+
+def _filtered_project(tmp_path):
+    """Four detection images: a cat (tiny), a cat and a dog (large), a dog (large), nothing."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["cat", "dog", "bird"]})
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(4)]
+    assert upload(client, 1, paths).json()["added"] == 4
+    a, b, c, d = (r.id for r in state.manifest(1).all())
+    labels = {
+        a: [Label("cat", bbox=[0, 0, 0.05, 0.05])],
+        b: [Label("cat", bbox=[0, 0, 0.6, 0.6]), Label("dog", bbox=[0, 0, 0.7, 0.7])],
+        c: [Label("dog", bbox=[0, 0, 0.8, 0.8])],
+    }
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat", "dog", "bird"], labels, {}))
+    return client, (a, b, c, d)
+
+
+def _ids(client, **params):
+    return {i["id"] for i in client.get("/api/projects/1/images", params=params).json()["items"]}
+
+
+def test_the_image_list_filters_by_annotation_class_objects_and_size(tmp_path):
+    client, (a, b, c, d) = _filtered_project(tmp_path)
+    assert _ids(client, annotated="yes") == {a, b, c} and _ids(client, annotated="no") == {d}
+    assert _ids(client, classes="dog") == {b, c}
+    assert _ids(client, classes="cat,dog") == {a, b, c}  # OR inside a group
+    assert _ids(client, objects_min=2) == {b} and _ids(client, objects_max=0) == {d}
+    assert _ids(client, objects_min=1, objects_max=1) == {a, c}
+    assert _ids(client, size="tiny") == {a} and _ids(client, size="tiny,large") == {a, b, c}
+    assert _ids(client, classes="cat", size="large") == {b}  # AND between groups
+    assert _ids(client) == {a, b, c, d}  # no new parameter: as before
+    answer = client.get("/api/projects/1/images", params={"classes": "cat"}).json()
+    assert answer["total"] == 2 and "facets" not in answer
+
+
+def test_the_facets_match_a_direct_count(tmp_path):
+    client, _ = _filtered_project(tmp_path)
+    url = "/api/projects/1/images"
+    found = client.get(url, params={"classes": "cat", "facets": 1}).json()["facets"]
+    assert found["classes"] == {"cat": 2, "dog": 2, "bird": 0}
+    for name, count in found["classes"].items():
+        assert client.get(url, params={"classes": name}).json()["total"] == count
+    for key, count in found["size"].items():  # among the images with a cat
+        assert client.get(url, params={"classes": "cat", "size": key}).json()["total"] == count
+    assert found["annotated"] == {"yes": 2, "no": 0}
+
+
+def _order(client, sort, field="id"):
+    return [i[field] for i in client.get("/api/projects/1/images", params={"sort": sort}).json()["items"]]
+
+
+def test_the_image_list_sorts_by_name_added_and_objects(tmp_path):
+    client, (a, b, c, d) = _filtered_project(tmp_path)
+    by_objects = _order(client, "objects")
+    assert by_objects[0] == b and by_objects[-1] == d
+    names = _order(client, "name", "name")
+    assert names == sorted(names, key=str.casefold)
+    assert set(_order(client, "added")) == {a, b, c, d}
+
+
+def test_a_bad_image_filter_is_a_coded_400(tmp_path):
+    client, _ = _filtered_project(tmp_path)
+    for params, code in (
+        ({"annotated": "maybe"}, "image_filter_annotated"),
+        ({"size": "huge"}, "image_filter_size"),
+        ({"objects_min": 3, "objects_max": 1}, "image_filter_range"),
+    ):
+        answer = client.get("/api/projects/1/images", params=params)
+        assert answer.status_code == 400 and answer.json()["code"] == code

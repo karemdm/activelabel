@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from activelabel.curation import issues, similarity, text_search, uniqueness
 from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.images import filters
 from activelabel.images.ingest import check_folder, ingest_files, ingest_folder, thumbnail
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import forget_images
@@ -198,7 +199,7 @@ def list_images(
     dataset: int | None = None,
     part: str | None = None,
     fold: int | None = None,
-    sort: str = Query("", pattern="^(|uniqueness_desc|uniqueness_asc)$"),
+    sort: str = Query("", pattern="^(|uniqueness_desc|uniqueness_asc|name|added|objects)$"),
     unique_below: float | None = Query(None, ge=0, le=1),
     group: int | None = Query(None, ge=-1),
     similar_to: str = "",
@@ -206,6 +207,12 @@ def list_images(
     text_query: str = "",
     text_count: int = Query(TEXT_COUNT, ge=1, le=MAX_PAGE),
     zero_shot: str = "",
+    annotated: str = "",
+    classes: str = "",
+    objects_min: int | None = Query(None, ge=0),
+    objects_max: int | None = Query(None, ge=0),
+    size: str = "",
+    facets: bool = False,
     offset: int = Query(0, ge=0),
     limit: int = Query(60, ge=1, le=MAX_PAGE),
     state: AppState = STATE,
@@ -230,7 +237,8 @@ def list_images(
         part: With ``dataset``: ``train``, ``val`` or ``test``.
         fold: With ``dataset``: keep this fold (0-based).
         sort: ``uniqueness_desc`` (most unique first) or ``uniqueness_asc`` (most repeated first), by the
-            saved uniqueness scores; images without a score come last. Empty keeps the order of the project.
+            saved uniqueness scores, images without a score last; ``name`` (by file name), ``added`` (oldest
+            first) or ``objects`` (most labels first). Empty keeps the order of the project.
         unique_below: Keep the images whose uniqueness is below this value (0 to 1); images without a score
             are left out.
         group: Keep the images of this group of the similarity map (``-1``: the ones HDBSCAN left without a
@@ -244,12 +252,21 @@ def list_images(
         text_count: With ``text_query``: how many images.
         zero_shot: Keep the images the last zero-shot classification suggested this class for, the most
             confident first.
+        annotated: ``yes`` (at least one label) or ``no`` (#901, :mod:`activelabel.images.filters`).
+        classes: Comma-separated class names: keep the images with a label of any of them.
+        objects_min: Keep the images with at least this many labels.
+        objects_max: Keep the images with at most this many labels.
+        size: Comma-separated object sizes (``tiny``, ``small``, ``medium``, ``large``): keep the images with
+            a box of any of them.
+        facets: Also answer ``facets``: images per value of each of these four filters, among the images
+            the other filters keep.
         offset: Items to skip.
         limit: Items to return.
         state: The shared state of the application.
 
     Returns:
-        ``{total, items}``: how many images match and the requested page; an item has ``uniqueness`` when
+        ``{total, items}`` (plus ``facets`` when asked, see :func:`activelabel.images.filters.facets`): how
+        many images match and the requested page; an item has ``uniqueness`` when
         it was scored, ``distance`` with ``similar_to``, ``text_score`` with ``text_query``, ``zero_shot``
         (``{label, confidence}``: the class suggested without training, apart from the labels) when the
         image has one, and ``task`` (``{id, name}``) when a task holds it.
@@ -260,6 +277,10 @@ def list_images(
             text search is not one of ``text_query`` (plus the errors of the other filters).
     """
     manifest = state.manifest(project_id)
+    try:
+        wanted = filters.parse(annotated, classes, objects_min, objects_max, size)
+    except filters.FilterError as error:
+        raise bad_request(error) from None
     records = manifest.all()
     if job is not None and task is None:
         raise ApiError(400, "task_required", "Give the task of the job.")
@@ -298,8 +319,8 @@ def list_images(
     elif issue:
         records = [r for r in records if issue in r.issues]
     if ids:  # in the order given (the worst images of an evaluation, the next images to annotate)
-        wanted = {image_id: k for k, image_id in enumerate(ids.split(","))}
-        records = sorted((r for r in records if r.id in wanted), key=lambda r: wanted[r.id])
+        given = {image_id: k for k, image_id in enumerate(ids.split(","))}
+        records = sorted((r for r in records if r.id in given), key=lambda r: given[r.id])
     if group is not None:
         in_group = _map_group(state, project_id)
         records = [r for r in records if in_group.get(r.id) == group]
@@ -312,6 +333,17 @@ def list_images(
             (r for r in records if r.id in suggested and suggested[r.id]["label"] == zero_shot),
             key=lambda r: -float(suggested[r.id]["confidence"]),
         )
+    annotations = load_annotations_readonly(state.store.dir(project_id))
+    facts: dict[str, filters.Facts] = {}
+    if wanted.active or facets or sort == "objects":  # one pass over the labels of the images still kept
+        task_kind = annotations.task if annotations else None
+        labels_of = annotations.images if annotations else {}
+        facts = {r.id: filters.facts_of(labels_of.get(r.id), task_kind) for r in records}
+    counted: dict[str, dict[str, int]] | None = None
+    if facets:
+        counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
+    if wanted.active:
+        records = [r for r in records if filters.keeps(wanted, facts[r.id])]
     distance: dict[str, float] = {}
     text_score: dict[str, float] = {}
     if similar_to:  # the order of the similarity map wins over the sort
@@ -322,10 +354,15 @@ def list_images(
         text_score = _text_matches(state, project_id, text_query, {r.id for r in records}, text_count)
         by_id = {r.id: r for r in records}
         records = [by_id[i] for i in text_score]
+    elif sort == "name":
+        records = sorted(records, key=lambda r: r.name.casefold())
+    elif sort == "added":
+        records = sorted(records, key=lambda r: r.added)
+    elif sort == "objects":
+        records = sorted(records, key=lambda r: -facts[r.id].objects)
     elif sort:
         sign = -1 if sort == "uniqueness_desc" else 1
         records = sorted(records, key=lambda r: (r.id not in scores, sign * scores.get(r.id, 0.0)))
-    annotations = load_annotations_readonly(state.store.dir(project_id))
     counts = {k: len(v) for k, v in annotations.images.items()} if annotations else {}
     classified = annotations is not None and annotations.task == Task.CLASSIFICATION
     measured = annotations is not None and annotations.task == Task.REGRESSION
@@ -360,7 +397,10 @@ def list_images(
         if record.id in task_of:
             item["task"] = task_of[record.id]
         items.append(item)
-    return {"total": len(records), "items": items}
+    answer: dict[str, Any] = {"total": len(records), "items": items}
+    if counted is not None:
+        answer["facets"] = counted
+    return answer
 
 
 def _similar(state: AppState, project_id: int, image_id: str, count: int) -> dict[str, float]:
