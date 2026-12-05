@@ -55,6 +55,7 @@ from activelabel.web import (
     video_api,
     video_curation_api,
 )
+from activelabel.web.access import TokenGate
 from activelabel.web.errors import install_error_handlers
 from activelabel.web.guard import LocalOnly
 from activelabel.web.state import AppState
@@ -140,12 +141,16 @@ async def _running(state: AppState) -> AsyncIterator[None]:
     state.runner.shutdown()
 
 
-def create_app(settings: Settings | None = None, state: AppState | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, state: AppState | None = None, access_token: str | None = None
+) -> FastAPI:
     """Build the application (``state`` is injectable for tests).
 
     Args:
         settings: The settings to build the state from (read from the environment when omitted).
         state: A ready state, used as is (``settings`` is then ignored).
+        access_token: The token asked of requests from other machines (``serve`` on a non-loopback address,
+            :class:`~activelabel.web.access.TokenGate`); None: no token.
 
     Returns:
         The FastAPI application with every router, the error handlers, the static files and the check that
@@ -156,6 +161,8 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.state.activelabel = state
     app.state.settings = state.settings
     install_error_handlers(app)
+    if access_token:
+        app.add_middleware(TokenGate, token=access_token)  # inside the Host and Origin checks
     app.add_middleware(LocalOnly, allowed_hosts=state.settings.allowed_hosts)
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
     app.include_router(projects_api.router)

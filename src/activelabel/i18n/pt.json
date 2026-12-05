@@ -2149,6 +2149,7 @@
   "error.validation_error": "Algum valor enviado não é válido.",
   "error.not_found": "Este endereço não existe.",
   "error.method_not_allowed": "Esta operação não é aceita neste endereço.",
+  "error.token_required": "Este servidor escuta na rede e pede o token de acesso mostrado onde ele foi iniciado. Abra o endereço mostrado lá, com o ?token=.",
   "error.host_not_allowed": "Este servidor só responde no próprio endereço, não em {host}. Abra-o em http://127.0.0.1 com a porta dele.",
   "error.origin_not_allowed": "A alteração foi recusada porque veio de outro site ({origin}).",
   "error.split_incomplete": "Informe a porcentagem de todas as partes (faltam: {parts}).",

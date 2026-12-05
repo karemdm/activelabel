@@ -71,6 +71,12 @@ de fora).
 activelabel serve --open
 ```
 
+Com um `--host` que não seja de loopback (`0.0.0.0`, o endereço de uma placa de rede), outras máquinas da rede
+alcançam o servidor: o `serve` cria então um token de acesso para aquela execução e mostra o endereço a abrir com
+ele (`http://<máquina>:<porta>/?token=...`). A primeira visita com o token grava um cookie `HttpOnly` e
+`SameSite=Strict` e tira o token do endereço; um pedido de outra máquina sem ele recebe HTTP 401
+(`token_required`). Pedidos deste computador não precisam de token.
+
 Opções de `serve`: `--host` (padrão `127.0.0.1`), `--port` (padrão `8090`) e `--open` (abre o
 navegador). Sem ativar o ambiente, use o lançador do repositório, que roda o Python da pasta
 `.venv` ao lado dele: `activelabel.cmd serve --open` (Windows) ou `./activelabel.sh serve --open`

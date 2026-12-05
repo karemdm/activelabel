@@ -13,6 +13,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **An access token when the server listens on the network** (#903). `serve --host` with an address other
+  than loopback used to let any machine of the network read and change everything. It now makes a token for
+  each run and prints the address to open with it; the first visit turns it into an `HttpOnly`,
+  `SameSite=Strict` cookie, and a request from another machine without it gets HTTP 401 `token_required`.
+  Requests from this computer, and a server on `127.0.0.1`, are unchanged.
+
 - **Active learning: a share of the batch for images without detections** (#883). With a detection, keypoint
   or instance run, *Next images* can reserve 10, 20 or 30 % of the batch for images where the model found no
   candidate at all: they score 0 with every strategy and were never suggested. They are spread by the chosen
