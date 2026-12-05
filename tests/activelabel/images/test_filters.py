@@ -1,0 +1,99 @@
+"""Filters and facets of the image list (#901)."""
+
+import pytest
+
+from activelabel.errors import CodedError
+from activelabel.images.filters import (
+    Facts,
+    FilterError,
+    ImageFilter,
+    count_bucket,
+    facets,
+    facts_of,
+    keeps,
+    parse,
+    size_of,
+    split_list,
+)
+from activelabel.labels import Label
+from activelabel.tasks import Task
+
+
+def box(name, side):
+    """A square box whose area is ``side**2`` of the image."""
+    return Label(name, bbox=[0.0, 0.0, side, side])
+
+
+@pytest.mark.parametrize(
+    ("args", "code"),
+    [
+        (("maybe",), "image_filter_annotated"),
+        (("", "", None, None, "huge"), "image_filter_size"),
+        (("", "", 4, 2), "image_filter_range"),
+    ],
+)
+def test_parse_refuses_unknown_values_with_a_code(args, code):
+    with pytest.raises(FilterError) as caught:
+        parse(*args)
+    assert isinstance(caught.value, CodedError) and caught.value.code == code
+
+
+def test_parse_reads_lists():
+    flt = parse("yes", " cat, dog ,,", 1, 3, "tiny,large")
+    assert flt == ImageFilter("yes", frozenset({"cat", "dog"}), 1, 3, frozenset({"tiny", "large"}))
+    assert flt.active and not parse().active
+    assert split_list("") == frozenset()
+
+
+def test_sizes_follow_the_area_buckets_of_the_distributions():
+    assert [size_of(box("a", s)) for s in (0.05, 0.2, 0.4, 0.6)] == ["tiny", "small", "medium", "large"]
+    assert size_of(Label("a")) is None
+
+
+def test_facts_of_each_task():
+    labels = [box("cat", 0.05), box("dog", 0.6), box("cat", 0.6)]
+    expected = Facts(3, frozenset({"cat", "dog"}), frozenset({"tiny", "large"}))
+    assert facts_of(labels, Task.DETECTION) == expected
+    assert facts_of([Label("cat"), Label("dog")], Task.CLASSIFICATION) == Facts(1, frozenset({"cat"}))
+    assert facts_of([Label("t", value=1.0)], Task.REGRESSION) == Facts(1)
+    assert facts_of(None, None) == Facts()
+
+
+def test_groups_are_and_values_inside_a_group_are_or():
+    cat = Facts(1, frozenset({"cat"}), frozenset({"tiny"}))
+    both = Facts(4, frozenset({"cat", "dog"}), frozenset({"large"}))
+    empty = Facts()
+    flt = ImageFilter(classes=frozenset({"dog", "bird"}))
+    assert [keeps(flt, f) for f in (cat, both, empty)] == [False, True, False]
+    flt = ImageFilter(classes=frozenset({"cat"}), size=frozenset({"tiny", "medium"}))
+    assert [keeps(flt, f) for f in (cat, both, empty)] == [True, False, False]
+    flt = ImageFilter(annotated="no")
+    assert [keeps(flt, f) for f in (cat, both, empty)] == [False, False, True]
+    flt = ImageFilter(objects_min=2, objects_max=4)
+    assert [keeps(flt, f) for f in (cat, both, empty)] == [False, True, False]
+    assert keeps(ImageFilter(objects_max=0), empty)
+    assert keeps(ImageFilter(classes=frozenset({"x"})), cat, skip="classes")
+
+
+def test_count_buckets():
+    assert [count_bucket(n) for n in (0, 1, 3, 10, 11, 500)] == ["0", "1", "2-3", "4-10", "11+", "11+"]
+
+
+def test_each_facet_counts_the_images_the_other_groups_keep():
+    facts = {
+        "a": Facts(1, frozenset({"cat"}), frozenset({"tiny"})),
+        "b": Facts(2, frozenset({"cat", "dog"}), frozenset({"large"})),
+        "c": Facts(1, frozenset({"dog"}), frozenset({"large"})),
+        "d": Facts(),
+    }
+    flt = ImageFilter(classes=frozenset({"cat"}), size=frozenset({"large"}))
+    found = facets(flt, facts, ["a", "b", "c", "d", "unknown"], ["cat", "dog", "bird"])
+    # classes: among the images with a large box (b, c); size: among the images with a cat (a, b)
+    assert found["classes"] == {"cat": 1, "dog": 2, "bird": 0}
+    assert found["size"] == {"tiny": 1, "small": 0, "medium": 0, "large": 1}
+    # annotated and objects: among the images with a cat and a large box (b only)
+    assert found["annotated"] == {"yes": 1, "no": 0}
+    assert found["objects"] == {"0": 0, "1": 0, "2-3": 1, "4-10": 0, "11+": 0}
+    plain = facets(ImageFilter(), facts, facts)
+    assert plain["annotated"] == {"yes": 3, "no": 1}
+    assert plain["classes"] == {"cat": 2, "dog": 2}
