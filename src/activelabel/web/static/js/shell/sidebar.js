@@ -104,7 +104,8 @@ export function initCollapse() {
     if (!isCollapsed() || isDrawer()) return;
     hideTip();
     const label = node.querySelector('.side-label, .side-proj-name');
-    tip.textContent = node.dataset.tip || node.getAttribute('aria-label') || (label || node).textContent.trim();
+    /* a step's title carries its name and its state ("Models · No model"); a plain link names itself */
+    tip.textContent = node.dataset.tip || node.getAttribute('title') || node.dataset.title || node.getAttribute('aria-label') || (label || node).textContent.trim();
     /* one tooltip at a time: the native one would show the same name again */
     if (node.hasAttribute('title')) {
       node.dataset.title = node.getAttribute('title');

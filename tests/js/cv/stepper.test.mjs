@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createStepper, stepMetric, stepState } = await import('../../../src/activelabel/web/static/js/cv/stepper.js');
+const { OVERVIEW, createStepper, stepMetric, stepState, stepStatus } = await import('../../../src/activelabel/web/static/js/cv/stepper.js');
 
 setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'gate.need_images': 'Add images first' }, 'en');
 
@@ -34,7 +34,7 @@ test('showTab marks the current step, mounts its panel once and hides the others
   assert.deepEqual(mounted, ['curation']);
   assert.equal(ctx.panels.curation.node.hidden, false);
   assert.equal(ctx.panels.images.node.hidden, true);
-  assert.equal(stepper.querySelectorAll('.step').length, 6);
+  assert.equal(stepper.querySelectorAll('.step:not(.step-overview)').length, 6);
   stepper.remove();
 });
 
@@ -80,4 +80,36 @@ test('#860: the state and the short number of each step', () => {
   assert.equal(stepState('annotations', fresh), 'attention');
   assert.equal(stepMetric('curation', fresh), '');  // not analysed yet
   assert.equal(stepState('datasets', { project: null }), 'todo');
+});
+
+test('#861: the overview sits above the steps, shows with no gate and hides every step', () => {
+  setMessages({ 'step.overview': 'Overview', 'status.models_none': 'No model', 'step.models': 'Models' }, 'en');
+  const { ctx, stepper, parts } = makeStepper({});
+  const shown = [];
+  ctx.panels[OVERVIEW] = { node: document.createElement('section'), mounted: false, mount: () => shown.push('mount'), refresh: () => shown.push('refresh') };
+  parts.showTab(OVERVIEW);
+  const home = stepper.querySelector('.step-overview');
+  assert.equal(home.textContent, 'Overview');
+  assert.equal(home.getAttribute('aria-current'), 'page');
+  assert.equal(stepper.querySelector('.step[aria-current="step"]'), null);
+  assert.equal(parts.gateNode.hidden, true);  // no images, still no gate on the overview
+  assert.equal(ctx.panels[OVERVIEW].node.hidden, false);
+  assert.ok(STEPS.every((s) => ctx.panels[s].node.hidden));
+  assert.equal(location.hash, '#overview');
+  assert.deepEqual(shown, ['mount']);
+  ctx.panels[OVERVIEW].mounted = true;
+  parts.renderStepper();  // a step count changed: the overview follows
+  assert.deepEqual(shown, ['mount', 'refresh']);
+  /* the title of a step carries its state; the folded sidebar shows it as the tooltip */
+  assert.equal(stepper.querySelector('.step[data-step="models"]').getAttribute('title'), 'Models · No model');
+  stepper.remove();
+});
+
+test('#861: the summary of a step in words', () => {
+  setMessages({ 'status.images_none': 'No images', 'status.images_active_other': '{n} images', 'status.versions_none': 'No version', 'status.models_none': 'No model' }, 'en');
+  const ctx = { project: { task: 'detection', classes: [], counts: { active: 12 } } };
+  assert.equal(stepStatus('images', ctx), '12 images');
+  assert.equal(stepStatus('images', { project: { counts: {} } }), 'No images');
+  assert.equal(stepStatus('datasets', ctx), 'No version');
+  assert.equal(stepStatus('models', ctx), 'No model');
 });

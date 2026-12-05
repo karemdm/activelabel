@@ -200,8 +200,11 @@ tooltip on hover or keyboard focus; the choice is kept in the browser (`localSto
 960 px the sidebar is a drawer opened by the menu button, always unfolded; the overlay, Esc, a step or a link,
 and a panel that opens over the page (the queue, the search) close it.
 
-1. **Projects** — cards that fill the row: name, `#id`, type, images (active / excluded), annotation
-   coverage ("{done} of {total} images annotated"), date. Buttons *New project* and *Import project*.
+1. **Projects** — the totals of the workspace (projects, images, annotated images), a search, type chips with
+   counts, an order and a grid or list view (both kept for the session); then cards that fill the row: a cover
+   of three images, name, `#id`, type, images, classes and current model, the six steps in the type's colour,
+   the next step and a menu that opens any step. Below: the running jobs and the recent activity. Buttons
+   *New project* and *Import project*.
 2. **New project** — two columns: name and description (the id is automatic),
    then type as four cards with an icon and one line each (classification, detection,
    segmentation, keypoints) and classes (optional, can come from the annotations). Editing a project
@@ -210,6 +213,9 @@ and a panel that opens over the page (the queue, the search) close it.
    opening the full list); the six steps are rows of the sidebar in two groups (*Data*, *Model*), each with
    a marker (done, needs attention, in progress), a short number (active images, annotated images, images
    with problems, versions, trainings, models) and its status in a tooltip; the current step is highlighted.
+   Above them, *Overview* (the page with no step in the address, or `#overview`): images, tasks, classes and
+   the last change, one primary (*Continue* to the next step, *Add images* while empty) and the six steps as
+   cards in the two groups, each with its state, its number and its summary.
    Texts and dialogs share one pattern (title with a close button, both staying in view, sticky footer,
    Cancel focused in destructive ones, touch targets of at least 36 px and 44 × 44 px on a phone, text of at
    least 12 px). The steps (the three below,

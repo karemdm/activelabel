@@ -8,6 +8,9 @@ import { num, t, tn } from '../shell/i18n.js';
 /** The six steps of a project page, in order (they are also the addresses #images … #models). */
 export const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
 
+/** The overview of a project (#861): the page of the project with no step in the address, and #overview. */
+export const OVERVIEW = 'overview';
+
 /** The counts of the project, empty before it is read. */
 const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 
@@ -47,35 +50,42 @@ export function stepMetric(step, ctx) {
   return n || (step === 'curation' && n === 0) ? num(n) : '';
 }
 
+/**
+ * What a step holds, in words (its summary in the sidebar and on the overview): images, annotations, problems,
+ * versions, trainings or models, or what is still missing.
+ * @param {string} step The step.
+ * @param {object} ctx The page context (the project, datasetCount, runCount, runActive, modelCount, currentModel).
+ * @returns {string} The summary.
+ */
+export function stepStatus(step, ctx) {
+  const c = countsOf(ctx);
+  if (step === 'images') {
+    if (!(c.active || c.excluded)) return t('status.images_none');
+    return `${tn('status.images_active', c.active || 0)}${c.excluded ? ` · ${tn('status.excluded', c.excluded)}` : ''}`;
+  }
+  if (step === 'annotations') {
+    const waiting = c.preannotated ? ` · ${tn('status.to_review', c.preannotated)}` : '';
+    const none = c.empty ? ` · ${tn('status.empty', c.empty)}` : '';
+    return c.annotated > 0 || c.empty > 0
+      ? `${annotationStatus(c)}${c.annotated > 0 ? none : ''}${waiting} · ${tn(ctx.project.task === 'regression' ? 'status.targets' : 'status.classes', (ctx.project.classes || []).length)}`
+      : t('status.annotations_none');
+  }
+  if (step === 'training') {
+    if (!ctx.runCount) return t('status.runs_none');
+    return `${tn('status.runs', ctx.runCount)}${ctx.runActive ? ` · ${tn('status.runs_active', ctx.runActive)}` : ''}`;
+  }
+  if (step === 'datasets') return ctx.datasetCount ? tn('status.versions', ctx.datasetCount) : t('status.versions_none');
+  if (step === 'models') {
+    if (!ctx.modelCount) return t('status.models_none');
+    return `${tn('status.models', ctx.modelCount)}${ctx.currentModel ? ` · ${t('status.current_model', { n: ctx.currentModel })}` : ''}`;
+  }
+  return c.analyzed > 0 ? tn('status.issues', c.with_issues || 0) : t('status.not_analyzed');
+}
+
 /** Builds the steps of the project in `page.stepper` (in the sidebar) and returns what the page and its steps
  *  use of it. `page` gives ctx, projectId, STEPS and the stepper element (the page object is made after it). */
 export function createStepper(page) {
   const { STEPS, ctx, projectId, stepper } = page;
-  function stepStatus(step) {
-    const c = countsOf(ctx);
-    if (step === 'images') {
-      if (!(c.active || c.excluded)) return t('status.images_none');
-      return `${tn('status.images_active', c.active || 0)}${c.excluded ? ` · ${tn('status.excluded', c.excluded)}` : ''}`;
-    }
-    if (step === 'annotations') {
-      const waiting = c.preannotated ? ` · ${tn('status.to_review', c.preannotated)}` : '';
-      const none = c.empty ? ` · ${tn('status.empty', c.empty)}` : '';
-      return c.annotated > 0 || c.empty > 0
-        ? `${annotationStatus(c)}${c.annotated > 0 ? none : ''}${waiting} · ${tn(ctx.project.task === 'regression' ? 'status.targets' : 'status.classes', (ctx.project.classes || []).length)}`
-        : t('status.annotations_none');
-    }
-    if (step === 'training') {
-      if (!ctx.runCount) return t('status.runs_none');
-      return `${tn('status.runs', ctx.runCount)}${ctx.runActive ? ` · ${tn('status.runs_active', ctx.runActive)}` : ''}`;
-    }
-    if (step === 'datasets') return ctx.datasetCount ? tn('status.versions', ctx.datasetCount) : t('status.versions_none');
-    if (step === 'models') {
-      if (!ctx.modelCount) return t('status.models_none');
-      return `${tn('status.models', ctx.modelCount)}${ctx.currentModel ? ` · ${t('status.current_model', { n: ctx.currentModel })}` : ''}`;
-    }
-    return c.analyzed > 0 ? tn('status.issues', c.with_issues || 0) : t('status.not_analyzed');
-  }
-
   /* the steps come in two groups: the data (1-3) and the model made from it (4-6) */
   const STEP_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
   function renderStepper() {
@@ -83,7 +93,7 @@ export function createStepper(page) {
       const i = STEPS.indexOf(step);
       const state = stepState(step, ctx);
       const metric = stepMetric(step, ctx);
-      const status = stepStatus(step);
+      const status = stepStatus(step, ctx);
       return el('button', {
         type: 'button',
         class: `step is-${state}${ctx.tab === step ? ' current' : ''}`,
@@ -101,11 +111,20 @@ export function createStepper(page) {
         el('span', { class: 'sr-only', id: `step-st-${step}` }, status));
     };
     const p = ctx.project;
+    const home = ctx.tab === OVERVIEW;
     redraw(stepper,
       p ? el('p', { class: `side-proj task-${p.task}` }, el('span', { class: 'side-proj-mark', 'aria-hidden': 'true' }), el('span', { class: 'side-proj-name' }, p.name)) : null,
+      /* the overview of the project (#861), above the two groups of steps */
+      el('button', {
+        type: 'button', class: `step step-overview${home ? ' current' : ''}`, 'aria-current': home ? 'page' : null,
+        'data-step': OVERVIEW, 'data-act': OVERVIEW, title: t('step.overview'), onclick: () => showTab(OVERVIEW),
+      }, el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon('grid', 12)), el('span', { class: 'step-title' }, t('step.overview'))),
       ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
         el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
         ...steps.map(item))));
+    /* the overview shows the same states and numbers: it follows each redraw */
+    const overview = ctx.panels && ctx.panels[OVERVIEW];
+    if (ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
   }
 
   /* Tabs inside a step: one subject per tab. The last tab is remembered per project and step. */
@@ -186,10 +205,10 @@ export function createStepper(page) {
     /* a step the person opens is a history entry (Back goes to the previous step); the first one and redraws are not */
     if (location.hash !== `#${step}`) history[ctx.shown ? 'pushState' : 'replaceState'](null, '', `#${step}`);
     ctx.shown = true;
-    const noImages = step !== 'images' && step !== 'models' && !hasImages();
+    const noImages = step !== 'images' && step !== OVERVIEW && step !== 'models' && !hasImages();
     const noDataset = step === 'training' && !noImages && !ctx.datasetCount;
     const gated = noImages || noDataset;
-    for (const s of STEPS) ctx.panels[s].node.hidden = gated || s !== step;
+    for (const s of Object.keys(ctx.panels)) ctx.panels[s].node.hidden = gated || s !== step;
     gateNode.hidden = !noImages;
     gateDatasetNode.hidden = !noDataset;
     renderStepper();

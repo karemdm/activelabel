@@ -10,7 +10,8 @@ import { imagesPanel } from './images.js';
 import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
-import { STEPS, createStepper } from './stepper.js';
+import { overviewPanel } from './overview.js';
+import { OVERVIEW, STEPS, createStepper } from './stepper.js';
 import { trainingPanel } from './training.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
@@ -101,7 +102,7 @@ export function initProject() {
   const ctx = {
     id: projectId,
     project: null,
-    tab: 'images',
+    tab: OVERVIEW,
     jobs: [],
     busy: new Set(),  // work that leaving the page would lose (an upload in progress)
     jobStatus: new Map(),
@@ -329,13 +330,14 @@ export function initProject() {
   Object.assign(page, sync);
 
   // ---- assemble
-  ctx.panels = { images: imagesPanel(page), annotations: annotationsPanel(page), curation: curationPanel(page), datasets: datasetsPanel(page), training: trainingPanel(page), models: modelsPanel(page) };
-  add(panelsBox, gateNode, gateDatasetNode, ...STEPS.map((s) => ctx.panels[s].node));
+  ctx.panels = { [OVERVIEW]: overviewPanel(page), images: imagesPanel(page), annotations: annotationsPanel(page), curation: curationPanel(page), datasets: datasetsPanel(page), training: trainingPanel(page), models: modelsPanel(page) };
+  add(panelsBox, gateNode, gateDatasetNode, ctx.panels[OVERVIEW].node, ...STEPS.map((s) => ctx.panels[s].node));
   if (sideSlot) fill(sideSlot, stepper);
   fill(root, headerBox, el('div', { class: 'project-body' }, sideSlot ? null : stepper, panelsBox), jobsBox);
   renderJobs();
   const startHash = location.hash.replace('#', '');  // read before anything rewrites the address
-  ctx.tab = STEPS.includes(startHash) ? startHash : 'images';
+  /* no step in the address (or #overview) opens the overview (#861); the links to a step (#images...) still work */
+  ctx.tab = STEPS.includes(startHash) ? startHash : OVERVIEW;
   /* FiftyOne may not be installed (#218): its buttons say so once the server answered (#658) */
   ctx.editedWatchers.push(() => { if (ctx.project) renderHeader(); });
   refreshEdited(page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
@@ -362,7 +364,7 @@ export function initProject() {
   /* a link to another step of this page (#annotations...) changes the step without reloading */
   window.addEventListener('hashchange', () => {
     const step = location.hash.replace('#', '');
-    if (!STEPS.includes(step) || step === ctx.tab) return;
+    if (!(STEPS.includes(step) || step === OVERVIEW) || step === ctx.tab) return;
     closeOpenDialogs();  // a window of the step left must not stay on top of the new one
     showTab(step);
   });

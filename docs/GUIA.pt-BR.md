@@ -108,8 +108,8 @@ janela da imagem lista os valores de cada objeto (padrões em cinza) e o resumo 
 valor. Eles vêm também do CVAT XML, do `attributes` do COCO e de um projeto importado do CVAT, e vão para a
 exportação COCO das versões do dataset. Os nomes que as ferramentas já usam (`confidence`, `activelabel_model`,
 `label`...) não podem ser atributos. A página do projeto
-mostra uma barra compacta com os seis passos, em dois grupos; cada passo tem um marcador (feito,
-pede atenção, em andamento) e o seu estado. Dentro de um projeto a cor de destaque é a do seu tipo
+abre na visão geral: os seis passos, em dois grupos, cada um com um marcador (feito, pede atenção, em
+andamento), o seu número e o seu estado, e um botão para seguir para o próximo passo. Dentro de um projeto a cor de destaque é a do seu tipo
 (por exemplo verde-azulado na classificação, violeta na detecção), sempre junto do ícone e do nome do tipo;
 a página inicial continua azul. Cada tela tem um único botão cheio, o próximo passo dela (por exemplo *Excluir
 sugeridas* na Curadoria ou *Pré-anotar com este* no modelo atual); os demais botões são contornados. Quando o
