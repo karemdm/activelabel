@@ -12,7 +12,7 @@ from activelabel.annotate.base import ToolError
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.storage import write_json
+from activelabel.storage import now, write_json
 from activelabel.sync import engine, links
 from activelabel.tasks_store import ImageTask, TaskStore
 
@@ -603,9 +603,21 @@ def _set_tasks(env, *tasks):
     write_json(env.dir / "tasks.json", {"next_id": 9, "tasks": [t.as_dict() for t in tasks]})
 
 
+def test_a_cut_off_upload_is_closed_by_the_plan_and_created(env):
+    """An open task with no chunk for long was cut off: the plan closes it, as the list shows (#903)."""
+    cut = ImageTask(
+        1, "Cut", "2026-01-01T00:00:00", None, env.ids[:3], open=True, touched="2020-01-01T00:00:00"
+    )
+    _set_tasks(env, cut)
+    p = plan(env, create=True)
+    assert 1 in {t["task"] for t in p["tasks_create"]}
+    saved = TaskStore(env.dir).get(1)
+    assert (saved.open, saved.incomplete) == (False, True)
+
+
 def test_open_and_empty_tasks_are_not_created(env):
     alpha = ImageTask(1, "Alpha", "2026-01-01T00:00:00", 2, env.ids[:5])
-    beta = ImageTask(2, "Beta", "2026-01-01T00:00:01", None, env.ids[5:], open=True)
+    beta = ImageTask(2, "Beta", "2026-01-01T00:00:01", None, env.ids[5:], open=True, touched=now())
     empty = ImageTask(3, "Empty", "2026-01-01T00:00:02", None, [])
     _set_tasks(env, alpha, beta, empty)
     p = plan(env, create=True)
