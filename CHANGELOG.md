@@ -19,6 +19,12 @@ the release notes, generated from the merged pull requests and grouped by label 
   `SameSite=Strict` cookie, and a request from another machine without it gets HTTP 401 `token_required`.
   Requests from this computer, and a server on `127.0.0.1`, are unchanged.
 
+- **Projects list: cards, filters and activity** (#862). Each project is a card with a cover of three of its
+  images, its type, images, classes and current model, its six steps in the colour of the type, the next step
+  and a menu that opens any step. Above the cards: the totals of the workspace, a search that ignores accents,
+  type chips with counts, an order and a grid or list view kept for the session. Below them: the running jobs
+  (with a way to the queue panel) and the recent activity of the projects.
+
 - **Active learning: a share of the batch for images without detections** (#883). With a detection, keypoint
   or instance run, *Next images* can reserve 10, 20 or 30 % of the batch for images where the model found no
   candidate at all: they score 0 with every strategy and were never suggested. They are spread by the chosen

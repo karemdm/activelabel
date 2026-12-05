@@ -28,7 +28,7 @@ Principles (from what went wrong in the previous tool):
 
 - **One accent** (Iris) for actions, selection and focus, on every page. **The task type is the identity of a
   project**: classification violet, detection blue, instance segmentation aqua, semantic segmentation green,
-  keypoints orange, regression pink (tokens `--type-<type>`). The type badge, the project card's top line and the
+  keypoints orange, regression pink (tokens `--type-<type>`). The type badge, the project card's steps bar and the
   type picker card use it; the colour never stands alone: the badge always carries the icon and the name.
   *Data* and *Model* are told apart by place and words (two step groups, each with its title), not by colour.
   Cards are flat. Light and dark come from `light-dark()`: the theme switch sets `data-theme`, otherwise the

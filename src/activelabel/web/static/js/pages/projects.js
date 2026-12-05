@@ -3,15 +3,17 @@
  * that opens any step. The list comes from GET /projects; the cover, the model and steps 4-6 of a card are read
  * once it comes into view, a few cards at a time, so they never hold the page back. */
 import { TASKS, taskBadge, taskName } from '../cv/names.js';
+import { STEP_OF, loadQueue } from '../cv/queue.js';
 import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { openFeatures } from '../shell/features.js';
-import { fmtDate, nf3, num, t, tr } from '../shell/i18n.js';
+import { fmtDate, fmtDateTime, nf3, num, runName, t, tr } from '../shell/i18n.js';
+import { poll } from '../shell/poll.js';
 import { fold } from '../shell/search.js';
 import { toastError } from '../shell/toast.js';
-import { emptyState, errorState } from '../shell/widgets.js';
+import { emptyState, errorState, progressBar, statusBadge } from '../shell/widgets.js';
 
 /** How many cards read their details at the same time. */
 export const DETAIL_READS = 3;
@@ -62,9 +64,100 @@ export async function initProjects() {
     el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); apply(); } }, t('projects.clear_filters')));
   /* the cards are drawn again on each filter: the live region of the loading text would read them all */
   root.removeAttribute('aria-live');
-  fill(root, statsStrip(workspaceStats(projects)), toolbar.node, status, none, grid);
+  const jobs = jobsPanel();
+  const feed = activityPanel();
+  feed.add(projects.flatMap((p) => projectEvents(p)));
+  fill(root, statsStrip(workspaceStats(projects)), toolbar.node, status, none, grid,
+    el('div', { class: 'pl-activity' }, jobs.node, feed.node));
   apply();
-  watchCards(cards);
+  watchCards(cards, (p, answers) => feed.add(projectEvents(p, answers).filter((e) => e.kind !== 'created')));
+  /* the running work, read again while some runs or waits; the loop ends when the queue is empty */
+  await poll(async () => {
+    const rows = await loadQueue();
+    jobs.draw(rows);
+    return rows.length > 0 ? undefined : false;
+  }, { every: JOBS_EVERY, node: jobs.node }).start();
+}
+
+/** Milliseconds between two reads of the queue while a job runs or waits. */
+export const JOBS_EVERY = 5000;
+/** How many lines the recent activity shows. */
+export const ACTIVITY_LIMIT = 8;
+
+/**
+ * What happened in a project, newest first: its creation and, once its details were read, its data versions
+ * and its finished, failed or cancelled trainings.
+ * @param {object} p The project, as GET /projects gives it.
+ * @param {{datasets?: object|null, runs?: object|null}} [answers] The answers of GET /projects/{id}/datasets
+ *   and /runs, when the card read them.
+ * @returns {Array<{kind: 'created'|'dataset'|'run', when: string, tone: string, icon: string, text: string, href: string,
+ *   project: string}>} The events.
+ */
+export function projectEvents(p, { datasets = null, runs = null } = {}) {
+  const href = `/projects/${p.id}`;
+  const event = (kind, when, tone, glyph, text, step) => ({ kind, when: String(when || ''), tone, icon: glyph, text, href: step ? `${href}#${step}` : href, project: p.name });
+  const events = [];
+  if (p.created) events.push(event('created', p.created, 'neutral', 'plus', t('projects.ev_created'), ''));
+  for (const v of (datasets && datasets.versions) || []) {
+    if (v.created) events.push(event('dataset', v.created, 'neutral', 'copy', t('projects.ev_dataset', { n: runName(v.number) }), 'datasets'));
+  }
+  const ENDED = { done: ['ok', 'check', 'projects.ev_run_done'], failed: ['bad', 'error', 'projects.ev_run_failed'], cancelled: ['neutral', 'close', 'projects.ev_run_cancelled'] };
+  for (const r of (runs && runs.runs) || []) {
+    const ended = ENDED[r.status];
+    if (ended) events.push(event('run', r.finished || r.created, ended[0], ended[1], t(ended[2], { n: runName(r.number) }), 'training'));
+  }
+  return events.sort((a, b) => b.when.localeCompare(a.when));
+}
+
+/** The running jobs of every project (the heavy work of the queue), with a way to the queue panel. */
+function jobsPanel() {
+  const list = el('ul', { class: 'pl-jobs' });
+  const toggle = document.getElementById('queue-toggle');
+  const node = el('section', { class: 'card pl-panel', 'aria-labelledby': 'pl-jobs-title' },
+    el('div', { class: 'pl-panel-head' },
+      el('h2', { id: 'pl-jobs-title' }, t('projects.jobs_title')),
+      /* the panel closes on a click outside it: this click must not reach the page after opening it */
+      toggle ? el('button', { type: 'button', class: 'btn small', onclick: (e) => { e.stopPropagation(); toggle.click(); } }, t('projects.jobs_queue')) : null),
+    list);
+  const draw = (rows) => fill(list, ...(rows.length ? rows.map(jobRow) : [el('li', { class: 'pl-empty' }, t('projects.jobs_none'))]));
+  draw([]);
+  return { node, draw };
+}
+
+/**
+ * One running or waiting job: its state, what it is, its project (a link to the step that follows it) and,
+ * while it runs, its progress.
+ * @param {object} row A row of the queue, as loadQueue gives it.
+ * @returns {HTMLElement} The line.
+ */
+export function jobRow(row) {
+  const name = tr(`job.kind.${row.kind}`, row.kind);
+  const running = row.status === 'running';
+  const href = row.project_id ? `/projects/${row.project_id}#${STEP_OF[row.kind] || 'images'}` : null;
+  return el('li', { class: `pl-job st-${row.status}`, 'data-job': row.id },
+    el('div', { class: 'pl-job-top' },
+      statusBadge(row.status, running ? t('queue.running') : t('queue.waiting')),
+      el('strong', null, name),
+      href ? el('a', { href }, row.project_name || `#${row.project_id}`) : null),
+    running
+      ? el('div', { class: 'pl-job-progress' }, progressBar(row.done, row.total, name), row.total ? el('span', { class: 'muted small' }, `${num(row.done)} / ${num(row.total)}`) : null)
+      : null);
+}
+
+/** The recent activity: the newest ACTIVITY_LIMIT events of the projects read so far. */
+function activityPanel() {
+  const list = el('ul', { class: 'pl-feed' });
+  const node = el('section', { class: 'card pl-panel', 'aria-labelledby': 'pl-feed-title' },
+    el('div', { class: 'pl-panel-head' }, el('h2', { id: 'pl-feed-title' }, t('projects.activity_title'))),
+    list);
+  let events = [];
+  const add = (more) => {
+    events = [...events, ...more].sort((a, b) => b.when.localeCompare(a.when)).slice(0, ACTIVITY_LIMIT);
+    fill(list, ...events.map((e) => el('li', null,
+      el('span', { class: `pl-ev-ic tone-${e.tone}`, 'aria-hidden': 'true' }, icon(e.icon, 14)),
+      el('div', null, el('a', { href: e.href }, e.text), el('small', null, `${e.project} · ${fmtDateTime(e.when)}`)))));
+  };
+  return { node, add };
 }
 
 /** Where the order and the view of the list are kept for the session. */
@@ -284,7 +377,8 @@ function newProjectCard() {
  * leaves the neutral cover and the dash: the card stays right about what the list said.
  * @param {object} p The project.
  * @param {HTMLElement} card Its card.
- * @returns {Promise<void>} Settles when the card is drawn.
+ * @returns {Promise<{datasets: object|null, runs: object|null}>} The versions and trainings read (null when a
+ *   read failed), for the recent activity.
  */
 export async function loadCardDetails(p, card) {
   const base = `/projects/${p.id}`;
@@ -309,17 +403,18 @@ export async function loadCardDetails(p, card) {
   const steps = projectSteps(p, details);
   card.querySelector('.pc-steps').replaceWith(stepsBar(steps));
   card.querySelector('.pc-next').replaceWith(nextLink(`/projects/${p.id}`, steps));
+  return { datasets, runs };
 }
 
-/** Reads the details of each card once it is in view, DETAIL_READS at a time. */
-function watchCards(cards) {
+/** Reads the details of each card once it is in view, DETAIL_READS at a time, and hands the answers to `onRead`. */
+function watchCards(cards, onRead) {
   const waiting = [];
   let reading = 0;
   const pump = () => {
     while (reading < DETAIL_READS && waiting.length) {
       const [p, card] = waiting.shift();
       reading += 1;
-      loadCardDetails(p, card).finally(() => { reading -= 1; pump(); });
+      loadCardDetails(p, card).then((answers) => onRead(p, answers)).catch(() => {}).finally(() => { reading -= 1; pump(); });
     }
   };
   const queue = (pair) => { waiting.push(pair); pump(); };

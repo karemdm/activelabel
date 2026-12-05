@@ -7,13 +7,15 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects, workspaceStats } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, jobRow, projectEvents, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects, workspaceStats } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 
 setMessages({
   'projects.empty_title': 'No projects yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes',
   'projects.model': 'Current model', 'projects.next': 'Next: {step}', 'projects.steps_done': '{n} of {total} steps done',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Data split',
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
+  'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
+  'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
   'projects.all': 'All', 'projects.shown': '{n} of {total} projects', 'projects.stat_projects': 'Projects', 'projects.stat_annotated': 'Annotated images',
 }, 'en');
 
@@ -196,4 +198,62 @@ test('#862: the toolbar filters by type and search, keeps the order for the sess
   assert.ok(again.querySelector('.project-grid').classList.contains('is-list'));
   assert.equal(again.querySelector('.pl-view [data-view="list"]').getAttribute('aria-pressed'), 'true');
   window.sessionStorage.clear();
+});
+
+test('#862: the events of a project, newest first, from the list and the reads of its card', () => {
+  const p = { id: 7, name: 'Bees', created: '2026-01-01T00:00:00' };
+  assert.deepEqual(projectEvents(p).map((e) => [e.text, e.href]), [['Project created', '/projects/7']]);
+  const events = projectEvents(p, {
+    datasets: { versions: [{ number: 1, created: '2026-01-05T00:00:00' }] },
+    runs: { runs: [
+      { number: 1, status: 'done', created: '2026-01-06T00:00:00', finished: '2026-01-07T00:00:00' },
+      { number: 2, status: 'failed', created: '2026-01-08T00:00:00' },
+      { number: 3, status: 'running', created: '2026-01-09T00:00:00' },
+    ] },
+  });
+  assert.deepEqual(events.map((e) => e.text), ['Training #2 failed', 'Training #1 finished', 'Data version #1 created', 'Project created']);
+  assert.deepEqual(events.map((e) => e.tone), ['bad', 'ok', 'neutral', 'neutral']);
+  assert.equal(events[1].href, '/projects/7#training');
+  assert.equal(events[2].href, '/projects/7#datasets');
+  assert.equal(events[0].project, 'Bees');
+  assert.deepEqual(events.map((e) => e.kind), ['run', 'run', 'dataset', 'created']);
+});
+
+test('#862: a running job shows its state, its project step and its progress; a waiting one no bar', () => {
+  const running = jobRow({ id: 'a', project_id: 3, project_name: 'Cats', kind: 'training', status: 'running', done: 2, total: 10 });
+  assert.equal(running.querySelector('.status-badge').textContent, 'Running');
+  assert.equal(running.querySelector('strong').textContent, 'Training');
+  assert.equal(running.querySelector('a').getAttribute('href'), '/projects/3#training');
+  assert.equal(running.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '20');
+  const waiting = jobRow({ id: 'b', project_id: 3, project_name: 'Cats', kind: 'analyze', status: 'queued', done: 0, total: 0 });
+  assert.equal(waiting.querySelector('.status-badge').textContent, 'Waiting');
+  assert.equal(waiting.querySelector('a').getAttribute('href'), '/projects/3#curation');
+  assert.equal(waiting.querySelector('[role="progressbar"]'), null);
+});
+
+test('#862: below the list, the running jobs from the queue and the recent activity', async () => {
+  const root = document.createElement('div');
+  root.id = 'projects-root';
+  document.body.appendChild(root);
+  const queue = { items: [{ id: 'j1', project_id: 1, project_name: 'Gatos', kind: 'training', status: 'running', done: 1, total: 4 }] };
+  const real = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(String(url));
+    const body = String(url).includes('/queue') ? queue : String(url).endsWith('/projects') ? SAMPLE : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await initProjects();
+    assert.ok(seen.some((u) => u.endsWith('/queue')));
+    assert.deepEqual([...root.querySelectorAll('.pl-jobs .pl-job')].map((li) => li.dataset.job), ['j1']);
+    const feed = [...root.querySelectorAll('.pl-feed li a')].map((a) => a.textContent);
+    assert.equal(feed.length, 3);
+    assert.ok(feed.every((text) => text === 'Project created'));
+    /* newest first: abelhas (February), Cães (15 January), Gatos (1 January) */
+    assert.deepEqual([...root.querySelectorAll('.pl-feed small')].map((s) => s.textContent.split(' · ')[0]), ['abelhas', 'Cães', 'Gatos']);
+  } finally {
+    root.remove();  // the queue loop ends with the page
+    globalThis.fetch = real;
+  }
 });
