@@ -1135,13 +1135,27 @@ dialog .jobs.scroll-box { max-height: 60vh; }
 .ds-del { margin-left: auto; }
 .ds-note { margin: 0; overflow-wrap: anywhere; }
 .ds-meta { margin: 0; }
-.ds-bar { display: flex; height: 14px; border-radius: var(--radius-full); overflow: hidden; background: var(--bg-sunken); border: 1px solid var(--border-default); gap: 2px; }
+.ds-bar { display: flex; height: 10px; border-radius: var(--radius-full); overflow: hidden; background: var(--bg-sunken); gap: 2px; }
 .ds-seg { flex-basis: 0; min-width: 0; }
-/* data series are not states: train is the accent text colour, validation a 55% tint of it and test a hatch of it
-   (warn/ok are kept for warnings and status, #335); every segment also has its written label */
-.ds-train, .ds-fold-0 { background: var(--accent-text); }
-.ds-val, .ds-fold-1 { background: color-mix(in srgb, var(--accent-text) 55%, var(--bg-surface)); }
-.ds-test { background: repeating-linear-gradient(135deg, var(--accent-text) 0 2px, var(--bg-surface) 2px 5px); }
+/* data series are not states (#335, #867): each part has a series colour, the same in the bar, the legend and the
+   class balance (warn/ok are kept for warnings and status); every segment also has its written label */
+.ds-train, .ds-fold-0 { background: var(--series-1); }
+.ds-val, .ds-fold-1 { background: var(--series-3); }
+.ds-test { background: var(--series-4); }
+.ds-fold-2 { background: var(--series-7); }
+.ds-fold-3 { background: var(--series-5); }
+.ds-fold-4 { background: var(--series-2); }
+.ds-fold-5 { background: var(--series-6); }
+.ds-card-balance > summary { cursor: pointer; font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); }
+.ds-card-balance[open] > summary { margin-bottom: var(--space-2); }
+@media (max-width: 560px) {
+  /* on a phone the card keeps the shares as numbers, one column per part, with no sideways scroll */
+  .ds-card-balance .dist-balance { overflow: visible; }
+  .ds-card-balance .dist-balance-head, .ds-card-balance .dist-balance-row { min-width: 0; grid-template-columns: minmax(60px, 1fr) repeat(var(--parts), minmax(2.75rem, auto)); }
+  .ds-card-balance .dist-balance-cell { grid-template-columns: 1fr; }
+  .ds-card-balance .dist-balance-cell .bar-track { display: none; }
+  .ds-card-balance .dist-balance-head > span:not(.sr-only) { justify-self: end; }
+}
 .ds-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem var(--space-4); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .ds-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.35rem; }
 .ds-badges { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
