@@ -94,12 +94,13 @@ def test_cards_are_flat_and_only_overlays_have_a_shadow():
 
 
 def test_step_markers_carry_the_state_in_the_shape():
-    """Done is an outlined check in the task colour, the current step is the only filled circle."""
-    done = re.search(r"^\.step\.is-done \.step-num \{([^}]*)\}", CSS, re.M)
-    assert done and "background" not in done.group(1) and "var(--ok" not in done.group(1)
+    """Done is a filled check, to do an outlined number, attention an amber "!", busy a pulsing dot; the
+    current step is the highlighted row of the sidebar."""
     assert re.search(r"^\.step-num \{[^}]*background: transparent", CSS, re.M)
-    assert re.search(r"^\.step\.current \.step-num \{[^}]*background: var\(--accent\)", CSS, re.M)
-    assert "state === 'done' ? icon('check', 16) : state === 'attention' ? '!'" in JS
+    assert re.search(r"^\.step\.is-done \.step-num \{[^}]*background: var\(--iris-500\)", CSS, re.M)
+    assert re.search(r"^\.step\.current \{[^}]*background: var\(--shell-active\)", CSS, re.M)
+    assert re.search(r"^\.step-pulse \{[^}]*animation: step-pulse", CSS, re.M)
+    assert "state === 'done' ? icon('check', 12) : state === 'attention' ? '!'" in JS
     assert "t(`step.state_${state}`)" in JS  # the state as hidden text for screen readers
 
 
@@ -271,17 +272,16 @@ def test_the_model_size_is_a_row_of_buttons_that_wraps_in_two_rows_on_a_phone():
     assert "YOLO12" not in JS  # #632: not offered
 
 
-def test_the_queue_count_reads_on_its_colour_and_the_panel_fits_a_phone():
-    """#603: the count on the Queue button uses the text colour of the accent (contrast checked in
-    test_contrast.py), no fixed white; on a phone the panel is pinned 1rem from each side."""
+def test_the_queue_is_a_row_of_the_sidebar_and_its_panel_fits_a_phone():
+    """#603, #860: the Queue is a row of the sidebar with its count (text colour of the accent, contrast in
+    test_contrast.py) and a dot while a job runs; with the drawer the panel is pinned 1rem from each side."""
     count = re.search(r"^\.queue-count \{([^}]*)\}", CSS, re.M)
     assert count and "color: var(--text-on-accent)" in count.group(1)
-    assert not re.search(r"#fff\b|#ffffff\b", CSS, re.I)  # colour values live in tokens.css
+    assert not re.search(r"#fff|#ffffff", CSS, re.I)  # colour values live in tokens.css
+    assert re.search(r"^\.queue-btn\.is-running::after \{", CSS, re.M)
+    assert "button.classList.toggle('is-running'" in JS
     assert re.search(
-        r"max-width: 480px\) \{ \.queue-panel \{ position: fixed; top: 4rem; "
+        r"max-width: 960px\) \{ \.queue-panel \{ top: calc\(var\(--topbar-h\) \+ var\(--space-2\)\); "
         r"left: var\(--space-4\); right: var\(--space-4\); width: auto;",
         CSS,
     )
-    # the word "Fila" is for screen readers only on a phone, so queue, language and theme fit 390 px
-    word = r"max-width: 480px\) \{ \.queue-btn > span:not\(\.queue-count\) \{ position: absolute;"
-    assert re.search(word, CSS)

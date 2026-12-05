@@ -146,6 +146,17 @@ def test_every_page_has_the_sidebar_and_the_breadcrumb(client):
     assert 'class="side-link" href="/" aria-current' not in new
 
 
+def test_the_sidebar_holds_the_queue_and_the_steps_and_opens_as_a_drawer(client):
+    """#860: the queue button is a row of the sidebar (same id, Alt+Q), the project steps go in its slot and
+    the top bar has the menu button that opens it as a drawer below 960 px."""
+    home = client.get("/").text
+    side = home[home.index('<aside class="sidebar"') : home.index("</aside>")]
+    assert 'id="queue-toggle"' in side and 'aria-keyshortcuts="Alt+Q"' in side
+    assert '<div id="side-project" class="side-project"></div>' in side
+    assert 'id="menu-toggle" aria-controls="sidebar" aria-expanded="false"' in home
+    assert '<div class="nav-scrim" id="nav-scrim" hidden></div>' in home
+
+
 def test_dynamic_translation_keys_exist():
     en = messages("en")
     wanted = [f"task.{t}" for t in TASKS] + [f"task.{t}.help" for t in TASKS]

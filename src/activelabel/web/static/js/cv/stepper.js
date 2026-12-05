@@ -1,16 +1,55 @@
-/* The step bar of the project page (six steps in two groups, each with its state), the tabs inside a step,
- * and showing a step (or the card that says what it still needs). */
+/* The steps of the project page in the sidebar (six steps in two groups, each with its state and a short
+ * number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from './names.js';
 import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
 import { add, el, icon, redraw } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 
-/** Builds the step bar in `page.stepper` and returns what the page and its steps use of it. `page` gives
- *  ctx, projectId, STEPS and the stepper element (the page object itself is made after it). */
+/** The counts of the project, empty before it is read. */
+const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
+
+/**
+ * Where a step stands, for its marker: done, needs attention, busy or still to do.
+ * @param {string} step The step.
+ * @param {object} ctx The page context (project counts, datasetCount, runCount, runActive, modelCount).
+ * @returns {'done' | 'attention' | 'busy' | 'todo'} The state.
+ */
+export function stepState(step, ctx) {
+  const c = countsOf(ctx);
+  if (step === 'images') return c.active > 0 ? 'done' : 'todo';
+  if (step === 'annotations') return c.preannotated > 0 ? 'attention' : (c.annotated > 0 || c.empty > 0) ? 'done' : 'todo';
+  if (step === 'curation') return c.analyzed > 0 ? (c.with_issues > 0 ? 'attention' : 'done') : 'todo';
+  if (step === 'datasets') return ctx.datasetCount ? 'done' : 'todo';
+  if (step === 'training') return ctx.runActive ? 'busy' : ctx.runCount ? 'done' : 'todo';
+  return ctx.modelCount ? 'done' : 'todo';
+}
+
+/**
+ * The short number beside a step in the sidebar: active images, annotated images, images with problems,
+ * versions, trainings or models; empty while the step has nothing yet.
+ * @param {string} step The step.
+ * @param {object} ctx The page context.
+ * @returns {string} The number, formatted for the language, or ''.
+ */
+export function stepMetric(step, ctx) {
+  const c = countsOf(ctx);
+  const n = {
+    images: c.active,
+    annotations: c.annotated,
+    curation: c.analyzed > 0 ? c.with_issues || 0 : null,
+    datasets: ctx.datasetCount,
+    training: ctx.runCount,
+    models: ctx.modelCount,
+  }[step];
+  return n || (step === 'curation' && n === 0) ? num(n) : '';
+}
+
+/** Builds the steps of the project in `page.stepper` (in the sidebar) and returns what the page and its steps
+ *  use of it. `page` gives ctx, projectId, STEPS and the stepper element (the page object is made after it). */
 export function createStepper(page) {
   const { STEPS, ctx, projectId, stepper } = page;
   function stepStatus(step) {
-    const c = (ctx.project && ctx.project.counts) || {};
+    const c = countsOf(ctx);
     if (step === 'images') {
       if (!(c.active || c.excluded)) return t('status.images_none');
       return `${tn('status.images_active', c.active || 0)}${c.excluded ? ` · ${tn('status.excluded', c.excluded)}` : ''}`;
@@ -34,23 +73,14 @@ export function createStepper(page) {
     return c.analyzed > 0 ? tn('status.issues', c.with_issues || 0) : t('status.not_analyzed');
   }
 
-  /* where a step stands, for the marker on the bar: done, needs attention, busy or still to do */
-  function stepState(step) {
-    const c = (ctx.project && ctx.project.counts) || {};
-    if (step === 'images') return c.active > 0 ? 'done' : 'todo';
-    if (step === 'annotations') return c.preannotated > 0 ? 'attention' : (c.annotated > 0 || c.empty > 0) ? 'done' : 'todo';
-    if (step === 'curation') return c.analyzed > 0 ? (c.with_issues > 0 ? 'attention' : 'done') : 'todo';
-    if (step === 'datasets') return ctx.datasetCount ? 'done' : 'todo';
-    if (step === 'training') return ctx.runActive ? 'busy' : ctx.runCount ? 'done' : 'todo';
-    return ctx.modelCount ? 'done' : 'todo';
-  }
-
-  /* the step bar groups the steps: the data (1-3) and the model made from it (4-6) */
+  /* the steps come in two groups: the data (1-3) and the model made from it (4-6) */
   const STEP_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
   function renderStepper() {
     const item = (step) => {
       const i = STEPS.indexOf(step);
-      const state = stepState(step);
+      const state = stepState(step, ctx);
+      const metric = stepMetric(step, ctx);
+      const status = stepStatus(step);
       return el('button', {
         type: 'button',
         class: `step is-${state}${ctx.tab === step ? ' current' : ''}`,
@@ -58,28 +88,21 @@ export function createStepper(page) {
         'data-step': step,
         'data-act': step,
         'aria-label': `${t(`step.${step}`)}${state === 'todo' ? '' : ` (${t(`step.state_${state}`)})`}`,
+        'aria-describedby': `step-st-${step}`,
+        title: step === 'annotations' ? `${t(`step.${step}`)} (${t('step.optional')}) · ${status}` : `${t(`step.${step}`)} · ${status}`,
         onclick: () => showTab(step),
       },
-        el('span', { class: 'step-num', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 16) : state === 'attention' ? '!' : String(i + 1)),
-        el('span', { class: 'step-text' },
-          el('span', { class: 'step-title' }, t(`step.${step}`), state === 'todo' ? null : el('span', { class: 'sr-only' }, ` (${t(`step.state_${state}`)})`), step === 'annotations' ? el('span', { class: 'optional step-tag' }, t('step.optional')) : null),
-          el('span', { class: 'step-status', title: stepStatus(step) }, stepStatus(step))));
+        el('span', { class: 'step-num', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 12) : state === 'attention' ? '!' : String(i + 1)),
+        el('span', { class: 'step-title' }, t(`step.${step}`)),
+        state === 'busy' ? el('span', { class: 'step-pulse', 'aria-hidden': 'true' }) : metric ? el('span', { class: 'step-metric', 'aria-hidden': 'true' }, metric) : null,
+        el('span', { class: 'sr-only', id: `step-st-${step}` }, status));
     };
-    redraw(stepper, ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
-      el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
-      ...steps.map(item))),
-    /* a phone shows only the numbers on the bar: this line names the current step */
-    el('p', { class: 'step-now', 'aria-hidden': 'true' },
-      el('strong', null, t('project.step_now', { n: STEPS.indexOf(ctx.tab) + 1, total: STEPS.length })), ` · ${t(`step.${ctx.tab}`)}`));
-    /* on a narrow screen the bar scrolls sideways: keep the current step in view */
-    requestAnimationFrame(() => {  // after the bar is in the page and has its width
-      const here = stepper.querySelector('.step.current');
-      if (here && stepper.scrollWidth > stepper.clientWidth) {
-        const box = stepper.getBoundingClientRect();
-        const at = here.getBoundingClientRect();
-        stepper.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
-      }
-    });
+    const p = ctx.project;
+    redraw(stepper,
+      p ? el('p', { class: `side-proj task-${p.task}` }, el('span', { class: 'side-proj-mark', 'aria-hidden': 'true' }), el('span', { class: 'side-proj-name' }, p.name)) : null,
+      ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
+        el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
+        ...steps.map(item))));
   }
 
   /* Tabs inside a step: one subject per tab. The last tab is remembered per project and step. */

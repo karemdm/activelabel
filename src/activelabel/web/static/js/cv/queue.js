@@ -1,4 +1,4 @@
-/* The queue of heavy work, from any screen (#603): a button in the top bar (and the shortcut Alt+Q) opens a
+/* The queue of heavy work, from any screen (#603): a button in the sidebar (and the shortcut Alt+Q) opens a
  * small panel with the trainings, pre-annotations, curation analyses and model exports that run or wait, with
  * their place in the queue, progress and Cancel. It reads the global queue (GET /api/queue, the scheduler of
  * #604) and cancels through the one cancel route of every job (POST /api/jobs/{id}/cancel). */
@@ -63,8 +63,8 @@ export function queueRow(row, onCancel) {
     row.status === 'running' && row.message ? el('p', { class: 'muted small queue-msg' }, jobMessage(row)) : null);
 }
 
-/** Wires the top bar button (#queue-toggle) and the Alt+Q shortcut to the queue panel; the button shows how
- *  many heavy jobs run or wait. Does nothing on a page without the button. */
+/** Wires the sidebar button (#queue-toggle) and the Alt+Q shortcut to the queue panel; the button shows how
+ *  many heavy jobs run or wait, and a dot while one runs (#860). Does nothing on a page without the button. */
 export function initQueue() {
   const button = document.getElementById('queue-toggle');
   if (!button) return;
@@ -78,7 +78,7 @@ export function initQueue() {
     el('p', { class: 'muted small' }, t('queue.help')),
     list);
   button.setAttribute('aria-controls', 'queue-panel');
-  button.after(panel);
+  document.body.appendChild(panel);  // out of the sidebar, which slides away on a phone
   let rows = [];
   let shown = null;     // the rows the list shows (it is drawn again only when they change)
   let lastError = '';   // a failing read is said once, not at every poll
@@ -86,6 +86,7 @@ export function initQueue() {
   function draw() {
     const n = rows.length;
     count.hidden = !n;
+    button.classList.toggle('is-running', rows.some((r) => r.status === 'running'));
     count.textContent = num(n);
     button.setAttribute('aria-label', n ? tn('queue.button_n', n) : t('queue.title'));
     const sig = JSON.stringify(rows);
