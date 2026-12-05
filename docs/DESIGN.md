@@ -23,7 +23,8 @@ Principles (from what went wrong in the previous tool):
 
 **Visual system** ("Instrument", reference in `docs/design/instrument/`): the tokens are in
 `web/static/tokens.css`, the only file with colour values; `web/static/app.css` uses their semantic roles
-(`--bg-*`, `--text-*`, `--border-*`, `--accent*`, status, `--series-*`, `--type-*`).
+(`--bg-*`, `--text-*`, `--border-*`, `--accent*`, status, `--series-*`, `--type-*`);
+`tests/js/tokens.test.mjs` fails on a hex colour anywhere else under `web/static/`. Every drop zone is built by `dropZone()` in `shell/widgets.js`.
 
 - **One accent** (Iris) for actions, selection and focus, on every page. **The task type is the identity of a
   project**: classification violet, detection blue, instance segmentation aqua, semantic segmentation green,

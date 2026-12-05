@@ -11,6 +11,15 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Changed
+
+- **Instrument visual system** (closes #859). Colours, type, space, radius and control heights come from one
+  token file, `web/static/tokens.css`, with light and dark values that also follow the system theme. One accent
+  marks actions, selection and focus on every page; the task type keeps its colour on its badge and cards. Fonts
+  are the system ones (nothing is downloaded). Buttons, fields and selects share one 34 px height, a disabled
+  control stays readable, danger buttons stay red on hover, and every drop zone has the same look. A test fails
+  on a hex colour outside the token file.
+
 ### Fixed
 
 - **Boxes to masks keeps the drawn box** (#879). The object gets the outline SAM made and keeps the box a
