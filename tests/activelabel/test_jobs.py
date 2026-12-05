@@ -11,6 +11,8 @@ from activelabel.jobs import (
     FAILED,
     QUEUED,
     RUNNING,
+    Cancelled,
+    Job,
     JobManager,
     check_cancelled,
     database_failure,
@@ -26,6 +28,32 @@ def wait(job, timeout=5.0):
     while job.status not in (DONE, FAILED, CANCELLED) and time.time() < end:
         time.sleep(0.01)
     return job
+
+
+def _cancelled(progress):
+    raise Cancelled
+
+
+def _failing(progress):
+    raise ValueError("boom")
+
+
+@pytest.mark.parametrize(
+    ("work", "final"), [(lambda progress: {"n": 1}, DONE), (_cancelled, CANCELLED), (_failing, FAILED)]
+)
+def test_finished_is_written_before_the_final_status(monkeypatch, work, final):
+    """A poll that sees a final status must also find ``finished`` (and the result)."""
+    order: list[tuple[str, object]] = []
+    original = Job.__setattr__
+
+    def record(self, name, value):
+        if name == "status" or (name == "finished" and value):  # the dataclass init sets finished to ""
+            order.append((name, value if name == "status" else "set"))
+        original(self, name, value)
+
+    monkeypatch.setattr(Job, "__setattr__", record)
+    wait(JobManager().submit(1, "demo", work))
+    assert order.index(("finished", "set")) < order.index(("status", final))
 
 
 def test_job_runs_and_reports():

@@ -31,6 +31,8 @@ the release notes, generated from the merged pull requests and grouped by label 
   `.upload-*` copy stayed in the project's `videos` folder; it is now removed (#850).
 - **Jobs that a restart cannot queue again are no longer dropped silently.** A waiting job of a kind with no way to
   resume (a sync, an import) is written to the log and listed as `interrupted` in the work queue (#850).
+- **A finished job never shows its end time empty.** The end time is now recorded before the status turns to done,
+  failed or cancelled, so a poll that sees the final status always finds both (#850).
 - **Red buttons keep their color on hover.** The hover style of plain buttons turned the text of a delete button
   white on a light background, so the button almost disappeared under the mouse.
 

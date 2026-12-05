@@ -278,14 +278,17 @@ class JobManager:
             function: the work of the job.
         """
         if cancel.is_set():
-            job.status, job.finished = CANCELLED, now()
+            job.finished = now()
+            job.status = CANCELLED
             return
         job.status, job.started = RUNNING, now()
         token = _CURRENT_CANCEL.set(cancel)
         try:
             job.result = function(Progress(job, cancel)) or {}
-            job.status = DONE
+            job.finished = now()
+            job.status = DONE  # last: a reader that sees DONE finds the result and the end time
         except Cancelled:
+            job.finished = now()
             job.status = CANCELLED
         except Exception as exc:  # noqa: BLE001 - shown to the user, the service keeps running
             LOG.error("Job %s (%s) failed: %s", job.id, job.kind, traceback.format_exc(limit=5))
@@ -294,10 +297,10 @@ class JobManager:
             job.error_code = code if isinstance(code, str) else ""
             job.error_params = dict(params) if isinstance(params, dict) else {}
             job.result = {}
+            job.finished = now()
             job.status = FAILED  # last: a reader that sees FAILED finds the error and the traceback
         finally:
             _CURRENT_CANCEL.reset(token)
-        job.finished = now()
 
     def cancel(self, job_id: str) -> Job:
         """Stop a job: a queued one leaves the queue at once, a running one stops at its next check.
@@ -317,7 +320,8 @@ class JobManager:
         if job.status not in FINISHED:
             event.set()
             if job.status == QUEUED and self.scheduler.discard(job):
-                job.status, job.finished, job.message = CANCELLED, now(), ""
+                job.finished, job.message = now(), ""
+                job.status = CANCELLED
             elif job.status == QUEUED:
                 job.message = "Cancelling…"  # it is starting: it stops at its first check
         return job
