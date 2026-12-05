@@ -12,6 +12,16 @@ import { PANEL_OPEN, focusBackTo } from '../shell/sidebar.js';
 import { toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 
+/** The event sent on the document after each read of the queue, with `detail.rows` (as rowsFromQueue gives
+ *  them): the projects list follows it instead of reading the queue itself (#862). */
+export const QUEUE_ROWS = 'queue:rows';
+
+/* the rows of the last read, for a screen that starts listening after it */
+let lastRows = null;
+
+/** The rows of the last read of the queue, or null before the first one. */
+export const queueRows = () => lastRows;
+
 /** The kinds of work the queue shows (one at a time per device; the light jobs are not in it). */
 export const HEAVY_KINDS = ['training', 'preannotate', 'analyze', 'export', 'box_masks'];
 
@@ -118,6 +128,8 @@ export function initQueue() {
       lastError = err.message;
     }
     draw();
+    lastRows = rows;
+    document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows } }));
   }
   /* slower while the panel is closed; the helper waits while the tab is hidden and reads once on return */
   const poller = poll(read, { every: () => (panel.hidden ? 15000 : 3000), tries: Infinity });

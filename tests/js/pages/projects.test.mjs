@@ -7,6 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { QUEUE_ROWS } = await import('../../../src/activelabel/web/static/js/cv/queue.js');
 const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, jobRow, projectEvents, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects, workspaceStats } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 
 setMessages({
@@ -231,29 +232,41 @@ test('#862: a running job shows its state, its project step and its progress; a 
   assert.equal(waiting.querySelector('[role="progressbar"]'), null);
 });
 
-test('#862: below the list, the running jobs from the queue and the recent activity', async () => {
+test('#862: below the list, the running jobs follow the reads of the sidebar queue, and the recent activity', async () => {
   const root = document.createElement('div');
   root.id = 'projects-root';
   document.body.appendChild(root);
-  const queue = { items: [{ id: 'j1', project_id: 1, project_name: 'Gatos', kind: 'training', status: 'running', done: 1, total: 4 }] };
   const real = globalThis.fetch;
   const seen = [];
   globalThis.fetch = async (url) => {
     seen.push(String(url));
-    const body = String(url).includes('/queue') ? queue : String(url).endsWith('/projects') ? SAMPLE : {};
+    const body = String(url).endsWith('/projects') ? SAMPLE : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
+  const jobs = () => [...root.querySelectorAll('.pl-jobs .pl-job')].map((li) => li.dataset.job);
+  const send = (rows) => document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows } }));
   try {
     await initProjects();
-    assert.ok(seen.some((u) => u.endsWith('/queue')));
-    assert.deepEqual([...root.querySelectorAll('.pl-jobs .pl-job')].map((li) => li.dataset.job), ['j1']);
+    assert.ok(!seen.some((u) => u.includes('/queue')));  // no second reader of the queue
+    /* the queue was empty when the page opened */
+    send([]);
+    assert.deepEqual(jobs(), []);
+    assert.equal(root.querySelector('.pl-jobs .pl-empty').textContent, 'No job is running.');
+    /* a job started later (another tab, the API) appears with the next read of the sidebar queue */
+    send([{ id: 'j1', project_id: 1, project_name: 'Gatos', kind: 'training', status: 'running', done: 1, total: 4 }]);
+    assert.deepEqual(jobs(), ['j1']);
+    send([]);
+    assert.deepEqual(jobs(), []);
     const feed = [...root.querySelectorAll('.pl-feed li a')].map((a) => a.textContent);
     assert.equal(feed.length, 3);
     assert.ok(feed.every((text) => text === 'Project created'));
     /* newest first: abelhas (February), Cães (15 January), Gatos (1 January) */
     assert.deepEqual([...root.querySelectorAll('.pl-feed small')].map((s) => s.textContent.split(' · ')[0]), ['abelhas', 'Cães', 'Gatos']);
   } finally {
-    root.remove();  // the queue loop ends with the page
+    root.remove();
     globalThis.fetch = real;
   }
+  /* once the card left the page, a read no longer draws into it */
+  send([{ id: 'j2', project_id: 1, project_name: 'Gatos', kind: 'training', status: 'queued', done: 0, total: 0 }]);
+  assert.deepEqual(jobs(), []);
 });

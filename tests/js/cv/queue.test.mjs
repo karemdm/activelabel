@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const queue = await import('../../../src/activelabel/web/static/js/cv/queue.js');
-const { HEAVY_KINDS, initQueue, loadQueue, queueRow, rowsFromQueue } = queue;
+const { HEAVY_KINDS, QUEUE_ROWS, initQueue, loadQueue, queueRow, queueRows, rowsFromQueue } = queue;
 const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({
@@ -90,6 +90,32 @@ test('#860: the queue row of the sidebar has a dot while a job runs, none while 
     assert.equal(button.getAttribute('aria-expanded'), 'false');
   } finally {
     panel.stop();
+    globalThis.fetch = real;
+  }
+});
+
+test('#862: each read of the queue is sent to the page and kept for a screen that listens later', async () => {
+  document.body.innerHTML = '<aside id="sidebar"><button type="button" id="queue-toggle" aria-expanded="false"></button></aside>';
+  let snapshot = { items: [] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(snapshot) });
+  const heard = [];
+  const listen = (e) => heard.push(e.detail.rows.map((r) => r.id));
+  document.addEventListener(QUEUE_ROWS, listen);
+  const panel = initQueue();
+  try {
+    assert.ok(await until(() => heard.length === 1));
+    assert.deepEqual(heard[0], []);
+    assert.deepEqual(queueRows(), []);
+    /* a job that starts after an empty read comes with the next one */
+    snapshot = { items: [{ id: 'q9', project_id: 1, kind: 'export', status: 'running' }] };
+    panel.open();
+    assert.ok(await until(() => heard.length >= 2 && heard[heard.length - 1][0] === 'q9'));
+    assert.deepEqual(queueRows().map((r) => r.id), ['q9']);
+    panel.close(false);
+  } finally {
+    panel.stop();
+    document.removeEventListener(QUEUE_ROWS, listen);
     globalThis.fetch = real;
   }
 });
