@@ -22,6 +22,23 @@ def _at_least_one(text: str) -> int:
         return 1
 
 
+def _megabytes(text: str, default: int) -> int:
+    """A size setting in megabytes.
+
+    Args:
+        text: The value of the variable (may be empty or not a number).
+        default: The value when ``text`` is empty, not a whole number or below 1.
+
+    Returns:
+        The number of megabytes.
+    """
+    try:
+        value = int(text.strip())
+    except ValueError:
+        return default
+    return value if value >= 1 else default
+
+
 @dataclass(frozen=True)
 class Settings:
     """Settings of the service.
@@ -39,6 +56,9 @@ class Settings:
             work queue (empty, invalid or below 1: 1).
         queue_gpu: ``ACTIVELABEL_QUEUE_GPU``: jobs that may run at the same time on each GPU lane of the
             work queue (empty, invalid or below 1: 1).
+        max_upload_mb: ``ACTIVELABEL_MAX_UPLOAD_MB``: the largest request body, in MB, the server takes (an
+            upload of images, a video, weights); a larger one gets HTTP 413 ``body_too_large`` before it is
+            written (empty, invalid or below 1: 20480, the 20 GB an image zip may expand to).
     """
 
     workspace: Path = Path.home() / ".activelabel"
@@ -47,6 +67,7 @@ class Settings:
     allowed_hosts: tuple[str, ...] = ()
     queue_cpu: int = 1
     queue_gpu: int = 1
+    max_upload_mb: int = 20 * 1024
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> Settings:
@@ -71,6 +92,7 @@ class Settings:
             ),
             queue_cpu=_at_least_one(env.get("ACTIVELABEL_QUEUE_CPU", "")),
             queue_gpu=_at_least_one(env.get("ACTIVELABEL_QUEUE_GPU", "")),
+            max_upload_mb=_megabytes(env.get("ACTIVELABEL_MAX_UPLOAD_MB", ""), default.max_upload_mb),
         )
 
     @property

@@ -302,6 +302,7 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (architecture, data model and
 | `ACTIVELABEL_ALLOWED_HOSTS` | (none) | Other host names, separated by commas, the server answers at, e.g. the name of this machine on the local network when it serves with `--host` |
 | `ACTIVELABEL_QUEUE_CPU` | `1` | Jobs that may run at the same time on the processor lane of the work queue (empty, invalid or below 1: 1) |
 | `ACTIVELABEL_QUEUE_GPU` | `1` | Jobs that may run at the same time on each GPU lane (`cuda:N`, `mps`) of the work queue (empty, invalid or below 1: 1) |
+| `ACTIVELABEL_MAX_UPLOAD_MB` | `20480` | Largest request body, in MB (an upload of images, a video, weights): a larger one gets HTTP 413 `body_too_large` before anything is written, and one larger than the free disk space HTTP 507 `not_enough_disk` (empty, invalid or below 1: 20480) |
 
 The address and user of CVAT are kept in `<workspace>/tools.json`; passwords and tokens only in the
 system keyring.

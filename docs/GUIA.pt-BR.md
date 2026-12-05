@@ -544,6 +544,7 @@ Mais: [ARCHITECTURE.md](ARCHITECTURE.md) (arquitetura, modelo de dados e fluxos,
 | `ACTIVELABEL_ALLOWED_HOSTS` | (nenhum) | Outros nomes, separados por vírgula, em que o servidor responde, por exemplo o nome desta máquina na rede local ao servir com `--host` |
 | `ACTIVELABEL_QUEUE_CPU` | `1` | Trabalhos que podem rodar ao mesmo tempo na faixa do processador da fila de trabalho (vazio, inválido ou menor que 1: 1) |
 | `ACTIVELABEL_QUEUE_GPU` | `1` | Trabalhos que podem rodar ao mesmo tempo em cada faixa de GPU (`cuda:N`, `mps`) da fila de trabalho (vazio, inválido ou menor que 1: 1) |
+| `ACTIVELABEL_MAX_UPLOAD_MB` | `20480` | Maior corpo de pedido, em MB (envio de imagens, vídeo, pesos): um maior recebe HTTP 413 `body_too_large` antes de qualquer gravação, e um maior que o espaço livre em disco HTTP 507 `not_enough_disk` (vazio, inválido ou menor que 1: 20480) |
 
 O endereço e o usuário do CVAT ficam em `<workspace>/tools.json`; senhas e tokens só no chaveiro
 do sistema.

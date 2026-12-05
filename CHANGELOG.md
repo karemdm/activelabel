@@ -18,6 +18,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   each run and prints the address to open with it; the first visit turns it into an `HttpOnly`,
   `SameSite=Strict` cookie, and a request from another machine without it gets HTTP 401 `token_required`.
   Requests from this computer, and a server on `127.0.0.1`, are unchanged.
+- **A size limit for uploads, and a free-space check before one is written** (#903). A wrong file used to
+  fill the disk before any check of its content ran. A request body above `ACTIVELABEL_MAX_UPLOAD_MB`
+  (20480 MB by default) now gets HTTP 413 `body_too_large`, and one larger than the free space of the
+  workspace or of the temporary folder (keeping 512 MB free) gets HTTP 507 `not_enough_disk`, both before the
+  body is read.
 
 - **Projects list: cards, filters and activity** (#862). Each project is a card with a cover of three of its
   images, its type, images, classes and current model, its six steps in the colour of the type, the next step
