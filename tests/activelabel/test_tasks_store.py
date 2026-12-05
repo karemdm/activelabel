@@ -199,3 +199,16 @@ def test_tasks_are_saved_compact_and_an_indented_file_still_loads(tmp_path):
     assert chr(10) not in text.strip()
     (tmp_path / "tasks.json").write_text(json.dumps(json.loads(text), indent=1), encoding="utf-8")
     assert [t.name for t in TaskStore(tmp_path).load()] == ["A"]
+
+
+def test_loaded_tasks_are_copies_of_the_cached_file(tmp_path):
+    """The parse is cached (#902): changing a loaded task must not change the next load."""
+    store = TaskStore(tmp_path)
+    store.create("A", images=["a"])
+    first = store.load()[0]
+    first.images.append("x")
+    first.name = "changed"
+    again = store.load()[0]
+    assert (again.name, again.images) == ("A", ["a"])
+    store.rename(1, "B")
+    assert store.load()[0].name == "B"

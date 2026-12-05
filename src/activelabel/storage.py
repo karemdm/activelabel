@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import fields, is_dataclass
@@ -25,6 +26,9 @@ FORMAT_VERSION = 2  # version of the stored data this code writes (see activelab
 # Read by older code as ``cls(**data)`` (project.json) or as a map whose every key is data (links.json, the
 # pulled labels of an edit session): one more key would break it, so these carry no format_version.
 UNVERSIONED_FILES = frozenset({"project.json", "links.json", "pulled.json"})
+MAX_CACHED_READS = 64  # results of :func:`cached_read` kept (the last used)
+_READS_LOCK = threading.Lock()
+_READS: dict[tuple[Path, str], tuple[tuple[int, int], Any]] = {}
 
 
 class DamagedFile(ValueError):
@@ -167,3 +171,50 @@ def read_json(path: Path, default: Any = None) -> Any:
     if isinstance(data, dict):
         data.pop(FORMAT_KEY, None)
     return data
+
+
+def file_stamp(path: Path) -> tuple[int, int] | None:
+    """Modification time and size of a file, to tell whether it changed.
+
+    Args:
+        path: the file.
+
+    Returns:
+        ``(mtime in nanoseconds, size)``, or None when the file cannot be read.
+    """
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_mtime_ns, info.st_size
+
+
+def cached_read[T](path: Path, build: Callable[[Path], T], name: str = "") -> T:
+    """What ``build`` makes of a file, made again only when the file changed (#902).
+
+    The answer is shared by every caller while the file keeps its modification time and size: treat it as
+    read-only. Without the file, ``build`` runs each time (nothing is kept).
+
+    Args:
+        path: the file ``build`` reads.
+        build: makes the value from the file.
+        name: tells apart two different values made from the same file (defaults to the name of ``build``).
+
+    Returns:
+        The value.
+    """
+    stamp = file_stamp(path)
+    if stamp is None:
+        return build(path)
+    key = (path.resolve(), name or getattr(build, "__qualname__", repr(build)))
+    with _READS_LOCK:
+        cached = _READS.get(key)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    value = build(path)
+    with _READS_LOCK:
+        _READS.pop(key, None)
+        _READS[key] = (stamp, value)
+        while len(_READS) > MAX_CACHED_READS:
+            _READS.pop(next(iter(_READS)))
+    return value

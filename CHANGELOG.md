@@ -76,6 +76,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   still load). The safety copies of `annotations.json` keep the newest 20 and now also at most 512 MB together
   (`MAX_BACKUP_BYTES`), always keeping the newest one.
 
+- **The image list reads tasks and curation results again only when their files change** (#902). Each page
+  of the gallery used to parse `tasks.json` and the uniqueness, similarity-map and zero-shot files again, and
+  to build every image record only to find images in no task. These reads are now kept while the file keeps
+  its modification time and size, and the image ids come straight from the manifest.
+
 - **Training: a warning when rebalanced sampling and inverse class weights are both on** (#884). For
   classification and semantic segmentation, `sampling` `balanced` or `repeat_factor` together with
   `class_weights=inverse` favours the rare classes twice. The new-run dialog now says so (for a grid, how many

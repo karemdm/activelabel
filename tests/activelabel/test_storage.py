@@ -77,3 +77,28 @@ def test_read_json_drops_the_version_of_any_release_and_keeps_unknown_keys(tmp_p
 
 def test_known_fields_drops_unknown_keys():
     assert storage.known_fields(_Box, {"name": "a", "size": 2, "extra": 1}) == {"name": "a", "size": 2}
+
+
+class _Builds:
+    """A builder for :func:`storage.cached_read` that counts its runs."""
+
+    def __init__(self) -> None:
+        self.runs = 0
+
+    def __call__(self, path):
+        self.runs += 1
+        return storage.read_json(path)
+
+
+def test_cached_read_builds_again_only_when_the_file_changed(tmp_path):
+    path = tmp_path / "state.json"
+    build = _Builds()
+    assert storage.cached_read(path, build, "count") is None  # no file: nothing kept
+    assert storage.cached_read(path, build, "count") is None and build.runs == 2
+    storage.write_json(path, {"a": 1})
+    first = storage.cached_read(path, build, "count")
+    assert first == {"a": 1} and storage.cached_read(path, build, "count") is first and build.runs == 3
+    storage.write_json(path, {"a": 22})
+    assert storage.cached_read(path, build, "count") == {"a": 22} and build.runs == 4
+    assert storage.cached_read(path, build, "other") == {"a": 22} and build.runs == 5  # another value
+    assert storage.file_stamp(tmp_path / "missing") is None
