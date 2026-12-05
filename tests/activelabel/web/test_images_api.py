@@ -30,6 +30,26 @@ def setup_project(tmp_path, task="detection"):
     return client, state
 
 
+def test_missing_original_file_is_404_on_file_and_thumb(tmp_path):
+    client, state = setup_project(tmp_path)
+    manifest = state.manifest(1)
+    record = manifest.all()[0]
+    manifest.file_path(record).unlink()
+    for route in ("file", "thumb"):
+        r = client.get(f"/api/projects/1/images/{record.id}/{route}")
+        assert r.status_code == 404
+        assert r.json()["code"] == "image_file_missing" and r.json()["params"] == {"name": record.name}
+
+
+def test_unreadable_original_file_is_422_on_thumb(tmp_path):
+    client, state = setup_project(tmp_path)
+    manifest = state.manifest(1)
+    record = manifest.all()[0]
+    manifest.file_path(record).write_bytes(b"not an image")
+    r = client.get(f"/api/projects/1/images/{record.id}/thumb")
+    assert r.status_code == 422 and r.json()["code"] == "image_file_unreadable"
+
+
 def test_images_upload_list_exclude_delete(tmp_path):
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "classification"})

@@ -3,6 +3,7 @@
  * the page the server rendered (body[data-page]). */
 import { setMessages, lower } from './shell/i18n.js';
 import { initTheme } from './shell/theme.js';
+import { watchBrokenImages } from './shell/broken_images.js';
 import { nameErrorParams } from './shell/api.js';
 import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/names.js';
@@ -28,6 +29,7 @@ nameErrorParams({
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  watchBrokenImages();
   initQueue();
   const page = document.body.dataset.page;
   if (page === 'projects') initProjects();

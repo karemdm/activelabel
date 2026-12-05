@@ -454,6 +454,39 @@ def _record(state: AppState, project_id: int, image_id: str) -> tuple[Any, Image
         raise ApiError(404, "image_not_found", "This image is not in the project.") from None
 
 
+def _file_missing(record: ImageRecord) -> ApiError:
+    """The HTTP 404 of an image whose original file is no longer on disk.
+
+    Args:
+        record: The image.
+
+    Returns:
+        ``ApiError`` 404 ``image_file_missing`` naming the image.
+    """
+    return ApiError(
+        404, "image_file_missing", "The file of this image is missing from the project.", name=record.name
+    )
+
+
+def _original(manifest: Manifest, record: ImageRecord) -> Path:
+    """Path of the original file of an image, checked to exist.
+
+    Args:
+        manifest: Images of the project.
+        record: The image.
+
+    Returns:
+        The path of the original file.
+
+    Raises:
+        ApiError: 404 ``image_file_missing`` when the file is gone (deleted or moved outside the app).
+    """
+    path = manifest.file_path(record)
+    if not path.is_file():
+        raise _file_missing(record)
+    return path
+
+
 @router.get("/projects/{project_id}/images/{image_id}/thumb")
 def image_thumb(project_id: int, image_id: str, state: AppState = STATE) -> FileResponse:
     """Thumbnail (JPEG, made on first request).
@@ -465,9 +498,22 @@ def image_thumb(project_id: int, image_id: str, state: AppState = STATE) -> File
 
     Returns:
         The thumbnail as a JPEG file response.
+
+    Raises:
+        ApiError: 404 ``image_not_found`` or ``image_file_missing``; 422 ``image_file_unreadable`` when the
+            original cannot be decoded.
     """
     manifest, record = _record(state, project_id, image_id)
-    return FileResponse(thumbnail(manifest, record), headers={"Cache-Control": "max-age=86400"})
+    _original(manifest, record)
+    try:
+        path = thumbnail(manifest, record)
+    except FileNotFoundError:
+        raise _file_missing(record) from None
+    except OSError:
+        raise ApiError(
+            422, "image_file_unreadable", "The file of this image cannot be read.", name=record.name
+        ) from None
+    return FileResponse(path, headers={"Cache-Control": "max-age=86400"})
 
 
 @router.get("/projects/{project_id}/images/{image_id}/file")
@@ -481,9 +527,12 @@ def image_file(project_id: int, image_id: str, state: AppState = STATE) -> FileR
 
     Returns:
         The original file.
+
+    Raises:
+        ApiError: 404 ``image_not_found`` or ``image_file_missing``.
     """
     manifest, record = _record(state, project_id, image_id)
-    return FileResponse(manifest.file_path(record), filename=Path(record.name).name)
+    return FileResponse(_original(manifest, record), filename=Path(record.name).name)
 
 
 @router.post("/projects/{project_id}/images/exclude")
