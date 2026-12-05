@@ -1,4 +1,6 @@
 import os
+import socket
+import time
 
 import pytest
 
@@ -37,9 +39,33 @@ def test_listening_on_every_address_shows_a_link_that_opens(served, capsys):
     assert "http://127.0.0.1:8123" in capsys.readouterr().err
 
 
-def test_open_starts_the_browser_on_the_url(served):
-    cli.main(["serve", "--port", "8123", "--open"])
-    assert served["opened"] == ["http://127.0.0.1:8123"]
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def test_open_waits_until_the_server_accepts_connections(served, monkeypatch):
+    port = _free_port()
+
+    def run(app, **kw):
+        served["opened_before_listening"] = list(served["opened"])
+        with socket.create_server(("127.0.0.1", port)):
+            end = time.monotonic() + 10
+            while not served["opened"] and time.monotonic() < end:
+                time.sleep(0.05)
+
+    monkeypatch.setattr(cli.uvicorn, "run", run)
+    cli.main(["serve", "--port", str(port), "--open"])
+    assert served["opened_before_listening"] == []
+    assert served["opened"] == [f"http://127.0.0.1:{port}"]
+
+
+def test_open_gives_up_when_the_server_never_comes_up(monkeypatch):
+    opened: list[str] = []
+    monkeypatch.setattr(cli.webbrowser, "open", opened.append)  # type: ignore[attr-defined]
+    cli._open_when_listening("http://x", "127.0.0.1", _free_port(), timeout=0.3)
+    assert opened == []
 
 
 def test_a_command_is_required(served, capsys):
