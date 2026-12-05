@@ -1,7 +1,7 @@
 /* Step 4, Data split: the frozen dataset versions (train / validation / test or k folds), making a new one
  * with its checks, and what changed in the labels since a version was made. */
 import { partBalance } from './distributions.js';
-import { exportRow } from './export.js';
+import { downloadFinished, exportRow } from './export.js';
 import { leakPanel } from './leaks.js';
 import { partName, taskBadge } from './names.js';
 import { api, errorParams } from '../shell/api.js';
@@ -64,6 +64,7 @@ export function datasetsPanel(page) {
   const listBox = el('div', { class: 'ds-list' });
   let versions = [];
   const isClassification = () => ctx.project && ctx.project.task === 'classification';
+  ctx.watchers.push(() => downloadFinished(projectId, ctx.jobs));
 
   /* sizes: {train, val, test} or {test, folds: [n, ...]}; the preview may send counts or id lists */
   const count = (x) => (Array.isArray(x) ? x.length : Number(x) || 0);
@@ -295,7 +296,7 @@ export function datasetsPanel(page) {
           onclick: () => { ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); showTab('images', true); } }, x.label)),
         el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, 'aria-describedby': noTrain ? `${id}-block` : null,
           onclick: () => { showTab('training'); ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'))),
-      exportRow(projectId, v));
+      exportRow(page, v));
   }
 
   /* the newest version leads on to training while the project has no run yet; after that "New version" is the

@@ -285,7 +285,8 @@ blocks training. A version that was just created has all zeros.
 | POST | `/api/projects/{id}/datasets` | options + `note` + `allow_empty` (default false) | the new version (summary); 409 `dataset_part_empty` when the training or validation part would be empty |
 | GET | `/api/projects/{id}/datasets/{n}` | | the version without the label copy |
 | DELETE | `/api/projects/{id}/datasets/{n}` | `{confirm: true, confirm_runs?}` | `{deleted: true}`; 400 `confirm_required` without `confirm`; 409 `dataset_in_use` while a queued or running training run uses the version (cancel it first); 409 `dataset_used_by_runs` (with `params.runs`) when finished runs used it, because they could not be repeated afterwards (saved models keep working): send `confirm_runs: true` to delete anyway |
-| GET | `/api/projects/{id}/datasets/{n}/export?format=yolo` | query: `format` (`yolo` or `coco`), `images` (default `true`) | the version as a zip download (see *Export*); 400 with the codes of *Errors* |
+| POST | `/api/projects/{id}/datasets/{n}/export` | `{format, images}`: `format` (`yolo` or `coco`), `images` (default `true`) | the job (kind `dataset_export`) that writes the zip (see *Export*); 400 with the codes of *Errors* before any job starts |
+| GET | `/api/projects/{id}/datasets/{n}/export/{job}` | - | the zip of a finished export job; 409 `export_not_ready` before, 404 `export_gone` once removed, 404 `export_not_found` for another job |
 | GET | `/api/projects/{id}/datasets/{n}/export/check?format=yolo` | same query | `{format, type, images, groups, size_bytes}`: what the zip would hold, with the same refusals; nothing is written |
 | GET | `/api/projects/{id}/images?dataset=n&part=train` | | images of a part (also `fold=i`) |
 
@@ -298,10 +299,12 @@ folded version carry `{"part": "fold", "fold": n}`.
 
 A version can be taken to other tools as a zip: the images and the labels of the version (the label copy it
 froze, so pre-annotations are not in it), split as the version is. The version card has *Exportar* (*Export*)
-with one button per format. The server checks first (`/export/check`) and says why a version cannot be
-exported; then the browser downloads `<project>-v<N>-<format>.zip`. The zip is built from the project's images
-and may take a while for a large version; it is written in `<workspace>/tmp/exports` (emptied when the server
-starts) and a failed export leaves nothing there. `images=false` leaves the image files out (labels only).
+with one button per format. The server checks the version first and says why it cannot be exported (for
+example `export_images_missing` when images of the version left the project); otherwise an export job starts. It
+shows the images written in the activity panel and can be cancelled; when it ends, the browser downloads
+`<project>-v<N>-<format>.zip`. The zip is written in `<workspace>/tmp/exports` and stays downloadable for a few
+hours (it is removed when a later export starts, and when the server starts); a failed or cancelled export leaves
+nothing there. `images=false` leaves the image files out (labels only).
 
 Each part is a *group* (`train`, `val`, `test`; the empty ones are left out). A K-fold version has a group per
 fold (`fold_1`...) and `test`.

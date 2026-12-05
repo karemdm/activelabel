@@ -9,6 +9,7 @@ import { dropTab, showInTab } from '../shell/newtab.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
+import { EXPORT_KIND, exportUrl } from './export.js';
 
 /** Builds the activity strip of the project page (`page.jobsBox`) and returns the job helpers the steps share.
  *  `page` is the object of the project page (cv/project.js will build it; today initProject in main.js). */
@@ -44,6 +45,7 @@ export function createActivities(page) {
     if (/^sync_/.test(kind)) return 'annotations';
     if (kind === 'training') return 'training';
     if (kind === 'export') return 'models';
+    if (kind === EXPORT_KIND) return 'datasets';
     if (kind === 'preannotate') return 'annotations';
     if (kind === 'video_task') return 'images';
     if (/fiftyone/.test(kind)) return 'fiftyone';
@@ -78,7 +80,10 @@ export function createActivities(page) {
         !active && job.status === 'done' && step === 'fiftyone' && url
           ? el('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, t('jobs.open'))
           : null,
-        !active && job.status === 'done' && step !== 'fiftyone'
+        !active && job.status === 'done' && job.kind === EXPORT_KIND
+          ? el('a', { class: 'btn small', href: exportUrl(projectId, job.params.number, job.id), download: '' }, t('jobs.download'))
+          : null,
+        !active && job.status === 'done' && step !== 'fiftyone' && job.kind !== EXPORT_KIND
           ? el('button', { type: 'button', class: 'btn small', onclick: () => { closeHistory(); showTab(step, true); if (/^annotate_/.test(job.kind)) setTimeout(() => ctx.panels.annotations.reveal(jobSessionId(job)), 80); else if (/^sync_/.test(job.kind)) setTimeout(() => ctx.panels.annotations.reveal('sync'), 80); } }, t('jobs.see_result'))
           : null),
       active ? el('div', { class: 'job-progress' }, progressBar(job.done, job.total, kindText(job.kind, job)),
@@ -214,6 +219,9 @@ export function createActivities(page) {
       const base = t('jobs.result_sync_apply', { pull: num(incoming), push: num(outgoing) });
       const left = n('conflicts_left');
       return left ? `${base} ${tn('jobs.result_sync_left', left)}` : base;
+    }
+    if (job.kind === EXPORT_KIND && 'images' in r) {
+      return t('jobs.result_dataset_export', { n: job.params.number, format: String(r.format).toUpperCase(), images: num(r.images) });
     }
     if (job.kind === 'annotate_pull' && r.diff) return tn('jobs.result_annotate_pull', r.diff.images_changed || 0);
     return '';

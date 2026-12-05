@@ -7,11 +7,11 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { exportFormats, exportRow, exportUrl } = await import('../../../src/activelabel/web/static/js/cv/export.js');
+const { downloadFinished, exportFormats, exportRow, exportUrl } = await import('../../../src/activelabel/web/static/js/cv/export.js');
 
 setMessages({
   'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}',
-  'error.export_regression': 'No regression export.',
+  'error.export_images_missing': '{count} images are gone.',
 }, 'en');
 
 test('each task has the formats that can hold it', () => {
@@ -19,46 +19,54 @@ test('each task has the formats that can hold it', () => {
   assert.deepEqual(exportFormats('keypoints'), ['yolo', 'coco']);
   assert.deepEqual(exportFormats('classification'), ['yolo']);   // COCO has no label for a whole image
   assert.deepEqual(exportFormats('regression'), []);
-  assert.equal(exportUrl(3, 2, 'coco'), '/api/projects/3/datasets/2/export?format=coco');
+  assert.equal(exportUrl(3, 2, 'ab12'), '/api/projects/3/datasets/2/export/ab12');
 });
 
 test('a regression version shows no export row; the others one button per format', () => {
-  assert.equal(exportRow(1, { version: 1, type: 'regression' }), null);
-  const row = exportRow(1, { version: 4, type: 'detection' });
+  assert.equal(exportRow({ projectId: 1 }, { version: 1, type: 'regression' }), null);
+  const row = exportRow({ projectId: 1 }, { version: 4, type: 'detection' });
   const buttons = [...row.querySelectorAll('button')];
   assert.deepEqual(buttons.map((b) => b.dataset.format), ['yolo', 'coco']);
   assert.equal(buttons[1].getAttribute('aria-label'), 'Export version 4 as COCO');
-  assert.ok(exportRow(1, { version: 4, type: 'detection', incomplete: true }).querySelector('button').disabled);
+  assert.ok(exportRow({ projectId: 1 }, { version: 4, type: 'detection', incomplete: true }).querySelector('button').disabled);
 });
 
-test('the download starts only after the server says the export is possible', async () => {
+test('an export starts a job and its zip is downloaded only when the job is done', async () => {
   const asked = [];
   const clicked = [];
+  const started = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(url);
-    return { ok: true, status: 200, text: async () => JSON.stringify({ images: 3 }) };
+  globalThis.fetch = async (url, options) => {
+    asked.push([url, options.method, options.body]);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'j1', kind: 'dataset_export', status: 'queued', params: { number: 2 } }) };
   };
   window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
   try {
-    const row = exportRow(5, { version: 2, type: 'detection' });
+    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job.id); } }, { version: 2, type: 'detection' });
     document.body.appendChild(row);
     row.querySelector('[data-format="coco"]').click();
     await new Promise((resolve) => setTimeout(resolve, 20));
   } finally {
     globalThis.fetch = real;
   }
-  assert.deepEqual(asked, ['/api/projects/5/datasets/2/export/check?format=coco']);
-  assert.deepEqual(clicked, ['/api/projects/5/datasets/2/export?format=coco']);
+  assert.deepEqual(asked, [['/api/projects/5/datasets/2/export', 'POST', JSON.stringify({ format: 'coco' })]]);
+  assert.deepEqual(started, ['j1']);
+  assert.deepEqual(clicked, []);
+  downloadFinished(5, [{ id: 'j1', status: 'running', params: { number: 2 } }, { id: 'other', status: 'done', params: { number: 1 } }]);
+  assert.deepEqual(clicked, []);   // still running, and a job not started here is never downloaded
+  downloadFinished(5, [{ id: 'j1', status: 'done', params: { number: 2 } }]);
+  downloadFinished(5, [{ id: 'j1', status: 'done', params: { number: 2 } }]);
+  assert.deepEqual(clicked, ['/api/projects/5/datasets/2/export/j1']);   // once
 });
 
-test('a refusal is shown as a message and nothing is downloaded', async () => {
+test('a refusal is shown as a message and no job starts', async () => {
   const clicked = [];
+  const started = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'x', code: 'export_regression', params: {} }) });
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'x', code: 'export_images_missing', params: { count: 2 } }) });
   window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
   try {
-    const row = exportRow(5, { version: 2, type: 'detection' });
+    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job); } }, { version: 2, type: 'detection' });
     document.body.appendChild(row);
     row.querySelector('[data-format="yolo"]').click();
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -66,5 +74,6 @@ test('a refusal is shown as a message and nothing is downloaded', async () => {
     globalThis.fetch = real;
   }
   assert.deepEqual(clicked, []);
-  assert.match(document.getElementById('toasts').textContent, /No regression export\./);
+  assert.deepEqual(started, []);
+  assert.match(document.getElementById('toasts').textContent, /2 images are gone\./);
 });

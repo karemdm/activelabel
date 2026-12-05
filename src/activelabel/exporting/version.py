@@ -18,7 +18,9 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import time
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -36,6 +38,10 @@ from activelabel.tasks import Task
 FORMATS = ("yolo", "coco")
 #: Folder of the workspace where the zips of the exports are written (emptied when the server starts).
 EXPORTS_DIR = Path("tmp") / "exports"
+#: Hours a finished export stays downloadable (older zips are removed when the next export starts).
+EXPORT_KEEP_HOURS = 6
+#: Receives ``(images written, images in all)`` while a zip is written.
+ExportProgress = Callable[[int, int], None]
 _UNSAFE = re.compile(r'[<>:"\\|?*\x00-\x1f]')
 
 
@@ -365,7 +371,12 @@ def check_export(project_dir: Path, number: int, fmt: str, with_images: bool = T
 
 
 def export_version(
-    project_dir: Path, number: int, fmt: str, target: Path, with_images: bool = True
+    project_dir: Path,
+    number: int,
+    fmt: str,
+    target: Path,
+    with_images: bool = True,
+    progress: ExportProgress | None = None,
 ) -> dict[str, Any]:
     """Write a dataset version as a zip.
 
@@ -375,6 +386,8 @@ def export_version(
         fmt: ``yolo`` or ``coco``.
         target: the zip file to write.
         with_images: put the image files in the zip (False: only the labels).
+        progress: told ``(images written, images in all)`` after the labels and after each image; it may raise
+            to stop the export (the zip is then removed).
 
     Returns:
         The same summary as :func:`check_export`.
@@ -389,7 +402,7 @@ def export_version(
     data, task, items = _prepare(project_dir, number, fmt, with_images)
     texts = (_yolo_files if fmt == "yolo" else _coco_files)(task, data, items)
     try:
-        _write_zip(Manifest(project_dir), task, items, texts, target, with_images)
+        _write_zip(Manifest(project_dir), task, items, texts, target, with_images, progress or _silent)
     except BaseException:
         target.unlink(missing_ok=True)  # a failed export (missing file, full disk...) leaves no partial zip
         raise
@@ -403,6 +416,7 @@ def _write_zip(
     texts: dict[str, str],
     target: Path,
     with_images: bool,
+    progress: ExportProgress,
 ) -> None:
     """Write the zip of an export.
 
@@ -413,16 +427,29 @@ def _write_zip(
         texts: path in the zip to text (the label files).
         target: the zip file to write.
         with_images: put the image files in the zip.
+        progress: told ``(images written, images in all)`` after the labels and after each image.
     """
+    total = len(items) if with_images else 0
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for path, text in texts.items():
             archive.writestr(path, text)
+        progress(0, total)
         if with_images:
             folder = "" if task is Task.CLASSIFICATION else "images/"
-            for it in items:
+            for done, it in enumerate(items, start=1):
                 archive.write(
                     manifest.file_path(it.record), f"{folder}{it.group}/{it.name}", zipfile.ZIP_STORED
                 )
+                progress(done, total)
+
+
+def _silent(done: int, total: int) -> None:
+    """Progress of an export nobody follows.
+
+    Args:
+        done: images written.
+        total: images in all.
+    """
 
 
 def exports_dir(workspace: Path) -> Path:
@@ -437,6 +464,22 @@ def exports_dir(workspace: Path) -> Path:
     folder = workspace / EXPORTS_DIR
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def drop_old_exports(workspace: Path, hours: float = EXPORT_KEEP_HOURS) -> None:
+    """Remove the zips of exports finished more than ``hours`` ago.
+
+    Args:
+        workspace: the workspace folder.
+        hours: how long a zip is kept after it was last written.
+    """
+    limit = time.time() - hours * 3600
+    for path in (workspace / EXPORTS_DIR).glob("*.zip"):
+        try:
+            if path.stat().st_mtime < limit:
+                path.unlink()
+        except OSError:  # being downloaded (Windows) or already gone: the next export or start-up removes it
+            continue
 
 
 def clear_exports(workspace: Path) -> None:
