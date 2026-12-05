@@ -119,6 +119,24 @@ def test_server_url_of_a_damaged_entry_is_empty(tmp_path):
     assert cred.server_url(tmp_path, "cvat") == ""
 
 
+@pytest.mark.parametrize("bad", ["javascript:alert(1)", "data:text/html,x", "http://u:p@c", "ftp://c"])
+def test_a_saved_url_that_is_not_http_is_never_handed_out(tmp_path, fake_keyring, bad):
+    """``tools.json`` from an older version or edited by hand: links from it stay empty (#903)."""
+    (tmp_path / "tools.json").write_text(
+        json.dumps({"cvat": {"url": bad, "username": "u"}}), encoding="utf-8"
+    )
+    assert cred.server_url(tmp_path, "cvat") == ""
+    settings = cred.load_settings(tmp_path, "cvat")
+    assert (settings.url, settings.secret) == ("", "")
+    assert not cred.is_configured(settings)
+
+
+def test_a_saved_http_url_is_handed_out_unchanged(tmp_path, fake_keyring):
+    (tmp_path / "tools.json").write_text(json.dumps({"cvat": {"url": "https://c:8080"}}), encoding="utf-8")
+    assert cred.safe_url("https://c:8080") == "https://c:8080"
+    assert cred.load_settings(tmp_path, "cvat").url == "https://c:8080"
+
+
 def test_a_new_address_keeps_the_saved_secret_when_the_field_is_left_empty(tmp_path, fake_keyring):
     """#634: the keyring key holds the address, so a new address used to lose the secret."""
     cred.save_settings(tmp_path, "cvat", "http://127.0.0.1:8199", "u", "tok")

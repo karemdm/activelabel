@@ -63,6 +63,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **A saved CVAT or FiftyOne address that is not http(s) no longer reaches the page** (#903). Saving already
+  refused it, but a `tools.json` from an older version or edited by hand could hold a `javascript:` or `data:`
+  address, and the links to CVAT tasks and jobs were built from it. Such an address now reads as empty: the
+  tool shows as not set up until a valid address is saved again.
+
 - **FiftyOne shows as near duplicates only the images curation flagged** (#910). The `duplicate_of` field and
   the *near duplicates* view read the whole chained group, so the far end of a chain (A~B~C, C far from the kept
   A) appeared as a duplicate it was never suggested as. They now show only the images flagged `near_duplicate`;
