@@ -14,6 +14,8 @@ setMessages({
   'tr.factor_models_one': '{n} model', 'tr.factor_models_other': '{n} models', 'tr.factor_folds': '{n} folds', 'tr.factor_values': '{n} values of {name}',
   'tr.est_under_minute': 'under 1 min', 'tr.est_min': '{m} min', 'tr.est_h': '{h} h', 'tr.est_h_min': '{h} h {m} min', 'tr.est_range': '{low} to {high}',
   'tr.est_history': 'Time: {range} ({n} earlier)', 'tr.est_similar': 'Rough time: {range} ({n} others)', 'tr.est_none': '{trainings}, up to {epochs} epochs', 'tr.est_download': '{mb} MB',
+  'tr.double_compensation': "Balanced sampling and inverse class weights are both on: rare classes are drawn more often and also weigh more in the loss, so they are favoured twice and the model leans towards them. Keep one of the two unless this is meant.",
+  'tr.double_compensation_some': "{n} of the {total} trainings use rebalanced sampling and inverse class weights together: they favour rare classes twice.",
 }, 'en');
 
 const name = (n) => n.replace('_', ' ');
