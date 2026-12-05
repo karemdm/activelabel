@@ -121,6 +121,8 @@ export function initProject() {
 
   // ---- header, stepper, panels skeleton
   const headerBox = el('header', { class: 'project-head card' });
+  /* the steps live in the sidebar (#860); a page without it (a test) keeps them above the panels */
+  const sideSlot = document.getElementById('side-project');
   const stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
   const panelsBox = el('div', { class: 'panels' });
   const jobsBox = el('section', { class: 'jobs-bar', 'aria-label': t('jobs.title') });
@@ -159,6 +161,7 @@ export function initProject() {
   function showMissing() {
     ctx.stopPolling();
     ctx.gone = true;
+    if (sideSlot) fill(sideSlot);
     fill(root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
       el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
   }
@@ -329,7 +332,8 @@ export function initProject() {
   // ---- assemble
   ctx.panels = { images: imagesPanel(page), annotations: annotationsPanel(page), curation: curationPanel(page), datasets: datasetsPanel(page), training: trainingPanel(page), models: modelsPanel(page) };
   add(panelsBox, gateNode, gateDatasetNode, ...STEPS.map((s) => ctx.panels[s].node));
-  fill(root, headerBox, el('div', { class: 'project-body' }, stepper, panelsBox), jobsBox);
+  if (sideSlot) fill(sideSlot, stepper);
+  fill(root, headerBox, el('div', { class: 'project-body' }, sideSlot ? null : stepper, panelsBox), jobsBox);
   renderJobs();
   const startHash = location.hash.replace('#', '');  // read before anything rewrites the address
   ctx.tab = STEPS.includes(startHash) ? startHash : 'images';

@@ -123,6 +123,8 @@ test.describe.serial('main path', () => {
 
     await page.goto(projectUrl);
     await expect(page.getByRole('heading', { name: projectName })).toBeVisible();
+    // below 960 px the steps are in the drawer that the menu button opens (#860)
+    await page.locator('#menu-toggle').click();
     await page.locator('.step[data-step="curation"]').click();
     await expect(page.locator('.step[data-step="curation"]')).toHaveAttribute('aria-current', 'step');
     await expectNoHorizontalScroll(page);

@@ -3,6 +3,7 @@
  * the page the server rendered (body[data-page]). */
 import { setMessages, lower } from './shell/i18n.js';
 import { crumbsFor, setCrumbs } from './shell/crumbs.js';
+import { initSidebar } from './shell/sidebar.js';
 import { initTheme } from './shell/theme.js';
 import { watchBrokenImages } from './shell/broken_images.js';
 import { watchErrors } from './shell/client_errors.js';
@@ -32,6 +33,7 @@ nameErrorParams({
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  initSidebar();
   watchBrokenImages();
   initQueue();
   const page = document.body.dataset.page;

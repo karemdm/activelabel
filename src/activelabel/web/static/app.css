@@ -55,9 +55,10 @@ code { font-family: var(--font-mono); font-size: 0.9em; word-break: break-all; }
 .skip-link:focus { left: 0; }
 
 /* ---- app shell: the sidebar (always dark) and the column with the top bar and the page (#860) ---- */
-.app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100vh; }
-.app-main { min-width: 0; display: flex; flex-direction: column; }
-.sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); background: var(--shell-bg); color: var(--shell-text); border-right: 1px solid var(--shell-border); z-index: var(--z-sidebar); }
+.app { min-height: 100vh; padding-left: var(--sidebar-w); }
+.app-main { min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
+.app-main > .page { width: 100%; }
+.sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: var(--sidebar-w); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); background: var(--shell-bg); color: var(--shell-text); border-right: 1px solid var(--shell-border); z-index: var(--z-sidebar); }
 .sidebar .brand { padding: var(--space-2) var(--space-2) var(--space-4); color: var(--gray-0); font-size: var(--text-md); }
 .sidebar .brand-mark { color: var(--iris-300); }
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
@@ -82,11 +83,20 @@ code { font-family: var(--font-mono); font-size: 0.9em; word-break: break-all; }
 .crumbs a { color: inherit; text-decoration: none; }
 .crumbs a:hover { color: var(--text-primary); text-decoration: underline; }
 .crumbs [aria-current] { color: var(--text-primary); font-weight: var(--weight-medium); }
-/* below 960 px the sidebar is not shown yet: the brand in the top bar leads to the projects */
+/* the queue (#603, #860): a row of the sidebar with its count, and a dot while a job runs */
+.queue-btn .queue-count { margin-left: auto; }
+.queue-btn.is-running::after { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--lime-400); }
+/* below 960 px the sidebar is a drawer: the menu button opens it over the page, with an overlay */
+.topbar .menu-btn { display: none; }
+.nav-scrim[hidden] { display: none; }
 @media (max-width: 960px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { display: none; }
+  .app { padding-left: 0; }
+  .sidebar { width: min(280px, 85vw); transform: translateX(-100%); visibility: hidden; transition: transform var(--dur-slow) var(--ease-out), visibility var(--dur-slow); box-shadow: var(--shadow-lg); z-index: var(--z-overlay); }
+  body.nav-open .sidebar { transform: none; visibility: visible; }
+  .nav-scrim { position: fixed; inset: 0; z-index: calc(var(--z-overlay) - 1); background: var(--bg-overlay); }
+  .topbar .menu-btn { display: inline-flex; }
   .topbar-brand { display: inline-flex; }
+  .side-link, .step { min-height: 44px; }
 }
 /* on a phone the breadcrumb names only the page itself */
 @media (max-width: 520px) {
@@ -96,7 +106,6 @@ code { font-family: var(--font-mono); font-size: 0.9em; word-break: break-all; }
 .topbar-tools { display: flex; align-items: center; gap: var(--space-2); }
 /* the queue of heavy work (#603): the top bar button with its count and the panel under it */
 .topbar-tools { position: relative; }
-.queue-btn { gap: 0.4rem; }
 /* a button that is not available yet but still says why when pressed (a title is never seen on touch, #602) */
 .btn.is-unavailable { opacity: 0.6; cursor: help; }
 /* the installed parts (#658): two cards side by side, a command in a box with Copy */
@@ -114,13 +123,10 @@ code { font-family: var(--font-mono); font-size: 0.9em; word-break: break-all; }
 .feature-head .sbadge { display: inline-flex; align-items: center; gap: 0.3rem; }
 .queue-count { min-width: 1.4rem; padding: 0 0.35rem; border-radius: var(--radius-full); background: var(--accent); color: var(--text-on-accent); font-size: var(--text-xs); font-weight: 700; text-align: center; }
 .queue-count[hidden] { display: none; }
-.queue-panel { position: absolute; top: calc(100% + var(--space-2)); right: 0; z-index: 50; width: min(34rem, calc(100vw - 2rem)); max-height: 70vh; overflow: auto; padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-lg); }
+.queue-panel { position: fixed; top: var(--space-3); left: calc(var(--sidebar-w) + var(--space-3)); z-index: var(--z-dialog); width: min(34rem, calc(100vw - 2rem)); max-height: 70vh; overflow: auto; padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-lg); }
 .queue-panel[hidden] { display: none; }
-/* on a phone the button is not at the edge of the screen (language and theme follow it): the panel is pinned to
-   the screen, 1rem from both sides, under the top bar (#603) */
-/* and the word "Fila" is kept for screen readers only, so the bar (queue, language, theme) fits 390 px */
-@media (max-width: 480px) { .queue-btn > span:not(.queue-count) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
-@media (max-width: 480px) { .queue-panel { position: fixed; top: 4rem; left: var(--space-4); right: var(--space-4); width: auto; max-height: calc(100vh - 5rem); } }
+/* beside the sidebar on a wide screen; with the drawer, pinned 1rem from both sides under the top bar (#603) */
+@media (max-width: 960px) { .queue-panel { top: calc(var(--topbar-h) + var(--space-2)); left: var(--space-4); right: var(--space-4); width: auto; max-height: calc(100vh - 5rem); } }
 .queue-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .queue-head h2 { margin: 0; font-size: var(--text-lg); }
 .queue-rows { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; }
@@ -268,41 +274,36 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .class-line .btn { flex: none; }
 .project-head-actions { display: flex; gap: var(--space-2); align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
 
-/* project: one full-width bar with the steps in groups (data | model), above the current step. Each group
-   is its own card with its title, so the boundary between the two areas is physical (not a colour); the
-   group of the current step gets a 3px top line in the accent. */
+/* project: the steps live in the sidebar (#860), in two groups (data | model). Markers keep the state in the
+   shape, never only in the colour (and in hidden text for screen readers): to do = number in an outline;
+   done = check in the accent; needs attention = amber "!"; busy = a pulsing dot; the current step is the
+   highlighted row of the sidebar. */
 .project-body { margin-top: var(--space-4); }
-.stepper { position: relative; display: flex; align-items: stretch; gap: var(--space-3); margin: 0 0 var(--space-4); padding: 0; overflow-x: auto; }
-.step-group { flex: 1 1 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: auto; align-content: start; align-items: start; gap: var(--space-1) 0.4rem; min-width: 0; padding: var(--space-2) 0.6rem 0.6rem; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
-.step-group:has(.step.current) { border-color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
-.step-group > .step { width: auto; }
-.step-group-title { grid-column: 1 / -1; margin: 0 0 0 0.6rem; font-size: 12px; line-height: 1.2; font-weight: 700; letter-spacing: 0.06em; color: var(--text-secondary); }
-.step-now { display: none; }
+.side-project:empty { display: none; }
+.side-project { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
+.side-proj { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); padding: 0 var(--space-2); color: var(--gray-0); font-weight: var(--weight-semibold); font-size: var(--text-sm); }
+.side-proj-mark { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--task, var(--iris-300)); }
+.side-proj-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper { position: relative; display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; }
+.step-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.step-group-title { margin: 0 0 var(--space-1); padding: 0 var(--space-2); font-size: var(--text-2xs); line-height: 1.2; font-weight: var(--weight-semibold); letter-spacing: 0.06em; color: var(--shell-text-muted); }
+.step { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--shell-text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.step:hover { background: var(--shell-hover); color: var(--gray-0); }
+.step:focus-visible { outline: 2px solid var(--iris-300); outline-offset: -2px; }
+.step.current { background: var(--shell-active); color: var(--shell-active-text); }
+.step-num { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--shell-text-muted); font-size: var(--text-2xs); font-weight: var(--weight-semibold); border: 1.5px solid var(--shell-text-muted); }
+.step.is-done .step-num { background: var(--iris-500); border-color: var(--iris-500); color: var(--gray-0); }
+.step.is-attention .step-num { color: var(--amber-400); border-color: var(--amber-400); }
+.step.is-busy .step-num { border-color: var(--lime-400); color: var(--lime-400); }
+.step.current:not(.is-done) .step-num { border-color: var(--iris-300); color: var(--gray-0); }
+.step-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-metric { flex: none; font: var(--text-2xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--shell-text-muted); }
+.step-pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--lime-400); animation: step-pulse 1.4s ease-in-out infinite; }
+@keyframes step-pulse { 50% { opacity: 0.35; } }
 .danger-zone { margin-top: var(--space-4); padding: var(--space-3); border: 1px solid var(--danger-text); border-radius: var(--radius-lg); display: grid; gap: var(--space-2); justify-items: start; }
 .danger-zone h3 { margin: 0; color: var(--danger-text); font-size: var(--text-lg, 1rem); }
 .danger-zone .hint { margin: 0; }
-.step-group:has(.step.current) .step-group-title { color: var(--accent-text); }
-.step { display: flex; align-items: center; gap: 0.65rem; text-align: left; padding: var(--space-2) 0.65rem; border: 1px solid transparent; border-radius: var(--radius-lg); background: transparent; color: var(--text-primary); font: inherit; cursor: pointer; min-width: 0; width: 100%; transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out); }
-.step:hover { background: var(--bg-hover); border-color: var(--border-default); }
-.step:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 1px; }
-.step.current { border-color: var(--accent); background: var(--accent-soft); }
-/* step markers: the state is in the shape, never only in the colour (and in hidden text for screen readers):
-   to do = number in an outline; done = check in the accent (not green: done is not a status);
-   needs attention = amber "!"; busy = pulsing outline; the current step is the only filled circle. */
-.step-num { flex: none; width: 26px; height: 26px; font-size: var(--text-sm); border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--text-secondary); font-weight: 700; border: 1.5px solid var(--border-default); transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out); }
-.step.is-done .step-num { color: var(--accent-text); border-color: var(--accent); }
-.step.is-attention .step-num { color: var(--warning-text); border-color: var(--warning-text); }
-.step.is-busy .step-num { border-color: var(--accent); color: var(--accent-text); animation: step-pulse 1.4s ease-in-out infinite; }
-.step.current .step-num { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
-/* the current step keeps its "needs attention" visible: an amber ring around the filled circle */
-.step.current.is-attention .step-num { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 4px var(--warning-text); }
-@keyframes step-pulse { 50% { box-shadow: 0 0 0 4px var(--accent-soft); } }
-.step-text { display: flex; flex-direction: column; min-width: 0; }
-.step-title { font-weight: 700; }
 .optional { font-weight: 400; color: var(--text-secondary); font-size: var(--text-sm); }
-.stepper .step-tag { display: inline-block; margin-left: 0.35rem; padding: 0 0.4rem; border: 1px solid var(--border-default); border-radius: var(--radius-full); font-size: var(--text-xs); line-height: 1.4; white-space: nowrap; vertical-align: 1px; }
-.step-status { color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
-.stepper .step-title { overflow-wrap: anywhere; }
 
 .panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: 1.25rem; scroll-margin-top: 4rem; }
 .section-title { margin-top: var(--space-6); }
@@ -654,7 +655,7 @@ dialog > .toasts .toast { box-shadow: none; }
   .diff-table th, .diff-table td { padding: 0.35rem 0.3rem; }
   .diff-table thead th { font-size: var(--text-xs); }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } .step.is-busy .step-num, .jobs-pill.fades { animation: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } .step-pulse, .jobs-pill.fades { animation: none; } }
 
 .jobs-bar[hidden] { display: none; }
 
@@ -1351,26 +1352,6 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .md-help { display: flex; align-items: center; gap: 0.4rem; margin-top: var(--space-3); }
 .md-formats { display: grid; gap: 0.35rem; border: 0; padding: 0; margin: 0 0 var(--space-3); }
 .md-formats legend { font-weight: 600; margin-bottom: var(--space-1); }
-
-/* medium screens: one line per group */
-@media (max-width: 1180px) and (min-width: 901px) {
-  .stepper { flex-direction: column; gap: var(--space-2); }
-}
-/* narrow screens: the two cards stack, each with its three steps in equal columns (number and name only) */
-@media (max-width: 900px) {
-  .stepper { flex-direction: column; gap: var(--space-2); overflow-x: visible; }
-  .step-status, .stepper .step-tag { display: none; }
-}
-/* a phone: the six steps are numbers in two cards side by side (no sideways scroll) and one line names the current step */
-@media (max-width: 560px) {
-  .stepper { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); overflow-x: visible; }
-  .step-group { flex: 1 1 0; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: var(--space-2) 0.3rem 0.4rem; gap: var(--space-1) 0; justify-items: center; }
-  .step-group-title { margin-left: 0; text-align: center; justify-self: stretch; }
-  .step { justify-content: center; padding: var(--space-1); min-height: 44px; min-width: 44px; width: auto; }
-  .step-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .step-now { display: block; flex: 1 1 100%; margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
-  .step-now strong { color: var(--accent, var(--accent)); }
-}
 
 /* tabs inside a step: one subject per tab */
 .step-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border-default); margin: var(--space-1) 0 var(--space-4); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;

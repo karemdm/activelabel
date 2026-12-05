@@ -113,12 +113,13 @@ def test_every_dialog_opens_through_the_one_pattern():
     assert re.search(r"\.dialog-body \.form-actions\s*\{[^}]*position: sticky", CSS)
 
 
-def test_the_step_bar_marks_each_step_and_keeps_the_current_one_in_view():
-    """A step shows done, attention or busy besides its number; a scrolling bar centres the current one."""
+def test_the_steps_mark_their_state_in_the_sidebar():
+    """#860: a step shows done, attention or busy besides its number, and they live in the sidebar."""
     for state in ("done", "attention", "busy"):
         assert f"step.state_{state}" in (SRC / "i18n" / "en.json").read_text(encoding="utf-8")
         assert f".step.is-{state}" in CSS
-    assert "stepper.scrollLeft" in JS
+    assert "document.getElementById('side-project')" in JS
+    assert "stepper.scrollLeft" not in JS  # no sideways bar to scroll any more
 
 
 def test_the_class_counts_show_the_biggest_few_with_search_and_see_all():
@@ -264,41 +265,17 @@ def test_every_error_param_the_page_names_is_a_param_the_server_sends():
     assert named <= sent, named - sent
 
 
-def test_the_step_bar_contains_its_hidden_texts():
-    """``.sr-only`` is absolutely positioned: without a positioned ``.stepper`` its texts escape the bar's
-    scroll box and make the whole page scroll sideways on a phone."""
+def test_the_steps_are_rows_of_the_sidebar_with_a_short_number():
+    """#860: each group (data, model) is a column of rows; a row has the marker, the name and a short number
+    (or a dot while it runs); the full summary stays for screen readers and in a tooltip."""
     rule = re.search(r"^\.stepper \{([^}]*)\}", CSS, re.M)
-    assert rule, "the .stepper rule is gone"
-    assert "position: relative" in rule.group(1)
-    assert "overflow-x: auto" in rule.group(1)
-
-
-def test_the_step_cards_use_equal_columns_whatever_the_text():
-    """Each card (data, model) is a grid of three equal columns, so the gap between steps does not depend on
-    the length of a summary; a long summary wraps in its own cell (two lines, then an ellipsis)."""
-    group = re.search(r"^\.step-group \{([^}]*)\}", CSS, re.M)
-    assert group, "the .step-group rule is gone"
-    assert "display: grid" in group.group(1)
-    assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in group.group(1)
-    assert "align-items: start" in group.group(1)
-    assert "flex-wrap" not in group.group(1)
-    assert re.search(r"^\.step-group-title \{[^}]*grid-column: 1 / -1", CSS, re.M)
-    assert re.search(r"^\.stepper \{[^}]*align-items: stretch", CSS, re.M)  # both cards have the same height
-    status = re.search(r"^\.step-status \{([^}]*)\}", CSS, re.M)
-    assert status and "-webkit-line-clamp: 2" in status.group(1) and "nowrap" not in status.group(1)
-    assert "title: stepStatus(step)" in JS  # the full text stays in a tooltip
-
-
-def test_the_step_cards_stack_without_sideways_scroll_on_small_screens():
-    """Under 900 px the cards stack; under 560 px they sit side by side as numbers (#817)."""
-    narrow = re.search(r"@media \(max-width: 900px\) \{(.*?)^\}", CSS, re.S | re.M)
-    assert narrow and ".stepper { flex-direction: column" in narrow.group(1)
-    assert "overflow-x: visible" in narrow.group(1)
-    phone = re.search(r"@media \(max-width: 560px\) \{(.*?)^\}", CSS, re.S | re.M)
-    assert phone and ".stepper { flex-direction: row" in phone.group(1)
-    assert "overflow-x: visible" in phone.group(1)
-    assert re.search(r"\.step-now \{ display: block", phone.group(1))
-    assert re.search(r"\.step-text \{ position: absolute", phone.group(1))  # clipped, still read aloud
+    assert rule and "position: relative" in rule.group(1)  # holds the .sr-only texts
+    assert "flex-direction: column" in rule.group(1)
+    assert re.search(r"^\.step-metric \{[^}]*var\(--font-mono\)", CSS, re.M)
+    assert re.search(r"^\.step-title \{[^}]*text-overflow: ellipsis", CSS, re.M)
+    assert "el('span', { class: 'sr-only', id: `step-st-${step}` }, status)" in JS
+    assert "'aria-describedby': `step-st-${step}`" in JS
+    assert ".step-now" not in CSS and "step-now" not in JS
 
 
 def test_the_split_screen_uses_the_protections_the_api_offers():

@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { createStepper } = await import('../../../src/activelabel/web/static/js/cv/stepper.js');
+const { createStepper, stepMetric, stepState } = await import('../../../src/activelabel/web/static/js/cv/stepper.js');
 
 setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'gate.need_images': 'Add images first' }, 'en');
 
@@ -47,15 +47,36 @@ test('without images the data steps show the card that sends the person to step 
   assert.equal(ctx.panels.curation.mounted, false);
 });
 
-test('#817: the bar names the current step in one line and every step button has an accessible name', () => {
-  setMessages({ 'project.step_now': 'Step {n} of {total}', 'step.images': 'Images', 'step.curation': 'Curation', 'step.state_done': 'done' }, 'en');
-  const { stepper, parts } = makeStepper({ active: 3 });
+test('every step button has an accessible name, its summary for screen readers and the project name above', () => {
+  setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'step.state_done': 'done', 'status.not_analyzed': 'Not analyzed' }, 'en');
+  const { ctx, stepper, parts } = makeStepper({ active: 3 });
+  ctx.project.name = 'Cats';
+  ctx.project.task = 'detection';
   parts.showTab('curation');
-  const now = stepper.querySelector('.step-now');
-  assert.equal(now.textContent, 'Step 3 of 6 · Curation');
   assert.equal(stepper.querySelector('.step[data-step="images"]').getAttribute('aria-label'), 'Images (done)');
-  assert.equal(stepper.querySelector('.step[data-step="curation"]').getAttribute('aria-label'), 'Curation');
-  parts.showTab('images');
-  assert.equal(stepper.querySelector('.step-now').textContent, 'Step 1 of 6 · Images');
+  const curation = stepper.querySelector('.step[data-step="curation"]');
+  assert.equal(curation.getAttribute('aria-label'), 'Curation');
+  assert.equal(document.getElementById(curation.getAttribute('aria-describedby')).textContent, 'Not analyzed');
+  assert.equal(stepper.querySelector('.side-proj-name').textContent, 'Cats');
+  assert.ok(stepper.querySelector('.side-proj').classList.contains('task-detection'));
+  assert.equal(stepper.querySelector('.step-now'), null);
   stepper.remove();
+});
+
+test('#860: the state and the short number of each step', () => {
+  const ctx = { project: { counts: { active: 1200, annotated: 40, preannotated: 0, analyzed: 1200, with_issues: 0 } }, datasetCount: 2, runCount: 3, runActive: 1, modelCount: 0 };
+  assert.equal(stepState('images', ctx), 'done');
+  assert.equal(stepState('annotations', ctx), 'done');
+  assert.equal(stepState('curation', ctx), 'done');
+  assert.equal(stepState('training', ctx), 'busy');
+  assert.equal(stepState('models', ctx), 'todo');
+  assert.equal(stepMetric('images', ctx), '1,200');
+  assert.equal(stepMetric('annotations', ctx), '40');
+  assert.equal(stepMetric('curation', ctx), '0');  // analysed, no problems: a number, not a blank
+  assert.equal(stepMetric('datasets', ctx), '2');
+  assert.equal(stepMetric('models', ctx), '');
+  const fresh = { project: { counts: { preannotated: 5 } } };
+  assert.equal(stepState('annotations', fresh), 'attention');
+  assert.equal(stepMetric('curation', fresh), '');  // not analysed yet
+  assert.equal(stepState('datasets', { project: null }), 'todo');
 });
