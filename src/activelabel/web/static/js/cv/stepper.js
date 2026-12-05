@@ -127,14 +127,23 @@ export function createStepper(page) {
     if (ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
   }
 
-  /* Tabs inside a step: one subject per tab. The last tab is remembered per project and step. */
-  function tabsView(key, label, tabs, initial) {
+  /* Tabs inside a step: one subject per tab. The last tab is remembered per project and step. With `groups`
+   * ([[id, label], ...], each tab naming its `group`) the tabs sit in labelled groups that wrap instead of
+   * scrolling, so the open tab is always in view (#867). */
+  function tabsView(key, label, tabs, initial, groups = null) {
     const store = `al.tab.${projectId}.${key}`;
     let saved = null;
     try { saved = localStorage.getItem(store); } catch (err) { /* not remembered */ }
     let current = null;
     const parts = new Map();
-    const list = el('div', { class: 'step-tabs', role: 'tablist', 'aria-label': label });
+    const list = el('div', { class: `step-tabs${groups ? ' is-grouped' : ''}`, role: 'tablist', 'aria-label': label });
+    const boxes = new Map((groups || []).map(([gid, glabel]) => {
+      const labelId = `tabs-${key}-g-${gid}`;
+      const box = el('div', { class: 'step-tab-group', role: 'none', 'data-group': gid },
+        el('span', { class: 'step-tab-group-label', id: labelId, 'aria-hidden': 'true' }, glabel));
+      add(list, box);
+      return [gid, { box, labelId }];
+    }));
     function select(id, focus = false) {
       if (!parts.has(id)) return;
       current = id;
@@ -160,10 +169,14 @@ export function createStepper(page) {
     const panes = tabs.map((tab) => {
       const id = `tab-${key}-${tab.id}`;
       const count = el('span', { class: 'step-tab-count', hidden: true });
-      const button = el('button', { type: 'button', role: 'tab', id, class: 'step-tab', 'aria-controls': `${id}-pane`, onclick: () => select(tab.id), onkeydown: keys }, tab.label, count);
+      const group = boxes.get(tab.group);
+      const button = el('button', {
+        type: 'button', role: 'tab', id, class: 'step-tab', 'aria-controls': `${id}-pane`,
+        'aria-describedby': group ? group.labelId : null, onclick: () => select(tab.id), onkeydown: keys,
+      }, tab.label, count);
       const pane = el('div', { role: 'tabpanel', id: `${id}-pane`, class: 'step-tab-pane', 'aria-labelledby': id }, ...tab.nodes);
       parts.set(tab.id, { button, pane, count });
-      add(list, button);
+      add(group ? group.box : list, button);
       return pane;
     });
     select(parts.has(saved) ? saved : (typeof initial === 'function' ? initial() : initial) || tabs[0].id);

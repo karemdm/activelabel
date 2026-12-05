@@ -136,7 +136,7 @@ interface chama de *Tipo*.
   Num projeto de classificação, se as imagens vieram em pastas por classe (uma pasta ou um .zip com uma
   subpasta por classe), o fim do envio mostra as classes encontradas, com o número de imagens de cada uma
   (as novas marcadas), e *Usar o nome da pasta como classe* rotula as imagens sem um segundo envio em
-  *Importar anotações*. Imagens que já têm classe a mantêm; pastas `train`, `val` e `test` não são classes
+  *Importar*. Imagens que já têm classe a mantêm; pastas `train`, `val` e `test` não são classes
   (ficam de fora, e o split do dataset continua sendo feito no passo 4). Cada task e cada job
   tem um menu para abrir: *Editar no FiftyOne* e *Abrir no CVAT*; o item que ainda não pode ser usado
   fica desativado, com o motivo escrito embaixo (por exemplo, projeto não vinculado ao CVAT). O FiftyOne
@@ -150,7 +150,7 @@ interface chama de *Tipo*.
   sumiu, com as anotações delas (se uma versão da divisão usa essas imagens, a confirmação diz quais e as exclui
   junto); *Refazer miniaturas* apaga as miniaturas sem imagem e gera as que faltam.
 
-**2. Anotações** (opcional). Cinco abas. *Abrir no CVAT*, na aba CVAT, abre o projeto vinculado (ou a task ou o job escolhido) e *Editar no FiftyOne*, na aba
+**2. Anotações** (opcional). Seis abas em dois grupos: *Ver* (*Resumo*, *Próximas imagens*) e *Trazer* (*Pré-anotar*, *Importar*, CVAT, FiftyOne); no celular cada grupo fica numa linha e a aba aberta fica sempre à vista. *Abrir no CVAT*, na aba CVAT, abre o projeto vinculado (ou a task ou o job escolhido) e *Editar no FiftyOne*, na aba
 FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no CVAT (sem configuração, sem vínculo ou ainda fora do CVAT), a aba diz o motivo em uma linha, no lugar do botão. As edições voltam: por *Comparar com o CVAT* e por uma sessão de edição do FiftyOne.
 
 - *Resumo*: o que o projeto já tem, em blocos (imagens anotadas, anotações, classes com anotação,
@@ -188,7 +188,7 @@ FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no
   Uma caixa ou polígono movido para longe no FiftyOne conta como *editado* (não como adicionado e removido), e as
   tags das imagens e dos rótulos criadas no FiftyOne voltam, aparecem na revisão e ficam guardadas no projeto.
 
-- *Importar anotações*: solte os arquivos de anotação (ou um .zip). O formato é detectado
+- *Importar*: solte os arquivos de anotação (ou um .zip). O formato é detectado
   (COCO JSON, YOLO txt com `data.yaml`/`classes.txt`, Pascal VOC XML, XML do CVAT para
   imagens ou vídeo, MOT, pastas de classes), os arquivos são casados
   com as imagens e um relatório (que ocupa o lugar da área de soltar) mostra o que foi encontrado e os

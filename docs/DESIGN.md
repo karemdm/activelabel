@@ -220,8 +220,9 @@ and a panel that opens over the page (the queue, the search) close it.
    Cancel focused in destructive ones, touch targets of at least 36 px and 44 × 44 px on a phone, text of at
    least 12 px). The steps (the three below,
    then *Data split*, *Training* and *Models*, see [DATASETS.md](DATASETS.md) and
-   [TRAINING.md](TRAINING.md); the *Annotations* step also has the tabs *Pre-annotate*, *Next images*, *CVAT*
-   and *FiftyOne*, see [PREANNOTATE.md](PREANNOTATE.md), [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md),
+   [TRAINING.md](TRAINING.md); the *Annotations* step has its six tabs in two labelled groups, *View* (*Summary*,
+   *Next images*) and *Bring in* (*Pre-annotate*, *Import*, *CVAT*, *FiftyOne*), which wrap instead of
+   scrolling (one group per row, tabs as pills, under 560 px), see [PREANNOTATE.md](PREANNOTATE.md), [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md),
    [SYNC.md](SYNC.md) and [ANNOTATION.md](ANNOTATION.md)). The first three:
    - **Images**: tabs *Gallery* and *Tasks and jobs*; drop zone for files, folders and .zip; upload
      in chunks with a progress bar and *Cancel*; result: added, duplicates, rejected with reasons;
@@ -233,7 +234,7 @@ and a panel that opens over the page (the queue, the search) close it.
      and *Exclude from the dataset* / *Include again* (the exclude and restore calls) in Images and Curation.
    - **Annotations**: the tab *Summary* shows tiles (images annotated, annotations, classes with
      annotations, to review), the top classes with *Search class* and *Show all ({n})*. Tab
-     *Import annotations*: upload files or a .zip → validation report (it takes the place of the drop zone;
+     *Import*: upload files or a .zip → validation report (it takes the place of the drop zone;
      with nothing usable it offers *Choose other files* or *Discard*): format,
      type found vs project type (clear sentence), images matched, classes (new ones marked), problems
      with examples; then the possible actions as buttons with one-line explanations

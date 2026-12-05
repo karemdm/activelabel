@@ -97,6 +97,9 @@ export function annotationsPanel(page) {
     if (report && !busy && (force || !reportBox.childNodes.length)) renderValidation(report);
   }
 
+  /* one number of the import report as a stat tile (#867) */
+  const factTile = (label, value) => el('div', { class: 'stat-tile' }, el('dd', null, num(value || 0)), el('dt', null, label));
+
   function renderValidation(report) {
     drop.hidden = true;  // the report takes its place; "choose other files" is in the report
     const found = report.inferred_task;
@@ -162,10 +165,10 @@ export function annotationsPanel(page) {
       el('div', { class: 'card report-card' },
         el('div', { class: 'row-between' }, el('h3', null, t('ann.report_title')), nothing ? null : other),
         el('p', { class: 'task-line' }, el('span', { class: 'badge' }, tr(`format.${report.format}`, report.format || '?')), ' ', taskLine),
-        nothing ? null : el('dl', { class: 'facts' },
-          el('div', null, el('dt', null, t('ann.matched')), el('dd', null, num(counts.images_matched || 0))),
-          el('div', null, el('dt', null, t('ann.unlabeled')), el('dd', null, num(counts.images_without_labels || 0))),
-          el('div', null, el('dt', null, t('ann.labels')), el('dd', null, num(counts.labels_total || 0)))),
+        nothing ? null : el('dl', { class: 'stat-tiles' },
+          factTile(t('ann.matched'), counts.images_matched),
+          factTile(t('ann.unlabeled'), counts.images_without_labels),
+          factTile(t('ann.labels'), counts.labels_total)),
         /* the problems below already say it when a problem row covers the unmatched entries */
         report.unmatched && report.unmatched.count && !(report.problems || []).some((p) => p.code === 'unmatched_entries' || p.code === 'no_images_matched')
           ? el('p', { class: 'muted' }, tn('ann.unmatched', report.unmatched.count))
@@ -217,10 +220,10 @@ export function annotationsPanel(page) {
     const count = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
     const lines = [...always, ...optional]
       .filter((k) => k in s && (always.includes(k) || count(s[k]) > 0))
-      .map((k) => el('div', null, el('dt', null, t(`summary.${k}`)), el('dd', null, num(count(s[k])))));
+      .map((k) => factTile(t(`summary.${k}`), count(s[k])));
     fill(reportBox, el('div', { class: 'card report-card' },
       el('p', { class: 'report-line ok' }, icon('check'), el('strong', null, t('ann.applied'))),
-      lines.length ? el('dl', { class: 'facts' }, ...lines) : null,
+      lines.length ? el('dl', { class: 'stat-tiles' }, ...lines) : null,
       /* the ids of the file are not the positions of the project's classes: say which class each id became */
       (s.class_map || []).length ? el('div', { class: 'class-map' },
         el('p', { class: 'muted' }, t('summary.class_map')),
@@ -353,17 +356,18 @@ export function annotationsPanel(page) {
     openImages: (ids, text) => { ctx.panels.images.showIds(ids, null, text); page.showTab('images', true); },
     preannotate: () => annTabs.select('preannotate', true),
   });
+  /* two groups (#867): what the project has (summary, next images) and the ways to bring annotations in */
   const annTabs = tabsView('annotations', t('step.annotations'), [
-    { id: 'summary', label: t('ann.tab_summary'), nodes: [gtBox, backupsBox] },
-    { id: 'preannotate', label: t('pre.tab'), nodes: [pre.node, masks.node], onShow: () => { pre.load(); masks.load(); } },
-    { id: 'next', label: t('al.tab'), nodes: [next.node], onShow: () => next.load() },
-    { id: 'cvat', label: toolName('cvat'), nodes: [annotate.cvatSection] },
-    { id: 'fiftyone', label: toolName('fiftyone'), nodes: [annotate.fiftyoneSection] },
-    { id: 'files', label: t('ann.tab_files'), nodes: [el('section', { class: 'annot-section load-files', 'aria-labelledby': 'h-load' },
+    { id: 'summary', group: 'see', label: t('ann.tab_summary'), nodes: [gtBox, backupsBox] },
+    { id: 'next', group: 'see', label: t('al.tab'), nodes: [next.node], onShow: () => next.load() },
+    { id: 'preannotate', group: 'bring', label: t('pre.tab'), nodes: [pre.node, masks.node], onShow: () => { pre.load(); masks.load(); } },
+    { id: 'files', group: 'bring', label: t('ann.tab_import'), nodes: [el('section', { class: 'annot-section load-files', 'aria-labelledby': 'h-load' },
       el('h3', { id: 'h-load' }, t('ann.load_title')),
       el('p', { class: 'muted' }, t('ann.load_intro')),
       taskBox, drop, fileInput, reportBox)] },
-  ], 'summary');
+    { id: 'cvat', group: 'bring', label: toolName('cvat'), nodes: [annotate.cvatSection] },
+    { id: 'fiftyone', group: 'bring', label: toolName('fiftyone'), nodes: [annotate.fiftyoneSection] },
+  ], 'summary', [['see', t('ann.group_see')], ['bring', t('ann.group_bring')]]);
   add(node,
     el('h2', { id: 'h-annotations' }, t('step.annotations')),
     annTabs.node);

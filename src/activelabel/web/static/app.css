@@ -1516,6 +1516,19 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .step-tab:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -3px; border-radius: 6px; }
 .step-tab-count { font-size: var(--text-2xs); font-weight: var(--weight-medium); padding: 3px 5px; line-height: 1; border-radius: var(--radius-xs); border: 1px solid transparent; background: var(--bg-sunken); color: var(--text-secondary); }
 .step-tab-pane > .annot-section { border-top: 0; margin-top: 0; padding-top: 0; }
+/* tabs in labelled groups (#867): the groups wrap instead of scrolling, so the open tab is always in view */
+.step-tabs.is-grouped { flex-wrap: wrap; align-items: flex-end; gap: 0 var(--space-5); overflow: visible; background: none; }
+.step-tab-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.step-tab-group + .step-tab-group { padding-left: var(--space-5); border-left: 1px solid var(--border-default); }
+.step-tab-group-label { padding-right: var(--space-1); font-size: var(--text-2xs); font-weight: var(--weight-semibold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
+@media (max-width: 560px) {
+  /* one group per row, the tabs as pills: nothing scrolls and the open tab keeps its mark */
+  .step-tabs.is-grouped { flex-direction: column; align-items: stretch; gap: var(--space-2); padding-bottom: var(--space-3); }
+  .step-tab-group + .step-tab-group { padding-left: 0; border-left: 0; }
+  .step-tab-group-label { flex-basis: 100%; }
+  .step-tabs.is-grouped .step-tab { margin-bottom: 0; border-bottom: 0; border-radius: var(--radius-sm); }
+  .step-tabs.is-grouped .step-tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-text); }
+}
 
 /* pre-annotation (a tab of Anotações): form, to review, history */
 .pre-section { margin: 0 0 1.75rem; }

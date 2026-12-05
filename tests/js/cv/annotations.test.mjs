@@ -111,8 +111,8 @@ const withFetch = async (handler, body) => {
   try { await body(); } finally { globalThis.fetch = real; }
 };
 const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
-const mountPanel = async () => {
-  const panel = annotationsPanel(reportPage());
+const mountPanel = async (page = reportPage()) => {
+  const panel = annotationsPanel(page);
   document.body.append(panel.node);
   panel.mount();
   await wait();
@@ -365,6 +365,31 @@ test('openFiles shows the report the server kept after an upload in step 1 (#873
     panel.openFiles();
     await wait();
     assert.ok(panel.node.querySelector('.ann-report').textContent.includes('Check of the files'));
+    panel.node.remove();
+  });
+});
+
+test('#867: the tabs come in two groups and the import report counts in stat tiles', async () => {
+  setMessages({ 'ann.matched': 'Matched', 'ann.unlabeled': 'Without labels', 'ann.labels': 'Labels' }, 'en');
+  let seen = null;
+  const page = reportPage();
+  page.tabsView = (key, label, list, initial, groups) => {
+    seen = { list, groups };
+    const node = document.createElement('div');
+    list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
+    return { node, select: () => {}, current: () => list[0].id, setCount: () => {}, hide: () => {} };
+  };
+  window.sessionStorage.clear();
+  const report = mkReport({ can_import: true, options: ['import', 'discard'], classes_found: ['cat'],
+    counts: { images_matched: 2, images_without_labels: 1, labels_total: 3, labels_per_class: { cat: 3 } } });
+  await withFetch(() => ({ report }), async () => {
+    const panel = await mountPanel(page);
+    assert.deepEqual(seen.groups.map(([id]) => id), ['see', 'bring']);
+    assert.deepEqual(seen.list.map((x) => `${x.group}:${x.id}`),
+      ['see:summary', 'see:next', 'bring:preannotate', 'bring:files', 'bring:cvat', 'bring:fiftyone']);
+    const tiles = [...panel.node.querySelectorAll('.ann-report .stat-tile')].map((d) => `${d.querySelector('dt').textContent}=${d.querySelector('dd').textContent}`);
+    assert.deepEqual(tiles, ['Matched=2', 'Without labels=1', 'Labels=3']);
+    assert.equal(panel.node.querySelectorAll('.ann-report .facts').length, 0);
     panel.node.remove();
   });
 });

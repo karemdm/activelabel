@@ -12,6 +12,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Added
+- Annotations in the Instrument look (#867): the six tabs come in two labelled groups, *View* (Summary, Next
+  images) and *Bring in* (Pre-annotate, Import, CVAT, FiftyOne). On a phone each group is a row of pills, so
+  the open tab is always in view with no scrollbar. The import report and its result count in stat tiles
+  instead of label…value lines.
 
 - **Project overview** (#861). A project opens on its overview: images, tasks, classes and the last change,
   one way on (*Continue* to the next step, or *Add images* while the project is empty) and the six steps in two
