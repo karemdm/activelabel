@@ -48,9 +48,8 @@ def test_every_task_type_has_its_colour_its_icon_and_its_badge():
     badge = re.search(r"^\.task-badge \{([^}]*)\}", CSS, re.M)
     assert badge and "var(--task-soft" in badge.group(1) and "color: var(--text-primary)" in badge.group(1)
     assert re.search(r"^\.task-badge \.icon \{ color: var\(--task,", CSS, re.M)
-    assert re.search(
-        r"^\.project-card \{[^}]*inset 0 3px 0 var\(--task, var\(--border-default\)\)", CSS, re.M
-    )
+    # the project card shows its type in the badge and in the done segments of its six steps (#862)
+    assert ".pc-steps .is-done { background: var(--task, var(--accent)); }" in CSS
 
 
 def test_motion_is_off_with_reduced_motion():

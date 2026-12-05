@@ -1,11 +1,19 @@
-/* The home page: the list of projects. */
-import { annotationStatus, taskBadge } from '../cv/names.js';
+/* The home page: the list of projects (#862). Each project is a card with a cover of three of its images, its
+ * type, its numbers (images, classes, current model), how far its six steps are and the next one, and a menu
+ * that opens any step. The list comes from GET /projects; the cover, the model and steps 4-6 of a card are read
+ * once it comes into view, a few cards at a time, so they never hold the page back. */
+import { taskBadge } from '../cv/names.js';
+import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
+import { menuButton } from '../shell/dialogs.js';
+import { el, fill, icon } from '../shell/dom.js';
 import { openFeatures } from '../shell/features.js';
-import { el, fill } from '../shell/dom.js';
-import { fmtDate, num, t, tn } from '../shell/i18n.js';
+import { fmtDate, nf3, num, t, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
-import { emptyState, errorState, progressBar } from '../shell/widgets.js';
+import { emptyState, errorState } from '../shell/widgets.js';
+
+/** How many cards read their details at the same time. */
+export const DETAIL_READS = 3;
 
 export async function initProjects() {
   const root = document.getElementById('projects-root');
@@ -25,27 +33,165 @@ export async function initProjects() {
   }
   const projects = Array.isArray(list) ? list : (list && list.items) || [];
   if (!projects.length) {
+    /* one primary on the page: the empty state's (the header's New project hides) */
+    const headNew = document.getElementById('new-project-link');
+    if (headNew) headNew.hidden = true;
     fill(root,
       emptyState('images', { title: t('projects.empty_title'), text: t('projects.empty_text'), card: true },
         el('a', { class: 'btn primary big', href: '/projects/new' }, t('projects.create_first')),
         el('a', { class: 'btn big', href: '/projects/import' }, t('projects.import_first'))));
     return;
   }
-  fill(root, el('ul', { class: 'project-grid' }, ...projects.map(projectCard)));
+  const cards = projects.map((p) => [p, projectCard(p)]);
+  fill(root, el('ul', { class: 'project-grid' }, ...cards.map(([, card]) => el('li', null, card)), el('li', null, newProjectCard())));
+  watchCards(cards);
 }
 
+/**
+ * Where each of the six steps of a project stands, from what is known of it: the list gives the first three;
+ * `details` (read later) the versions, trainings and models.
+ * @param {object} p The project, as GET /projects gives it.
+ * @param {{datasetCount?: number, runCount?: number, runActive?: number, modelCount?: number}} [details] What
+ *   was read of the project's last three steps.
+ * @returns {Array<{step: string, state: 'done'|'attention'|'busy'|'todo'}>} The six steps in order.
+ */
+export function projectSteps(p, details = {}) {
+  const ctx = { project: p, ...details };
+  return STEPS.map((step) => ({ step, state: stepState(step, ctx) }));
+}
+
+/**
+ * The step to go on with: the first one that is not done, or none when every step is done.
+ * @param {Array<{step: string, state: string}>} steps The steps, as projectSteps gives them.
+ * @returns {string} The step, or ''.
+ */
+export function nextStep(steps) {
+  const open = steps.find((s) => s.state !== 'done');
+  return open ? open.step : '';
+}
+
+/**
+ * The model line of a card: the current model, its metric on the validation part and the value.
+ * @param {{models?: object[], current?: number|null}} answer The answer of GET /projects/{id}/models.
+ * @returns {string} For example "#3 · mAP50 0.812", "#3" without a metric, or '' without a current model.
+ */
+export function modelLine(answer) {
+  const models = (answer && answer.models) || [];
+  const current = models.find((m) => m.number === (answer && answer.current));
+  if (!current) return '';
+  const value = ((current.results || {}).val || {})[current.metric];
+  return value == null ? `#${current.number}` : `#${current.number} · ${tr(`tr.metric.${current.metric}`, current.metric)} ${nf3.format(value)}`;
+}
+
+/** One number of a card: what it is above, the value in mono below. */
+const meta = (label, value, cls) => el('div', { class: cls }, el('dt', null, label), el('dd', null, value));
+
+/**
+ * The card of one project. Its title is the link to the project (the whole card is the click area); the menu
+ * and the next step sit above that area and work on their own.
+ * @param {object} p The project, as GET /projects gives it.
+ * @returns {HTMLElement} The card.
+ */
 export function projectCard(p) {
   const c = p.counts || {};
-  return el('li', null,
-    el('a', { class: `project-card card task-${p.task}`, href: `/projects/${p.id}` },
-      el('div', { class: 'project-card-top' },
-        el('h2', null, p.name),
-        el('span', { class: 'project-id' }, `#${p.id}`)),
+  const href = `/projects/${p.id}`;
+  const steps = projectSteps(p);
+  const go = (to) => () => location.assign(to);
+  return el('article', { class: `project-card card task-${p.task}`, 'data-project': String(p.id) },
+    el('div', { class: 'pc-cover', 'aria-hidden': 'true' },
+      el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' }), el('span', { class: 'pc-media' })),
+    el('div', { class: 'pc-body' },
+      el('div', { class: 'pc-title' },
+        el('h2', null, el('a', { class: 'pc-link', href }, p.name)),
+        el('span', { class: 'project-id' }, `#${p.id}`),
+        menuButton('more', t('projects.actions', { name: p.name }), () => [
+          { label: t('projects.open'), onclick: go(href) },
+          ...STEPS.map((s) => ({ label: t(`step.${s}`), onclick: go(`${href}#${s}`) })),
+        ], 'pc-menu')),
       taskBadge(p.task),
       p.description ? el('p', { class: 'project-desc' }, p.description) : null,
-      el('dl', { class: 'facts' },
-        el('div', null, el('dt', null, t('project.images')), el('dd', null, `${tn('status.images_active', c.active || 0)}${c.excluded ? ` · ${tn('status.excluded', c.excluded)}` : ''}`)),
-        el('div', null, el('dt', null, t('project.annotations')), el('dd', null, annotationStatus(c)))),
-      c.active > 0 ? progressBar(Math.min(c.annotated || 0, c.active), c.active, t('project.coverage', { done: num(c.annotated || 0), total: num(c.active) })) : null,
-      el('p', { class: 'muted project-created' }, `${t('project.created')} ${fmtDate(p.created)}`)));
+      el('dl', { class: 'pc-meta' },
+        meta(t('project.images'), num(c.active || 0)),
+        meta(t('projects.classes'), num((p.classes || []).length)),
+        meta(t('projects.model'), '—', 'pc-model')),
+      stepsBar(steps),
+      el('div', { class: 'pc-foot' },
+        el('span', { class: 'project-created' }, `${t('projects.updated')} ${fmtDate(p.updated || p.created)}`),
+        nextLink(href, steps))));
+}
+
+/** The six steps as a bar of six segments, done ones in the colour of the type; its name says how many. */
+function stepsBar(steps) {
+  const done = steps.filter((s) => s.state === 'done').length;
+  return el('div', { class: 'pc-steps', role: 'img', 'aria-label': t('projects.steps_done', { n: num(done), total: num(steps.length) }) },
+    ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) })));
+}
+
+/** The link to the next step, or an empty place when every step is done. */
+function nextLink(href, steps) {
+  const step = nextStep(steps);
+  return step
+    ? el('a', { class: 'pc-next', href: `${href}#${step}` }, t('projects.next', { step: t(`step.${step}`) }), icon('chevron', 14))
+    : el('span', { class: 'pc-next' });
+}
+
+/** The last card: a dashed one that makes a new project. */
+function newProjectCard() {
+  return el('a', { class: 'pc-new card', href: '/projects/new' },
+    icon('plus', 24), el('span', { class: 'pc-new-title' }, t('projects.new')), el('span', { class: 'muted' }, t('projects.new_hint')));
+}
+
+/**
+ * Reads the details of a card (its cover, its versions, trainings and models) and draws them in. A failed read
+ * leaves the neutral cover and the dash: the card stays right about what the list said.
+ * @param {object} p The project.
+ * @param {HTMLElement} card Its card.
+ * @returns {Promise<void>} Settles when the card is drawn.
+ */
+export async function loadCardDetails(p, card) {
+  const base = `/projects/${p.id}`;
+  const [images, datasets, runs, models] = await Promise.all([
+    api('GET', `${base}/images?limit=3`).catch(() => null),
+    api('GET', `${base}/datasets`).catch(() => null),
+    api('GET', `${base}/runs`).catch(() => null),
+    api('GET', `${base}/models`).catch(() => null),
+  ]);
+  const media = card.querySelectorAll('.pc-media');
+  ((images && images.items) || []).slice(0, media.length).forEach((img, i) => {
+    media[i].appendChild(el('img', { src: `/api${base}/images/${img.id}/thumb`, alt: '', loading: 'lazy', decoding: 'async' }));
+  });
+  const runList = runs ? runs.runs || [] : null;
+  const details = {
+    ...(datasets ? { datasetCount: (datasets.versions || []).length } : {}),
+    ...(runList ? { runCount: runList.length, runActive: runList.filter((r) => r.status === 'queued' || r.status === 'running').length } : {}),
+    ...(models ? { modelCount: (models.models || []).length } : {}),
+  };
+  const line = models ? modelLine(models) : '';
+  if (line) card.querySelector('.pc-model dd').textContent = line;
+  const steps = projectSteps(p, details);
+  card.querySelector('.pc-steps').replaceWith(stepsBar(steps));
+  card.querySelector('.pc-next').replaceWith(nextLink(`/projects/${p.id}`, steps));
+}
+
+/** Reads the details of each card once it is in view, DETAIL_READS at a time. */
+function watchCards(cards) {
+  const waiting = [];
+  let reading = 0;
+  const pump = () => {
+    while (reading < DETAIL_READS && waiting.length) {
+      const [p, card] = waiting.shift();
+      reading += 1;
+      loadCardDetails(p, card).finally(() => { reading -= 1; pump(); });
+    }
+  };
+  const queue = (pair) => { waiting.push(pair); pump(); };
+  if (typeof IntersectionObserver === 'undefined') { cards.forEach(queue); return; }
+  const byCard = new Map(cards.map(([p, card]) => [card, p]));
+  const seen = new IntersectionObserver((entries) => {
+    entries.filter((e) => e.isIntersecting).forEach((e) => {
+      seen.unobserve(e.target);
+      queue([byCard.get(e.target), e.target]);
+    });
+  }, { rootMargin: '200px' });
+  cards.forEach(([, card]) => seen.observe(card));
 }
