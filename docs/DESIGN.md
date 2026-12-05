@@ -63,6 +63,7 @@ Principles (from what went wrong in the previous tool):
   format.json                      {"format_version": N}: format of the workspace, written by a migration (absent: 0)
   format-backups/v<A>-to-v<B>-<time>/   the files a migration changed, as they were before it
   queue.json                       jobs waiting or running in the global work queue (see *Work queue*)
+  logs/activelabel.log             server log (see *Server log*); older parts in activelabel.log.1 ... .4
   projects/next_id.json            next project id (ids are never reused)
   projects/<id>/...                one folder per project (below)
   training/                        training environment (docs/TRAINING.md)
@@ -150,6 +151,13 @@ starts and keeps it until it exits; a second server on the same workspace stops 
 `workspace_in_use`, naming the workspace and the address and process id of the server that holds it. The
 system frees the lock when the process ends, even after a crash, so the file left behind never blocks a start.
 Child processes (training and pre-annotation workers) do not inherit it.
+
+**Server log.** While the server runs it writes `<workspace>/logs/activelabel.log` (`activelabel.server_log`):
+the messages of ActiveLabel from INFO (the traceback of a failed job included), the errors of uvicorn (the
+traceback behind an HTTP 500 `internal_error`) and the access log. The file turns over at 5 MB and four older
+parts are kept. The access log, in the file and in the console, keeps only the requests that change data
+(POST, PUT, PATCH, DELETE) and the answers with an error (400 or more): the interface polls the queue, the
+curation and the training every second or two, and those lines would hide the rest.
 
 **The project's FiftyOne dataset.** FiftyOne keeps every dataset of the machine in one database, so two
 workspaces (for example a test server and the real one) must not share a name. A new project gets

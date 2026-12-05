@@ -13,6 +13,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **Server log in the workspace** (#849). The server writes `<workspace>/logs/activelabel.log` (5 MB, four older
+  parts kept): the messages of ActiveLabel, the traceback of a failed job or of an unexpected error, and the
+  access log, so they stay after the console window is closed. The access log now keeps only the requests that
+  change data and the answers with an error, without the polling of the interface.
+
 - **Importing annotations: the "Add objects" mode** (closes #873). Images without annotations get everything from
   the file; annotated images keep theirs and get the objects of the file that they do not have, skipping the same
   class at the same place (IoU of 0.95 or more for boxes and polygons, points within a small distance). The check

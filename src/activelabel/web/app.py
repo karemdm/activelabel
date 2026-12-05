@@ -15,7 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from activelabel import __version__
+from activelabel import __version__, server_log
 from activelabel.annotations import cleanup_staging
 from activelabel.config import Settings
 from activelabel.exporting.version import clear_exports
@@ -95,11 +95,29 @@ class RevalidatedStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(state: AppState, app: FastAPI) -> AsyncIterator[None]:
-    """Start-up and shutdown: migrate, recover the queue, clean staging and old exports, stop the workers.
+    """Start-up and shutdown, with the server log (:mod:`activelabel.server_log`) open the whole time.
 
     Args:
         state: The shared state of the application.
         app: The application (unused; FastAPI passes it).
+
+    Yields:
+        Once, while the server is running.
+    """
+    log = server_log.install(state.settings.workspace)  # <workspace>/logs/activelabel.log (#849)
+    try:
+        async with _running(state):
+            yield
+    finally:
+        server_log.uninstall(log)
+
+
+@asynccontextmanager
+async def _running(state: AppState) -> AsyncIterator[None]:
+    """The start-up and shutdown work of :func:`lifespan`, between opening and closing the log.
+
+    Args:
+        state: The shared state of the application.
 
     Yields:
         Once, while the server is running.
