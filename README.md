@@ -104,7 +104,8 @@ project is its *type*.)
    that cannot be used yet being disabled with the reason (for example, CVAT not set up); FiftyOne does not edit keypoints, so a keypoints project offers *View in
    FiftyOne* and edits its points in the image window (*Edit points*) or in CVAT. *Integrity* (*Integridade*) checks,
    without changing anything, for images whose file is gone, split versions with missing images and annotations of
-   images the project does not have. See [docs/TASKS.md](docs/TASKS.md) and [docs/VIDEO.md](docs/VIDEO.md).
+   images the project does not have; after a confirmation it removes the images without file (and the split versions
+   that use them) or rebuilds the thumbnails. See [docs/TASKS.md](docs/TASKS.md) and [docs/VIDEO.md](docs/VIDEO.md).
 2. **Annotations** (optional) has five tabs. *Open in CVAT* (*Abrir no CVAT*), in the CVAT tab, opens the linked CVAT
    project (or the task or job chosen there), and *Edit in FiftyOne* (*Editar no FiftyOne*), in the FiftyOne tab, sends the images and opens the App to edit them;
    when the project cannot be opened in CVAT yet (not set up, not linked, not in CVAT yet), the tab says why in one line instead of a button. The edits come back:

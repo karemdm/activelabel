@@ -135,6 +135,9 @@ interface chama de *Tipo*.
 - *Integridade*: confere, sem alterar nada, se cada imagem ainda tem o seu arquivo, se as versões da divisão
   dos dados ainda têm todas as imagens (uma task ou imagem excluída depois da versão a deixa incompleta) e se há
   anotações de imagens que não existem. Miniaturas sem imagem no cache aparecem só como nota.
+  Duas correções, cada uma após confirmação: *Remover registros sem arquivo* tira do projeto as imagens cujo arquivo
+  sumiu, com as anotações delas (se uma versão da divisão usa essas imagens, a confirmação diz quais e as exclui
+  junto); *Refazer miniaturas* apaga as miniaturas sem imagem e gera as que faltam.
 
 **2. Anotações** (opcional). Cinco abas. *Abrir no CVAT*, na aba CVAT, abre o projeto vinculado (ou a task ou o job escolhido) e *Editar no FiftyOne*, na aba
 FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no CVAT (sem configuração, sem vínculo ou ainda fora do CVAT), a aba diz o motivo em uma linha, no lugar do botão. As edições voltam: por *Comparar com o CVAT* e por uma sessão de edição do FiftyOne.

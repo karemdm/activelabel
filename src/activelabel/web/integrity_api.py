@@ -1,16 +1,29 @@
-"""HTTP API of the integrity check of a project (#847): missing files, broken versions, stray annotations."""
+"""HTTP API of the integrity check of a project (#847): the read-only report and its two repairs."""
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
-from activelabel.integrity import check_project
+from activelabel.datasets import DatasetStore
+from activelabel.integrity import check_project, missing_file_ids, rebuild_thumbnails
 from activelabel.web.api_common import STATE
+from activelabel.web.datasets_api import versions_using_images
+from activelabel.web.errors import ApiError
+from activelabel.web.images_api import delete_image_files
 from activelabel.web.state import AppState
 
 router = APIRouter(prefix="/api")
+
+
+class RemoveMissing(BaseModel):
+    """Body of POST /projects/{id}/integrity/remove-missing."""
+
+    confirm: bool = False
+    delete_versions: bool = False
 
 
 @router.get("/projects/{project_id}/integrity")
@@ -26,3 +39,71 @@ def project_integrity(project_id: int, state: AppState = STATE) -> dict[str, Any
     """
     state.manifest(project_id)  # 404 for an unknown project
     return check_project(state.store.dir(project_id)).as_dict()
+
+
+@router.post("/projects/{project_id}/integrity/remove-missing")
+def remove_missing(project_id: int, body: RemoveMissing, state: AppState = STATE) -> dict[str, Any]:
+    """Remove from the project the images whose file is gone, with their annotations. Needs ``confirm: true``.
+
+    The same rule as deleting a task (#875): refused with 409 ``missing_used_by_versions`` while a dataset
+    version holds any of those images; ``delete_versions: true`` deletes those versions too. A version used by
+    a queued or running run is refused with 409 ``dataset_in_use``.
+
+    Args:
+        project_id: Id of the project.
+        body: The confirmation, and ``delete_versions`` to delete the versions that use the images.
+        state: The shared state of the application.
+
+    Returns:
+        ``{deleted, versions}``: how many images were removed and the numbers of the versions deleted.
+
+    Raises:
+        ApiError: 400 ``confirm_required``; 409 ``missing_used_by_versions``, ``dataset_in_use`` or ``busy``.
+    """
+    state.manifest(project_id)  # 404 for an unknown project
+    if not body.confirm:
+        raise ApiError(400, "confirm_required", "Removing images cannot be undone: confirm it first.")
+    state.busy(project_id, training=True)
+    project_dir = state.store.dir(project_id)
+    ids = missing_file_ids(project_dir)
+    used = versions_using_images(state, project_id, set(ids))
+    if used["versions"] and not body.delete_versions:
+        raise ApiError(
+            409,
+            "missing_used_by_versions",
+            f"Data split version(s) {', '.join(f'v{n}' for n in used['versions'])} use {used['images']} of "
+            "these images: removing them would break those versions. Remove them together with the versions "
+            "to go on.",
+            versions=used["versions"],
+            images=used["images"],
+            details=used["details"],
+            runs=used["runs"],
+            models=used["models"],
+        )
+    if used["active_runs"]:
+        raise ApiError(
+            409,
+            "dataset_in_use",
+            "Training runs use these versions and have not finished: cancel them first.",
+            runs=used["active_runs"],
+        )
+    datasets = DatasetStore(project_dir)
+    for number in used["versions"]:
+        datasets.delete(number)
+    return {"deleted": delete_image_files(state, project_id, ids), "versions": used["versions"]}
+
+
+@router.post("/projects/{project_id}/integrity/thumbnails")
+def rebuild_project_thumbnails(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """Delete the stray thumbnails and make the missing ones, as a light job (it touches only the cache).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        The queued job; its result is ``{removed, made, failed}``.
+    """
+    state.manifest(project_id)  # 404 for an unknown project
+    job = partial(rebuild_thumbnails, state.store.dir(project_id))
+    return state.jobs.submit(project_id, "rebuild_thumbnails", job).as_dict()

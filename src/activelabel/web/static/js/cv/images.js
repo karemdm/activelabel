@@ -1058,7 +1058,13 @@ export function imagesPanel(page) {
     nameInput.focus();
   }
 
-  const integrity = integrityCard(projectId);  // read-only check of files, versions and annotations (#847)
+  /* check of files, versions and annotations, with its two repairs (#847) */
+  const integrity = integrityCard(page, () => {
+    refreshProject();
+    loadTasks();
+    grid.reload();
+    if (ctx.panels.datasets.mounted) ctx.panels.datasets.refresh(); else ctx.panels.datasets.count();
+  });
   const imageTabs = tabsView('images', t('step.images'), [
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle,

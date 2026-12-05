@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MAX_ROWS, integrityCard, problemList, reportNodes, versionRow } = await import('../../../src/activelabel/web/static/js/cv/integrity.js');
+const { MAX_ROWS, integrityCard, problemList, reportNodes, versionRow, versionsText } = await import('../../../src/activelabel/web/static/js/cv/integrity.js');
 
 const en = JSON.parse(fs.readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -52,15 +52,27 @@ test('a long list shows MAX_ROWS rows and how many more there are', () => {
   assert.match(list.lastChild.lastChild.textContent, /and 5 more/);
 });
 
+/** A project page stand-in: `active` says whether a thumbnails job runs. */
+function makePage() {
+  const page = { projectId: 7, ctx: { watchers: [] }, active: false, jobStarted: async () => {} };
+  page.kindActive = (kind) => kind === 'rebuild_thumbnails' && page.active;
+  return page;
+}
+
+/** Answers every fetch with `report` and records the URLs asked. */
+function stubFetch(report, asked) {
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify(report) };
+  };
+}
+
 test('the card reads the report of its project once on show and again on "Check now"', async () => {
   const asked = [];
   const real = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    asked.push(url);
-    return { ok: true, status: 200, text: async () => JSON.stringify(BROKEN) };
-  };
+  stubFetch(BROKEN, asked);
   try {
-    const card = integrityCard(7);
+    const card = integrityCard(makePage());
     await card.showOnce();
     await card.showOnce();
     assert.deepEqual(asked, ['/api/projects/7/integrity']);
@@ -70,4 +82,51 @@ test('the card reads the report of its project once on show and again on "Check 
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('"Remove records without file" appears only when the report has images without file', async () => {
+  const real = globalThis.fetch;
+  try {
+    for (const [report, shown] of [[BROKEN, true], [SOUND, false]]) {
+      stubFetch(report, []);
+      const card = integrityCard(makePage());
+      await card.run();
+      const labels = [...card.node.querySelectorAll('button')].map((b) => b.textContent);
+      assert.equal(labels.includes(en['integrity.remove']), shown);
+      assert.ok(labels.includes(en['integrity.thumbs']));
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('the thumbnails button waits for its job, and the report is read again when the job ends', async () => {
+  const asked = [];
+  const real = globalThis.fetch;
+  stubFetch(SOUND, asked);
+  try {
+    const page = makePage();
+    const card = integrityCard(page);
+    const thumbs = [...card.node.querySelectorAll('button')].find((b) => b.textContent === en['integrity.thumbs']);
+    page.active = true;
+    page.ctx.watchers.forEach((watch) => watch());
+    assert.equal(thumbs.disabled, true);
+    assert.equal(asked.length, 0);
+    page.active = false;
+    page.ctx.watchers.forEach((watch) => watch());
+    assert.equal(thumbs.disabled, false);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(asked, ['/api/projects/7/integrity']);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('the versions confirmation names the versions, the runs and the models', () => {
+  const text = versionsText({ images: 2, versions: [1, 3], runs: [4], models: [2] });
+  assert.match(text, /2 images/);
+  assert.match(text, /v1/);
+  assert.match(text, /v3/);
+  assert.match(text, /r4/);
+  assert.match(text, /m2/);
 });

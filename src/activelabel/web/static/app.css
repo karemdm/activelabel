@@ -1673,3 +1673,4 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .integrity-ok, .integrity-bad { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
 .integrity-ok { color: var(--ok); }
 .integrity-bad { color: var(--warn); }
+.integrity-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
