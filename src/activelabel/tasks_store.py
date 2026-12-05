@@ -11,7 +11,7 @@ import re
 import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -114,6 +114,35 @@ def _last_touch(task: ImageTask) -> datetime:
         The time of its last chunk.
     """
     return datetime.fromisoformat(task.touched or task.created)
+
+
+def is_stale(task: ImageTask, max_age: float) -> bool:
+    """Whether an open task's upload was cut off: no new chunk for ``max_age`` seconds.
+
+    Args:
+        task: the task.
+        max_age: seconds without a new chunk after which an open task counts as cut off.
+
+    Returns:
+        True for an open task whose last chunk is that old.
+    """
+    return task.open and _last_touch(task) <= datetime.now(UTC) - timedelta(seconds=max_age)
+
+
+def as_shown(task: ImageTask, max_age: float) -> ImageTask:
+    """A task as a reader should see it, without saving anything (#903).
+
+    A cut-off upload (:func:`is_stale`) shows closed and incomplete, as :meth:`TaskStore.close_stale` will
+    save it at the next change; reading never writes.
+
+    Args:
+        task: the task as saved.
+        max_age: see :func:`is_stale`.
+
+    Returns:
+        The task, or a closed and incomplete copy of it.
+    """
+    return replace(task, open=False, incomplete=True, touched="") if is_stale(task, max_age) else task
 
 
 def check_job_size(job_size: Any) -> int | None:
@@ -484,7 +513,8 @@ class TaskStore:
         """Close the open tasks whose last chunk is older than ``max_age`` seconds and mark them incomplete.
 
         A chunked upload that stopped (the page was closed, the connection lost, the service restarted)
-        would leave its task open for good; the task list closes them when it is read. Never waits: while
+        would leave its task open for good; the next change of the tasks (another chunk, a sync plan) closes
+        them, and the task list shows them closed already (:func:`as_shown`). Never waits: while
         another thread holds the lock (an upload is being stored) nothing is changed.
 
         Args:
@@ -498,8 +528,7 @@ class TaskStore:
             return []
         try:
             next_id, tasks = self._read()
-            limit = datetime.now(UTC) - timedelta(seconds=max_age)
-            stale = [t for t in tasks if t.open and _last_touch(t) <= limit]
+            stale = [t for t in tasks if is_stale(t, max_age)]
             for task in stale:
                 task.open, task.incomplete, task.touched = False, True, ""
             if stale:

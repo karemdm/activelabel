@@ -84,6 +84,11 @@ the release notes, generated from the merged pull requests and grouped by label 
   refused it, but a `tools.json` from an older version or edited by hand could hold a `javascript:` or `data:`
   address, and the links to CVAT tasks and jobs were built from it. Such an address now reads as empty: the
   tool shows as not set up until a valid address is saved again.
+- **Reading the task list no longer saves anything** (#903). It used to close the tasks of an upload cut off
+  (no chunk for 30 minutes) while answering the GET, and a GET skips the Origin check. The list now shows
+  such a task closed and incomplete without saving it; the next chunk of that task or the next CVAT plan
+  saves it so. A test walks every GET and HEAD route and fails if one calls a function that changes saved
+  data or starts work, or answers 201, 202 or 204.
 
 - **FiftyOne shows as near duplicates only the images curation flagged** (#910). The `duplicate_of` field and
   the *near duplicates* view read the whole chained group, so the far end of a chain (A~B~C, C far from the kept

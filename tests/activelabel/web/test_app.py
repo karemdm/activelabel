@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import ast
+import importlib
+import inspect
 import logging
 import mimetypes
+import pkgutil
 import re
+import textwrap
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from activelabel import web
 from activelabel.config import Settings
 from activelabel.web.app import create_app
 from activelabel.web.state import AppState
@@ -83,3 +89,49 @@ def test_the_server_log_is_open_while_the_server_runs(tmp_path: Path) -> None:
     logging.getLogger("activelabel.web").warning("after stopping")
     text = (workspace / "logs" / "activelabel.log").read_text(encoding="utf-8")
     assert "while running" in text and "after stopping" not in text
+
+
+# Calls that change saved data or start work: a GET or HEAD route must never make one itself (#903). The
+# guard skips the Origin check for GET and HEAD, so a page of another site could trigger any of them.
+# (``append`` is left out: every list has one.)
+CHANGING_CALLS = frozenset(
+    {
+        "cancel", "cancel_preannotation", "clear", "close", "close_stale", "create", "delete",
+        "enqueue", "enqueue_export", "enqueue_preannotation", "forget", "mkdir", "purge_trash", "rename",
+        "rmtree", "save", "save_annotations", "save_settings", "submit", "unlink", "update", "write_bytes",
+        "write_json", "write_text",
+    }
+)  # fmt: skip
+CHANGING_STATUS = frozenset({201, 202, 204})
+GET_EXCEPTIONS: frozenset[str] = frozenset()  # "METHOD path": none, and it should stay so
+
+
+def _read_routes() -> list[tuple[str, object]]:
+    """Every GET or HEAD route of the routers of ``activelabel.web``, as ``("GET /path", route)``."""
+    found = []
+    for info in pkgutil.iter_modules(web.__path__):
+        router = getattr(importlib.import_module(f"activelabel.web.{info.name}"), "router", None)
+        for route in getattr(router, "routes", ()):
+            for method in sorted((getattr(route, "methods", None) or set()) & {"GET", "HEAD"}):
+                found.append((f"{method} {route.path}", route))
+    return found
+
+
+def _called_names(endpoint) -> set[str]:
+    """Names of the functions and methods the body of an endpoint calls (``a.b.save()`` gives ``save``)."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(endpoint)))
+    calls = (node.func for node in ast.walk(tree) if isinstance(node, ast.Call))
+    return {f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", "") for f in calls}
+
+
+def test_no_get_or_head_route_declares_a_side_effect() -> None:
+    routes = _read_routes()
+    assert len(routes) > 50  # the walk found the routers
+    offenders = {}
+    for name, route in routes:
+        changes = _called_names(route.endpoint) & CHANGING_CALLS
+        if getattr(route, "status_code", None) in CHANGING_STATUS:
+            changes.add(f"status {route.status_code}")
+        if changes and name not in GET_EXCEPTIONS:
+            offenders[name] = sorted(changes)
+    assert offenders == {}

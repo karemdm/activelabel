@@ -34,6 +34,25 @@ def _names(client, **params):
     return [i["name"] for i in client.get("/api/projects/1/images", params=params).json()["items"]]
 
 
+def test_listing_shows_a_cut_off_upload_closed_without_saving_it(tmp_path):
+    """A GET saves nothing (#903): the list shows the cut-off task closed; the next chunk finds it closed."""
+    client, state, paths = _setup(tmp_path, 3)
+    tid = client.post("/api/projects/1/tasks", files=_files(paths[:2]), data={"name": "Big"}).json()["task"][
+        "id"
+    ]
+    tasks_json = state.store.dir(1) / "tasks.json"
+    data = json.loads(tasks_json.read_text(encoding="utf-8"))
+    data["tasks"][0]["touched"] = "2020-01-01T00:00:00+00:00"  # its last chunk came long ago
+    tasks_json.write_text(json.dumps(data), encoding="utf-8")
+    before = tasks_json.read_bytes()
+    shown = client.get("/api/projects/1/tasks").json()["tasks"][0]
+    assert (shown["id"], shown["open"], shown["incomplete"]) == (tid, False, True)
+    assert tasks_json.read_bytes() == before
+    late = client.post(f"/api/projects/1/tasks/{tid}/images", files=_files(paths[2:]))
+    assert late.status_code == 409 and late.json()["code"] == "task_closed"
+    assert TaskStore(state.store.dir(1)).get(tid).incomplete is True
+
+
 def test_create_task_with_files(tmp_path):
     client, _, paths = _setup(tmp_path, 5)
     response = client.post(
