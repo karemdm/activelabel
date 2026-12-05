@@ -26,7 +26,14 @@ from activelabel.training.catalog import (
     get_model,
     models_for,
 )
-from activelabel.training.config import MAX_GRID, WARN_GRID, ConfigError, RunConfig, validate
+from activelabel.training.config import (
+    MAX_GRID,
+    WARN_GRID,
+    ConfigError,
+    RunConfig,
+    double_compensations,
+    validate,
+)
 from activelabel.training.environment import TrainingEnvironment
 from activelabel.training.licences import (
     LICENCES,
@@ -550,6 +557,7 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         "download_mb": None,
         "epochs": None,
         "estimate": None,
+        "double_compensation": 0,
     }
     needed = _plan_licences(options)
     licence_store = LicenceStore(state.settings.workspace)
@@ -566,6 +574,7 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         children = checked.children(folds)
         answer["download_mb"] = plan.download_mb(checked)
         answer["epochs"] = sum(int(c.effective_params()["epochs"]) for c in children)
+        answer["double_compensation"] = double_compensations(children)
         answer["estimate"] = plan.estimate(plan.History(state.store.dir(project_id)), children, version or {})
         try:
             licence_store.require(needed)

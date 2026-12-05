@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { countText, durationText, estimateText, gridFactors, levelOf, trainingsOf, DEFAULT_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/grid_plan.js');
+const { countText, doubleCompensationText, durationText, estimateText, gridFactors, levelOf, trainingsOf, DEFAULT_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/grid_plan.js');
 
 setMessages({
   'tr.trainings_one': '{n} training', 'tr.trainings_other': '{n} trainings', 'tr.count_eq': '{total} = {parts}',
@@ -50,4 +50,11 @@ test('durations are rounded and the estimate is a range with its basis (#730)', 
   assert.equal(estimateText({ ...plan, estimate: null, download_mb: 0 }), '12 trainings, up to 600 epochs');
   assert.equal(estimateText({ valid: false }), '');
   assert.equal(estimateText(null), '');
+});
+
+test('a selection that favours rare classes twice is said, for every training or some of a grid (#884)', () => {
+  assert.equal(doubleCompensationText({ valid: true, count: 1, double_compensation: 1 }).startsWith('Balanced sampling and inverse class weights'), true);
+  assert.equal(doubleCompensationText({ valid: true, count: 6, double_compensation: 2 }), '2 of the 6 trainings use rebalanced sampling and inverse class weights together: they favour rare classes twice.');
+  assert.equal(doubleCompensationText({ valid: true, count: 6, double_compensation: 0 }), '');
+  assert.equal(doubleCompensationText({ valid: false, count: 1, double_compensation: 1 }), '');
 });

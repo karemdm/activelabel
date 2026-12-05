@@ -5,7 +5,7 @@ import yaml
 
 from activelabel.training import config as config_module
 from activelabel.training.catalog import MODELS, TILE_PARAM_NAMES, get_model
-from activelabel.training.config import MAX_GRID, ConfigError, RunConfig, validate
+from activelabel.training.config import MAX_GRID, ConfigError, RunConfig, double_compensations, validate
 
 
 def _cfg(**kw):
@@ -354,3 +354,15 @@ def test_a_start_from_pretrained_weights_is_refused_for_a_model_without_them(mon
     assert error.value.code == "model_no_pretrained" and error.value.params == {"model": "resnet34"}
     ok = validate(_models("resnet18", "resnet34", start="scratch"), "classification")
     assert ok.models == ["resnet18", "resnet34"]
+
+
+def test_double_compensations_counts_the_trainings_with_rebalanced_sampling_and_inverse_weights():
+    single = validate(_cfg(params={"sampling": "balanced", "class_weights": "inverse"}), "classification")
+    assert double_compensations(single.children(0)) == 1
+    grid = validate(
+        _cfg(mode="grid", params={"class_weights": "inverse"}, grid={"sampling": ["uniform", "balanced"]}),
+        "classification",
+    )
+    assert double_compensations(grid.children(0)) == 1 and len(grid.children(0)) == 2
+    plain = validate(_cfg(params={"sampling": "balanced"}), "classification")
+    assert double_compensations(plain.children(0)) == 0

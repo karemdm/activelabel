@@ -16,6 +16,7 @@ from activelabel.errors import CodedError
 from activelabel.textcheck import message_of
 from activelabel.training import augmentations
 from activelabel.training.catalog import METRICS, STARTS, TILE_KINDS, TILE_PARAM_NAMES, ModelSpec, get_model
+from activelabel.training.workers import imbalance
 
 #: most trainings (models x combinations x folds) one run may make
 MAX_GRID = 50
@@ -348,6 +349,22 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
         augmentations=_check_augmentations(models[0], params, grid, config.augmentations),
         models=[m.id for m in models] if len(models) > 1 else None,
     )
+
+
+def double_compensations(children: list[RunConfig]) -> int:
+    """How many trainings favour rare classes twice: rebalanced sampling and inverse class weights (#884).
+
+    Both together are allowed (the worker warns again in the training log), so this does not refuse the
+    configuration: the new-run dialog shows it, for a single training or for the combinations of a grid.
+
+    Args:
+        children: The trainings of a validated configuration (:meth:`RunConfig.children`).
+
+    Returns:
+        The number of trainings with ``sampling`` ``balanced`` or ``repeat_factor`` and ``class_weights``
+        ``inverse``.
+    """
+    return sum(1 for child in children if imbalance.compensates_twice(child.effective_params()))
 
 
 def run_order(models: list[ModelSpec]) -> list[ModelSpec]:

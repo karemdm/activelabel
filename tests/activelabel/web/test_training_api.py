@@ -508,7 +508,7 @@ def test_the_plan_of_a_single_run_and_of_a_wrong_selection(tmp_path):
         PLAN, json={"dataset": 1, "model": "fasterrcnn_mobilenet_v3_large_fpn", "device": "x"}
     ).json()
     assert plan["count"] == 1 and plan["factors"] == [] and plan["valid"] and plan["licences"] == []
-    assert plan["epochs"] == 10
+    assert plan["epochs"] == 10 and plan["double_compensation"] == 0
     missing = client.post(PLAN, json={"dataset": 9, "model": "fasterrcnn_mobilenet_v3_large_fpn"}).json()
     assert missing["error"]["code"] == "dataset_not_found" and missing["count"] == 1
     wrong = client.post(PLAN, json={"dataset": 1, "models": ["yolo26n", "resnet18"], "mode": "grid"}).json()
