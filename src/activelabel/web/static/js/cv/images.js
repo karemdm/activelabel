@@ -14,7 +14,7 @@ import { fmtDateTime, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
-import { progressBar } from '../shell/widgets.js';
+import { dropZone, progressBar } from '../shell/widgets.js';
 
 export function imagesPanel(page) {
   const { ctx, hasImages, jobStarted, projectId, refreshCounts, refreshProject, showTab, tabsView } = page;
@@ -33,21 +33,12 @@ export function imagesPanel(page) {
   let staged = null; // files dropped on the empty state, waiting for "Create task"
   const usable = (entries) => entries.filter((e) => !SKIP_FILES.has(e.name.split('/').pop().toLowerCase()));
 
-  const drop = el('div', { class: 'dropzone', id: 'dropzone' },
-    icon('upload', 36),
-    el('p', { class: 'drop-title' }, t('images.drop_title')),
-    el('p', { class: 'muted' }, t('images.drop_help')),
-    el('div', { class: 'drop-actions' },
-      el('button', { type: 'button', class: 'btn primary', onclick: () => fileInput.click() }, t('images.choose_files')),
-      el('button', { type: 'button', class: 'btn', onclick: () => folderInput.click() }, t('images.choose_folder'))));
-
-  /** Makes `zone` accept dropped files and folders; calls onEntries(entries). */
-  function wireDrop(zone, onEntries) {
-    ['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('over'); }));
-    ['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('over'); }));
-    zone.addEventListener('drop', async (e) => onEntries(await filesFromDrop(e.dataTransfer)));
-  }
-  wireDrop(drop, (entries) => startUpload(entries));
+  /** A drop handler that reads the dropped files and folders and calls onEntries(entries). */
+  const dropEntries = (onEntries) => async (dt) => onEntries(await filesFromDrop(dt));
+  const drop = dropZone({ id: 'dropzone', iconName: 'upload', title: t('images.drop_title'), help: t('images.drop_help') },
+    dropEntries((entries) => startUpload(entries)),
+    el('button', { type: 'button', class: 'btn primary', onclick: () => fileInput.click() }, t('images.choose_files')),
+    el('button', { type: 'button', class: 'btn', onclick: () => folderInput.click() }, t('images.choose_folder')));
   fileInput.addEventListener('change', () => { startUpload([...fileInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); fileInput.value = ''; });
   folderInput.addEventListener('change', () => { startUpload([...folderInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); folderInput.value = ''; });
 
@@ -465,11 +456,9 @@ export function imagesPanel(page) {
     if (tasks.length) {
       body = el('ul', { class: 'plain task-list' }, ...tasks.map(taskCard));
     } else {
-      body = el('div', { class: 'dropzone empty-tasks' },
-        icon('images', 40),
-        el('p', { class: 'drop-title' }, t('tasks.none')),
+      body = dropZone({ iconName: 'images', title: t('tasks.none'), className: 'empty-tasks' },
+        dropEntries((entries) => openNewTask(entries)),
         el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => openNewTask() }, icon('plus', 16), t('tasks.new_title')));
-      wireDrop(body, (entries) => openNewTask(entries));
     }
     fill(tasksBox, head, body);
     if (focusAfter) {
@@ -689,16 +678,13 @@ export function imagesPanel(page) {
   const vid = { busy: false, xhr: null, video: null, taskMade: false, plan: null, seq: 0, timer: null, unit: 'frames', jobId: null, pollFails: 0 };
   const VIDEO_EXT = /\.(mp4|avi|mov|mkv|webm|m4v)$/i;
   const vFile = el('input', { type: 'file', class: 'sr-only', id: 'video-input', accept: '.mp4,.avi,.mov,.mkv,.webm,.m4v,video/*', tabindex: '-1' });
-  const vDrop = el('div', { class: 'dropzone', id: 'video-dropzone' },
-    icon('video', 36),
-    el('p', { class: 'drop-title' }, t('video.drop_title')),
-    el('p', { class: 'muted' }, t('video.drop_help')),
-    el('div', { class: 'drop-actions' }, el('button', { type: 'button', class: 'btn primary', onclick: () => vFile.click() }, t('video.choose'))));
+  const vDrop = dropZone({ id: 'video-dropzone', iconName: 'video', title: t('video.drop_title'), help: t('video.drop_help') },
+    dropEntries((entries) => pickVideo(entries.length ? entries[0].file : null)),
+    el('button', { type: 'button', class: 'btn primary', onclick: () => vFile.click() }, t('video.choose')));
   const vUp = el('div', { class: 'upload-progress', hidden: true });
   const vSel = el('div', { class: 'video-sel', hidden: true });
   const vRun = el('div', { class: 'video-run', hidden: true, 'aria-live': 'polite' });
   add(videoBox, vFile, vDrop, vUp, vSel, vRun);
-  wireDrop(vDrop, (entries) => pickVideo(entries.length ? entries[0].file : null));
   vFile.addEventListener('change', () => { pickVideo(vFile.files[0] || null); vFile.value = ''; });
 
   const pad2 = (n) => String(n).padStart(2, '0');

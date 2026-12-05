@@ -1,4 +1,4 @@
-/* Small shared widgets: chips input, class chips, progress bar, empty state and the next-step line. */
+/* Small shared widgets: chips input, class chips, progress bar, empty state, drop zone and the next-step line. */
 import { openModal } from './dialogs.js';
 import { add, el, fill, icon } from './dom.js';
 import { num, t, tr } from './i18n.js';
@@ -149,6 +149,26 @@ export function emptyState(iconName, content, ...actions) {
   return el('div', { class: `ds-empty${o.compact ? ' compact' : ''}${o.card ? ' card' : ''}` },
     icon(iconName, o.compact ? 20 : 28), heading, el('p', { class: 'muted' }, o.text),
     actions.length ? el('div', { class: 'ds-empty-actions' }, ...actions) : null);
+}
+
+/**
+ * The one drop zone of the app: an icon, a title, an optional help line and the actions. Dragging files over it
+ * marks it with `over`; a drop calls onDrop(dataTransfer).
+ * @param {{ id?: string, iconName: string, title: string, help?: string, className?: string }} o The zone.
+ * @param {(dt: DataTransfer) => void} onDrop Called with the dropped data.
+ * @param {...Node} actions The buttons below the text.
+ * @returns {HTMLElement} The zone.
+ */
+export function dropZone(o, onDrop, ...actions) {
+  const zone = el('div', { class: `dropzone${o.className ? ` ${o.className}` : ''}`, id: o.id },
+    icon(o.iconName, 36),
+    el('p', { class: 'drop-title' }, o.title),
+    o.help ? el('p', { class: 'muted' }, o.help) : null,
+    actions.length ? el('div', { class: 'drop-actions' }, ...actions) : null);
+  ['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('over'); }));
+  zone.addEventListener('drop', (e) => onDrop(e.dataTransfer));
+  return zone;
 }
 
 /* A failure says what went wrong, in the danger colour, and may put the way out (retry, back) beside it. It is an

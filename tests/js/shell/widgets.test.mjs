@@ -11,7 +11,7 @@ if (!globalThis.ResizeObserver) {
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { chipsInput, classList, classLine, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
+const { chipsInput, classList, classLine, dropZone, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
   '../../../src/activelabel/web/static/js/shell/widgets.js'
 );
 
@@ -168,4 +168,24 @@ test('statusBadge maps a job status or a tone to a tone class, neutral otherwise
   assert.ok(statusBadge('warn', 'Careful').classList.contains('tone-warn'));
   for (const status of ['running', 'queued', 'cancelled', 'whatever']) assert.ok(statusBadge(status, 'x').classList.contains('tone-neutral'));
   assert.equal(statusBadge('done', 'Done').textContent, 'Done');
+});
+
+test('dropZone builds the one drop zone, marks a drag over it and hands the drop to its handler', () => {
+  const dropped = [];
+  const zone = dropZone({ id: 'dz-test', iconName: 'upload', title: 'Drop here', help: 'or choose', className: 'extra' },
+    (dt) => dropped.push(dt), document.createElement('button'));
+  assert.equal(zone.id, 'dz-test');
+  assert.ok(zone.classList.contains('dropzone') && zone.classList.contains('extra'));
+  assert.equal(zone.querySelector('.drop-title').textContent, 'Drop here');
+  assert.equal(zone.querySelector('.muted').textContent, 'or choose');
+  assert.equal(zone.querySelectorAll('.drop-actions button').length, 1);
+  zone.dispatchEvent(new window.Event('dragover', { cancelable: true }));
+  assert.ok(zone.classList.contains('over'));
+  const drop = new window.Event('drop', { cancelable: true });
+  drop.dataTransfer = { files: [] };
+  zone.dispatchEvent(drop);
+  assert.ok(!zone.classList.contains('over'));
+  assert.equal(dropped.length, 1);
+  const bare = dropZone({ iconName: 'images', title: 'Nothing yet' }, () => {});
+  assert.ok(!bare.hasAttribute('id') && !bare.querySelector('.muted') && !bare.querySelector('.drop-actions'));
 });

@@ -60,6 +60,34 @@ def test_motion_is_off_with_reduced_motion():
     assert re.search(r"prefers-reduced-motion: reduce\) \{ \* \{ transition: none !important", CSS)
 
 
+def test_controls_share_one_height_and_a_legible_disabled_state():
+    """#859: buttons, fields and selects are --control-h high (34 px), no control sets its own height,
+    and a disabled control keeps its text readable on the sunken background."""
+    assert re.search(r"--control-h: 34px;", TOKENS)
+    for rule in (r"^\.btn \{", r"^\.icon-btn \{", r"^select \{"):
+        assert re.search(rule + r"[^}]*height: var\(--control-h\)", CSS, re.M), rule
+    assert not re.search(r"min-height: (34|36|40)px", CSS)  # only the 44 px phone targets stay in px
+    assert re.search(r"\.btn:disabled[^{]*\{[^}]*color: var\(--text-disabled\)", CSS)
+    assert re.search(r"cursor: not-allowed", CSS)
+
+
+def test_danger_buttons_keep_their_colour_on_hover():
+    """#875: a danger button stays red when hovered (it used to turn into a neutral button)."""
+    assert re.search(r"^\.btn\.danger \{ color: var\(--danger-text\); \}", CSS, re.M)
+    hover = re.search(r"^\.btn\.danger:hover:not\(:disabled\) \{([^}]*)\}", CSS, re.M)
+    assert hover and "color: var(--danger-text)" in hover.group(1)
+
+
+def test_one_shared_drop_zone():
+    """#859: every drop zone is built by dropZone() in shell/widgets.js."""
+    js = STATIC / "js"
+    assert "export function dropZone(" in (js / "shell" / "widgets.js").read_text(encoding="utf-8")
+    for path in js.rglob("*.js"):
+        if path.name != "widgets.js":
+            text = path.read_text(encoding="utf-8")
+            assert "class: 'dropzone" not in text and "'dragover'" not in text, path.name
+
+
 def test_cards_are_flat_and_only_overlays_have_a_shadow():
     card = re.search(r"^\.card \{([^}]*)\}", CSS, re.M)
     assert card and "box-shadow" not in card.group(1)
@@ -208,7 +236,7 @@ def test_small_ux_fixes_of_the_audit():
     """#342 (CSS and wording): project types 2 x 2, the FiftyOne send button sized like the others, the class
     instruction in the help line (it was cut in the placeholder) and the annotation tile renamed."""
     assert re.search(r"\.task-cards:not\(\.tool-cards\) \{ grid-template-columns: repeat\(2,", CSS)
-    assert re.search(r"\.send-row \.btn\.big \{ min-height: 40px; font-size: inherit;", CSS)
+    assert re.search(r"\.send-row \.btn\.big \{ min-height: var\(--control-h-lg\); font-size: inherit;", CSS)
     i18n = STATIC.parent.parent / "i18n"
     pt = json.loads((i18n / "pt.json").read_text(encoding="utf-8"))
     en = json.loads((i18n / "en.json").read_text(encoding="utf-8"))
