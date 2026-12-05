@@ -7,7 +7,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { LOWER_IS_BETTER, bestOf, isBestFold, mixedVersions, compareBar, compareCheck, compareTable, comparisonRows } = await import('../../../src/activelabel/web/static/js/cv/compare.js');
+const imported = await import('../../../src/activelabel/web/static/js/cv/compare.js');
+const { LOWER_IS_BETTER, bestOf, isBestFold, mixedVersions, compareBar, compareCheck, compareTable, comparisonRows } = imported;
 
 setMessages({
   'tr.val': 'Validation', 'tr.test': 'Test', 'tr.metric.f1': 'F1', 'tr.metric.accuracy': 'Accuracy', 'md.size': 'Size', 'md.metric': 'Metric',
@@ -100,4 +101,28 @@ test('a K-fold column is labelled as the best fold and the table says so (#257)'
   assert.equal(node.querySelectorAll('.cmp-fold-tag').length, 1);
   assert.match(node.querySelector('.cmp-fold-tag').textContent, /best fold/);
   assert.equal(mk(null).querySelector('.cmp-kfold'), null);
+});
+
+test('the source of a mAP: map_source, else Ultralytics for an older YOLO result; none without a mAP (#882)', () => {
+  const { mapSource, mixedSources } = imported;
+  assert.equal(mapSource({ val: { map50_95: 0.5 }, map_source: 'coco' }, 'ultralytics'), 'coco');
+  assert.equal(mapSource({ val: { map50_95: 0.5 } }, 'ultralytics'), 'ultralytics');
+  assert.equal(mapSource({ val: { map50: 0.5 } }, 'torchvision'), 'coco');
+  assert.equal(mapSource({ val: { accuracy: 0.9 } }, 'ultralytics'), null);
+  assert.equal(mapSource(null, 'ultralytics'), null);
+  const sources = { 1: 'coco', 2: 'ultralytics', 3: null };
+  assert.equal(mixedSources([1, 2], (c) => sources[c]), true);
+  assert.equal(mixedSources([1, 3], (c) => sources[c]), false);
+});
+
+test('the table tags the columns scored by Ultralytics and warns when the sources mix (#882)', () => {
+  setMessages({ 'cmp.mixed_map': 'Different mAP implementations', 'cmp.map_ultralytics': 'Ultralytics mAP', 'cmp.map_ultralytics_help': 'help' }, 'en');
+  const yolo = { results: { val: { map50_95: 0.6 } }, family: 'ultralytics' };
+  const rcnn = { results: { val: { map50_95: 0.5 }, map_source: 'coco' }, family: 'torchvision' };
+  const sourceOf = (c) => imported.mapSource(c.results, c.family);
+  const mixed = compareTable({ id: 'x', title: 'T', help: 'h', cols: [yolo, rcnn], head: () => ['c'], resultsOf: (c) => c.results, sourceOf });
+  assert.match(mixed.querySelector('.cmp-mixed').textContent, /Different mAP implementations/);
+  assert.equal([...mixed.querySelectorAll('thead .cmp-fold-tag')].map((s) => s.textContent).join('|'), 'Ultralytics mAP');
+  const same = compareTable({ id: 'y', title: 'T', help: 'h', cols: [rcnn, rcnn], head: () => ['c'], resultsOf: (c) => c.results, sourceOf });
+  assert.equal(same.querySelector('.cmp-mixed'), null);
 });

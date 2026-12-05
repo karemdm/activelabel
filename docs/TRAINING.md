@@ -687,7 +687,10 @@ regression), which is then queued right after saving.
   validation, test, the main per-class metric and size, with the best value of each row highlighted. The
   classes with 0 in every chosen model are folded under one line. When the chosen models were trained on
   different dataset versions (#257) a warning names the versions: their validation split (and fold) differ, so
-  the values are not directly comparable. The Training step compares finished runs the same way.
+  the values are not directly comparable. A YOLO run or model scored before the shared COCO evaluation
+  (#882; its results have no `map_source`) has its mAP from Ultralytics' own validation: its column is tagged
+  *Ultralytics mAP* (*mAP da Ultralytics*), and a warning says so when the table mixes it with mAPs of the
+  COCO evaluation (see *Metrics*). The Training step compares finished runs the same way.
 - A saved model whose architecture this version no longer offers is listed as *unavailable*
   (*indisponível*) and cannot pre-annotate (it can still be deleted).
 - **Evaluation in FiftyOne** (#611): *Evaluate* (*Avaliar*) on a model card predicts the *test* part of the
