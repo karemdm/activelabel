@@ -15,9 +15,9 @@ Requests without a body (GET, HEAD, OPTIONS, DELETE without content) pass untouc
 
 from __future__ import annotations
 
-import shutil
 import tempfile
 from pathlib import Path
+from shutil import disk_usage
 
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -43,7 +43,7 @@ def free_bytes(folder: Path) -> int:
     path = folder
     while not path.exists() and path.parent != path:
         path = path.parent
-    return shutil.disk_usage(path).free
+    return disk_usage(path).free
 
 
 def too_large(max_bytes: int) -> JSONResponse:
