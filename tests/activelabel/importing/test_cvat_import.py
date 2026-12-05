@@ -16,6 +16,7 @@ from activelabel import optional
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.attributes import from_cvat_labels
 from activelabel.images.manifest import Manifest
+from activelabel.images.video import VideoStore
 from activelabel.importing import cvat_import as ci
 from activelabel.importing.common import RemoteNotFound, read_origin
 from activelabel.jobs import Cancelled, Job, Progress
@@ -610,6 +611,19 @@ def test_a_video_that_could_not_be_used_is_reported(tasks_remote, tmp_path, monk
     assert problems["video_as_images"]["count"] == 2
     assert problems["video_as_images"]["examples"] == ["t1", "t2"]
     assert result["tasks"] == 2
+
+
+def test_a_video_that_fails_to_register_leaves_no_temporary_copy(tasks_remote, tmp_path, monkeypatch):
+    tasks_remote.mark_video("10", frames=4)
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(VideoStore, "add", fail)
+    store = ProjectStore(tmp_path / "projects")
+    result = run(store, tmp_path, kind="project", remote_id="1")
+    assert "video_as_images" in {p["code"] for p in result["problems"]}
+    assert not list((store.dir(result["project_id"]) / "videos").glob(".upload-*"))
 
 
 def stop_the_job(*args, **kwargs):
