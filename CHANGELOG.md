@@ -57,6 +57,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **FiftyOne shows as near duplicates only the images curation flagged** (#910). The `duplicate_of` field and
+  the *near duplicates* view read the whole chained group, so the far end of a chain (A~B~C, C far from the kept
+  A) appeared as a duplicate it was never suggested as. They now show only the images flagged `near_duplicate`;
+  the data split still keeps the whole group in one part. Existing projects need no new analysis: the change shows
+  at the next refresh of the FiftyOne dataset.
+
 - **Regression with several targets: selection by the normalised error** (#885). The best epoch, early
   stopping and the ranking of a grid used the plain mean of RMSE or MAE over the targets, in their units, so a
   target of large scale decided alone. With two targets or more they now use `rmse_norm` / `mae_norm`, the mean

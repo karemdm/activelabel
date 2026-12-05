@@ -1,13 +1,16 @@
 """Quality issues flagged from the measures, with thresholds saved per project.
 
 ``<project>/curation.json`` holds ``{"thresholds": {...overrides...}, "duplicate_of": {id: id}}``.
-``ImageRecord`` has no field for the image a duplicate repeats, so that map lives in this file.
+``ImageRecord`` has no field for the image a duplicate repeats, so that map lives in this file. It holds
+every image of a near-duplicate group, chained ones included, because a data split keeps the whole group in
+one part; the images suggested for exclusion are those of the map flagged ``near_duplicate``
+(:func:`flagged_duplicates`, what FiftyOne shows).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from statistics import median
@@ -186,6 +189,24 @@ def load_duplicate_of(project_dir: Path) -> dict[str, str]:
         The map (empty when the images were never analysed).
     """
     return dict(read_json(curation_path(project_dir), {}).get("duplicate_of", {}))
+
+
+def flagged_duplicates(duplicate_of: dict[str, str], issues_of: Mapping[str, list[str]]) -> dict[str, str]:
+    """The part of the duplicate map whose images are flagged ``near_duplicate`` (#910).
+
+    :func:`flag_issues` saves the whole chained group in ``duplicate_of`` (for the data split) but flags only
+    the images close to the kept one. FiftyOne's ``duplicate_of`` field and *near duplicates* view use this
+    part, so the far end of a chain is not shown as a duplicate it was never suggested as. It is derived from
+    the flags, so projects analysed before need no new analysis.
+
+    Args:
+        duplicate_of: duplicate image id -> id of the image it repeats (:func:`load_duplicate_of`).
+        issues_of: the issues of each image id.
+
+    Returns:
+        The entries of ``duplicate_of`` whose image has ``near_duplicate``.
+    """
+    return {i: kept for i, kept in duplicate_of.items() if NEAR_DUPLICATE in issues_of.get(i, ())}
 
 
 def _save_duplicate_of(project_dir: Path, duplicate_of: dict[str, str]) -> None:
