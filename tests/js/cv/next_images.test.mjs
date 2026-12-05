@@ -56,6 +56,35 @@ test('the helpers name a run, read a count, sign the gain and say the choice', (
   assert.equal(gain({ value: 0.7, after: null }), null);
   assert.equal(choiceText({ run: 3, strategy: 'entropy', diversity: 'kcenter' }), 'Entropy · k-center (cover the map)');
   assert.equal(choiceText({ run: null, strategy: '', diversity: 'clusters' }), 'Diversity only · Balanced groups');
+  assert.equal(choiceText({ run: 3, strategy: 'object_entropy', diversity: 'none', empty_share: 0.2 }),
+    'Object entropy · None: uncertainty only · 20 % without detections');
+});
+
+test('a detection run offers a share for images without detections and sends it', async () => {
+  const det = { ...RUN, kind: 'detection', strategies: ['object_entropy', 'mean_confidence', 'min_confidence', 'count_disagreement'] };
+  const made = block();
+  const answer = { ...SUGGESTION, kind: 'detection', strategy: 'object_entropy', empty_share: 0.2, empty: 1 };
+  const asked = await withApi({ '/active-learning': { ...OVERVIEW, runs: [det] }, '/active-learning/suggest': answer }, async () => {
+    await made.load();
+    assert.equal(made.node.querySelector('#al-strategy').value, 'object_entropy');
+    const share = made.node.querySelector('#al-empty');
+    assert.equal(share.value, '0');
+    share.value = '0.2';
+    share.dispatchEvent(new window.Event('change'));
+    made.node.querySelector('#al-suggest').click();
+    await tick(); await tick();
+    assert.equal(made.node.querySelector('#al-empty-count').textContent, '1 of them without any detection.');
+  });
+  const post = asked.find(([m, url]) => m === 'POST' && url.endsWith('/suggest'));
+  assert.equal(post[2].empty_share, 0.2);
+  made.node.remove();
+});
+
+test('a classification run has no share for images without detections', async () => {
+  const made = block();
+  await withApi({ '/active-learning': OVERVIEW }, () => made.load());
+  assert.equal(made.node.querySelector('#al-empty'), null);
+  made.node.remove();
 });
 
 test('the newest run, its first strategy and k-center are chosen, and the suggestion is asked with them', async () => {

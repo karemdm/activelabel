@@ -29,12 +29,14 @@ class SuggestBody(BaseModel):
         strategy: The uncertainty strategy (one of the run's kind; the default of the kind when empty).
         diversity: ``kcenter``, ``clusters`` or ``none``.
         count: How many images to suggest.
+        empty_share: Fraction of the batch for images where a detection run saw no object (0..1).
     """
 
     run: int | None = None
     strategy: str = ""
     diversity: str = "kcenter"
     count: int = suggest.DEFAULT_COUNT
+    empty_share: float = 0.0
 
 
 class RoundBody(BaseModel):
@@ -45,12 +47,14 @@ class RoundBody(BaseModel):
         run: The pre-annotation run that ranked them (None: diversity only).
         strategy: The uncertainty strategy used (empty without a run).
         diversity: The diversity method used.
+        empty_share: The share of the batch reserved for images without detections (0: none).
     """
 
     images: list[str]
     run: int | None = None
     strategy: str = ""
     diversity: str = "none"
+    empty_share: float = 0.0
 
 
 def _run_kinds(runs: list[dict[str, Any]]) -> dict[int, str]:
@@ -110,7 +114,7 @@ def suggest_images(project_id: int, body: SuggestBody, state: AppState = STATE) 
         state: The shared state of the application.
 
     Returns:
-        ``{items: [{id, name, uncertainty}], pool, candidates, kind, strategy}`` (see
+        ``{items: [{id, name, uncertainty}], pool, candidates, kind, strategy, empty_share, empty}`` (see
         :func:`activelabel.active_learning.suggest.suggest`); ``strategy`` is the one used.
 
     Raises:
@@ -123,7 +127,9 @@ def suggest_images(project_id: int, body: SuggestBody, state: AppState = STATE) 
         kinds = _run_kinds(suggest.runs(project_dir, suggest.pool(project_dir)[0]))
         strategy = next(iter(uncertainty.strategies(kinds.get(body.run, ""))), "")
     try:
-        result = suggest.suggest(project_dir, body.run, strategy, body.diversity, body.count)
+        result = suggest.suggest(
+            project_dir, body.run, strategy, body.diversity, body.count, empty_share=body.empty_share
+        )
     except CodedError as error:
         if error.code in STATUS:
             raise ApiError(STATUS[error.code], error.code, str(error), **error.params) from None
@@ -161,6 +167,8 @@ def start_round(project_id: int, body: RoundBody, state: AppState = STATE) -> di
     if any(i not in records or records[i].status != ACTIVE for i in images):
         raise ApiError(400, "al_images_invalid", "Only active images of this project can be chosen.")
     fields: dict[str, Any] = {"run": body.run, "strategy": body.strategy, "diversity": body.diversity}
+    if body.empty_share > 0:  # rounds without it stay as before
+        fields["empty_share"] = body.empty_share
     if body.run is not None:
         run = next((r for r in suggest.runs(project_dir, images) if r["number"] == body.run), None)
         if run is None:

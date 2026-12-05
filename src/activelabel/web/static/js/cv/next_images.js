@@ -32,10 +32,18 @@ export function gain(entry) {
   return entry.lower_is_better ? before - after : after - before;
 }
 
-/** How a round chose its images, in words: "Entropy · k-center" or "Diversity only · clusters". */
+/** Kinds of model whose runs list candidate objects: an image can have none. */
+export const OBJECT_KINDS = ['detection', 'keypoints', 'instance'];
+/** Shares of the batch that can be reserved for images without detections. */
+export const EMPTY_SHARES = [0, 0.1, 0.2, 0.3];
+
+/** How a round chose its images, in words: "Entropy · k-center" or "Diversity only · clusters"
+ *  (plus "10 % without detections" when a share was reserved for them). */
 export function choiceText(entry) {
   const how = entry.run != null ? tr(`al.strategy.${entry.strategy}`, entry.strategy) : t('al.diversity_only');
-  return `${how} · ${tr(`al.method.${entry.diversity}`, entry.diversity)}`;
+  const parts = [how, tr(`al.method.${entry.diversity}`, entry.diversity)];
+  if (entry.empty_share > 0) parts.push(t('al.empty_share_text', { pct: num(Math.round(entry.empty_share * 100)) }));
+  return parts.join(' · ');
 }
 
 /** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate()}. Returns {node, load}. */
@@ -46,9 +54,10 @@ export function nextImagesBlock(page, ways) {
   let data = null;
   let result = null;
   let busy = false;
-  const form = { run: null, strategy: '', diversity: 'kcenter', count: '' };
+  const form = { run: null, strategy: '', diversity: 'kcenter', count: '', emptyShare: 0 };
 
   const runOf = () => (data.runs || []).find((r) => r.number === form.run) || null;
+  const hasObjects = () => OBJECT_KINDS.includes((runOf() || {}).kind);
   const canFiftyone = () => !fiftyoneMissing() && !!ctx.project && !['keypoints', 'regression'].includes(ctx.project.task);
 
   async function load() {
@@ -81,10 +90,11 @@ export function nextImagesBlock(page, ways) {
     busy = true;
     draw();
     try {
+      const share = hasObjects() ? { empty_share: form.emptyShare } : {};
       result = await api('POST', `/projects/${projectId}/active-learning/suggest`, { json: {
-        run: form.run, strategy: form.strategy, diversity: form.diversity, count: parseCount(form.count, data.max_count),
+        run: form.run, strategy: form.strategy, diversity: form.diversity, count: parseCount(form.count, data.max_count), ...share,
       } });
-      result.choice = { run: form.run, strategy: result.strategy, diversity: form.diversity };
+      result.choice = { run: form.run, strategy: result.strategy, diversity: form.diversity, ...(result.empty_share > 0 ? { empty_share: result.empty_share } : {}) };
       live.textContent = t('al.result', { n: num(result.items.length), pool: num(result.pool) });
     } catch (err) {
       toastError(err);
@@ -161,6 +171,11 @@ export function nextImagesBlock(page, ways) {
       : null;
     const methodSel = el('select', { id: 'al-diversity', class: 'tr-select', 'aria-describedby': 'al-diversity-hint', onchange: (e) => { form.touched = true; form.diversity = e.target.value; result = null; draw(); } },
       ...data.methods.map((m) => el('option', { value: m, selected: m === form.diversity, disabled: m !== 'none' ? !data.embeddings : form.run == null }, tr(`al.method.${m}`, m))));
+    const emptySel = hasObjects()
+      ? el('select', { id: 'al-empty', class: 'tr-select', 'aria-describedby': 'al-empty-hint', onchange: (e) => { form.emptyShare = Number(e.target.value); result = null; draw(); } },
+        ...EMPTY_SHARES.map((s) => el('option', { value: String(s), selected: s === form.emptyShare },
+          s ? t('al.empty_share_pct', { pct: num(Math.round(s * 100)) }) : t('al.empty_share_none'))))
+      : null;
     const countInput = el('input', { id: 'al-count', type: 'number', min: '1', max: String(data.max_count), step: '1', value: form.count,
       'aria-invalid': parseCount(form.count, data.max_count) == null ? 'true' : null,
       onchange: (e) => { form.count = e.target.value; draw(); } });
@@ -170,6 +185,7 @@ export function nextImagesBlock(page, ways) {
         field('al-run', t('al.run'), runSel, runHint),
         strategySel ? field('al-strategy', t('al.strategy'), strategySel, tr(`al.strategy_help.${form.strategy}`, '')) : null,
         field('al-diversity', t('al.diversity'), methodSel, data.embeddings ? tr(`al.method_help.${form.diversity}`, '') : t('al.needs_map')),
+        emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
         field('al-count', t('al.count'), countInput, null)),
       !data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: ways.preannotate }, t('al.go_preannotate'))) : null,
       el('div', { class: 'pre-actions' },
@@ -182,6 +198,7 @@ export function nextImagesBlock(page, ways) {
     const items = result.items.map((x) => ({ id: x.id, name: x.name }));
     return el('div', { class: 'al-result' },
       el('p', { class: 'report-line ok' }, icon('check'), t(result.kind ? 'al.result' : 'al.result_diversity', { n: num(result.items.length), pool: num(result.pool) })),
+      result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(result.empty || 0) })) : null,
       el('div', { class: 'cur-actions' },
         el('button', { type: 'button', class: 'btn primary', id: 'al-open', onclick: openInImages }, t('al.open_images')),
         canFiftyone() ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: sendToFiftyone }, t('al.open_fiftyone')) : null),

@@ -388,3 +388,75 @@ def test_review_order_is_empty_without_pre_annotations(project):
     project_dir, _ = project
     save_annotations(project_dir, AnnotationSet(Task.CLASSIFICATION, ["a", "b"], {}, {}))
     assert suggest.review_order(project_dir) == []
+
+
+def add_object_run(project_dir, ids, scores):
+    """A detection run (number 1) whose summary lists ``scores[k]`` as the candidates of image ``ids[k]``."""
+    store = PreannotationStore(project_dir)
+    run = store.create(model=1, model_label="Faster R-CNN", task_name="Task")
+    store.update(run["number"], status="done", finished="2026-01-01T00:00:00+00:00")
+    summaries = {i: {"scores": s} for i, s in zip(ids, scores, strict=True)}
+    signals.save(project_dir, run["number"], "detection", 0.5, summaries)
+    return run["number"]
+
+
+# pool: 1, 3..7; images 3 and 6 have no candidate at all
+OBJECTS = [[0.9], [0.6], [0.9], [], [0.55], [0.7], [], [0.8]]
+
+
+def test_images_without_detections_are_never_suggested_without_a_share(project):
+    project_dir, ids = project
+    run = add_object_run(project_dir, ids, OBJECTS)
+    out = suggest.suggest(project_dir, run, "object_entropy", "none", 4)
+    assert ids[3] not in [x["id"] for x in out["items"]] and ids[6] not in [x["id"] for x in out["items"]]
+    assert out["empty_share"] == 0.0 and out["empty"] == 0
+
+
+def test_a_share_reserves_part_of_the_batch_for_images_without_detections(project):
+    project_dir, ids = project
+    run = add_object_run(project_dir, ids, OBJECTS)
+    out = suggest.suggest(project_dir, run, "object_entropy", "none", 4, empty_share=0.25)
+    picked = [x["id"] for x in out["items"]]
+    assert len(picked) == 4 and out["empty"] == 1 and out["empty_share"] == 0.25
+    assert picked[-1] == ids[3]  # in the order of the project with diversity "none", after the ranked ones
+    assert picked[:3] == [ids[4], ids[1], ids[5]]  # the most uncertain of the others
+
+
+def test_images_without_detections_are_spread_by_kcenter(project):
+    project_dir, ids = project
+    groups = [0, 0, 0, 1, 1, 1, 1, 2]  # 3 and 6 both empty: 3 in the group of 4 and 5
+    add_embeddings(project_dir, ids, groups)
+    run = add_object_run(project_dir, ids, [[0.9], [0.6], [0.9], [], [0.55], [0.7], [], [0.8]])
+    out = suggest.suggest(project_dir, run, "object_entropy", "kcenter", 4, empty_share=0.5)
+    assert out["empty"] == 2 and {x["id"] for x in out["items"][-2:]} == {ids[3], ids[6]}
+
+
+def test_images_without_detections_fill_the_batch_when_the_others_are_too_few(project):
+    project_dir, ids = project
+    run = add_object_run(project_dir, ids, [[0.9], [0.6], [0.9], [], [], [], [], [0.8]])
+    out = suggest.suggest(project_dir, run, "object_entropy", "none", 6, empty_share=0.1)
+    assert len(out["items"]) == 6 and out["empty"] == 4
+
+
+def test_the_share_does_not_apply_to_classification(project):
+    project_dir, ids = project
+    run = add_run(project_dir, ids)
+    out = suggest.suggest(project_dir, run, "entropy", "none", 3, empty_share=0.3)
+    assert out["empty_share"] == 0.0 and out["empty"] == 0
+    assert [x["id"] for x in out["items"]] == [ids[1], ids[4], ids[6]]
+
+
+@pytest.mark.parametrize("share", [-0.1, 1.5])
+def test_a_share_out_of_range_is_invalid(project, share):
+    project_dir, ids = project
+    run = add_object_run(project_dir, ids, OBJECTS)
+    with pytest.raises(CodedError) as caught:
+        suggest.suggest(project_dir, run, "object_entropy", "none", 3, empty_share=share)
+    assert caught.value.code == "al_empty_share_invalid"
+
+
+def test_empty_slots_rounds_keeps_at_least_one_and_at_most_those_found():
+    assert suggest.empty_slots(20, 0.0, 9) == 0
+    assert suggest.empty_slots(20, 0.1, 9) == 2
+    assert suggest.empty_slots(5, 0.1, 9) == 1
+    assert suggest.empty_slots(20, 0.3, 4) == 4

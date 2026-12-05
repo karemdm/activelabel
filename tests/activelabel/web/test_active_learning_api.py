@@ -319,3 +319,25 @@ def test_images_by_ids_ignore_unknown_ids(setup):
     client, _, ids = setup
     body = client.get("/api/projects/1/images", params={"ids": f"nope,{ids[2]},{ids[0]}"}).json()
     assert [i["id"] for i in body["items"]] == [ids[2], ids[0]]
+
+
+def test_suggest_with_an_empty_share_reserves_images_without_detections_and_the_round_keeps_it(setup):
+    client, project_dir, ids = setup
+    store = PreannotationStore(project_dir)
+    run = store.create(model=1, model_label="Faster R-CNN", task_name="Task")["number"]
+    store.update(run, status="done", finished="2026-01-01T00:00:00+00:00")
+    scores = [[0.9], [0.6], [0.9], [], [0.55], [0.7], [], [0.8]]
+    signals.save(
+        project_dir, run, "detection", 0.5, {i: {"scores": s} for i, s in zip(ids, scores, strict=True)}
+    )
+    body = {"run": run, "diversity": "none", "count": 4, "empty_share": 0.25}
+    out = client.post(f"{URL}/suggest", json=body).json()
+    assert out["strategy"] == "object_entropy" and out["empty_share"] == 0.25 and out["empty"] == 1
+    assert out["items"][-1]["id"] == ids[3]
+    images = [x["id"] for x in out["items"]]
+    entry = client.post(f"{URL}/rounds", json={"images": images, "run": run, "empty_share": 0.25}).json()[
+        "round"
+    ]
+    assert entry["empty_share"] == 0.25 and entry["strategy"] == ""
+    bad = client.post(f"{URL}/suggest", json={**body, "empty_share": 2})
+    assert bad.status_code == 400 and bad.json()["code"] == "al_empty_share_invalid"

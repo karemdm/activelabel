@@ -59,6 +59,15 @@ When to use each detection strategy:
 
 The strategy used is returned with each suggestion and kept in the round.
 
+**Images without detections.** An image where the run saw no candidate at all scores 0 with every strategy, so
+the ranking never reaches it, although such images are often what the model misses: an object it never learned,
+a new scene, a false negative. For detection, keypoint and instance runs, *Images without detections* reserves
+10, 20 or 30 % of the batch for them (at least one image when a share is chosen; *None* by default). They are
+picked by the same diversity method among themselves, k-center also counting the images already picked, and come
+last in the batch; when the other candidates are too few, more of them fill it. The suggestion returns
+`empty_share` (the share used) and `empty` (how many images of the batch have no detection), and the round keeps
+the share.
+
 ## Diversity
 
 The most uncertain images are often alike (the same hard scene many times). Diversity spreads the batch over the
@@ -98,8 +107,8 @@ the two shows whether the round helped.
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
 | GET | `/api/projects/{id}/active-learning` | | `pool`, `annotated`, `runs` (finished runs with confidences: `number`, `model`, `model_label`, `task_name`, `finished`, `kind`, `strategies`, `scored`), `embeddings`, `methods`, `default_count`, `max_count`, `review` (images waiting for review), `rounds` (newest first, with `size`, `annotated`, `after` and `lower_is_better`) |
-| POST | `/api/projects/{id}/active-learning/suggest` | `{run, strategy, diversity, count}` (`run` null: diversity only; empty `strategy`: the default of the run's kind) | `{items: [{id, name, uncertainty}], pool, candidates, kind, strategy}`; 404 `al_run_not_found`, 409 `similarity_map_needed`, 400 `al_strategy_invalid`, `al_diversity_invalid`, `al_count_invalid`, `al_needs_scores`, `al_nothing_to_suggest` |
-| POST | `/api/projects/{id}/active-learning/rounds` | `{images, run, strategy, diversity}` | `{round, new}`; 400 `al_images_invalid`, 404 `al_run_not_found` |
+| POST | `/api/projects/{id}/active-learning/suggest` | `{run, strategy, diversity, count, empty_share}` (`run` null: diversity only; empty `strategy`: the default of the run's kind; `empty_share` 0..1, default 0) | `{items: [{id, name, uncertainty}], pool, candidates, kind, strategy, empty_share, empty}`; 404 `al_run_not_found`, 409 `similarity_map_needed`, 400 `al_strategy_invalid`, `al_diversity_invalid`, `al_count_invalid`, `al_empty_share_invalid`, `al_needs_scores`, `al_nothing_to_suggest` |
+| POST | `/api/projects/{id}/active-learning/rounds` | `{images, run, strategy, diversity, empty_share}` | `{round, new}`; 400 `al_images_invalid`, 404 `al_run_not_found` |
 | GET | `/api/projects/{id}/active-learning/rounds/{n}` | | the round with its images; 404 `al_round_not_found` |
 | GET | `/api/projects/{id}/active-learning/review` | | `{items: [{id, confidence}]}`, the least confident first (images without a confidence last) |
 
