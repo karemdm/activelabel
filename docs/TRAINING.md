@@ -245,8 +245,15 @@ keypoint and semantic segmentation models; not regression, not YOLO, whose train
 With `balanced` and `repeat_factor` an epoch draws as many images as the part has, with replacement and with the
 run's seeded generator (so the order is the same for the same seed, and a resume restores it): the number of
 batches, and so the learning rate schedule, does not change. The training log says the choice and how much more
-often the heaviest image is drawn than the lightest; `setup.sampling` in `run.json` keeps it. It goes well with
-`class_weights` (the two can be combined) and with the per-class metrics to check the rare classes.
+often the heaviest image is drawn than the lightest; `setup.sampling` in `run.json` keeps it. Check the rare
+classes with the per-class metrics.
+
+`balanced` or `repeat_factor` and `class_weights=inverse` each correct the imbalance on their own; together they
+correct it twice (#884). With 900 and 100 images, `balanced` already shows the two classes 50/50 and the 9x weight
+still multiplies the rare one, so the model leans towards it and its probabilities are no longer calibrated. The
+combination is allowed, but the new-run dialog says so (for a grid, how many of its trainings combine them) and the
+worker writes a `double_compensation` warning in the training log and on the run. Choose one of the two unless the
+rare classes are meant to be favoured.
 
 **Tiles of large images (#331).** Aerial or inspection photos with objects of a few pixels lose them when the
 photo is resized to the input size. Every detection and instance segmentation model, of every family

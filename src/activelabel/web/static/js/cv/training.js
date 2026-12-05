@@ -6,7 +6,7 @@ import { axisTop } from './chart_scale.js';
 import { regressionBlock } from './regression_results.js';
 import { sizeBlock } from './size_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
-import { DEFAULT_LIMITS, countText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
+import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { modelCompare } from './model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
 import { deviceName } from './names.js';
@@ -652,6 +652,7 @@ export function trainingPanel(page) {
     const countFoot = el('p', { class: 'tr-combos tr-count-foot', 'aria-hidden': 'true', hidden: true });
     const estimate = el('p', { class: 'hint tr-estimate', role: 'status', hidden: true, 'data-testid': 'tr-estimate' });
     const planError = el('p', { class: 'tr-form-error', role: 'status', hidden: true });
+    const planNote = el('p', { class: 'hint warn', id: 'tr-double-compensation', role: 'status', hidden: true });
 
     // selection metric
     const metricSel = sel('tr-metric');
@@ -982,6 +983,7 @@ export function trainingPanel(page) {
       planSeq += 1;
       estimate.hidden = true;
       planError.hidden = true;
+      planNote.hidden = true;
     }
     function askPlan() {
       clearTimeout(planTimer);
@@ -998,6 +1000,8 @@ export function trainingPanel(page) {
         const line = estimateText(plan);
         estimate.hidden = !line;
         estimate.textContent = line;
+        planNote.textContent = doubleCompensationText(plan);
+        planNote.hidden = !planNote.textContent;
       }, PLAN_DELAY_MS);
     }
 
@@ -1141,7 +1145,7 @@ export function trainingPanel(page) {
           el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), picker.summary, cpuWarning, modelNote, modelChanges)),
         el('div', { class: 'tr-col' },
           el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), startBox, startHelp),
-          el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), modeBox, modeHelp, summary, estimate, planError),
+          el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), modeBox, modeHelp, summary, estimate, planError, planNote),
           compareBox,
           el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
           el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),

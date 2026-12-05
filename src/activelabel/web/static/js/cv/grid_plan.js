@@ -79,3 +79,11 @@ export function estimateText(plan) {
   if (plan.download_mb) parts.push(t('tr.est_download', { mb: nf1.format(plan.download_mb) }));
   return parts.join(' · ');
 }
+
+/** The warning of a selection that favours rare classes twice (#884): rebalanced sampling and inverse class
+ *  weights both on, in every training or in some combinations of a grid; '' when none does. */
+export function doubleCompensationText(plan) {
+  const n = plan && plan.valid ? plan.double_compensation || 0 : 0;
+  if (!n) return '';
+  return n >= plan.count ? t('tr.double_compensation') : t('tr.double_compensation_some', { n: num(n), total: num(plan.count) });
+}

@@ -40,7 +40,7 @@ from PIL import Image, ImageOps
 from torch.utils.data import DataLoader
 
 try:
-    from activelabel.training.workers import augment, hf_models, options
+    from activelabel.training.workers import augment, hf_models, imbalance, options
     from activelabel.training.workers.common import (
         SpecError,
         emit,
@@ -53,6 +53,7 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
+    import imbalance  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from common import (  # type: ignore[no-redef]
         SpecError,
@@ -786,6 +787,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     groups = [sorted({o["label"] for o in item["objects"]}) for item in parts["train"]]
     draws = options.sample_weights(groups, sampling)
     emit("log", message=options.describe_sampling(sampling, draws))
+    imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favour rare classes twice
     loader = partial(
         make_loader,
         classes=classes,

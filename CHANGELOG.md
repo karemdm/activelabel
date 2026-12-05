@@ -26,6 +26,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Changed
 
+- **Training: a warning when rebalanced sampling and inverse class weights are both on** (#884). For
+  classification and semantic segmentation, `sampling` `balanced` or `repeat_factor` together with
+  `class_weights=inverse` favours the rare classes twice. The new-run dialog now says so (for a grid, how many
+  trainings combine them) and the worker records a `double_compensation` warning on the run and in its log.
+  Nothing is refused and no number changes.
+
 - **Active learning: object entropy is the default for detection, keypoints and instances** (#883). The
   default strategy was *Mean box confidence*, which only looked at the objects kept at the run's minimum
   confidence: an image with one object at 0.95 and five candidates at 0.45 scored 0.05, and no image could score

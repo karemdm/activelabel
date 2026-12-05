@@ -26,7 +26,7 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 
 try:
-    from activelabel.training.workers import augment, options
+    from activelabel.training.workers import augment, imbalance, options
     from activelabel.training.workers.common import (
         SpecError,
         emit,
@@ -37,6 +37,7 @@ try:
     )
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
+    import imbalance  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
@@ -649,6 +650,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     sampling = str(p.get("sampling", "uniform"))
     draws = options.sample_weights([[item["label"]] for item in parts["train"]], sampling)
     emit("log", message=options.describe_sampling(sampling, draws))
+    imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favour rare classes twice
     loader = partial(make_loader, batch_size=batch, workers=workers, generator=generator, weights=draws)
     train_loader, val_loader = loader(parts["train"], train_tf, True), loader(parts["val"], eval_tf, False)
     model.to(device)
