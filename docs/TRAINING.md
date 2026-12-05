@@ -458,6 +458,21 @@ instance segmentation the box of an object is the extent of its polygons, and fo
 hold every visible point, so box, mask and keypoints agree. No metric is rounded in the
 results; the interface rounds only for display. A part without images gives 0 for every metric.
 
+### One evaluation for every family (YOLO included)
+
+Box, mask and keypoint mAP, curves and the confusion matrix come from one evaluator,
+`training/workers/coco_metrics.py` (`DetectionEvaluation`), for the torchvision and transformers worker and
+for the YOLO worker (#882). Ultralytics' own validation is not COCO's: it interpolates the precision on its
+own grid, matches every IoU threshold at once and keeps up to 300 detections per image, so its mAP of the
+same model is usually a little higher and cannot be ranked with the others. The YOLO worker therefore keeps
+Ultralytics' numbers for its epochs (the `epoch` events, the curve of the run and the choice of the best
+epoch), and once training ends scores the best weights again on the validation and test parts: each photo is
+predicted with confidence 0 and at most 100 detections (full-resolution masks), its objects are those of the
+label files (masks filled with the pixel-edge convention above), and the numbers come from
+`DetectionEvaluation`. `results.json` then has `map_source: "coco"` and, in `val`, Ultralytics' numbers of the
+best epoch under `ultralytics`. YOLO runs made before this have no `map_source`: their mAP is Ultralytics'
+(the comparison marks it).
+
 ### Curves by confidence threshold
 
 Detection, instance segmentation and keypoint runs (torchvision, transformers and YOLO) add `curves` to the
@@ -478,8 +493,8 @@ class; 4 decimals). A detection is right when it matches an object of its class 
 matching as mAP50, by box IoU (`match: "box"`, detection and keypoints) or mask IoU (`"mask"`, instance
 segmentation). Where no detection is that confident precision is 1 and recall 0, as in scikit-learn and
 Ultralytics. `all` is the mean of the classes' curves. The detection worker computes them in
-`training/workers/curves.py` (numpy only); for YOLO they are Ultralytics' own curves (`p_curve`, `r_curve`,
-`f1_curve` of the box or mask metric, 1000 confidences) sampled at the same 101 confidences. The run detail
+`training/workers/curves.py` (numpy only), for YOLO too (runs made before #882 have Ultralytics' own
+curves, `p_curve`, `r_curve` and `f1_curve` sampled at the same 101 confidences). The run detail
 draws precision × recall and F1 × confidence with a class picker (*All classes (mean)* first, then the classes
 with the most objects) and the same numbers as a table (*Show as a table*: every 0.1 of confidence). Runs made
 before this have no `curves` and show no charts.
@@ -494,8 +509,8 @@ models have none and keep the default of their kind.
 
 ### Confusion matrix of objects
 
-Detection, instance and keypoint runs of the detection worker (torchvision and transformers) also write a
-`confusion` to each part (#324):
+Detection, instance and keypoint runs (torchvision, transformers and YOLO) also write a `confusion` to each
+part (#324):
 
 ```json
 "confusion": {"classes": ["cat", "dog"], "other": false, "missing": true,
@@ -517,8 +532,8 @@ computed by the worker at training time, on the run's validation and test parts 
 FiftyOne, and lets a detection pair with an object of another class; the evaluation in FiftyOne runs later on a
 saved model, against the labels as they are now, with FiftyOne's own per-class matching (a box of the wrong
 class is a false positive plus a miss, never an off-diagonal cell) and keeps only the 20 most frequent classes.
-Classification and semantic segmentation keep their `confusion_matrix` (images, pixels). YOLO runs have no
-matrix of objects: Ultralytics fills its own only when it draws its plots, which the worker turns off.
+Classification and semantic segmentation keep their `confusion_matrix` (images, pixels). YOLO runs made
+before #882 have no matrix of objects.
 
 ## Quality alerts
 

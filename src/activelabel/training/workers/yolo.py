@@ -18,6 +18,9 @@ Ultralytics' own trainer, and callbacks turn its epochs into ``epoch`` events:
 - **Selection**: the best epoch is the one with the best selection metric, not Ultralytics' own fitness, so
   ``best.pt`` is a copy of ``last.pt`` taken at that epoch; patience and early stopping follow the same
   metric.
+- **Evaluation**: the ``epoch`` events carry Ultralytics' own validation numbers; once trained, the best
+  weights are scored again on the validation and test parts by the detection worker's COCO evaluation
+  (:func:`evaluate_part`), so the mAP in ``results.json`` compares with the other workers'.
 - **Classification**: the scores are those of the classification worker (accuracy, macro F1, per class and the
   confusion matrix ``[true][predicted]``), computed from Ultralytics' confusion matrix.
 - **Resume**: ``last.pt`` is Ultralytics' checkpoint (optimizer, EMA, schedule); ``yolo_state.json`` keeps the
@@ -35,6 +38,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 from PIL import Image, ImageOps
 
@@ -50,13 +54,15 @@ except ImportError:  # the licence was not accepted, or the package is missing: 
 try:
     from activelabel.training.workers import classification as scoring
     from activelabel.training.workers import curves, options
-    from activelabel.training.workers.common import SpecError, emit, report_step, run
+    from activelabel.training.workers.coco_metrics import DetectionEvaluation
+    from activelabel.training.workers.common import SpecError, emit, fill_rings, report_step, run
     from activelabel.training.workers.rings import merge_rings
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import classification as scoring  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
+    from coco_metrics import DetectionEvaluation  # type: ignore[no-redef]
+    from common import SpecError, emit, fill_rings, report_step, run  # type: ignore[no-redef]
     from rings import merge_rings  # type: ignore[no-redef]
 
 METRICS = ("map50_95", "map50", "accuracy", "macro_f1")
@@ -74,6 +80,8 @@ FINAL_LR_FRACTION = 0.01  # Ultralytics' default ``lrf``
 NOMINAL_BATCH = 64
 UNSUPPORTED_TECHNIQUES = ("blur", "grayscale")
 EXPORT_FORMATS = ("onnx", "torchscript")  # Ultralytics' names of the export formats ActiveLabel offers
+EVAL_CONF = 0.0  # every detection counts for the AP, as in the detection worker
+MAX_DETECTIONS = 100  # detections per image, COCO's limit
 Scores = dict[str, Any]
 
 
@@ -492,6 +500,22 @@ def scores_of(
     return scores
 
 
+def score_numbers(scores: Scores) -> dict[str, float]:
+    """The metrics among scores.
+
+    Args:
+        scores: the dict of :func:`scores_of`.
+
+    Returns:
+        The numbers (not ``per_class``, ``curves``, a confusion matrix or the suggested threshold).
+    """
+    return {
+        k: v
+        for k, v in scores.items()
+        if isinstance(v, int | float) and not isinstance(v, bool) and k != "suggested_threshold"
+    }
+
+
 def epoch_scores(scores: Scores) -> dict[str, float]:
     """The ``val_*`` fields of an ``epoch`` event.
 
@@ -499,15 +523,147 @@ def epoch_scores(scores: Scores) -> dict[str, float]:
         scores: the dict of :func:`scores_of`.
 
     Returns:
-        The metrics among the scores (numbers; not ``per_class``, ``curves``, a confusion matrix or the
-        suggested threshold), prefixed with ``val_``.
+        The numbers of :func:`score_numbers`, prefixed with ``val_``.
     """
-    numbers = {
-        k: v
-        for k, v in scores.items()
-        if isinstance(v, int | float) and not isinstance(v, bool) and k != "suggested_threshold"
+    return {f"val_{k}": v for k, v in score_numbers(scores).items()}
+
+
+# ---------------------------------------------------------------------------
+# The evaluation of the best weights (the same COCO AP as the detection worker)
+
+
+def part_photo(item: dict[str, Any], size: int, policy: str) -> tuple[Image.Image, list[dict[str, Any]]]:
+    """The photo of a part as the model sees it, and its objects relative to that photo.
+
+    ``letterbox`` keeps the photo (Ultralytics fits it itself and gives the detections back in its frame);
+    ``stretch`` and ``center_crop`` fit it to the square input, as :func:`prepare_dataset` does.
+
+    Args:
+        item: spec item (``path``, ``objects``).
+        size: side of the square input.
+        policy: the resize policy.
+
+    Returns:
+        The RGB photo and the objects (moved with the photo when it is fitted).
+    """
+    objects = item.get("objects") or []
+    with Image.open(item["path"]) as opened:
+        photo = ImageOps.exif_transpose(opened).convert("RGB")
+    if policy == "letterbox":
+        return photo, objects
+    layout = options.fit_layout(photo.width, photo.height, size, policy)
+    return options.fit_image(photo, size, policy), [move_object(o, layout, size) for o in objects]
+
+
+def ground_truth(
+    objects: list[dict[str, Any]], task: str, num_keypoints: int, width: int, height: int
+) -> dict[str, Any]:
+    """The objects of a photo as the evaluator takes them: those the label files hold, in pixels.
+
+    Args:
+        objects: spec objects relative to the photo.
+        task: ``detection``, ``instance`` or ``keypoints``.
+        num_keypoints: points per object (pose).
+        width: photo width in pixels.
+        height: photo height in pixels.
+
+    Returns:
+        ``boxes`` (xyxy pixels), ``labels`` (0-based) and, by task, ``masks`` (``fill_rings`` of the
+        polygons, ``(M, height, width)``) or ``keypoints`` (``(M, K, 3)`` pixels and visibility).
+    """
+    kept = [o for o in objects if label_lines([o], task, num_keypoints)]
+    scale = np.array([width, height, width, height], dtype=np.float64)
+    boxes = [[_clip(v) for v in object_extent(o) or []] for o in kept]
+    gt: dict[str, Any] = {
+        "boxes": np.array(boxes, dtype=np.float64).reshape(-1, 4) * scale,
+        "labels": np.array([int(o["label"]) for o in kept], dtype=np.int64),
     }
-    return {f"val_{k}": v for k, v in numbers.items()}
+    if task == "instance":
+        masks = [fill_rings(o.get("polygons"), width, height) for o in kept]
+        gt["masks"] = np.array(masks, dtype=bool).reshape(-1, height, width)
+    if task == "keypoints":
+        points = [
+            [[p[0] * width, p[1] * height, p[2] if len(p) > 2 else 2] for p in o["keypoints"]] for o in kept
+        ]
+        gt["keypoints"] = np.array(points, dtype=np.float64).reshape(-1, num_keypoints, 3)
+    return gt
+
+
+def predictions(found: Any, task: str, num_keypoints: int, width: int, height: int) -> dict[str, Any]:
+    """The detections of an Ultralytics ``Results`` as the evaluator takes them.
+
+    Args:
+        found: the ``Results`` of one photo (``boxes``, and ``masks`` or ``keypoints`` by task).
+        task: ``detection``, ``instance`` or ``keypoints``.
+        num_keypoints: points per object (pose).
+        width: photo width in pixels.
+        height: photo height in pixels.
+
+    Returns:
+        ``boxes`` (xyxy pixels), ``scores``, ``labels`` (0-based) and, by task, ``masks`` (``(N, height,
+        width)``) or ``keypoints`` (``(N, K, 3)`` pixels).
+    """
+    boxes = found.boxes
+    pred: dict[str, Any] = {
+        "boxes": np.asarray(boxes.xyxy.cpu().numpy(), dtype=np.float64).reshape(-1, 4),
+        "scores": np.asarray(boxes.conf.cpu().numpy(), dtype=np.float64).reshape(-1),
+        "labels": np.asarray(boxes.cls.cpu().numpy()).astype(np.int64).reshape(-1),
+    }
+    if task == "instance":
+        masks = found.masks
+        data = masks.data.cpu().numpy() > 0.5 if masks is not None else np.zeros((0, height, width), bool)
+        pred["masks"] = data.reshape(-1, height, width)
+    if task == "keypoints":
+        points = found.keypoints
+        data = points.data.cpu().numpy() if points is not None else np.zeros((0, num_keypoints, 3))
+        pred["keypoints"] = np.asarray(data, dtype=np.float64).reshape(-1, num_keypoints, 3)
+    return pred
+
+
+def evaluate_part(
+    model: Any, items: list[dict[str, Any]], spec: dict[str, Any], device: str, threshold: float | None
+) -> Scores:
+    """Score a detection, instance or pose model on a part with the detection worker's COCO evaluation.
+
+    Ultralytics' own validation matches and interpolates its own way and keeps 300 detections per image,
+    so its mAP is not comparable with the other workers'. Here each photo is predicted with confidence 0
+    and at most 100 detections, and ``coco_metrics.DetectionEvaluation`` gives the numbers.
+
+    Args:
+        model: the ``YOLO`` model of the best weights.
+        items: the spec items of the part.
+        spec: the job spec (``task``, ``classes``, ``num_keypoints``, ``params``).
+        device: the device the run picked.
+        threshold: the confidence suggested by the validation part when this is another part (the test);
+            ``None`` for the validation part, which suggests its own.
+
+    Returns:
+        The scores of ``DetectionEvaluation.result``, with ``suggested_threshold`` and
+        ``suggested_thresholds`` (validation part) and the ``confusion`` matrix at the suggested threshold.
+    """
+    task, classes = spec["task"], spec["classes"]
+    points = int(spec.get("num_keypoints") or 0)
+    size, policy = int(spec["params"]["image_size"]), str(spec["params"]["resize"])
+    evaluation = DetectionEvaluation(len(classes), task)
+    for item in items:
+        photo, objects = part_photo(item, size, policy)
+        width, height = photo.size
+        found = model.predict(
+            np.ascontiguousarray(np.asarray(photo)[:, :, ::-1]),  # Ultralytics reads arrays as BGR
+            imgsz=size,
+            conf=EVAL_CONF,
+            max_det=MAX_DETECTIONS,
+            retina_masks=True,
+            device=device_arg(device),
+            verbose=False,
+        )[0]
+        pred = predictions(found, task, points, width, height)
+        evaluation.add(pred, ground_truth(objects, task, points, width, height))
+    result: Scores = evaluation.result(classes)
+    if threshold is None:
+        result.update(curves.suggestions(result["curves"]))
+    result["confusion"] = evaluation.confusion.report(classes, result.get("suggested_threshold", threshold))
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -889,7 +1045,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         The results: ``metric``, ``best_epoch``, ``epochs_run``, ``stopped_early``, ``val`` and ``test``
-        (``None`` without a test part).
+        (``None`` without a test part). For detection, instances and pose the parts are scored by
+        :func:`evaluate_part` (``map_source`` ``"coco"``) and ``val`` keeps Ultralytics' numbers of the best
+        epoch under ``ultralytics``.
 
     Raises:
         SpecError: ultralytics is not installed.
@@ -961,7 +1119,20 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             "val": {**recorder.best["scores"], "classes": classes},
             "test": None,
         }
-        if spec["parts"].get("test"):
+        if task != "classification":
+            # the parts are scored again with the COCO evaluation of the other workers (Ultralytics'
+            # numbers of the best epoch stay under "ultralytics"), so the mAP of every family compares
+            emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
+            best = YOLO(str(out / "best.pt"))
+            val = evaluate_part(best, spec["parts"]["val"], spec, device, None)
+            ultralytics = score_numbers(recorder.best["scores"])
+            results["val"] = {**val, "ultralytics": ultralytics, "classes": classes}
+            results["map_source"] = "coco"
+            if spec["parts"].get("test"):
+                suggested = val.get("suggested_threshold")
+                test = evaluate_part(best, spec["parts"]["test"], spec, device, suggested)
+                results["test"] = {**test, "classes": classes}
+        elif spec["parts"].get("test"):
             emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
             metrics = YOLO(str(out / "best.pt")).val(
                 data=str(data),

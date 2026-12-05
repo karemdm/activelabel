@@ -22,6 +22,15 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- **YOLO mAP is the COCO mAP of the other workers** (#882). Ultralytics' own validation interpolates and
+  matches its own way and keeps 300 detections per image, so a YOLO model and a torchvision one were ranked
+  by different rules. Once a YOLO run ends, its best weights are scored again on the validation and test parts
+  by the evaluator the detection worker uses (`coco_metrics.DetectionEvaluation`: confidence 0, at most 100
+  detections per image). The `map50`, `map50_95`, `mask_*` and `kp_*` of new YOLO runs are therefore usually a
+  little lower than Ultralytics' for the same weights, and YOLO runs now have curves and a confusion matrix of
+  objects from the same code. Ultralytics' numbers of the best epoch stay in `val.ultralytics`, and the epochs
+  and the choice of the best one still follow them. Old results are read as they are; they have no
+  `map_source`.
 - **Boxes to masks keeps the drawn box** (#879). The object gets the outline SAM made and keeps the box a
   person drew, instead of taking the box of the outline (which was one pixel smaller and moved with the mask).
 - **An object in several parts is one object in YOLO** (#880). The YOLO worker and the YOLO export wrote one

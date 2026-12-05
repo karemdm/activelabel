@@ -12,6 +12,8 @@ from worker_loader import load_worker
 
 from activelabel.training.augmentations import preset
 from activelabel.training.catalog import get_model
+from activelabel.training.workers.coco_metrics import DetectionEvaluation
+from activelabel.training.workers.common import fill_rings
 
 torch = pytest.importorskip("torch", reason="the YOLO worker needs torch (CI job 'training workers')")
 
@@ -45,6 +47,19 @@ def fake_metrics(value, task="detection"):
     return metrics
 
 
+def fake_result(boxes=(), scores=(), labels=(), masks=None, keypoints=None):
+    """An Ultralytics ``Results`` of one photo (pixel boxes, 0-based labels)."""
+    return SimpleNamespace(
+        boxes=SimpleNamespace(
+            xyxy=torch.tensor(boxes, dtype=torch.float32).reshape(-1, 4),
+            conf=torch.tensor(scores, dtype=torch.float32).reshape(-1),
+            cls=torch.tensor(labels, dtype=torch.float32).reshape(-1),
+        ),
+        masks=None if masks is None else SimpleNamespace(data=torch.tensor(np.float32(masks))),
+        keypoints=None if keypoints is None else SimpleNamespace(data=torch.tensor(keypoints)),
+    )
+
+
 class FakeYOLO:
     """Stands in for ``ultralytics.YOLO``: trains ``len(curve)`` epochs, one metric value per epoch."""
 
@@ -53,9 +68,11 @@ class FakeYOLO:
     saved_first = False  # whether the model save comes before the validation callback
     failure: Exception | None = None
     instances: list = []
+    answers: list = []  # the fake ``Results`` of each predicted photo, in order (none left: no detections)
 
     def __init__(self, weights):
         self.weights = weights
+        self.predicted = []
         self.callbacks = {}
         self.train_kwargs = None
         self.val_kwargs = None
@@ -106,6 +123,10 @@ class FakeYOLO:
             if trainer.stop:
                 break
 
+    def predict(self, source, **kwargs):
+        self.predicted.append((source.shape, kwargs))
+        return [FakeYOLO.answers.pop(0) if FakeYOLO.answers else fake_result()]
+
     def val(self, **kwargs):
         self.val_kwargs = kwargs
         return fake_metrics(0.77, FakeYOLO.task)
@@ -118,6 +139,7 @@ def fake(w, monkeypatch, tmp_path):
     FakeYOLO.saved_first = False
     FakeYOLO.curve = [0.2, 0.5, 0.4, 0.3, 0.2]
     FakeYOLO.task = "detection"
+    FakeYOLO.answers = []
     settings = SimpleNamespace(updated=[], update=lambda data: settings.updated.append(data))
     monkeypatch.setattr(w, "YOLO", FakeYOLO)
     monkeypatch.setattr(w, "settings", settings)
@@ -403,8 +425,11 @@ def test_training_reports_the_same_events_and_files_as_the_other_workers(w, fake
     assert any(e["event"] == "progress" and e["step"] == 3 and e["steps"] == 3 for e in seen)
     assert results["best_epoch"] == 2 and results["epochs_run"] == 3 and results["stopped_early"] is False
     assert (
-        results["val"]["map50_95"] == 0.5 and results["val"]["classes"] == CLASSES and results["test"] is None
+        results["val"]["ultralytics"]["map50_95"] == 0.5
+        and results["val"]["classes"] == CLASSES
+        and results["test"] is None
     )
+    assert results["map_source"] == "coco" and results["val"]["map50_95"] == 0.0  # the fake detects nothing
     assert json.loads((out / "results.json").read_text()) == results
     assert (out / "last.pt").exists() and (out / "best.pt").exists()
     state = json.loads((out / "yolo_state.json").read_text())
@@ -498,16 +523,78 @@ def test_instance_and_pose_report_their_own_scores(w, fake, tmp_path, capsys, ta
     prefix = "mask" if task == "instance" else "kp"
     epoch = next(e for e in events(capsys) if e["event"] == "epoch")
     assert f"val_{prefix}_map50_95" in epoch and f"{prefix}_map50" in results["val"]
+    assert f"{prefix}_map50" in results["val"]["ultralytics"]
 
 
-def test_the_test_part_is_evaluated_with_the_best_weights(w, fake, tmp_path, capsys):
-    spec = make_spec(tmp_path, epochs=2)
+VAL_BOX = [8.0, 8.0, 48.0, 28.0]  # the object of make_spec, [0.1, 0.2, 0.5, 0.5] of an 80 x 40 photo
+
+
+def test_the_val_and_test_maps_are_the_coco_maps_of_the_best_weights(w, fake, tmp_path, capsys):
+    spec = make_spec(tmp_path, epochs=2, resize="letterbox")
     spec["parts"]["test"] = spec["parts"]["val"][:1]
+    FakeYOLO.answers = [
+        fake_result([VAL_BOX], [0.9], [0]),
+        fake_result([VAL_BOX], [0.8], [1]),
+        fake_result([VAL_BOX], [0.9], [0]),
+    ]
     results = w.train(spec)
     tester = FakeYOLO.instances[-1]
-    assert tester.weights == str(tmp_path / "out" / "best.pt") and tester.val_kwargs["split"] == "test"
-    assert results["test"]["map50_95"] == 0.77 and results["test"]["classes"] == CLASSES
+    assert tester.weights == str(tmp_path / "out" / "best.pt") and tester.val_kwargs is None
+    assert [shape for shape, _ in tester.predicted] == [(40, 80, 3)] * 3
+    kwargs = tester.predicted[0][1]
+    assert kwargs["conf"] == 0.0 and kwargs["max_det"] == 100 and kwargs["retina_masks"] is True
+    assert results["val"]["map50_95"] == 1.0 and results["val"]["ultralytics"]["map50_95"] == 0.5
+    assert "suggested_threshold" in results["val"] and "confusion" in results["val"]
+    assert results["test"]["map50_95"] == 1.0 and "suggested_threshold" not in results["test"]
+    assert results["test"]["classes"] == CLASSES and "confusion" in results["test"]
     assert any(e["event"] == "progress" and e["phase"] == "evaluating" for e in events(capsys))
+
+
+def test_evaluate_part_gives_the_numbers_of_the_detection_worker(w, fake, tmp_path):
+    spec = make_spec(tmp_path, resize="letterbox")
+    found = [
+        ([VAL_BOX, [10.0, 9.0, 40.0, 30.0]], [0.9, 0.4], [0, 1]),
+        ([[12.0, 10.0, 50.0, 30.0], [0.0, 0.0, 20.0, 20.0]], [0.7, 0.6], [1, 0]),
+    ]
+    FakeYOLO.answers = [fake_result(*answer) for answer in found]
+    scores = w.evaluate_part(FakeYOLO("best.pt"), spec["parts"]["val"], spec, "cpu", None)
+    expected = DetectionEvaluation(len(CLASSES), "detection")
+    for (boxes, conf, labels), label in zip(found, (0, 1), strict=True):
+        pred = {"boxes": np.array(boxes), "scores": np.array(conf), "labels": np.array(labels)}
+        expected.add(pred, {"boxes": np.array([VAL_BOX]), "labels": np.array([label])})
+    want = expected.result(CLASSES)
+    assert 0 < scores["map50_95"] < 1
+    assert scores["map50"] == pytest.approx(want["map50"], abs=1e-6)
+    assert scores["map50_95"] == pytest.approx(want["map50_95"], abs=1e-6)
+    assert scores["per_class"] == want["per_class"]
+
+
+@pytest.mark.parametrize("task", ["instance", "keypoints"])
+def test_exact_masks_and_points_score_one(w, fake, tmp_path, task):
+    spec = make_spec(tmp_path, task=task, resize="letterbox")
+    answers = []
+    for item in spec["parts"]["val"]:
+        obj = item["objects"][0]
+        if task == "instance":
+            masks = [fill_rings(obj["polygons"], 80, 40)]
+            answers.append(fake_result([VAL_BOX], [0.9], [obj["label"]], masks=masks))
+        else:
+            points = [[[p[0] * 80, p[1] * 40, 1.0] for p in obj["keypoints"]]]
+            answers.append(fake_result([VAL_BOX], [0.9], [obj["label"]], keypoints=points))
+    FakeYOLO.answers = answers
+    scores = w.evaluate_part(FakeYOLO("best.pt"), spec["parts"]["val"], spec, "cpu", None)
+    prefix = "mask" if task == "instance" else "kp"
+    assert scores["map50_95"] == 1.0 and scores[f"{prefix}_map50_95"] == 1.0
+
+
+def test_the_evaluation_fits_the_photo_as_the_dataset_does(w, tmp_path):
+    spec = make_spec(tmp_path, resize="stretch")
+    item = {**spec["parts"]["val"][0]}
+    item["objects"] = [*item["objects"], {"label": 1}]  # an object without a shape is not in the labels
+    photo, objects = w.part_photo(item, 64, "stretch")
+    gt = w.ground_truth(objects, "detection", 0, *photo.size)
+    assert photo.size == (64, 64) and gt["labels"].tolist() == [0]
+    np.testing.assert_allclose(gt["boxes"], [[6.4, 12.8, 38.4, 44.8]])
 
 
 def test_unsupported_options_are_reported_as_warnings(w, fake, tmp_path, capsys):
