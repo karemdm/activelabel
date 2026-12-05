@@ -22,7 +22,8 @@ from pathlib import Path
 
 USER_FIFTYONE = Path.home() / ".fiftyone"  # the person's own FiftyOne folder: never used by tests
 TESTS_HOME = Path(tempfile.gettempdir()) / "activelabel-tests" / "fiftyone"
-START_TIMEOUT = 60.0  # seconds to wait for the mongod to accept connections
+START_TIMEOUT = 180.0  # seconds to wait for the mongod to accept connections (on Windows its start can wait
+# about a minute for the system performance counters, more on a busy machine)
 DROPPED = ("FIFTYONE_PRIVATE_DATABASE_PORT",)  # set by a FiftyOne parent process: would override the URI
 
 
