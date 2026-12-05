@@ -3,7 +3,7 @@
 ``tests/fixtures/make_workspace_v0.py`` builds a small workspace (see its docstring for what it holds). It is
 copied to a temporary folder, the whole application is started on it (lifespan included, as the real server
 does) and every main GET route is requested. Each must answer 200, and no file may be changed or removed:
-reading old data never rewrites it. Only the derived caches in ``DERIVED`` may appear.
+reading old data never rewrites it. Only the derived caches and the server log in ``DERIVED`` may appear.
 
 When a change to the stored format makes this test fail, the change needs a migration that runs on purpose
 (and an entry in the format version), not a silent rewrite.
@@ -28,7 +28,14 @@ FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "make_workspace_v0.
 
 # What opening may create: caches that can be rebuilt (thumbnails, the probe of the training environment).
 # Nothing that existed before may change, and nothing else may appear.
-DERIVED = ["projects/*/thumbs", "projects/*/thumbs/*", "training", "training/env.json"]
+DERIVED = [
+    "projects/*/thumbs",
+    "projects/*/thumbs/*",
+    "training",
+    "training/env.json",
+    "logs",
+    "logs/activelabel.log*",
+]
 
 # the project ids are 1..4 in the order of make_workspace_v0.TYPES
 PROJECTS = {"classification": 1, "detection": 2, "segmentation": 3, "keypoints": 4}
