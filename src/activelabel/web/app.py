@@ -26,6 +26,7 @@ from activelabel.web import (
     annotations_api,
     backups_api,
     box_masks_api,
+    client_errors_api,
     curation_api,
     datasets_api,
     evaluation_api,
@@ -186,6 +187,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.include_router(video_curation_api.router)
     app.include_router(queue_api.router)
     app.include_router(features_api.router)
+    app.include_router(client_errors_api.router)
     app.include_router(pages.router)
     app.mount("/static", RevalidatedStaticFiles(directory=STATIC_DIR), name="static")
     return app

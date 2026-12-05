@@ -17,6 +17,8 @@ the release notes, generated from the merged pull requests and grouped by label 
   parts kept): the messages of ActiveLabel, the traceback of a failed job or of an unexpected error, and the
   access log, so they stay after the console window is closed. The access log now keeps only the requests that
   change data and the answers with an error, without the polling of the interface.
+- **Errors of the interface in the server log** (#849). An unhandled error of the page (a script error or a rejected
+  promise) is sent to the server and written to its log, with the page, the place in the script and the stack.
 
 - **Importing annotations: the "Add objects" mode** (closes #873). Images without annotations get everything from
   the file; annotated images keep theirs and get the objects of the file that they do not have, skipping the same

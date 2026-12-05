@@ -33,6 +33,7 @@ DERIVED = [
     "projects/*/thumbs/*",
     "training",
     "training/env.json",
+    # the server log (activelabel.server_log) is written by every start: it is not data of the workspace
     "logs",
     "logs/activelabel.log*",
 ]
