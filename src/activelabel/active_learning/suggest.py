@@ -7,6 +7,10 @@ and picks the batch among them with a diversity method (:mod:`.diversity`) on th
 map; the annotated images count as already covered. Without a run, diversity alone chooses among the whole
 pool (useful for the first round, before any model). The batch is shown from the most uncertain image to the
 least.
+
+Images where a detection run saw no candidate at all score 0 with every strategy, so the ranking never picks
+them, although they are often what the model misses (an object it never saw, a new scene). An *empty share*
+reserves that fraction of the batch for them, picked with the same diversity method (:func:`empty_images`).
 """
 
 from __future__ import annotations
@@ -28,6 +32,8 @@ SHORTLIST = 3  # candidates kept by uncertainty for each image to pick, before d
 MAX_COUNT = 500  # a batch is opened in Images by its ids in the address: keep it short
 DEFAULT_COUNT = 20
 SEED = 0
+#: Kinds whose summaries list candidate objects (an image can have none).
+OBJECT_KINDS = ("detection", "keypoints", "instance")
 
 
 def pool(project_dir: Path) -> tuple[list[str], set[str]]:
@@ -101,18 +107,20 @@ def embeddings(project_dir: Path) -> tuple[list[str], np.ndarray] | None:
     return None if saved is None else (saved[0], saved[1])
 
 
-def check_choice(kind: str | None, strategy: str, method: str, count: int) -> None:
-    """Refuse a strategy, diversity method or batch size that does not fit.
+def check_choice(kind: str | None, strategy: str, method: str, count: int, empty_share: float = 0.0) -> None:
+    """Refuse a strategy, diversity method, batch size or empty share that does not fit.
 
     Args:
         kind: Kind of the run's model, or None without a run (diversity only).
         strategy: The uncertainty strategy (ignored without a run).
         method: The diversity method.
         count: How many images to pick.
+        empty_share: Fraction of the batch for images without detections (0..1).
 
     Raises:
-        CodedError: ``al_strategy_invalid``, ``al_diversity_invalid``, ``al_count_invalid`` or
-            ``al_needs_scores`` (no run and no diversity: nothing would rank the images).
+        CodedError: ``al_strategy_invalid``, ``al_diversity_invalid``, ``al_count_invalid``,
+            ``al_empty_share_invalid`` or ``al_needs_scores`` (no run and no diversity: nothing would rank
+            the images).
     """
     if kind is not None and strategy not in uncertainty.strategies(kind):
         raise CodedError(
@@ -128,6 +136,8 @@ def check_choice(kind: str | None, strategy: str, method: str, count: int) -> No
         )
     if not 1 <= count <= MAX_COUNT:
         raise CodedError("al_count_invalid", f"Choose from 1 to {MAX_COUNT} images.", most=MAX_COUNT)
+    if not 0.0 <= empty_share <= 1.0:
+        raise CodedError("al_empty_share_invalid", "The share of images without detections goes from 0 to 1.")
     if kind is None and method == "none":
         raise CodedError(
             "al_needs_scores",
@@ -215,6 +225,41 @@ def run_scores(kept: dict[str, Any], kind: str, strategy: str, todo: list[str]) 
     return {i: s for i, s in found.items() if s is not None}
 
 
+def empty_images(kept: dict[str, Any], kind: str, todo: list[str]) -> list[str]:
+    """The images still to annotate where a run saw no candidate object.
+
+    Args:
+        kept: The summaries of the run (:func:`activelabel.active_learning.signals.load`).
+        kind: Kind of the run's model (only detection, keypoints and instance runs list objects).
+        todo: The images still to annotate, in the order of the project.
+
+    Returns:
+        Their ids, in the order of the project.
+    """
+    if kind not in OBJECT_KINDS:
+        return []
+    summaries = kept["images"]
+    return [
+        i for i in todo if isinstance(summaries.get(i, {}).get("scores"), list) and not summaries[i]["scores"]
+    ]
+
+
+def empty_slots(count: int, empty_share: float, found: int) -> int:
+    """How many images of the batch go to images without detections.
+
+    Args:
+        count: Size of the batch.
+        empty_share: Fraction asked for (0..1).
+        found: How many images without detections there are.
+
+    Returns:
+        ``round(count * empty_share)``, at least 1 for a share above 0, at most ``found``.
+    """
+    if empty_share <= 0.0:
+        return 0
+    return min(found, count, max(1, round(count * empty_share)))
+
+
 def suggest(
     project_dir: Path,
     run: int | None,
@@ -222,6 +267,7 @@ def suggest(
     method: str,
     count: int = DEFAULT_COUNT,
     seed: int = SEED,
+    empty_share: float = 0.0,
 ) -> dict[str, Any]:
     """The next images to annotate.
 
@@ -232,11 +278,17 @@ def suggest(
         method: The diversity method (``kcenter``, ``clusters`` or ``none``).
         count: How many images to suggest.
         seed: Seed of the PCA and k-means (the same choice gives the same batch).
+        empty_share: Fraction of the batch reserved for images where a detection, keypoints or instance run
+            saw no candidate (0: none; ignored for other kinds and without a run). They come last, picked by
+            the diversity method (in the order of the project with ``none``); when the other candidates are
+            too few, more of them fill the batch.
 
     Returns:
-        ``{"items": [{"id", "uncertainty"}], "pool", "candidates", "kind"}``: the batch (``uncertainty`` None
-        without a run), how many images are still to annotate, how many could be ranked (with a summary of the
-        run, or with an embedding without a run), and the kind of the run's model (None without a run).
+        ``{"items": [{"id", "uncertainty"}], "pool", "candidates", "kind", "empty_share", "empty"}``: the
+        batch (``uncertainty`` None without a run), how many images are still to annotate, how many could be
+        ranked (with a summary of the run, or with an embedding without a run), the kind of the run's model
+        (None without a run), the share used (0 when it does not apply) and how many images of the batch
+        have no detection.
 
     Raises:
         CodedError: ``al_run_not_found`` (unknown run, or one that kept no summaries),
@@ -254,7 +306,7 @@ def suggest(
                 "al_run_not_found", "This pre-annotation run has no confidences to rank.", run=run
             )
         kind = str(kept.get("kind") or "")
-    check_choice(kind, strategy, method, count)
+    check_choice(kind, strategy, method, count, empty_share)
     loaded = embeddings(project_dir) if method != "none" else None
     if method != "none" and loaded is None:
         raise CodedError(
@@ -268,12 +320,26 @@ def suggest(
         candidates = [i for i in todo if vectors is not None and i in vectors]
     if not candidates:
         raise CodedError("al_nothing_to_suggest", "No image still to annotate can be ranked this way.")
-    picked = choose(ranked(candidates, scores), scores, count, method, vectors, sorted(done), seed)
+    empty = empty_images(kept, kind, candidates) if kept is not None and kind and empty_share > 0 else []
+    share = empty_share if kind in OBJECT_KINDS else 0.0
+    slots = empty_slots(count, share, len(empty))
+    reserved = set(empty)
+    others = [i for i in candidates if i not in reserved] if slots else candidates
+    picked = (
+        choose(ranked(others, scores), scores, count - slots, method, vectors, sorted(done), seed)
+        if count > slots
+        else []
+    )
+    if slots:
+        wanted = count - len(picked)  # the others may be too few: images without detections fill the batch
+        picked += choose(empty, None, wanted, method, vectors, sorted(done) + picked, seed)
     return {
         "items": [{"id": i, "uncertainty": None if scores is None else scores[i]} for i in picked],
         "pool": len(todo),
         "candidates": len(candidates),
         "kind": kind,
+        "empty_share": share,
+        "empty": sum(1 for i in picked if i in reserved),
     }
 
 

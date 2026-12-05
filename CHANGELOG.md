@@ -13,6 +13,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **Active learning: a share of the batch for images without detections** (#883). With a detection, keypoint
+  or instance run, *Next images* can reserve 10, 20 or 30 % of the batch for images where the model found no
+  candidate at all: they score 0 with every strategy and were never suggested. They are spread by the chosen
+  diversity method. The default is *None*, so batches do not change unless the share is chosen; the round keeps
+  the share.
+
 - **AP by object size** (#886). Detection, instance and keypoint runs record the box AP50 and AP50-95 of tiny,
   small, medium and large objects (the buckets of the box sizes chart), with their object counts, measured as
   COCO's area ranges; the run detail shows them as *By object size*, with a dash for a size without objects.
