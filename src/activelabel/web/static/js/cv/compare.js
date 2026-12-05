@@ -23,7 +23,7 @@ export function comparisonRows(cols, resultsOf, sizeOf = null) {
     if (keys.length) {
       groups.push({
         title: t(part === 'val' ? 'tr.val' : 'tr.test'),
-        rows: keys.map((k) => ({ label: metricName(k), values: cols.map((c) => ((resultsOf(c) || {})[part] || {})[k]), lower: LOWER_IS_BETTER.includes(k) })),
+        rows: keys.map((k) => ({ key: k, label: metricName(k), values: cols.map((c) => ((resultsOf(c) || {})[part] || {})[k]), lower: LOWER_IS_BETTER.includes(k) })),
       });
     }
   }
@@ -77,6 +77,15 @@ export function mixedSources(cols, sourceOf) {
   return new Set(cols.map(sourceOf).filter(Boolean)).size > 1;
 }
 
+/** How the keypoint mAP of a result was measured (#878): `'old'` for a result with a keypoint mAP but no `oks`
+ *  (one tolerance 1/K for every point and the whole box area: higher, the fewer the points), otherwise its
+ *  `oks` (tolerance of each point and area factor) as text; null when the result has no keypoint mAP. */
+export function oksConvention(results) {
+  const val = (results || {}).val || {};
+  if (typeof val.kp_map50 !== 'number' && typeof val.kp_map50_95 !== 'number') return null;
+  return results.oks ? JSON.stringify(results.oks) : 'old';
+}
+
 /** Whether the validation values of a run or model are those of the best fold of a K-fold version, not the mean
  *  over the folds (#257): the weights of a run over every fold come from its best fold, and so do `results.val`. */
 export const isBestFold = (col) => !!col && col.fold === 'all';
@@ -92,14 +101,21 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
   const warnings = [];
   if (versions.length) warnings.push(t('cmp.mixed_splits', { versions: versions.map((v) => `v${v}`).join(', ') }));
   if (sourceOf && mixedSources(cols, sourceOf)) warnings.push(t('cmp.mixed_map'));
+  // keypoint mAPs of the old convention are tagged and, next to newer ones, left out of the best of their rows
+  const oks = cols.map((c) => oksConvention(resultsOf(c)));
+  const newer = oks.filter((o) => o && o !== 'old');
+  const apart = oks.map((o) => newer.length > 0 && o === 'old');
+  if (apart.some(Boolean)) warnings.push(t('cmp.old_oks'));
+  if (new Set(newer).size > 1) warnings.push(t('cmp.mixed_oks'));
   const { groups, zeroClasses } = comparisonRows(cols, resultsOf, sizeOf);
   const cell = (row, v, best) => el('td', { class: `num${best ? ' best' : ''}` }, v == null ? '—' : row.size ? fmtBytes(v) : nf3.format(v));
   const body = [];
   groups.forEach((g) => {
     if (!(g.rows.length === 1 && g.rows[0].size)) body.push(el('tr', { class: 'cmp-group' }, el('th', { scope: 'colgroup', colspan: String(cols.length + 1) }, g.title)));
     g.rows.forEach((row) => {
-      const best = bestOf(row);
-      body.push(el('tr', null, el('th', { scope: 'row' }, row.label), ...row.values.map((v) => cell(row, v, best != null && v === best))));
+      const kp = String(row.key || '').startsWith('kp_');
+      const best = bestOf(kp ? { ...row, values: row.values.map((v, i) => (apart[i] ? undefined : v)) } : row);
+      body.push(el('tr', null, el('th', { scope: 'row' }, row.label), ...row.values.map((v, i) => cell(row, v, best != null && v === best && !(kp && apart[i])))));
     });
   });
   return el('section', { class: 'tr-section md-compare', id, 'aria-labelledby': `${id}-t` },
@@ -111,7 +127,7 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
       : null,
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table md-table' },
       el('caption', { class: 'sr-only' }, title),
-      el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.metric')), ...cols.map((c) => el('th', { scope: 'col' }, ...head(c), isBestFold(c) ? el('span', { class: 'muted cmp-fold-tag' }, t('md.best_fold')) : null, ultralytics(c) ? el('span', { class: 'muted cmp-fold-tag', title: t('cmp.map_ultralytics_help') }, t('cmp.map_ultralytics')) : null)))),
+      el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.metric')), ...cols.map((c) => el('th', { scope: 'col' }, ...head(c), isBestFold(c) ? el('span', { class: 'muted cmp-fold-tag' }, t('md.best_fold')) : null, oksConvention(resultsOf(c)) === 'old' ? el('span', { class: 'muted cmp-fold-tag', title: t('cmp.oks_old_help') }, t('cmp.oks_old')) : null, ultralytics(c) ? el('span', { class: 'muted cmp-fold-tag', title: t('cmp.map_ultralytics_help') }, t('cmp.map_ultralytics')) : null)))),
       el('tbody', null, ...body))),
     zeroClasses.length
       ? el('details', { class: 'cmp-zero' },

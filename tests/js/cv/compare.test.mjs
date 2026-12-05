@@ -126,3 +126,23 @@ test('the table tags the columns scored by Ultralytics and warns when the source
   const same = compareTable({ id: 'y', title: 'T', help: 'h', cols: [rcnn, rcnn], head: () => ['c'], resultsOf: (c) => c.results, sourceOf });
   assert.equal(same.querySelector('.cmp-mixed'), null);
 });
+
+test('a keypoint mAP of the old OKS convention is tagged and not ranked with newer ones (#878)', () => {
+  const { oksConvention } = imported;
+  setMessages({ 'cmp.old_oks': 'Old OKS convention', 'cmp.mixed_oks': 'Different tolerances', 'cmp.oks_old': 'old convention', 'cmp.oks_old_help': 'help' }, 'en');
+  const oks = { sigmas: [0.07, 0.07], area_factor: 0.53 };
+  assert.equal(oksConvention({ val: { kp_map50: 0.9 } }), 'old');
+  assert.equal(oksConvention({ val: { kp_map50: 0.4 }, oks }), JSON.stringify(oks));
+  assert.equal(oksConvention({ val: { map50: 0.4 } }), null);
+  const old = { results: { val: { map50: 0.5, kp_map50: 0.95 } } };
+  const now = { results: { val: { map50: 0.6, kp_map50: 0.4 }, oks } };
+  const table = compareTable({ id: 'k', title: 'T', help: 'h', cols: [old, now], head: () => ['c'], resultsOf: (c) => c.results });
+  assert.match(table.querySelector('.cmp-mixed').textContent, /Old OKS convention/);
+  assert.equal(table.querySelector('thead .cmp-fold-tag').textContent, 'old convention');
+  const rows = [...table.querySelectorAll('tbody tr')].filter((r) => !r.classList.contains('cmp-group'));
+  const best = (r) => [...r.querySelectorAll('td')].map((c) => c.classList.contains('best'));
+  assert.deepEqual(best(rows.find((r) => r.querySelector('th').textContent.includes('kp'))), [false, false]);  // one newer value: no best
+  assert.deepEqual(best(rows[0]), [false, true]);  // the box mAP still ranks both
+  const alone = compareTable({ id: 'o', title: 'T', help: 'h', cols: [old, old], head: () => ['c'], resultsOf: (c) => c.results });
+  assert.equal(alone.querySelector('.cmp-mixed'), null);  // old next to old: compared as before
+});
