@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projetos — ActiveLabel</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="ui.css">
+<script src="shell.js"></script><script src="mock.js"></script>
+<style>
+  .toolbar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .toolbar .grow { flex: 1; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--space-4); }
+  .pcard { display: flex; flex-direction: column; overflow: hidden; transition: box-shadow var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out), border-color var(--dur-base); }
+  .pcard:hover { box-shadow: var(--shadow-md); transform: translateY(-1px); border-color: var(--border-default); }
+  .cover { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 2px; height: 148px; background: var(--bg-surface); position: relative; }
+  .cover .media { border-radius: 0; aspect-ratio: auto; }
+  .cover .media:first-child { grid-row: span 2; }
+  .cover .type { position: absolute; left: 10px; top: 10px; background: color-mix(in srgb, var(--bg-surface) 88%, transparent); backdrop-filter: blur(6px); }
+  .pbody { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+  .ptitle { display: flex; align-items: center; gap: 8px; }
+  .ptitle h3 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pmeta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .pmeta div { font-size: var(--text-xs); color: var(--text-tertiary); }
+  .pmeta b { display: block; font: 600 var(--text-md)/1.3 var(--font-mono); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  .steps6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+  .steps6 span { height: 4px; border-radius: 2px; background: var(--bg-sunken); }
+  .steps6 span.d { background: var(--t, var(--accent)); }
+  .steps6 span.r { background: linear-gradient(90deg, var(--t, var(--accent)) 50%, var(--bg-sunken) 50%); }
+  .pfoot { display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--text-tertiary); margin-top: auto; }
+  .pfoot .next { margin-left: auto; color: var(--text-secondary); display: inline-flex; align-items: center; gap: 4px; }
+  .new { border: 1px dashed var(--border-strong); background: transparent; box-shadow: none; display: grid; place-items: center; min-height: 300px; color: var(--text-secondary); text-align: center; gap: 8px; }
+  .new .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); margin: 0 auto 8px; }
+  .new:hover { border-color: var(--accent); color: var(--text-primary); }
+  .activity { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); align-items: start; }
+  .feed { list-style: none; margin: 0; padding: 4px 0; }
+  .feed li { display: flex; gap: 12px; padding: 10px 20px; font-size: var(--text-sm); align-items: flex-start; }
+  .feed .ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--bg-sunken); color: var(--text-secondary); flex: none; }
+  .feed .ic.ok { background: var(--success-soft); color: var(--success-text); }
+  .feed .ic.run { background: var(--accent-soft); color: var(--accent-text); }
+  .feed small { display: block; color: var(--text-tertiary); font-size: var(--text-xs); }
+  @media (max-width: 1200px) { .activity { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .toolbar .select { flex: 1; } .pgrid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body data-nav="projects" data-crumbs="Laboratório de Visão|Projetos">
+<main class="page">
+  <div class="ph">
+    <div>
+      <h1>Projetos</h1>
+      <p>Do conjunto de imagens ao modelo treinado, em seis passos.</p>
+    </div>
+    <div class="actions">
+      <button class="btn"><i data-i="upload"></i>Importar projeto</button>
+      <button class="btn primary"><i data-i="plus"></i>Novo projeto</button>
+    </div>
+  </div>
+
+  <section class="card stats" aria-label="Resumo do workspace">
+    <div class="stat"><div class="eyebrow">Projetos ativos</div><div class="v">7</div><div class="d">2 com treino nesta semana</div></div>
+    <div class="stat"><div class="eyebrow">Imagens</div><div class="v">18.432</div><div class="d"><span class="up">+1.284</span> nos últimos 7 dias</div></div>
+    <div class="stat"><div class="eyebrow">Objetos anotados</div><div class="v">96.210</div><div class="d">87% das imagens com anotação</div></div>
+    <div class="stat"><div class="eyebrow">Melhor mAP50-95</div><div class="v">0,612</div><div class="d"><span class="up">+0,041</span> Inspeção de fábrica</div></div>
+  </section>
+
+  <div class="toolbar">
+    <label class="search" style="display:flex;width:min(320px,100%)"><i data-i="search"></i><input placeholder="Buscar projeto" aria-label="Buscar projeto"></label>
+    <div class="chips chips-single" role="group" aria-label="Filtrar por tipo">
+      <button class="chip" aria-pressed="true">Todos <span class="n">7</span></button>
+      <button class="chip" aria-pressed="false">Detecção <span class="n">3</span></button>
+      <button class="chip" aria-pressed="false">Segmentação <span class="n">2</span></button>
+      <button class="chip" aria-pressed="false">Classificação <span class="n">1</span></button>
+      <button class="chip" aria-pressed="false">Pose <span class="n">1</span></button>
+    </div>
+    <span class="grow"></span>
+    <select class="select" aria-label="Ordenar"><option>Atualizados recentemente</option><option>Nome</option><option>Mais imagens</option></select>
+    <div class="seg hide-s" role="group" aria-label="Visualização"><button aria-pressed="true"><i data-i="grid"></i></button><button aria-pressed="false"><i data-i="menu"></i></button></div>
+  </div>
+
+  <section class="pgrid" id="pgrid" aria-label="Lista de projetos"></section>
+
+  <section class="activity">
+    <div class="card">
+      <div class="card-h"><h2>Jobs em andamento</h2><div class="r"><a class="btn sm ghost" href="#">Ver fila <i data-i="chev"></i></a></div></div>
+      <div class="table-wrap"><table class="t">
+        <thead><tr><th>Job</th><th>Projeto</th><th>Progresso</th><th class="r">Tempo</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><span class="badge info run"><span class="dot"></span>Treinando</span>&nbsp; yolo11s · 640 px</td><td>Inspeção de fábrica — linha 3</td>
+            <td style="min-width:160px"><div style="display:flex;gap:8px;align-items:center"><div class="meter" style="flex:1"><span style="width:62%"></span></div><span class="num faint">62/100</span></div></td><td class="r num">18 min</td><td class="r"><button class="btn sm ghost">Abrir</button></td></tr>
+          <tr><td><span class="badge"><span class="dot"></span>Na fila</span>&nbsp; Análise de curadoria</td><td>Frutas no varejo</td>
+            <td><div class="meter"><span style="width:0"></span></div></td><td class="r num faint">—</td><td class="r"><button class="btn sm ghost">Cancelar</button></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Atividade recente</h2></div>
+      <ul class="feed">
+        <li><span class="ic ok"><i data-i="check"></i></span><div>Treino <b>run-14</b> concluído · mAP50-95 0,612<small>Inspeção de fábrica — linha 3 · há 2 h</small></div></li>
+        <li><span class="ic run"><i data-i="sparkle"></i></span><div>Curadoria encontrou 37 problemas<small>Inspeção de fábrica — linha 3 · ontem</small></div></li>
+        <li><span class="ic"><i data-i="upload"></i></span><div>412 imagens adicionadas à task “Turno noite”<small>Inspeção de fábrica — linha 3 · ontem</small></div></li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script>
+  var P = [
+    ["Inspeção de fábrica — linha 3", "det", "Detecção", 1284, 8, "0,612", [2,2,2,2,1,0], "Treino em andamento", 3],
+    ["Folhas de café — doenças", "seg", "Segmentação", 3410, 5, "0,548", [2,2,2,2,2,2], "Comparar modelos", 11],
+    ["Frutas no varejo", "det", "Detecção", 2108, 14, "—", [2,2,1,0,0,0], "Analisar curadoria", 21],
+    ["Raio-X de bagagem", "det", "Detecção", 6020, 6, "0,401", [2,2,2,2,2,0], "Publicar modelo", 33],
+    ["Postura em academia", "pose", "Pose", 940, 17, "—", [2,1,0,0,0,0], "Anotar 214 imagens", 41],
+    ["Qualidade de grãos", "cls", "Classificação", 4670, 4, "0,93 top-1", [2,2,2,2,2,2], "Tudo pronto", 52]
+  ];
+  var tvar = { det: "--type-detection", seg: "--type-segmentation", cls: "--type-classification", pose: "--type-pose" };
+  var html = P.map(function (p) {
+    var steps = p[6].map(function (s) { return '<span class="' + (s === 2 ? "d" : s === 1 ? "r" : "") + '"></span>'; }).join("");
+    var done = p[6].filter(function (s) { return s === 2; }).length;
+    return '<a class="card pcard" href="project.html" style="--t:var(' + tvar[p[1]] + ')">' +
+      '<div class="cover">' +
+      '<div class="media">' + ALthumb(p[8], p[1] === "cls" ? 0 : 3) + '</div><div class="media">' + ALthumb(p[8] + 1, p[1] === "cls" ? 0 : 2) +
+      '</div><div class="media">' + ALthumb(p[8] + 2, p[1] === "cls" ? 0 : 2) + '</div>' +
+      '<span class="type ' + p[1] + '">' + p[2] + '</span></div>' +
+      '<div class="pbody"><div class="ptitle"><h3 title="' + p[0] + '">' + p[0] + '</h3><button class="btn sm ghost icon" aria-label="Mais ações" onclick="event.preventDefault()">' + ALicon("more") + '</button></div>' +
+      '<div class="pmeta"><div><b>' + p[3].toLocaleString("pt-BR") + '</b>imagens</div><div><b>' + p[4] + '</b>classes</div><div><b>' + p[5] + '</b>melhor modelo</div></div>' +
+      '<div><div class="steps6" aria-label="' + done + ' de 6 passos concluídos">' + steps + '</div></div>' +
+      '<div class="pfoot"><span class="num">' + done + '/6</span> passos<span class="next">' + p[7] + ALicon("chev") + '</span></div></div></a>';
+  }).join("");
+  html += '<button class="card new"><div><div class="ic">' + ALicon("plus", "lg") + '</div><b>Novo projeto</b><div class="faint" style="font-size:12px;margin-top:4px">Detecção, segmentação, classificação ou pose</div></div></button>';
+  document.getElementById("pgrid").innerHTML = html;
+</script>
+</body>
+</html>

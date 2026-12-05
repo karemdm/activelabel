@@ -102,7 +102,7 @@ src/activelabel/
                          workers/
   i18n/                  en.json, pt.json
   web/                   app.py, state.py, guard.py (LocalOnly), errors.py, one *_api.py router per area, pages.py,
-                         templates/*.html, static/js/ (ES modules) and app.css
+                         templates/*.html, static/js/ (ES modules), tokens.css and app.css
 tests/activelabel/       mirrors src/activelabel; tests/helpers has shared fakes and builders
 docs/                    this documentation
 ```
@@ -288,7 +288,7 @@ npx playwright install chromium     # Linux CI also needs --with-deps
 - Python tests that read the interface's JavaScript use `js_source()` (`tests/helpers/frontend.py`), which
   joins every `.js` file under `web/static` (subfolders included), so they keep working as `static/js/` is
   split into more modules.
-- **Static files and the browser cache.** `base.html` links `app.css` and `js/main.js` with `?v=<hash>` of the
+- **Static files and the browser cache.** `base.html` links `tokens.css`, `app.css` and `js/main.js` with `?v=<hash>` of the
   content of every file under `web/static` (`pages.asset_version()`, recomputed when a file changes, so a
   `git pull` under a running server is enough). The modules that `main.js` imports have no version in their address
   (a relative import inherits no query string), so `/static` answers with `Cache-Control: no-cache` and the ETag

@@ -20,6 +20,7 @@ REQUIRED = [
     "activelabel/web/static/js/main.js",
     "activelabel/web/static/js/*/*.js",
     "activelabel/web/static/app.css",
+    "activelabel/web/static/tokens.css",
     "activelabel/i18n/*.json",
     "activelabel/training/workers/*.py",
 ]

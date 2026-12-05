@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Imagens — ActiveLabel</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="ui.css">
+<script src="shell.js"></script><script src="mock.js"></script>
+<style>
+  .gl { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+  .filters { position: sticky; top: calc(var(--topbar-h) + 16px); max-height: calc(100vh - var(--topbar-h) - 32px); overflow: auto; }
+  .fsec { padding: 14px 16px; border-bottom: 1px solid var(--border-subtle); }
+  .fsec:last-child { border-bottom: 0; }
+  .fsec h3 { margin: 0 0 10px; font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-secondary); display: flex; align-items: center; }
+  .fsec h3 button { margin-left: auto; font-size: var(--text-xs); color: var(--accent-text); background: none; border: 0; cursor: pointer; padding: 0; }
+  .opt { display: flex; align-items: center; gap: 10px; height: 30px; font-size: var(--text-sm); cursor: pointer; border-radius: var(--radius-xs); }
+  .opt .n { margin-left: auto; font: 12px var(--font-mono); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+  .opt .mini { width: 44px; height: 4px; border-radius: 2px; background: var(--bg-sunken); overflow: hidden; }
+  .opt .mini span { display: block; height: 100%; background: var(--c); }
+  .tb { position: sticky; top: var(--topbar-h); z-index: 5; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: 10px 0; background: var(--bg-canvas); }
+  .tb .grow { flex: 1; }
+  .active-f { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: var(--text-xs); color: var(--text-tertiary); }
+  .fchip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 8px; border-radius: var(--radius-xs); background: var(--accent-soft); color: var(--accent-text); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+  .fchip button { all: unset; cursor: pointer; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; }
+  .fchip button svg { width: 12px; height: 12px; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--th, 200px), 1fr)); gap: 12px; }
+  .th { position: relative; border-radius: var(--radius-md); background: var(--bg-surface); border: 1px solid var(--border-subtle); padding: 4px; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); cursor: pointer; }
+  .th:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); }
+  .th.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .th .media { border-radius: 6px; }
+  .th .ck { position: absolute; top: 10px; left: 10px; z-index: 2; opacity: 0; transition: opacity var(--dur-fast); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .th:hover .ck, .th.sel .ck, .thumbs.selecting .ck { opacity: 1; }
+  .th .flag { position: absolute; top: 10px; right: 10px; z-index: 2; }
+  .th .cap { display: flex; align-items: center; gap: 6px; padding: 8px 4px 4px; font-size: var(--text-xs); }
+  .th .cap .fn { font-family: var(--font-mono); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .th .cap .obj { display: inline-flex; gap: 2px; }
+  .th .cap .obj i { width: 6px; height: 6px; border-radius: 2px; background: var(--c); }
+  .no-ann .media::after { content: "Sem anotação"; position: absolute; inset: auto 8px 8px auto; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: rgba(11,12,17,.7); color: #fff; }
+  .hide-boxes .box { display: none; }
+  .selbar { position: sticky; bottom: 16px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--radius-lg);
+    background: var(--gray-900); color: #eceef3; box-shadow: var(--shadow-lg); width: max-content; max-width: 100%; font-size: var(--text-sm); flex-wrap: wrap; }
+  [data-theme="dark"] .selbar { background: var(--gray-800); border: 1px solid var(--border-strong); }
+  .selbar .btn { background: transparent; color: inherit; border-color: rgba(255,255,255,.14); box-shadow: none; }
+  .selbar .btn:hover { background: rgba(255,255,255,.08); }
+  .selbar .btn.primary { background: var(--iris-500); border-color: transparent; }
+  .range { display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--text-tertiary); }
+  .range input { width: 90px; }
+  .fbtn { display: none !important; }
+  @media (max-width: 960px) {
+    .gl { grid-template-columns: minmax(0, 1fr); }
+    .filters { display: none; }
+    .fbtn { display: inline-flex !important; }
+  }
+  @media (max-width: 560px) {
+    .thumbs { --th: 150px !important; gap: 8px; }
+    .tb .search { display: none; }
+    .selbar { font-size: var(--text-xs); } .selbar .lbl { display: none; }
+  }
+</style>
+</head>
+<body data-nav="project" data-project="Inspeção de fábrica — linha 3" data-step="1" data-crumbs="Laboratório de Visão|Projetos|Inspeção de fábrica — linha 3|Imagens">
+<main class="page" style="gap:var(--space-3)">
+  <div class="ph">
+    <div><h1>Imagens <span class="num faint" style="font-size:var(--text-lg);font-weight:500">1.284</span></h1>
+      <p>Navegue, filtre e selecione imagens para anotar, revisar ou mover entre tasks.</p></div>
+    <div class="actions">
+      <button class="btn"><i data-i="download"></i>Exportar</button>
+      <button class="btn primary"><i data-i="upload"></i>Adicionar imagens</button>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Tasks">
+    <button role="tab" aria-selected="true">Todas <span class="n">1.284</span></button>
+    <button role="tab" aria-selected="false">Turno manhã <span class="n">448</span></button>
+    <button role="tab" aria-selected="false">Turno tarde <span class="n">424</span></button>
+    <button role="tab" aria-selected="false">Turno noite <span class="n">412</span></button>
+  </div>
+
+  <div class="gl">
+    <aside class="card filters" aria-label="Filtros">
+      <div class="fsec"><h3>Status</h3>
+        <label class="opt"><input type="checkbox" class="check" checked>Anotadas<span class="n">1.181</span></label>
+        <label class="opt"><input type="checkbox" class="check">Sem anotação<span class="n">103</span></label>
+        <label class="opt"><input type="checkbox" class="check">Com problema de curadoria<span class="n">37</span></label>
+      </div>
+      <div class="fsec"><h3>Classes <button>Limpar</button></h3><div id="cls"></div></div>
+      <div class="fsec"><h3>Tamanho do objeto</h3>
+        <div class="seg" role="group" style="display:flex"><button aria-pressed="true" style="flex:1">Todos</button><button aria-pressed="false" style="flex:1">Pequenos</button><button aria-pressed="false" style="flex:1">Médios</button><button aria-pressed="false" style="flex:1">Grandes</button></div>
+      </div>
+      <div class="fsec"><h3>Objetos por imagem</h3>
+        <div style="display:flex;gap:8px;align-items:center"><input class="input num" value="1" style="width:70px" aria-label="Mínimo"><span class="faint">até</span><input class="input num" value="40" style="width:70px" aria-label="Máximo"></div>
+      </div>
+      <div class="fsec"><h3>Divisão (v3)</h3>
+        <label class="opt"><input type="checkbox" class="check">Treino<span class="n">826</span></label>
+        <label class="opt"><input type="checkbox" class="check">Validação<span class="n">237</span></label>
+        <label class="opt"><input type="checkbox" class="check">Teste<span class="n">118</span></label>
+      </div>
+    </aside>
+
+    <section style="min-width:0">
+      <div class="tb">
+        <button class="btn fbtn"><i data-i="filter"></i>Filtros <span class="badge info">2</span></button>
+        <label class="search" style="width:240px"><i data-i="search"></i><input placeholder="Nome do arquivo" aria-label="Buscar por nome"></label>
+        <div class="active-f"><span class="fchip">Anotadas<button aria-label="Remover filtro"><i data-i="x"></i></button></span><span class="fchip">capacete<button aria-label="Remover filtro"><i data-i="x"></i></button></span><span class="hide-s">· 742 resultados</span></div>
+        <span class="grow"></span>
+        <label class="opt hide-s" style="height:auto"><input type="checkbox" class="switch" id="ov" checked> Caixas</label>
+        <div class="range hide-s"><i data-i="zoom"></i><input type="range" min="140" max="320" value="200" id="sz" aria-label="Tamanho das miniaturas"></div>
+        <select class="select" aria-label="Ordenar"><option>Mais recentes</option><option>Mais objetos</option><option>Menos objetos</option><option>Nome</option><option>Unicidade</option></select>
+      </div>
+      <div class="thumbs selecting" id="thumbs"></div>
+      <div style="height:16px"></div>
+      <div class="selbar" role="region" aria-label="Seleção"><b class="num">3</b><span class="lbl">selecionadas</span>
+        <button class="btn sm">Mover para task</button><button class="btn sm">Marcar para revisão</button><button class="btn sm primary">Anotar no CVAT</button>
+        <button class="btn sm icon" aria-label="Limpar seleção" style="border:0"><i data-i="x"></i></button></div>
+    </section>
+  </div>
+</main>
+<script>
+  var counts = [2140, 1810, 1302, 611, 482, 301, 210, 48];
+  document.getElementById("cls").innerHTML = ALclasses.map(function (c, i) {
+    return '<label class="opt"><input type="checkbox" class="check"' + (i === 1 ? " checked" : "") + '><span class="sw" style="background:' + c[1] + '"></span>' + c[0] +
+      '<span class="n">' + counts[i].toLocaleString("pt-BR") + '</span></label>';
+  }).join("");
+  var h = "", sel = [2, 5, 6];
+  for (var i = 0; i < 30; i++) {
+    var n = i === 9 || i === 22 ? 0 : 1 + (i * 7) % 5, s = sel.indexOf(i) >= 0;
+    var flag = i === 4 ? '<span class="badge warn flag">Desfocada</span>' : i === 13 ? '<span class="badge err flag">Duplicata</span>' : "";
+    var dots = ""; for (var k = 0; k < Math.min(n, 4); k++) dots += '<i style="--c:' + ALclasses[(i + k) % 8][1] + '"></i>';
+    h += '<div class="th' + (s ? " sel" : "") + (n ? "" : " no-ann") + '"><input type="checkbox" class="check ck" aria-label="Selecionar"' + (s ? " checked" : "") + '>' + flag +
+      '<div class="media">' + ALthumb(100 + i, n, i % 3 === 0) + '</div><div class="cap"><span class="fn">linha3_' + String(20481 + i * 13) + '.jpg</span>' +
+      (n ? '<span class="obj">' + dots + '</span><span class="num faint">' + n + '</span>' : "") + "</div></div>";
+  }
+  var T = document.getElementById("thumbs"); T.innerHTML = h;
+  document.getElementById("sz").addEventListener("input", function (e) { T.style.setProperty("--th", e.target.value + "px"); });
+  document.getElementById("ov").addEventListener("change", function (e) { T.classList.toggle("hide-boxes", !e.target.checked); });
+  T.addEventListener("click", function (e) { var t = e.target.closest(".th"); if (!t) return; t.classList.toggle("sel"); t.querySelector(".ck").checked = t.classList.contains("sel"); });
+</script>
+</body>
+</html>

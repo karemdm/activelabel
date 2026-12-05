@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposta visual — ActiveLabel</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="ui.css">
+<script src="shell.js"></script>
+<style>
+  .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-4); }
+  .lk { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; transition: box-shadow var(--dur-base), border-color var(--dur-base); }
+  .lk:hover { box-shadow: var(--shadow-md); border-color: var(--accent); }
+  .lk b { display: flex; align-items: center; gap: 8px; font-size: var(--text-lg); }
+  .lk b svg:last-child { margin-left: auto; color: var(--text-tertiary); }
+  .lk span { color: var(--text-secondary); font-size: var(--text-sm); }
+  .sw-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .swatch { border-radius: var(--radius-md); border: 1px solid var(--border-subtle); overflow: hidden; font-size: var(--text-xs); }
+  .swatch div { height: 48px; }
+  .swatch p { margin: 0; padding: 6px 8px; font-family: var(--font-mono); color: var(--text-secondary); }
+  .demo { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .type-scale p { margin: 0 0 6px; }
+</style>
+</head>
+<body data-nav="" data-crumbs="Proposta visual|Índice">
+<main class="page">
+  <div class="ph"><div><h1>ActiveLabel — proposta visual “Instrument”</h1>
+    <p>Mockups estáticos. Use o botão de tema na barra superior (ou <span class="mono">?theme=dark</span>) para ver o modo escuro.</p></div></div>
+
+  <section class="links">
+    <a class="card lk" href="projects.html"><b><i data-i="folder"></i>Projetos<i data-i="arrowR"></i></b><span>Home: resumo do workspace, cards com capa e progresso dos 6 passos, jobs e atividade.</span></a>
+    <a class="card lk" href="project.html"><b><i data-i="grid"></i>Visão geral do projeto<i data-i="arrowR"></i></b><span>Pipeline Dados → Modelo, saúde dos dados, treino em andamento, próximo passo.</span></a>
+    <a class="card lk" href="gallery.html"><b><i data-i="image"></i>Galeria<i data-i="arrowR"></i></b><span>Filtros laterais, chips ativos, caixas nas miniaturas, tamanho, seleção em lote.</span></a>
+    <a class="card lk" href="curation.html"><b><i data-i="sparkle"></i>Curadoria<i data-i="arrowR"></i></b><span>Resultado primeiro: contagem por problema, grupos para decidir, mapa ao lado.</span></a>
+    <a class="card lk" href="training.html"><b><i data-i="chart"></i>Treinamento<i data-i="arrowR"></i></b><span>Tabela de runs ordenável e curvas comparadas com crosshair e tooltip.</span></a>
+  </section>
+
+  <section class="card"><div class="card-h"><h2>Cores principais</h2></div><div class="card-b sw-row">
+    <div class="swatch"><div style="background:var(--bg-canvas)"></div><p>bg-canvas</p></div>
+    <div class="swatch"><div style="background:var(--bg-surface)"></div><p>bg-surface</p></div>
+    <div class="swatch"><div style="background:var(--shell-bg)"></div><p>shell-bg</p></div>
+    <div class="swatch"><div style="background:var(--accent)"></div><p>accent (Iris)</p></div>
+    <div class="swatch"><div style="background:var(--accent-soft)"></div><p>accent-soft</p></div>
+    <div class="swatch"><div style="background:var(--success)"></div><p>success</p></div>
+    <div class="swatch"><div style="background:var(--warning)"></div><p>warning</p></div>
+    <div class="swatch"><div style="background:var(--danger)"></div><p>danger</p></div>
+    <div class="swatch"><div style="background:var(--lime-400)"></div><p>signal (em execução)</p></div>
+  </div>
+  <div class="card-b sw-row" style="padding-top:0">
+    <div class="swatch"><div style="background:var(--series-1)"></div><p>series-1</p></div><div class="swatch"><div style="background:var(--series-2)"></div><p>series-2</p></div>
+    <div class="swatch"><div style="background:var(--series-3)"></div><p>series-3</p></div><div class="swatch"><div style="background:var(--series-4)"></div><p>series-4</p></div>
+    <div class="swatch"><div style="background:var(--series-5)"></div><p>series-5</p></div><div class="swatch"><div style="background:var(--series-6)"></div><p>series-6</p></div>
+    <div class="swatch"><div style="background:var(--series-7)"></div><p>series-7</p></div><div class="swatch"><div style="background:var(--series-8)"></div><p>series-8</p></div>
+  </div></section>
+
+  <section class="card"><div class="card-h"><h2>Componentes</h2></div><div class="card-b" style="display:grid;gap:16px">
+    <div class="demo"><button class="btn primary"><i data-i="plus"></i>Primário</button><button class="btn">Secundário</button><button class="btn ghost">Ghost</button><button class="btn danger">Excluir</button><button class="btn" disabled>Desabilitado</button><button class="btn sm">Pequeno</button><button class="btn icon" aria-label="Mais"><i data-i="more"></i></button></div>
+    <div class="demo"><input class="input" placeholder="Input 34 px"><select class="select"><option>Select 34 px</option></select><label class="opt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="check" checked>Checkbox</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="switch" checked>Switch</label><div class="seg" role="group"><button aria-pressed="true">Dia</button><button aria-pressed="false">Semana</button></div></div>
+    <div class="demo"><span class="badge ok"><span class="dot"></span>Concluído</span><span class="badge info run"><span class="dot"></span>Treinando</span><span class="badge warn">Desfocada</span><span class="badge err"><span class="dot"></span>Falhou</span><span class="badge">Rascunho</span><span class="type det">Detecção</span><span class="type seg">Segmentação</span><span class="type cls">Classificação</span><span class="type pose">Pose</span></div>
+    <div class="type-scale"><p style="font:600 32px/1.1 var(--font-mono);letter-spacing:-.03em">0,612</p><p style="font:600 24px/1.2 var(--font-display)">Título de página 24</p><p style="font:600 16px var(--font-sans)">Título de card 16</p><p>Corpo 14 — texto de interface e descrições.</p><p class="faint" style="font-size:12px">Meta 12 — datas, contagens, legendas.</p></div>
+    <div class="empty"><div class="ic"><i data-i="image" class="lg"></i></div><b style="color:var(--text-primary)">Nenhuma imagem ainda</b><span>Arraste imagens ou uma pasta para criar a primeira task.</span><button class="btn primary"><i data-i="upload"></i>Adicionar imagens</button></div>
+  </div></section>
+</main>
+</body>
+</html>
