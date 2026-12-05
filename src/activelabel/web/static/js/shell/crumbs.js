@@ -1,0 +1,37 @@
+/* The breadcrumb of the top bar: Projects / project / step. The last crumb is the page itself (no link,
+ * aria-current); on a phone only that one shows. */
+import { el, fill } from './dom.js';
+import { t } from './i18n.js';
+
+/**
+ * The crumbs of a page.
+ * @param {string} page The page the server rendered (body[data-page]).
+ * @param {{ projectId?: string, project?: { name: string } | null, step?: string | null }} [o] On the project
+ *   page: its id, the project once read, and the step shown.
+ * @returns {{ label: string, href?: string }[]} The crumbs, the current page last and without a link.
+ */
+export function crumbsFor(page, o = {}) {
+  const projects = { label: t('nav.projects'), href: '/' };
+  if (page === 'new') return [projects, { label: t('new.title') }];
+  if (page === 'import') return [projects, { label: t('import.title') }];
+  if (page === 'notfound') return [projects, { label: t('notfound.title') }];
+  if (page === 'project') {
+    const name = o.project && o.project.name ? o.project.name : `${t('project.title')} #${o.projectId || ''}`;
+    if (!o.step) return [projects, { label: name }];
+    return [projects, { label: name, href: `/projects/${encodeURIComponent(o.projectId || '')}` }, { label: t(`step.${o.step}`) }];
+  }
+  return [{ label: t('nav.projects') }];
+}
+
+/**
+ * Draws the crumbs in the top bar's breadcrumb.
+ * @param {{ label: string, href?: string }[]} crumbs The crumbs, from crumbsFor().
+ * @param {HTMLElement | null} [nav] The breadcrumb; the one of the page by default.
+ * @returns {void}
+ */
+export function setCrumbs(crumbs, nav = document.getElementById('crumbs')) {
+  if (!nav) return;
+  const last = crumbs.length - 1;
+  fill(nav, el('ol', null, ...crumbs.map((c, i) => el('li', null,
+    i === last || !c.href ? el('span', { 'aria-current': i === last ? 'page' : null }, c.label) : el('a', { href: c.href }, c.label)))));
+}

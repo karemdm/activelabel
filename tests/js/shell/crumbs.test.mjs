@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><nav id="crumbs"></nav></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { crumbsFor, setCrumbs } = await import('../../../src/activelabel/web/static/js/shell/crumbs.js');
+
+setMessages({
+  'nav.projects': 'Projects', 'new.title': 'New project', 'import.title': 'Import a project',
+  'notfound.title': 'Page not found', 'project.title': 'Project', 'step.training': 'Training',
+}, 'en');
+
+test('every page has its crumbs, the page itself last and without a link', () => {
+  assert.deepEqual(crumbsFor('projects'), [{ label: 'Projects' }]);
+  assert.deepEqual(crumbsFor('new'), [{ label: 'Projects', href: '/' }, { label: 'New project' }]);
+  assert.deepEqual(crumbsFor('import'), [{ label: 'Projects', href: '/' }, { label: 'Import a project' }]);
+  assert.deepEqual(crumbsFor('notfound'), [{ label: 'Projects', href: '/' }, { label: 'Page not found' }]);
+});
+
+test('the project page names the project, then the step shown', () => {
+  assert.deepEqual(crumbsFor('project', { projectId: '7' }), [{ label: 'Projects', href: '/' }, { label: 'Project #7' }]);
+  assert.deepEqual(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, step: 'training' }), [
+    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7' }, { label: 'Training' },
+  ]);
+});
+
+test('setCrumbs draws links and marks the last crumb as the current page', () => {
+  setCrumbs(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, step: 'training' }));
+  const items = [...document.querySelectorAll('#crumbs li')];
+  assert.equal(items.length, 3);
+  assert.equal(items[0].querySelector('a').getAttribute('href'), '/');
+  assert.equal(items[1].querySelector('a').getAttribute('href'), '/projects/7');
+  assert.equal(items[2].querySelector('[aria-current="page"]').textContent, 'Training');
+  assert.equal(items[2].querySelector('a'), null);
+  setCrumbs(crumbsFor('projects'), null);  // no breadcrumb on the page: nothing to draw, no error
+});

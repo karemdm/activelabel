@@ -5,6 +5,7 @@
   "nav.projects": "Projetos",
   "nav.language": "Idioma",
   "nav.theme": "Alternar entre tema claro e escuro",
+  "nav.breadcrumb": "Caminho da página",
   "common.loading": "Carregando…",
   "common.cancel": "Cancelar",
   "common.close": "Fechar",
