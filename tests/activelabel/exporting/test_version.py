@@ -111,13 +111,15 @@ def test_round_trip_gives_the_same_annotations(tmp_path, fmt, task):
     assert "images/train/sub dir/cão.png" in _names(archive)
 
 
-def test_segmentation_with_two_rings_becomes_two_yolo_objects(tmp_path):
+def test_segmentation_with_two_rings_stays_one_yolo_object(tmp_path):
+    """#880: the rings of an object in two parts are joined into one YOLO line."""
     project_dir, manifest, ids = _setup(tmp_path, ["a.png"])
-    ring = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4]]
-    _version(project_dir, "segmentation", {"train": ids}, {ids[0]: [Label("cão", polygons=[ring, ring])]})
+    left, right = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4]], [[0.6, 0.6], [0.9, 0.6], [0.9, 0.9]]
+    _version(project_dir, "segmentation", {"train": ids}, {ids[0]: [Label("cão", polygons=[left, right])]})
     archive = tmp_path / "out.zip"
     export_version(project_dir, 1, "yolo", archive)
-    assert len(_reimport(archive, "yolo", tmp_path / "x", manifest)[ids[0]]) == 2
+    (back,) = _reimport(archive, "yolo", tmp_path / "x", manifest)[ids[0]]
+    assert back.label == "cão" and back.bbox == pytest.approx([0.1, 0.1, 0.8, 0.8])
 
 
 def test_yolo_layout_and_data_yaml(tmp_path):

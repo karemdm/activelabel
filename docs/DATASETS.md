@@ -324,7 +324,8 @@ fold (`fold_1`...) and `test`.
   would share a name (ignoring case and extension) in one folder get the first characters of their id added.
   Classes become folder names the same way in classification, so a class called `a/b` is the folder `a_b`.
 - **What is not kept**: score, track, tags and the model of a label. A segmentation object with several
-  rings becomes one YOLO object per ring (the same as importing it again). YOLO classification has no
+  rings stays one YOLO object: its rings are joined into one polygon by a zero-width cut between their closest
+  points, as Ultralytics does when it converts COCO (importing it again gives one object with that polygon). YOLO classification has no
   class list: the classes are the folders. A pose export uses the keypoint schema frozen in the version
   (docs/DESIGN.md): the COCO categories carry its point names and skeleton, and a YOLO `data.yaml` its `flip_idx`
   (the left/right pairs; omitted while they are undefined). A version made before the schema, or one whose schema

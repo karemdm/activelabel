@@ -15,6 +15,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 - **Boxes to masks keeps the drawn box** (#879). The object gets the outline SAM made and keeps the box a
   person drew, instead of taking the box of the outline (which was one pixel smaller and moved with the mask).
+- **An object in several parts is one object in YOLO** (#880). The YOLO worker and the YOLO export wrote one
+  line per ring, so an object in several parts became several instances there, but one in the other workers
+  and the COCO export. Its rings are now joined into one polygon (a zero-width cut between the closest
+  points). For YOLO segmentation models trained from now on on such objects the ground truth has fewer
+  instances: their mask mAP is not comparable to that of earlier versions trained on the same data.
 - **One pixel convention for polygons** (#879). Polygons made from masks (SAM, segmentation models) now follow
   the pixel edges, like those of CVAT and COCO, instead of the centres of the border pixels, and the training
   workers fill a polygon as pycocotools does instead of with PIL. Before, the mask of a drawn polygon came out
