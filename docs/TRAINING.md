@@ -392,8 +392,8 @@ loss and validation metric per epoch (live curves), cancel. At the end the test 
 version has one) is evaluated with the best epoch.
 
 Besides the selection metric, the results of a keypoint model carry the object-keypoint-similarity mAP
-(`kp_map50`, `kp_map50_95`, as in COCO but with the same tolerance `1/K` for every one of the `K` points,
-because COCO's per-point values exist only for the 17 body points) and PCK@0.1; those of an instance
+(`kp_map50`, `kp_map50_95`, as in COCO: the tolerance of each point is described under *Metrics*) and
+PCK@0.1; those of an instance
 segmentation model carry the mask mAP (`mask_map50`, `mask_map50_95`). The selection metric of both stays the
 box mAP.
 
@@ -444,7 +444,7 @@ cases, and against hand-computed examples (`tests/activelabel/training/test_metr
 | mIoU, mean Dice | mean over the object classes | the background is left out of the means (reported as `background_iou`); a class absent from truth and prediction is left out |
 | Pixel accuracy | correct pixels / pixels | background included |
 | AP, mAP50, mAP50-95 (box, mask) | COCO: detections ranked by score over the whole part; greedy match, per image, to the unmatched object of the class with the highest IoU ≥ t; precision made monotone; mean of the precision at 101 recall points (0, 0.01 … 1; 0 beyond the last recall reached) | mAP50 at IoU 0.50 (required among the thresholds), mAP50-95 the mean over 0.50:0.05:0.95; mean over the classes with ground truth in the part. Every detection the model returns is used (up to 100 per image): `score_thresh` only limits what a saved model shows or pre-annotates |
-| Keypoint mAP (`kp_map50`, `kp_map50_95`) | AP as above with OKS instead of IoU: OKS = mean over the labelled points of exp(−d² / (2·s²·(2σ)²)) | s² = area of the object's box, σ = 1/K for every point; a pose without any labelled point is ignored (not counted, and a detection on it is neither a hit nor a miss), as COCO does |
+| Keypoint mAP (`kp_map50`, `kp_map50_95`) | AP as above with OKS instead of IoU: OKS = mean over the labelled points of exp(−d² / (2·s²·(2σ)²)) | s² = 0.53 × the area of the object's box (COCO's ratio of a person's outline to its box, also Ultralytics'); σ per point (#878): the `sigmas` of the keypoint schema when it has one per point, COCO's 17 values when the points are COCO's body (`nose`, `left_eye` … `right_ankle`, in that order), otherwise 0.07 for every point, whatever their number; `results.json` keeps them as `oks: {sigmas, area_factor}`. A pose without any labelled point is ignored (not counted, and a detection on it is neither a hit nor a miss), as COCO does. Results without `oks` were measured with σ = 1/K and s² = the whole box area: their keypoint mAP is higher, the more so the fewer the points (a point 20 % of the box side off had OKS 0.98 with 2 points; it is now 0.15), and is not comparable with newer runs |
 | PCK@0.1 | labelled points within 0.1 × the longer side of the object's box / labelled points | predictions with score ≥ 0.5 are paired with objects of the same class at box IoU ≥ 0.5 (greedy by score); the points of an unpaired object count as wrong |
 | MAE, RMSE, R² (regression) | per target: mean absolute error, root of the mean squared error, 1 − squared error / total variance, over the images with a value of the target | `mae`, `rmse` and `r2` are the means over the targets that have values; R² is 0 when the real values of a target do not vary; `per_target` has each target's scores and `count`; `points` keeps up to 2000 `[real, predicted]` pairs over the targets for the charts |
 | K-fold mean ± std | mean of the per-fold validation values and their **population** standard deviation (ddof = 0) | not a pooled metric over all folds; folds have about the same size |

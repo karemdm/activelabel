@@ -47,7 +47,7 @@ from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Job, JobFunction, JobManager, Progress
-from activelabel.keypoints import schema_for
+from activelabel.keypoints import schema_for, sigmas_for
 from activelabel.labels import Label, geometry_problem
 from activelabel.scheduler import Scheduler, device_lane
 from activelabel.storage import now, write_json
@@ -409,6 +409,8 @@ def build_spec(
             extra["num_keypoints"] = expected_points or 0
             if not extra["num_keypoints"]:
                 raise RunnerError("The labels have no keypoints.")
+            # the OKS tolerance of each point in the keypoint mAP (#878)
+            extra["keypoint_sigmas"] = sigmas_for(version.get("keypoints"), extra["num_keypoints"])
     params = config.effective_params(model)
     points = extra.get("num_keypoints", 0)
     default_pairs = schema_for(version.get("keypoints"), points)["flip_pairs"] if points else None

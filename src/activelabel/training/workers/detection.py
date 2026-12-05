@@ -37,7 +37,7 @@ from torchvision.transforms.functional import pil_to_tensor
 
 try:
     from activelabel.training.workers import augment, curves, hf_models, options
-    from activelabel.training.workers.coco_metrics import DetectionEvaluation, box_iou
+    from activelabel.training.workers.coco_metrics import DetectionEvaluation, box_iou, oks_convention
     from activelabel.training.workers.common import (
         SpecError,
         emit,
@@ -52,7 +52,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import curves  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from coco_metrics import DetectionEvaluation, box_iou  # type: ignore[no-redef]
+    from coco_metrics import DetectionEvaluation, box_iou, oks_convention  # type: ignore[no-redef]
     from common import (  # type: ignore[no-redef]
         SpecError,
         emit,
@@ -621,7 +621,7 @@ def evaluate(
     Args:
         model: The detection model (put in eval mode here).
         loader: Data loader of ``(images, targets)`` batches.
-        spec: The job spec (``task`` and ``classes``).
+        spec: The job spec (``task``, ``classes`` and, for keypoints, ``keypoint_sigmas``).
         device: Torch device name.
         torch: The torch module.
         threshold: The confidence suggested by the validation part, when this is another part (the test);
@@ -634,14 +634,15 @@ def evaluate(
         matrix of objects at the suggested threshold (``curves.ConfusionAccumulator``).
     """
     task, classes = spec["task"], spec["classes"]
+    evaluation = DetectionEvaluation(len(classes), task, spec.get("keypoint_sigmas"))
     model.eval()
     kept = get_score_thresh(model)
     if kept is None:  # not a torchvision detector (a stand-in): nothing to lower
-        result, confusion = _evaluate_batches(model, loader, task, classes, device, torch)
+        result, confusion = _evaluate_batches(model, loader, task, evaluation, classes, device, torch)
     else:
         set_score_thresh(model, EVAL_SCORE_THRESH)
         try:
-            result, confusion = _evaluate_batches(model, loader, task, classes, device, torch)
+            result, confusion = _evaluate_batches(model, loader, task, evaluation, classes, device, torch)
         finally:
             set_score_thresh(model, kept)
     if threshold is None:
@@ -651,7 +652,13 @@ def evaluate(
 
 
 def _evaluate_batches(
-    model: Any, loader: Any, task: str, classes: list[str], device: str, torch: Any
+    model: Any,
+    loader: Any,
+    task: str,
+    evaluation: DetectionEvaluation,
+    classes: list[str],
+    device: str,
+    torch: Any,
 ) -> tuple[dict[str, Any], Any]:
     """The metrics of :func:`evaluate`, computed over the loader with the model as it is.
 
@@ -659,6 +666,7 @@ def _evaluate_batches(
         model: The detection model, in eval mode.
         loader: Data loader of ``(images, targets)`` batches.
         task: ``detection``, ``instance`` or ``keypoints``.
+        evaluation: an empty evaluator for the part (it holds the keypoint tolerances).
         classes: The project's class names.
         device: Torch device name.
         torch: The torch module.
@@ -667,7 +675,6 @@ def _evaluate_batches(
         The dict of :func:`evaluate` without the suggestions and the matrix, and the images of the part as a
         ``curves.ConfusionAccumulator`` (the matrix needs the suggested threshold, known only at the end).
     """
-    evaluation = DetectionEvaluation(len(classes), task)
     correct = total = 0
     with torch.no_grad():
         for images, targets in loader:
@@ -944,6 +951,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         "val": {**best["scores"], "classes": classes},
         "test": None,
     }
+    if task == "keypoints":
+        results["oks"] = oks_convention(spec.get("keypoint_sigmas"), int(spec.get("num_keypoints") or 0))
     if parts.get("test"):
         emit("progress", phase="evaluating", epoch=ran, epochs=epochs)
         state = torch.load(out / "best.pt", map_location=device)

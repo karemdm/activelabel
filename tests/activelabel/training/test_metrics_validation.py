@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 from worker_loader import load_worker
 
+from activelabel import keypoints as kp
 from activelabel.training.runner import rank_children
 from activelabel.training.workers import coco_metrics
 
@@ -406,13 +407,15 @@ def test_oks_worked_example():
     gt = np.array([[[10.0, 10.0, 2.0], [30.0, 30.0, 2.0]]])
     pred = np.array([[[12.0, 14.0, 1.0], [30.0, 30.0, 1.0]]])
     areas = np.array([100.0])
-    # K = 2 -> sigma = 1/K = 0.5, variance (2 * sigma)^2 = 1, denominator 2 * variance * area = 200
+    sigmas = [0.5, 0.5]
+    # sigma 0.5 -> variance (2 * sigma)^2 = 1, denominator 2 * variance * area = 200
     # point 1: d^2 = 2^2 + 4^2 = 20 -> exp(-20 / 200) = exp(-0.1); point 2 is exact -> exp(0) = 1
-    assert coco_metrics.oks_matrix(pred, gt, areas)[0, 0] == pytest.approx((math.exp(-0.1) + 1) / 2)
+    oks = coco_metrics.oks_matrix(pred, gt, areas, sigmas=sigmas)[0, 0]
+    assert oks == pytest.approx((math.exp(-0.1) + 1) / 2)
     # point 2 not labelled (visibility 0): only point 1 counts -> OKS = exp(-0.1)
     hidden = gt.copy()
     hidden[0, 1, 2] = 0
-    assert coco_metrics.oks_matrix(pred, hidden, areas)[0, 0] == pytest.approx(math.exp(-0.1))
+    assert coco_metrics.oks_matrix(pred, hidden, areas, sigmas=sigmas)[0, 0] == pytest.approx(math.exp(-0.1))
     # no visible point: the object matches nothing
     blind = np.zeros((1, 2, 3))
     assert coco_metrics.oks_matrix(pred, blind, areas)[0, 0] == 0.0
@@ -511,3 +514,69 @@ def test_rank_children_puts_the_lowest_error_first():
         entries, {k: {"val": {"r2": -v["val"]["rmse"]}} for k, v in results.items()}, "r2", 2
     )
     assert higher["best_child"] == "c2f1" and higher["ranking"][0]["combo"] == 2
+
+
+def keypoint_case() -> tuple[list[Any], list[Any]]:
+    """Two images of one class with 3 points: ``(box, points)`` objects and ``(points, score)`` detections.
+
+    Returns:
+        The objects and the detections of each image.
+    """
+    objects = [
+        [
+            ([10, 10, 50, 70], [[20, 20, 2], [30, 40, 2], [40, 60, 1]]),
+            ([100, 100, 150, 150], [[110, 110, 2], [0, 0, 0], [140, 140, 2]]),
+        ],
+        [([0, 0, 80, 40], [[10, 10, 2], [40, 20, 2], [70, 30, 2]])],
+    ]
+    detections = [
+        [
+            ([[22, 21], [31, 43], [41, 58]], 0.9),
+            ([[112, 113], [0, 0], [150, 150]], 0.8),
+            ([[20, 20], [30, 40], [40, 60]], 0.3),
+        ],
+        [([[14, 12], [46, 25], [60, 30]], 0.7), ([[0, 0], [5, 5], [9, 9]], 0.6)],
+    ]
+    return objects, detections
+
+
+def test_keypoint_map_matches_pycocotools_with_the_same_sigmas():
+    """#878: pycocotools 2.x COCOeval (iouType keypoints, kpt_oks_sigmas 0.05, 0.07, 0.1, area 0.53 x box)."""
+    evaluation = coco_metrics.DetectionEvaluation(1, "keypoints", [0.05, 0.07, 0.1])
+    first = None
+    for objects, detections in zip(*keypoint_case(), strict=True):
+        gt = {
+            "boxes": np.array([o[0] for o in objects], dtype=float),
+            "labels": np.zeros(len(objects), dtype=int),
+            "keypoints": np.array([o[1] for o in objects], dtype=float),
+        }
+        points = np.array([[[x, y, 1] for x, y in d[0]] for d in detections], dtype=float)
+        pred = {
+            "boxes": np.array([[p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()] for p in points]),
+            "scores": np.array([d[1] for d in detections]),
+            "labels": np.zeros(len(detections), dtype=int),
+            "keypoints": points,
+        }
+        if first is None:
+            areas = 0.53 * (gt["boxes"][:, 2] - gt["boxes"][:, 0]) * (gt["boxes"][:, 3] - gt["boxes"][:, 1])
+            first = coco_metrics.oks_matrix(points, gt["keypoints"], areas, gt["boxes"], [0.05, 0.07, 0.1])
+        evaluation.add(pred, gt)
+    # COCOeval.ious of the first image (rounded to 6 places there)
+    assert first.round(6).tolist() == [[0.863966, 0.0], [0.0, 0.381918], [1.0, 0.0]]
+    result = evaluation.result(["person"])
+    assert result["kp_map50_95"] == pytest.approx(0.28277227722772275, abs=1e-9)
+    assert result["kp_map50"] == pytest.approx(0.33663366336633654, abs=1e-9)
+
+
+@pytest.mark.parametrize("points", [2, 17])
+def test_a_point_off_by_a_fifth_of_the_scale_is_not_a_hit(points):
+    """#878: with the default tolerance the OKS does not grow with fewer points (1/K gave 0.98 at K=2)."""
+    box = np.array([[0.0, 0.0, 100.0, 100.0]])
+    gt = np.array([[[50.0, 50.0, 2.0]] * points])
+    pred = gt.copy()
+    pred[..., 0] += 20.0  # 20 % of the box side
+    areas = coco_metrics.KEYPOINT_AREA_FACTOR * np.array([100.0 * 100.0])
+    assert coco_metrics.oks_matrix(pred, gt, areas, box)[0, 0] < 0.5
+    if points == 17:
+        coco = coco_metrics.oks_matrix(pred, gt, areas, box, kp.COCO_SIGMAS)[0, 0]
+        assert coco < 0.5

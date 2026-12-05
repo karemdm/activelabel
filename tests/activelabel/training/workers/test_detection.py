@@ -347,3 +347,38 @@ def test_evaluate_writes_curves_the_suggestion_and_the_matrix_of_objects(w):
     test = w.evaluate(StandInDetector(torch), loader, spec, "cpu", torch, 0.2)
     assert "suggested_threshold" not in test and test["confusion"]["threshold"] == 0.2
     assert test["confusion"]["matrix"] == [[1, 1, 0], [0, 0, 0], [1, 0, 0]]  # the stray cat counts at 0.2
+
+
+class StandInPose:
+    """One pose 2 px off each labelled point, on the object's box."""
+
+    def __init__(self, torch):
+        self.torch = torch
+
+    def eval(self):
+        return self
+
+    def __call__(self, images):
+        t = self.torch
+        out = {
+            "boxes": t.tensor([[0, 0, 20, 20]], dtype=t.float32),
+            "scores": t.tensor([0.9]),
+            "labels": t.tensor([1]),
+            "keypoints": t.tensor([[[7.0, 5.0, 1.0], [17.0, 15.0, 1.0]]]),
+        }
+        return [out for _ in images]
+
+
+@pytest.mark.parametrize(("sigmas", "hit"), [([0.2, 0.2], True), ([0.01, 0.01], False)])
+def test_evaluate_measures_the_oks_with_the_tolerances_of_the_spec(w, sigmas, hit):
+    """#878: ``keypoint_sigmas`` of the spec are the tolerance of each point."""
+    torch = w.torch
+    target = {
+        "boxes": torch.tensor([[0, 0, 20, 20]], dtype=torch.float32),
+        "labels": torch.tensor([1]),
+        "keypoints": torch.tensor([[[5.0, 5.0, 2.0], [15.0, 15.0, 2.0]]]),
+    }
+    loader = [([torch.zeros(3, 32, 32)], [target])]
+    spec = {"task": "keypoints", "classes": ["person"], "keypoint_sigmas": sigmas}
+    result = w.evaluate(StandInPose(torch), loader, spec, "cpu", torch)
+    assert (result["kp_map50"] == 1.0) is hit and result["map50"] == 1.0

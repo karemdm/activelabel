@@ -7,7 +7,8 @@ indexes a meaning:
 * **flip pairs**: ``[left, right]`` point indexes that swap places when the image is mirrored (``None`` when
   the pairs were never defined, ``[]`` when none of the points has a twin);
 * **skeleton**: ``[a, b]`` point indexes joined by a line (the viewer draws them; COCO ``skeleton``, FiftyOne
-  ``KeypointSkeleton``).
+  ``KeypointSkeleton``);
+* **sigmas** (optional): the OKS tolerance of each point in the keypoint mAP (:func:`sigmas_for`).
 
 Indexes are 0-based everywhere here and in ``project.json``; the COCO ``skeleton`` is 1-based, so
 :func:`from_coco_skeleton` and :func:`skeleton_for_coco` convert. The functions are pure (no file is read).
@@ -29,6 +30,49 @@ _SIDE_FIRST = re.compile(r"^(left|right|l|r)[ _.\-]+(.+)$")
 _SIDE_LAST = re.compile(r"^(.+)[ _.\-]+(left|right|l|r)$")
 _TAG = re.compile(r"<(circle|line)\b([^>]*)>")
 _ATTRIBUTE = re.compile(r"([\w-]+)\s*=\s*\"([^\"]*)\"")
+
+
+# The tolerance of each point in the keypoint similarity (OKS) of the keypoint mAP (#878): COCO's per-point
+# sigmas for the 17 body points, otherwise one value for every point, about the mean of COCO's.
+DEFAULT_SIGMA = 0.07
+COCO_BODY = (
+    "nose",
+    "left_eye",
+    "right_eye",
+    "left_ear",
+    "right_ear",
+    "left_shoulder",
+    "right_shoulder",
+    "left_elbow",
+    "right_elbow",
+    "left_wrist",
+    "right_wrist",
+    "left_hip",
+    "right_hip",
+    "left_knee",
+    "right_knee",
+    "left_ankle",
+    "right_ankle",
+)
+COCO_SIGMAS = (
+    0.026,
+    0.025,
+    0.025,
+    0.035,
+    0.035,
+    0.079,
+    0.079,
+    0.072,
+    0.072,
+    0.062,
+    0.062,
+    0.107,
+    0.107,
+    0.087,
+    0.087,
+    0.089,
+    0.089,
+)
 
 
 def default_names(count: int) -> list[str]:
@@ -203,6 +247,46 @@ def schema_for(stored: dict[str, Any] | None, points: int) -> dict[str, Any]:
             "skeleton": stored.get("skeleton") or [],
         }
     return {"names": default_names(points), "flip_pairs": None, "skeleton": []}
+
+
+def _plain(name: str) -> str:
+    """A point name compared loosely: lower case, with spaces, dots and dashes as underscores.
+
+    Args:
+        name: the point name.
+
+    Returns:
+        The name in that form.
+    """
+    return re.sub(r"[ .\-]+", "_", name.strip().lower())
+
+
+def sigmas_for(stored: dict[str, Any] | None, points: int) -> list[float]:
+    """The OKS tolerance of each point (#878): the schema's ``sigmas``, COCO's for the body, else the default.
+
+    A schema may keep an optional ``sigmas`` list (one positive number per point); one that does not fit the
+    points is not used. Without it, a schema whose names are COCO's 17 body points (in COCO's order, compared
+    without case, spaces or dashes) gets COCO's values, and any other gets :data:`DEFAULT_SIGMA` for every
+    point, whatever the number of points.
+
+    Args:
+        stored: ``{"names", "flip_pairs", "skeleton", "sigmas"}`` of a project or a dataset version, or None.
+        points: how many points the labels have.
+
+    Returns:
+        ``points`` tolerances.
+    """
+    own = (stored or {}).get("sigmas")
+    if (
+        isinstance(own, list)
+        and len(own) == points
+        and all(isinstance(s, int | float) and not isinstance(s, bool) and 0 < s <= 1 for s in own)
+    ):
+        return [float(s) for s in own]
+    names = schema_for(stored, points)["names"]
+    if tuple(_plain(n) for n in names) == COCO_BODY:
+        return list(COCO_SIGMAS)
+    return [DEFAULT_SIGMA] * points
 
 
 def flip_idx(count: int, pairs: list[list[int]] | None) -> list[int]:
