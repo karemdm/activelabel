@@ -274,6 +274,34 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 
 /* ---- project list ---- */
 /* the home (#862): cards that fill the row; one column on a phone */
+/* the list's head (#862): the workspace totals, then search, type chips, order and view */
+.ws-stats { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0 0 var(--space-4); }
+.ws-stats dt { font-size: var(--text-xs); color: var(--text-secondary); }
+.ws-stats dd { margin: 0; font: var(--weight-semibold) var(--text-xl)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
+.pl-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+.pl-search { position: relative; display: flex; align-items: center; flex: 1 1 240px; max-width: 360px; color: var(--text-secondary); }
+.pl-search .icon { position: absolute; left: 10px; pointer-events: none; }
+.pl-search input { width: 100%; padding-left: 32px; }
+.pl-chips { display: flex; gap: var(--space-2); flex: 1 1 auto; min-width: 0; }
+.pl-sort { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
+.pl-view { display: inline-flex; gap: 2px; }
+.pl-view .icon-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.pl-status { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--text-secondary); }
+.pl-none { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.pl-none[hidden] { display: none; }
+.pl-none p { margin: 0; }
+/* the list view: one card per row, the cover on the left */
+.project-grid.is-list { grid-template-columns: 1fr; gap: var(--space-3); }
+.is-list .project-card { flex-direction: row; }
+.is-list .pc-cover { flex: none; width: 220px; height: auto; min-height: 132px; border-radius: calc(var(--radius-lg) - 1px) 0 0 calc(var(--radius-lg) - 1px); }
+.is-list .pc-new { min-height: 0; grid-auto-flow: column; justify-content: start; padding: var(--space-4); }
+@media (max-width: 640px) {
+  .pl-search { max-width: none; flex-basis: 100%; }
+  .pl-chips { flex-basis: 100%; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .pl-chips .chip-btn { flex: none; }
+  .is-list .project-card { flex-direction: column; }
+  .is-list .pc-cover { width: auto; height: 148px; min-height: 0; border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0; }
+}
 .project-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }
 .project-grid > li { min-width: 0; }
 /* the project form (new and edit): the text fields on one side, the kind of work on the other */
