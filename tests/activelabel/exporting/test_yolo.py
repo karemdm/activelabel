@@ -1,7 +1,9 @@
 """The text of a YOLO export: label lines and data.yaml."""
 
 import yaml
+from ann_helpers import make_manifest, write
 
+from activelabel.annotations import parse
 from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.labels import Label
 from activelabel.tasks import Task
@@ -18,13 +20,30 @@ def test_a_background_image_has_no_lines():
     assert label_lines(Task.DETECTION, [], CLASSES) == []
 
 
-def test_segmentation_writes_a_line_per_ring_and_skips_small_rings():
+def test_segmentation_writes_one_line_per_object_and_skips_small_rings():
     ring = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]]
-    label = Label("cat", polygons=[ring, ring[:2], ring])
-    assert (
-        label_lines(Task.SEGMENTATION, [label], CLASSES)
-        == ["0 0.100000 0.100000 0.500000 0.100000 0.500000 0.500000"] * 2
-    )
+    label = Label("cat", polygons=[ring[:2], ring])
+    assert label_lines(Task.SEGMENTATION, [label], CLASSES) == [
+        "0 0.100000 0.100000 0.500000 0.100000 0.500000 0.500000"
+    ]
+
+
+def test_an_object_in_two_parts_is_one_line_and_comes_back_as_one_object(tmp_path):
+    """#880: the rings are joined (cut between the closest points) and the import reads one object."""
+    left = [[0.1, 0.1], [0.3, 0.1], [0.3, 0.3], [0.1, 0.3]]
+    right = [[0.6, 0.1], [0.8, 0.1], [0.8, 0.3], [0.6, 0.3]]
+    lines = label_lines(Task.SEGMENTATION, [Label("dog", polygons=[left, right])], CLASSES)
+    assert lines == [
+        "1 0.100000 0.100000 0.300000 0.100000 0.600000 0.100000 0.800000 0.100000 0.800000 0.300000"
+        " 0.600000 0.300000 0.600000 0.100000 0.300000 0.100000 0.300000 0.300000 0.100000 0.300000"
+    ]
+    images = make_manifest(tmp_path / "p", ["a.png"]).all()
+    files = [
+        write(tmp_path / "files", "data.yaml", data_yaml({"train": "images"}, CLASSES)),
+        write(tmp_path / "files", "labels/a.txt", lines[0] + "\n"),
+    ]
+    (objects,) = parse(files, "yolo", images).labels.values()
+    assert [lb.label for lb in objects] == ["dog"] and len(objects[0].polygons or []) == 1
 
 
 def test_keypoints_follow_the_box_with_their_visibility():

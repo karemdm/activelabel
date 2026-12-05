@@ -815,6 +815,8 @@ and *Save as model* work as they do for them. The pinned `ultralytics` version i
 
 - **Data.** The images of the version are linked (or copied) into a temporary Ultralytics dataset with one
   label file each (boxes; polygons for `-seg`; boxes and points for `-pose`), removed when the training ends.
+  An object in several parts is one line (its rings joined by a zero-width cut between their closest points),
+  so it is one instance, as in the torchvision and transformers workers and the COCO export.
 - **Resize.** `letterbox` is what Ultralytics does itself; `stretch` and `center_crop` fit the photos and their
   labels to the square input first, as the other workers do.
 - **Start.** `transfer` loads the COCO weights and freezes the backbone (10 layers), `finetune` trains all,

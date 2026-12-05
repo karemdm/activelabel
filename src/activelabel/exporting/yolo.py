@@ -1,7 +1,8 @@
 """YOLO (Ultralytics) text of an export: label lines and ``data.yaml``.
 
 The inverse of :mod:`activelabel.annotations.yolo`, which reads the same shapes: ``cls cx cy w h`` for a box,
-``cls x1 y1 x2 y2 ...`` for a polygon ring and ``cls cx cy w h x y v ...`` for a pose.
+``cls x1 y1 x2 y2 ...`` for a polygon (the rings of an object in several parts joined into one, see
+:func:`activelabel.training.workers.rings.merge_rings`) and ``cls cx cy w h x y v ...`` for a pose.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from activelabel.annotations.context import bbox_of_points
 from activelabel.keypoints import flip_idx, schema_for
 from activelabel.labels import Label, clamp01
 from activelabel.tasks import Task
+from activelabel.training.workers.rings import merge_rings
 
 
 def _number(value: float) -> str:
@@ -55,17 +57,18 @@ def label_lines(task: Task, labels: list[Label], classes: list[str]) -> list[str
         classes: class names; a label's index in this list is its class number.
 
     Returns:
-        One line per box or pose, one per polygon ring of a segmentation object; objects without the shape of
-        the task are left out. Empty for a background image.
+        One line per object: a box, a pose, or the polygon of a segmentation object (its rings joined into
+        one, so an object in several parts stays one object); objects without the shape of the task are left
+        out. Empty for a background image.
     """
     index = {name: i for i, name in enumerate(classes)}
     lines: list[str] = []
     for label in labels:
         cls = index[label.label]
         if task is Task.SEGMENTATION:
-            for ring in label.polygons or []:
-                if len(ring) >= 3:
-                    lines.append(f"{cls} " + " ".join(f"{_number(p[0])} {_number(p[1])}" for p in ring))
+            ring = merge_rings(label.polygons or [])
+            if ring:
+                lines.append(f"{cls} " + " ".join(f"{_number(p[0])} {_number(p[1])}" for p in ring))
             continue
         box = _box_values(label)
         if box is None:

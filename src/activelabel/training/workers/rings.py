@@ -1,0 +1,57 @@
+"""Rings of an object in several parts joined into one, for formats with one polygon per object.
+
+YOLO label files hold one polygon per line and every line is an object: an object in several parts (several
+rings in one label) would become several objects. :func:`merge_rings` joins the rings into one by a zero-width
+bridge between the closest points of each new ring and the rings already joined: the path goes out along the
+bridge, around the new ring and back along the same bridge. The bridge has no area, so the joined ring fills
+the same pixels as the separate rings when they do not overlap (each crossing of a bridge is undone on the way
+back).
+
+Standalone like the workers, with the standard library only, so ActiveLabel itself (the YOLO export) and the
+training environment (the YOLO worker) share it.
+"""
+
+from __future__ import annotations
+
+Ring = list[list[float]]
+
+
+def closest_points(first: Ring, second: Ring) -> tuple[int, int]:
+    """Indexes of the closest pair of points of two rings (the first pair found on a tie).
+
+    Args:
+        first: points ``[x, y]`` (at least one).
+        second: points ``[x, y]`` (at least one).
+
+    Returns:
+        ``(i, j)``: the point ``first[i]`` is the closest to ``second[j]`` of all pairs.
+    """
+    best, at = float("inf"), (0, 0)
+    for i, (x0, y0) in enumerate(first):
+        for j, (x1, y1) in enumerate(second):
+            distance = (x1 - x0) ** 2 + (y1 - y0) ** 2
+            if distance < best:
+                best, at = distance, (i, j)
+    return at
+
+
+def merge_rings(rings: list[list[list[float]]]) -> Ring:
+    """One ring that runs through every ring of an object, joined by zero-width bridges.
+
+    Rings under 3 points are left out. Each ring is joined, in order, to the rings joined before it at their
+    closest pair of points (:func:`closest_points`). A single ring comes back as it is.
+
+    Args:
+        rings: rings of ``[x, y]`` points (relative or absolute; extra values per point are dropped).
+
+    Returns:
+        The joined ring (empty when no ring has 3 points).
+    """
+    usable = [[[float(p[0]), float(p[1])] for p in ring] for ring in rings if len(ring) >= 3]
+    if not usable:
+        return []
+    merged = usable[0]
+    for ring in usable[1:]:
+        i, j = closest_points(merged, ring)
+        merged = merged[: i + 1] + ring[j:] + ring[: j + 1] + merged[i:]
+    return merged

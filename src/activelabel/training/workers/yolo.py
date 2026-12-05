@@ -51,11 +51,13 @@ try:
     from activelabel.training.workers import classification as scoring
     from activelabel.training.workers import curves, options
     from activelabel.training.workers.common import SpecError, emit, report_step, run
+    from activelabel.training.workers.rings import merge_rings
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import classification as scoring  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
+    from rings import merge_rings  # type: ignore[no-redef]
 
 METRICS = ("map50_95", "map50", "accuracy", "macro_f1")
 TASKS = ("detection", "instance", "keypoints", "classification")
@@ -310,8 +312,10 @@ def label_lines(objects: list[dict[str, Any]], task: str, num_keypoints: int) ->
         num_keypoints: points per object (pose).
 
     Returns:
-        ``class cx cy w h`` for detection; ``class x1 y1 x2 y2 ...`` per polygon (at least 3 points) for
-        instance segmentation; ``class cx cy w h x y visibility ...`` for pose. Objects without the shape
+        ``class cx cy w h`` for detection; ``class x1 y1 x2 y2 ...`` per object for instance segmentation
+        (its rings of at least 3 points joined into one by ``rings.merge_rings``, so an object in several
+        parts is one instance, as in the other workers and the COCO export); ``class cx cy w h x y
+        visibility ...`` for pose. Objects without the shape
         or whose box has no area are left out.
     """
     lines = []
@@ -324,10 +328,9 @@ def label_lines(objects: list[dict[str, Any]], task: str, num_keypoints: int) ->
             continue
         cls = int(obj["label"])
         if task == "instance":
-            for ring in obj.get("polygons") or []:
-                if len(ring) >= 3:
-                    coords = " ".join(f"{_clip(p[0]):.6f} {_clip(p[1]):.6f}" for p in ring)
-                    lines.append(f"{cls} {coords}")
+            ring = merge_rings(obj.get("polygons") or [])
+            if ring:
+                lines.append(f"{cls} " + " ".join(f"{_clip(p[0]):.6f} {_clip(p[1]):.6f}" for p in ring))
             continue
         head = f"{cls} {(x1 + x2) / 2:.6f} {(y1 + y2) / 2:.6f} {x2 - x1:.6f} {y2 - y1:.6f}"
         if task == "keypoints":
