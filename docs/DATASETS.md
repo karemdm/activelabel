@@ -28,7 +28,8 @@ warnings. Nothing is saved until the person confirms.
 
 - **Groups stay together** (no leakage): frames of the same video (`ImageRecord.video`) and images
   that curation found to be near duplicates (`duplicate_of` in `curation.json`, linked transitively: it lists the whole group, also the chained images
-  that curation does not flag)
+  that curation does not flag; FiftyOne's `duplicate_of` field and *near duplicates* view show only the flagged
+  ones, #910)
   form one group, and a group goes whole to one part. Without curation analysis the near-duplicate
   rule cannot apply: the preview says so.
 - **Videos: whole when possible, spaced segments otherwise** (`videos: "auto"`, the default). The

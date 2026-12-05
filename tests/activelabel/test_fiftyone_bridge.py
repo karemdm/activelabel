@@ -1162,3 +1162,14 @@ def test_an_attribute_whose_type_changed_is_declared_again_and_a_removed_one_goe
     dataset = bridge.sync_dataset(project, manifest, None)
     assert dataset.info[bridge.ATTRIBUTES_INFO] == {}
     assert not dataset.has_field("ground_truth.detections.note")
+
+
+def test_the_far_end_of_a_duplicate_chain_is_no_duplicate_in_fiftyone(tmp_path, project):
+    """#910: A kept, B flagged against it, C chained through B only: C has no duplicate_of nor group."""
+    manifest = build(tmp_path)
+    manifest.update({"i1": {"issues": ["near_duplicate"]}})
+    write_json(tmp_path / "curation.json", {"duplicate_of": {"i1": "i0", "i2": "i0"}})
+    dataset = bridge.sync_dataset(project, manifest, None)
+    value = {s.image_id: (s.duplicate_of, s.duplicate_group) for s in dataset}
+    assert value == {"i0": (None, "i0"), "i1": ("i0", "i0"), "i2": (None, None)}
+    assert len(dataset.load_saved_view("curation - near duplicates")) == 2

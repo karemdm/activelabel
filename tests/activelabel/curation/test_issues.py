@@ -13,6 +13,7 @@ from activelabel.curation.issues import (
     curation_path,
     flag_files,
     flag_issues,
+    flagged_duplicates,
     hash_pairs,
     load_duplicate_of,
     load_thresholds,
@@ -282,3 +283,5 @@ def test_a_chain_is_grouped_but_only_the_close_ones_are_suggested(tmp_path):
         "b": "a",
         "c": "a",
     }  # the data split still keeps the chain together
+    issues = {r.id: r.issues for r in manifest.all()}
+    assert flagged_duplicates(load_duplicate_of(tmp_path), issues) == {"b": "a"}  # what FiftyOne shows (#910)

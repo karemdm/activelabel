@@ -50,7 +50,7 @@ from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, la
 from activelabel.attributes import AttributeSpec, clean_label
 from activelabel.curation import video_fiftyone
 from activelabel.curation.fiftyone_workspace import save_workspace
-from activelabel.curation.issues import ISSUES, NEAR_DUPLICATE, load_duplicate_of
+from activelabel.curation.issues import ISSUES, NEAR_DUPLICATE, flagged_duplicates, load_duplicate_of
 from activelabel.fiftyone_names import record_name, recorded_name
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import image_tags, load_tags
@@ -715,7 +715,8 @@ def _apply(
         manifest: the images of the project (gives the file path).
         task: task of the project.
         annotations: ground truth, or None when there is none yet.
-        duplicate_of: near-duplicate image id -> id of the image it duplicates.
+        duplicate_of: near-duplicate image id -> id of the image it duplicates (the flagged ones only, see
+            :func:`activelabel.curation.issues.flagged_duplicates`).
         kept: ids of the images that others duplicate.
         where: placement (task, job, position, video name) by image id, see :func:`_placement`.
         protected: the image is in an open FiftyOne session: when its ``ground_truth`` was edited in
@@ -1128,7 +1129,10 @@ def sync_dataset(
     fields = fields_of(dataset)
 
     records = {r.id: r for r in manifest.all()}
-    duplicate_of = load_duplicate_of(manifest.project_dir)
+    # only the images flagged against the kept one: the far end of a chain is no duplicate here (#910)
+    duplicate_of = flagged_duplicates(
+        load_duplicate_of(manifest.project_dir), {i: r.issues for i, r in records.items()}
+    )
     kept = set(duplicate_of.values())
     tasks = TaskStore(manifest.project_dir).load()
     where = _placement(manifest.project_dir, tasks)
