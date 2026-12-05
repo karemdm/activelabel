@@ -204,3 +204,35 @@ test('#336: the newest version leads on to training until the project has a run;
   assert.equal(first.node.querySelector('#ds-new').classList.contains('primary'), true);
   assert.equal(first.node.querySelector('.ds-train-with').classList.contains('primary'), false);
 });
+
+test('#867: a version card has its parts in series colours and a closed class balance, rarest classes first', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 7, task: 'detection' }, jobs: [], panels: {}, watchers: [], runCount: 1 };
+  const panel = datasetsPanel({ ctx, projectId: 7, renderStepper: () => {}, showTab: () => {} });
+  const stats = {
+    train: { images: 30, objects: { cat: 40, dog: 20, bird: 2 } },
+    val: { images: 15, objects: { cat: 10, dog: 5, bird: 0 } },
+    test: { images: 15, objects: { cat: 10, dog: 5, bird: 1 } },
+  };
+  const plain = { version: 1, created: '2026-11-28T10:00:00Z', type: 'detection', sizes: { train: 30, val: 15, test: 15 }, options: { split: { train: 50, val: 25, test: 25 } }, stats: {}, warnings: [] };
+  const folds = { version: 2, created: '2026-11-29T10:00:00Z', type: 'detection', sizes: { folds: [10, 10, 10, 10, 10, 10, 10], test: 5 }, options: {}, stats: {}, warnings: [] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [{ ...plain, version: 3, stats }, folds, plain] }) });
+  try {
+    await panel.mount();
+  } finally {
+    globalThis.fetch = real;
+  }
+  const card = panel.node.querySelector('#ds-v3');
+  assert.deepEqual([...card.querySelectorAll('.ds-bar .ds-seg')].map((s) => s.classList[1]), ['ds-train', 'ds-val', 'ds-test']);
+  const balance = card.querySelector('details.ds-card-balance');
+  assert.ok(balance && !balance.open);
+  assert.equal(balance.querySelector('summary').textContent, en['dist.balance_title']);
+  assert.deepEqual([...balance.querySelectorAll('.dist-balance-row .bar-label')].map((s) => s.textContent), ['bird', 'dog', 'cat']);
+  /* without class counts there is nothing to balance */
+  assert.equal(panel.node.querySelector('#ds-v1 .ds-card-balance'), null);
+  /* folds take the series colours in turn: the seventh fold is back on the first colour */
+  const segs = [...panel.node.querySelectorAll('#ds-v2 .ds-bar .ds-seg')].map((s) => s.classList[1]);
+  assert.deepEqual(segs, ['ds-fold-0', 'ds-fold-1', 'ds-fold-2', 'ds-fold-3', 'ds-fold-4', 'ds-fold-5', 'ds-fold-0', 'ds-test']);
+});

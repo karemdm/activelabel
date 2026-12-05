@@ -11,6 +11,11 @@ import { fmtDateTime, lower, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
 
+/** How many series colours the folds of a cross-validation take in turn (.ds-fold-0 to .ds-fold-5). */
+const FOLD_COLOURS = 6;
+/** How many classes the class balance on a version card shows. */
+const CARD_CLASSES = 8;
+
 /* images whose labels changed after the version was made (0 when none); the version keeps the old ones */
 /* images whose labels changed, or that were excluded or put back, since the version was made (#636) */
 /** Whole percentages of some counts that add up to 100 (largest remainder); equal counts always show the same
@@ -76,14 +81,14 @@ export function datasetsPanel(page) {
     if (Array.isArray(d.folds)) out.folds = d.folds.map(count);
     return out;
   }
-  /* one entry per part to draw: {key, label, n, cls, part, fold} */
+  /* one entry per part to draw: {key, label, n, cls, part, fold}; folds take the series colours in turn */
   /* parts to show: the ones with images, and the ones that were asked for even if they ended up empty */
   function partItems(sizes, options) {
     const asked = ((options || {}).split) || {};
     const wanted = (p) => count(sizes[p]) > 0 || p === 'train' || Number(asked[p]) > 0;
     const items = [];
     if (Array.isArray(sizes.folds)) {
-      sizes.folds.forEach((n, i) => items.push({ key: `fold${i}`, label: t('ds.fold', { n: i + 1 }), n: count(n), cls: `fold-${i % 2}`, fold: i }));
+      sizes.folds.forEach((n, i) => items.push({ key: `fold${i}`, label: t('ds.fold', { n: i + 1 }), n: count(n), cls: `fold-${i % FOLD_COLOURS}`, fold: i }));
     } else {
       ['train', 'val'].forEach((p) => { if (sizes[p] != null && wanted(p)) items.push({ key: p, label: partName(p), n: count(sizes[p]), cls: p, part: p }); });
     }
@@ -94,6 +99,25 @@ export function datasetsPanel(page) {
   const pctOf = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
   /* the shares of the parts, rounded so that they add up to 100 (largest remainder, #636) */
   const pctsOf = (items) => sharesOf(items.map((x) => x.n));
+
+  /**
+   * The class balance of a version on its card (#867), closed: the share of each class in each part, the
+   * classes that are rarest (or missing from a part) first, at most CARD_CLASSES of them.
+   * @param {object[]} items The parts of the version.
+   * @param {object} stats The version's stats ({part: {objects: {class: n}}}).
+   * @returns {HTMLElement | null} The closed section, or null without class counts.
+   */
+  function cardBalance(items, stats) {
+    const per = items.map((x) => statFor(stats, x));
+    const names = [...new Set(per.flatMap((s) => Object.keys(s.objects || {})))];
+    const rank = (c) => {
+      const cells = per.map((s) => (s.objects || {})[c] || 0);
+      return { c, zero: cells.some((n, i) => n === 0 && items[i].n > 0), sum: cells.reduce((a, n) => a + n, 0) };
+    };
+    const ranked = names.map(rank).sort((a, b) => (Number(b.zero) - Number(a.zero)) || (a.sum - b.sum) || a.c.localeCompare(b.c));
+    const chart = partBalance(items, per, ranked.slice(0, CARD_CLASSES).map((r) => r.c));
+    return chart ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('dist.balance_title')), chart) : null;
+  }
 
   function partsBar(items, label) {
     return el('div', { class: 'ds-bar', role: 'img', 'aria-label': label },
@@ -280,6 +304,7 @@ export function datasetsPanel(page) {
       el('p', { class: 'muted ds-meta' }, splitText(v), bg > 0 ? ` · ${t('ds.background_count', { n: num(bg) })}` : ''),
       partsBar(items, barLabel(items)),
       legend(items),
+      cardBalance(items, v.stats),
       warns.length ? el('details', { class: 'ds-warn-group' },
         el('summary', null, icon('warning', 14), warnSummary(cleaned)),
         el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,
