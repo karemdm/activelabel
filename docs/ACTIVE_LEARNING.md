@@ -34,7 +34,8 @@ its score, so the two views disagreeing raises the uncertainty).
 | Classification | Entropy (default) | entropy of the class probabilities divided by `log(number of classes)` |
 | | Margin | `1 - (p1 - p2)`: the two most likely classes are close |
 | | Least confidence | `1 - p1`: even the chosen class is not likely |
-| Detection, keypoints, instance segmentation | Mean box confidence (default) | `1 -` the mean confidence of the objects kept at the run's minimum confidence |
+| Detection, keypoints, instance segmentation | Object entropy (default) | the highest binary entropy `-(p log2 p + (1-p) log2(1-p))` over every candidate object, also those below the run's minimum confidence: 1 for an object at 0.5, 0.29 at 0.95 or 0.05 |
+| | Mean box confidence | `1 -` the mean confidence of the objects kept at the run's minimum confidence |
 | | Lowest box confidence | `1 -` the confidence of the most doubtful object kept |
 | | Count disagreement | share of objects whose existence depends on the threshold: counted from half the run's minimum confidence (loose) and from halfway between it and 1 (strict), `(loose - strict) / loose` |
 | Semantic segmentation | Mean pixel confidence | `1 -` the mean over the pixels of the highest class probability |
@@ -44,6 +45,19 @@ For detection the summary keeps the candidate objects down to half the run's min
 choice, overlap removal and the most detections, like the labels), so it also sees the objects the model
 hesitated about. An image where the run kept no object but saw weaker candidates is as unsure as its best
 candidate is weak; an image without any candidate scores 0.
+
+When to use each detection strategy:
+
+- **Object entropy** (default): the image holds at least one object the model hesitates about, even below the
+  threshold, whatever the sure objects around it. It is not capped at `1 -` the minimum confidence, so images
+  with weak candidates are not hidden behind images with one middling object.
+- **Mean box confidence**: the objects the run keeps are, on the whole, weak. Candidates below the threshold only
+  count when the run kept no object, so the uncertainty stays at most `1 -` the minimum confidence. It was the
+  default before *Object entropy*; a project that wants its earlier batches back chooses it.
+- **Lowest box confidence**: the single most doubtful kept object matters (a rare class, a costly error).
+- **Count disagreement**: how many objects there are is in doubt (crowds, small objects).
+
+The strategy used is returned with each suggestion and kept in the round.
 
 ## Diversity
 

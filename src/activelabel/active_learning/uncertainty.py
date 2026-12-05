@@ -11,19 +11,22 @@ small summary of its confidence (the *signals*, kept by :mod:`activelabel.active
 - a semantic segmentation model: ``confidence``, the mean over the pixels of the highest class probability;
 - a regression model: nothing (it gives no confidence): only diversity can choose its images.
 
-The strategies of each kind (:data:`STRATEGIES`) turn a summary into one number with :func:`score`.
+The strategies of each kind (:data:`STRATEGIES`) turn a summary into one number with :func:`score`. The
+default of detection, keypoints and instance segmentation is ``object_entropy`` (``mean_confidence``, the
+former default, is still offered): it also sees the candidates below the run's minimum confidence.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 #: Strategies of each kind of model, the default first.
 STRATEGIES: dict[str, tuple[str, ...]] = {
     "classification": ("entropy", "margin", "least_confidence"),
-    "detection": ("mean_confidence", "min_confidence", "count_disagreement"),
-    "keypoints": ("mean_confidence", "min_confidence", "count_disagreement"),
-    "instance": ("mean_confidence", "min_confidence", "count_disagreement"),
+    "detection": ("object_entropy", "mean_confidence", "min_confidence", "count_disagreement"),
+    "keypoints": ("object_entropy", "mean_confidence", "min_confidence", "count_disagreement"),
+    "instance": ("object_entropy", "mean_confidence", "min_confidence", "count_disagreement"),
     "semantic": ("pixel_confidence",),
     "regression": (),
 }
@@ -100,6 +103,37 @@ def box_confidence(scores: list[float], threshold: float, worst: bool) -> float:
     return _clip(1.0 - (min(found) if worst else sum(found) / len(found)))
 
 
+def binary_entropy(p: float) -> float:
+    """Entropy of "the object is there" with probability ``p``, in bits: 1 at 0.5, 0 at 0 and 1.
+
+    Args:
+        p: Confidence of the object.
+
+    Returns:
+        The entropy (0..1).
+    """
+    p = _clip(p)
+    if p in (0.0, 1.0):
+        return 0.0
+    return _clip(-(p * math.log2(p) + (1.0 - p) * math.log2(1.0 - p)))
+
+
+def object_entropy(scores: list[float]) -> float:
+    """The highest :func:`binary_entropy` over every candidate object of the image.
+
+    Every candidate the summary kept counts, also those below the run's minimum confidence: an image with
+    one sure object and several candidates near 0.5 is unsure, and the value is not capped by the threshold.
+    An image without any candidate scores 0 (the suggestion can reserve a share of the batch for those).
+
+    Args:
+        scores: Confidence of every candidate object.
+
+    Returns:
+        The uncertainty (0..1).
+    """
+    return max((binary_entropy(s) for s in scores), default=0.0)
+
+
 def count_disagreement(scores: list[float], threshold: float) -> float:
     """Share of the objects whose existence depends on the threshold.
 
@@ -149,6 +183,8 @@ def score(kind: str, strategy: str, signals: dict[str, Any], threshold: float = 
             scores = [float(s) for s in signals["scores"]]
             if strategy == "count_disagreement":
                 value = count_disagreement(scores, threshold)
+            elif strategy == "object_entropy":
+                value = object_entropy(scores)
             else:
                 value = box_confidence(scores, threshold, worst=strategy == "min_confidence")
     except (KeyError, TypeError, ValueError):
