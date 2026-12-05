@@ -109,3 +109,10 @@ def test_get_sees_a_new_save(tmp_path):
     changed.status = EXCLUDED
     manifest.save({"a": changed, "b": record("b")})
     assert manifest.get("a").status == EXCLUDED and manifest.get("b").id == "b"
+
+
+def test_ids_lists_every_image_in_order(tmp_path):
+    manifest = Manifest(tmp_path)
+    assert manifest.ids() == []
+    manifest.save({"b": record("b"), "a": record("a")})
+    assert manifest.ids() == ["b", "a"]

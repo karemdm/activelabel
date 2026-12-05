@@ -18,7 +18,7 @@ from typing import Any
 
 from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
-from activelabel.storage import known_fields, now, read_json, write_json
+from activelabel.storage import cached_read, known_fields, now, read_json, write_json
 from activelabel.textcheck import has_control_characters
 
 MAX_NAME = 100
@@ -146,6 +146,22 @@ def as_shown(task: ImageTask, max_age: float) -> ImageTask:
     return replace(task, open=False, incomplete=True, touched="") if is_stale(task, max_age) else task
 
 
+def _task(item: dict[str, Any]) -> ImageTask:
+    """A task from an item of ``tasks.json`` as parsed, with its own copies of the list and dict.
+
+    Args:
+        item: one task of the parsed file (shared by :func:`activelabel.storage.cached_read`: left unchanged).
+
+    Returns:
+        A new task the caller may change freely.
+    """
+    found = known_fields(ImageTask, item)
+    found["images"] = list(found.get("images") or [])
+    if isinstance(found.get("source"), dict):
+        found["source"] = dict(found["source"])
+    return ImageTask(**found)
+
+
 def check_job_size(job_size: Any) -> int | None:
     """Validate "images per job".
 
@@ -260,7 +276,7 @@ class TaskStore:
         Returns:
             The id the next task gets, and the tasks.
         """
-        data = read_json(self.path)
+        data = cached_read(self.path, read_json)  # parsed again only when the file changed (#902)
         if data is None:
             records = Manifest(self.project_dir).all()
             if not records:
@@ -270,10 +286,10 @@ class TaskStore:
             return 2, tasks
         next_id, tasks = (
             int(data["next_id"]),
-            [ImageTask(**known_fields(ImageTask, t)) for t in data["tasks"]],
+            [_task(t) for t in data["tasks"]],
         )
         placed = {i for t in tasks for i in t.images} | set(registering)
-        orphans = [i for i in Manifest(self.project_dir).load() if i not in placed]
+        orphans = [i for i in Manifest(self.project_dir).ids() if i not in placed]
         if orphans:  # images added by code that does not know about tasks
             tasks.append(ImageTask(next_id, default_name(tasks), now(), None, orphans))
             next_id += 1
@@ -300,8 +316,8 @@ class TaskStore:
             The tasks.
         """
         if not self._lock.acquire(blocking=False):
-            data = read_json(self.path)
-            return [ImageTask(**known_fields(ImageTask, t)) for t in data["tasks"]] if data else []
+            data = cached_read(self.path, read_json)
+            return [_task(t) for t in data["tasks"]] if data else []
         try:
             return self._read()[1]
         finally:

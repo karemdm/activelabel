@@ -24,6 +24,7 @@ from activelabel.labels import (
     load_annotations_readonly,
     save_annotations,
 )
+from activelabel.storage import cached_read, read_json
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskNotFound, TaskStore
 from activelabel.tasks_store import jobs as task_jobs
@@ -168,7 +169,20 @@ def _uniqueness_scores(state: AppState, project_id: int) -> dict[str, float]:
     Returns:
         Image id to score (0 to 1).
     """
-    scores = uniqueness.UniquenessStore(state.store.dir(project_id)).read().get("scores")
+    return cached_read(uniqueness.UniquenessStore(state.store.dir(project_id)).path, _scores_in)
+
+
+def _scores_in(path: Path) -> dict[str, float]:
+    """The uniqueness scores of a uniqueness file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        Image id to score (shared by :func:`cached_read`: read-only).
+    """
+    data = read_json(path, {})
+    scores = data.get("scores") if isinstance(data, dict) else None
     return dict(scores) if isinstance(scores, dict) else {}
 
 
@@ -182,7 +196,20 @@ def _map_group(state: AppState, project_id: int) -> dict[str, int]:
     Returns:
         Image id to group (``-1``: no group).
     """
-    points = similarity.SimilarityStore(state.store.dir(project_id)).read().get("points")
+    return cached_read(similarity.SimilarityStore(state.store.dir(project_id)).state_path, _groups_in)
+
+
+def _groups_in(path: Path) -> dict[str, int]:
+    """The group of each image in a similarity state file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        Image id to group (shared by :func:`cached_read`: read-only).
+    """
+    data = read_json(path, {})
+    points = data.get("points") if isinstance(data, dict) else None
     if not isinstance(points, dict):
         return {}
     return {str(i): int(g) for i, g in zip(points.get("ids", []), points.get("group", []), strict=False)}
@@ -467,7 +494,20 @@ def _zero_shot(state: AppState, project_id: int) -> dict[str, dict[str, Any]]:
     Returns:
         ``{image id: {"label", "confidence"}}`` (empty without a classification).
     """
-    predictions = text_search.zero_shot_store(state.store.dir(project_id)).read().get("predictions")
+    return cached_read(text_search.zero_shot_store(state.store.dir(project_id)).path, _suggestions_in)
+
+
+def _suggestions_in(path: Path) -> dict[str, dict[str, Any]]:
+    """The class of each image in a zero-shot state file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        ``{image id: {"label", "confidence"}}`` (shared by :func:`cached_read`: read-only).
+    """
+    data = read_json(path, {})
+    predictions = data.get("predictions") if isinstance(data, dict) else None
     if not isinstance(predictions, dict):
         return {}
     return {

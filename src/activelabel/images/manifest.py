@@ -224,6 +224,14 @@ class Manifest:
             if stamp is not None:
                 _remember(self.path.resolve(), stamp, data)
 
+    def ids(self) -> list[str]:
+        """The id of every image, without building the records.
+
+        Returns:
+            The ids, in the order they were added.
+        """
+        return [item["id"] for item in self._items()]
+
     def all(self) -> list[ImageRecord]:
         """Every image.
 
