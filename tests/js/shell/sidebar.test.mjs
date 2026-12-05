@@ -92,7 +92,7 @@ test('#860: folded, each item names itself in a tooltip on hover or focus, and o
   const step = document.querySelector('#sidebar .step');
   step.dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
   assert.equal(tip.hidden, false);
-  assert.equal(tip.textContent, 'Images (done)');
+  assert.equal(tip.textContent, 'Images · 3 images');  // the title carries the state (#861)
   assert.equal(step.hasAttribute('title'), false);
   document.getElementById('sidebar').dispatchEvent(new window.MouseEvent('mouseleave'));
   assert.equal(tip.hidden, true);

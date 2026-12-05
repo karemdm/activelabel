@@ -1469,6 +1469,39 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .md-formats legend { font-weight: 600; margin-bottom: var(--space-1); }
 
 /* tabs inside a step: one subject per tab */
+/* the overview of a project (#861): the one way on, then the six steps in two groups */
+.overview { display: flex; flex-direction: column; gap: var(--space-4); }
+.ov-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.ov-head .btn .icon { transform: rotate(-90deg); }
+.ov-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.ov-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.ov-pipeline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; overflow: hidden; }
+.ov-group { min-width: 0; padding: var(--space-3) var(--space-2) var(--space-2); }
+.ov-group + .ov-group { border-left: 1px solid var(--border-subtle); }
+.ov-group-title { margin: 0; padding: 0 var(--space-3) var(--space-2); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--text-secondary); }
+.ov-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.ov-stage { display: flex; flex-direction: column; gap: var(--space-1); height: 100%; padding: var(--space-3); border-radius: var(--radius-md); color: var(--text-primary); text-decoration: none; transition: background var(--dur-fast); }
+.ov-stage:hover { background: var(--bg-hover); }
+.ov-stage:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -3px; }
+.ov-stage-top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.ov-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border-strong); color: var(--text-secondary); font: var(--weight-semibold) var(--text-2xs)/1 var(--font-mono); }
+.ov-stage.is-done .ov-mark { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.ov-stage.is-attention .ov-mark { border-color: var(--warning-text); color: var(--warning-text); }
+.ov-stage.is-busy .ov-mark { border-color: var(--accent); color: var(--accent-text); }
+.ov-stage-k { font: var(--weight-semibold) var(--text-xl)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
+.ov-stage-s { font-size: var(--text-xs); color: var(--text-secondary); }
+@media (max-width: 960px) {
+  .ov-pipeline { grid-template-columns: 1fr; }
+  .ov-group + .ov-group { border-left: 0; border-top: 1px solid var(--border-subtle); }
+}
+@media (max-width: 560px) {
+  .ov-head .btn.primary { flex: 1; justify-content: center; }
+  .ov-stages { grid-template-columns: 1fr; }
+  .ov-stage { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .ov-stage-top { flex: 1; }
+  .ov-stage-k { font-size: var(--text-md); }
+  .ov-stage-s { flex-basis: 100%; padding-left: 28px; }
+}
 .step-tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border-default); margin: var(--space-1) 0 var(--space-4); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   /* a fade at the edge that still has tabs to scroll to (the first two layers move with the content and hide the fade at the ends) */
   background: linear-gradient(to right, var(--bg-surface) 30%, transparent) 0 0 / 2.5rem 100% no-repeat local,

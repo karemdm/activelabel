@@ -13,6 +13,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Added
 
+- **Project overview** (#861). A project opens on its overview: images, tasks, classes and the last change,
+  one way on (*Continue* to the next step, or *Add images* while the project is empty) and the six steps in two
+  groups, each with its state, its number and its summary, leading to the step. The links to a step
+  (`#images` … `#models`) open that step as before; the overview is also `#overview` and the first item of the
+  steps in the sidebar. Folded, the sidebar's tooltip on a step now gives its state too ("Models · No model").
+
 - **An access token when the server listens on the network** (#903). `serve --host` with an address other
   than loopback used to let any machine of the network read and change everything. It now makes a token for
   each run and prints the address to open with it; the first visit turns it into an `HttpOnly`,

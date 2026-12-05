@@ -93,8 +93,9 @@ The service has no login: keep the default host `127.0.0.1` unless you are on a 
 **New project** (not a step): name, description and **type** (classification, detection,
 segmentation or keypoints). The project number is automatic. Classes are optional; they can
 come from the annotation files, or be typed (Enter or a comma adds a class) or pasted as a list. A project that already exists in CVAT can
-be imported instead ([docs/IMPORT.md](docs/IMPORT.md)). The project page then shows a compact
-bar with the six steps; each step shows a marker (done, needs attention, in progress) and its status.
+be imported instead ([docs/IMPORT.md](docs/IMPORT.md)). The project page then opens on its
+overview: the six steps in two groups, each with a marker (done, needs attention, in progress), its number and
+its status, and one button to go on with the next step.
 Inside a project the accent colour is the one of its type (for example teal for classification, violet for
 detection), always with the type's icon and name; the home page stays blue.
 (In ActiveLabel a *task* is a package of images, as in CVAT; the kind of
