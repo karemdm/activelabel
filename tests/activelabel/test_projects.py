@@ -42,6 +42,25 @@ def test_update_and_delete(tmp_path):
         store.get(project.id)
 
 
+def test_delete_succeeds_when_the_folder_cannot_be_fully_removed(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    project = store.create("Cats", "", "detection")
+    (store.dir(project.id) / "images").mkdir()
+    (store.dir(project.id) / "images" / "a.jpg").write_bytes(b"x")
+
+    def stuck(path, ignore_errors=False):
+        assert ignore_errors  # a file in use must not fail the deletion
+
+    monkeypatch.setattr("activelabel.projects.shutil.rmtree", stuck)
+    store.delete(project.id)
+    assert store.list() == [] and not store.dir(project.id).exists()
+    (leftover,) = tmp_path.glob(".trash-*")
+    monkeypatch.undo()
+    store.purge_trash()
+    assert not leftover.exists()
+    store.purge_trash()  # nothing to purge is fine
+
+
 def test_class_spelling_refuses_a_comma_and_the_background_names():
     check_class_spelling(["cat", "dog"])
     for names, code in (

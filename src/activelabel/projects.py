@@ -9,6 +9,7 @@ from __future__ import annotations
 import builtins
 import shutil
 import threading
+import uuid
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import Any
 from activelabel.attributes import AttributeSpec, check_attributes, specs_of
 from activelabel.errors import CodedError
 from activelabel.keypoints import check_schema
-from activelabel.storage import DamagedFile, known_fields, now, read_json, write_json
+from activelabel.storage import DamagedFile, _retry, known_fields, now, read_json, write_json
 from activelabel.tasks import Task
 from activelabel.textcheck import has_control_characters
 
@@ -187,6 +188,9 @@ def clean_classes(classes: list[str] | tuple[str, ...]) -> list[str]:
         if name:
             seen.setdefault(name.lower(), name)
     return list(seen.values())
+
+
+TRASH_PREFIX = ".trash-"
 
 
 class ProjectStore:
@@ -426,12 +430,25 @@ class ProjectStore:
     def delete(self, project_id: int) -> None:
         """Delete a project and all its files (images, annotations).
 
+        The folder is first renamed to ``.trash-<id>-<random>`` (one step, so the project is either whole or
+        gone) and then removed; files that Windows keeps open stay in the trash folder until
+        :meth:`purge_trash` runs at the next start.
+
         Args:
             project_id: the project.
 
         Raises:
             ProjectNotFound: when it does not exist.
+            PermissionError: the folder could not be renamed (the project is left untouched).
         """
         with self._lock:
             self.get(project_id)
-            shutil.rmtree(self.dir(project_id))
+            trash = self.root / f"{TRASH_PREFIX}{project_id}-{uuid.uuid4().hex}"
+            _retry(lambda: self.dir(project_id).rename(trash))
+        shutil.rmtree(trash, ignore_errors=True)
+
+    def purge_trash(self) -> None:
+        """Remove what an earlier :meth:`delete` could not (folders ``.trash-*`` of the projects folder)."""
+        if self.root.exists():
+            for folder in self.root.glob(f"{TRASH_PREFIX}*"):
+                shutil.rmtree(folder, ignore_errors=True)

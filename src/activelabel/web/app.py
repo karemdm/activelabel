@@ -113,6 +113,7 @@ async def lifespan(state: AppState, app: FastAPI) -> AsyncIterator[None]:
     )
     for project in state.store.list():  # staged annotation files nobody applied or discarded
         cleanup_staging(state.store.dir(project.id))
+    state.store.purge_trash()  # projects whose deletion Windows could not finish
     clear_exports(state.settings.workspace)  # zips of exports a previous server left behind
     yield
     state.jobs.shutdown()
