@@ -188,7 +188,8 @@ def test_restart_queues_the_saved_analysis_again(tmp_path: Path) -> None:
         assert jobs[0]["params"] == {"recompute": True} and jobs[0]["device"] == "cpu"
         assert jobs[0]["result"]["measured"] == 1
         assert restarted.get("/api/projects/77/jobs").status_code == 404
-        assert restarted.get("/api/queue").json()["interrupted"] == []
+        # the job of a kind nobody can queue again is listed, not dropped silently
+        assert [e["id"] for e in restarted.get("/api/queue").json()["interrupted"]] == ["old3"]
 
 
 def test_restart_lists_what_was_running_as_interrupted(tmp_path: Path) -> None:
