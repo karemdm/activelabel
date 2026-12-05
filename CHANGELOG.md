@@ -29,6 +29,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   body, otherwise 0.07; the scale is 0.53 × the box area, as in COCO and Ultralytics. The `kp_map50` and
   `kp_map50_95` of new keypoint runs (torchvision and YOLO) are therefore lower than before, most of all with
   few points. `results.json` records the convention under `oks`; older results have none and stay readable.
+- **The comparison keeps old keypoint mAPs apart** (#878). A keypoint mAP measured with the old tolerance
+  (1/K for every point) is tagged *old convention* in the comparison of models and of runs and, next to newer
+  ones, is not highlighted as the best of the keypoint rows; a warning also appears when newer runs used
+  different point tolerances. The saved results do not change.
 - **YOLO mAP is the COCO mAP of the other workers** (#882). Ultralytics' own validation interpolates and
   matches its own way and keeps 300 detections per image, so a YOLO model and a torchvision one were ranked
   by different rules. Once a YOLO run ends, its best weights are scored again on the validation and test parts
