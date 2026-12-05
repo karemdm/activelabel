@@ -13,6 +13,7 @@ field, a ``name=value``).
 
 from __future__ import annotations
 
+import ctypes
 import io
 import json
 import os
@@ -64,6 +65,26 @@ def is_secret_name(name: str) -> bool:
     return any(word in upper for word in SECRET_WORDS)
 
 
+def short_path(path: Path) -> str | None:
+    """The Windows short (8.3) spelling of a folder, as in ``C:/Users/NAME~1`` (with backslashes).
+
+    Temporary folders are often written in this form, which holds the user name too.
+
+    Args:
+        path: The folder.
+
+    Returns:
+        The short spelling, or None outside Windows, when the folder has none or it cannot be read.
+    """
+    if sys.platform != "win32":
+        return None
+    buffer = ctypes.create_unicode_buffer(1024)
+    size = ctypes.windll.kernel32.GetShortPathNameW(str(path), buffer, len(buffer))
+    if not 0 < size < len(buffer) or buffer.value == str(path):
+        return None
+    return buffer.value
+
+
 def _home_forms(home: Path) -> list[str]:
     """The spellings of the home folder that may appear in a text, longest first.
 
@@ -71,10 +92,16 @@ def _home_forms(home: Path) -> list[str]:
         home: The home folder.
 
     Returns:
-        The path as written by the system, with forward slashes and JSON-escaped (doubled backslashes).
+        The path as written by the system and in its Windows short form, each also with forward slashes and
+        JSON-escaped (doubled backslashes).
     """
-    plain = str(home)
-    forms = {plain, home.as_posix(), plain.replace("\\", "\\\\")}
+    spellings = [str(home)]
+    short = short_path(home)
+    if short:
+        spellings.append(short)
+    forms: set[str] = set()
+    for plain in spellings:
+        forms |= {plain, plain.replace("\\", "/"), plain.replace("\\", "\\\\")}
     return sorted((f for f in forms if len(f) > 1), key=len, reverse=True)
 
 
