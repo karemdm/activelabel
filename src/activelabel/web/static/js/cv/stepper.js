@@ -1,6 +1,7 @@
 /* The step bar of the project page (six steps in two groups, each with its state), the tabs inside a step,
  * and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from './names.js';
+import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
 import { add, el, icon, redraw } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 
@@ -166,6 +167,7 @@ export function createStepper(page) {
     gateNode.hidden = !noImages;
     gateDatasetNode.hidden = !noDataset;
     renderStepper();
+    setCrumbs(crumbsFor('project', { projectId, project: ctx.project, step }));
     if (gated) return;
     const panel = ctx.panels[step];
     if (!panel.mounted) { panel.mounted = true; panel.mount(); } else if (panel.show) panel.show();

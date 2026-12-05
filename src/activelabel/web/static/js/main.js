@@ -2,6 +2,7 @@
  * This entry sets the texts, names the error params that need the task, tool and status names, and starts
  * the page the server rendered (body[data-page]). */
 import { setMessages, lower } from './shell/i18n.js';
+import { crumbsFor, setCrumbs } from './shell/crumbs.js';
 import { initTheme } from './shell/theme.js';
 import { watchBrokenImages } from './shell/broken_images.js';
 import { watchErrors } from './shell/client_errors.js';
@@ -34,6 +35,8 @@ document.addEventListener('DOMContentLoaded', () => {
   watchBrokenImages();
   initQueue();
   const page = document.body.dataset.page;
+  const root = document.getElementById('project-root');
+  setCrumbs(crumbsFor(page, { projectId: root ? root.dataset.projectId : '' }));
   if (page === 'projects') initProjects();
   else if (page === 'new') initNew();
   else if (page === 'import') initImport();

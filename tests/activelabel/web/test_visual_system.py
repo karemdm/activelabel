@@ -180,7 +180,7 @@ def test_phone_targets_are_44_px_wide_as_well_as_high():
         ".tr-del",
         ".pager .btn",
         ".lb-nav",
-        ".topnav a",
+        ".crumbs a",
         ".task-title",
         "summary",
     ):
