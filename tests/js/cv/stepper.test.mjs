@@ -113,3 +113,32 @@ test('#861: the summary of a step in words', () => {
   assert.equal(stepStatus('datasets', ctx), 'No version');
   assert.equal(stepStatus('models', ctx), 'No model');
 });
+
+test('#867: tabs in groups sit under their group label, and the arrow keys cross the groups', () => {
+  const { parts } = makeStepper({ active: 3 });
+  const view = parts.tabsView('demo', 'Demo', [
+    { id: 'a', group: 'see', label: 'A', nodes: [] },
+    { id: 'b', group: 'bring', label: 'B', nodes: [] },
+    { id: 'c', group: 'bring', label: 'C', nodes: [] },
+  ], 'a', [['see', 'View'], ['bring', 'Bring in']]);
+  document.body.appendChild(view.node);
+  const list = view.node.querySelector('[role="tablist"]');
+  assert.ok(list.classList.contains('is-grouped'));
+  const groups = [...list.querySelectorAll('.step-tab-group')];
+  assert.deepEqual(groups.map((g) => g.querySelector('.step-tab-group-label').textContent), ['View', 'Bring in']);
+  assert.deepEqual(groups.map((g) => [...g.querySelectorAll('[role="tab"]')].map((b) => b.textContent)), [['A'], ['B', 'C']]);
+  const b = list.querySelector('#tab-demo-b');
+  assert.equal(document.getElementById(b.getAttribute('aria-describedby')).textContent, 'Bring in');
+  list.querySelector('#tab-demo-a').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  assert.equal(view.current(), 'b');
+  view.node.remove();
+});
+
+test('#867: tabs without groups keep the flat scrolling list', () => {
+  const { parts } = makeStepper({ active: 3 });
+  const view = parts.tabsView('flat', 'Flat', [{ id: 'a', label: 'A', nodes: [] }, { id: 'b', label: 'B', nodes: [] }], 'a');
+  const list = view.node.querySelector('[role="tablist"]');
+  assert.ok(!list.classList.contains('is-grouped'));
+  assert.equal(list.querySelectorAll('.step-tab-group').length, 0);
+  assert.equal(list.children.length, 2);
+});

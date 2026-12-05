@@ -8,7 +8,7 @@ There are two kinds of import:
   The origin is only recorded for information. CVAT is the only source (`tool` must be `cvat`; any other name
   answers 404 `tool_unknown`); Label Studio is no longer supported (see [CHANGELOG.md](../CHANGELOG.md)).
 - **Annotation files** (COCO, YOLO, Pascal VOC, CVAT XML, CVAT video, MOT, or class folders) loaded into a
-  project that already has its images: the *Import annotations* tab of the *Annotations* step, described
+  project that already has its images: the *Import* tab of the *Annotations* step, described
   below. For the files of a video task see also docs/VIDEO.md.
 
 The CVAT login is the same as the one of the synchronisation (docs/SYNC.md); it is set on the import page
@@ -58,7 +58,7 @@ rotation stays in CVAT), a task whose original video could not be downloaded or 
 (`duplicate_labels_dropped`).
 Nothing is changed on the remote server.
 
-## Annotation files (the *Import annotations* tab)
+## Annotation files (the *Import* tab)
 
 Annotation files (or a .zip) of an existing project follow a check-then-apply flow
 (`POST /projects/{id}/annotations`, then `POST .../{token}/apply`, docs/DESIGN.md): the files are kept
@@ -93,10 +93,10 @@ confirmation first.
   (the new ones marked; a project with no classes yet marks none), and *Use folder names as classes* applies the
   token with `mode: merge`: images that already have a class keep it, classes are matched ignoring case with the
   ones of the project, and images outside a class folder stay unlabeled. *Not now* discards the check; if the
-  dialog is just closed, the same report waits in *Import annotations* for 24 hours. A project of another type
+  dialog is just closed, the same report waits in *Import* for 24 hours. A project of another type
   is refused (`class_folders_not_classification`). The folder names come from the images already stored, so
   nothing is sent again and a big upload is still streamed in chunks. The folder names are read from every
-  active image of the project, as in *Import annotations*.
+  active image of the project, as in *Import*.
 - **Mode**: *replace* (the default), *merge* or *add* (`mode` of the apply request); the interface calls them
   *Replace*, *Complete* and *Add objects*. Complete only fills images that have no labels yet: an image that is already annotated keeps its
   labels and the labels of the file for it are not imported (a second file with other classes for the same

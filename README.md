@@ -116,7 +116,8 @@ project is its *type*.)
    without changing anything, for images whose file is gone, split versions with missing images and annotations of
    images the project does not have; after a confirmation it removes the images without file (and the split versions
    that use them) or rebuilds the thumbnails. See [docs/TASKS.md](docs/TASKS.md) and [docs/VIDEO.md](docs/VIDEO.md).
-2. **Annotations** (optional) has five tabs. *Open in CVAT* (*Abrir no CVAT*), in the CVAT tab, opens the linked CVAT
+2. **Annotations** (optional) has six tabs in two groups: *View* (*Summary*, *Next images*) and *Bring in*
+   (*Pre-annotate*, *Import*, *CVAT*, *FiftyOne*); on a phone each group is a row, so the open tab stays in view. *Open in CVAT* (*Abrir no CVAT*), in the CVAT tab, opens the linked CVAT
    project (or the task or job chosen there), and *Edit in FiftyOne* (*Editar no FiftyOne*), in the FiftyOne tab, sends the images and opens the App to edit them;
    when the project cannot be opened in CVAT yet (not set up, not linked, not in CVAT yet), the tab says why in one line instead of a button. The edits come back:
    through *Compare with CVAT* and through a FiftyOne edit session.
@@ -142,7 +143,7 @@ project is its *type*.)
    - *FiftyOne*: edit annotations in the FiftyOne App and bring them back after a review; the label
      schema the App needs is written by ActiveLabel, and a safety copy of the annotations is made before
      anything is replaced (the newest 20 are kept).
-   - *Import annotations* (*Importar anotações*): drop annotation files (or a .zip). The format is
+   - *Import* (*Importar*): drop annotation files (or a .zip). The format is
      detected (COCO JSON, YOLO txt with `data.yaml`/`classes.txt`, Pascal VOC XML, CVAT for images or
      video XML, MOT, class folders), the files are matched with the images and a
      report (which takes the place of the drop zone) shows what was found and any problem. Labels that do
