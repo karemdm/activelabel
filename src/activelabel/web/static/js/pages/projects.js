@@ -2,13 +2,14 @@
  * type, its numbers (images, classes, current model), how far its six steps are and the next one, and a menu
  * that opens any step. The list comes from GET /projects; the cover, the model and steps 4-6 of a card are read
  * once it comes into view, a few cards at a time, so they never hold the page back. */
-import { taskBadge } from '../cv/names.js';
+import { TASKS, taskBadge, taskName } from '../cv/names.js';
 import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { openFeatures } from '../shell/features.js';
 import { fmtDate, nf3, num, t, tr } from '../shell/i18n.js';
+import { fold } from '../shell/search.js';
 import { toastError } from '../shell/toast.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 
@@ -43,8 +44,145 @@ export async function initProjects() {
     return;
   }
   const cards = projects.map((p) => [p, projectCard(p)]);
-  fill(root, el('ul', { class: 'project-grid' }, ...cards.map(([, card]) => el('li', null, card)), el('li', null, newProjectCard())));
+  const items = new Map(cards.map(([p, card]) => [p, el('li', null, card)]));
+  const grid = el('ul', { class: 'project-grid' });
+  const newItem = el('li', null, newProjectCard());
+  const status = el('p', { class: 'pl-status', role: 'status' });
+  const none = el('div', { class: 'pl-none', hidden: true });
+  const state = { query: '', task: '', sort: remembered(SORT_KEY, SORTS), view: remembered(VIEW_KEY, VIEWS) };
+  const apply = () => {
+    const shown = sortProjects(filterProjects(projects, state), state.sort);
+    fill(grid, ...shown.map((p) => items.get(p)), newItem);
+    grid.classList.toggle('is-list', state.view === 'list');
+    status.textContent = t('projects.shown', { n: num(shown.length), total: num(projects.length) });
+    none.hidden = shown.length > 0;
+  };
+  const toolbar = projectToolbar(projects, state, apply);
+  fill(none, el('p', { class: 'muted' }, t('projects.none_found')),
+    el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); apply(); } }, t('projects.clear_filters')));
+  /* the cards are drawn again on each filter: the live region of the loading text would read them all */
+  root.removeAttribute('aria-live');
+  fill(root, statsStrip(workspaceStats(projects)), toolbar.node, status, none, grid);
+  apply();
   watchCards(cards);
+}
+
+/** Where the order and the view of the list are kept for the session. */
+export const SORT_KEY = 'vl-projects-sort';
+export const VIEW_KEY = 'vl-projects-view';
+/** The orders of the list (the first is the default) and its two views. */
+export const SORTS = ['updated', 'name', 'images', 'created'];
+export const VIEWS = ['grid', 'list'];
+
+/** A choice kept in sessionStorage, or the first of `allowed` when none (or an unknown one) is kept. */
+function remembered(key, allowed) {
+  let value = null;
+  try { value = sessionStorage.getItem(key); } catch { /* storage blocked: the default */ }
+  return allowed.includes(value) ? value : allowed[0];
+}
+
+/** Keeps a choice for the session; without storage it lasts as long as the page. */
+function remember(key, value) {
+  try { sessionStorage.setItem(key, value); } catch { /* storage blocked */ }
+}
+
+/**
+ * The totals of the workspace, from what GET /projects already gives (no read per project).
+ * @param {object[]} projects The projects.
+ * @returns {{projects: number, images: number, annotated: number}} How many projects, images and annotated images.
+ */
+export function workspaceStats(projects) {
+  const sum = (key) => projects.reduce((total, p) => total + ((p.counts || {})[key] || 0), 0);
+  return { projects: projects.length, images: sum('active'), annotated: sum('annotated') };
+}
+
+/**
+ * The projects that match the search text (name, description, type, "#id"; accents and case do not matter)
+ * and the chosen type.
+ * @param {object[]} projects The projects.
+ * @param {{query?: string, task?: string}} filters The search text and the type ('' for every type).
+ * @returns {object[]} The matching projects, in the same order.
+ */
+export function filterProjects(projects, { query = '', task = '' } = {}) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  return projects.filter((p) => {
+    if (task && p.task !== task) return false;
+    const text = fold(`${p.name} ${p.description || ''} ${taskName(p.task)} #${p.id}`);
+    return words.every((w) => text.includes(w));
+  });
+}
+
+/**
+ * The projects in the chosen order: last updated, name, most images or last created first.
+ * @param {object[]} projects The projects.
+ * @param {string} sort One of SORTS.
+ * @returns {object[]} A new, sorted list (ties by id).
+ */
+export function sortProjects(projects, sort) {
+  const when = (p) => String(p.updated || p.created || '');
+  const by = {
+    updated: (a, b) => when(b).localeCompare(when(a)),
+    created: (a, b) => String(b.created || '').localeCompare(String(a.created || '')),
+    name: (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base', numeric: true }),
+    images: (a, b) => ((b.counts || {}).active || 0) - ((a.counts || {}).active || 0),
+  }[sort] || (() => 0);
+  return [...projects].sort((a, b) => by(a, b) || a.id - b.id);
+}
+
+/** The totals of the workspace above the list. */
+function statsStrip(stats) {
+  const item = (label, value) => el('div', null, el('dt', null, label), el('dd', null, num(value)));
+  return el('dl', { class: 'ws-stats' },
+    item(t('projects.stat_projects'), stats.projects),
+    item(t('project.images'), stats.images),
+    item(t('projects.stat_annotated'), stats.annotated));
+}
+
+/**
+ * The search, the type chips (with how many projects each), the order and the view. Each change updates
+ * `state` and calls `apply`.
+ * @param {object[]} projects The projects.
+ * @param {{query: string, task: string, sort: string, view: string}} state What is chosen.
+ * @param {() => void} apply Draws the list again.
+ * @returns {{node: HTMLElement, reset: () => void}} The toolbar, and a way to clear the search and the type.
+ */
+function projectToolbar(projects, state, apply) {
+  const search = el('input', { type: 'search', id: 'projects-search', placeholder: t('projects.search_placeholder'), autocomplete: 'off' });
+  search.addEventListener('input', () => { state.query = search.value; apply(); });
+  const types = TASKS.filter((task) => projects.some((p) => p.task === task));
+  const chips = el('div', { class: 'pl-chips', role: 'group', 'aria-label': t('projects.filter_type') });
+  const mark = () => chips.querySelectorAll('.chip-btn').forEach((b) => {
+    const on = b.dataset.task === state.task;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const chip = (task, label, count) => el('button', {
+    type: 'button', class: 'chip-btn', 'data-task': task, onclick: () => { state.task = task; mark(); apply(); },
+  }, label, el('span', { class: 'count' }, num(count)));
+  fill(chips, chip('', t('projects.all'), projects.length),
+    ...types.map((task) => chip(task, taskName(task), projects.filter((p) => p.task === task).length)));
+  mark();
+  const sort = el('select', { id: 'projects-sort' }, ...SORTS.map((s) => el('option', { value: s }, t(`projects.sort_${s}`))));
+  sort.value = state.sort;
+  sort.addEventListener('change', () => { state.sort = sort.value; remember(SORT_KEY, state.sort); apply(); });
+  const views = el('div', { class: 'pl-view', role: 'group', 'aria-label': t('projects.view') });
+  const pickView = (view) => {
+    state.view = view;
+    remember(VIEW_KEY, view);
+    views.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false'));
+    apply();
+  };
+  fill(views, ...VIEWS.map((view) => el('button', {
+    type: 'button', class: 'icon-btn', 'data-view': view, 'aria-label': t(`projects.view_${view}`), title: t(`projects.view_${view}`),
+    'aria-pressed': view === state.view ? 'true' : 'false', onclick: () => pickView(view),
+  }, icon(view, 18))));
+  const node = el('div', { class: 'pl-toolbar' },
+    el('label', { class: 'pl-search', for: 'projects-search' }, icon('search', 16), el('span', { class: 'sr-only' }, t('projects.search_label')), search),
+    chips,
+    el('label', { class: 'pl-sort', for: 'projects-sort' }, el('span', null, t('projects.sort')), sort),
+    views);
+  const reset = () => { search.value = ''; state.query = ''; state.task = ''; mark(); };
+  return { node, reset };
 }
 
 /**

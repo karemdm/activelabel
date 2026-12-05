@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body><a id="new-project-link" href="/projects/new">New</a></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, sessionStorage: window.sessionStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects, workspaceStats } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 
 setMessages({
   'projects.empty_title': 'No projects yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes',
   'projects.model': 'Current model', 'projects.next': 'Next: {step}', 'projects.steps_done': '{n} of {total} steps done',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Data split',
-  'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50',
+  'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
+  'projects.all': 'All', 'projects.shown': '{n} of {total} projects', 'projects.stat_projects': 'Projects', 'projects.stat_annotated': 'Annotated images',
 }, 'en');
 
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
@@ -127,4 +128,72 @@ test('#862: once in view a card gets its cover, its model and the last three ste
   /* the runs failed: training stays to do, and it is the next step */
   assert.equal(card.querySelector('.pc-steps').getAttribute('aria-label'), '5 of 6 steps done');
   assert.equal(card.querySelector('.pc-next').getAttribute('href'), '/projects/5#training');
+});
+
+const SAMPLE = [
+  { id: 1, name: 'Gatos', task: 'detection', counts: { active: 10, annotated: 4 }, created: '2026-01-01T00:00:00', updated: '2026-03-01T00:00:00' },
+  { id: 2, name: 'abelhas', task: 'classification', description: 'Colmeia', counts: { active: 30, annotated: 30 }, created: '2026-02-01T00:00:00' },
+  { id: 3, name: 'Cães', task: 'detection', counts: {}, created: '2026-01-15T00:00:00' },
+];
+
+test('#862: the workspace totals come from the list alone', () => {
+  assert.deepEqual(workspaceStats(SAMPLE), { projects: 3, images: 40, annotated: 34 });
+  assert.deepEqual(workspaceStats([]), { projects: 0, images: 0, annotated: 0 });
+});
+
+test('#862: the search ignores accents and case and also finds the type, the description and #id', () => {
+  const ids = (list) => list.map((p) => p.id);
+  assert.deepEqual(ids(filterProjects(SAMPLE, { query: 'caes' })), [3]);
+  assert.deepEqual(ids(filterProjects(SAMPLE, { query: 'COLMEIA' })), [2]);
+  assert.deepEqual(ids(filterProjects(SAMPLE, { query: 'detection' })), [1, 3]);
+  assert.deepEqual(ids(filterProjects(SAMPLE, { query: '#2' })), [2]);
+  assert.deepEqual(ids(filterProjects(SAMPLE, { task: 'detection', query: 'gat' })), [1]);
+  assert.deepEqual(ids(filterProjects(SAMPLE, {})), [1, 2, 3]);
+});
+
+test('#862: the orders of the list', () => {
+  const ids = (sort) => sortProjects(SAMPLE, sort).map((p) => p.id);
+  assert.deepEqual(ids('updated'), [1, 2, 3]);
+  assert.deepEqual(ids('created'), [2, 3, 1]);
+  assert.deepEqual(ids('name'), [2, 3, 1]);
+  assert.deepEqual(ids('images'), [2, 1, 3]);
+  assert.deepEqual(SAMPLE.map((p) => p.id), [1, 2, 3]);  // the list itself is not sorted in place
+});
+
+test('#862: the toolbar filters by type and search, keeps the order for the session and switches the view', async () => {
+  window.sessionStorage.clear();
+  const root = await render(SAMPLE);
+  const names = () => [...root.querySelectorAll('.project-grid .project-card h2')].map((h) => h.textContent);
+  assert.deepEqual([...root.querySelectorAll('.ws-stats dd')].map((d) => d.textContent), ['3', '40', '34']);
+  const chips = [...root.querySelectorAll('.pl-chips .chip-btn')];
+  assert.deepEqual(chips.map((c) => c.textContent), ['All3', 'Classification1', 'Detection2']);
+  assert.equal(chips[0].getAttribute('aria-pressed'), 'true');
+  chips[2].click();
+  assert.deepEqual(names(), ['Gatos', 'Cães']);
+  assert.equal(chips[2].getAttribute('aria-pressed'), 'true');
+  assert.equal(root.querySelector('.pl-status').textContent, '2 of 3 projects');
+  const search = root.querySelector('#projects-search');
+  search.value = 'zzz';
+  search.dispatchEvent(new window.Event('input'));
+  assert.deepEqual(names(), []);
+  assert.equal(root.querySelector('.pl-none').hidden, false);
+  assert.ok(root.querySelector('.project-grid .pc-new'));  // the new-project card stays
+  root.querySelector('.pl-none button').click();
+  assert.equal(search.value, '');
+  assert.equal(names().length, 3);
+  assert.equal(root.querySelector('.pl-none').hidden, true);
+  const sort = root.querySelector('#projects-sort');
+  sort.value = 'name';
+  sort.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(names(), ['abelhas', 'Cães', 'Gatos']);
+  assert.equal(window.sessionStorage.getItem(SORT_KEY), 'name');
+  root.querySelector('.pl-view [data-view="list"]').click();
+  assert.ok(root.querySelector('.project-grid').classList.contains('is-list'));
+  assert.equal(window.sessionStorage.getItem(VIEW_KEY), 'list');
+  /* a new visit in the same session starts with the same order and view */
+  const again = await render(SAMPLE);
+  assert.equal(again.querySelector('#projects-sort').value, 'name');
+  assert.ok(again.querySelector('.project-grid').classList.contains('is-list'));
+  assert.equal(again.querySelector('.pl-view [data-view="list"]').getAttribute('aria-pressed'), 'true');
+  window.sessionStorage.clear();
 });
