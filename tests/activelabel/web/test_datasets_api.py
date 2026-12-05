@@ -1,13 +1,17 @@
 import io
+import os
+import threading
 import zipfile
 
 from api_client import make_client, upload
 from sample_images import make_image
+from training_fakes import wait_for
 
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.tasks import Task
 from activelabel.training.config import RunConfig
 from activelabel.training.runs import RunStore
+from activelabel.web import datasets_api
 
 BASE = "/api/projects/1/datasets"
 
@@ -203,37 +207,96 @@ def test_runs_in_the_messages_are_named_like_on_the_screens(tmp_path):
     assert reply.json()["params"]["runs"] == [1, 2]
 
 
-def test_export_downloads_a_zip_of_the_version(tmp_path):
+def _export(client, number=1, **body):
+    """Start an export, wait for its job and return the finished job."""
+    started = client.post(f"{BASE}/{number}/export", json={"format": "yolo", **body})
+    assert started.status_code == 200, started.text
+    job = started.json()
+    assert job["kind"] == "dataset_export" and job["params"]["number"] == number
+    return wait_for(lambda: _finished(client, job["id"]))
+
+
+def _finished(client, job_id):
+    job = client.get(f"/api/jobs/{job_id}").json()
+    return job if job["status"] in ("done", "failed", "cancelled") else None
+
+
+def test_export_is_a_job_whose_zip_is_downloaded_when_done(tmp_path):
     client, _, _ = _setup(tmp_path)
     client.post(BASE, json={"seed": 1})
     check = client.get(f"{BASE}/1/export/check", params={"format": "yolo"})
     assert check.status_code == 200
     assert check.json()["groups"] == {"train": 21, "val": 6, "test": 3} and check.json()["images"] == 30
 
-    response = client.get(f"{BASE}/1/export", params={"format": "yolo"})
+    job = _export(client)
+    assert job["status"] == "done" and (job["done"], job["total"]) == (30, 30)
+    assert job["result"]["images"] == 30 and job["result"]["filename"] == "P-v1-yolo.zip"
+    response = client.get(f"{BASE}/1/export/{job['id']}")
     assert response.status_code == 200 and response.headers["content-type"] == "application/zip"
     assert 'filename="P-v1-yolo.zip"' in response.headers["content-disposition"]
     names = zipfile.ZipFile(io.BytesIO(response.content)).namelist()
     assert "data.yaml" in names and sum(n.startswith("images/") for n in names) == 30
     assert sum(n.startswith("labels/") for n in names) == 30
+    assert client.get(f"{BASE}/1/export/{job['id']}").status_code == 200  # it can be downloaded again
 
-    labels_only = client.get(f"{BASE}/1/export", params={"format": "coco", "images": "false"})
-    names = zipfile.ZipFile(io.BytesIO(labels_only.content)).namelist()
+    labels_only = _export(client, format="coco", images=False)
+    content = client.get(f"{BASE}/1/export/{labels_only['id']}").content
+    names = zipfile.ZipFile(io.BytesIO(content)).namelist()
     assert sorted(names) == [f"annotations/instances_{p}.json" for p in ("test", "train", "val")]
 
 
-def test_export_refusals_are_coded_and_a_failed_export_leaves_no_file(tmp_path):
-    client, state, _ = _setup(tmp_path)
-    exports = state.settings.workspace / "tmp" / "exports"
+def test_export_refusals_are_answered_before_any_job_starts(tmp_path):
+    client, state, ids = _setup(tmp_path)
     client.post(BASE, json={})
-    for url in (f"{BASE}/1/export", f"{BASE}/1/export/check"):
-        bad = client.get(url, params={"format": "voc"})
-        assert bad.status_code == 400 and bad.json()["code"] == "export_format_invalid"
-        assert client.get(url.replace("/1/", "/9/"), params={"format": "yolo"}).status_code == 404
-    assert client.get("/api/projects/9/datasets/1/export", params={"format": "yolo"}).status_code == 404
-    assert list(exports.iterdir()) == []  # the download leaves nothing behind either
-    client.get(f"{BASE}/1/export", params={"format": "yolo"})
+    bad = client.post(f"{BASE}/1/export", json={"format": "voc"})
+    assert bad.status_code == 400 and bad.json()["code"] == "export_format_invalid"
+    assert client.post(f"{BASE}/9/export", json={"format": "yolo"}).status_code == 404
+    assert client.post("/api/projects/9/datasets/1/export", json={"format": "yolo"}).status_code == 404
+    state.manifest(1).delete(ids[:2])  # images of the version left the project (a task was deleted, #875)
+    gone = client.post(f"{BASE}/1/export", json={"format": "yolo"})
+    assert gone.status_code == 400 and gone.json()["code"] == "export_images_missing"
+    assert gone.json()["params"] == {"count": 2}
+    assert state.jobs.list(1) == []
+    assert [v["version"] for v in client.get(BASE).json()["versions"]] == [1]  # the version stays listed
+
+
+def test_the_download_exists_only_after_the_job_is_done_and_a_cancelled_export_leaves_no_zip(
+    tmp_path, monkeypatch
+):
+    client, state, _ = _setup(tmp_path)
+    client.post(BASE, json={})
+    exports = state.settings.workspace / "tmp" / "exports"
+    gate = threading.Event()
+    real = datasets_api.export_version
+
+    def held(*args, **kwargs):
+        gate.wait(10)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(datasets_api, "export_version", held)
+    job = client.post(f"{BASE}/1/export", json={"format": "yolo"}).json()
+    wait_for(lambda: client.get(f"/api/jobs/{job['id']}").json()["status"] == "running")
+    early = client.get(f"{BASE}/1/export/{job['id']}")
+    assert early.status_code == 409 and early.json()["code"] == "export_not_ready"
+    client.post(f"/api/jobs/{job['id']}/cancel")
+    gate.set()
+    assert wait_for(lambda: _finished(client, job["id"]))["status"] == "cancelled"
+    assert client.get(f"{BASE}/1/export/{job['id']}").json()["code"] == "export_not_ready"
     assert list(exports.iterdir()) == []
+    assert client.get(f"{BASE}/2/export/{job['id']}").json()["code"] == "export_not_found"
+    assert client.get(f"{BASE}/1/export/nope").json()["code"] == "export_not_found"
+
+
+def test_a_removed_zip_is_gone_and_old_zips_are_dropped_when_an_export_starts(tmp_path):
+    client, state, _ = _setup(tmp_path)
+    client.post(BASE, json={})
+    job = _export(client)
+    zip_path = state.settings.workspace / "tmp" / "exports" / job["result"]["file"]
+    os.utime(zip_path, (0, 0))  # finished long ago
+    _export(client, format="coco")
+    assert not zip_path.exists()
+    gone = client.get(f"{BASE}/1/export/{job['id']}")
+    assert gone.status_code == 404 and gone.json()["code"] == "export_gone"
 
 
 def test_preview_and_version_carry_the_grouping_and_the_leak_report(tmp_path):

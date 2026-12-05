@@ -23,6 +23,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **Red buttons keep their color on hover.** The hover style of plain buttons turned the text of a delete button
   white on a light background, so the button almost disappeared under the mouse.
 
+- **Exporting a data split version runs as an activity with progress** (closes #848). *Export* checks the version
+  first and says why it cannot be exported (for example images gone from the project) before anything starts; then
+  the export shows the images written in the activity panel, can be cancelled, and the zip downloads when it
+  ends. The API is `POST /api/projects/{id}/datasets/{n}/export` (a `dataset_export` job) and
+  `GET .../export/{job}` for the zip, kept for a few hours; the synchronous `GET .../export?format=` is gone.
 - **A failed export of a data split version leaves no file behind** (part of #848). The zip is written in
   `<workspace>/tmp/exports` (emptied when the server starts) instead of the system's temporary folder, and any
   error while it is written (an unreadable image, a full disk) removes it.

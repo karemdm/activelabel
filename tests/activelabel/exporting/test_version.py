@@ -1,6 +1,7 @@
 """Exporting a dataset version: the zip layout, the refusals and the round trip (export, then import)."""
 
 import json
+import os
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from activelabel.exporting import version
 from activelabel.exporting.version import (
     check_export,
     clear_exports,
+    drop_old_exports,
     export_version,
     exports_dir,
     groups_of,
@@ -299,6 +301,40 @@ def test_the_exports_folder_is_in_the_workspace_and_cleared(tmp_path):
     clear_exports(tmp_path)
     assert not folder.exists()
     clear_exports(tmp_path)  # nothing to clear is fine
+
+
+def test_progress_counts_the_images_written(tmp_path):
+    project_dir, _, ids = _setup(tmp_path, ["a.png", "b.png", "c.png"])
+    _version(project_dir, "detection", {"train": ids}, {i: DETECTION for i in ids})
+    seen: list[tuple[int, int]] = []
+    export_version(project_dir, 1, "yolo", tmp_path / "o.zip", progress=lambda d, t: seen.append((d, t)))
+    assert seen == [(0, 3), (1, 3), (2, 3), (3, 3)]
+    seen.clear()
+    export_version(project_dir, 1, "coco", tmp_path / "l.zip", False, lambda d, t: seen.append((d, t)))
+    assert seen == [(0, 0)]  # labels only: nothing to count
+
+
+def test_a_progress_that_raises_stops_the_export_and_removes_the_zip(tmp_path):
+    project_dir, _, ids = _setup(tmp_path, ["a.png", "b.png"])
+    _version(project_dir, "detection", {"train": ids}, {i: DETECTION for i in ids})
+
+    def stop(done, total):
+        if done == 1:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        export_version(project_dir, 1, "yolo", tmp_path / "o.zip", progress=stop)
+    assert not (tmp_path / "o.zip").exists()
+
+
+def test_only_old_exports_are_dropped(tmp_path):
+    folder = exports_dir(tmp_path)
+    old, new = folder / "old.zip", folder / "new.zip"
+    old.write_bytes(b"zip")
+    new.write_bytes(b"zip")
+    os.utime(old, (0, 0))
+    drop_old_exports(tmp_path)
+    assert not old.exists() and new.exists()
 
 
 EYES = {

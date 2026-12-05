@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
-import os
 import re
-import tempfile
+import uuid
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from starlette.background import BackgroundTask
 
+from activelabel.constants import DONE
 from activelabel.datasets import DatasetNotFound, DatasetStore, Plan, parse_options, plan_split
 from activelabel.errors import CodedError
-from activelabel.exporting.version import check_export, export_version, exports_dir
+from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
+from activelabel.jobs import Progress
 from activelabel.tasks_store import TaskStore
 from activelabel.training.models import ModelStore
 from activelabel.training.runs import QUEUED, RUNNING, RunStore
@@ -24,6 +25,7 @@ from activelabel.web.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
+EXPORT_KIND = "dataset_export"
 
 
 class DatasetBody(BaseModel):
@@ -306,49 +308,129 @@ def check_dataset_export(
         ``{format, type, images, groups, size_bytes}``.
     """
     state.project(project_id)
+    return _check(state.store.dir(project_id), number, format, images)
+
+
+class ExportBody(BaseModel):
+    """Body of the export endpoint."""
+
+    format: str
+    images: bool = True
+
+
+@router.post("/projects/{project_id}/datasets/{number}/export")
+def start_dataset_export(
+    project_id: int, number: int, body: ExportBody, state: AppState = STATE
+) -> dict[str, Any]:
+    """Start writing the version as a zip in YOLO or COCO format (see docs/DATASETS.md).
+
+    The version is checked first, so a refusal (a format the task cannot have, images gone from the project)
+    is answered here and no job starts. The job reports the images written and can be cancelled; when it is
+    done, :func:`download_dataset_export` serves the zip.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the dataset version.
+        body: ``format`` (``yolo`` or ``coco``) and ``images`` (``false``: only the labels).
+        state: The shared state of the application.
+
+    Returns:
+        The job (kind ``dataset_export``, params ``{number, format, images}``).
+    """
+    project = state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    _check(project_dir, number, body.format, body.images)
+    workspace = state.settings.workspace
+    drop_old_exports(workspace)
+    target = exports_dir(workspace) / f"{uuid.uuid4().hex}.zip"
+    label = re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-") or "project"
+    filename = f"{label}-v{number}-{body.format}.zip"
+    job = partial(_export_job, project_dir, number, body.format, body.images, target, filename)
+    params = {"number": number, "format": body.format, "images": body.images}
+    return state.jobs.submit(project_id, EXPORT_KIND, job, params).as_dict()
+
+
+def _check(project_dir: Path, number: int, fmt: str, images: bool) -> dict[str, Any]:
+    """What an export would hold, with its refusals as API errors.
+
+    Args:
+        project_dir: Folder of the project.
+        number: Number of the dataset version.
+        fmt: ``yolo`` or ``coco``.
+        images: Whether the image files go into the zip.
+
+    Returns:
+        ``{format, type, images, groups, size_bytes}``.
+
+    Raises:
+        ApiError: 404 ``dataset_not_found``, or 400 with the code of the refusal.
+    """
     try:
-        return check_export(state.store.dir(project_id), number, format, images)
+        return check_export(project_dir, number, fmt, images)
     except DatasetNotFound:
         raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
     except CodedError as error:
         raise bad_request(error) from None
 
 
-@router.get("/projects/{project_id}/datasets/{number}/export")
-def export_dataset(
-    project_id: int, number: int, format: str, images: bool = True, state: AppState = STATE
+def _export_job(
+    project_dir: Path, number: int, fmt: str, images: bool, target: Path, filename: str, progress: Progress
+) -> dict[str, Any]:
+    """The work of an export job: write the zip, reporting the images written.
+
+    Args:
+        project_dir: Folder of the project.
+        number: Number of the dataset version.
+        fmt: ``yolo`` or ``coco``.
+        images: Whether the image files go into the zip.
+        target: The zip to write.
+        filename: The name the download gets.
+        progress: The handle of the job (cancelling it stops the export and removes the zip).
+
+    Returns:
+        The summary of :func:`check_export` with ``file`` (the zip's name in the exports folder) and
+        ``filename``.
+    """
+    summary = export_version(project_dir, number, fmt, target, images, progress.update)
+    return {**summary, "file": target.name, "filename": filename}
+
+
+@router.get("/projects/{project_id}/datasets/{number}/export/{job_id}")
+def download_dataset_export(
+    project_id: int, number: int, job_id: str, state: AppState = STATE
 ) -> FileResponse:
-    """The version as a zip in YOLO or COCO format (see docs/DATASETS.md).
+    """The zip an export job wrote, as a download (it stays for a few hours; see docs/DATASETS.md).
 
     Args:
         project_id: Id of the project.
         number: Number of the dataset version.
-        format: ``yolo`` or ``coco``.
-        images: Whether to put the image files in the zip (``false``: only the labels).
+        job_id: Id of the export job.
         state: The shared state of the application.
 
     Returns:
-        The zip, as a download (the temporary file is removed after it is sent).
+        The zip.
+
+    Raises:
+        ApiError: 404 ``export_not_found`` for a job that is not an export of this version, 409
+            ``export_not_ready`` while it has not finished well, 404 ``export_gone`` once the zip was removed.
     """
-    project = state.project(project_id)
-    handle, name = tempfile.mkstemp(
-        suffix=".zip", prefix="export-", dir=exports_dir(state.settings.workspace)
-    )
-    os.close(handle)
-    target = Path(name)
+    state.project(project_id)
     try:
-        export_version(state.store.dir(project_id), number, format, target, images)
-    except BaseException as error:
-        target.unlink(missing_ok=True)  # a refused or failed export leaves nothing on disk
-        if isinstance(error, DatasetNotFound):
-            raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
-        if isinstance(error, CodedError):
-            raise bad_request(error) from None
-        raise
-    label = re.sub(r"[^A-Za-z0-9._-]+", "-", project.name).strip("-") or "project"
-    return FileResponse(
-        target,
-        filename=f"{label}-v{number}-{format}.zip",
-        media_type="application/zip",
-        background=BackgroundTask(target.unlink, missing_ok=True),
-    )
+        job = state.jobs.get(job_id)
+    except KeyError:
+        job = None
+    if (
+        job is None
+        or job.kind != EXPORT_KIND
+        or job.project_id != project_id
+        or job.params["number"] != number
+    ):
+        raise ApiError(404, "export_not_found", "This export does not exist (the server may have restarted).")
+    if job.status != DONE:
+        raise ApiError(409, "export_not_ready", "This export has not finished: wait for it, or export again.")
+    path = exports_dir(state.settings.workspace) / job.result["file"]
+    if not path.is_file():
+        raise ApiError(
+            404, "export_gone", "The zip of this export was removed after a few hours: export again."
+        )
+    return FileResponse(path, filename=job.result["filename"], media_type="application/zip")
