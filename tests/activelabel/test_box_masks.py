@@ -141,11 +141,24 @@ def test_the_job_turns_boxes_into_suggestions_and_keeps_people_masks(setup):
     made = labels[ids[0]][0]
     assert made.polygons and made.score == 0.8 and made.model == box_masks.DEFAULT
     assert made.track == 3 and made.attributes == {"kind": "x"}
-    assert made.bbox == pytest.approx(BOX, abs=0.06)  # the box of the mask
+    assert made.bbox == BOX  # the person's box stays (#879)
     assert labels[ids[0]][1] == Label("none", bbox=OTHER)  # no mask found: left as it was
     assert labels[ids[1]][0].model == box_masks.DEFAULT
     assert labels[ids[2]][0].score is None and labels[ids[2]][0].polygons  # a person's mask stays
     assert list(runner.tmp_root.iterdir()) == []
+
+
+def test_the_drawn_box_stays_when_the_mask_is_smaller(setup):
+    """#879: the box a person drew is kept; the worker's mask (whole cells of 1/20) has another extent."""
+    state, runner, project_dir, ids = setup
+    drawn = [0.21, 0.23, 0.47, 0.44]
+    annotations = load_annotations(project_dir)
+    annotations.images[ids[1]] = [Label("a", bbox=drawn)]
+    save_annotations(project_dir, annotations)
+    box_masks.start(runner, state.project(1), project_dir, [ids[1]], 1, device="cpu")
+    assert wait_for(finished(project_dir))["status"] == "done"
+    (made,) = load_annotations(project_dir).images[ids[1]]
+    assert made.polygons and made.bbox == drawn
 
 
 def test_a_box_changed_during_the_job_is_left_as_it_is(setup):
@@ -279,7 +292,8 @@ def test_the_video_job_propagates_masks_and_keeps_people_masks(video):
     assert labels[frames[1]][0].score is None  # the person's mask of track 3 stays
     assert [(lb.track, lb.score) for lb in labels[frames[1]][1:]] == [(4, 0.8)]
     assert [lb.track for lb in labels[frames[2]]] == [3, 4]
-    assert labels[frames[2]][0].bbox == pytest.approx(BOX, abs=0.06)
+    assert labels[frames[2]][0].bbox == pytest.approx(BOX, abs=0.06)  # a later frame: the box of its mask
+    assert labels[frames[0]][0].bbox == BOX  # the key frame keeps the person's box (#879)
 
 
 def test_video_masks_leave_changed_boxes_empty_frames_and_gone_frames(video):

@@ -461,8 +461,9 @@ FiftyOne or the files imported) or a box suggested by a model. **Annotations →
 *SAM 2.1 base+* (about 325 MB, finer edges, slower on a CPU), and *Make masks*.
 
 - Each box is the prompt of one object; the mask comes back as polygons (as the masks of a segmentation model,
-  see *Settings*), with the box of the mask, the score SAM gives its mask (its predicted IoU) as `score` and the SAM
-  model (`sam2.1-small`, `sam2.1-base`) as `model`. Class, track and attributes stay.
+  see *Settings*), with the score SAM gives its mask (its predicted IoU) as `score` and the SAM model
+  (`sam2.1-small`, `sam2.1-base`) as `model`. The box drawn stays as it was (the outline only adds the mask; on a
+  video, the frames after a key frame get the box of their mask). Class, track and attributes stay.
 - The object is then a pre-annotation: reviewed in CVAT, in FiftyOne or with *Accept as they are*. *Reject* removes
   the object, its box included.
 - An object with an outline is never touched (a person's mask is never replaced). A box moved, re-classed,
