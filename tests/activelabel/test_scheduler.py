@@ -336,6 +336,13 @@ def test_saved_is_read_once_and_running_entries_are_interrupted(tmp_path):
     assert scheduler.snapshot(2)["interrupted"] == [] and len(scheduler.snapshot(1)["interrupted"]) == 1
 
 
+def test_mark_interrupted_lists_a_job_that_cannot_be_queued_again():
+    scheduler = Scheduler()
+    scheduler.mark_interrupted({"id": "q", "project_id": 3, "kind": "sync_apply", "status": "queued"})
+    assert [(e["id"], e["status"]) for e in scheduler.snapshot(3)["interrupted"]] == [("q", "interrupted")]
+    assert scheduler.snapshot(4)["interrupted"] == []
+
+
 def test_saved_without_a_path_or_with_a_damaged_file_is_empty(tmp_path):
     assert Scheduler().saved() == []
     damaged = tmp_path / "queue.json"
