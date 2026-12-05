@@ -1520,7 +1520,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .step-tabs.is-grouped { flex-wrap: wrap; align-items: flex-end; gap: 0 var(--space-5); overflow: visible; background: none; }
 .step-tab-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 .step-tab-group + .step-tab-group { padding-left: var(--space-5); border-left: 1px solid var(--border-default); }
-.step-tab-group-label { padding-right: var(--space-1); font-size: var(--text-2xs); font-weight: var(--weight-semibold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-tertiary); }
+.step-tab-group-label { padding-right: var(--space-1); font-size: var(--text-2xs); font-weight: var(--weight-semibold); color: var(--text-tertiary); }
 @media (max-width: 560px) {
   /* one group per row, the tabs as pills: nothing scrolls and the open tab keeps its mark */
   .step-tabs.is-grouped { flex-direction: column; align-items: stretch; gap: var(--space-2); padding-bottom: var(--space-3); }
