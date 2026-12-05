@@ -25,7 +25,7 @@ from PIL import Image, ImageOps
 
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs import Cancelled, Progress
-from activelabel.storage import now
+from activelabel.storage import _retry, now
 
 IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"})
 ANNOTATION_EXTENSIONS = frozenset({".json", ".txt", ".xml", ".yaml", ".yml", ".csv"})
@@ -638,6 +638,23 @@ def ingest_folder(
     return ingester.finish()
 
 
+def _publish_thumbnail(tmp: Path, target: Path) -> None:
+    """Move a finished thumbnail into place, tolerating a concurrent request that got there first.
+
+    Args:
+        tmp: the complete ``.part`` file.
+        target: final path; on Windows it cannot be replaced while another request is serving it.
+
+    Raises:
+        PermissionError: the file stayed in use and ``target`` does not exist.
+    """
+    try:
+        _retry(lambda: os.replace(tmp, target))
+    except PermissionError:
+        if not target.exists():
+            raise
+
+
 def thumbnail(manifest: Manifest, record: ImageRecord, size: int = 256) -> Path:
     """Path of the JPEG thumbnail of an image, created on first request and then cached.
 
@@ -659,7 +676,7 @@ def thumbnail(manifest: Manifest, record: ImageRecord, size: int = 256) -> Path:
             rgb = (ImageOps.exif_transpose(image) or image).convert("RGB")
         rgb.thumbnail((size, size))
         rgb.save(tmp, format="JPEG", quality=80)
-        os.replace(tmp, target)
+        _publish_thumbnail(tmp, target)
     finally:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
