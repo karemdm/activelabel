@@ -124,7 +124,7 @@ test('the thumbnails button waits for its job, and the report is read again when
 
 test('the versions confirmation names the versions, the runs and the models', () => {
   const text = versionsText({ images: 2, versions: [1, 3], runs: [4], models: [2] });
-  assert.match(text, /2 images/);
+  assert.match(text, /use 2 of these images/);
   assert.match(text, /v1/);
   assert.match(text, /v3/);
   assert.match(text, /r4/);
