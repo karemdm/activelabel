@@ -292,12 +292,12 @@ def test_masks_become_polygon_labels():
     rings = preannotate.mask_polygons(mask)
     assert len(rings) == 2 and all(len(r) >= 4 for r in rings)
     xs = sorted(p[0] for p in rings[0] + rings[1])
-    assert xs[0] == pytest.approx(10.5 / 80) and xs[-1] == pytest.approx(74.5 / 80)
+    assert xs[0] == pytest.approx(10 / 80) and xs[-1] == pytest.approx(75 / 80)  # pixel edges (#879)
 
     instance = w.detection_labels([[10, 5, 75, 35]], [1], [0.9], 80, 40, ["a"], 0.5, "m1", None, [mask])
     (one,) = preannotate.mask_labels(instance)
     assert one.label == "a" and one.score == 0.9 and len(one.polygons) == 2 and len(one.bbox) == 4
-    assert one.bbox[0] == pytest.approx(10.5 / 80) and one.bbox[2] == pytest.approx(64 / 80)
+    assert one.bbox[0] == pytest.approx(10 / 80) and one.bbox[2] == pytest.approx(65 / 80)
 
     classes_map = np.where(mask, 1, 0)
     semantic = w.semantic_labels(classes_map, np.full(mask.shape, 0.8), ["a", "b"], 0.5, "m2")
