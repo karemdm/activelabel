@@ -1,0 +1,223 @@
+/* activelabel design tokens: the "Instrument" visual (docs/design/instrument/tokens.css and direction.md).
+
+   This file is the only place with colour values: tests/js/tokens.test.mjs fails on a hex colour anywhere
+   else under static/. Three layers:
+     1. primitives: raw scales (graphite greys, the Iris accent, status hues, the categorical palette);
+     2. semantic roles: what the screens use (--bg-*, --text-*, --border-*, --accent*, status, --series-*,
+        --type-*); a rule never uses a primitive colour directly;
+     3. app tokens: class and group colours, marks on a photo, layout.
+
+   Light and dark: every colour role is light-dark(light, dark). The theme switch sets data-theme on <html>,
+   which fixes color-scheme and so picks one side; without it the system preference decides.
+   Contrast of the role pairs is checked by tests/activelabel/web/test_contrast.py.
+
+   Type: system fonts only (nothing is downloaded). Numbers, metrics, ids and file names use --font-mono
+   with tabular-nums. No uppercase in the app (it breaks pt accents and names like mAP50-95). */
+
+:root {
+  /* ---------- primitives: cool "graphite" greys ---------- */
+  --gray-0: #ffffff;
+  --gray-25: #fafbfc;
+  --gray-50: #f4f5f8;
+  --gray-100: #eceef3;
+  --gray-150: #e4e7ee;
+  --gray-200: #d9dde6;
+  --gray-300: #c2c8d4;
+  --gray-400: #949bad;
+  --gray-500: #6a7185;
+  --gray-600: #4f5668;
+  --gray-700: #373d4c;
+  --gray-800: #252a35;
+  --gray-850: #1b1f28;
+  --gray-900: #14171e;
+  --gray-925: #101218;
+  --gray-950: #0b0c11;
+
+  /* the one accent, "Iris" */
+  --iris-50: #eef0ff;
+  --iris-100: #dfe2ff;
+  --iris-200: #c3c8ff;
+  --iris-300: #9ea4ff;
+  --iris-400: #7c80fb;
+  --iris-500: #5b5ef0;
+  --iris-600: #4744d9;
+  --iris-700: #3a35b5;
+  --iris-800: #2d2a87;
+  --iris-900: #1d1b55;
+
+  /* signal: "running" in the shell only */
+  --lime-400: #b6f24a;
+  --lime-500: #8fd61c;
+
+  /* status hues */
+  --green-500: #12a150; --green-400: #3ccf7a; --green-50: #e7f7ee; --green-950: #0d2a1b;
+  --amber-600: #b26b00; --amber-400: #f0b43b; --amber-50: #fff5e0; --amber-950: #2e2208;
+  --red-600: #d42f3d;   --red-400: #ff6b72;   --red-50: #ffeced;   --red-950: #33121a;
+
+  /* categorical palette of classes and series (fixed order, checked for colour-vision deficiency) */
+  --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
+  --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #ec4647;
+
+  /* ---------- type ---------- */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --text-2xs: 11px;  /* axis legend */
+  --text-xs: 12px;   /* meta, badge */
+  --text-sm: 13px;   /* table, dense controls */
+  --text-md: 14px;   /* body */
+  --text-lg: 16px;   /* card title */
+  --text-xl: 20px;   /* section title */
+  --text-2xl: 24px;  /* page title */
+  --text-3xl: 32px;  /* hero number */
+  --leading-tight: 1.2;
+  --leading-normal: 1.5;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
+  --tracking-tight: -0.015em;
+  --tracking-eyebrow: 0.06em;
+
+  /* ---------- space (base 4) ---------- */
+  --space-0: 0; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+
+  /* ---------- radius ---------- */
+  --radius-xs: 4px;   /* badge, checkbox */
+  --radius-sm: 6px;   /* button, input */
+  --radius-md: 8px;   /* menu, thumbnail */
+  --radius-lg: 12px;  /* card, panel */
+  --radius-xl: 16px;  /* dialog */
+  --radius-full: 999px;
+
+  /* ---------- controls ---------- */
+  --control-h-sm: 28px;
+  --control-h: 34px;   /* the one height of input, select and button */
+  --control-h-lg: 40px;
+  --sidebar-w: 248px;
+  --topbar-h: 52px;
+
+  /* ---------- layout ---------- */
+  --page-max: 1840px;
+  --gutter: clamp(0.75rem, 2.2vw, 2.5rem);
+
+  /* ---------- motion ---------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 280ms;
+
+  /* ---------- z ---------- */
+  --z-sticky: 10; --z-sidebar: 20; --z-overlay: 40; --z-dialog: 50; --z-toast: 60;
+}
+
+/* =============================== semantic roles (light, dark) =============================== */
+:root {
+  color-scheme: light dark;
+
+  --bg-canvas: light-dark(var(--gray-50), var(--gray-950));       /* the app background */
+  --bg-surface: light-dark(var(--gray-0), var(--gray-900));       /* card, table */
+  --bg-surface-2: light-dark(var(--gray-25), var(--gray-850));    /* table head, inset area */
+  --bg-sunken: light-dark(var(--gray-100), #0f1117);              /* bar track, well, disabled control */
+  --bg-hover: light-dark(rgba(20, 23, 30, 0.045), rgba(255, 255, 255, 0.05));
+  --bg-active: light-dark(rgba(20, 23, 30, 0.08), rgba(255, 255, 255, 0.09));
+  --bg-overlay: light-dark(rgba(11, 12, 17, 0.48), rgba(0, 0, 0, 0.6));
+  --bg-media: light-dark(#e9ebf0, #1a1d25);                       /* neutral behind images */
+
+  --border-subtle: light-dark(var(--gray-150), #1f232d);
+  --border-default: light-dark(var(--gray-200), #2a2f3b);
+  --border-strong: light-dark(var(--gray-300), #3a4050);
+  --border-focus: light-dark(var(--iris-600), var(--iris-300));   /* the focus ring of every control */
+
+  --text-primary: light-dark(var(--gray-900), #eceef3);
+  --text-secondary: light-dark(var(--gray-600), #a8aebd);
+  --text-tertiary: light-dark(var(--gray-500), #80879a);
+  --text-disabled: light-dark(#7d8497, #6f768a);                  /* >= 3:1 on --bg-sunken */
+  --text-on-accent: var(--gray-0);
+
+  --accent: light-dark(var(--iris-600), var(--iris-500));
+  --accent-hover: light-dark(var(--iris-700), var(--iris-600));   /* white text keeps AA on it */
+  --accent-soft: light-dark(var(--iris-50), rgba(124, 128, 251, 0.14));
+  --accent-soft-2: light-dark(var(--iris-100), rgba(124, 128, 251, 0.24));
+  --accent-text: light-dark(var(--iris-700), var(--iris-300));
+  --accent-ring: light-dark(rgba(71, 68, 217, 0.32), rgba(124, 128, 251, 0.45));
+
+  --success: light-dark(var(--green-500), var(--green-400));
+  --success-text: light-dark(#0b7a3b, #5fdc93);
+  --success-soft: light-dark(var(--green-50), rgba(60, 207, 122, 0.12));
+  --warning: light-dark(var(--amber-600), var(--amber-400));
+  --warning-text: light-dark(#8a5300, #f5c463);
+  --warning-soft: light-dark(var(--amber-50), rgba(240, 180, 59, 0.12));
+  --danger: light-dark(var(--red-600), var(--red-400));
+  --danger-text: light-dark(#b3202d, #ff8d92);
+  --danger-soft: light-dark(var(--red-50), rgba(255, 107, 114, 0.12));
+  --info: var(--accent);
+  --info-text: var(--accent-text);
+  --info-soft: var(--accent-soft);
+
+  /* the shell: dark "ink" in both themes */
+  --shell-bg: light-dark(var(--gray-925), #08090d);
+  --shell-border: rgba(255, 255, 255, 0.06);
+  --shell-text: #c9cdd8;
+  --shell-text-muted: light-dark(#7d8497, #6f768a);
+  --shell-hover: light-dark(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.05));
+  --shell-active: light-dark(rgba(124, 128, 251, 0.18), rgba(124, 128, 251, 0.2));
+  --shell-active-text: var(--gray-0);
+
+  /* layered shadows, subtle in light; in dark the borders separate and shadows are deeper */
+  --shadow-xs: 0 1px 2px light-dark(rgba(16, 18, 24, 0.06), rgba(0, 0, 0, 0.4));
+  --shadow-sm: 0 1px 2px light-dark(rgba(16, 18, 24, 0.05), rgba(0, 0, 0, 0.4)),
+    0 1px 3px light-dark(rgba(16, 18, 24, 0.06), rgba(255, 255, 255, 0.02));
+  --shadow-md: 0 4px 12px -2px light-dark(rgba(16, 18, 24, 0.08), rgba(0, 0, 0, 0.55)),
+    0 2px 4px light-dark(rgba(16, 18, 24, 0.04), transparent);
+  --shadow-lg: 0 16px 40px -8px light-dark(rgba(16, 18, 24, 0.18), rgba(0, 0, 0, 0.7)),
+    0 4px 10px light-dark(rgba(16, 18, 24, 0.06), transparent);
+  --shadow-focus: 0 0 0 3px var(--accent-ring);
+
+  /* chart series (the order of the categorical palette, own steps in dark) */
+  --series-1: light-dark(var(--cat-1), #338ced);
+  --series-2: light-dark(var(--cat-2), #e76624);
+  --series-3: light-dark(var(--cat-3), #00a888);
+  --series-4: light-dark(var(--cat-4), #d28e05);
+  --series-5: light-dark(var(--cat-5), #e24d8b);
+  --series-6: light-dark(var(--cat-6), #0aac23);
+  --series-7: light-dark(var(--cat-7), #9887ef);
+  --series-8: light-dark(var(--cat-8), #eb6263);
+  --chart-grid: light-dark(var(--gray-150), #222733);
+  --chart-axis: light-dark(var(--gray-300), #3a4050);
+  --chart-seq-1: light-dark(var(--iris-100), #24245a);
+  --chart-seq-2: light-dark(var(--iris-300), #3a3aa0);
+  --chart-seq-3: light-dark(var(--iris-500), var(--iris-500));
+  --chart-seq-4: light-dark(var(--iris-700), var(--iris-300));
+
+  /* annotation type: the identity of a project (a square and the name, never the colour alone); one per
+     task type of TASKS (cv/names.js), apart from each other (CIELAB, test_contrast.py) */
+  --type-detection: light-dark(#257de0, #4b9bf0);
+  --type-segmentation: light-dark(#00a383, #1cc39f);
+  --type-classification: light-dark(#6a4ce2, #9887ef);
+  --type-keypoints: light-dark(#e0631f, #f08548);
+  --type-semantic: light-dark(#008a17, #0aac23);
+  --type-regression: light-dark(#c93f7a, #e24d8b);
+
+  /* ---------- app tokens ---------- */
+  /* groups of the similarity map (curation, cv/similarity.js): the categorical series */
+  --group-1: var(--series-1); --group-2: var(--series-2); --group-3: var(--series-3); --group-4: var(--series-4);
+  --group-5: var(--series-5); --group-6: var(--series-6); --group-7: var(--series-7); --group-8: var(--series-8);
+  --group-none: var(--text-tertiary);   /* images the map left without a group (HDBSCAN noise): neutral */
+  /* classes of a project in the image viewer (cv/viewer_labels.js): the series, then two more; strong on a
+     photo in both themes (white-edged marks) */
+  --cls-1: var(--series-1); --cls-2: var(--series-2); --cls-3: var(--series-3); --cls-4: var(--series-4);
+  --cls-5: var(--series-5); --cls-6: var(--series-6); --cls-7: var(--series-7); --cls-8: var(--series-8);
+  --cls-9: light-dark(var(--iris-800), var(--iris-200));
+  --cls-10: light-dark(var(--gray-500), var(--gray-300));
+  --cls-none: light-dark(var(--gray-600), var(--gray-300));
+  --mark-edge: var(--gray-0);   /* the edge of marks on a photo, in both themes */
+  --mark-ink: var(--gray-950);
+  /* the shadow at the side of a sideways scroller that has more to show */
+  --scroll-edge: light-dark(rgba(20, 30, 50, 0.22), rgba(0, 0, 0, 0.7));
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+}

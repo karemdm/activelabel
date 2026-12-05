@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspeção de fábrica — ActiveLabel</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="ui.css">
+<script src="shell.js"></script><script src="mock.js"></script>
+<style>
+  .meta { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: var(--text-sm); color: var(--text-secondary); }
+  .meta span { display: inline-flex; align-items: center; gap: 6px; }
+  .pipeline { display: grid; grid-template-columns: 3fr 3fr; gap: 0; overflow: hidden; }
+  .pgroup { padding: 12px 8px 8px; }
+  .pgroup + .pgroup { border-left: 1px solid var(--border-subtle); }
+  .pgroup > .eyebrow { padding: 0 12px 8px; }
+  .stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .stage { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--radius-md); position: relative; transition: background var(--dur-fast); }
+  .stage:hover { background: var(--bg-hover); }
+  .stage .top { display: flex; align-items: center; gap: 8px; font-weight: var(--weight-semibold); font-size: var(--text-sm); }
+  .stage .k { font: 600 var(--text-xl)/1.2 var(--font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .stage .s { font-size: var(--text-xs); color: var(--text-tertiary); }
+  .stage[aria-current] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .mk { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; font: 600 11px/1 var(--font-mono); border: 1.5px solid var(--border-strong); color: var(--text-tertiary); }
+  .mk.done { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .mk.done svg { width: 12px; height: 12px; stroke-width: 2.4; }
+  .mk.run { border-color: var(--accent); color: var(--accent-text); position: relative; }
+  .mk.run::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; border-bottom-color: transparent; animation: spin 1.1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-4); align-items: start; }
+  .col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  .bars { display: grid; grid-template-columns: 130px minmax(0, 1fr) 56px; gap: 10px 12px; align-items: center; font-size: var(--text-sm); }
+  .bars .lbl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .bars .trk { height: 8px; border-radius: 4px; background: var(--bg-sunken); overflow: hidden; }
+  .bars .trk span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--c); }
+  .bars .v { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); }
+  .list li:last-child { border-bottom: 0; }
+  .list .n { margin-left: auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .ic-s { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--bg-sunken); color: var(--text-secondary); flex: none; }
+  .ic-s.w { background: var(--warning-soft); color: var(--warning-text); } .ic-s.e { background: var(--danger-soft); color: var(--danger-text); }
+  .splitbar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; width: 120px; }
+  .splitbar span { display: block; }
+  .chart { width: 100%; height: 200px; display: block; }
+  .chart text { font: 11px var(--font-sans); fill: var(--text-tertiary); }
+  .legend { display: flex; gap: 14px; font-size: var(--text-xs); color: var(--text-secondary); flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 12px; height: 3px; border-radius: 2px; background: var(--c); display: inline-block; }
+  .strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } }
+  @media (max-width: 960px) { .pipeline { grid-template-columns: 1fr; } .pgroup + .pgroup { border-left: 0; border-top: 1px solid var(--border-subtle); } }
+  @media (max-width: 560px) {
+    .stages { grid-template-columns: 1fr; } .stage { flex-direction: row; align-items: center; flex-wrap: wrap; }
+    .stage .top { flex: 1; } .stage .k { font-size: var(--text-md); } .stage .s { width: 100%; padding-left: 28px; }
+    .two { grid-template-columns: 1fr; } .bars { grid-template-columns: 96px minmax(0, 1fr) 44px; }
+    .strip { grid-template-columns: repeat(3, 1fr); }
+  }
+</style>
+</head>
+<body data-nav="project" data-project="Inspeção de fábrica — linha 3" data-step="0" data-crumbs="Laboratório de Visão|Projetos|Inspeção de fábrica — linha 3">
+<main class="page">
+  <div class="ph">
+    <div>
+      <h1>Inspeção de fábrica — linha 3 <span class="type det">Detecção</span></h1>
+      <div class="meta">
+        <span><i data-i="image"></i><b class="num">1.284</b> imagens em 3 tasks</span>
+        <span><i data-i="tag"></i><b class="num">8</b> classes</span>
+        <span><i data-i="clock"></i>Atualizado há 2 h</span>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn"><i data-i="gear"></i>Editar</button>
+      <a class="btn primary" href="training.html"><i data-i="chart"></i>Acompanhar treino</a>
+    </div>
+  </div>
+
+  <nav class="card pipeline" aria-label="Passos do projeto">
+    <div class="pgroup">
+      <div class="eyebrow">Dados</div>
+      <div class="stages">
+        <a class="stage" href="gallery.html"><div class="top"><span class="mk done"><i data-i="check"></i></span>Imagens</div><div class="k">1.284</div><div class="s">3 tasks · +412 ontem</div></a>
+        <a class="stage" href="#"><div class="top"><span class="mk done"><i data-i="check"></i></span>Anotações</div><div class="k">92%</div><div class="s">1.181 imagens · 6.904 objetos</div></a>
+        <a class="stage" href="curation.html"><div class="top"><span class="mk done"><i data-i="check"></i></span>Curadoria</div><div class="k">37</div><div class="s">problemas abertos</div></a>
+      </div>
+    </div>
+    <div class="pgroup">
+      <div class="eyebrow">Modelo</div>
+      <div class="stages">
+        <a class="stage" href="#"><div class="top"><span class="mk done"><i data-i="check"></i></span>Divisão dos dados</div><div class="k">v3</div><div class="s">70 / 20 / 10 · estratificada</div></a>
+        <a class="stage" href="training.html" aria-current="step"><div class="top"><span class="mk run">5</span>Treinamento</div><div class="k">62%</div><div class="s">run-15 · epoch 62 de 100</div></a>
+        <a class="stage" href="#"><div class="top"><span class="mk">6</span>Modelos</div><div class="k">4</div><div class="s">melhor: run-14 · 0,612</div></a>
+      </div>
+    </div>
+  </nav>
+
+  <div class="layout">
+    <div class="col">
+      <section class="card">
+        <div class="card-h"><h2>Saúde dos dados</h2><div class="r"><a class="btn sm ghost" href="gallery.html">Abrir galeria <i data-i="chev"></i></a></div></div>
+        <div class="stats" style="border-bottom:1px solid var(--border-subtle)">
+          <div class="stat"><div class="eyebrow">Imagens anotadas</div><div class="v">1.181</div><div class="d">103 sem anotação</div></div>
+          <div class="stat"><div class="eyebrow">Objetos</div><div class="v">6.904</div><div class="d">5,8 por imagem</div></div>
+          <div class="stat"><div class="eyebrow">Objetos minúsculos</div><div class="v">14%</div><div class="d">&lt; 32 × 32 px</div></div>
+          <div class="stat"><div class="eyebrow">Classe mais rara</div><div class="v">cone</div><div class="d">48 objetos · 0,7%</div></div>
+        </div>
+        <div class="card-b">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px"><b style="font-size:13px">Objetos por classe</b><span class="faint" style="font-size:12px">Contagem no dataset inteiro</span>
+            <span style="margin-left:auto"></span><div class="seg" role="group" aria-label="Unidade"><button aria-pressed="true">Objetos</button><button aria-pressed="false">Imagens</button></div></div>
+          <div class="bars" id="bars"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Treino em andamento · run-15</h2><span class="badge info run"><span class="dot"></span>Epoch 62/100</span>
+          <div class="r"><a class="btn sm ghost" href="training.html">Ver runs <i data-i="chev"></i></a></div></div>
+        <div class="card-b">
+          <div class="legend" style="margin-bottom:8px"><span><i style="--c:var(--series-1)"></i>run-15 (atual) mAP50-95</span><span><i style="--c:var(--series-3)"></i>run-14 (melhor) mAP50-95</span></div>
+          <svg class="chart" viewBox="0 0 800 200" preserveAspectRatio="none" role="img" aria-label="mAP50-95 por epoch: run-15 em 0,58 na epoch 62; run-14 terminou em 0,612">
+            <g stroke="var(--chart-grid)" stroke-width="1"><line x1="0" x2="800" y1="40" y2="40"/><line x1="0" x2="800" y1="90" y2="90"/><line x1="0" x2="800" y1="140" y2="140"/></g>
+            <line x1="0" x2="800" y1="190" y2="190" stroke="var(--chart-axis)"/>
+            <path d="M0 188 C 60 150, 120 110, 200 88 S 360 60, 480 52 S 680 44, 800 42" fill="none" stroke="var(--series-3)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+            <path d="M0 189 C 50 160, 110 115, 190 92 S 330 64, 400 58 L 496 54" fill="none" stroke="var(--series-1)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div style="display:flex;justify-content:space-between;font-size:11px" class="faint num"><span>0</span><span>25</span><span>50</span><span>75</span><span>100 epochs</span></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <div class="callout"><span class="ic"><i data-i="sparkle" class="lg"></i></span>
+        <div style="flex:1"><b>Próximo passo</b><div class="muted" style="font-size:13px;margin:2px 0 10px">Quando o run-15 terminar, compare com o run-14 e publique o melhor modelo.</div>
+        <a class="btn sm" href="training.html">Comparar runs <i data-i="arrowR"></i></a></div></div>
+
+      <section class="card">
+        <div class="card-h"><h2>Curadoria</h2><span class="badge warn">37 abertos</span><div class="r"><a class="btn sm ghost" href="curation.html">Revisar</a></div></div>
+        <ul class="list">
+          <li><span class="ic-s e"><i data-i="copy"></i></span>Duplicatas exatas<span class="n">6</span></li>
+          <li><span class="ic-s w"><i data-i="layers"></i></span>Quase duplicatas<span class="n">14</span></li>
+          <li><span class="ic-s w"><i data-i="blur"></i></span>Desfocadas<span class="n">9</span></li>
+          <li><span class="ic-s w"><i data-i="alert"></i></span>Anotações suspeitas<span class="n">8</span></li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>Versões do dataset</h2><div class="r"><button class="btn sm ghost"><i data-i="plus"></i>Nova</button></div></div>
+        <ul class="list">
+          <li><b class="mono">v3</b><span class="badge ok">Em uso</span><span class="faint" style="font-size:12px">1.181 imgs</span><span class="n"><span class="splitbar" title="treino 70%, validação 20%, teste 10%"><span style="flex:70;background:var(--series-1)"></span><span style="flex:20;background:var(--series-3)"></span><span style="flex:10;background:var(--series-4)"></span></span></span></li>
+          <li><b class="mono">v2</b><span class="faint" style="font-size:12px">769 imgs</span><span class="n"><span class="splitbar"><span style="flex:80;background:var(--series-1)"></span><span style="flex:20;background:var(--series-3)"></span></span></span></li>
+          <li><b class="mono">v1</b><span class="faint" style="font-size:12px">412 imgs</span><span class="n"><span class="splitbar"><span style="flex:80;background:var(--series-1)"></span><span style="flex:20;background:var(--series-3)"></span></span></span></li>
+        </ul>
+        <div class="legend" style="padding:10px 20px 14px"><span><i style="--c:var(--series-1)"></i>Treino</span><span><i style="--c:var(--series-3)"></i>Validação</span><span><i style="--c:var(--series-4)"></i>Teste</span></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="card-h"><h2>Adicionadas recentemente</h2><span class="faint" style="font-size:12px">Task “Turno noite”</span><div class="r"><a class="btn sm ghost" href="gallery.html">Ver todas <i data-i="chev"></i></a></div></div>
+    <div class="card-b strip" id="strip"></div>
+  </section>
+</main>
+<script>
+  var counts = [2140, 1810, 1302, 611, 482, 301, 210, 48], max = counts[0];
+  document.getElementById("bars").innerHTML = ALclasses.map(function (c, i) {
+    return '<div class="lbl"><span class="sw" style="background:' + c[1] + '"></span>' + c[0] + '</div><div class="trk"><span style="--c:' + c[1] + ';width:' + (counts[i] / max * 100).toFixed(1) + '%"></span></div><div class="v">' + counts[i].toLocaleString("pt-BR") + "</div>";
+  }).join("");
+  var s = ""; for (var i = 0; i < 6; i++) s += '<div class="media">' + ALthumb(60 + i, 3) + "</div>";
+  document.getElementById("strip").innerHTML = s;
+</script>
+</body>
+</html>

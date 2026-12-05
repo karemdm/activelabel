@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treinamento — ActiveLabel</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="ui.css">
+<script src="shell.js"></script>
+<style>
+  .runbar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .runbar .grow { flex: 1; }
+  .rn { display: inline-flex; align-items: center; gap: 8px; font-weight: var(--weight-semibold); }
+  .rn i { width: 10px; height: 10px; border-radius: 3px; background: var(--c, transparent); border: 1px solid var(--c, var(--border-strong)); }
+  .t td .sub { display: block; font-size: var(--text-xs); color: var(--text-tertiary); font-weight: 400; }
+  .t td { height: 52px; }
+  .t .cmp { width: 36px; }
+  .prog { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+  .prog .meter { flex: 1; }
+  .charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+  .ch { position: relative; }
+  .ch .card-h { border-bottom: 0; padding-bottom: 0; }
+  .ch .card-h .faint { font-size: var(--text-xs); }
+  .ch svg { width: 100%; height: 220px; display: block; overflow: visible; }
+  .ch svg text { font: 11px var(--font-mono); fill: var(--text-tertiary); }
+  .ch svg .lab { font: 600 11px var(--font-sans); fill: var(--text-secondary); }
+  .tip { position: absolute; pointer-events: none; background: var(--bg-surface); border: 1px solid var(--border-default); box-shadow: var(--shadow-md);
+    border-radius: var(--radius-md); padding: 8px 10px; font-size: var(--text-xs); min-width: 150px; opacity: 0; transition: opacity var(--dur-fast); z-index: 3; }
+  .tip.on { opacity: 1; }
+  .tip b { display: block; margin-bottom: 4px; }
+  .tip div { display: flex; align-items: center; gap: 6px; }
+  .tip div span:last-child { margin-left: auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .tip i { width: 10px; height: 3px; border-radius: 2px; background: var(--c); }
+  .legend { display: flex; gap: 14px; font-size: var(--text-xs); color: var(--text-secondary); flex-wrap: wrap; padding: 0 20px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 3px; border-radius: 2px; background: var(--c); }
+  @media (max-width: 1280px) { .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 760px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body data-nav="project" data-project="Inspeção de fábrica — linha 3" data-step="5" data-crumbs="Laboratório de Visão|Projetos|Inspeção de fábrica — linha 3|Treinamento">
+<main class="page">
+  <div class="ph">
+    <div><h1>Treinamento</h1><p>Runs do dataset <span class="mono">v3</span> · compare até 3 runs nos gráficos.</p></div>
+    <div class="actions">
+      <button class="btn"><i data-i="compare"></i>Comparar selecionados</button>
+      <button class="btn primary"><i data-i="play"></i>Novo treino</button>
+    </div>
+  </div>
+
+  <section class="card stats" aria-label="Resumo">
+    <div class="stat"><div class="eyebrow">Melhor mAP50-95</div><div class="v">0,612</div><div class="d">run-14 · yolo11s</div></div>
+    <div class="stat"><div class="eyebrow">Melhor mAP50</div><div class="v">0,874</div><div class="d">run-14 · <span class="up">+0,038</span> vs run-12</div></div>
+    <div class="stat"><div class="eyebrow">Runs</div><div class="v">15</div><div class="d">1 em andamento · 2 com falha</div></div>
+    <div class="stat"><div class="eyebrow">Tempo total de treino</div><div class="v">9 h 42</div><div class="d">média de 39 min por run</div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-h"><h2>Runs</h2>
+      <div class="r runbar">
+        <div class="seg chips-single" role="group" aria-label="Filtrar status"><button aria-pressed="true">Todos</button><button aria-pressed="false">Concluídos</button><button aria-pressed="false">Com falha</button></div>
+        <button class="btn sm"><i data-i="sliders"></i>Colunas</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="t">
+      <thead><tr>
+        <th class="cmp"><span class="sr">Comparar</span></th>
+        <th><button>Run <i data-i="sort"></i></button></th>
+        <th>Status</th>
+        <th class="hide-s">Modelo</th>
+        <th class="r" aria-sort="descending"><button>mAP50-95 <i data-i="down"></i></button></th>
+        <th class="r"><button>mAP50 <i data-i="sort"></i></button></th>
+        <th class="r hide-s"><button>Precisão <i data-i="sort"></i></button></th>
+        <th class="r hide-s"><button>Recall <i data-i="sort"></i></button></th>
+        <th class="hide-s">Epochs</th>
+        <th class="r hide-s"><button>Duração <i data-i="sort"></i></button></th>
+        <th></th>
+      </tr></thead>
+      <tbody>
+        <tr class="sel"><td><input type="checkbox" class="check" checked aria-label="Comparar run-14"></td><td><span class="rn"><i style="--c:var(--series-3)"></i>run-14</span><span class="sub">há 2 h · lr 0,01 · batch 16</span></td><td><span class="badge ok"><span class="dot"></span>Concluído</span></td><td class="hide-s">yolo11s · 640</td>
+          <td class="r num best">0,612</td><td class="r num">0,874</td><td class="r num hide-s">0,861</td><td class="r num hide-s">0,802</td><td class="num hide-s">100</td><td class="r num hide-s">52 min</td><td class="r"><button class="btn sm ghost icon" aria-label="Mais ações"><i data-i="more"></i></button></td></tr>
+        <tr class="sel"><td><input type="checkbox" class="check" checked aria-label="Comparar run-15"></td><td><span class="rn"><i style="--c:var(--series-1)"></i>run-15</span><span class="sub">agora · lr 0,005 · batch 16</span></td><td><span class="badge info run"><span class="dot"></span>Treinando</span></td><td class="hide-s">yolo11s · 800</td>
+          <td class="r num">0,583</td><td class="r num">0,851</td><td class="r num hide-s">0,840</td><td class="r num hide-s">0,781</td><td class="hide-s"><div class="prog"><div class="meter"><span style="width:62%"></span></div><span class="num faint">62/100</span></div></td><td class="r num hide-s">18 min</td><td class="r"><button class="btn sm ghost icon" aria-label="Mais ações"><i data-i="more"></i></button></td></tr>
+        <tr class="sel"><td><input type="checkbox" class="check" checked aria-label="Comparar run-12"></td><td><span class="rn"><i style="--c:var(--series-7)"></i>run-12</span><span class="sub">há 3 dias · lr 0,01 · batch 32</span></td><td><span class="badge ok"><span class="dot"></span>Concluído</span></td><td class="hide-s">yolo11n · 640</td>
+          <td class="r num">0,549</td><td class="r num">0,836</td><td class="r num hide-s">0,822</td><td class="r num hide-s">0,760</td><td class="num hide-s">100</td><td class="r num hide-s">31 min</td><td class="r"><button class="btn sm ghost icon" aria-label="Mais ações"><i data-i="more"></i></button></td></tr>
+        <tr><td><input type="checkbox" class="check" aria-label="Comparar run-13"></td><td><span class="rn"><i></i>run-13</span><span class="sub">há 2 dias · lr 0,02 · batch 16</span></td><td><span class="badge err"><span class="dot"></span>Falhou</span></td><td class="hide-s">yolo11m · 640</td>
+          <td class="r num faint">—</td><td class="r num faint">—</td><td class="r num faint hide-s">—</td><td class="r num faint hide-s">—</td><td class="num hide-s">12</td><td class="r num hide-s">6 min</td><td class="r"><button class="btn sm ghost">Ver log</button></td></tr>
+        <tr><td><input type="checkbox" class="check" aria-label="Comparar run-11"></td><td><span class="rn"><i></i>run-11</span><span class="sub">há 5 dias · lr 0,01 · batch 16</span></td><td><span class="badge ok"><span class="dot"></span>Concluído</span></td><td class="hide-s">yolo11n · 640</td>
+          <td class="r num">0,521</td><td class="r num">0,812</td><td class="r num hide-s">0,808</td><td class="r num hide-s">0,739</td><td class="num hide-s">80</td><td class="r num hide-s">24 min</td><td class="r"><button class="btn sm ghost icon" aria-label="Mais ações"><i data-i="more"></i></button></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="legend" style="padding:0 0 12px"><span><i style="--c:var(--series-1)"></i>run-15</span><span><i style="--c:var(--series-3)"></i>run-14</span><span><i style="--c:var(--series-7)"></i>run-12</span>
+      <span style="margin-left:auto"><button class="btn sm ghost"><i data-i="download"></i>Exportar CSV</button></span></div>
+    <div class="charts" id="charts"></div>
+  </section>
+</main>
+<script>
+  var runs = [["run-15", "var(--series-1)", 62, 0.60, 0.40], ["run-14", "var(--series-3)", 100, 0.612, 0.38], ["run-12", "var(--series-7)", 100, 0.549, 0.46]];
+  function curve(r, kind, e) {
+    var t = e / 100, k = r[0] === "run-12" ? 5 : 6;
+    if (kind === 0) return r[3] * (1 - Math.exp(-k * t)) + Math.sin(e * 1.7 + r[2]) * 0.006;
+    if (kind === 1) return r[4] + 1.4 * Math.exp(-k * t) + Math.sin(e * 1.3 + r[2]) * 0.01;
+    return 0.5 * r[3] + 0.38 * (1 - Math.exp(-k * t)) + Math.sin(e * 2.1) * 0.004;
+  }
+  var specs = [["mAP50-95", "validação", 0, 0.7, 0], ["Loss total", "validação", 0.2, 2.0, 1], ["mAP50", "validação", 0, 1.0, 2]];
+  var W = 420, H = 220, L = 36, R = 56, T = 12, B = 24;
+  var host = document.getElementById("charts");
+  specs.forEach(function (s) {
+    var sx = function (e) { return L + (e / 100) * (W - L - R); }, sy = function (v) { return T + (1 - (v - s[2]) / (s[3] - s[2])) * (H - T - B); };
+    var g = "", ticks = 4;
+    for (var i = 0; i <= ticks; i++) {
+      var v = s[2] + (s[3] - s[2]) * i / ticks, y = sy(v);
+      g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="' + (i ? "var(--chart-grid)" : "var(--chart-axis)") + '"/>';
+      g += '<text x="' + (L - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + v.toFixed(s[3] > 1 ? 1 : 2).replace(".", ",") + "</text>";
+    }
+    [0, 25, 50, 75, 100].forEach(function (e) { g += '<text x="' + sx(e) + '" y="' + (H - 6) + '" text-anchor="middle">' + e + "</text>"; });
+    runs.forEach(function (r) {
+      var d = "";
+      for (var e = 1; e <= r[2]; e++) d += (e === 1 ? "M" : "L") + sx(e).toFixed(1) + " " + sy(curve(r, s[4], e)).toFixed(1);
+      var lv = curve(r, s[4], r[2]);
+      g += '<path d="' + d + '" fill="none" stroke="' + r[1] + '" stroke-width="2" stroke-linejoin="round"/>';
+      g += '<circle cx="' + sx(r[2]) + '" cy="' + sy(lv) + '" r="4" fill="' + r[1] + '" stroke="var(--bg-surface)" stroke-width="2"/>';
+    });
+    // rótulos diretos no fim, só para as runs que terminam à direita
+    var ends = runs.filter(function (r) { return r[2] === 100; }).map(function (r) { return [r, sy(curve(r, s[4], 100))]; }).sort(function (a, b) { return a[1] - b[1]; });
+    for (var j = 1; j < ends.length; j++) if (ends[j][1] - ends[j - 1][1] < 13) ends[j][1] = ends[j - 1][1] + 13;
+    ends.forEach(function (x) { g += '<text class="lab" x="' + (W - R + 8) + '" y="' + (x[1] + 4) + '">' + x[0][0] + "</text>"; });
+    g += '<line class="xh" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--text-tertiary)" stroke-dasharray="3 3" opacity="0"/>';
+    var card = document.createElement("div");
+    card.className = "card ch";
+    card.innerHTML = '<div class="card-h"><h3>' + s[0] + '</h3><span class="faint">' + s[1] + ' · por epoch</span></div>' +
+      '<div class="card-b"><svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="' + s[0] + ' por epoch para run-15, run-14 e run-12">' + g + '</svg></div><div class="tip"></div>';
+    host.appendChild(card);
+    var svg = card.querySelector("svg"), tip = card.querySelector(".tip"), xh = svg.querySelector(".xh");
+    svg.addEventListener("mousemove", function (ev) {
+      var b = svg.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * W;
+      var e = Math.max(1, Math.min(100, Math.round((x - L) / (W - L - R) * 100)));
+      xh.setAttribute("x1", sx(e)); xh.setAttribute("x2", sx(e)); xh.setAttribute("opacity", 1);
+      tip.innerHTML = "<b>Epoch " + e + "</b>" + runs.map(function (r) {
+        return '<div><i style="--c:' + r[1] + '"></i><span>' + r[0] + "</span><span>" + (e <= r[2] ? curve(r, s[4], e).toFixed(3).replace(".", ",") : "—") + "</span></div>";
+      }).join("");
+      var px = ev.clientX - card.getBoundingClientRect().left;
+      tip.style.left = Math.min(px + 14, card.clientWidth - 170) + "px"; tip.style.top = "56px"; tip.classList.add("on");
+    });
+    svg.addEventListener("mouseleave", function () { tip.classList.remove("on"); xh.setAttribute("opacity", 0); });
+  });
+</script>
+</body>
+</html>

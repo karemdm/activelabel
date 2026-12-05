@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Curadoria — ActiveLabel</title>
+<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="ui.css">
+<script src="shell.js"></script><script src="mock.js"></script>
+<style>
+  .issues { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
+  .iss { text-align: left; cursor: pointer; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font: inherit; color: inherit;
+    transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+  .iss:hover { border-color: var(--border-strong); }
+  .iss[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm); }
+  .iss .top { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }
+  .iss .top .badge { margin-left: auto; }
+  .iss .v { font: 600 28px/1 var(--font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .iss .v small { font: 400 var(--text-xs) var(--font-sans); color: var(--text-tertiary); letter-spacing: 0; margin-left: 4px; }
+  .iss .ic-s { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; flex: none; }
+  .e { background: var(--danger-soft); color: var(--danger-text); } .w { background: var(--warning-soft); color: var(--warning-text); } .n { background: var(--accent-soft); color: var(--accent-text); }
+  .cl { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--space-4); align-items: start; }
+  .group { padding: 14px 16px; border-bottom: 1px solid var(--border-subtle); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; align-items: center; }
+  .group:last-child { border-bottom: 0; }
+  .pair { display: grid; grid-template-columns: repeat(3, minmax(0, 160px)); gap: 8px; }
+  .pair .it { display: flex; flex-direction: column; gap: 4px; font: 11px var(--font-mono); color: var(--text-tertiary); min-width: 0; }
+  .pair .it span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pair .keep .media { box-shadow: 0 0 0 2px var(--success); }
+  .gmeta { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .score { display: flex; align-items: center; gap: 8px; font-size: var(--text-xs); color: var(--text-tertiary); }
+  .score b { font: 600 var(--text-md) var(--font-mono); color: var(--text-primary); }
+  .gact { display: flex; gap: 6px; }
+  .map { width: 100%; aspect-ratio: 1 / 0.8; display: block; background: var(--bg-surface-2); border-radius: var(--radius-md); }
+  .legend { display: flex; gap: 12px; font-size: var(--text-xs); color: var(--text-secondary); flex-wrap: wrap; margin-top: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  details.th { border-top: 1px solid var(--border-subtle); }
+  details.th summary { cursor: pointer; list-style: none; padding: 12px 16px; display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); font-weight: var(--weight-medium); }
+  details.th summary::-webkit-details-marker { display: none; }
+  details.th summary svg:last-child { margin-left: auto; transition: transform var(--dur-base); }
+  details.th[open] summary svg:last-child { transform: rotate(180deg); }
+  .thr { padding: 0 16px 16px; display: grid; gap: 12px; }
+  .thr label { display: grid; grid-template-columns: 1fr 64px; gap: 8px; align-items: center; font-size: var(--text-sm); color: var(--text-secondary); }
+  @media (max-width: 1320px) { .issues { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 1100px) { .cl { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 560px) {
+    .issues { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .iss { padding: 12px; } .iss .v { font-size: 22px; }
+    .group { grid-template-columns: minmax(0, 1fr); } .gmeta { flex-direction: row; align-items: center; justify-content: space-between; }
+    .pair { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body data-nav="project" data-project="Inspeção de fábrica — linha 3" data-step="3" data-crumbs="Laboratório de Visão|Projetos|Inspeção de fábrica — linha 3|Curadoria">
+<main class="page">
+  <div class="ph">
+    <div><h1>Curadoria</h1>
+      <p>Última análise há 1 dia · 1.284 imagens · embeddings DINOv2-S · <span class="badge ok"><span class="dot"></span>Atualizada</span></p></div>
+    <div class="actions">
+      <button class="btn"><i data-i="sliders"></i>Configurar</button>
+      <button class="btn primary"><i data-i="sparkle"></i>Reanalisar</button>
+    </div>
+  </div>
+
+  <section class="issues chips-single" aria-label="Problemas encontrados" role="group">
+    <button class="card iss" aria-pressed="true"><div class="top"><span class="ic-s e"><i data-i="copy"></i></span>Duplicatas exatas</div><div class="v">6<small>pares</small></div><div class="meter"><span style="width:6%;background:var(--danger)"></span></div></button>
+    <button class="card iss" aria-pressed="false"><div class="top"><span class="ic-s w"><i data-i="layers"></i></span>Quase duplicatas</div><div class="v">14<small>grupos</small></div><div class="meter"><span style="width:18%;background:var(--warning)"></span></div></button>
+    <button class="card iss" aria-pressed="false"><div class="top"><span class="ic-s w"><i data-i="blur"></i></span>Desfocadas</div><div class="v">9<small>imagens</small></div><div class="meter"><span style="width:9%;background:var(--warning)"></span></div></button>
+    <button class="card iss" aria-pressed="false"><div class="top"><span class="ic-s w"><i data-i="contrast"></i></span>Muito escuras</div><div class="v">3<small>imagens</small></div><div class="meter"><span style="width:3%;background:var(--warning)"></span></div></button>
+    <button class="card iss" aria-pressed="false"><div class="top"><span class="ic-s e"><i data-i="alert"></i></span>Anotações suspeitas</div><div class="v">8<small>objetos</small></div><div class="meter"><span style="width:8%;background:var(--danger)"></span></div></button>
+    <button class="card iss" aria-pressed="false"><div class="top"><span class="ic-s n"><i data-i="map"></i></span>Baixa unicidade</div><div class="v">42<small>imagens</small></div><div class="meter"><span style="width:30%"></span></div></button>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Seções da curadoria">
+    <button role="tab" aria-selected="true">Problemas <span class="n">37</span></button>
+    <button role="tab" aria-selected="false">Mapa de similaridade</button>
+    <button role="tab" aria-selected="false">Unicidade</button>
+    <button role="tab" aria-selected="false">Distribuição</button>
+    <button role="tab" aria-selected="false">Busca por imagem</button>
+  </div>
+
+  <div class="cl">
+    <section class="card">
+      <div class="card-h"><h2>Duplicatas exatas</h2><span class="faint" style="font-size:12px">6 pares · hash perceptual idêntico</span>
+        <div class="r"><button class="btn sm">Ignorar todos</button><button class="btn sm primary">Manter a primeira de cada par</button></div></div>
+      <div id="groups"></div>
+    </section>
+
+    <aside class="card">
+      <div class="card-h"><h2>Mapa de similaridade</h2><div class="r"><button class="btn sm ghost">Expandir <i data-i="chev"></i></button></div></div>
+      <div class="card-b">
+        <svg class="map" viewBox="0 0 320 256" role="img" aria-label="Projeção 2D dos embeddings; pontos vermelhos marcam duplicatas" id="map"></svg>
+        <div class="legend"><span><i style="--c:var(--series-1)"></i>Turno manhã</span><span><i style="--c:var(--series-3)"></i>Turno tarde</span><span><i style="--c:var(--series-7)"></i>Turno noite</span><span><i style="--c:var(--text-primary)"></i>Problema selecionado</span></div>
+      </div>
+      <details class="th"><summary><i data-i="sliders"></i>Limiares<i data-i="down"></i></summary>
+        <div class="thr">
+          <label>Similaridade para quase duplicata<input class="input num" value="0,92"></label>
+          <label>Nitidez mínima (variância Laplaciana)<input class="input num" value="80"></label>
+          <label>Brilho mínimo<input class="input num" value="0,12"></label>
+        </div>
+      </details>
+    </aside>
+  </div>
+</main>
+<script>
+  var g = "", sims = ["1,000", "1,000", "0,999", "1,000", "0,998", "1,000"];
+  for (var i = 0; i < 6; i++) {
+    var a = 200 + i;
+    g += '<div class="group"><div class="pair">' +
+      '<div class="it keep"><div class="media">' + ALthumb(a, 3) + '</div><span>linha3_' + (20481 + i * 91) + '.jpg</span></div>' +
+      '<div class="it"><div class="media">' + ALthumb(a, 3) + '</div><span>linha3_' + (21907 + i * 37) + '.jpg</span></div>' +
+      (i % 3 === 0 ? '<div class="it"><div class="media">' + ALthumb(a, 3) + '</div><span>copia_' + (i + 1) + '.jpg</span></div>' : "") +
+      '</div><div class="gmeta"><div class="score">similaridade <b>' + sims[i] + '</b></div>' +
+      '<div class="gact"><button class="btn sm ghost">Ignorar</button><button class="btn sm">Manter a 1ª</button></div></div></div>';
+  }
+  document.getElementById("groups").innerHTML = g;
+  var r = function (s) { var x = Math.sin(s * 999) * 10000; return x - Math.floor(x); }, pts = "";
+  var C = [[90, 90, "var(--series-1)"], [220, 80, "var(--series-3)"], [170, 190, "var(--series-7)"]];
+  for (var k = 0; k < 260; k++) {
+    var c = C[k % 3], ang = r(k) * 6.28, d = Math.sqrt(r(k + 500)) * 62;
+    pts += '<circle cx="' + (c[0] + Math.cos(ang) * d).toFixed(1) + '" cy="' + (c[1] + Math.sin(ang) * d * 0.8).toFixed(1) + '" r="2.6" fill="' + c[2] + '" fill-opacity=".7"/>';
+  }
+  [[104, 72], [232, 98], [150, 176], [76, 112], [196, 206], [248, 64]].forEach(function (p) {
+    pts += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="5" fill="var(--text-primary)" stroke="var(--bg-surface-2)" stroke-width="2"/>';
+  });
+  document.getElementById("map").innerHTML = pts;
+</script>
+</body>
+</html>

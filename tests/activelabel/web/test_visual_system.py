@@ -1,7 +1,7 @@
-"""The visual system of the interface (issue #228): area colours, step markers, activities pill, type.
+"""The visual system of the interface ("Instrument", #859): tokens, accent, step markers, activities, type.
 
-These are contract checks on ``app.css`` and the JavaScript (``static/js``): the look itself is checked in a
-browser.
+These are contract checks on ``tokens.css``, ``app.css`` and the JavaScript (``static/js``): the look itself
+is checked in a browser.
 """
 
 import json
@@ -12,46 +12,51 @@ from frontend import js_source
 
 STATIC = Path(__file__).resolve().parents[3] / "src" / "activelabel" / "web" / "static"
 CSS = (STATIC / "app.css").read_text(encoding="utf-8")
+TOKENS = (STATIC / "tokens.css").read_text(encoding="utf-8")
 JS = js_source()
 
 
-def test_the_project_page_takes_the_colour_of_its_task_type():
-    """#621: inside a project the accent is the task colour; the home stays blue; Dados and Modelo are told
-    apart by their step groups and titles, not by a colour."""
+def test_the_page_loads_the_tokens_before_the_rules():
+    base = (STATIC.parent / "templates" / "base.html").read_text(encoding="utf-8")
+    assert base.index("/static/tokens.css?v=") < base.index("/static/app.css?v=")
+
+
+def test_one_accent_and_the_task_colour_is_the_identity_of_a_project():
+    """#859: one accent (Iris) for actions, selection and focus on every page; the project page keeps
+    ``data-task`` on <html> but it no longer remaps the accent; the top bar has a quiet 1px line."""
     assert "document.documentElement.dataset.task = p.task" in JS
-    assert "dataset.area" not in JS and "data-area" not in CSS and "--dados" not in CSS
+    assert "--area" not in CSS and ":root[data-task" not in CSS and "--primary" not in CSS
+    assert re.search(r"^  --accent: light-dark\(var\(--iris-600\), var\(--iris-500\)\);", TOKENS, re.M)
     assert "'data-group': group" in JS
-    page = r":root\[data-task\] \{ --area: var\(--task, var\(--brand\)\); --area-soft: var\(--task-soft,"
-    assert re.search(page, CSS)
-    assert re.search(r"^  --area: var\(--brand\);", CSS, re.M)  # home and lists
-    assert "--primary: var(--area)" in CSS
-    assert re.search(r"\.topbar \{[^}]*border-bottom: 3px solid var\(--area\)", CSS)
+    assert re.search(r"\.topbar \{[^}]*border-bottom: 1px solid var\(--border-subtle\)", CSS)
 
 
 def test_every_task_type_has_its_colour_its_icon_and_its_badge():
-    """#621: each task of ``TASKS`` (names.js) sets ``--task`` for the page, its badge and its picker card;
-    the badge and the home card use it, and the badge always carries the icon and the name."""
+    """#621, #859: each task of ``TASKS`` (names.js) has a ``--type-*`` token that sets ``--task`` on its
+    badge, its picker card and its project card; the badge always carries the icon (in the type colour)
+    and the name (in the text colour, so it keeps AA contrast)."""
     names = (STATIC / "js" / "cv" / "names.js").read_text(encoding="utf-8")
     tasks = re.findall(r"'(\w+)'", re.search(r"export const TASKS = \[([^\]]*)\]", names).group(1))
     dom = (STATIC / "js" / "shell" / "dom.js").read_text(encoding="utf-8")
     for task in tasks:
-        rule = (
-            rf':root\[data-task="{task}"\], \.task-{task} \{{ '
-            rf"--task: var\(--task-{task}\); --task-soft: var\(--task-{task}-soft\); \}}"
-        )
-        assert re.search(rule, CSS), task
+        assert re.search(rf"^  --type-{task}: light-dark\(", TOKENS, re.M), task
+        assert re.search(rf"^\.task-{task} \{{ --task: var\(--type-{task}\); \}}", CSS, re.M), task
         assert re.search(rf"^  {task}: '<", dom, re.M), f"no icon for {task}"
     assert "class: `badge task-badge task-${task}` }, icon(task, 14), taskName(task)" in JS
     assert "class: `project-card card task-${p.task}`" in JS
     assert "class: `task-card task-${task}" in JS
     badge = re.search(r"^\.task-badge \{([^}]*)\}", CSS, re.M)
-    assert badge and "var(--task-soft" in badge.group(1) and "color: var(--task," in badge.group(1)
-    assert re.search(r"^\.project-card \{[^}]*inset 0 3px 0 var\(--task, var\(--border\)\)", CSS, re.M)
+    assert badge and "var(--task-soft" in badge.group(1) and "color: var(--text-primary)" in badge.group(1)
+    assert re.search(r"^\.task-badge \.icon \{ color: var\(--task,", CSS, re.M)
+    assert re.search(
+        r"^\.project-card \{[^}]*inset 0 3px 0 var\(--task, var\(--border-default\)\)", CSS, re.M
+    )
 
 
-def test_the_area_fades_and_the_fade_is_off_with_reduced_motion():
-    assert re.search(r'@property --area \{[^}]*syntax: "<color>"', CSS)
-    assert re.search(r":root \{ transition: --area ", CSS)
+def test_motion_is_off_with_reduced_motion():
+    assert re.search(
+        r"prefers-reduced-motion: reduce\) \{\s*:root \{ --dur-fast: 0ms; --dur-base: 0ms;", TOKENS
+    )
     assert re.search(r"prefers-reduced-motion: reduce\) \{ \* \{ transition: none !important", CSS)
 
 
@@ -65,7 +70,7 @@ def test_step_markers_carry_the_state_in_the_shape():
     done = re.search(r"^\.step\.is-done \.step-num \{([^}]*)\}", CSS, re.M)
     assert done and "background" not in done.group(1) and "var(--ok" not in done.group(1)
     assert re.search(r"^\.step-num \{[^}]*background: transparent", CSS, re.M)
-    assert re.search(r"^\.step\.current \.step-num \{[^}]*background: var\(--primary\)", CSS, re.M)
+    assert re.search(r"^\.step\.current \.step-num \{[^}]*background: var\(--accent\)", CSS, re.M)
     assert "state === 'done' ? icon('check', 16) : state === 'attention' ? '!'" in JS
     assert "t(`step.state_${state}`)" in JS  # the state as hidden text for screen readers
 
@@ -73,7 +78,7 @@ def test_step_markers_carry_the_state_in_the_shape():
 def test_activities_is_a_pill_where_failures_stay_and_successes_fade():
     """#262: the pill is the default; it never covers the last row; screen readers hear the changes."""
     assert "return { min: true, closed:" in JS
-    assert re.search(r"\.jobs-pill\.is-failed \{[^}]*var\(--danger\)", CSS)
+    assert re.search(r"\.jobs-pill\.is-failed \{[^}]*var\(--danger-text\)", CSS)
     assert re.search(r"\.jobs-pill\.fades \{[^}]*animation: jobs-fade", CSS)
     assert "state !== 'failed' || jobsSeen.has(" in JS  # a failure fades only after it was opened
     assert re.search(r"\.page:has\(\.jobs-bar:not\(\[hidden\]\)\) \{ padding-bottom", CSS)
@@ -84,26 +89,26 @@ def test_activities_is_a_pill_where_failures_stay_and_successes_fade():
 def test_type_has_no_uppercase_and_uses_mono_for_ids_and_metrics():
     """VISUAL 2.4: kickers are colour and spacing (no uppercase); ids, counts and metrics are mono."""
     assert "text-transform: uppercase" not in CSS
-    assert re.search(r"--mono: ui-monospace", CSS)
+    assert re.search(r"--font-mono: [^;]*ui-monospace", TOKENS) and "text-transform: uppercase" not in TOKENS
     title = re.search(r"^\.step-group-title \{([^}]*)\}", CSS, re.M)
-    assert title and "--mono" not in title.group(1)  # kickers and step summaries stay in the sans font
-    mono = re.search(r"^\.project-id, ([^{]*)\{ font-family: var\(--mono\)", CSS, re.M)
+    assert title and "--font-mono" not in title.group(1)  # kickers and step summaries stay in the sans font
+    mono = re.search(r"^\.project-id, ([^{]*)\{ font-family: var\(--font-mono\)", CSS, re.M)
     assert mono and ".thumb-name" in mono.group(1) and ".step-status" not in mono.group(1)
-    assert re.search(r"^\.stat-tile dd \{[^}]*font-family: var\(--mono\)", CSS, re.M)
+    assert re.search(r"^\.stat-tile dd \{[^}]*font-family: var\(--font-mono\)", CSS, re.M)
 
 
 def test_running_badges_and_info_toasts_are_neutral():
     """VISUAL 2.3: the area colour is for place, not for state; running is told by its word."""
     for selector in (r"\.status-badge", r"\.tr-badge\.running", r"\.toast-info"):
         rule = re.search(rf"^{selector} \{{([^}}]*)\}}", CSS, re.M)
-        assert rule and "--primary" not in rule.group(1) and "--area" not in rule.group(1), selector
+        assert rule and "--accent" not in rule.group(1), selector
 
 
 def test_the_dialog_head_with_its_close_button_stays_in_view():
     """#333: the head (title and X) is sticky at the top of the scrolling body, like the foot."""
     rule = re.search(r"^\.dialog-body > \.dlg-head, \.dialog-body > \.tr-detail-head \{([^}]*)\}", CSS, re.M)
     assert rule and "position: sticky" in rule.group(1) and "top: -1.25rem" in rule.group(1)
-    assert "background: var(--surface)" in rule.group(1)
+    assert "background: var(--bg-surface)" in rule.group(1)
     assert "head.append(title, el('button'" in JS  # every dialog opened by openModal gets the head and X
 
 
@@ -181,7 +186,7 @@ def test_curation_histograms_fill_the_row_and_limits_show_their_state():
     block = CSS[CSS.index("/* #340 (Curation)") :]
     assert re.search(r"\.hist \{ flex: 1 1 240px", block)
     assert re.search(
-        r'\.btn\[aria-controls="cur-limits"\]\[aria-expanded="true"\] \{ background: var\(--area-soft\)',
+        r'\.btn\[aria-controls="cur-limits"\]\[aria-expanded="true"\] \{ background: var\(--accent-soft\)',
         block,
     )
     assert re.search(r"\.th-grid \.field\.inline \{[^}]*justify-content: flex-end", block)
@@ -239,12 +244,11 @@ def test_the_model_size_is_a_row_of_buttons_that_wraps_in_two_rows_on_a_phone():
 
 
 def test_the_queue_count_reads_on_its_colour_and_the_panel_fits_a_phone():
-    """#603: the count on the Queue button uses the text colour of the accent (contrast checked for each task
-    colour in test_contrast.py), no fixed white; on a phone the panel is pinned 1rem from each side."""
+    """#603: the count on the Queue button uses the text colour of the accent (contrast checked in
+    test_contrast.py), no fixed white; on a phone the panel is pinned 1rem from each side."""
     count = re.search(r"^\.queue-count \{([^}]*)\}", CSS, re.M)
-    assert count and "color: var(--on-accent)" in count.group(1)
-    rules = CSS[CSS.index(":root[data-theme") :]  # past the tokens
-    assert not re.search(r"#fff\b|#ffffff\b", rules, re.I)
+    assert count and "color: var(--text-on-accent)" in count.group(1)
+    assert not re.search(r"#fff\b|#ffffff\b", CSS, re.I)  # colour values live in tokens.css
     assert re.search(
         r"max-width: 480px\) \{ \.queue-panel \{ position: fixed; top: 4rem; "
         r"left: var\(--space-4\); right: var\(--space-4\); width: auto;",

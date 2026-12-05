@@ -21,18 +21,21 @@ Principles (from what went wrong in the previous tool):
   views per issue. Tagging an image `exclude` in FiftyOne can be brought back.
 - English and Portuguese, light and dark theme, works at phone width.
 
-**Visual system** (the tokens and their rules are at the top of `web/static/app.css`):
+**Visual system** ("Instrument", reference in `docs/design/instrument/`): the tokens are in
+`web/static/tokens.css`, the only file with colour values; `web/static/app.css` uses their semantic roles
+(`--bg-*`, `--text-*`, `--border-*`, `--accent*`, status, `--series-*`, `--type-*`).
 
-- **Colour says what the project is for**: blue on the home page and the lists; inside a project, the colour of
-  its task type (classification teal, detection violet, instance segmentation raspberry rose, semantic segmentation
-  olive, keypoints rust, regression cerulean; tokens `--task-<type>`). The project page sets `data-task`
-  on the page and every accent (primary buttons, active tabs and chips, the current step, the band under the
-  top bar) follows it; each project card on the home page has a top line and a type badge in its colour. The
-  colour never stands alone: the badge always carries the icon and the name. *Data* and *Model* are told apart
-  by place and words (two step groups, each with its title), not by colour. Cards are flat.
+- **One accent** (Iris) for actions, selection and focus, on every page. **The task type is the identity of a
+  project**: classification violet, detection blue, instance segmentation aqua, semantic segmentation green,
+  keypoints orange, regression pink (tokens `--type-<type>`). The type badge, the project card's top line and the
+  type picker card use it; the colour never stands alone: the badge always carries the icon and the name.
+  *Data* and *Model* are told apart by place and words (two step groups, each with its title), not by colour.
+  Cards are flat. Light and dark come from `light-dark()`: the theme switch sets `data-theme`, otherwise the
+  system preference decides.
 - **Status colours** (ok, warning, danger) only mean a state and always come with an icon or a word, never
   colour alone; data series of charts and the best values in tables do not use them.
-- **Type**: one sans-serif for text and no uppercase (it breaks Portuguese accents and names such as
+- **Type**: system fonts only, nothing is downloaded (Segoe UI / SF Pro / system-ui, Cascadia Mono / SF Mono /
+  ui-monospace); one sans-serif for text and no uppercase (it breaks Portuguese accents and names such as
   mAP50-95); a monospaced font with tabular numbers only for ids (`#2`, `v2`), counts, image names and metric
   tiles.
 - **One primary button per screen** (#336): a screen (a step, a tab of a step, a dialog) has exactly one filled
@@ -44,14 +47,13 @@ Principles (from what went wrong in the previous tool):
   own primary (*Exclude selected*), and the screen's one steps back while it lasts. When the next action is in
   another step, a *Next step* line leads there with an outlined button (`nextStep` in `shell/widgets.js`).
   Destructive actions that are not the next step wait in the *…* menu (*Reset analysis*).
-- **Touch**: interactive targets are at least 36 px; on a phone every button, tab, chip and field is at least
+- **Touch**: controls are 34 px high (`--control-h`); on a phone every button, tab, chip and field is at least
   44 × 44 px.
 - **Dialogs**: a head with the title and the close button that stays in view while a long dialog scrolls, and
   a footer with the actions that stays at the bottom. Messages (toasts) raised while a dialog is open appear in a
   strip under that footer, inside the dialog, so they never cover its buttons.
 - The contrast of every pair of colour tokens, in light and in dark, is checked by
-  `tests/activelabel/web/test_contrast.py`, which also keeps the task colours apart from each other, from the
-  brand blue and from the status colours.
+  `tests/activelabel/web/test_contrast.py`, which also keeps the task colours apart from each other.
 
 ## Data on disk
 

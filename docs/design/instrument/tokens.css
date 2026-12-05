@@ -1,0 +1,228 @@
+/* ActiveLabel — design tokens (proposta "Instrument")
+   Camadas: 1) primitivas (escalas cruas)  2) semânticas (papéis)  3) componentes.
+   Telas usam SÓ tokens semânticos/de componente. Tema: [data-theme="light|dark"] no <html>;
+   sem atributo, segue prefers-color-scheme. */
+
+:root {
+  /* ---------- Primitivas: neutros "graphite" (frios, levemente azulados) ---------- */
+  --gray-0: #ffffff;
+  --gray-25: #fafbfc;
+  --gray-50: #f4f5f8;
+  --gray-100: #eceef3;
+  --gray-150: #e4e7ee;
+  --gray-200: #d9dde6;
+  --gray-300: #c2c8d4;
+  --gray-400: #949bad;
+  --gray-500: #6a7185;
+  --gray-600: #4f5668;
+  --gray-700: #373d4c;
+  --gray-800: #252a35;
+  --gray-850: #1b1f28;
+  --gray-900: #14171e;
+  --gray-925: #101218;
+  --gray-950: #0b0c11;
+
+  /* Accent "Iris" (indigo elétrico) */
+  --iris-50: #eef0ff;
+  --iris-100: #dfe2ff;
+  --iris-200: #c3c8ff;
+  --iris-300: #9ea4ff;
+  --iris-400: #7c80fb;
+  --iris-500: #5b5ef0;
+  --iris-600: #4744d9;
+  --iris-700: #3a35b5;
+  --iris-800: #2d2a87;
+  --iris-900: #1d1b55;
+
+  /* Sinal (atenção/destaque de dados, usado com parcimônia) */
+  --lime-400: #b6f24a;
+  --lime-500: #8fd61c;
+
+  /* Status */
+  --green-500: #12a150; --green-400: #3ccf7a; --green-50: #e7f7ee; --green-950: #0d2a1b;
+  --amber-600: #b26b00; --amber-400: #f0b43b; --amber-50: #fff5e0; --amber-950: #2e2208;
+  --red-600: #d42f3d;   --red-400: #ff6b72;   --red-50: #ffeced;   --red-950: #33121a;
+
+  /* Paleta categórica de classes/séries (ordem fixa, validada CVD; ver direction.md) */
+  --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
+  --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #ec4647;
+
+  /* ---------- Tipografia ---------- */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text",
+    system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --text-2xs: 11px;  /* eyebrow, legenda de eixo */
+  --text-xs: 12px;   /* meta, badge */
+  --text-sm: 13px;   /* tabela, controles densos */
+  --text-md: 14px;   /* corpo (base) */
+  --text-lg: 16px;   /* título de card */
+  --text-xl: 20px;   /* título de seção */
+  --text-2xl: 24px;  /* título de página */
+  --text-3xl: 32px;  /* número herói */
+  --leading-tight: 1.2;
+  --leading-normal: 1.5;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
+  --tracking-tight: -0.015em;
+  --tracking-eyebrow: 0.06em;
+
+  /* ---------- Espaço (base 4) ---------- */
+  --space-0: 0; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+
+  /* ---------- Raio ---------- */
+  --radius-xs: 4px;   /* badge, checkbox */
+  --radius-sm: 6px;   /* botão, input */
+  --radius-md: 8px;   /* menu, thumb */
+  --radius-lg: 12px;  /* card, painel */
+  --radius-xl: 16px;  /* dialog */
+  --radius-full: 999px;
+
+  /* ---------- Controles ---------- */
+  --control-h-sm: 28px;
+  --control-h: 34px;   /* altura única de input/select/botão */
+  --control-h-lg: 40px;
+  --sidebar-w: 248px;
+  --topbar-h: 52px;
+  --content-max: none; /* largura total; leitura limitada por componente */
+
+  /* ---------- Movimento ---------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 280ms;
+
+  /* ---------- Z ---------- */
+  --z-sticky: 10; --z-sidebar: 20; --z-overlay: 40; --z-dialog: 50; --z-toast: 60;
+}
+
+/* =============================== LIGHT =============================== */
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: var(--gray-50);          /* fundo do app */
+  --bg-surface: var(--gray-0);          /* card, tabela */
+  --bg-surface-2: var(--gray-25);       /* cabeçalho de tabela, área recuada */
+  --bg-sunken: var(--gray-100);         /* trilho de barra, input desabilitado */
+  --bg-hover: rgba(20, 23, 30, 0.045);
+  --bg-active: rgba(20, 23, 30, 0.08);
+  --bg-overlay: rgba(11, 12, 17, 0.48);
+  --bg-media: #e9ebf0;                  /* fundo neutro atrás de imagens */
+
+  --border-subtle: var(--gray-150);
+  --border-default: var(--gray-200);
+  --border-strong: var(--gray-300);
+
+  --text-primary: var(--gray-900);      /* 17.9:1 em surface */
+  --text-secondary: var(--gray-600);    /* 7.4:1 */
+  --text-tertiary: var(--gray-500);     /* 4.9:1 */
+  --text-disabled: var(--gray-400);
+  --text-on-accent: #ffffff;
+
+  --accent: var(--iris-600);            /* 6.4:1 em branco */
+  --accent-hover: var(--iris-700);
+  --accent-soft: var(--iris-50);
+  --accent-soft-2: var(--iris-100);
+  --accent-text: var(--iris-700);
+  --accent-ring: rgba(71, 68, 217, 0.32);
+
+  --success: var(--green-500); --success-text: #0b7a3b; --success-soft: var(--green-50);
+  --warning: var(--amber-600); --warning-text: #8a5300; --warning-soft: var(--amber-50);
+  --danger: var(--red-600);    --danger-text: #b3202d;  --danger-soft: var(--red-50);
+  --info: var(--accent);       --info-text: var(--accent-text); --info-soft: var(--accent-soft);
+
+  /* Shell: sidebar "ink" escura nos dois temas (assinatura visual) */
+  --shell-bg: var(--gray-925);
+  --shell-border: rgba(255, 255, 255, 0.06);
+  --shell-text: #c9cdd8;
+  --shell-text-muted: #7d8497;
+  --shell-hover: rgba(255, 255, 255, 0.06);
+  --shell-active: rgba(124, 128, 251, 0.18);
+  --shell-active-text: #ffffff;
+
+  --shadow-xs: 0 1px 2px rgba(16, 18, 24, 0.06);
+  --shadow-sm: 0 1px 2px rgba(16, 18, 24, 0.05), 0 1px 3px rgba(16, 18, 24, 0.06);
+  --shadow-md: 0 4px 12px -2px rgba(16, 18, 24, 0.08), 0 2px 4px rgba(16, 18, 24, 0.04);
+  --shadow-lg: 0 16px 40px -8px rgba(16, 18, 24, 0.18), 0 4px 10px rgba(16, 18, 24, 0.06);
+  --shadow-focus: 0 0 0 3px var(--accent-ring);
+
+  /* Séries de gráfico (mesma ordem da paleta categórica) */
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  --chart-grid: var(--gray-150);
+  --chart-axis: var(--gray-300);
+  --chart-seq-1: var(--iris-100); --chart-seq-2: var(--iris-300); --chart-seq-3: var(--iris-500); --chart-seq-4: var(--iris-700);
+
+  /* Tipo de anotação (identidade do projeto) */
+  --type-detection: #257de0;
+  --type-segmentation: #00a383;
+  --type-classification: #6a4ce2;
+  --type-pose: #e0631f;
+}
+
+/* =============================== DARK =============================== */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: var(--gray-950);
+  --bg-surface: var(--gray-900);
+  --bg-surface-2: var(--gray-850);
+  --bg-sunken: #0f1117;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --bg-overlay: rgba(0, 0, 0, 0.6);
+  --bg-media: #1a1d25;
+
+  --border-subtle: #1f232d;
+  --border-default: #2a2f3b;
+  --border-strong: #3a4050;
+
+  --text-primary: #eceef3;              /* 15.6:1 em surface */
+  --text-secondary: #a8aebd;            /* 8.0:1 */
+  --text-tertiary: #80879a;             /* 4.9:1 */
+  --text-disabled: #555c6d;
+  --text-on-accent: #ffffff;
+
+  --accent: var(--iris-500);            /* botões preenchidos */
+  --accent-hover: var(--iris-400);
+  --accent-soft: rgba(124, 128, 251, 0.14);
+  --accent-soft-2: rgba(124, 128, 251, 0.24);
+  --accent-text: var(--iris-300);       /* 7.6:1 em surface */
+  --accent-ring: rgba(124, 128, 251, 0.45);
+
+  --success: var(--green-400); --success-text: #5fdc93; --success-soft: rgba(60, 207, 122, 0.12);
+  --warning: var(--amber-400); --warning-text: #f5c463; --warning-soft: rgba(240, 180, 59, 0.12);
+  --danger: var(--red-400);    --danger-text: #ff8d92;  --danger-soft: rgba(255, 107, 114, 0.12);
+  --info: var(--accent);       --info-text: var(--accent-text); --info-soft: var(--accent-soft);
+
+  --shell-bg: #08090d;
+  --shell-border: rgba(255, 255, 255, 0.06);
+  --shell-text: #c9cdd8;
+  --shell-text-muted: #6f768a;
+  --shell-hover: rgba(255, 255, 255, 0.05);
+  --shell-active: rgba(124, 128, 251, 0.2);
+  --shell-active-text: #ffffff;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.02);
+  --shadow-md: 0 6px 16px -4px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 20px 48px -8px rgba(0, 0, 0, 0.7);
+  --shadow-focus: 0 0 0 3px var(--accent-ring);
+
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+  --chart-grid: #222733;
+  --chart-axis: #3a4050;
+  --chart-seq-1: #24245a; --chart-seq-2: #3a3aa0; --chart-seq-3: #5b5ef0; --chart-seq-4: #9ea4ff;
+
+  --type-detection: #4b9bf0;
+  --type-segmentation: #1cc39f;
+  --type-classification: #9887ef;
+  --type-pose: #f08548;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { color-scheme: dark; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; --dur-slow: 0ms; }
+}

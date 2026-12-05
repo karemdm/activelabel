@@ -11,7 +11,7 @@ import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { deviceName } from './names.js';
 
-export const GROUP_COLOURS = 8;   // --group-1..8 in app.css; more groups reuse the colours
+export const GROUP_COLOURS = 8;   // --group-1..8 in tokens.css; more groups reuse the colours
 export const NO_GROUP = -1;       // the images HDBSCAN leaves without a group (noise)
 export const MAX_GROUPS = 50;     // most groups a person may ask for (the server refuses more)
 export const MIN_GROUP_SIZE = 2;  // smallest "smallest group" for HDBSCAN

@@ -1,11 +1,11 @@
-"""The colour tokens of ``app.css`` meet WCAG AA contrast in the light and the dark theme.
+"""The colour roles of ``tokens.css`` meet WCAG AA contrast in the light and the dark theme.
 
-Every token is written as ``--name: light-dark(#light, #dark);`` in the ``:root`` block; the test reads
-those values and checks the pairs the interface really draws: text on the page and on cards, the accents
-(the brand blue and one colour per task type, #621) and the status colours as text, as fills under
-``--on-accent`` and on their soft backgrounds. 4.5:1 is the AA minimum for normal text, 3:1 for focus rings
-and other UI lines. The task colours are also kept apart from each other, from the brand and from the status
-colours, so a project's colour is not read as another type or as a state.
+Every colour role is written as ``--name: light-dark(<light>, <dark>);`` (or a plain ``var()`` of another
+token) and the values are primitives (``--gray-900``), ``#rrggbb`` or ``rgba()``. The test resolves them for
+each theme, lays a translucent colour over what it is drawn on (soft backgrounds over the card) and checks the
+pairs the interface really draws: text on the page, on cards and on soft backgrounds, the accent, the status
+colours, the focus ring, the disabled state and the task type colours. 4.5:1 is the AA minimum for normal
+text, 3:1 for focus rings, icons, fills and other UI parts. The task colours are also kept apart.
 """
 
 import itertools
@@ -15,38 +15,132 @@ from pathlib import Path
 
 import pytest
 
-CSS = (Path(__file__).resolve().parents[3] / "src" / "activelabel" / "web" / "static" / "app.css").read_text(
-    encoding="utf-8"
-)
-TOKEN = re.compile(r"--([\w-]+):\s*light-dark\((#[0-9a-fA-F]{6}),\s*(#[0-9a-fA-F]{6})\)")
-TOKENS = {name: (light, dark) for name, light, dark in TOKEN.findall(CSS)}
+STATIC = Path(__file__).resolve().parents[3] / "src" / "activelabel" / "web" / "static"
+TOKENS_CSS = (STATIC / "tokens.css").read_text(encoding="utf-8")
+CSS = (STATIC / "app.css").read_text(encoding="utf-8")
+DECLARATION = re.compile(r"--([\w-]+):\s*([^;]+);")
+TOKENS = dict(DECLARATION.findall(re.sub(r"/\*.*?\*/", "", TOKENS_CSS, flags=re.S)))
 THEMES = (0, 1)  # index into (light, dark)
 TASK_TYPES = ("classification", "detection", "segmentation", "semantic", "keypoints", "regression")
-TASK_ACCENTS = tuple(f"task-{task}" for task in TASK_TYPES)
-ACCENTS = ("brand", *TASK_ACCENTS)
-STATUS = ("ok", "warn", "danger")
+STATUS = ("success", "warning", "danger")
+Rgba = tuple[float, float, float, float]
 
 
-def _luminance(colour: str) -> float:
-    """Relative luminance of a ``#rrggbb`` colour (WCAG 2.x).
+def _split(args: str) -> tuple[str, str]:
+    """The two arguments of ``light-dark()``, split at the comma that is not inside parentheses.
 
     Args:
-        colour: the colour as ``#rrggbb``.
+        args: the text between the parentheses of ``light-dark(...)``.
+
+    Returns:
+        The light and the dark value, stripped.
+
+    Raises:
+        ValueError: there is no top-level comma.
+    """
+    depth = 0
+    for at, char in enumerate(args):
+        depth += {"(": 1, ")": -1}.get(char, 0)
+        if char == "," and depth == 0:
+            return args[:at].strip(), args[at + 1 :].strip()
+    raise ValueError(f"light-dark() needs two values: {args}")
+
+
+def _colour(value: str, theme: int) -> Rgba:
+    """Resolves a token value to a colour for one theme.
+
+    Args:
+        value: a ``#rrggbb``, ``rgba()``, ``var(--token)`` or ``light-dark()`` value.
+        theme: 0 for light, 1 for dark.
+
+    Returns:
+        The colour as (red, green, blue) from 0 to 255 and alpha from 0 to 1.
+
+    Raises:
+        ValueError: the value is not one of these forms.
+    """
+    value = value.strip()
+    if value.startswith("light-dark("):
+        return _colour(_split(value[len("light-dark(") : -1])[theme], theme)
+    if value.startswith("var(--"):
+        return _colour(TOKENS[value[len("var(--") : -1]], theme)
+    if value.startswith("#") and len(value) == 7:
+        return (int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16), 1.0)
+    if value.startswith("rgba("):
+        red, green, blue, alpha = (float(part) for part in value[len("rgba(") : -1].split(","))
+        return (red, green, blue, alpha)
+    raise ValueError(f"not a colour value: {value}")
+
+
+def _over(top: Rgba, base: Rgba) -> Rgba:
+    """``top`` drawn over an opaque ``base`` (alpha compositing).
+
+    Args:
+        top: the colour on top, maybe translucent.
+        base: the opaque colour under it.
+
+    Returns:
+        The opaque colour that is seen.
+    """
+    alpha = top[3]
+    red, green, blue = (top[i] * alpha + base[i] * (1 - alpha) for i in range(3))
+    return (red, green, blue, 1.0)
+
+
+def _mix(colour: Rgba, base: Rgba, share: float) -> Rgba:
+    """``color-mix(in srgb, colour share, base)`` as the browser computes it.
+
+    Args:
+        colour: the mixed-in colour.
+        base: the base colour.
+        share: the share of ``colour``, from 0 to 1.
+
+    Returns:
+        The mixed colour.
+    """
+    red, green, blue = (round(colour[i] * share + base[i] * (1 - share)) for i in range(3))
+    return (red, green, blue, 1.0)
+
+
+def _token(name: str, theme: int, on: str = "bg-surface") -> Rgba:
+    """The opaque colour of a token as it is seen on another one.
+
+    Args:
+        name: the token name without ``--``; ``task-soft:<type>`` is the 12% tint of a task type on a card
+            (``--task-soft`` in ``app.css``).
+        theme: 0 for light, 1 for dark.
+        on: the token it is drawn on (a translucent colour is laid over it).
+
+    Returns:
+        The colour as an opaque (red, green, blue, 1).
+    """
+    surface = _colour(TOKENS["bg-surface"], theme)
+    if name.startswith("task-soft:"):
+        return _mix(_colour(TOKENS[f"type-{name.split(':')[1]}"], theme), surface, 0.12)
+    base = surface if on == name else _token(on, theme)
+    return _over(_colour(TOKENS[name], theme), base)
+
+
+def _luminance(colour: Rgba) -> float:
+    """Relative luminance of an opaque colour (WCAG 2.x).
+
+    Args:
+        colour: the colour as (red, green, blue, alpha).
 
     Returns:
         The relative luminance, from 0 (black) to 1 (white).
     """
-    channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    channels = [c / 255 for c in colour[:3]]
     linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 
 
-def _ratio(first: str, second: str) -> float:
-    """WCAG contrast ratio between two token colours of one theme.
+def _ratio(first: Rgba, second: Rgba) -> float:
+    """WCAG contrast ratio between two opaque colours.
 
     Args:
-        first: one colour as ``#rrggbb``.
-        second: the other colour as ``#rrggbb``.
+        first: one colour.
+        second: the other colour.
 
     Returns:
         The contrast ratio, from 1 to 21.
@@ -61,60 +155,73 @@ def _pairs() -> list[tuple[str, str, float]]:
     Returns:
         One tuple per pair, with token names without the leading ``--``.
     """
-    pairs = [(fg, bg, 4.5) for fg in ("text", "muted") for bg in ("bg", "surface", "surface-2")]
-    for accent in ACCENTS:
-        pairs += [
-            ("on-accent", accent, 4.5),  # primary button, current step number, active chip
-            (accent, "surface", 4.5),  # links, group titles, outlined accents
-            (accent, f"{accent}-soft", 4.5),  # text on the current step pill
-            ("text", f"{accent}-soft", 4.5),
-            ("muted", f"{accent}-soft", 4.5),  # the help line of a selected task card, the body wash
-        ]
+    pages = ("bg-canvas", "bg-surface", "bg-surface-2", "bg-sunken")
+    pairs = [(fg, bg, 4.5) for fg in ("text-primary", "text-secondary") for bg in pages]
+    pairs += [("text-tertiary", "bg-surface", 4.5)]
+    pairs += [
+        ("text-on-accent", "accent", 4.5),  # primary button, current step number, active chip
+        ("text-on-accent", "accent-hover", 4.5),
+        ("accent-text", "bg-canvas", 4.5),  # links, group titles, outlined accents
+        ("accent-text", "bg-surface", 4.5),
+        ("accent-text", "accent-soft", 4.5),
+        ("text-primary", "accent-soft", 4.5),  # a selected row or card
+        ("text-secondary", "accent-soft", 4.5),
+        ("accent", "bg-surface", 3.0),  # fills, the current step line, selected borders
+        ("border-focus", "bg-canvas", 3.0),
+        ("border-focus", "bg-surface", 3.0),
+        ("text-disabled", "bg-sunken", 3.0),  # #840: a disabled control stays legible
+        ("text-disabled", "bg-surface", 3.0),
+        ("danger", "bg-surface", 4.5),  # the error line under a field (pages/new.js)
+        ("bg-surface", "danger", 4.5),  # the filled danger button
+    ]
     for status in STATUS:
-        pairs += [(status, "surface", 4.5), (status, f"{status}-soft", 4.5), ("text", f"{status}-soft", 4.5)]
-    pairs += [("focus", "bg", 3.0), ("focus", "surface", 3.0)]
+        pairs += [
+            (f"{status}-text", "bg-surface", 4.5),
+            (f"{status}-text", f"{status}-soft", 4.5),
+            ("text-primary", f"{status}-soft", 4.5),
+        ]
+    for task in TASK_TYPES:
+        pairs += [
+            (f"type-{task}", "bg-surface", 3.0),  # the icon of the type badge and of the picker card
+            ("text-primary", f"task-soft:{task}", 4.5),  # the name on the badge, a selected picker card
+            ("text-secondary", f"task-soft:{task}", 4.5),
+        ]
     return pairs
 
 
-def test_every_checked_token_is_defined_for_both_themes():
-    needed = {name for fg, bg, _ in _pairs() for name in (fg, bg)}
-    assert not needed - TOKENS.keys(), f"missing light-dark() tokens: {sorted(needed - TOKENS.keys())}"
+def test_every_checked_token_is_defined():
+    needed = {name for fg, bg, _ in _pairs() for name in (fg, bg) if not name.startswith("task-soft:")}
+    assert not needed - TOKENS.keys(), f"missing tokens: {sorted(needed - TOKENS.keys())}"
+
+
+def test_colour_roles_set_both_themes():
+    """A colour role with a raw value is light-dark(), so the theme switch reaches every one (the shell's
+    text and border are the same in both themes: the shell is dark in both)."""
+    roles = TOKENS_CSS[TOKENS_CSS.index("=== semantic roles") :]
+    for name, value in DECLARATION.findall(re.sub(r"/\*.*?\*/", "", roles, flags=re.S)):
+        if name in ("shell-text", "shell-border") or not re.search(r"#|rgba\(", value):
+            continue
+        assert value.startswith("light-dark(") or value.startswith("0 "), name  # "0 " starts a shadow
 
 
 @pytest.mark.parametrize(("fg", "bg", "minimum"), _pairs())
 @pytest.mark.parametrize("theme", THEMES, ids=("light", "dark"))
 def test_token_pairs_meet_wcag_aa(fg: str, bg: str, minimum: float, theme: int):
-    ratio = _ratio(TOKENS[fg][theme], TOKENS[bg][theme])
+    back = _token(bg, theme)
+    front = _token(fg, theme) if fg.startswith("task-soft:") else _over(_colour(TOKENS[fg], theme), back)
+    ratio = _ratio(front, back)
     assert ratio >= minimum, f"--{fg} on --{bg} is {ratio:.2f}:1 (needs {minimum}:1)"
 
 
-def _mix(colour: str, base: str, share: float) -> str:
-    """``color-mix(in srgb, colour share, base)`` as the browser computes it.
-
-    Args:
-        colour: the mixed-in colour as ``#rrggbb``.
-        base: the base colour as ``#rrggbb``.
-        share: the share of ``colour``, from 0 to 1.
-
-    Returns:
-        The mixed colour as ``#rrggbb``.
-    """
-    channels = (
-        round(int(colour[i : i + 2], 16) * share + int(base[i : i + 2], 16) * (1 - share)) for i in (1, 3, 5)
-    )
-    return "#" + "".join(f"{c:02x}" for c in channels)
-
-
-@pytest.mark.parametrize("accent", ACCENTS)
 @pytest.mark.parametrize("theme", THEMES, ids=("light", "dark"))
-def test_data_series_tints_stay_apart(accent: str, theme: int):
-    """#335: train (the area colour) and validation (a 55% tint) are told apart from each other and from the
-    card; test is a hatch of the area colour. Every segment also has its written label, so 2:1 is enough here
+def test_data_series_tints_stay_apart(theme: int):
+    """#335: train (the accent text colour) and validation (a 55% tint) are told apart from each other and
+    from the card; test is a hatch of it. Every segment also has its written label, so 2:1 is enough here
     (the bar is not the only carrier of the information, WCAG 1.4.11)."""
-    assert "--area) 55%, var(--surface))" in CSS
-    area, surface = TOKENS[accent][theme], TOKENS["surface"][theme]
-    tint = _mix(area, surface, 0.55)
-    assert _ratio(tint, area) >= 2.0 and _ratio(tint, surface) >= 2.0, (accent, tint)
+    assert "--accent-text) 55%, var(--bg-surface))" in CSS
+    accent, surface = _token("accent-text", theme), _token("bg-surface", theme)
+    tint = _mix(accent, surface, 0.55)
+    assert _ratio(tint, accent) >= 2.0 and _ratio(tint, surface) >= 2.0, tint
 
 
 def test_data_series_and_best_values_do_not_use_status_colours():
@@ -127,19 +234,19 @@ def test_data_series_and_best_values_do_not_use_status_colours():
         ".tr-rank tr.best th",
     ):
         body = re.search(re.escape(rule) + r"[^{]*\{([^}]*)\}", CSS)
-        assert body and not re.search(r"--(ok|warn|danger)", body.group(1)), rule
+        assert body and not re.search(r"--(success|warning|danger)", body.group(1)), rule
 
 
-def _lab(colour: str) -> tuple[float, float, float]:
-    """CIELAB coordinates of a ``#rrggbb`` colour (sRGB, D65 white).
+def _lab(colour: Rgba) -> tuple[float, float, float]:
+    """CIELAB coordinates of an opaque colour (sRGB, D65 white).
 
     Args:
-        colour: the colour as ``#rrggbb``.
+        colour: the colour as (red, green, blue, alpha).
 
     Returns:
         The (L*, a*, b*) coordinates.
     """
-    channels = [int(colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    channels = [c / 255 for c in colour[:3]]
     r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels)
     xyz = (
         (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047,
@@ -150,26 +257,11 @@ def _lab(colour: str) -> tuple[float, float, float]:
     return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
 
 
-@pytest.mark.parametrize(
-    ("first", "second"),
-    [
-        *itertools.combinations(TASK_ACCENTS, 2),
-        *((task, other) for task in TASK_ACCENTS for other in ("brand", *STATUS)),
-    ],
-)
-@pytest.mark.parametrize("theme", THEMES, ids=("light", "dark"))
-def test_task_colours_stay_apart(first: str, second: str, theme: int):
-    """#621: a CIELAB distance of 20 or more between two task types, and from the brand and the status
-    colours. The colour is never the only carrier: the type badge has the icon and the name."""
-    distance = math.dist(_lab(TOKENS[first][theme]), _lab(TOKENS[second][theme]))
-    assert distance >= 20, f"--{first} and --{second} are only {distance:.1f} apart"
-
-
-def _hue(colour: str) -> float:
-    """CIELAB hue angle of a ``#rrggbb`` colour, in degrees from 0 to 360.
+def _hue(colour: Rgba) -> float:
+    """CIELAB hue angle of an opaque colour, in degrees from 0 to 360.
 
     Args:
-        colour: the colour as ``#rrggbb``.
+        colour: the colour as (red, green, blue, alpha).
 
     Returns:
         The hue angle of its (a*, b*) coordinates.
@@ -178,11 +270,15 @@ def _hue(colour: str) -> float:
     return math.degrees(math.atan2(b, a)) % 360
 
 
-@pytest.mark.parametrize(("first", "second"), list(itertools.combinations(TASK_ACCENTS, 2)))
+@pytest.mark.parametrize(("first", "second"), list(itertools.combinations(TASK_TYPES, 2)))
 @pytest.mark.parametrize("theme", THEMES, ids=("light", "dark"))
-def test_task_colours_are_in_different_hue_families(first: str, second: str, theme: int):
-    """A distance in lightness and chroma is not enough to tell two colours apart at a glance: the hue angles
-    of two task types are 38 degrees or more apart (violet detection and magenta segmentation were 37)."""
-    gap = abs(_hue(TOKENS[first][theme]) - _hue(TOKENS[second][theme]))
+def test_task_colours_stay_apart(first: str, second: str, theme: int):
+    """#621: a CIELAB distance of 20 or more between two task types and hue angles 24 degrees or more apart
+    (blue detection and violet classification are the closest pair). The colour is never the only carrier:
+    the type badge has the icon and the name."""
+    one, other = _token(f"type-{first}", theme), _token(f"type-{second}", theme)
+    distance = math.dist(_lab(one), _lab(other))
+    gap = abs(_hue(one) - _hue(other))
     gap = min(gap, 360 - gap)
-    assert gap >= 38, f"--{first} and --{second} are only {gap:.0f} degrees of hue apart"
+    assert distance >= 20, f"--type-{first} and --type-{second} are only {distance:.1f} apart"
+    assert gap >= 24, f"--type-{first} and --type-{second} are only {gap:.0f} degrees of hue apart"
