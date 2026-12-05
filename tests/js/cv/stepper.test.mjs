@@ -39,12 +39,13 @@ test('showTab marks the current step, mounts its panel once and hides the others
 });
 
 test('without images the data steps show the card that sends the person to step 1', () => {
-  const { ctx, parts } = makeStepper({});
+  const { ctx, stepper, parts } = makeStepper({});
   assert.equal(parts.hasImages(), false);
   parts.showTab('curation');
   assert.equal(parts.gateNode.hidden, false);
   assert.equal(ctx.panels.curation.node.hidden, true);
   assert.equal(ctx.panels.curation.mounted, false);
+  stepper.remove();
 });
 
 test('every step button has an accessible name, its summary for screen readers and the project name above', () => {
@@ -56,7 +57,7 @@ test('every step button has an accessible name, its summary for screen readers a
   assert.equal(stepper.querySelector('.step[data-step="images"]').getAttribute('aria-label'), 'Images (done)');
   const curation = stepper.querySelector('.step[data-step="curation"]');
   assert.equal(curation.getAttribute('aria-label'), 'Curation');
-  assert.equal(document.getElementById(curation.getAttribute('aria-describedby')).textContent, 'Not analyzed');
+  assert.equal(stepper.querySelector(`#${curation.getAttribute('aria-describedby')}`).textContent, 'Not analyzed');
   assert.equal(stepper.querySelector('.side-proj-name').textContent, 'Cats');
   assert.ok(stepper.querySelector('.side-proj').classList.contains('task-detection'));
   assert.equal(stepper.querySelector('.step-now'), null);
