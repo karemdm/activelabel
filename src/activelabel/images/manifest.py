@@ -37,22 +37,40 @@ def _lock_for(path: Path) -> threading.RLock:
 MAX_CACHED = 6
 MAX_ALIASES = 20  # other names kept per image (a repeated upload of the same file)
 _PARSED_LOCK = threading.Lock()
-_PARSED: dict[Path, tuple[tuple[int, int], list[dict[str, Any]]]] = {}  # file -> (mtime, size), its JSON
+# file -> (mtime, size), its JSON list and the index id -> item of that list (#902)
+_PARSED: dict[Path, tuple[tuple[int, int], list[dict[str, Any]], dict[str, dict[str, Any]]]] = {}
 
 
-def _remember(key: Path, stamp: tuple[int, int], data: list[dict[str, Any]]) -> None:
-    """Keep the parsed list of a manifest (the last few only: a big project holds tens of MB).
+def _index(data: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The items of a manifest list by image id.
+
+    Args:
+        data: the parsed JSON list.
+
+    Returns:
+        Image id to its item (the same dicts as in ``data``).
+    """
+    return {item["id"]: item for item in data}
+
+
+def _remember(key: Path, stamp: tuple[int, int], data: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Keep the parsed list of a manifest and its index (the last few only: a big project holds tens of MB).
 
     Args:
         key: the resolved path of the manifest file.
         stamp: modification time and size of the file when the list was parsed.
         data: the parsed JSON list.
+
+    Returns:
+        The index of ``data`` (see :func:`_index`).
     """
+    index = _index(data)
     with _PARSED_LOCK:
         _PARSED.pop(key, None)
-        _PARSED[key] = (stamp, data)
+        _PARSED[key] = (stamp, data, index)
         while len(_PARSED) > MAX_CACHED:
             _PARSED.pop(next(iter(_PARSED)))
+    return index
 
 
 def _stamp(path: Path) -> tuple[int, int] | None:
@@ -128,6 +146,25 @@ class ImageRecord:
         }
 
 
+def _record(item: dict[str, Any]) -> ImageRecord:
+    """A record from a cached manifest item, with its own copies of the lists and dicts.
+
+    Args:
+        item: one item of the parsed list (left unchanged).
+
+    Returns:
+        A new record the caller may change freely.
+    """
+    return ImageRecord(
+        **{
+            **item,
+            "metrics": dict(item.get("metrics", {})),
+            "issues": list(item.get("issues", [])),
+            "aliases": list(item.get("aliases", [])),
+        }
+    )
+
+
 class Manifest:
     """Images of one project, saved in ``<project>/images.json``."""
 
@@ -141,21 +178,30 @@ class Manifest:
         self.path = project_dir / "images.json"
         self._lock = _lock_for(self.path)
 
-    def _items(self) -> list[dict[str, Any]]:
-        """The JSON list, parsed again only when the file changed (the parse is most of the cost).
+    def _parsed(self) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        """The JSON list and its index by id, parsed again only when the file changed.
+
+        The parse is most of the cost of reading a manifest; the index lets :meth:`get` build one record.
 
         Returns:
-            The list as parsed (shared with the cache: do not change it).
+            The list as parsed and the index of it (both shared with the cache: do not change them).
         """
         key, stamp = self.path.resolve(), _stamp(self.path)
         with _PARSED_LOCK:
             cached = _PARSED.get(key)
         if stamp is not None and cached is not None and cached[0] == stamp:
-            return cached[1]
+            return cached[1], cached[2]
         data: list[dict[str, Any]] = read_json(self.path, [])
-        if stamp is not None:
-            _remember(key, stamp, data)
-        return data
+        index = _remember(key, stamp, data) if stamp is not None else _index(data)
+        return data, index
+
+    def _items(self) -> list[dict[str, Any]]:
+        """The JSON list (see :meth:`_parsed`).
+
+        Returns:
+            The list as parsed (shared with the cache: do not change it).
+        """
+        return self._parsed()[0]
 
     def load(self) -> dict[str, ImageRecord]:
         """Every image by id, in the order they were added (new objects: change them freely).
@@ -163,17 +209,7 @@ class Manifest:
         Returns:
             The records by id.
         """
-        records = {}
-        for item in self._items():
-            records[item["id"]] = ImageRecord(
-                **{
-                    **item,
-                    "metrics": dict(item.get("metrics", {})),
-                    "issues": list(item.get("issues", [])),
-                    "aliases": list(item.get("aliases", [])),
-                }
-            )
-        return records
+        return {item["id"]: _record(item) for item in self._items()}
 
     def save(self, records: dict[str, ImageRecord]) -> None:
         """Replace the list.
@@ -224,7 +260,7 @@ class Manifest:
         Raises:
             KeyError: unknown id.
         """
-        return self.load()[image_id]
+        return _record(self._parsed()[1][image_id])  # one record, not one per image (#902)
 
     def file_path(self, record: ImageRecord) -> Path:
         """Absolute path of the stored file.

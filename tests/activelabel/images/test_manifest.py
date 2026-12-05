@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from activelabel.images import manifest as manifest_module
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 
 
@@ -73,3 +74,38 @@ def test_file_problem_finds_missing_resized_and_replaced_files(tmp_path):
     assert manifest.file_problem(plain) == "changed"
     manifest.file_path(plain).write_bytes(content.upper())  # same size, other content
     assert manifest.file_problem(plain) is None and manifest.file_problem(plain, deep=True) == "changed"
+
+
+class _CountedRecord(ImageRecord):
+    """An image record that counts how many are built."""
+
+    built = 0
+
+    def __init__(self, *args, **kwargs) -> None:
+        type(self).built += 1
+        super().__init__(*args, **kwargs)
+
+
+def test_get_builds_one_record_not_one_per_image(tmp_path, monkeypatch):
+    """A page of thumbnails calls ``get`` once per image: no O(N) rebuild each time (#902)."""
+    manifest = Manifest(tmp_path)
+    manifest.save({r.id: r for r in (record(f"{k:016x}") for k in range(50))})
+    monkeypatch.setattr(manifest_module, "ImageRecord", _CountedRecord)
+    for k in range(10):
+        assert manifest.get(f"{k:016x}").id == f"{k:016x}"
+    assert _CountedRecord.built == 10
+    got = manifest.get(f"{3:016x}")
+    got.issues.append("dark")  # its own copy: the cache is untouched
+    assert manifest.get(f"{3:016x}").issues == []
+    with pytest.raises(KeyError):
+        manifest.get("unknown")
+
+
+def test_get_sees_a_new_save(tmp_path):
+    manifest = Manifest(tmp_path)
+    manifest.save({"a": record("a")})
+    assert manifest.get("a").status == ACTIVE
+    changed = record("a")
+    changed.status = EXCLUDED
+    manifest.save({"a": changed, "b": record("b")})
+    assert manifest.get("a").status == EXCLUDED and manifest.get("b").id == "b"
