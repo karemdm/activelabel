@@ -473,6 +473,26 @@ label files (masks filled with the pixel-edge convention above), and the numbers
 best epoch under `ultralytics`. YOLO runs made before this have no `map_source`: their mAP is Ultralytics'
 (the comparison marks it).
 
+### AP by object size
+
+Detection, instance and keypoint runs (torchvision, transformers and YOLO) also write `by_size` to the `val`
+and `test` parts (#886): the box AP50 and AP50-95 of the objects of each size, with how many objects there are.
+
+```json
+"by_size": {"tiny": {"map50": 0.41, "map50_95": 0.18, "objects": 37},
+            "small": {"...": "..."}, "medium": {"...": "..."},
+            "large": {"map50": null, "map50_95": null, "objects": 0}}
+```
+
+The sizes are those of the box sizes chart (`curation/distributions.py`, `AREA_BUCKETS`): the area of the box
+relative to the photo, under 1 % (`tiny`), 1 to 5 % (`small`), 5 to 25 % (`medium`) and 25 % or more
+(`large`). The photo is the one the model sees without the bands `letterbox` adds (the whole input with
+`stretch` and `center_crop`). Each size is measured as COCO's `areaRng`: the objects of other sizes are ignored,
+and so is a detection of another size that matches nothing; the mean is over the classes with objects of that
+size. A size without objects has `null` (the run detail shows a dash, not 0). It is validated against
+pycocotools `COCOeval` with the same ranges. The run detail shows it as *By object size* (*Por tamanho de
+objeto*). Older runs have no `by_size`.
+
 ### Curves by confidence threshold
 
 Detection, instance segmentation and keypoint runs (torchvision, transformers and YOLO) add `curves` to the

@@ -4,6 +4,7 @@ import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from '.
 import { realSplitText, staleCount } from './datasets.js';
 import { axisTop } from './chart_scale.js';
 import { regressionBlock } from './regression_results.js';
+import { sizeBlock } from './size_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
 import { DEFAULT_LIMITS, countText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { modelCompare } from './model_compare.js';
@@ -1283,6 +1284,7 @@ export function trainingPanel(page) {
       scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : nf3.format(v))))) : null,
       regressionBlock(part),
       curvesBlock(part),
+      sizeBlock(part),
       objectConfusion(part),
       Array.isArray(part.confusion_matrix) ? confusionTable(part.confusion_matrix, classes) : null,
       perClassTable(part.per_class));

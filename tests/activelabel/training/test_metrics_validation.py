@@ -16,6 +16,7 @@ import pytest
 from worker_loader import load_worker
 
 from activelabel import keypoints as kp
+from activelabel.curation.distributions import AREA_BUCKETS
 from activelabel.training.runner import rank_children
 from activelabel.training.workers import coco_metrics
 
@@ -580,3 +581,73 @@ def test_a_point_off_by_a_fifth_of_the_scale_is_not_a_hit(points):
     if points == 17:
         coco = coco_metrics.oks_matrix(pred, gt, areas, box, kp.COCO_SIGMAS)[0, 0]
         assert coco < 0.5
+
+
+def test_ap_by_size_matches_pycocotools_area_ranges():
+    """#886: pycocotools 2.x COCOeval (bbox, maxDets 100), areaRng = the size buckets of 100 x 100 images."""
+    images = [
+        (
+            [([10, 10, 8, 8], 0), ([30, 30, 20, 20], 0), ([0, 50, 60, 50], 1)],
+            [
+                ([10, 10, 8, 8], 0, 0.9),
+                ([31, 30, 20, 21], 0, 0.8),
+                ([0, 52, 60, 48], 1, 0.7),
+                ([70, 5, 9, 9], 0, 0.6),
+            ],
+        ),
+        (
+            [([5, 5, 6, 6], 0), ([50, 50, 15, 15], 1), ([20, 60, 40, 30], 0)],
+            [
+                ([6, 5, 6, 6], 0, 0.85),
+                ([52, 50, 15, 15], 1, 0.5),
+                ([20, 60, 40, 30], 1, 0.4),
+                ([22, 62, 40, 30], 0, 0.3),
+            ],
+        ),
+    ]
+    evaluation = coco_metrics.DetectionEvaluation(2, "detection")
+    for objects, detections in images:
+        xyxy = [[x, y, x + w, y + h] for (x, y, w, h), *_ in objects]
+        pred_xyxy = [[x, y, x + w, y + h] for (x, y, w, h), *_ in detections]
+        gt = {"boxes": np.array(xyxy, dtype=float), "labels": np.array([o[1] for o in objects])}
+        pred = {
+            "boxes": np.array(pred_xyxy, dtype=float),
+            "scores": np.array([d[2] for d in detections]),
+            "labels": np.array([d[1] for d in detections]),
+        }
+        evaluation.add(pred, gt, (100, 100))
+    result = evaluation.result(["a", "b"])
+    assert result["map50"] == pytest.approx(0.9752475247524752, abs=1e-9)
+    assert result["map50_95"] == pytest.approx(0.7351485148514851, abs=1e-9)
+    expected = {  # (AP50, AP50-95, objects) of COCOeval for each range
+        "tiny": (1.0, 0.7524752475247525, 2),
+        "small": (1.0, 0.7, 2),
+        "medium": (1.0, 0.6, 1),
+        "large": (1.0, 1.0, 1),
+    }
+    for name, (at50, mean, objects) in expected.items():
+        got = result["by_size"][name]
+        assert got["map50"] == pytest.approx(at50, abs=1e-9) and got["map50_95"] == pytest.approx(
+            mean, abs=1e-9
+        )
+        assert got["objects"] == objects
+
+
+def test_a_size_without_objects_has_no_ap():
+    """#886: a range without objects is None (shown as a dash), not 0; its detections do not count either."""
+    evaluation = coco_metrics.DetectionEvaluation(1, "detection")
+    gt = {"boxes": np.array([[0.0, 0.0, 9.0, 9.0]]), "labels": np.array([0])}
+    pred = {"boxes": np.array([[0.0, 0.0, 9.0, 9.0], [0, 0, 90, 90]]), "scores": np.array([0.9, 0.8])}
+    evaluation.add({**pred, "labels": np.array([0, 0])}, gt, (100, 100))
+    sizes = evaluation.result(["a"])["by_size"]
+    assert sizes["tiny"] == {"map50": 1.0, "map50_95": 1.0, "objects": 1}
+    assert sizes["large"] == {"map50": None, "map50_95": None, "objects": 0}
+    assert "by_size" not in coco_metrics.DetectionEvaluation(1, "detection").result(
+        ["a"]
+    )  # no image size given
+
+
+def test_the_size_ranges_are_those_of_the_box_sizes_chart():
+    """#886: the workers cannot import ActiveLabel, so they keep a copy of the buckets."""
+    limits = [(name, high) for name, _, high in coco_metrics.AREA_RANGES]
+    assert limits == [(name, high if high is not None else float("inf")) for name, high in AREA_BUCKETS]
