@@ -158,6 +158,9 @@ traceback behind an HTTP 500 `internal_error`) and the access log. The file turn
 parts are kept. The access log, in the file and in the console, keeps only the requests that change data
 (POST, PUT, PATCH, DELETE) and the answers with an error (400 or more): the interface polls the queue, the
 curation and the training every second or two, and those lines would hide the rest.
+The unhandled errors of the page (`error` and `unhandledrejection`, `shell/client_errors.js`) are sent to
+`POST /api/client-errors` and written as warnings of `activelabel.web.client`: each different error once and
+at most ten per page; a report that cannot be sent is dropped.
 
 **The project's FiftyOne dataset.** FiftyOne keeps every dataset of the machine in one database, so two
 workspaces (for example a test server and the real one) must not share a name. A new project gets

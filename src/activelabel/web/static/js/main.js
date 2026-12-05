@@ -4,6 +4,7 @@
 import { setMessages, lower } from './shell/i18n.js';
 import { initTheme } from './shell/theme.js';
 import { watchBrokenImages } from './shell/broken_images.js';
+import { watchErrors } from './shell/client_errors.js';
 import { nameErrorParams } from './shell/api.js';
 import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/names.js';
@@ -13,6 +14,7 @@ import { initProjects } from './pages/projects.js';
 import { initNew } from './pages/new.js';
 import { initImport } from './pages/import.js';
 
+watchErrors();  // unhandled errors of the page go to the server log (#849)
 const VL = window.VL || {};
 setMessages(window.I18N || {}, VL.locale || 'en');
 /* error params named with the task, tool and status names (the API module cannot import them) */
