@@ -3,14 +3,13 @@
  * that opens any step. The list comes from GET /projects; the cover, the model and steps 4-6 of a card are read
  * once it comes into view, a few cards at a time, so they never hold the page back. */
 import { TASKS, taskBadge, taskName } from '../cv/names.js';
-import { STEP_OF, loadQueue } from '../cv/queue.js';
+import { QUEUE_ROWS, STEP_OF, queueRows } from '../cv/queue.js';
 import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { openFeatures } from '../shell/features.js';
 import { fmtDate, fmtDateTime, nf3, num, runName, t, tr } from '../shell/i18n.js';
-import { poll } from '../shell/poll.js';
 import { fold } from '../shell/search.js';
 import { toastError } from '../shell/toast.js';
 import { emptyState, errorState, progressBar, statusBadge } from '../shell/widgets.js';
@@ -71,16 +70,8 @@ export async function initProjects() {
     el('div', { class: 'pl-activity' }, jobs.node, feed.node));
   apply();
   watchCards(cards, (p, answers) => feed.add(projectEvents(p, answers).filter((e) => e.kind !== 'created')));
-  /* the running work, read again while some runs or waits; the loop ends when the queue is empty */
-  await poll(async () => {
-    const rows = await loadQueue();
-    jobs.draw(rows);
-    return rows.length > 0 ? undefined : false;
-  }, { every: JOBS_EVERY, node: jobs.node }).start();
+  followQueue(jobs);
 }
-
-/** Milliseconds between two reads of the queue while a job runs or waits. */
-export const JOBS_EVERY = 5000;
 /** How many lines the recent activity shows. */
 export const ACTIVITY_LIMIT = 8;
 
@@ -109,6 +100,22 @@ export function projectEvents(p, { datasets = null, runs = null } = {}) {
   return events.sort((a, b) => b.when.localeCompare(a.when));
 }
 
+/**
+ * Draws the running jobs from the queue of the sidebar (cv/queue.js), which keeps reading it: the card shows
+ * the last read at once and each new one, so a job started later (another tab, the API) appears by itself.
+ * The listener goes when the card leaves the page.
+ * @param {{node: HTMLElement, draw: (rows: object[]) => void}} jobs The jobs card.
+ */
+function followQueue(jobs) {
+  const last = queueRows();
+  if (last) jobs.draw(last);
+  const onRows = (e) => {
+    if (!jobs.node.isConnected) { document.removeEventListener(QUEUE_ROWS, onRows); return; }
+    jobs.draw((e.detail && e.detail.rows) || []);
+  };
+  document.addEventListener(QUEUE_ROWS, onRows);
+}
+
 /** The running jobs of every project (the heavy work of the queue), with a way to the queue panel. */
 function jobsPanel() {
   const list = el('ul', { class: 'pl-jobs' });
@@ -127,7 +134,7 @@ function jobsPanel() {
 /**
  * One running or waiting job: its state, what it is, its project (a link to the step that follows it) and,
  * while it runs, its progress.
- * @param {object} row A row of the queue, as loadQueue gives it.
+ * @param {object} row A row of the queue, as rowsFromQueue gives it.
  * @returns {HTMLElement} The line.
  */
 export function jobRow(row) {
