@@ -111,9 +111,10 @@ def _last_touch(task: ImageTask) -> datetime:
         task: the task.
 
     Returns:
-        The time of its last chunk.
+        The time of its last chunk (a time saved without a zone counts as UTC).
     """
-    return datetime.fromisoformat(task.touched or task.created)
+    found = datetime.fromisoformat(task.touched or task.created)
+    return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
 
 
 def is_stale(task: ImageTask, max_age: float) -> bool:
