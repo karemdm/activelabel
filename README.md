@@ -93,7 +93,7 @@ project is its *type*.)
 
 ### Data
 
-1. **Images** has two tabs. *Gallery* (*Galeria*) is the grid of images, filtered by task and job.
+1. **Images** has three tabs. *Gallery* (*Galeria*) is the grid of images, filtered by task and job.
    *Tasks and jobs* (*Tasks e jobs*) lists the tasks (one upload, or one video, is one task) split
    into jobs of a chosen size, as in CVAT; *New task* takes files, a folder, a .zip or a video. In a
    classification project, images in class folders (a folder or .zip with one sub-folder per class) can
@@ -102,7 +102,9 @@ project is its *type*.)
    identical images are added once and unreadable files are listed with the reason. Each task and job has
    an open menu: *Edit in FiftyOne* (*Editar no FiftyOne*) and *Open in CVAT* (*Abrir no CVAT*), an entry
    that cannot be used yet being disabled with the reason (for example, CVAT not set up); FiftyOne does not edit keypoints, so a keypoints project offers *View in
-   FiftyOne* and edits its points in the image window (*Edit points*) or in CVAT. See [docs/TASKS.md](docs/TASKS.md) and [docs/VIDEO.md](docs/VIDEO.md).
+   FiftyOne* and edits its points in the image window (*Edit points*) or in CVAT. *Integrity* (*Integridade*) checks,
+   without changing anything, for images whose file is gone, split versions with missing images and annotations of
+   images the project does not have. See [docs/TASKS.md](docs/TASKS.md) and [docs/VIDEO.md](docs/VIDEO.md).
 2. **Annotations** (optional) has five tabs. *Open in CVAT* (*Abrir no CVAT*), in the CVAT tab, opens the linked CVAT
    project (or the task or job chosen there), and *Edit in FiftyOne* (*Editar no FiftyOne*), in the FiftyOne tab, sends the images and opens the App to edit them;
    when the project cannot be opened in CVAT yet (not set up, not linked, not in CVAT yet), the tab says why in one line instead of a button. The edits come back:

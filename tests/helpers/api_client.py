@@ -20,6 +20,7 @@ from activelabel.web import (
     fiftyone_runs_api,
     images_api,
     import_api,
+    integrity_api,
     jobs_api,
     labels_api,
     mistakenness_api,
@@ -52,6 +53,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     install_error_handlers(app)
     app.include_router(projects_api.router)
     app.include_router(images_api.router)
+    app.include_router(integrity_api.router)
     app.include_router(jobs_api.router)
     app.include_router(annotations_api.router)
     app.include_router(curation_api.router)

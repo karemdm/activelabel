@@ -109,7 +109,7 @@ interface chama de *Tipo*.
 
 ### Grupo Dados
 
-**1. Imagens.** Duas abas:
+**1. Imagens.** Três abas:
 
 - *Galeria*: a grid de imagens, com filtros por task e por job. *Adicionar imagens* abre o mesmo diálogo de
   *Nova task* da aba *Tasks e jobs*.
@@ -132,6 +132,9 @@ interface chama de *Tipo*.
   não edita pontos-chave: num projeto de pontos-chave o menu oferece *Ver no FiftyOne*, e os pontos são
   editados na janela da imagem (*Editar pontos*; no FiftyOne, *Editar no ActiveLabel*) ou no CVAT. Se um envio for interrompido no meio, a task fica fechada e marcada como incompleta; as imagens
   que faltam vão numa task nova. Detalhes: [TASKS.md](TASKS.md) e [VIDEO.md](VIDEO.md).
+- *Integridade*: confere, sem alterar nada, se cada imagem ainda tem o seu arquivo, se as versões da divisão
+  dos dados ainda têm todas as imagens (uma task ou imagem excluída depois da versão a deixa incompleta) e se há
+  anotações de imagens que não existem. Miniaturas sem imagem no cache aparecem só como nota.
 
 **2. Anotações** (opcional). Cinco abas. *Abrir no CVAT*, na aba CVAT, abre o projeto vinculado (ou a task ou o job escolhido) e *Editar no FiftyOne*, na aba
 FiftyOne, abre o App para editar; quando o projeto ainda não pode ser aberto no CVAT (sem configuração, sem vínculo ou ainda fora do CVAT), a aba diz o motivo em uma linha, no lugar do botão. As edições voltam: por *Comparar com o CVAT* e por uma sessão de edição do FiftyOne.
