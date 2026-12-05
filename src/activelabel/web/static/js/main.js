@@ -3,7 +3,8 @@
  * the page the server rendered (body[data-page]). */
 import { setMessages, lower } from './shell/i18n.js';
 import { crumbsFor, setCrumbs } from './shell/crumbs.js';
-import { initSidebar } from './shell/sidebar.js';
+import { initSearch } from './shell/search.js';
+import { initCollapse, initSidebar } from './shell/sidebar.js';
 import { initTheme } from './shell/theme.js';
 import { watchBrokenImages } from './shell/broken_images.js';
 import { watchErrors } from './shell/client_errors.js';
@@ -11,6 +12,7 @@ import { nameErrorParams } from './shell/api.js';
 import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/names.js';
 import { initProject } from './cv/project.js';
+import { STEPS } from './cv/stepper.js';
 import { initQueue } from './cv/queue.js';
 import { initProjects } from './pages/projects.js';
 import { initNew } from './pages/new.js';
@@ -34,11 +36,14 @@ nameErrorParams({
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
   initSidebar();
+  initCollapse();
   watchBrokenImages();
   initQueue();
   const page = document.body.dataset.page;
   const root = document.getElementById('project-root');
-  setCrumbs(crumbsFor(page, { projectId: root ? root.dataset.projectId : '' }));
+  const projectId = root ? root.dataset.projectId : '';
+  setCrumbs(crumbsFor(page, { projectId }));
+  initSearch({ projectId, steps: STEPS, taskLabel: taskName });
   if (page === 'projects') initProjects();
   else if (page === 'new') initNew();
   else if (page === 'import') initImport();

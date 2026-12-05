@@ -29,6 +29,13 @@ the release notes, generated from the merged pull requests and grouped by label 
   still offered and gives the same numbers as before. The strategy used is returned with the suggestion and kept
   in each round, so past rounds stay as they were.
 
+- **App shell with a sidebar** (closes #860). Every page has a sidebar with *Projects*, the job queue and the
+  six steps of the project on screen (each with its state and a short number), and a top bar with the
+  breadcrumb, a Ctrl K search over projects and steps, the language and the theme. *Collapse menu* folds the
+  sidebar into a column of icons with a tooltip on each name, and the browser remembers the choice. Below
+  960 px the sidebar is a drawer opened by the menu button. The horizontal step bar is gone; addresses, step
+  rules and the API do not change.
+
 - **Instrument visual system** (closes #859). Colours, type, space, radius and control heights come from one
   token file, `web/static/tokens.css`, with light and dark values that also follow the system theme. One accent
   marks actions, selection and focus on every page; the task type keeps its colour on its badge and cards. Fonts

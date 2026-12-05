@@ -5,6 +5,9 @@ import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
 import { add, el, icon, redraw } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 
+/** The six steps of a project page, in order (they are also the addresses #images … #models). */
+export const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
+
 /** The counts of the project, empty before it is read. */
 const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 

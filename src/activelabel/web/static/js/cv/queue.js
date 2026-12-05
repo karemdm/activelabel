@@ -8,6 +8,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
+import { PANEL_OPEN, focusBackTo } from '../shell/sidebar.js';
 import { toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 
@@ -63,11 +64,16 @@ export function queueRow(row, onCancel) {
     row.status === 'running' && row.message ? el('p', { class: 'muted small queue-msg' }, jobMessage(row)) : null);
 }
 
-/** Wires the sidebar button (#queue-toggle) and the Alt+Q shortcut to the queue panel; the button shows how
- *  many heavy jobs run or wait, and a dot while one runs (#860). Does nothing on a page without the button. */
+/**
+ * Wires the sidebar button (#queue-toggle) and the Alt+Q shortcut to the queue panel; the button shows how many
+ * heavy jobs run or wait, and a dot while one runs (#860). The panel closes the drawer when it opens, and on a
+ * narrow screen Esc gives the keyboard back to the menu button. Does nothing on a page without the button.
+ * @returns {{ open: () => void, close: (focusButton?: boolean) => void, stop: () => void } | undefined} The
+ *   panel and a way to stop reading the queue, or nothing without the button.
+ */
 export function initQueue() {
   const button = document.getElementById('queue-toggle');
-  if (!button) return;
+  if (!button) return undefined;
   const count = el('span', { class: 'queue-count', hidden: true });
   button.appendChild(count);
   const list = el('div', { class: 'queue-list', 'aria-live': 'polite' });
@@ -126,6 +132,7 @@ export function initQueue() {
     panel.hidden = false;
     shown = null;
     button.setAttribute('aria-expanded', 'true');
+    document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'queue' } }));
     draw();
     refresh();
     panel.querySelector('.icon-btn').focus();
@@ -134,7 +141,7 @@ export function initQueue() {
     if (panel.hidden) return;
     panel.hidden = true;
     button.setAttribute('aria-expanded', 'false');
-    if (focusButton) button.focus();
+    if (focusButton) focusBackTo(button).focus();
   }
   const toggle = () => (panel.hidden ? open() : close(true));
   button.addEventListener('click', toggle);
@@ -153,4 +160,5 @@ export function initQueue() {
     if (!panel.hidden && !inside && !document.querySelector('dialog[open]')) close(false);
   });
   refresh();
+  return { open, close, stop: () => poller.stop() };
 }

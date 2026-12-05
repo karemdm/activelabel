@@ -108,7 +108,8 @@ def test_curation_actions_come_before_the_image_grid():
 def test_every_dialog_opens_through_the_one_pattern():
     """Dialogs get the same head (title and X) when they open, and their foot stays in view."""
     opened = re.findall(r"(\w+)\.showModal\(\)", JS)
-    assert set(opened) <= {"dlg", "lightbox", "newDlg"}  # the others go through openModal()
+    # the others go through openModal(); the search palette (#860) is a field and its results, with no head
+    assert set(opened) <= {"dlg", "lightbox", "newDlg", "palette"}
     assert opened.count("dlg") == 1  # only inside openModal()
     assert re.search(r"\.dialog-body \.form-actions\s*\{[^}]*position: sticky", CSS)
 
