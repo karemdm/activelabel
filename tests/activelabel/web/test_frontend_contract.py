@@ -214,11 +214,11 @@ def test_the_import_report_replaces_the_drop_zone_and_offers_other_files_when_no
     assert "ann.choose_other" in JS and "ann.nothing_usable" in JS
 
 
-def test_the_project_form_has_two_columns_and_the_cards_show_coverage():
-    """New and edit project share the two-column form; a project card shows annotation coverage as a bar."""
+def test_the_project_form_has_two_columns_and_the_cards_show_the_six_steps():
+    """New and edit project share the two-column form; a project card shows its six steps as a bar (#862)."""
     template = (SRC / "web" / "templates" / "new_project.html").read_text(encoding="utf-8")
     assert 'class="form-cols"' in template and "form-cols" in JS and ".form-cols" in CSS
-    assert "project.coverage" in JS
+    assert "projects.steps_done" in JS and ".pc-steps span {" in CSS
 
 
 def test_the_project_header_shows_the_classes_on_one_line_with_see_all():
