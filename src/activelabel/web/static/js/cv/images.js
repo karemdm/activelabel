@@ -2,6 +2,7 @@
  * new-task dialog) and the videos. */
 import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './class_folders.js';
 import { imageGrid, openLightbox } from './grid.js';
+import { integrityCard } from './integrity.js';
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem, nextTaskNumber, partName } from './names.js';
 import { CVAT_FIXABLE, cvatTarget } from '../integrations/open.js';
 import { jobMessage, toolName } from '../integrations/tools.js';
@@ -1057,12 +1058,14 @@ export function imagesPanel(page) {
     nameInput.focus();
   }
 
+  const integrity = integrityCard(projectId);  // read-only check of files, versions and annotations (#847)
   const imageTabs = tabsView('images', t('step.images'), [
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle,
       el('div', { class: 'grid-head-actions' }, filterBox,
         el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), grid.node] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [tasksBox] },
+    { id: 'integrity', label: t('images.tab_integrity'), nodes: [integrity.node], onShow: () => integrity.showOnce() },
   ], 'gallery');
   add(node,
     el('h2', { id: 'h-images' }, t('step.images')),

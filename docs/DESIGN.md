@@ -311,6 +311,7 @@ running.
 | PUT | `/projects/{id}/images/{image_id}/values` | `{values}`: `{target: number}`, `null` clears a target, targets not named stay; a value set here replaces the predicted value of that target (#712); regression projects only | `{image_id, values, suggested}` (`suggested`: the predicted values still to review, `{target: {value, model}}`) |
 | POST | `/projects/{id}/images/exclude` | `{ids, reason}` | `{changed}` |
 | POST | `/projects/{id}/images/restore` | `{ids}` | `{changed}` |
+| GET | `/projects/{id}/integrity` | | read-only check (`activelabel/integrity.py`, also usable by a diagnostic package): `{ok, images, missing_files: [{id, name}], versions: [{version, not_in_project, missing_files}], orphan_annotations, orphan_thumbnails}`; `ok` ignores stray thumbnails (cache only) |
 | POST | `/projects/{id}/images/delete` | `{ids, confirm: true}` | `{deleted}` |
 | GET | `/projects/{id}/jobs` | | running and recent jobs, newest first |
 | DELETE | `/projects/{id}/jobs` | | `{removed}`: the finished jobs leave the list |

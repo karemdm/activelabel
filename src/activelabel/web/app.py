@@ -34,6 +34,7 @@ from activelabel.web import (
     fiftyone_runs_api,
     images_api,
     import_api,
+    integrity_api,
     jobs_api,
     labels_api,
     mistakenness_api,
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None, state: AppState | None = None) 
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
     app.include_router(projects_api.router)
     app.include_router(images_api.router)
+    app.include_router(integrity_api.router)
     app.include_router(jobs_api.router)
     app.include_router(annotations_api.router)
     app.include_router(curation_api.router)

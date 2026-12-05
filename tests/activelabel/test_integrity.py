@@ -1,0 +1,87 @@
+"""Tests of the integrity check of a project (``activelabel.integrity``)."""
+
+import io
+
+import pytest
+from sample_images import make_image
+
+from activelabel.datasets import DatasetStore, parse_options, plan_split
+from activelabel.images.ingest import ingest_files, thumbnail
+from activelabel.images.manifest import Manifest
+from activelabel.integrity import check_project
+from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.projects import ProjectStore
+from activelabel.tasks import Task
+
+
+def _snapshot(folder):
+    """Every file under ``folder`` with its size and modification time."""
+    return {p: (p.stat().st_size, p.stat().st_mtime_ns) for p in folder.rglob("*") if p.is_file()}
+
+
+@pytest.fixture
+def project(tmp_path):
+    store = ProjectStore(tmp_path / "ws")
+    proj = store.create("P", "", Task.DETECTION, ["a", "b"])
+    folder = store.dir(proj.id)
+    manifest = Manifest(folder)
+    for k in range(12):
+        data = make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG").read_bytes()
+        ingest_files(manifest, [(f"{k}.png", io.BytesIO(data))])
+    ids = [r.id for r in manifest.all()]
+    images = {i: [Label("a" if k % 2 else "b", bbox=[0, 0, 0.5, 0.5])] for k, i in enumerate(ids)}
+    save_annotations(folder, AnnotationSet(Task.DETECTION, ["a", "b"], images, {}))
+    DatasetStore(folder).create(plan_split(folder, proj, parse_options({}, [])))
+    return folder, manifest, ids
+
+
+def test_a_sound_project_is_ok(project):
+    folder, _, ids = project
+    report = check_project(folder).as_dict()
+    assert report == {
+        "ok": True,
+        "images": len(ids),
+        "missing_files": [],
+        "versions": [],
+        "orphan_annotations": [],
+        "orphan_thumbnails": 0,
+    }
+
+
+def test_a_missing_file_is_listed_with_the_version_that_uses_it(project):
+    folder, manifest, ids = project
+    record = manifest.get(ids[0])
+    manifest.file_path(record).unlink()
+    report = check_project(folder)
+    assert report.missing_files == [{"id": record.id, "name": record.name}]
+    assert [(v.version, v.not_in_project, v.missing_files) for v in report.versions] == [(1, [], [record.id])]
+    assert report.ok is False
+
+
+def test_images_that_left_the_project_break_the_version_and_leave_stray_records(project):
+    folder, manifest, ids = project
+    thumbnail(manifest, manifest.get(ids[1]))
+    manifest.delete(ids[:2])  # records and files go; annotations and thumbnails stay behind
+    report = check_project(folder)
+    assert report.missing_files == []
+    assert set(report.versions[0].not_in_project) == set(ids[:2])
+    assert report.orphan_annotations == sorted(ids[:2])
+    assert report.orphan_thumbnails == 1
+    assert report.images == len(ids) - 2
+
+
+def test_stray_thumbnails_alone_do_not_make_the_project_faulty(project):
+    folder, _, _ = project
+    (folder / "thumbs").mkdir(exist_ok=True)
+    (folder / "thumbs" / "gone.jpg").write_bytes(b"x")
+    report = check_project(folder)
+    assert report.orphan_thumbnails == 1 and report.ok is True
+
+
+def test_the_check_changes_nothing(project):
+    folder, manifest, ids = project
+    manifest.file_path(manifest.get(ids[0])).unlink()
+    manifest.delete(ids[1:3])
+    before = _snapshot(folder)
+    check_project(folder)
+    assert _snapshot(folder) == before
