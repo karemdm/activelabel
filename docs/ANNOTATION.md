@@ -392,8 +392,9 @@ Before anything that removes or rewrites annotations in bulk, `annotations.json`
 `task` (a task change that discards the labels), `apply` (FiftyOne edits applied), `sync` (CVAT synchronised),
 `rename` (a class renamed in CVAT), `replace` (an import that replaces), `add` (an import that adds objects) or `restore` (the file a restore
 replaced). Copies made by older versions have no `Z`; their time is the file's modification time. Only the
-newest 20 copies of a project are kept (`KEEP_BACKUPS` in `activelabel/backups.py`): making a new one deletes
-the oldest beyond that.
+newest 20 copies of a project are kept (`KEEP_BACKUPS` in `activelabel/backups.py`), and only as many as fit
+in 512 MB together (`MAX_BACKUP_BYTES`; the newest copy is always kept): making a new one deletes the oldest
+beyond that.
 
 The *Annotations* step lists them under the summary (*Safety copies*): time, reason, images and labels, and
 *Restore*, after a confirmation. Restoring makes the copy the annotations again, after making a copy of the

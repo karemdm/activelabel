@@ -190,3 +190,12 @@ def test_a_task_saved_before_the_marks_existed_still_loads(tmp_path):
 def test_a_time_saved_without_a_zone_counts_as_utc():
     task = ImageTask(1, "T", "2020-01-01T00:00:00", None, ["a"], open=True)
     assert is_stale(task, 3600) and not is_stale(ImageTask(1, "T", "2020-01-01T00:00:00", None, ["a"]), 0)
+
+
+def test_tasks_are_saved_compact_and_an_indented_file_still_loads(tmp_path):
+    store = TaskStore(tmp_path)
+    store.create("A", images=["a"])
+    text = (tmp_path / "tasks.json").read_text(encoding="utf-8")
+    assert chr(10) not in text.strip()
+    (tmp_path / "tasks.json").write_text(json.dumps(json.loads(text), indent=1), encoding="utf-8")
+    assert [t.name for t in TaskStore(tmp_path).load()] == ["A"]

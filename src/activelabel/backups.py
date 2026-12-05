@@ -4,7 +4,8 @@ A copy is made before anything that replaces labels in bulk (a class removed, a 
 labels, a FiftyOne or CVAT apply, a class renamed in CVAT, an import that replaces, a restore). It is saved
 next to the original as ``annotations.<UTC time>Z[.<reason>].bak.json``; the reason is one of :data:`REASONS`.
 Copies made before this naming existed have no ``Z``; their time is the file's modification time. Only the
-newest :data:`KEEP_BACKUPS` copies of a project are kept.
+newest :data:`KEEP_BACKUPS` copies of a project are kept, and only as many as fit in :data:`MAX_BACKUP_BYTES`
+(the newest one always).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from activelabel.storage import DamagedFile, read_json
 
 REASONS = ("classes", "task", "apply", "sync", "rename", "replace", "add", "restore")
 KEEP_BACKUPS = 20  # copies kept per project; older ones are deleted when a new one is made
+MAX_BACKUP_BYTES = 512 * 1024**2  # and at most this much disk for them (the newest copy is always kept)
 STAMP = "%Y%m%dT%H%M%S"
 NAME = re.compile(
     r"annotations\.(?P<stamp>\d{8}T\d{6})(?P<utc>Z?)(?:-(?P<n>\d+))?(?:\.(?P<reason>[a-z]+))?\.bak\.json"
@@ -29,7 +31,7 @@ NAME = re.compile(
 
 
 def make_backup(project_dir: Path, reason: str = "") -> str:
-    """Copy ``annotations.json`` to a new safety copy and delete the copies beyond :data:`KEEP_BACKUPS`.
+    """Copy ``annotations.json`` to a new safety copy and delete the oldest ones (see :func:`prune_backups`).
 
     Call it while holding :func:`activelabel.labels.annotations_lock`, before the file is changed.
 
@@ -59,20 +61,32 @@ def make_backup(project_dir: Path, reason: str = "") -> str:
     return name
 
 
-def prune_backups(project_dir: Path, keep: int = KEEP_BACKUPS) -> list[str]:
-    """Delete the oldest safety copies of a project so that at most ``keep`` remain.
+def prune_backups(
+    project_dir: Path, keep: int = KEEP_BACKUPS, max_bytes: int = MAX_BACKUP_BYTES
+) -> list[str]:
+    """Delete the oldest safety copies of a project so that at most ``keep`` remain, in at most ``max_bytes``.
+
+    The copies of a big project are tens of MB each (#902): the newest copies are kept while they fit in
+    ``max_bytes`` together; the newest one is always kept, whatever its size.
 
     Args:
         project_dir: the project folder.
         keep: how many of the newest copies to keep.
+        max_bytes: how much disk the copies kept may take together.
 
     Returns:
         The names of the copies deleted, oldest last.
     """
     removed = []
-    for path, _match, _created_at in _copies(project_dir)[keep:]:
-        path.unlink(missing_ok=True)
-        removed.append(path.name)
+    total = 0
+    for k, (path, _match, _created_at) in enumerate(_copies(project_dir)):
+        try:
+            total += path.stat().st_size
+        except OSError:
+            continue
+        if k >= keep or (k > 0 and total > max_bytes):
+            path.unlink(missing_ok=True)
+            removed.append(path.name)
     return removed
 
 

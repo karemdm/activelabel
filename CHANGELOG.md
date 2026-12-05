@@ -65,6 +65,12 @@ the release notes, generated from the merged pull requests and grouped by label 
   50 000 images built 12 million. The parsed manifest now keeps an index by id, valid while the file is the
   same, and one image builds one record. The file format is unchanged.
 
+- **`annotations.json` and `tasks.json` are written compact, and the safety copies have a size limit**
+  (#902). Each edit rewrites the whole file, and indented JSON is about five times slower to write; the
+  files are now written without indentation (the content is the same, and indented files of older versions
+  still load). The safety copies of `annotations.json` keep the newest 20 and now also at most 512 MB together
+  (`MAX_BACKUP_BYTES`), always keeping the newest one.
+
 - **Training: a warning when rebalanced sampling and inverse class weights are both on** (#884). For
   classification and semantic segmentation, `sampling` `balanced` or `repeat_factor` together with
   `class_weights=inverse` favours the rare classes twice. The new-run dialog now says so (for a grid, how many

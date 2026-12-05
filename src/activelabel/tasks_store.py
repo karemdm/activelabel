@@ -287,7 +287,7 @@ class TaskStore:
             next_id: the id the next task gets.
             tasks: every task of the project.
         """
-        write_json(self.path, {"next_id": next_id, "tasks": [t.as_dict() for t in tasks]})
+        write_json(self.path, {"next_id": next_id, "tasks": [t.as_dict() for t in tasks]}, indent=None)
 
     def load(self) -> list[ImageTask]:
         """Every task, in creation order (runs the migration on first read).
