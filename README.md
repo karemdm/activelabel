@@ -78,7 +78,11 @@ activelabel serve --open
 ```
 
 Options of `serve`: `--host` (default `127.0.0.1`), `--port` (default `8090`) and `--open` (opens
-the browser). Without activating the environment, use the launcher of the repository, which runs
+the browser). With another `--host` than a loopback address (`0.0.0.0`, the address of a network card), other
+machines of the network can reach the server: `serve` then makes an access token for that run and prints the
+address to open with it (`http://<machine>:<port>/?token=...`). The first visit with the token sets an
+`HttpOnly`, `SameSite=Strict` cookie and drops the token from the address; a request from another machine
+without it gets HTTP 401 (`token_required`). Requests from this computer need no token. Without activating the environment, use the launcher of the repository, which runs
 the Python of the `.venv` folder next to it: `activelabel.cmd serve --open` (Windows) or
 `./activelabel.sh serve --open` (Linux, macOS). The interface opens at `http://127.0.0.1:8090`.
 

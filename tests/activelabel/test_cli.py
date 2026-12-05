@@ -13,7 +13,10 @@ def served(monkeypatch, tmp_path):
     """Replace the server, the app and the browser with recorders, on a workspace of the test."""
     calls: dict[str, object] = {"opened": []}
     monkeypatch.setenv("ACTIVELABEL_WORKSPACE", str(tmp_path))
-    monkeypatch.setattr(cli, "create_app", lambda settings: "the-app")
+    monkeypatch.setattr(
+        cli, "create_app", lambda settings, access_token=None: calls.update(token=access_token) or "the-app"
+    )
+    monkeypatch.setattr(cli, "new_token", lambda: "fixed-test-token-0001")
     monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: calls["opened"].append(url))  # type: ignore[attr-defined]
     return calls
@@ -37,6 +40,18 @@ def test_listening_on_every_address_shows_a_link_that_opens(served, capsys):
     cli.main(["serve", "--host", "0.0.0.0", "--port", "8123"])
     assert served["host"] == "0.0.0.0"
     assert "http://127.0.0.1:8123" in capsys.readouterr().err
+
+
+def test_a_server_on_the_network_asks_a_token_and_says_where_to_open_it(served, capsys):
+    cli.main(["serve", "--host", "192.168.1.5", "--port", "9000"])
+    assert served["token"] == "fixed-test-token-0001"
+    err = capsys.readouterr().err
+    assert "http://192.168.1.5:9000/?token=fixed-test-token-0001" in err and "other machines" in err
+
+
+def test_a_local_server_asks_no_token(served, capsys):
+    cli.main(["serve"])
+    assert served["token"] is None and "token" not in capsys.readouterr().err
 
 
 def _free_port() -> int:

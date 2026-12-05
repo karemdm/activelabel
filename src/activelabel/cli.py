@@ -17,6 +17,7 @@ from activelabel import migrations, workspace_lock
 from activelabel.config import Settings
 from activelabel.constants import SERVER_URL_ENV
 from activelabel.i18n import translate
+from activelabel.web.access import needs_token, new_token
 from activelabel.web.app import create_app
 
 
@@ -44,6 +45,22 @@ def _open_when_listening(url: str, host: str, port: int, timeout: float = 120.0)
         return
 
 
+def _say_token(host: str, port: int, token: str) -> None:
+    """Warn that the server is reachable from the network, and give the address with the run's token.
+
+    Args:
+        host: The address it listens on.
+        port: Its port.
+        token: The access token of this run (#903).
+    """
+    name = socket.gethostname() if host == "0.0.0.0" else host
+    print(
+        f"activelabel: listening on {host}: other machines of the network can reach it. They need the access "
+        f"token of this run; open http://{name}:{port}/?token={token} (this computer needs none).",
+        file=sys.stderr,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point.
 
@@ -58,7 +75,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     serve = sub.add_parser("serve", help="Run the web interface")
     serve.add_argument(
-        "--host", default="127.0.0.1", help="Use 0.0.0.0 only on a trusted network (there is no login)."
+        "--host",
+        default="127.0.0.1",
+        help="Another address than 127.0.0.1 lets other machines in with the access token printed at start.",
     )
     serve.add_argument("--port", type=int, default=8090)
     serve.add_argument("--open", action="store_true", help="Open the browser")
@@ -78,11 +97,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(translate(f"error.{exc.code}", settings.language, **exc.params), file=sys.stderr)
                 return 1
             print(f"activelabel: {url}", file=sys.stderr)
+            token = new_token() if needs_token(args.host) else None
+            if token:
+                _say_token(args.host, args.port, token)
             os.environ[SERVER_URL_ENV] = url  # the FiftyOne plugin calls back this server (#703)
             if args.open:
                 where = ("127.0.0.1" if args.host == "0.0.0.0" else args.host, args.port)
                 threading.Thread(target=_open_when_listening, args=(url, *where), daemon=True).start()
-            uvicorn.run(create_app(settings), host=args.host, port=args.port, log_level="info")
+            uvicorn.run(
+                create_app(settings, access_token=token), host=args.host, port=args.port, log_level="info"
+            )
     return 0
 
 
