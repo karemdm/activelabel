@@ -22,6 +22,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 ### Fixed
 - **Deleting a project is all or nothing.** The folder is renamed first and removed afterwards; if Windows keeps a
   file open, the rest is removed at the next start instead of leaving a half-empty project and an error (#850).
+- **No leftover video copy after a failed import.** When a CVAT video could not be registered, its temporary
+  `.upload-*` copy stayed in the project's `videos` folder; it is now removed (#850).
 - **Red buttons keep their color on hover.** The hover style of plain buttons turned the text of a delete button
   white on a light background, so the button almost disappeared under the mouse.
 

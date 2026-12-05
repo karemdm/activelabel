@@ -10,6 +10,7 @@ labels, in which case the other side wins; equal labels are never a conflict.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import logging
@@ -1921,6 +1922,7 @@ def _attach_video(
     """
     name = str(spec.get("name") or spec["remote_task"])
     folder = Path(tempfile.mkdtemp(prefix="activelabel-video-"))
+    tmp: Path | None = None
     try:
         try:
             found = remote.video_source(settings, str(spec["remote_task"]), folder)
@@ -1954,6 +1956,9 @@ def _attach_video(
             shutil.copyfile(path, tmp)
             info = videos.add(path.name, path.suffix.lower() or ".mp4", tmp, video_id, path.stat().st_size)
         except (ValueError, KeyError, TypeError, OSError, ZeroDivisionError) as err:
+            if tmp is not None:
+                with contextlib.suppress(OSError):
+                    tmp.unlink(missing_ok=True)  # the copy that ``videos.add`` did not take over
             log.warning("video of remote task %s not usable: %s", spec["remote_task"], err)
             if as_images is not None:
                 as_images.append(name)
