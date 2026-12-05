@@ -89,10 +89,11 @@ def server_url(workspace: Path, tool: str) -> str:
         tool: name of the tool.
 
     Returns:
-        The address without a trailing slash, or an empty text when none was saved.
+        The address without a trailing slash, or an empty text when none was saved or the saved one is not
+        an http(s) address (see :func:`safe_url`).
     """
     entry = (read_json(_file(workspace), {}) or {}).get(tool, {})
-    return str(entry.get("url", "") if isinstance(entry, dict) else "").rstrip("/")
+    return safe_url(str(entry.get("url", "") if isinstance(entry, dict) else "").rstrip("/"))
 
 
 def load_settings(workspace: Path, tool: str) -> ToolSettings:
@@ -103,15 +104,16 @@ def load_settings(workspace: Path, tool: str) -> ToolSettings:
         tool: name of the tool.
 
     Returns:
-        The settings (empty URL and user when nothing was saved).
+        The settings (empty URL and user when nothing was saved; empty URL and secret when the saved URL is
+        not an http(s) address, see :func:`safe_url`).
 
     Raises:
         ToolError: unknown tool.
     """
     _check_tool(tool)
     entry = (read_json(_file(workspace), {}) or {}).get(tool, {})
-    url, username = str(entry.get("url", "")), str(entry.get("username", ""))
-    return ToolSettings(tool, url, username, _get_secret(tool, url))
+    url, username = safe_url(str(entry.get("url", ""))), str(entry.get("username", ""))
+    return ToolSettings(tool, url, username, _get_secret(tool, url) if url else "")
 
 
 def check_url(url: str) -> None:
@@ -138,6 +140,26 @@ def check_url(url: str) -> None:
         raise CodedError(
             "url_invalid", "The URL must start with http:// or https:// and name a server.", url=url[:100]
         )
+
+
+def safe_url(url: str) -> str:
+    """A saved tool URL, or an empty text when it would not pass :func:`check_url` (#903).
+
+    Saving refuses such an address, but ``tools.json`` may come from an older version or be edited by hand.
+    The app builds links to CVAT and FiftyOne from this address, so a ``javascript:`` or ``data:`` one must
+    never reach the page: the tool then shows as not set up.
+
+    Args:
+        url: the URL read from ``tools.json``.
+
+    Returns:
+        The URL unchanged, or ``""``.
+    """
+    try:
+        check_url(url)
+    except CodedError:
+        return ""
+    return url
 
 
 def save_settings(workspace: Path, tool: str, url: str, username: str, secret: str | None) -> ToolSettings:
