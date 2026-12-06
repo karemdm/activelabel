@@ -135,7 +135,7 @@ export function openToolSetup(tool, entry, onChange) {
       userInput ? el('div', { class: 'field' }, el('label', { for: 'tool-user' }, t('annotate.field_username')), userInput) : null,
       el('div', { class: 'field' }, el('label', { for: 'tool-secret' }, secretLabel), secretInput, secretHelp),
       message,
-      el('div', { class: 'form-actions' }, saveBtn, testBtn, forgetBtn, closeBtn)));
+      el('div', { class: 'form-actions' }, forgetBtn, testBtn, closeBtn, saveBtn)));
 
   const values = () => {
     const body = { url: urlInput.value.trim() };

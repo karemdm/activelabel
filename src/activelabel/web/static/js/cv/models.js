@@ -92,7 +92,7 @@ export function modelsPanel(page) {
       el('form', { class: 'dialog-body form', method: 'dialog' },
         el('h2', { id: 'md-note-t' }, t('md.note_title', { n: m.number })),
         el('div', { class: 'field' }, el('label', { for: 'md-edit-note' }, t('md.note')), input),
-        el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
+        el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       dlg.close();
@@ -307,7 +307,7 @@ export function modelsPanel(page) {
         el('div', { class: 'field' }, el('label', { for: 'md-public-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
         licence,
         err,
-        el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
+        el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!openVocab() && showClash()) return;

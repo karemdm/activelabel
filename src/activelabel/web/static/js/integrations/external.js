@@ -413,7 +413,7 @@ export function annotateBlock(page) {
         el('form', { method: 'dialog', class: 'dialog-body' },
           el('h2', null, t('annotate.close_title')),
           el('p', null, t('annotate.close_text')),
-          el('div', { class: 'form-actions' }, okBtn, cancelBtn)));
+          el('div', { class: 'form-actions' }, cancelBtn, okBtn)));
       dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'ok'); });
       document.body.appendChild(dlg);
       openModal(dlg);

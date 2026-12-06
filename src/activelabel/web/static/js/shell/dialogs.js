@@ -245,8 +245,8 @@ export function confirmDialog({ title, text, confirmLabel, danger = true, requir
         input,
         input ? mismatch : null,
         el('div', { class: 'form-actions' },
-          okBtn,
-          cancelBtn)));
+          cancelBtn,
+          okBtn)));
     dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'ok'); });
     document.body.appendChild(dlg);
     openModal(dlg);

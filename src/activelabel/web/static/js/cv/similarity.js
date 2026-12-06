@@ -120,8 +120,8 @@ export function regroupDialog({ images, current = {} }) {
         options,
         error,
         el('div', { class: 'form-actions' },
-          el('button', { type: 'submit', class: 'btn primary' }, t('sim.regroup.start')),
-          el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, t('common.cancel')))));
+          el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, t('common.cancel')),
+          el('button', { type: 'submit', class: 'btn primary' }, t('sim.regroup.start')))));
     drawOptions();
     dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'ok' ? result : null); });
     document.body.appendChild(dlg);

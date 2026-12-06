@@ -11,6 +11,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+### Changed
+- Dialogs (#868): 16 px corners, and every foot reads *Cancel* then the primary, on the right.
+
 ### Added
 - A connection warning (#868): while the server cannot be reached, one warning at the top of the page says so
   and tries again (or at once with *Try now*), instead of an error at every read; the screens read again as soon
