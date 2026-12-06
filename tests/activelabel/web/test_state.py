@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from activelabel.config import Settings
+from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState
 
@@ -28,6 +29,16 @@ def test_manifest_with_images_refuses_an_empty_project(state: AppState) -> None:
     with pytest.raises(ApiError) as caught:
         state.manifest_with_images(project.id)
     assert (caught.value.status_code, caught.value.code) == (400, "no_images")
+
+
+def test_manifest_with_images_tells_excluded_images_from_no_images(state: AppState) -> None:
+    project = state.store.create("Cats", "", "classification", ["cat"])
+    Manifest(state.store.dir(project.id)).add([ImageRecord("a", "a.png", "images/a.png", 8, 8, 1, "t")])
+    Manifest(state.store.dir(project.id)).set_status(["a"], "excluded")
+    with pytest.raises(ApiError) as caught:
+        state.manifest_with_images(project.id)
+    assert (caught.value.status_code, caught.value.code) == (400, "all_images_excluded")
+    assert caught.value.params == {"count": 1}
 
 
 def test_busy_is_quiet_for_an_idle_project(state: AppState) -> None:

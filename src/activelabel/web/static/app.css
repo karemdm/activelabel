@@ -471,6 +471,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .danger-zone .hint { margin: 0; }
 .optional { font-weight: 400; color: var(--text-secondary); font-size: var(--text-sm); }
 
+.cur-main .tabs { scroll-margin-top: 4rem; }   /* under the bar at the top when brought into view */
 .panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: 1.25rem; scroll-margin-top: 4rem; }
 .section-title { margin-top: var(--space-6); }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }

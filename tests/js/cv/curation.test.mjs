@@ -398,3 +398,49 @@ test('#865: the result comes first: the tiles filter the grid and the step has f
     panel.node.remove();
   }
 });
+
+test('#1049: the toast after excluding offers "View excluded", which opens the Excluded tab', async () => {
+  setMessages({ 'cur.excluded_n_one': '{n} excluded.', 'cur.excluded_n_other': '{n} excluded.', 'cur.view_excluded': 'View excluded', 'cur.tab_excluded': 'Excluded', 'cur.tab_active': 'Active', 'cur.exclude_suggested': 'Exclude suggested ({n})' }, 'en');
+  window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() { this.dataset.scrolled = 'yes'; };
+  const toasts = document.createElement('div');
+  toasts.id = 'toasts';
+  document.body.appendChild(toasts);
+  const ctx = { project: { id: 7, counts: { active: 2, excluded: 0 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 7, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const statuses = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path.endsWith('/images')) statuses.push(new URLSearchParams(url.split('?')[1]).get('status'));
+    const bodies = {
+      '/api/projects/7/curation': { totals: { measured: 2, active: 2 }, issue_ids: { blurry: ['a', 'b'] }, issues: { blurry: 2 }, thresholds: {} },
+      '/api/projects/7/curation/suggested': { ids: ['a', 'b'] },
+      '/api/projects/7/images/exclude': { changed: 2 },
+    };
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : bodies[path] || {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    await panel.mount();
+    await wait();
+    panel.node.querySelector('.cur-actions .btn.primary').click();
+    await wait();
+    const action = toasts.querySelector('[data-act="view-excluded"]');
+    assert.ok(action, 'the toast has the action');
+    assert.equal(action.textContent, 'View excluded');
+    SECTIONS.selected.length = 0;
+    action.click();
+    await wait();
+    assert.equal(panel.node.querySelector('[data-view="excluded"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(SECTIONS.selected.at(-1), 'problems');
+    assert.equal(panel.node.querySelector('.tabs').dataset.scrolled, 'yes');
+    assert.equal(statuses.at(-1), 'excluded');
+    panel.showExcluded();   // what the Images step calls: the same, from outside
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+    toasts.remove();
+  }
+});

@@ -33,6 +33,8 @@ export const HIST_LIMITS = {
 };
 /** The limits that are a value of the measured metric itself, so they are drawn as a line on the chart
  *  (`blur_relative` is a fraction of the project's typical sharpness: no line). */
+/** How long the page may keep growing above the tabs after the step opens, before they are brought into view again. */
+const SETTLE_MS = 600;
 const LINED = ['dark', 'bright', 'low_contrast', 'blur_floor', 'blur_ceiling'];
 
 /** The vertical lines of a histogram: each limit of the metric that falls inside the range of the chart, as
@@ -433,13 +435,36 @@ export function curationPanel(page) {
     }, el('span', null, t('cur.no_group')), el('span', { class: 'count' }, num(noise))) : null);
   }
 
+  /** Opens the Active or the Excluded tab (the other filters of the step are left). */
+  function openView(v) {
+    view = v;
+    similar = null;
+    leaveText();
+    drawSimilar();
+    draw();
+    grid.reload();
+  }
+  /** Opens the Excluded tab and brings it into view: the images excluded can be restored there. */
+  function showExcluded() {
+    sections.select('problems');
+    openView('excluded');
+    const bring = () => tabs.scrollIntoView({ block: 'start' });
+    bring();
+    setTimeout(() => { if (view === 'excluded') bring(); }, SETTLE_MS);   // the blocks above the tabs grow as they load
+  }
+  /** The toast after excluding images, with the way to the Excluded tab. */
+  function excludedToast(n) {
+    toast(el('span', null, tn('cur.excluded_n', n), ' ',
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'view-excluded', onclick: showExcluded }, t('cur.view_excluded'))), 'success', 8000);
+  }
+
   function drawTabs() {
     const excluded = ((ctx.project || {}).counts || {}).excluded || 0;
     redraw(tabs,
       ...['active', 'excluded'].map((v) =>
         el('button', {
           type: 'button', class: `tab${view === v ? ' active' : ''}`, 'aria-pressed': view === v ? 'true' : 'false', 'data-view': v, 'data-act': v,
-          onclick: () => { view = v; similar = null; leaveText(); drawSimilar(); draw(); grid.reload(); },
+          onclick: () => openView(v),
         }, v === 'active' ? t('cur.tab_active') : `${t('cur.tab_excluded')} (${num(excluded)})`)));
   }
 
@@ -490,7 +515,7 @@ export function curationPanel(page) {
       const ids = suggestedIds(await api('GET', `/projects/${projectId}/curation/suggested`));
       if (!ids.length) { toast(t('cur.suggested_none'), 'info', 4000); return; }
       const r = await api('POST', `/projects/${projectId}/images/exclude`, { json: { ids, reason: 'suggested' } });
-      toast(tn('cur.excluded_n', (r && r.changed) ?? ids.length), 'success', 5000);
+      excludedToast((r && r.changed) ?? ids.length);
       await after();
     } catch (err) { toastError(err); }
   }
@@ -498,7 +523,7 @@ export function curationPanel(page) {
     const ids = [...grid.selected];
     try {
       const r = await api('POST', `/projects/${projectId}/images/exclude`, { json: { ids, reason: issue || 'manual' } });
-      toast(tn('cur.excluded_n', (r && r.changed) ?? ids.length), 'success', 5000);
+      excludedToast((r && r.changed) ?? ids.length);
       await after();
     } catch (err) { toastError(err); }
   }
@@ -564,6 +589,8 @@ export function curationPanel(page) {
     nextBox,
     tilesBox,
     sections.node);
+  /** The Images step sends the person here when every image is excluded. */
+  panel.showExcluded = showExcluded;
   panel.mount = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
   panel.refresh = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
   return panel;

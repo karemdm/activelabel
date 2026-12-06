@@ -232,6 +232,18 @@ export function imagesPanel(page) {
   const expanded = new Set();
   let focusAfter = null; // selector to focus once the cards are drawn
 
+  /* every image of the project is excluded: the gallery says so and sends the person to the Excluded tab */
+  const excludedCount = () => ((ctx.project || {}).counts || {}).excluded || 0;
+  const allExcluded = () => excludedCount() > 0 && !((ctx.project || {}).counts || {}).active;
+  const excludedNote = el('div', { class: 'callout', role: 'status', hidden: true });
+  function drawExcludedNote() {
+    excludedNote.hidden = !allExcluded();
+    if (excludedNote.hidden) return;
+    fill(excludedNote, icon('info'), el('div', null,
+      el('p', null, tn('images.all_excluded', excludedCount())),
+      el('button', { type: 'button', class: 'btn primary', id: 'gallery-view-excluded', onclick: () => { showTab('curation', true); if (ctx.panels.curation) ctx.panels.curation.showExcluded(); } }, t('images.view_excluded'))));
+  }
+
   const tasksBox = el('div', { class: 'tasks-wrap' });
   const filterBox = el('div', { class: 'task-filter' });
   const taskById = (id) => tasks.find((x) => x.id === id);
@@ -244,11 +256,12 @@ export function imagesPanel(page) {
       job: filter.job,
       dataset: filter.dataset,
       ids: filter.ids ? filter.ids.list : null,
-      emptyText: filter.task != null || filter.dataset || filter.ids ? t('tasks.filter_empty') : t('grid.no_images'),
+      emptyText: filter.task != null || filter.dataset || filter.ids ? t('tasks.filter_empty') : allExcluded() ? t('images.none_active') : t('grid.no_images'),
     }),
     onOpen: (items, i, where) => openLightbox(projectId, items, i, lightboxOptions(where)),
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshCounts(),
+    onLoad: () => drawExcludedNote(),
   });
   const gridTitle = el('h3', { class: 'section-title', id: 'h-images-grid', tabindex: '-1' }, t('images.grid_title'));
 
@@ -1082,7 +1095,7 @@ export function imagesPanel(page) {
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle,
       el('div', { class: 'grid-head-actions' }, filterBox,
-        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), grid.node] },
+        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), excludedNote, grid.node] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [tasksBox] },
     { id: 'integrity', label: t('images.tab_integrity'), nodes: [integrity.node], onShow: () => integrity.showOnce() },
   ], 'gallery');
@@ -1100,7 +1113,7 @@ export function imagesPanel(page) {
     openFromLink();
   };
   panel.refresh = reload;
-  panel.show = () => { refreshCounts(); loadTasks(); };  // coming back from another step (an import, an apply, a sync changed the counts)
+  panel.show = async () => { await refreshCounts(); drawExcludedNote(); loadTasks(); };  // coming back from another step (an import, an apply, a sync changed the counts)
   /** Step 4 sends the person here to see one part of a dataset version. */
   panel.showDataset = (n, part, fold = null) => {
     filter = { task: null, job: null, dataset: { n, part, fold } };
