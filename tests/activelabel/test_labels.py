@@ -2,6 +2,8 @@ import json
 import threading
 from unittest import mock
 
+import pytest
+
 from activelabel import labels
 from activelabel.labels import (
     AnnotationSet,
@@ -97,6 +99,7 @@ def _saved(tmp_path, name="a.jpg", label="cat"):
 
 def test_cache_hit_reads_the_file_once(tmp_path):
     _saved(tmp_path)
+    labels.invalidate_annotations(tmp_path)
     with mock.patch.object(labels, "read_json", wraps=labels.read_json) as reader:
         first = load_annotations_readonly(tmp_path)
         second = load_annotations_readonly(tmp_path)
@@ -174,11 +177,39 @@ def test_an_annotation_set_copy_is_independent():
     )
 
 
-def test_cache_invalidated_after_save(tmp_path):
+def test_the_cache_follows_a_save(tmp_path):
     _saved(tmp_path, label="cat")
     assert load_annotations_readonly(tmp_path).classes == ["cat"]
     _saved(tmp_path, label="dog")
     assert load_annotations_readonly(tmp_path).classes == ["dog"]
+
+
+def test_a_save_keeps_the_cache_warm_with_what_the_file_holds(tmp_path):
+    mine = AnnotationSet(
+        Task.DETECTION,
+        ["cat"],
+        {"a.jpg": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2], value=None, tags=["x"], attributes={"k": 1})]},
+        {"cvat": {"task": 3}},
+    )
+    save_annotations(tmp_path, mine)
+    with mock.patch.object(labels, "read_json", side_effect=AssertionError("read again")):
+        kept = load_annotations_readonly(tmp_path)
+    mine.images["a.jpg"][0].bbox[0] = 0.9
+    mine.images["a.jpg"][0].tags.append("y")
+    mine.source["cvat"]["task"] = 4
+    mine.classes.append("dog")
+    labels.invalidate_annotations(tmp_path)
+    assert kept == load_annotations_readonly(tmp_path)
+    assert kept.images["a.jpg"][0].bbox[0] == 0.1 and kept.source["cvat"] == {"task": 3}
+
+
+def test_a_failed_save_forgets_the_cached_labels(tmp_path):
+    _saved(tmp_path)
+    assert load_annotations_readonly(tmp_path) is not None
+    with mock.patch.object(labels, "write_json", side_effect=OSError("disk full")):
+        with pytest.raises(OSError):
+            _saved(tmp_path, label="dog")
+    assert labels.annotations_path(tmp_path).resolve() not in labels._CACHE
 
 
 def test_cache_notices_an_external_change_and_a_removal(tmp_path):

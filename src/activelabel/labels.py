@@ -457,6 +457,21 @@ def _signature(path: Path) -> tuple[int, int] | None:
     return info.st_mtime_ns, info.st_size
 
 
+def _remember(key: Path, signature: tuple[int, int], found: AnnotationSet | None) -> None:
+    """Keep a parsed ``annotations.json`` under its signature, dropping the least recently read project.
+
+    Args:
+        key: the resolved path of the file.
+        signature: its ``(mtime_ns, size)`` when it was read or written.
+        found: the parsed set, or None for an empty file.
+    """
+    with _CACHE_GUARD:
+        _CACHE[key] = (*signature, found)
+        _CACHE.move_to_end(key)
+        while len(_CACHE) > _CACHE_SIZE:
+            _CACHE.popitem(last=False)
+
+
 def _cached(project_dir: Path) -> AnnotationSet | None:
     """The parsed ``annotations.json``, read from disk only when its time or size changed.
 
@@ -479,11 +494,7 @@ def _cached(project_dir: Path) -> AnnotationSet | None:
             return hit[2]
     data = read_json(path)  # signature taken before reading: a write meanwhile only costs one more read
     found = AnnotationSet.from_dict(data) if data else None
-    with _CACHE_GUARD:
-        _CACHE[key] = (*signature, found)
-        _CACHE.move_to_end(key)
-        while len(_CACHE) > _CACHE_SIZE:
-            _CACHE.popitem(last=False)
+    _remember(key, signature, found)
     return found
 
 
@@ -547,14 +558,25 @@ def annotations_lock(project_dir: Path) -> threading.RLock:
 def save_annotations(project_dir: Path, annotations: AnnotationSet) -> None:
     """Save the ground truth of a project (stamps ``source.saved``).
 
+    The cache keeps the set built from the dict just written, so the next read does not parse the file
+    again (#1009); the dict holds copies, so the caller may go on changing ``annotations``.
+
     Args:
         project_dir: the project's folder.
         annotations: the set to write; its ``source`` gets the time of the save.
     """
     annotations.source = {**annotations.source, "saved": now()}
+    path = annotations_path(project_dir)
+    data = annotations.as_dict()
     try:
-        write_json(
-            annotations_path(project_dir), annotations.as_dict(), indent=None
-        )  # compact: faster (#902)
-    finally:
+        write_json(path, data, indent=None)  # compact: faster (#902)
+    except BaseException:
         invalidate_annotations(project_dir)
+        raise
+    signature = _signature(path)
+    if signature is None:
+        invalidate_annotations(project_dir)
+        return
+    kept = AnnotationSet.from_dict(data)  # the labels in ``data`` are already copies
+    kept.source = copy.deepcopy(kept.source)  # ``data`` shares the source with ``annotations``
+    _remember(path.resolve(), signature, kept)
