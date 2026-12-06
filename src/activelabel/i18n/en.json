@@ -2487,6 +2487,7 @@
   "error.similarity_too_few_images": "A similarity map needs at least {min} active images (this project has {images}).",
   "sim.fo_starting": "Opening FiftyOne. In the App, open the Embeddings panel to see the map.",
   "sim.map_label": "Similarity map with {n} images; each colour is a group",
+  "sim.map_label_sample": "Similarity map with {n} images, drawn from a sample of {shown}; each colour is a group",
   "sim.group": "Group {n}",
   "sim.typical": "Typical image of group {n}",
   "error.similarity_running": "The similarity map is already being computed.",

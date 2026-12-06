@@ -15,6 +15,7 @@ export const GROUP_COLOURS = 8;   // --group-1..8 in tokens.css; more groups reu
 export const NO_GROUP = -1;       // the images HDBSCAN leaves without a group (noise)
 export const MAX_GROUPS = 50;     // most groups a person may ask for (the server refuses more)
 export const MIN_GROUP_SIZE = 2;  // smallest "smallest group" for HDBSCAN
+export const MAP_DRAWN = 20000;   // most dots the map draws; a bigger map draws an even sample of its images (#902)
 const ACTIVE = (s) => s.status === 'queued' || s.status === 'running';
 
 /** The colour token of a group (numbered from 0); the images without a group have a neutral one. */
@@ -154,11 +155,26 @@ function resolvedColour(token, canvas) {
   return colour;
 }
 
-/** Draws the map on `canvas`: one dot per image, coloured by group, drawn group by group (one colour change each).
- *  The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a 2-D context. */
-export function drawMap(canvas, points) {
+/**
+ * The dots the map draws: all of them up to `most`, else every k-th image in the order of the map (an even
+ * sample, so each group keeps about its share and the drawing stays quick with tens of thousands of images).
+ * @param {{xy?: number[][], group?: number[]}|null} points The points of the map.
+ * @param {number} [most] The most dots drawn.
+ * @returns {{xy: number[][], group: number[]}} The dots to draw, with their groups.
+ */
+export function mapSample(points, most = MAP_DRAWN) {
   const xy = (points && points.xy) || [];
-  const groups = (points && points.group) || [];
+  const group = (points && points.group) || [];
+  if (xy.length <= most) return { xy, group };
+  const picked = Array.from({ length: most }, (_, i) => Math.floor((i * xy.length) / most));
+  return { xy: picked.map((i) => xy[i]), group: picked.map((i) => group[i]) };
+}
+
+/** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), coloured by group, drawn
+ *  group by group (one colour change each). The canvas takes the size of its box, so it stays sharp on dense
+ *  screens; nothing is drawn without a 2-D context. */
+export function drawMap(canvas, points) {
+  const { xy, group: groups } = mapSample(points);
   const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
   const side = Math.max(1, Math.round((canvas.clientWidth || MAP_SIZE) * ratio));
   if (canvas.width !== side) canvas.width = side;
@@ -195,7 +211,10 @@ export function mapCanvas() {
   canvas.show = (points) => {
     const same = points === shown;
     shown = points;
-    canvas.setAttribute('aria-label', t('sim.map_label', { n: num(((points && points.xy) || []).length) }));
+    const total = ((points && points.xy) || []).length;
+    canvas.setAttribute('aria-label', total > MAP_DRAWN
+      ? t('sim.map_label_sample', { n: num(total), shown: num(MAP_DRAWN) })
+      : t('sim.map_label', { n: num(total) }));
     if (!same) queueMicrotask(redraw);   // after the canvas is in the page, so it has its size
   };
   if (typeof ResizeObserver === 'function') new ResizeObserver(redraw).observe(canvas);

@@ -40,7 +40,7 @@ setMessages({
   'error.uniqueness_running': 'The uniqueness is already being computed.',
 }, 'en');
 
-const DONE = { status: 'done', scores: { a: 0.9, b: 0.1 }, missing: 1, outdated: false };
+const DONE = { status: 'done', scored: 2, missing: 1, outdated: false };   // the light answer (?scores=false, #902)
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
 
@@ -195,4 +195,12 @@ test('scores made with another model than the map ask to be computed again', asy
   block.setMap(true);
   await withApi({ ...DONE, other_model: true }, () => block.load());
   assert.match(block.node.textContent, /Scores of another model/);
+});
+
+test('the state is read with the light answer, without the score of each image (#902)', async () => {
+  const block = uniquenessBlock({ projectId: 3 });
+  block.setMap(true);
+  const asked = await withApi(DONE, () => block.load());
+  assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/uniqueness?scores=false']);
+  assert.match(block.node.textContent, /2 images scored\./);
 });

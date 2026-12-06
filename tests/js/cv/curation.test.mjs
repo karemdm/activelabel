@@ -50,7 +50,7 @@ test('the Curation step loads the analysis, updates the step bar and draws the n
 
 const BODIES = {
   '/api/projects/6/curation': { totals: { measured: 0 }, issue_ids: {}, thresholds: {} },
-  '/api/projects/6/curation/uniqueness': { status: 'done', scores: { a: 0.2, b: 0.9 }, missing: 0, outdated: false },
+  '/api/projects/6/curation/uniqueness': { status: 'done', scored: 2, missing: 0, outdated: false },
   '/api/projects/6/curation/similarity': { status: 'done', method: 'tsne', groups: [], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, -1, -1] } },
   '/api/projects/6/curation/similarity/clustering': { status: 'done', method: 'hdbscan', min_size: 5, noise: 2 },
   '/api/projects/6/curation/similarity/requirements': { packages: [], missing: [], install_needed: false, devices: ['auto'], images: 9, min_images: 5 },

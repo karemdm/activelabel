@@ -85,6 +85,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   Existing numbers do not change; older runs have no such line.
 
 ### Changed
+- Curation polls the uniqueness with its light answer (`?scores=false`, #902): the count of scored images is
+  all the screen needs, as the grid sorts and filters on the server. The similarity map draws an even sample
+  of 20 000 images above that size, so it stays quick with tens of thousands of images.
 
 - **Opening a thumbnail or an image file no longer rebuilds every record of the project** (#902). Reading
   one image used to build one record per image of the manifest; a page of 240 thumbnails of a project with
