@@ -13,7 +13,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
-const { datasetsPanel, GROUP_MODES, driftReason, staleCount, sharesOf, wholeNumber, kfoldSumText, realSplitText, MAX_SEED, MAX_NOTE } = await import('../../../src/activelabel/web/static/js/cv/datasets.js');
+const { datasetsPanel, GROUP_MODES, driftReason, staleCount, sharesOf, sharesRounded, wholeNumber, kfoldSumText, realSplitText, MAX_SEED, MAX_NOTE } = await import('../../../src/activelabel/web/static/js/cv/datasets.js');
 
 setMessages({ 'step.datasets': 'Data split' }, 'en');
 
@@ -52,6 +52,16 @@ test('the shares of the parts are whole percentages that add up to 100 (#636)', 
   assert.deepEqual(sharesOf([0, 0]), [0, 0]);
   const folds = sharesOf([2, 2, 2, 2, 2, 110]);
   assert.equal(new Set(folds.slice(0, 5)).size, 1, 'equal parts show the same percentage');
+  /* #1050: 4, 1 and 1 images of 6 showed 67/17/17 (101 %) */
+  assert.deepEqual(sharesOf([4, 1, 1]), [66, 17, 17]);
+  assert.equal(sharesRounded([4, 1, 1]), false, 'a sum of 100 is not said to be rounded');
+  assert.equal(sharesRounded([2, 2, 2, 2, 2, 110]), true, 'a sum short of 100 is said to be rounded');
+  assert.equal(sharesRounded([0, 0]), false);
+  assert.equal(realSplitText({ sizes: { train: 4, val: 1, test: 1 } }), '66/17/17 %');
+  assert.ok(realSplitText({ sizes: { train: 1, val: 1, test: 1 } }).startsWith('33/33/33 % · '), 'the rounded note follows the shares');
+  for (const counts of [[4, 1, 1], [5, 3, 2], [7, 1, 1, 1], [2, 2, 2, 2, 2, 110]]) {
+    assert.ok(sharesOf(counts).reduce((a, n) => a + n, 0) <= 100, `never above 100 for ${counts}`);
+  }
 });
 
 test('wholeNumber refuses decimals instead of cutting them (#544)', () => {
@@ -140,6 +150,41 @@ test('the new version form sends the grouping and turns the map options off with
     assert.equal(bodies.at(-1).group_by, 'cluster');
     assert.equal(bodies.at(-1).balance_map, false, 'one map group cannot also be spread');
     assert.equal(balance.disabled, true);
+  } finally {
+    globalThis.fetch = real;
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+  }
+});
+
+test('#1050: K starts at the most folds the images allow, and the green sum line waits for a valid K', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 6, task: 'detection' }, jobs: [], panels: {}, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  const bodies = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    let data = {};
+    if (url === '/api/projects/6/tasks') data = { tasks: [{ id: 1, name: 'Task 1', active: 6 }] };
+    else if (url === '/api/projects/6/datasets/preview') {
+      bodies.push(JSON.parse(init.body));
+      data = { sizes: { train: 5, val: 0, test: 1 }, options: {}, warnings: [], empty_parts: [], map_groups: 0, max_kfold: 4 };
+    } else if (url === '/api/projects/6/datasets') data = { versions: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(data) };
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    panel.node.querySelector('#ds-new').click();
+    await wait(100);
+    document.querySelector('#ds-mode-kfold').click();
+    for (let i = 0; i < 100 && !bodies.some((b) => b.kfold === 4); i += 1) await wait(50);
+    await wait(50);
+    assert.equal(document.querySelector('#ds-k').value, '4', 'K of 5 is brought down to the 4 folds the images allow');
+    const sum = document.querySelector('.ds-sum');
+    assert.ok(sum.classList.contains('ok'));
+    assert.match(sum.textContent, /4 folds/);
+    assert.equal(document.querySelector('.ds-form button[type="submit"]').disabled, false);
   } finally {
     globalThis.fetch = real;
     document.querySelectorAll('dialog').forEach((d) => d.close());

@@ -1184,6 +1184,7 @@
   "ds.kfold_sum_one": "{n} fold divide {train}% · teste {test}%",
   "ds.kfold_sum_other": "{n} folds dividem {train}% · teste {test}%",
   "ds.kfold_sum_nok": "Os folds dividem {train}% · teste {test}%",
+  "ds.shares_rounded": "Valores arredondados",
   "ds.background_switch": "Incluir imagens sem anotação (fundo)",
   "ds.background_help": "Imagens sem objetos, usadas como exemplos negativos.",
   "ds.advanced": "Avançado",
