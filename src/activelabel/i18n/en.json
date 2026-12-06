@@ -3154,5 +3154,14 @@
   "segmode.semantic": "Regions by class",
   "segmode.semantic.help": "Sky, road, tissue: one mask per class, objects not apart.",
   "tr.kind_semantic_note": "The mask of each class is made from the annotated objects.",
-  "annotate.fo_mouse_hint_semantic": "In the image window: click a polygon to select it; drag to move it; drag a point to adjust it; change the class in label; the Delete key removes it; Ctrl+Z undoes. To delete several at once, use the trash button at the top of the window; to accept pre-annotations (field predictions), the double-tick button next to it. To draw a region, pick the polygon under Create."
+  "annotate.fo_mouse_hint_semantic": "In the image window: click a polygon to select it; drag to move it; drag a point to adjust it; change the class in label; the Delete key removes it; Ctrl+Z undoes. To delete several at once, use the trash button at the top of the window; to accept pre-annotations (field predictions), the double-tick button next to it. To draw a region, pick the polygon under Create.",
+  "cur.tiles": "Problems found",
+  "cur.tile_images_one": "image",
+  "cur.tile_images_other": "images",
+  "cur.sections": "Curation sections",
+  "cur.tab.problems": "Problems",
+  "cur.tab.map": "Similarity map",
+  "cur.tab.uniqueness": "Uniqueness",
+  "cur.tab.distribution": "Distribution",
+  "cur.tab.search": "Text search"
 }

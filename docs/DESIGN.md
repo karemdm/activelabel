@@ -282,7 +282,12 @@ and a panel that opens over the page (the queue, the search) close it.
      *Discard*); *Replace*, *Complete* (API mode `merge`) or *Add objects* (`add`) when the project already has annotations. When the project
      has video tasks, a *For task* selector matches files made for a video by frame number
      (docs/VIDEO.md, *Loading annotations of a video*).
-   - **Curation**: the actions are at the top of the step: *Analyze images* (job), *Reset analysis*,
+   - **Curation**: once analysed, six tiles under the actions (#865) count near duplicates, blurry, dark, bright,
+     low-contrast and small images with a bar of their share (`issueTiles` in `cv/curation.js`, from `GET /curation`
+     only, never the uniqueness poll); a tile is a toggle button that filters the grid like its chip. Below, the step
+     tabs (`tabsView`, remembered per project): *Problems* (chips, grid), *Similarity map*, *Uniqueness* (and the
+     video clips), *Distribution* (histograms with their limits, annotation distribution) and *Text search*.
+     The actions are at the top of the step: *Analyze images* (job), *Reset analysis*,
      *Open in FiftyOne*, *Bring exclusions from FiftyOne* (the last two, and *Other thresholds*, only after the analysis); then chips with
      counts per issue (one radio group: one Tab stop, arrow keys move between them; filter the
      grid; a chip whose count is 0 is disabled; *Only with issues* shows the flagged images first), histograms with an axis legend,
