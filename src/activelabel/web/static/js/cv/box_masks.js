@@ -1,7 +1,9 @@
-/* Masks from boxes (#626), under the pre-annotation of a segmentation project: SAM 2.1 draws the outline of every
+/* Masks from boxes (#626), under the pre-annotation of an instance segmentation project (a semantic one paints
+ * regions by class and has no boxes to start from, #986): SAM 2.1 draws the outline of every
  * box that has none yet (drawn by a person or suggested by a model); the outlines are suggestions to review like
  * any pre-annotation. In a Task made from a video, SAM 2.1 follows the boxes of the key frames through the next
  * frames of a range instead. */
+import { segModeOf } from './seg_mode.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -32,7 +34,7 @@ export function statusText(job) {
 /** The text of a SAM model in the list: its name, the licence of its weights and their download size. */
 export const modelOptionText = (m) => t('bm.model_option', { label: m.label, licence: m.licence, size: num(m.size_mb) });
 
-/** The block, shown in segmentation projects only. `page` has `projectId` and `ctx.project`; `hooks.changed` runs
+/** The block, shown in instance segmentation projects only. `page` has `projectId` and `ctx.project`; `hooks.changed` runs
  *  when a job wrote masks. Returns `{ node, load }`. */
 export function boxMasksBlock(page, hooks) {
   const { projectId } = page;
@@ -41,7 +43,7 @@ export function boxMasksBlock(page, hooks) {
   const form = { task: null, model: null, first: 1, frames: null };
   let data = null;
   let wasActive = false;
-  const segmentation = () => !!(page.ctx && page.ctx.project) && page.ctx.project.task === 'segmentation';
+  const segmentation = () => segModeOf(page.ctx && page.ctx.project) === 'instance';
 
   async function read() {
     node.hidden = !segmentation();
