@@ -13,6 +13,7 @@ window.document.querySelectorAll = (selector) => {
 };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { toast, toastError } = await import('../../../src/activelabel/web/static/js/shell/toast.js');
+const { setConnected } = await import('../../../src/activelabel/web/static/js/shell/online.js');
 
 setMessages({ 'common.close': 'Close' }, 'en');
 const box = () => document.getElementById('toasts');
@@ -47,5 +48,17 @@ test('toastError shows the error text as an alert, without an "Error:" prefix', 
   assert.equal(node.dataset.text, 'Disk full');
   toastError('plain text');
   assert.equal(box().lastElementChild.dataset.text, 'plain text');
+  clear();
+});
+
+test('#868: an error of a call that reached no server raises no toast while the connection warning is up', () => {
+  clear();
+  const lost = Object.assign(new Error('Unreachable'), { offline: true });
+  setConnected(false);
+  toastError(lost);
+  assert.equal(box().children.length, 0);
+  toastError(new Error('Other'));
+  assert.equal(box().children.length, 1);
+  setConnected(true);
   clear();
 });

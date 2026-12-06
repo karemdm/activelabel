@@ -1,5 +1,6 @@
 /* Calls to the JSON API under /api and the texts of its errors (by error code, in the interface language). */
 import { I18N, nf, t, tn, tr } from './i18n.js';
+import { setConnected } from './online.js';
 
 /* how the interface names the values an error carries (the server sends raw ids, names and numbers) */
 export const ERROR_PARAMS = {
@@ -72,7 +73,10 @@ export async function api(method, path, { json, body, signal } = {}) {
     response = await fetch(`/api${path}`, init);
   } catch (err) {
     if (err && err.name === 'AbortError') throw err;
-    throw new Error(t('common.network_error'));
+    const lost = new Error(t('common.network_error'));
+    lost.offline = true;   // the page shows one warning for it (shell/connection.js), not an error at every read
+    setConnected(false);
+    throw lost;
   }
   let data = null;
   const text = await response.text();
@@ -89,7 +93,11 @@ export async function api(method, path, { json, body, signal } = {}) {
     err.code = data && typeof data.code === 'string' ? data.code : null;
     err.params = data && data.params ? data.params : {};
     err.detail = data ? data.detail : null;  // structured details (e.g. a decision the user must make)
+    /* a gateway in front of the server that cannot reach it answers 502/503/504 with no code of ours */
+    err.offline = [502, 503, 504].includes(response.status) && !err.code;
+    setConnected(!err.offline);
     throw err;
   }
+  setConnected(true);
   return data;
 }

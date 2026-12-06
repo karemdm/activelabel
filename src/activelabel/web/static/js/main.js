@@ -6,6 +6,7 @@ import { crumbsFor, setCrumbs } from './shell/crumbs.js';
 import { initSearch } from './shell/search.js';
 import { initCollapse, initSidebar } from './shell/sidebar.js';
 import { initTheme } from './shell/theme.js';
+import { initConnection } from './shell/connection.js';
 import { watchBrokenImages } from './shell/broken_images.js';
 import { watchErrors } from './shell/client_errors.js';
 import { nameErrorParams } from './shell/api.js';
@@ -40,6 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initCollapse();
   watchBrokenImages();
   initQueue();
+  initConnection();
   const page = document.body.dataset.page;
   const root = document.getElementById('project-root');
   const projectId = root ? root.dataset.projectId : '';

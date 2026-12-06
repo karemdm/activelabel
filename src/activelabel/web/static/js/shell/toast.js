@@ -1,6 +1,7 @@
 /* Short messages at the bottom of the page (or inside the open modal dialog, which would hide them otherwise). */
 import { el, icon } from './dom.js';
 import { t } from './i18n.js';
+import { isConnected } from './online.js';
 
 /** Where toasts go: the page's own box, or one inside the open modal dialog (a modal sits in the top layer
  *  above everything else, and makes the rest of the page inert, so a toast outside it would be unseen). */
@@ -32,5 +33,9 @@ export function toast(message, kind = 'info', ms = 7000) {
   if (ms) node.timer = setTimeout(() => node.remove(), ms);
 }
 
-/* the red toast with its icon already says it is an error: no "Error:" in front of the server's own words */
-export const toastError = (err) => toast(String(err && err.message ? err.message : err), 'error', 10000);
+/* the red toast with its icon already says it is an error: no "Error:" in front of the server's own words; a call
+   that reached no server raises none while the connection warning is up (shell/connection.js says it once) */
+export function toastError(err) {
+  if (err && err.offline && !isConnected()) return;
+  toast(String(err && err.message ? err.message : err), 'error', 10000);
+}

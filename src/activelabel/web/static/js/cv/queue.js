@@ -146,6 +146,7 @@ export function initQueue() {
   let rows = [];
   let shown = null;     // the rows the list shows (it is drawn again only when they change)
   let lastError = '';   // a failing read is said once, not at every poll
+  let failed = false;   // the last read failed: the list says so instead of "nothing running"
 
   function draw() {
     const n = rows.length;
@@ -153,15 +154,17 @@ export function initQueue() {
     button.classList.toggle('is-running', rows.some((r) => r.status === 'running'));
     count.textContent = num(n);
     button.setAttribute('aria-label', n ? tn('queue.button_n', n) : t('queue.title'));
-    const sig = JSON.stringify(rows);
+    const sig = JSON.stringify([rows, failed]);
     if (panel.hidden || sig === shown) return;
     shown = sig;
     /* the keyboard stays on the same button of the same job */
     const focused = document.activeElement && list.contains(document.activeElement) ? document.activeElement : null;
     const job = focused && focused.closest('[data-job]') ? focused.closest('[data-job]').dataset.job : null;
-    fill(list, n
-      ? queueTable(rows, cancel)
-      : el('p', { class: 'muted queue-empty' }, icon('check', 16), t('queue.empty')));
+    fill(list, failed
+      ? el('p', { class: 'muted queue-empty queue-failed' }, icon('warning', 16), t('queue.failed'))
+      : n
+        ? queueTable(rows, cancel)
+        : el('p', { class: 'muted queue-empty' }, icon('check', 16), t('queue.empty')));
     if (focused) {
       const again = (job && list.querySelector(`[data-job="${CSS.escape(job)}"] [data-act="cancel"]`)) || panel.querySelector('.icon-btn');
       again.focus();
@@ -171,7 +174,9 @@ export function initQueue() {
     try {
       rows = await loadQueue();
       lastError = '';
+      failed = false;
     } catch (err) {
+      failed = true;
       if (!panel.hidden && err.message !== lastError) toastError(err);
       lastError = err.message;
     }

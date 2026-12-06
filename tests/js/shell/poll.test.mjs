@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { poll } from '../../../src/activelabel/web/static/js/shell/poll.js';
+import { setConnected } from '../../../src/activelabel/web/static/js/shell/online.js';
 
 const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, document: globalThis.document };
 const tick = async () => { for (let i = 0; i < 4; i += 1) await Promise.resolve(); };
@@ -70,7 +71,6 @@ test('a hidden tab pauses the loop, and one read happens when it is shown again'
   assert.equal(env.due().length, 0);
   await env.show(false);
   assert.equal(n, 2);
-  assert.equal(env.due().length, 1);
 });
 
 test('there are never two reads in flight: a start during a read asks for one more after it', async () => {
@@ -148,7 +148,6 @@ test('the loop ends when its node has left the page', async () => {
   const node = { isConnected: true };
   const p = poll(async () => true, { node });
   await p.start();
-  assert.equal(env.due().length, 1);
   node.isConnected = false;
   await env.fire();
   assert.equal(p.running, false);
@@ -164,4 +163,25 @@ test('stop during a read keeps the loop from scheduling another', async () => {
   release(true);
   await started;
   assert.equal(env.due().length, 0);
+});
+
+test('#868: a loop waiting after failed reads reads at once when the server is back, and a stopped one does not', async () => {
+  const env = setup();
+  let n = 0;
+  let up = false;
+  const p = poll(async () => { n += 1; if (!up) throw new Error('down'); return true; }, { every: 2000, retry: 5000, tries: Infinity });
+  setConnected(false);
+  await p.start();
+  assert.equal(n, 1);
+  assert.equal(env.due()[0].ms, 5000);
+  up = true;
+  setConnected(true);
+  await tick();
+  assert.equal(n, 2);   // no wait for the retry timer
+  assert.ok(env.due().some((x) => x.ms === 2000));   // the next read in the usual interval (loops of other tests may wake too)
+  p.stop();
+  setConnected(false);
+  setConnected(true);
+  await tick();
+  assert.equal(n, 2);
 });

@@ -12,6 +12,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Added
+- A connection warning (#868): while the server cannot be reached, one warning at the top of the page says so
+  and tries again (or at once with *Try now*), instead of an error at every read; the screens read again as soon
+  as it answers, and the job queue says it could not be read instead of "nothing running".
 - Overview cards for data health and curation (#861): annotated images, coverage (images marked without
   objects count, as in *Annotations*), objects per annotated image, the rarest class and the objects (images
   in classification) per class in the class colours; and the images with each kind of problem. Both read
