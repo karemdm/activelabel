@@ -83,6 +83,14 @@ def test_corrupt_small_and_unsupported(manifest, tmp_path):
     assert not list((manifest.project_dir / "images").iterdir())
 
 
+def test_a_video_is_rejected_with_a_reason_that_points_to_the_videos_tab(manifest):
+    report = ingest_files(manifest, [("clip.MP4", io.BytesIO(b"x")), ("doc.pdf", io.BytesIO(b"x"))])
+    assert {(r["name"], r["reason"]) for r in report.rejected} == {
+        ("clip.MP4", "video"),
+        ("doc.pdf", "unsupported"),
+    }
+
+
 def test_exif_orientation_swaps_size(manifest, tmp_path):
     path = tmp_path / "rot.jpg"
     exif = Image.Exif()

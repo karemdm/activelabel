@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import mimetypes
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,7 @@ from activelabel.web.api_common import STATE, UPLOADS
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState
 
+mimetypes.add_type("image/webp", ".webp")  # a system without the type would serve the original as binary
 router = APIRouter(prefix="/api")
 SIMILAR_COUNT = 24  # images shown by "Show similar" (#613)
 TEXT_COUNT = 48  # images shown by a text search (#624)

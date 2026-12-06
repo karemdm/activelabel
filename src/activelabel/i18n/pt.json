@@ -215,6 +215,7 @@
   "reason.nested_archive": "pacote dentro de pacote (envie as imagens ou os pacotes separados)",
   "reason.corrupt": "arquivo corrompido",
   "reason.unsupported": "tipo não suportado",
+  "reason.video": "é um vídeo: envie na aba Vídeos",
   "reason.too_small": "pequena demais",
   "reason.too_large": "imagem grande demais (acima do limite de pixels)",
   "reason.high_bit_depth": "mais de 8 bits por canal (salve como imagem de 8 bits)",

@@ -106,6 +106,14 @@ def test_folder_import_is_a_job(tmp_path):
     assert len(client.get("/api/projects/1/jobs").json()) == 1
 
 
+def test_webp_is_served_with_its_own_type(tmp_path):
+    client, _ = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection"})
+    assert upload(client, 1, [make_image(tmp_path / "in/a.webp", fmt="WEBP")]).json()["added"] == 1
+    image_id = client.get("/api/projects/1/images").json()["items"][0]["id"]
+    assert client.get(f"/api/projects/1/images/{image_id}/file").headers["content-type"] == "image/webp"
+
+
 def test_folder_import_off_without_root(tmp_path):
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "detection"})

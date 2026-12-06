@@ -10,7 +10,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from activelabel.curation import evaluation_job
 from activelabel.errors import CodedError
@@ -35,6 +35,7 @@ from activelabel.web.state import AppState, get_state
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 DOWNLOADS = {"pytorch": WEIGHTS, **EXPORT_FILES}
+MAX_NOTE = 500  # characters of a model note
 
 
 class SaveModel(BaseModel):
@@ -53,7 +54,9 @@ class PublicModelBody(BaseModel):
 
 
 class ChangeModel(BaseModel):
-    """Body of PATCH /projects/{id}/models/{n}: only the fields given change."""
+    """Body of PATCH /projects/{id}/models/{n}: only the fields given change; unknown fields are refused."""
+
+    model_config = ConfigDict(extra="forbid")
 
     note: str | None = None
     current: bool | None = None
@@ -427,11 +430,19 @@ def change_model(project_id: int, number: int, body: ChangeModel, state: AppStat
 
     Returns:
         The model.
+
+    Raises:
+        ApiError: ``note_too_long`` (HTTP 400) when the note has more than :data:`MAX_NOTE` characters.
     """
     store = _store(state, project_id)
     try:
         if body.note is not None:
-            store.update(number, note=body.note.strip()[:500])
+            note = body.note.strip()
+            if len(note) > MAX_NOTE:
+                raise ApiError(
+                    400, "note_too_long", f"The note is too long (max {MAX_NOTE} characters).", max=MAX_NOTE
+                )
+            store.update(number, note=note)
         if body.current is not None:
             if body.current:
                 store.set_current(number)

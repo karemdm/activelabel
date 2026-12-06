@@ -42,6 +42,22 @@ def test_unknown_model_is_a_404_with_a_code(env: tuple[TestClient, int]) -> None
     assert client.get(f"/api/projects/{pid}/models/7").json()["code"] == "model_not_found"
 
 
+def test_the_note_has_a_limit_and_unknown_fields_are_refused(own: tuple[TestClient, AppState, int]) -> None:
+    client, _, pid = own
+    add_onnx(client, pid)
+    url = f"/api/projects/{pid}/models/1"
+    assert client.patch(url, json={"note": " ok "}).json()["note"] == "ok"
+    too_long = client.patch(url, json={"note": "x" * 501})
+    assert (too_long.status_code, too_long.json()["code"], too_long.json()["params"]) == (
+        400,
+        "note_too_long",
+        {"max": 500},
+    )
+    assert client.patch(url, json={"note": "x" * 500}).status_code == 200
+    unknown = client.patch(url, json={"colour": "red"})
+    assert unknown.status_code == 422 and client.get(url).json()["note"] == "x" * 500
+
+
 def test_delete_needs_confirmation(env: tuple[TestClient, int]) -> None:
     client, pid = env
     response = client.request("DELETE", f"/api/projects/{pid}/models/1", json={})

@@ -215,6 +215,7 @@
   "reason.nested_archive": "an archive inside an archive (send the images or the archives separately)",
   "reason.corrupt": "corrupt file",
   "reason.unsupported": "unsupported type",
+  "reason.video": "a video: send it in the Videos tab",
   "reason.too_small": "too small",
   "reason.too_large": "image too large (above the pixel limit)",
   "reason.high_bit_depth": "more than 8 bits per channel (save it as an 8-bit image)",
