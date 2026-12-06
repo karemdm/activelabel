@@ -20,6 +20,10 @@ PROBLEMS: dict[str, tuple[str, str]] = {
         "Some annotations are for excluded images and were not imported; those images keep their labels.",
     ),
     "ambiguous_image_name": ("warning", "Several images have this name, so the annotations were skipped."),
+    "unknown_image_id": (
+        "warning",
+        "Some annotations point to an image that the file does not list and were skipped.",
+    ),
     "duplicate_image_entry": (
         "warning",
         "The same image appears more than once; later entries were skipped.",

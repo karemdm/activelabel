@@ -63,6 +63,18 @@ def test_bad_values_are_reported_and_skipped(env):
     assert values(res, recs, "b.png") == {}
 
 
+def test_a_json_entry_that_is_not_an_object_is_skipped_and_reported(env):
+    folder, images, recs = env
+    as_list = write(folder, "list.json", '[{"image": "a.png", "age": 3}, 5, "x"]')
+    as_dict = write(folder, "dict.json", '{"a.png": {"age": 3}, "b.png": 7}')
+    for path, bad in ((as_list, ["entry 2", "entry 3"]), (as_dict, ["b.png"])):
+        assert detect_format([path]) == "regression"
+        res = parse([path], "regression", images)
+        assert values(res, recs, "a.png") == {"age": 3.0}
+        problem = next(p for p in res.problems if p.code == "invalid_annotation")
+        assert problem.examples == bad
+
+
 def test_unmatched_images_and_bad_rows(env):
     folder, images, recs = env
     path = write(folder, "v.csv", "image,age\nzzz.png,3\na.png,5\n,7\nb.png,1,2,3\n")

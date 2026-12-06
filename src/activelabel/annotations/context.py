@@ -15,6 +15,9 @@ from activelabel.labels import Label, Point, clamp01
 
 MAX_UNMATCHED_EXAMPLES = 20
 EPS = 1e-6
+#: How far (as a fraction of the image side) a box or point may lie outside the image before it is reported as
+#: clipped: files rounded to a few decimals (a YOLO x of -0.00001) are not a problem. It is still clipped.
+CLIP_TOLERANCE = 1e-4
 
 
 def norm_name(name: str) -> str:
@@ -387,7 +390,8 @@ class ParseContext:
     ) -> list[float] | None:
         """Relative ``[x, y, w, h]`` from absolute values (use width=height=1 for relative input).
 
-        Small overflow is clipped (and reported); boxes without area are dropped.
+        Overflow is clipped and reported (``box_clipped``) when it is more than :data:`CLIP_TOLERANCE`; boxes
+        without area are dropped.
 
         Args:
             x: left edge.
@@ -408,7 +412,7 @@ class ParseContext:
         if x1 - x0 <= EPS or y1 - y0 <= EPS:
             self.problem("box_degenerate", where)
             return None
-        if x0 < -EPS or y0 < -EPS or x1 > 1 + EPS or y1 > 1 + EPS:
+        if x0 < -CLIP_TOLERANCE or y0 < -CLIP_TOLERANCE or x1 > 1 + CLIP_TOLERANCE or y1 > 1 + CLIP_TOLERANCE:
             self.problem("box_clipped", where)
         cx0, cy0, cx1, cy1 = clamp01(x0), clamp01(y0), clamp01(x1), clamp01(y1)
         if cx1 - cx0 <= EPS or cy1 - cy0 <= EPS:
@@ -425,9 +429,9 @@ class ParseContext:
             y: relative vertical position.
 
         Returns:
-            True when it is outside ``[0, 1]`` by more than the tolerance.
+            True when it is outside ``[0, 1]`` by more than :data:`CLIP_TOLERANCE`.
         """
-        return not (-EPS <= x <= 1 + EPS and -EPS <= y <= 1 + EPS)
+        return not (-CLIP_TOLERANCE <= x <= 1 + CLIP_TOLERANCE and -CLIP_TOLERANCE <= y <= 1 + CLIP_TOLERANCE)
 
     def ring(
         self, points: Sequence[Sequence[float]], width: float, height: float, where: str

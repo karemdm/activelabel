@@ -97,19 +97,18 @@ def _yolo_part(path: Path) -> str | None:
     return None
 
 
-def detect_format(files: list[Path]) -> str | None:
-    """Annotation format by content: coco, yolo, voc, cvat, cvatvideo (CVAT video), mot, regression or None.
+def formats_found(files: list[Path]) -> set[str]:
+    """The annotation formats the files hold (several when they are mixed).
 
-    Several YOLO txt files plus data.yaml count as one dataset. Unrelated files are ignored; files of
-    two different formats give None. Class folders (``folders``) are recognised when the files are
-    only images (see :func:`activelabel.annotations.staging.stage`) in at least two class folders,
-    see :func:`activelabel.annotations.folders.folder_classes`.
+    Several YOLO txt files plus data.yaml count as one dataset; unrelated files are ignored. Class folders
+    (``folders``) count when the files are only images (see :func:`activelabel.annotations.staging.stage`)
+    in at least two class folders (see :func:`activelabel.annotations.folders.folder_classes`).
 
     Args:
         files: the staged files.
 
     Returns:
-        The format name, or None.
+        The names of the formats found (empty when there is none).
     """
     found: set[str] = set()
     yolo_labels = 0
@@ -138,7 +137,23 @@ def detect_format(files: list[Path]) -> str | None:
     if mot:
         found.add("mot")
     if not found and files and all(p.suffix.lower() in IMAGE_SUFFIXES for p in files):
-        return "folders" if folder_classes(["/".join(p.parts[-3:]) for p in files]) else None
+        return {"folders"} if folder_classes(["/".join(p.parts[-3:]) for p in files]) else set()
+    return found
+
+
+def detect_format(files: list[Path]) -> str | None:
+    """Annotation format by content: coco, yolo, voc, cvat, cvatvideo (CVAT video), mot, regression or None.
+
+    Several YOLO txt files plus data.yaml count as one dataset. Unrelated files are ignored; files of
+    two different formats give None (see :func:`formats_found`).
+
+    Args:
+        files: the staged files.
+
+    Returns:
+        The format name, or None.
+    """
+    found = formats_found(files)
     return next(iter(found)) if len(found) == 1 else None
 
 
