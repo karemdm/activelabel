@@ -125,24 +125,30 @@ test('an address that is not http is never opened', async () => {
 });
 
 test('#861: a job that starts and ends between two reads is seen at the next read of the queue', async () => {
-  const { ctx } = makePage();
+  /* a page of its own project: its reads are told apart from the strips of the other tests, still on the page */
+  const jobsBox = document.createElement('section');
+  document.body.appendChild(jobsBox);
+  const ctx = { jobs: [], jobStatus: new Map(), panels: {}, watchers: [], syncDismissed: new Set(), openWhenDone: new Map() };
+  createActivities({ ctx, jobsBox, projectId: 861, planIsEmpty: () => true, refreshProject: async () => true, showMissing: () => {}, showTab: () => {} });
   let seen = 0;
   ctx.watchers.push(() => { seen += 1; });
   const job = { id: 'quick', kind: 'rebuild_thumbnails', status: 'done', created: '2026-12-06T10:00:00' };
   const real = globalThis.fetch;
   let reads = 0;
-  globalThis.fetch = async () => { reads += 1; return { ok: true, status: 200, json: async () => [job], text: async () => JSON.stringify([job]) }; };
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/projects/861/')) reads += 1;
+    return { ok: true, status: 200, json: async () => [job], text: async () => JSON.stringify([job]) };
+  };
   try {
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // no row: the job never queued here
     await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.ok(reads >= 1);
+    assert.equal(reads, 1);
     assert.deepEqual(ctx.jobs.map((j) => j.id), ['quick']);
     assert.ok(seen >= 1);   // the overview's watcher redraws its activity card
-    document.body.replaceChildren();   // every strip of these tests leaves its page
-    const before = reads;
-    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // the page was left: no read
+    document.body.replaceChildren();   // the page was left
+    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));
     await new Promise((resolve) => setTimeout(resolve, 10));
-    assert.equal(reads, before);
+    assert.equal(reads, 1);   // no read once the strip is gone
   } finally {
     globalThis.fetch = real;
   }
