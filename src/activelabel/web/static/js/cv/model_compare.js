@@ -3,7 +3,7 @@
  * (or generations), boxes their sizes or variants. The chosen model is always part of the comparison. */
 import { archsOf, modelName, sizeFacts, variantsOf } from './model_picker.js';
 import { el, fill } from '../shell/dom.js';
-import { t } from '../shell/i18n.js';
+import { t, tn } from '../shell/i18n.js';
 
 /**
  * The models a grid compares, as a fieldset of check boxes.
@@ -55,7 +55,7 @@ export function modelCompare({ models, onChange }) {
   /* the count and the "only the chosen" button, without redrawing the boxes (the keyboard focus stays on the one ticked) */
   function refresh() {
     const n = extra.size + 1;
-    count.textContent = t(n > 1 ? 'tr.compare_n' : 'tr.compare_one', { n });
+    count.textContent = tn('tr.compare', n);
     clear.hidden = !extra.size;
   }
 

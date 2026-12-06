@@ -3,7 +3,7 @@
  * global queue, like the map) and the controls sort the grid by it and keep only the images below a value. */
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { nf2, num, parseNumber, t, tr } from '../shell/i18n.js';
+import { nf2, num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
@@ -133,7 +133,7 @@ export function uniquenessBlock(page) {
     live.textContent = status;
     const body = [];
     if (has) {
-      body.push(el('p', null, t('uniq.summary', { n: num(state.scored) }), state.missing ? ` ${t('uniq.missing', { n: num(state.missing) })}` : ''));
+      body.push(el('p', null, tn('uniq.summary', state.scored), state.missing ? ` ${t('uniq.missing', { n: num(state.missing) })}` : ''));
       if (state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.outdated')));
       if (state.other_model) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.other_model')));
       if (state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.fo_failed', { error: state.fiftyone_error })));

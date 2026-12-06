@@ -107,7 +107,7 @@ test('a category is taken out with its own button and a class is cleared at once
 });
 
 test('an open-vocabulary public model is added without a mapping (#625)', async () => {
-  setMessages({ 'md.public_open_vocab': 'No mapping: {n} classes by name', 'md.public_size': '{mb} MB download', 'md.public_license_open': 'Apache-2.0', 'md.public_license': 'BSD-3' }, 'en');
+  setMessages({ 'md.public_open_vocab_one': 'No mapping: {n} classes by name', 'md.public_open_vocab_other': 'No mapping: {n} classes by name', 'md.public_size': '{mb} MB download', 'md.public_license_open': 'Apache-2.0', 'md.public_license': 'BSD-3' }, 'en');
   const ctx = { project: { id: 10, task: 'detection' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 10, renderStepper: () => {}, showTab: () => {} });
   const catalog = { models: [

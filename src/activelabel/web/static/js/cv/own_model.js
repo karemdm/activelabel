@@ -124,7 +124,7 @@ export function checkLine(m) {
   if (status === 'done') {
     const found = Object.entries(c.found || {}).map(([k, v]) => `${k} ${num(v)}`).join(', ');
     return el('p', { class: 'md-own-check done', 'data-status': status }, icon('check', 14),
-      ` ${t('md.own_check_done', { images: num(c.images || 0), objects: num(c.objects || 0) })}`, found ? el('span', { class: 'muted' }, ` · ${found}`) : null);
+      ` ${tn('md.own_check_done', c.images || 0, { objects: num(c.objects || 0) })}`, found ? el('span', { class: 'muted' }, ` · ${found}`) : null);
   }
   if (status === 'failed') {
     return el('p', { class: 'md-own-check tr-fail', 'data-status': status }, icon('error', 14), ` ${c.error === 'interrupted' ? t('md.interrupted') : t('md.own_check_failed', { error: jobFailure(c) || '' })}`);

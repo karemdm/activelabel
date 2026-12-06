@@ -5,7 +5,7 @@
 import { api } from '../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { num, t, tr } from '../shell/i18n.js';
+import { num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -157,7 +157,7 @@ export function textSearchBlock(page) {
       el('p', { class: 'hint' }, t('ts.query_hint')),
       status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
       done ? el('div', { class: 'cur-actions' },
-        el('span', null, t('ts.search_done', { query: search.query, n: num(search.images || 0) })),
+        el('span', null, tn('ts.search_done', search.images || 0, { query: search.query })),
         !(filter && filter.textQuery === search.query)
           ? el('button', { type: 'button', class: 'btn', 'data-act': 'ts-show', onclick: () => setFilter({ textQuery: search.query, textCount: count }) }, t('ts.show'))
           : null,
@@ -182,7 +182,7 @@ export function textSearchBlock(page) {
         active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel('zero-shot') }, t('ts.cancel')) : null),
       el('p', { class: 'hint' }, t('ts.template_hint', { classes: classes.join(', ') })),
       status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
-      summary.length ? el('p', null, t('ts.zs_done', { n: num(zs.images || 0) })) : null,
+      summary.length ? el('p', null, tn('ts.zs_done', zs.images || 0)) : null,
       summary.length ? el('div', { class: 'issue-chips ts-classes', role: 'group', 'aria-label': t('ts.zs_filter') },
         ...summary.map((row) => {
           const on = !!(filter && filter.zeroShot === row.name);

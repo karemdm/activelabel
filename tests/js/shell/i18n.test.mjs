@@ -89,3 +89,22 @@ test('parseNumber reads thousands grouping in English (#653)', () => {
   assert.equal(i18n.parseNumber('0.001'), 0.001);
   assert.ok(Number.isNaN(i18n.parseNumber('0,01')));
 });
+
+test('plural texts of the screens read the real files: 1 item is singular in both languages (#1051)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const load = (lang) => JSON.parse(readFileSync(new URL(`../../../src/activelabel/i18n/${lang}.json`, import.meta.url), 'utf8'));
+  setMessages(load('pt'), 'pt');
+  assert.equal(tn('cur.measured', 1, { measured: '1' }), '1 de 1 imagem medida.');
+  assert.equal(tn('cur.measured', 2, { measured: '1' }), '1 de 2 imagens medidas.');
+  assert.equal(tn('cur.hist_count', 1), 'até 1 imagem por faixa');
+  assert.equal(tn('al.chip_round', 1, { round: 3 }), 'Rodada 3: 1 imagem');
+  assert.equal(tn('tr.compare', 2), '2 modelos comparados');
+  assert.equal(tn('tr.compare', 1), '1 modelo');
+  assert.equal(tn('ds.b_video_split', 1), 'vídeo em 1 trecho');
+  setMessages(load('en'), 'en');
+  assert.equal(tn('cur.measured', 1, { measured: '1' }), '1 of 1 image measured.');
+  assert.equal(tn('al.result', 1, { pool: '5' }), '1 image suggested out of 5 without annotations, from the most uncertain to the least.');
+  assert.equal(tn('ts.search_done', 1, { query: 'cat' }), '“cat”: 1 image ranked.');
+  assert.equal(tn('error.sync_task_has_new_images', 1, { name: 'T' }), "The task 'T' in CVAT has 1 image added since the last synchronisation, so it was not deleted. Compare again.");
+  setMessages(null);
+});

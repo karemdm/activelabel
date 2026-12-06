@@ -74,6 +74,41 @@ def test_messages_follow_changes_to_the_files(tmp_path, monkeypatch):
     assert i18n.messages("en") == {"a": "A"}  # English filled from its own file, unchanged
 
 
+COUNTABLE = (
+    "image imagem imagens object objeto class classe classes annotation anotação anotações mask máscara "
+    "máscaras box boxes caixa training treino model modelo file arquivo frame video vídeo task project "
+    "projeto label rótulo segment trecho point ponto pair par pares pre-annotation pré-anotação "
+    "pré-anotações fold value valor valores epoch run group grupo target alvo step passo version versão "
+    "versões tile photo foto clip"
+).split()
+COUNTED_TEXT = re.compile(
+    r"\{(?:n|count|images)\}\s+(?:" + "|".join(re.escape(word) for word in COUNTABLE) + r")s?\b",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize("lang", ["en", "pt"])
+def test_counted_texts_have_both_plural_forms(lang):
+    """A text that counts with ``{n}``, ``{count}`` or ``{images}`` followed by a countable noun needs
+    ``_one`` and ``_other`` forms ("1 images" was shown in the screens, #1051). The base key stays for the
+    server."""
+    messages = load(lang)
+    flagged = [
+        key
+        for key, text in messages.items()
+        if not key.endswith(("_one", "_other")) and COUNTED_TEXT.search(text) and f"{key}_one" not in messages
+    ]
+    assert flagged == [], lang
+
+
+def test_translate_takes_the_plural_form_of_the_count():
+    """The server texts (the command line) follow the count the way the screens do."""
+    assert i18n.translate("error.export_images_missing", "en", count=1).startswith("1 image of this version")
+    assert i18n.translate("error.export_images_missing", "en", count=3).startswith("3 images of this version")
+    assert i18n.translate("error.export_images_missing", "pt", count=1).startswith("1 imagem desta versão")
+    assert i18n.translate("error.export_images_missing", "pt", count=2).startswith("2 imagens desta versão")
+
+
 def test_every_key_the_screen_uses_exists():
     """Keys written literally in the JS and the templates (dynamic ones are checked by their tests)."""
     web = Path(i18n.__file__).parents[1] / "web"

@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { compareCurves, curveSlots, curvesCsv, seriesOf } = await import('../../../src/activelabel/web/static/js/cv/run_curves.js');
 
-setMessages({ 'cc.title': 'Curves', 'cc.more': 'First {n} only.', 'rt.csv': 'Export CSV' }, 'en');
+setMessages({ 'cc.title': 'Curves', 'cc.more_one': 'First {n} only.', 'cc.more_other': 'First {n} only.', 'rt.csv': 'Export CSV' }, 'en');
 const E1 = { label: '#2 big', end: '#2', cls: 'r1', metrics: [{ epoch: 1, val_loss: 1.2, val_map: 0.2 }, { epoch: 2, val_loss: 0.8, val_map: 0.35 }] };
 const E2 = { label: '#1', end: '#1', cls: 'r2', metrics: [{ epoch: 1, val_loss: 1.4 }, { epoch: 2, val_loss: 0.9 }, { epoch: 3, val_loss: 0.7 }] };
 

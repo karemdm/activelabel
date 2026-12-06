@@ -16,7 +16,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const own = await import('../../../src/activelabel/web/static/js/cv/own_model.js');
 
 setMessages({
-  'md.own_check_done': 'Checked on {images} images: {objects} labels', 'md.own_check_needs': 'Choose {list}',
+  'md.own_check_done_one': 'Checked on {n} image; labels found: {objects}', 'md.own_check_done_other': 'Checked on {n} images; labels found: {objects}', 'md.own_check_needs': 'Choose {list}',
   'md.own_need_model': 'the architecture', 'md.own_need_categories': 'the categories', 'md.own_check_failed': 'Failed: {error}',
   'md.own_check_running': 'Checking', 'md.own_check_pending': 'Not checked', 'md.own_blocker_settings': 'Settings first',
   'md.own_blocker_mapping': 'Link a category', 'md.own_need_licence': 'Licence?', 'md.own_added': 'Sent as m{n}',
@@ -44,7 +44,7 @@ test('three numbers and the categories are read from what is typed', () => {
 
 test('the check line says what the check found, needs or why it failed', () => {
   const done = own.checkLine({ check: { status: 'done', images: 4, objects: 7, found: { cat: 5, dog: 2 } } });
-  assert.match(done.textContent, /Checked on 4 images: 7 labels · cat 5, dog 2/);
+  assert.match(done.textContent, /Checked on 4 images; labels found: 7 · cat 5, dog 2/);
   assert.match(own.checkLine({ check: { status: 'needs', needs: ['model', 'categories'] } }).textContent, /Choose the architecture, the categories/);
   assert.match(own.checkLine({ check: { status: 'failed', error: 'bad weights' } }).textContent, /Failed: bad weights/);
   assert.equal(own.checkLine({ check: { status: 'running' } }).dataset.status, 'running');

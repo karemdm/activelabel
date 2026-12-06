@@ -22,7 +22,7 @@ import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
 import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
-import { num, t, tr } from '../shell/i18n.js';
+import { num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { chipsInput, classLine, emptyState, problemRow } from '../shell/widgets.js';
 
@@ -268,7 +268,7 @@ export function initProject() {
             if (d.code === 'task_change_annotations') {
               const choice = await choiceDialog({
                 title: t('taskchange.title'),
-                text: t('taskchange.text', { from: taskName(d.from_task), to: taskName(d.to_task), images: num(d.images), labels: num(d.labels) }),
+                text: tn('taskchange.text', d.images, { from: taskName(d.from_task), to: taskName(d.to_task), labels: num(d.labels) }),
                 choices: [
                   ...(d.options.includes('convert') ? [{ value: 'convert', primary: true, label: t('taskchange.convert', { to: taskName(d.to_task) }), help: t(`taskchange.convert_help.${d.to_task}`) }] : []),
                   { value: 'discard', danger: true, label: t('taskchange.discard'), help: t('taskchange.discard_help') },
@@ -277,7 +277,7 @@ export function initProject() {
               if (!choice) { save.disabled = false; return; }
               decisions.annotations = choice;
             } else if (d.code === 'classes_in_use') {
-              const list = (d.classes || []).map((c) => t('classes.in_use_item', { name: c.name, labels: num(c.labels), images: num(c.images) })).join('; ');
+              const list = (d.classes || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
               const ok = await confirmDialog({
                 title: t('classes.in_use_title'),
                 text: t('classes.in_use_text', { list }),

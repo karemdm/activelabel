@@ -19,7 +19,7 @@ setMessages({
   'bm.model_option': '{label} ({licence}, ~{size} MB)',
   'bm.task_boxes_one': '{n} box',
   'bm.task_boxes_other': '{n} boxes',
-  'bm.running': 'Masks: {done} of {total}',
+  'bm.running_one': 'Masks: {done} of {n}', 'bm.running_other': 'Masks: {done} of {n}',
   'bm.preparing': 'Preparing',
   'bm.saving': 'Saving',
   'bm.done_one': '{n} mask in {images} images.',

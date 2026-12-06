@@ -297,7 +297,7 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
   const name = tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '));
   const best = r.best && Number.isFinite(r.best.value) ? r.best.value : null;
   const { points } = curvePoints(metrics, metric);
-  const curve = sparkline(points, t('ovc.curve_label', { metric: name, n: num(points.length) }));
+  const curve = sparkline(points, tn('ovc.curve_label', points.length, { metric: name }));
   return card(
     el('ul', { class: 'ov-list ov-rows' }, el('li', null,
       el('span', { class: 'ov-key' }, t('tr.run_n', { n: r.number })),

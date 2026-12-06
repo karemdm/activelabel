@@ -19,7 +19,7 @@ export function statusText(job) {
   if (job.status === 'queued') return t('pre.queued');
   if (job.status === 'running') {
     if (job.message && job.message.startsWith('train_env_install:')) return t('md.installing', { pkg: job.message.split(':')[1] });
-    if (job.phase === 'masks' && job.total) return t(job.video ? 'bm.running_video' : 'bm.running', { done: num(job.done || 0), total: num(job.total) });
+    if (job.phase === 'masks' && job.total) return job.video ? t('bm.running_video', { done: num(job.done || 0), total: num(job.total) }) : tn('bm.running', job.total, { done: num(job.done || 0) });
     return job.phase === 'saving' ? t('bm.saving') : t('bm.preparing');
   }
   if (job.status === 'failed') return job.error === 'interrupted' ? t('bm.interrupted') : t('bm.failed', { error: job.error || '' });

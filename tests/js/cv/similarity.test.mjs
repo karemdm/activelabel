@@ -25,13 +25,13 @@ setMessages({
   'sim.failed': 'Failed: {error}',
   'sim.interrupted': 'closed',
   'sim.cancelled': 'Cancelled',
-  'sim.summary': '{images} images in {groups} groups ({method})',
+  'sim.summary_one': '{n} image; groups: {groups} ({method})', 'sim.summary_other': '{n} images; groups: {groups} ({method})',
   'sim.method.tsne': 't-SNE',
   'sim.outdated': 'Outdated',
   'sim.group': 'Group {n}',
   'sim.images_n_one': '{n} image',
   'sim.images_n_other': '{n} images',
-  'sim.map_label': 'Map of {n} images', 'sim.map_label_sample': 'Map of {n} images, a sample of {shown}',
+  'sim.map_label_sample_one': 'Map of {n} image, a sample of {shown}', 'sim.map_label_sample_other': 'Map of {n} images, a sample of {shown}', 'sim.map_label_one': 'Map of {n} image', 'sim.map_label_other': 'Map of {n} images',
   'sim.too_few': 'Needs {min} images, has {n}',
   'sim.install_title': 'Install PyTorch for the map?',
   'sim.model_label': 'Model',
@@ -167,7 +167,7 @@ test('a finished map shows its summary, groups and actions', async () => {
     ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity?points=0'],
     ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
   const text = block.node.textContent;
-  assert.match(text, /3 images in 2 groups \(t-SNE\)/);
+  assert.match(text, /3 images; groups: 2 \(t-SNE\)/);
   assert.match(text, /Outdated/);
   assert.match(text, /Group 1.*2 images/);
   assert.match(text, /Compute again/);

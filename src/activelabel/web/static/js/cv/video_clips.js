@@ -79,7 +79,7 @@ export function cellTitle(cell) {
 
 /** The text that names a clip with objects in the gallery's filter chip. */
 export function objectChip(video, clip) {
-  return t('vclip.chip', { label: clip.label, video: video.name, range: frameRange(clip), count: num(clip.count) });
+  return tn('vclip.chip', clip.count, { label: clip.label, video: video.name, range: frameRange(clip) });
 }
 
 /** A number from 0 to 1 typed in the distance field, `null` for an empty field, NaN for anything else. */
@@ -207,7 +207,7 @@ export function videoClipsBlock(page) {
       el('th', { scope: 'row' }, clip.label),
       el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
       el('td', null, num(clip.count)),
-      el('td', null, num(clip.objects), clip.preannotations ? el('span', { class: 'muted' }, ` · ${t('vclip.pre_n', { n: num(clip.preannotations) })}`) : null),
+      el('td', null, num(clip.objects), clip.preannotations ? el('span', { class: 'muted' }, ` · ${tn('vclip.pre_n', clip.preannotations)}`) : null),
       el('td', null, el('div', { class: 'vclip-actions' },
         el('button', { type: 'button', class: 'btn small', 'data-act': 'vclip-gallery', onclick: () => openImages(clip.ids, objectChip(video, clip)) }, t('vclip.open_gallery')),
         fiftyoneButton(el('button', {

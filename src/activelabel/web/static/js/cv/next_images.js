@@ -6,7 +6,7 @@ import { openLightbox } from './grid.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../shell/features.js';
-import { fmtDateTime, nf2, nf3, num, t, tr } from '../shell/i18n.js';
+import { fmtDateTime, nf2, nf3, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 
@@ -95,7 +95,7 @@ export function nextImagesBlock(page, ways) {
         run: form.run, strategy: form.strategy, diversity: form.diversity, count: parseCount(form.count, data.max_count), ...share,
       } });
       result.choice = { run: form.run, strategy: result.strategy, diversity: form.diversity, ...(result.empty_share > 0 ? { empty_share: result.empty_share } : {}) };
-      live.textContent = t('al.result', { n: num(result.items.length), pool: num(result.pool) });
+      live.textContent = tn('al.result', result.items.length, { pool: num(result.pool) });
     } catch (err) {
       toastError(err);
     }
@@ -116,7 +116,7 @@ export function nextImagesBlock(page, ways) {
   async function openInImages() {
     try {
       const round = await startRound();
-      ways.openImages(round.images, t('al.chip_round', { n: round.number, count: num(round.images.length) }));
+      ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
     } catch (err) { toastError(err); }
   }
 
@@ -135,7 +135,7 @@ export function nextImagesBlock(page, ways) {
   async function openRound(entry) {
     try {
       const round = await api('GET', `/projects/${projectId}/active-learning/rounds/${entry.number}`);
-      ways.openImages(round.images, t('al.chip_round', { n: round.number, count: num(round.images.length) }));
+      ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
     } catch (err) { toastError(err); }
   }
 
@@ -144,7 +144,7 @@ export function nextImagesBlock(page, ways) {
       /* the least confident ones first, as many as a batch (their ids go in the address of the gallery) */
       const items = ((await api('GET', `/projects/${projectId}/active-learning/review`)).items || []).slice(0, data.max_count);
       if (!items.length) { toast(t('al.review_none'), 'info', 3000); load(); return; }
-      ways.openImages(items.map((x) => x.id), t('al.chip_review', { count: num(items.length) }));
+      ways.openImages(items.map((x) => x.id), tn('al.chip_review', items.length));
     } catch (err) { toastError(err); }
   }
 
@@ -197,7 +197,7 @@ export function nextImagesBlock(page, ways) {
     if (!result) return null;
     const items = result.items.map((x) => ({ id: x.id, name: x.name }));
     return el('div', { class: 'al-result' },
-      el('p', { class: 'report-line ok' }, icon('check'), t(result.kind ? 'al.result' : 'al.result_diversity', { n: num(result.items.length), pool: num(result.pool) })),
+      el('p', { class: 'report-line ok' }, icon('check'), tn(result.kind ? 'al.result' : 'al.result_diversity', result.items.length, { pool: num(result.pool) })),
       result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(result.empty || 0) })) : null,
       el('div', { class: 'cur-actions' },
         el('button', { type: 'button', class: 'btn primary', id: 'al-open', onclick: openInImages }, t('al.open_images')),
@@ -216,7 +216,7 @@ export function nextImagesBlock(page, ways) {
       el('h3', { id: 'al-review-h' }, t('al.review_title')),
       data.review
         ? el('div', { class: 'cur-actions' },
-          el('span', null, t('al.review_text', { n: num(data.review) })),
+          el('span', null, tn('al.review_text', data.review)),
           el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: review }, t('al.review_open')))
         : el('p', { class: 'muted' }, t('al.review_none')));
   }

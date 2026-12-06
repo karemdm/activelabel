@@ -290,6 +290,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   polygon one pixel smaller (10 × 10 became 9 × 9). Segmentation models trained from now on see masks one
   pixel tighter around drawn polygons; their mask mAP is not comparable to that of earlier versions trained on
   the same data. Saved polygons and results are read as before.
+- Plurals with one item (#1051): the counts of Curation, the histograms, the similarity map, the active learning
+  and text search results, the masks, the class mapping and the other screens read the singular form for 1
+  (for example "1 image measured", "up to 1 image per bin") in both languages.
 
 ## 0.6.2 - 2026-12-05
 
