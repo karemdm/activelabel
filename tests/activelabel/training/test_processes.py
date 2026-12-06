@@ -7,7 +7,14 @@ import pytest
 
 from activelabel.jobs import Job, Progress
 from activelabel.training.catalog import get_model
-from activelabel.training.processes import RunnerError, download_env, tool_line, worker_key, worker_script
+from activelabel.training.processes import (
+    RunnerError,
+    download_env,
+    short_tmp,
+    tool_line,
+    worker_key,
+    worker_script,
+)
 from activelabel.training.runner import TrainingRunner
 
 
@@ -65,3 +72,12 @@ def test_run_process_gives_every_line_and_returns_the_exit_code(tmp_path):
     assert code == 3
     assert seen == ["one", "two"]
     assert "k" in procs  # the caller removes it
+
+
+def test_the_temporary_folder_of_a_run_has_a_short_name(tmp_path):
+    """#991: the eight random letters of mkdtemp and ``hf/hub`` pushed downloads past 260 characters."""
+    first, second = short_tmp(tmp_path / "tmp", "r12"), short_tmp(tmp_path / "tmp", "r12")
+    assert (first.name, second.name) == ("r12", "r12-1") and first.is_dir() and second.is_dir()
+    env = download_env(first)
+    assert env["HF_HUB_CACHE"] == env["HF_HOME"] == str(first / "h")
+    assert env["TORCH_HOME"] == str(first / "t")

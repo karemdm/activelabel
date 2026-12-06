@@ -33,7 +33,6 @@ import math
 import shutil
 import statistics
 import subprocess
-import tempfile
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -55,7 +54,7 @@ from activelabel.tasks import Task
 from activelabel.training import augmentations, orphans, tiling
 from activelabel.training.catalog import TILE_PARAM_NAMES, ModelSpec, get_model, lower_is_better
 from activelabel.training.config import RunConfig
-from activelabel.training.environment import TrainingEnvironment, kill_tree, remove_tree
+from activelabel.training.environment import TrainingEnvError, TrainingEnvironment, kill_tree, remove_tree
 from activelabel.training.export import ModelExports
 from activelabel.training.models import ModelStore
 from activelabel.training.prediction import Predictions
@@ -64,6 +63,7 @@ from activelabel.training.processes import (
     EXTRA_PACKAGES,
     PROGRESS_EVERY,
     RunnerError,
+    short_tmp,
     worker_key,
     worker_script,
 )
@@ -127,7 +127,7 @@ def failure_fields(exc: BaseException) -> dict[str, Any]:
         ``{"error", "error_code", "error_params"}`` (the code is "" for a failure without one).
     """
     code, params = "", {}
-    if isinstance(exc, RunnerError | CodedError):
+    if isinstance(exc, RunnerError | CodedError | TrainingEnvError):
         code, params = exc.code, exc.params
     return {"error": str(exc) or type(exc).__name__, "error_code": code, "error_params": params}
 
@@ -1391,8 +1391,7 @@ class TrainingRunner(ModelExports, Predictions):
         progress.check()
 
         store.update(number, phase="preparing", message="")
-        self.tmp_root.mkdir(parents=True, exist_ok=True)
-        tmp = Path(tempfile.mkdtemp(prefix=f"r{number}-", dir=self.tmp_root))
+        tmp = short_tmp(self.tmp_root, f"r{number}")
         with self._lock:
             self._tmp[key] = tmp
         project_dir = self._project_dir(project_id)

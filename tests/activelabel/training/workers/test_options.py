@@ -619,3 +619,25 @@ def test_batch_norm_on_one_image_fails_with_a_code(o, torch):
     with pytest.raises(ValueError) as caught:
         norm(torch.zeros(1, 2))
     assert o.coded(caught.value) == {"code": "single_image_batch", "params": {}}
+
+
+# -- paths too long for Windows (#991) ----------------------------------------------------
+
+
+def _windows_error(code, filename=""):
+    error = OSError(2, "refused", filename)
+    error.winerror = code
+    return error
+
+
+def test_a_path_windows_refuses_as_too_long_fails_with_a_code(o):
+    assert o.coded(_windows_error(206)) == {"code": "path_too_long", "params": {}}
+    assert o.coded(_windows_error(3, "C:/" + "x" * 300))["code"] == "path_too_long"
+    assert o.coded(_windows_error(3, "C:/missing")) == {}  # a missing folder of a normal length
+    try:
+        try:
+            raise _windows_error(206)
+        except OSError as inner:
+            raise RuntimeError("download failed") from inner
+    except RuntimeError as outer:
+        assert o.coded(outer)["code"] == "path_too_long"

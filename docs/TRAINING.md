@@ -22,10 +22,14 @@ configuration is saved as YAML so it can be reproduced, on this or any other mac
   only when a YOLO model is chosen and the licence was accepted (see *Licences*).
 - **Separate environment.** Training packages live in their own Python environment managed by
   ActiveLabel (`<workspace>/training/env`, or a short folder under `%LOCALAPPDATA%` on Windows when
-  the path is long), so ActiveLabel itself stays light and free of version conflicts.
+  the path is long), so ActiveLabel itself stays light and free of version conflicts. When that folder is
+  too long as well, or Windows refuses a path as too long while installing or downloading (`WinError 206`),
+  the run fails with `path_too_long` (#991): move the workspace to a shorter path or turn on long paths in
+  Windows.
 - **Downloads are temporary.** Pretrained weights, the `spec.json` of the run and
-  any other download go to a temporary folder of the job (`<workspace>/training/tmp`): the worker's
-  `TORCH_HOME` (torchvision), `HF_HOME` (timm, Hugging Face), `XDG_CACHE_HOME`, `YOLO_CONFIG_DIR` and its
+  any other download go to a temporary folder of the job (`<workspace>/training/tmp`, `r<number>` for a
+  training run): the worker's `TORCH_HOME` (torchvision, `t`), `HF_HOME` and `HF_HUB_CACHE` (timm, Hugging
+  Face, both `h`, so the weights sit at `h/models--...`), `XDG_CACHE_HOME`, `YOLO_CONFIG_DIR` and its
   working folder (where Ultralytics saves its weights) all point inside it. The folder is removed when the
   training run or pre-annotation ends (finished, failed or cancelled), and the job records what it had
   downloaded in `downloads` (`run.json`, or the pre-annotation run): `{files: [{name, bytes}], bytes,

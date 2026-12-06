@@ -164,6 +164,38 @@ def network_failure(exc: BaseException) -> bool:
     return False
 
 
+#: Code of a failure on a path longer than Windows takes (#991).
+PATH_TOO_LONG = "path_too_long"
+#: Windows errors of a long path: ``ERROR_FILENAME_EXCED_RANGE`` always, ``ERROR_PATH_NOT_FOUND`` when the
+#: path it names is past the limit of a folder path (248 characters).
+LONG_PATH_ERROR, PATH_NOT_FOUND_ERROR, LONGEST_FOLDER_PATH = 206, 3, 247
+
+
+def long_path_failure(exc: BaseException) -> bool:
+    """Whether a failure comes from Windows refusing a path as too long, in the error or its causes.
+
+    Args:
+        exc: the error that stopped the process.
+
+    Returns:
+        True for ``WinError 206``, or ``WinError 3`` on a path longer than a folder path can be.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        code = getattr(current, "winerror", None)
+        if code == LONG_PATH_ERROR:
+            return True
+        if (
+            code == PATH_NOT_FOUND_ERROR
+            and len(str(getattr(current, "filename", "") or "")) > LONGEST_FOLDER_PATH
+        ):
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
 def coded(exc: BaseException) -> dict[str, Any]:
     """The ``code`` and ``params`` fields of an ``error`` event for a failure.
 
@@ -172,13 +204,16 @@ def coded(exc: BaseException) -> dict[str, Any]:
 
     Returns:
         ``{"code", "params"}`` for a :class:`CodedFailure`, ``single_image_batch`` for batch norm given a
-        batch of one image (#998), ``{"code": "weights_download_failed"}`` for a network failure
+        batch of one image (#998), ``path_too_long`` for a path Windows refuses as too long
+        (:func:`long_path_failure`), ``{"code": "weights_download_failed"}`` for a network failure
         (:func:`network_failure`), else an empty dict (the message alone).
     """
     if isinstance(exc, CodedFailure):
         return {"code": exc.code, "params": dict(exc.params)}
     if isinstance(exc, ValueError) and SINGLE_VALUE_MESSAGE in str(exc):
         return {"code": SingleImageBatch.code, "params": {}}
+    if long_path_failure(exc):
+        return {"code": PATH_TOO_LONG, "params": {}}
     if network_failure(exc):
         return {"code": DOWNLOAD_FAILED, "params": {}}
     return {}
