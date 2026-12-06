@@ -10,7 +10,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_COLOURS, NO_GROUP, chosenModel, clusterStatusText, dotRadius, drawMap, groupColour, mapCanvas, mapPosition, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
+const { GROUP_COLOURS, MAP_DRAWN, NO_GROUP, chosenModel, clusterStatusText, dotRadius, drawMap, groupColour, mapCanvas, mapPosition, mapSample, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
 
 setMessages({
   'sim.title': 'Similarity map',
@@ -31,7 +31,7 @@ setMessages({
   'sim.group': 'Group {n}',
   'sim.images_n_one': '{n} image',
   'sim.images_n_other': '{n} images',
-  'sim.map_label': 'Map of {n} images',
+  'sim.map_label': 'Map of {n} images', 'sim.map_label_sample': 'Map of {n} images, a sample of {shown}',
   'sim.too_few': 'Needs {min} images, has {n}',
   'sim.install_title': 'Install PyTorch for the map?',
   'sim.model_label': 'Model',
@@ -428,4 +428,20 @@ test('#814: the points are read once per map; polling a running map asks for the
   const regrouped = { ...DONE, version: 'v2', points: { ...DONE.points, group: [1, 1, 1] } };   // a new version: read again
   const after = await withApi(regrouped, () => block.load());
   assert.equal(after.filter((a) => a[1].endsWith('/curation/similarity')).length, 1);
+});
+
+test('a map above MAP_DRAWN images draws an even sample of them, and says so to a screen reader (#902)', () => {
+  const small = { xy: [[0, 0], [1, 1]], group: [0, 1] };
+  assert.deepEqual(mapSample(small), { xy: small.xy, group: small.group });
+  const xy = Array.from({ length: 10 }, (_, i) => [i, i]);
+  const group = xy.map((_, i) => (i < 5 ? 0 : 1));
+  const sample = mapSample({ xy, group }, 4);
+  assert.deepEqual(sample.xy, [[0, 0], [2, 2], [5, 5], [7, 7]]);
+  assert.deepEqual(sample.group, [0, 0, 1, 1]);   // each group keeps its share
+  assert.deepEqual(mapSample(null), { xy: [], group: [] });
+  const big = { xy: Array.from({ length: MAP_DRAWN + 1 }, () => [0, 0]), group: [] };
+  assert.equal(mapSample(big).xy.length, MAP_DRAWN);
+  const canvas = mapCanvas();
+  canvas.show(big);
+  assert.match(canvas.getAttribute('aria-label'), /sample/);
 });

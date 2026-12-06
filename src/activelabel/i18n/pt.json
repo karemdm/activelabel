@@ -2487,6 +2487,7 @@
   "error.similarity_too_few_images": "O mapa de semelhança precisa de pelo menos {min} imagens ativas (este projeto tem {images}).",
   "sim.fo_starting": "Abrindo o FiftyOne. No App, abra o painel Embeddings para ver o mapa.",
   "sim.map_label": "Mapa de semelhança com {n} imagens; cada cor é um grupo",
+  "sim.map_label_sample": "Mapa de semelhança com {n} imagens, desenhado com uma amostra de {shown}; cada cor é um grupo",
   "sim.group": "Grupo {n}",
   "sim.typical": "Imagem típica do grupo {n}",
   "error.similarity_running": "O mapa de semelhança já está sendo calculado.",

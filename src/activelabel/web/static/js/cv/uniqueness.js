@@ -41,14 +41,14 @@ export function uniquenessBlock(page) {
   let belowError = false;
   let hadScores = false;
 
-  const hasScores = () => Object.keys(state.scores || {}).length > 0;
+  const hasScores = () => (state.scored || 0) > 0;   // the grid sorts and filters on the server: only the count is needed
   const query = () => ({ sort, uniqueBelow: below });
   const changed = () => { if (onChange) onChange(); };
 
   async function read() {
     const was = state.status;
     try {
-      state = (await api('GET', `/projects/${projectId}/curation/uniqueness`)) || {};
+      state = (await api('GET', `/projects/${projectId}/curation/uniqueness?scores=false`)) || {};   // the light answer, how many scored (#902)
     } catch (err) {
       if (err.status !== 404) toastError(err);
       return false;
@@ -133,7 +133,7 @@ export function uniquenessBlock(page) {
     live.textContent = status;
     const body = [];
     if (has) {
-      body.push(el('p', null, t('uniq.summary', { n: num(Object.keys(state.scores).length) }), state.missing ? ` ${t('uniq.missing', { n: num(state.missing) })}` : ''));
+      body.push(el('p', null, t('uniq.summary', { n: num(state.scored) }), state.missing ? ` ${t('uniq.missing', { n: num(state.missing) })}` : ''));
       if (state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.outdated')));
       if (state.other_model) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.other_model')));
       if (state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('uniq.fo_failed', { error: state.fiftyone_error })));
