@@ -2,6 +2,7 @@
 
 import json
 import os as _os
+import time
 from dataclasses import dataclass
 
 import pytest
@@ -90,15 +91,35 @@ class _Builds:
         return storage.read_json(path)
 
 
+def _written_long_ago(path):
+    """Date a file a minute back, as if it had been written then (the cache keeps only settled files)."""
+    then = time.time() - 60
+    _os.utime(path, (then, then))
+
+
+def test_a_second_write_in_the_same_tick_is_seen(tmp_path):
+    """Two writes of the same size within one tick of the file clock keep the stamp: never cached."""
+    path = tmp_path / "state.json"
+    path.write_text('{"a": 1}', encoding="utf-8")
+    stamp = storage.file_stamp(path)
+    assert storage.cached_read(path, storage.read_json, "same") == {"a": 1}
+    path.write_text('{"a": 2}', encoding="utf-8")
+    _os.utime(path, ns=(stamp[0], stamp[0]))  # the same stamp as before
+    assert storage.cached_read(path, storage.read_json, "same") == {"a": 2}
+
+
 def test_cached_read_builds_again_only_when_the_file_changed(tmp_path):
     path = tmp_path / "state.json"
     build = _Builds()
     assert storage.cached_read(path, build, "count") is None  # no file: nothing kept
     assert storage.cached_read(path, build, "count") is None and build.runs == 2
     storage.write_json(path, {"a": 1})
+    assert storage.cached_read(path, build, "count") == {"a": 1} and build.runs == 3  # just written: not kept
+    _written_long_ago(path)
     first = storage.cached_read(path, build, "count")
-    assert first == {"a": 1} and storage.cached_read(path, build, "count") is first and build.runs == 3
+    assert first == {"a": 1} and storage.cached_read(path, build, "count") is first and build.runs == 4
     storage.write_json(path, {"a": 22})
-    assert storage.cached_read(path, build, "count") == {"a": 22} and build.runs == 4
-    assert storage.cached_read(path, build, "other") == {"a": 22} and build.runs == 5  # another value
+    _written_long_ago(path)
+    assert storage.cached_read(path, build, "count") == {"a": 22} and build.runs == 5
+    assert storage.cached_read(path, build, "other") == {"a": 22} and build.runs == 6  # another value
     assert storage.file_stamp(tmp_path / "missing") is None

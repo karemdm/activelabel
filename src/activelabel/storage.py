@@ -27,6 +27,9 @@ FORMAT_VERSION = 2  # version of the stored data this code writes (see activelab
 # pulled labels of an edit session): one more key would break it, so these carry no format_version.
 UNVERSIONED_FILES = frozenset({"project.json", "links.json", "pulled.json"})
 MAX_CACHED_READS = 64  # results of :func:`cached_read` kept (the last used)
+#: A file changed less than this long before it is read is not kept by :func:`cached_read`: two writes in the
+#: same tick of the file clock, of the same size, would look unchanged.
+RACY_NANOSECONDS = 2_000_000_000
 _READS_LOCK = threading.Lock()
 _READS: dict[tuple[Path, str], tuple[tuple[int, int], Any]] = {}
 
@@ -193,7 +196,9 @@ def cached_read[T](path: Path, build: Callable[[Path], T], name: str = "") -> T:
     """What ``build`` makes of a file, made again only when the file changed (#902).
 
     The answer is shared by every caller while the file keeps its modification time and size: treat it as
-    read-only. Without the file, ``build`` runs each time (nothing is kept).
+    read-only. Without the file, ``build`` runs each time (nothing is kept), and a file changed in the last
+    two seconds is not kept either (``RACY_NANOSECONDS``: a second write in the same tick of the file clock,
+    of the same size, would not change the stamp).
 
     Args:
         path: the file ``build`` reads.
@@ -212,6 +217,8 @@ def cached_read[T](path: Path, build: Callable[[Path], T], name: str = "") -> T:
     if cached is not None and cached[0] == stamp:
         return cached[1]
     value = build(path)
+    if time.time_ns() - stamp[0] < RACY_NANOSECONDS:
+        return value
     with _READS_LOCK:
         _READS.pop(key, None)
         _READS[key] = (stamp, value)
