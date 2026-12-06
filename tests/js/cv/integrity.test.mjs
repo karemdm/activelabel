@@ -130,3 +130,12 @@ test('the versions confirmation names the versions, the runs and the models', ()
   assert.match(text, /r4/);
   assert.match(text, /m2/);
 });
+
+test('poses whose number of points is not the project\'s get their own list (#992)', () => {
+  const nodes = reportNodes({ ...BROKEN, point_count_mismatch: ['p1', 'p2'] }).filter(Boolean);
+  assert.equal(nodes.filter((n) => n.tagName === 'DETAILS').length, 4);
+  const all = text(nodes);
+  assert.match(all, /Poses with a number of points other than the project's in 2 images/);
+  assert.match(all, /p1/);
+  assert.equal(reportNodes(BROKEN).filter((n) => n && n.tagName === 'DETAILS').length, 3);   // an older report has no such field
+});

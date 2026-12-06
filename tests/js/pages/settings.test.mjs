@@ -38,6 +38,7 @@ async function withApi(answers, fn) {
 test('an integrity row counts the problems and opens the Integrity tab of the project only when there are some (#867)', () => {
   assert.equal(s.problemCount(BAD), 3);
   assert.equal(s.problemCount(OK), 0);
+  assert.equal(s.problemCount({ ...BAD, point_count_mismatch: ['p1', 'p2'] }), 5);   // #992
   const bad = s.integrityRow({ id: 7, name: 'Birds' }, BAD);
   assert.equal(bad.querySelector('th a').getAttribute('href'), '/projects/7#images');
   assert.equal(bad.querySelector('.settings-num').textContent, '1,500');
