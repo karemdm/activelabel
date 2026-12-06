@@ -394,6 +394,7 @@ test('#807: a keypoints project gets "Edit points" in the lightbox; it turns the
 
 test('#851: the lightbox goes on past the page in both ways, and the grid follows it when it closes', async () => {
   const { imageGrid: pagedGrid, openLightbox: open } = await import('../../../src/activelabel/web/static/js/cv/grid.js?pages');
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // the ones of the modules above
   setMessages({ 'lightbox.position': '{n} of {total}' }, 'en');
   let grid;
   let box;
