@@ -111,6 +111,7 @@ def test_folder_import_off_without_root(tmp_path):
     client.post("/api/projects", json={"name": "P", "task": "detection"})
     response = client.post("/api/projects/1/images/folder", json={"path": str(tmp_path)})
     assert response.status_code == 400 and "ACTIVELABEL_IMPORT_ROOT" in response.json()["detail"]
+    assert response.json()["code"] == "import_path_off"
 
 
 def test_images_sort_and_filter_by_uniqueness(tmp_path):
