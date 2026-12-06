@@ -11,11 +11,17 @@ from activelabel.curation.issues import (
     _group_duplicates,
     choose_kept,
     curation_path,
+    duplicate_group_of,
+    duplicate_groups,
+    exact_duplicates,
     flag_files,
     flag_issues,
     flagged_duplicates,
     hash_pairs,
+    keep_image,
+    keep_reason,
     load_duplicate_of,
+    load_kept_by_hand,
     load_thresholds,
     map_links,
     save_thresholds,
@@ -285,3 +291,73 @@ def test_a_chain_is_grouped_but_only_the_close_ones_are_suggested(tmp_path):
     }  # the data split still keeps the chain together
     issues = {r.id: r.issues for r in manifest.all()}
     assert flagged_duplicates(load_duplicate_of(tmp_path), issues) == {"b": "a"}  # what FiftyOne shows (#910)
+
+
+def test_keep_reason_names_the_first_rule_that_decided():
+    big, small = _hashed("big", "0" * 16, 128, 96), _hashed("small", "0" * 16)
+    assert keep_reason(small, [big], {"small": 1}, {}) == "objects"
+    assert keep_reason(small, [big], {}, {"big": ["blurry"]}) == "fewer_problems"
+    assert keep_reason(big, [small], {}, {}) == "area"
+    sharp, soft = _hashed("sharp", "0" * 16, sharpness=500.0), _hashed("soft", "0" * 16)
+    assert keep_reason(sharp, [soft], {}, {}) == "sharpness"
+    assert keep_reason(_hashed("b", "0" * 16), [_hashed("a", "0" * 16)], {}, {}) == "id"
+    assert (
+        keep_reason(big, [small, _hashed("mid", "0" * 16, 96, 64)], {}, {}) == "area"
+    )  # the runner-up counts
+
+
+def _three_copies(tmp_path):
+    manifest = Manifest(tmp_path)
+    manifest.add(
+        [
+            _hashed("big", "0" * 16, 128, 96),
+            _hashed("same", "0" * 16),
+            _hashed("near", "000000000000000f"),
+            _hashed("alone", "f" * 16),
+        ]
+    )
+    flag_issues(manifest, LIMITS)
+    return manifest
+
+
+def test_duplicate_groups_say_which_image_is_kept_and_why(tmp_path):
+    manifest = _three_copies(tmp_path)
+    assert duplicate_groups(manifest) == [
+        {"kept": "big", "images": ["big", "same", "near"], "reason": "area"}
+    ]
+    manifest.set_status(["near"], EXCLUDED)
+    assert duplicate_groups(manifest)[0]["images"] == ["big", "same"]  # excluded images leave the group
+    manifest.set_status(["same"], EXCLUDED)
+    assert duplicate_groups(manifest) == []  # a group of one is nothing to decide
+
+
+def test_exact_duplicates_count_the_extra_copies_at_distance_zero(tmp_path):
+    manifest = _three_copies(tmp_path)
+    assert exact_duplicates(manifest) == 1  # "same" repeats "big"; "near" is 4 bits away
+    assert exact_duplicates(Manifest(tmp_path / "empty")) == 0
+
+
+def test_keeping_another_image_survives_a_new_analysis(tmp_path):
+    manifest = _three_copies(tmp_path)
+    assert duplicate_group_of(load_duplicate_of(tmp_path), "near") == {"big", "same", "near"}
+    assert duplicate_group_of(load_duplicate_of(tmp_path), "alone") == set()
+    keep_image(tmp_path, "near")
+    flag_issues(manifest, LIMITS)
+    assert load_duplicate_of(tmp_path) == {"big": "near", "same": "near"}
+    assert "near_duplicate" not in manifest.get("near").issues
+    assert {"near_duplicate"} <= set(manifest.get("big").issues)
+    assert duplicate_groups(manifest)[0]["reason"] == "manual"
+    flag_issues(manifest, LIMITS)  # a later analysis keeps the choice
+    assert load_duplicate_of(tmp_path) == {"big": "near", "same": "near"}
+    keep_image(tmp_path, "same")  # a new choice in the same group replaces the old one
+    assert load_kept_by_hand(tmp_path) == ["same"]
+    flag_issues(manifest, LIMITS)
+    assert duplicate_groups(manifest)[0]["kept"] == "same"
+
+
+def test_keeping_an_image_of_no_group_is_refused(tmp_path):
+    manifest = _three_copies(tmp_path)
+    with pytest.raises(CodedError) as caught:
+        keep_image(tmp_path, "alone")
+    assert (caught.value.code, caught.value.params) == ("not_in_duplicate_group", {"image": "alone"})
+    assert load_kept_by_hand(manifest.project_dir) == []

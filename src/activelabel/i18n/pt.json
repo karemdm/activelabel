@@ -2163,6 +2163,8 @@
   "error.tasks_not_list": "As tasks devem ser uma lista de identificadores.",
   "error.no_images": "Adicione imagens ao projeto antes (etapa 1).",
   "error.image_not_found": "Esta imagem não está no projeto.",
+  "error.image_excluded": "Esta imagem está excluída: restaure-a antes.",
+  "error.not_in_duplicate_group": "Esta imagem não está em um grupo de duplicatas.",
   "error.image_file_missing": "O arquivo desta imagem não está mais na pasta do projeto: {name}.",
   "error.image_file_unreadable": "O arquivo desta imagem não pôde ser lido: {name}.",
   "error.file_damaged": "Um arquivo de dados do projeto está danificado e não pôde ser lido: {file}.",

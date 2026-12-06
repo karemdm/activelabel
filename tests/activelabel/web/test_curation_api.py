@@ -6,8 +6,15 @@ import time
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.curation import quality
-from activelabel.curation.issues import Thresholds, curation_path, load_thresholds, save_thresholds
+from activelabel.curation import mistakenness_job, quality, uniqueness
+from activelabel.curation.issues import (
+    KEEP_REASON_LABELS,
+    Thresholds,
+    curation_path,
+    flag_issues,
+    load_thresholds,
+    save_thresholds,
+)
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.storage import read_json, write_json
 from activelabel.tasks import Task
@@ -166,3 +173,83 @@ def test_the_project_summary_answers_the_totals_of_the_health_cards(tmp_path):
     assert found["totals"]["active"] == 2 and found["annotated"] == 1 and found["coverage"] == 0.5
     assert [c["name"] for c in found["classes"]] == ["cat"] and "issue_ids" not in found
     assert client.get("/api/projects/9/summary").status_code == 404
+
+
+def duplicate_project(tmp_path):
+    """Two images with the same hash (one group) and a third on its own, flagged without measuring."""
+    client, state = setup_project(tmp_path)
+    upload(client, 1, [make_image(tmp_path / "in/9.png", seed=9)])
+    manifest = state.manifest(1)
+    first, second, alone = [r.id for r in manifest.all()]
+    metrics = {"brightness": 128.0, "contrast": 50.0, "sharpness": 100.0}
+    manifest.update(
+        {
+            i: {"metrics": metrics, "phash": h}
+            for i, h in ((first, "0" * 16), (second, "0" * 16), (alone, "f" * 16))
+        }
+    )
+    flag_issues(manifest)
+    return client, state, (first, second, alone)
+
+
+def test_the_overview_shows_each_duplicate_group_with_the_image_kept_and_why(tmp_path):
+    client, _, (first, second, alone) = duplicate_project(tmp_path)
+    overview = client.get("/api/projects/1/curation").json()
+    (group,) = overview["duplicate_groups"]
+    assert sorted(group["images"]) == sorted([first, second]) and group["images"][0] == group["kept"]
+    assert group["reason"] in KEEP_REASON_LABELS and group["reason"] != "manual"
+    assert set(overview["keep_reasons"]["area"]) == {"pt", "en"}
+    assert overview["counts"]["exact_duplicates"] == 1
+
+
+def test_keeping_another_image_swaps_the_group_and_stays_after_a_new_analysis(tmp_path):
+    client, state, (first, second, alone) = duplicate_project(tmp_path)
+    kept = client.get("/api/projects/1/curation").json()["duplicate_groups"][0]["kept"]
+    other = second if kept == first else first
+    swapped = client.post("/api/projects/1/curation/keep", json={"image": other})
+    assert swapped.status_code == 200
+    (group,) = swapped.json()["duplicate_groups"]
+    assert (group["kept"], group["reason"]) == (other, "manual")
+    assert "near_duplicate" in state.manifest(1).get(kept).issues
+    assert "near_duplicate" not in state.manifest(1).get(other).issues
+    flag_issues(state.manifest(1))  # the next analysis
+    assert client.get("/api/projects/1/curation").json()["duplicate_groups"][0]["kept"] == other
+
+
+def test_keeping_an_image_that_cannot_be_kept_says_why(tmp_path):
+    client, state, (first, second, alone) = duplicate_project(tmp_path)
+    keep = "/api/projects/1/curation/keep"
+    assert client.post(keep, json={"image": "nope"}).status_code == 404
+    refused = client.post(keep, json={"image": alone})
+    assert (refused.status_code, refused.json()["code"]) == (400, "not_in_duplicate_group")
+    state.manifest(1).set_status([first], "excluded")
+    excluded = client.post(keep, json={"image": first})
+    assert (excluded.status_code, excluded.json()["code"]) == (400, "image_excluded")
+    assert client.post("/api/projects/9/curation/keep", json={"image": first}).status_code == 404
+
+
+def test_the_counts_of_the_tiles_come_from_the_saved_analyses_without_their_scores(tmp_path):
+    client, state, (first, second, alone) = duplicate_project(tmp_path)
+    counts = client.get("/api/projects/1/curation").json()["counts"]
+    assert counts["suspicious_annotations"] is None and counts["low_uniqueness"] is None  # never computed
+    folder = state.store.dir(1)
+    write_json(
+        uniqueness.UniquenessStore(folder).path,
+        {"status": "done", "scores": {first: 0.1, second: 0.29, alone: 0.9}},
+    )
+    write_json(
+        mistakenness_job.store(folder).path,
+        {
+            "status": "done",
+            "scores": {
+                first: {"mistakenness": 0.7},
+                second: {"mistakenness": 0.2},
+                alone: {"mistakenness": 0.5},
+            },
+        },
+    )
+    counts = client.get("/api/projects/1/curation").json()["counts"]
+    assert (counts["low_uniqueness"], counts["suspicious_annotations"]) == (2, 2)
+    state.manifest(1).set_status([first], "excluded")  # excluded images are not counted
+    counts = client.get("/api/projects/1/curation").json()["counts"]
+    assert (counts["low_uniqueness"], counts["suspicious_annotations"]) == (1, 1)

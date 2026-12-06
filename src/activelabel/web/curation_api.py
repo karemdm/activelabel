@@ -11,11 +11,12 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from activelabel.curation import issues, quality
+from activelabel.curation import issues, mistakenness_job, quality, uniqueness
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.distributions import distributions
 from activelabel.datasets import DatasetNotFound, DatasetStore
-from activelabel.images.manifest import Manifest
+from activelabel.errors import CodedError
+from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs import Job, Progress
 from activelabel.labels import (
     load_annotations,
@@ -23,12 +24,18 @@ from activelabel.labels import (
 )
 from activelabel.projects import ProjectNotFound
 from activelabel.scheduler import CPU
+from activelabel.storage import cached_read, read_json
 from activelabel.web.api_common import STATE
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
+#: An image is *low uniqueness* when its score (0 almost the same as another image, 1 different from all) is
+#: below this: the value the interface suggests for the "below" filter.
+LOW_UNIQUENESS = 0.3
+#: An image has *suspicious annotations* when the label check gives it a mistakenness of at least this (0..1).
+SUSPICIOUS_MISTAKENNESS = 0.5
 
 
 # -- curation -------------------------------------------------------------------
@@ -36,6 +43,88 @@ class Analyze(BaseModel):
     """Body of POST /projects/{id}/curation/analyze."""
 
     recompute: bool = False
+
+
+class Keep(BaseModel):
+    """Body of POST /projects/{id}/curation/keep."""
+
+    image: str
+
+
+def _saved_scores(path: Path) -> dict[str, Any]:
+    """The ``scores`` of a saved analysis state (shared by :func:`cached_read`: read-only).
+
+    Args:
+        path: The state file (``uniqueness.json`` or ``mistakenness.json``).
+
+    Returns:
+        Image id to score (empty when the file is missing or has none).
+    """
+    data = read_json(path, {})
+    scores = data.get("scores") if isinstance(data, dict) else None
+    return dict(scores) if isinstance(scores, dict) else {}
+
+
+def _uniqueness_scores(path: Path) -> dict[str, Any]:
+    """The uniqueness score of each image (for :func:`cached_read`).
+
+    Args:
+        path: The ``uniqueness.json`` file.
+
+    Returns:
+        Image id to score.
+    """
+    return _saved_scores(path)
+
+
+def _mistakenness_scores(path: Path) -> dict[str, Any]:
+    """The label-check numbers of each image (for :func:`cached_read`).
+
+    Args:
+        path: The ``mistakenness.json`` file.
+
+    Returns:
+        Image id to ``{"mistakenness", ...}``.
+    """
+    return _saved_scores(path)
+
+
+def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
+    """How many active images have a uniqueness below :data:`LOW_UNIQUENESS`.
+
+    Reads the saved scores on the server, so the interface does not fetch them (they are large).
+
+    Args:
+        project_dir: Folder of the project.
+        active: Ids of the active images.
+
+    Returns:
+        The count, or ``None`` when the uniqueness was never computed.
+    """
+    scores = cached_read(uniqueness.UniquenessStore(project_dir).path, _uniqueness_scores)
+    if not scores:
+        return None
+    return sum(1 for i, score in scores.items() if i in active and score < LOW_UNIQUENESS)
+
+
+def _suspicious(project_dir: Path, active: set[str]) -> int | None:
+    """How many active images the label check rates at :data:`SUSPICIOUS_MISTAKENNESS` or more.
+
+    Args:
+        project_dir: Folder of the project.
+        active: Ids of the active images.
+
+    Returns:
+        The count, or ``None`` when no label check was ever run (it needs a saved model).
+    """
+    scores = cached_read(mistakenness_job.store(project_dir).path, _mistakenness_scores)
+    if not scores:
+        return None
+    return sum(
+        1
+        for i, row in scores.items()
+        if i in active and isinstance(row, dict) and (row.get("mistakenness") or 0) >= SUSPICIOUS_MISTAKENNESS
+    )
 
 
 def _curation(state: AppState, project_id: int) -> dict[str, Any]:
@@ -46,15 +135,24 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
         project_id: Id of the project.
 
     Returns:
-        The curation summary with the thresholds, their defaults and the duplicates.
+        The curation summary with the thresholds, their defaults, the duplicates, the duplicate groups with
+        the image kept and why, the labels of the reasons and the counts of the problem tiles.
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
+    active = {r.id for r in manifest.active()}
     return {
         **curation_summary.summary(manifest),
         "thresholds": asdict(issues.load_thresholds(project_dir)),
         "defaults": asdict(issues.Thresholds()),
         "duplicate_of": issues.load_duplicate_of(project_dir),
+        "duplicate_groups": issues.duplicate_groups(manifest),
+        "keep_reasons": issues.KEEP_REASON_LABELS,
+        "counts": {
+            "exact_duplicates": issues.exact_duplicates(manifest),
+            "suspicious_annotations": _suspicious(project_dir, active),
+            "low_uniqueness": _low_uniqueness(project_dir, active),
+        },
     }
 
 
@@ -163,6 +261,41 @@ def curation_overview(project_id: int, state: AppState = STATE) -> dict[str, Any
     Returns:
         The curation summary (see :func:`_curation`).
     """
+    return _curation(state, project_id)
+
+
+@router.post("/projects/{project_id}/curation/keep")
+def keep_image(project_id: int, body: Keep, state: AppState = STATE) -> dict[str, Any]:
+    """Keep this image of its duplicate group instead of the one the rule chose.
+
+    The choice is saved and applied again by every analysis; the images are flagged again at once (no new
+    measuring), so the image kept has no ``near_duplicate`` and the one kept before may get it.
+
+    Args:
+        project_id: Id of the project.
+        body: The image to keep.
+        state: The shared state of the application.
+
+    Returns:
+        The curation summary (see :func:`_curation`).
+
+    Raises:
+        ApiError: 404 ``image_not_found``; 400 ``image_excluded`` for an excluded image;
+            400 ``not_in_duplicate_group`` when the image is in no group of the last analysis.
+    """
+    manifest = state.manifest(project_id)
+    try:
+        record = manifest.get(body.image)
+    except KeyError:
+        raise ApiError(404, "image_not_found", "This image does not exist.") from None
+    if record.status != ACTIVE:
+        raise ApiError(400, "image_excluded", "This image is excluded: restore it first.")
+    project_dir = state.store.dir(project_id)
+    try:
+        issues.keep_image(project_dir, body.image)
+    except CodedError as exc:
+        raise ApiError(400, exc.code, str(exc), **exc.params) from exc
+    issues.flag_issues(manifest, issues.load_thresholds(project_dir))
     return _curation(state, project_id)
 
 
