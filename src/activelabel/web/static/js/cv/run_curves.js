@@ -3,7 +3,7 @@
    and the series shown exported as CSV. */
 import { lineChart } from './line_chart.js';
 import { el, icon } from '../shell/dom.js';
-import { t } from '../shell/i18n.js';
+import { t, tn } from '../shell/i18n.js';
 
 /** The colours of the compared runs, in the order they were chosen (`--series-1`, `--series-3`, `--series-7`). */
 export const CURVE_SLOTS = ['r1', 'r2', 'r3'];
@@ -76,6 +76,6 @@ export function compareCurves({ entries, charts, more = 0, csv }) {
     el('div', { class: 'rl-head' },
       el('h3', { id: 'cc-title', class: 'section-title' }, t('cc.title')),
       el('button', { type: 'button', class: 'btn small', id: 'cc-csv', onclick: download }, icon('download', 16), t('rt.csv'))),
-    more > 0 ? el('p', { class: 'muted tr-note' }, t('cc.more', { n: CURVE_SLOTS.length })) : null,
+    more > 0 ? el('p', { class: 'muted tr-note' }, tn('cc.more', CURVE_SLOTS.length)) : null,
     el('div', { class: 'tr-charts' }, ...drawn.map((c) => lineChart({ title: c.title, series: c.series, endLabels: true }))));
 }

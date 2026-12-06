@@ -292,7 +292,7 @@ export function modelsPanel(page) {
     const mapField = el('fieldset', { class: 'field' });
     const licence = el('p', { class: 'hint' });
     function drawMapping() {
-      fill(mapField, el('legend', null, t('md.mapping')), openVocab() ? el('p', { class: 'hint md-open-vocab' }, t('md.public_open_vocab', { n: num(data.project_classes.length) })) : editor.node);
+      fill(mapField, el('legend', null, t('md.mapping')), openVocab() ? el('p', { class: 'hint md-open-vocab' }, tn('md.public_open_vocab', data.project_classes.length)) : editor.node);
       const lic = licenceOf();
       licence.textContent = lic ? `${t('md.public_license_agpl', { name: lic.name })}${lic.accepted ? '' : ` ${t('md.public_license_ask', { name: lic.name })}`}`
         : t(publicLicenceKey(modelOf()));

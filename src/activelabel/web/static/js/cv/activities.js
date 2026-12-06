@@ -230,7 +230,7 @@ export function createActivities(page) {
       return left ? `${base} ${tn('jobs.result_sync_left', left)}` : base;
     }
     if (job.kind === EXPORT_KIND && 'images' in r) {
-      return t('jobs.result_dataset_export', { n: job.params.number, format: String(r.format).toUpperCase(), images: num(r.images) });
+      return tn('jobs.result_dataset_export', r.images, { version: job.params.number, format: String(r.format).toUpperCase() });
     }
     if (job.kind === 'annotate_pull' && r.diff) return tn('jobs.result_annotate_pull', r.diff.images_changed || 0);
     return '';

@@ -805,7 +805,7 @@ export function imagesPanel(page) {
       vid.plan = p;
       syncCreate();
       const stepText = vid.unit === 'seconds'
-        ? t('video.every_seconds_text', { s: num(Number(vEvery.value)), n: num(p.step) })
+        ? tn('video.every_seconds_text', Number(p.step), { s: num(Number(vEvery.value)) })
         : tn('video.every_frames_text', p.step);
       vSummary.textContent = p.frames > 0 ? tn('video.summary', p.frames, { step: stepText }) : t('video.invalid');
       drawStrip(p);

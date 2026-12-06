@@ -12,7 +12,7 @@ const { SHOWN, barList, distributionsBlock, partBalance } = await import('../../
 setMessages({
   'dist.title': 'Distribution', 'dist.summary': '{annotated} of {total}; {without} none', 'dist.none': 'Nothing',
   'dist.objects_per_class': 'Objects per class', 'dist.images_per_class': 'Images per class', 'dist.classes_note': 'note',
-  'dist.class_title': '{name}: {objects} in {images}', 'dist.per_image': 'Per image', 'dist.per_image_note': 'n',
+  'dist.class_title_one': '{name}: {n} image; objects: {objects}', 'dist.class_title_other': '{name}: {n} images; objects: {objects}', 'dist.per_image': 'Per image', 'dist.per_image_note': 'n',
   'dist.box_sizes': 'Box sizes', 'dist.box_sizes_note': '{boxes} boxes', 'dist.area.tiny': 'Tiny', 'dist.class': 'Class',
   'dist.share_title': '{class} {pct}% of {part}', 'ds.show_all': 'All ({n})', 'ds.show_less': 'Less',
 }, 'en');

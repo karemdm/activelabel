@@ -402,9 +402,9 @@ test('tilingText says the tiles a training was cut into, and nothing for whole i
 test('a grid counts the compared models with the other dimensions, warns near the limit and sends `models` (#730)', async () => {
   setMessages({
     'tr.trainings_one': '{n} training', 'tr.trainings_other': '{n} trainings', 'tr.count_eq': '{total} = {parts}', 'tr.factor_models_one': '{n} model', 'tr.factor_models_other': '{n} models',
-    'tr.factor_values': '{n} values of {name}', 'tr.near_limit': 'Close to {n}.', 'tr.trainings_max': 'Over {n}.', 'tr.grid_need': 'Give two values.', 'tr.p.lr': 'learning rate', 'tr.p.epochs': 'epochs',
-    'tr.est_history': 'Time: {range}', 'tr.est_range': '{low} to {high}', 'tr.est_h_min': '{h} h {m} min', 'tr.est_h': '{h} h', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
-    'tr.compare_models': 'Models to compare', 'tr.compare_n': '{n} models compared', 'tr.compare_one': '1 model', 'tr.compare_clear': 'Only the chosen',
+    'tr.factor_values_one': '{n} value of {name}', 'tr.factor_values_other': '{n} values of {name}', 'tr.near_limit_one': 'Close to {n}.', 'tr.near_limit_other': 'Close to {n}.', 'tr.trainings_max_one': 'Over {n}.', 'tr.trainings_max_other': 'Over {n}.', 'tr.grid_need': 'Give two values.', 'tr.p.lr': 'learning rate', 'tr.p.epochs': 'epochs',
+    'tr.est_history_one': 'Time: {range}', 'tr.est_history_other': 'Time: {range}', 'tr.est_range': '{low} to {high}', 'tr.est_h_min': '{h} h {m} min', 'tr.est_h': '{h} h', 'tr.est_min': '{m} min', 'tr.est_under_minute': 'under 1 min',
+    'tr.compare_models': 'Models to compare', 'tr.compare_other': '{n} models compared', 'tr.compare_one': '1 model', 'tr.compare_clear': 'Only the chosen',
   }, 'en');
   const saved = ANSWERS['/api/training/catalog'];
   const lr = { name: 'lr', kind: 'float', default: 0.01, min: 0, max: 1, help: 'Rate' };

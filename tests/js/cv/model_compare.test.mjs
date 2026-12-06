@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { modelCompare } = await import('../../../src/activelabel/web/static/js/cv/model_compare.js');
 
-setMessages({ 'tr.compare_n': '{n} models compared', 'tr.compare_one': '1 model', 'tr.compare_chosen': 'chosen' }, 'en');
+setMessages({ 'tr.compare_other': '{n} models compared', 'tr.compare_one': '1 model', 'tr.compare_chosen': 'chosen' }, 'en');
 
 const m = (id, family, arch, variant, kind = 'detection') => ({ id, family, arch, variant, label: id, task_kind: kind, params_m: 3 });
 const MODELS = [m('yn', 'ultralytics', 'YOLO26', 'n'), m('ys', 'ultralytics', 'YOLO26', 's'), m('y11n', 'ultralytics', 'YOLO11', 'n'), m('fr', 'torchvision', 'FRCNN', ''), m('rt', 'torchvision', 'Retina', '')];

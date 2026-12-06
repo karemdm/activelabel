@@ -197,10 +197,11 @@ export function datasetsPanel(page) {
   const gapSecondsOf = (w, videos) => { const v = (videos || []).find((x) => x.video === w.video); return v && Number(v.gap_seconds) > 0 ? Number(v.gap_seconds) : 0; };
   function videoText(w, videos = null) {
     const parts = (w.parts || []).map((p) => (p === 'fold' ? t('ds.folds_word') : partName(p))).join(t('ds.and'));
-    const vars = { name: w.name || w.video, n: num(w.segments), parts, gap: num(w.gap || 0) };
+    const vars = { name: w.name || w.video, parts, gap: num(w.gap || 0) };
     const secs = gapSecondsOf(w, videos);
     const gapNote = secs ? ` ${t('ds.video_gap_s', { s: num(secs) })}` : '';
-    return t(w.gap > 0 ? 'ds.w_video_split' : 'ds.w_video_split_nogap', vars) + gapNote;
+    const key = w.gap > 0 ? 'ds.w_video_split' : 'ds.w_video_split_nogap';
+    return tn(key, w.segments, vars) + gapNote;
   }
 
   /* whether a missing class could have been in every part (the API says; older versions do not) */
@@ -229,7 +230,7 @@ export function datasetsPanel(page) {
     if (code === 'few_images') return short ? t('ds.b_few_images', { part }) : t('ds.w_few_images', { part });
     if (code === 'few_images_folds') {   // the same fact for several folds: said once (#636)
       const folds = w.folds.map((f) => num(f + 1)).join(', ');
-      return short ? t('ds.b_few_images_folds', { n: num(w.folds.length) }) : t('ds.w_few_images_folds', { folds });
+      return short ? tn('ds.b_few_images_folds', w.folds.length) : t('ds.w_few_images_folds', { folds });
     }
     if (code === 'classes_unused') {
       const list = (w.classes || []).slice(0, 6).join(', ') + ((w.classes || []).length > 6 ? ` (+${w.classes.length - 6})` : '');
@@ -285,7 +286,7 @@ export function datasetsPanel(page) {
     const bg = backgroundOf(v.stats);
     const cleaned = cleanWarnings(v.warnings, items).filter((w) => w.code !== 'video_parts_shared' && w.code !== 'split_leaks');
     const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
-    const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(w, v.videos) }, icon('video', 14), t('ds.b_video_split', { n: num(w.segments) })));
+    const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
     const grouping = (v.options || {}).group_by;
     if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
     if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));

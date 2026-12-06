@@ -25,7 +25,7 @@ setMessages({
   'ds.part_train': 'Train', 'ds.part_val': 'Validation', 'ds.part_test': 'Test', 'md.current': 'Current',
   'md.trained_badge': 'Trained', 'md.public_badge': 'Public', 'md.own_badge': 'Own', 'ovc.images_one': '{n} image',
   'step.training': 'Training', 'ovc.open_training': 'Open training', 'ovc.training_none': 'No training yet.',
-  'ovc.curve_label': 'Validation {metric} over {n} epochs', 'ovc.curve_caption': 'Validation {metric} per epoch',
+  'ovc.curve_label_one': 'Validation {metric} over {n} epoch', 'ovc.curve_label_other': 'Validation {metric} over {n} epochs', 'ovc.curve_caption': 'Validation {metric} per epoch',
   'ovc.activity': 'Recent activity', 'ovc.activity_none': 'No job yet.', 'status.runs_other': '{n} runs', 'status.runs_one': '{n} run',
   'tr.run_n': 'Run {n}', 'tr.ph_epoch': 'Training, epoch {e}/{n}', 'tr.ph_training': 'Training', 'tr.st_done': 'Done',
   'tr.st_queued': 'Queued', 'tr.metric.map50': 'mAP50', 'job.kind.analyze': 'Analyze images', 'job.status.done': 'Done',

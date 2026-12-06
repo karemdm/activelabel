@@ -4,7 +4,7 @@
  * itself: typing or arrowing through it only moves the choice. A model with many categories (the 1000 of ImageNet,
  * #728) gets a search field in each row: the list shows only the categories that match, at most `SHOWN` of them. */
 import { el, fill, icon } from '../shell/dom.js';
-import { num, t } from '../shell/i18n.js';
+import { num, t, tn } from '../shell/i18n.js';
 
 /** From this many categories, each row searches them instead of listing them all. */
 export const MANY = 40;
@@ -74,7 +74,7 @@ export function mappingEditor({ categories, projectClasses, initial, onChange = 
   }
   function searchField(adder, id, cls, mine, add) {
     return el('input', { type: 'search', id: `${id}-q`, class: 'md-map-search', placeholder: t('md.mapping_search'),
-      'aria-label': t('md.mapping_search_label', { cls, n: num(st.categories.length) }), autocomplete: 'off',
+      'aria-label': tn('md.mapping_search_label', st.categories.length, { cls }), autocomplete: 'off',
       oninput: (e) => fillMatches(adder, e.target.value, mine),
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
   }

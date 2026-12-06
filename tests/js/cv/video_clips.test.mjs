@@ -235,7 +235,7 @@ test('the clips with objects are listed and open their frames in the gallery', a
     assert.match(part.querySelector('summary').textContent, /Clips with objects \(2\)/);
     const rows = part.querySelectorAll('tbody tr');
     assert.equal(rows.length, 2);
-    assert.match(rows[0].textContent, /car.*0 – 10 · 0:00.*4 · 1 pre-annotations/);
+    assert.match(rows[0].textContent, /car.*0 – 10 · 0:00.*4 · 1 pre-annotation/);
     rows[0].querySelector('[data-act="vclip-gallery"]').click();
   }, { overview: { videos: [{ ...VIDEO, objects: OBJECTS }], scored: true } });
   assert.deepEqual(opened, [[['i0', 'i1', 'i2'], 'car in street.mp4, frames 0 – 10: 3 frames']]);

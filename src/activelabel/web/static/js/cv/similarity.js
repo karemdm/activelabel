@@ -213,8 +213,8 @@ export function mapCanvas() {
     shown = points;
     const total = ((points && points.xy) || []).length;
     canvas.setAttribute('aria-label', total > MAP_DRAWN
-      ? t('sim.map_label_sample', { n: num(total), shown: num(MAP_DRAWN) })
-      : t('sim.map_label', { n: num(total) }));
+      ? tn('sim.map_label_sample', total, { shown: num(MAP_DRAWN) })
+      : tn('sim.map_label', total));
     if (!same) queueMicrotask(redraw);   // after the canvas is in the page, so it has its size
   };
   if (typeof ResizeObserver === 'function') new ResizeObserver(redraw).observe(canvas);
@@ -403,7 +403,7 @@ export function similarityBlock(page) {
     if (done) {
       canvas.show(mapPoints());
       const groups = (state.groups || []).length;
-      body.push(el('p', null, t('sim.summary', { images: num(mapPoints().ids.length), groups: num(groups), method: tr(`sim.method.${state.method}`, state.method || '') }),
+      body.push(el('p', null, tn('sim.summary', mapPoints().ids.length, { groups: num(groups), method: tr(`sim.method.${state.method}`, state.method || '') }),
         state.backbone ? ` ${t('sim.model_used', { model: modelLabel(models, state.backbone) })}` : ''));
       if (cluster.status === 'done' && cluster.method) body.push(el('p', null, t(`sim.regroup.done.${cluster.method}`, { groups: num(cluster.groups || 0), min_size: num(cluster.min_size || 0), noise: num(cluster.noise || 0) })));
       if (state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));

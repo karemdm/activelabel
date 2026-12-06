@@ -63,7 +63,9 @@ def messages(lang: str) -> dict[str, str]:
 def translate(key: str, lang: str, **values: Any) -> str:
     """Text of ``key`` in ``lang`` with ``{name}`` placeholders replaced.
 
-    Falls back to English, then to the key itself. Unknown placeholders are left as they are.
+    Falls back to English, then to the key itself. Unknown placeholders are left as they are. A key with
+    ``key_one`` and ``key_other`` forms takes the form of its integer ``count``, as the screens do with
+    ``tn``; ``{n}`` is that count.
 
     Args:
         key: message key.
@@ -73,7 +75,12 @@ def translate(key: str, lang: str, **values: Any) -> str:
     Returns:
         The text.
     """
-    text = messages(lang).get(key, key)
+    texts = messages(lang)
+    count = values.get("count")
+    if isinstance(count, int) and f"{key}_one" in texts:
+        values.setdefault("n", count)
+        key = f"{key}_one" if count == 1 else f"{key}_other"
+    text = texts.get(key, key)
     return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1), m.group(0))), text)
 
 

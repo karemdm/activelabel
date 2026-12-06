@@ -259,7 +259,7 @@ export function curationPanel(page) {
   function drawNotice() {
     if (analyzed()) {
       const totals = summary.totals || {};
-      fill(noticeBox, el('p', { class: 'muted' }, t('cur.measured', { measured: num(totals.measured || 0), total: num(totals.active || 0) })));
+      fill(noticeBox, el('p', { class: 'muted' }, tn('cur.measured', totals.active || 0, { measured: num(totals.measured || 0) })));
     } else {
       fill(noticeBox, el('div', { class: 'callout' }, icon('info'),
         el('div', null, el('strong', null, t('cur.not_analyzed')), el('p', { class: 'muted' }, t('cur.intro')), analyzeBtn(false))));
@@ -350,9 +350,9 @@ export function curationPanel(page) {
     const hi = edges.length ? edges[edges.length - 1] : null;
     const fmt = (x) => (x == null ? '' : nf1.format(x));
     const name = tr(`metric.${metric}`, metric);
-    const label = `${name}: ${fmt(lo)} – ${fmt(hi)}; ${t('cur.hist_count', { n: num(max) })}`;
+    const label = `${name}: ${fmt(lo)} – ${fmt(hi)}; ${tn('cur.hist_count', max)}`;
     return el('figure', { class: 'hist' },
-      el('figcaption', null, el('strong', null, name), el('span', { class: 'muted' }, t('cur.hist_count', { n: num(max) }))),
+      el('figcaption', null, el('strong', null, name), el('span', { class: 'muted' }, tn('cur.hist_count', max))),
       el('div', { html: `<svg viewBox="0 0 ${w} ${hgt}" width="100%" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${bars}${lines}</svg>` }),
       el('div', { class: 'hist-axis', 'aria-hidden': 'true' }, el('span', null, fmt(lo)), el('span', null, lo != null ? fmt((lo + hi) / 2) : ''), el('span', null, fmt(hi))));
   }

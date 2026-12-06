@@ -43,8 +43,8 @@ export function countText(factors, paramName) {
   const total = trainingsOf(factors);
   const part = (f) => {
     if (f.name === 'model') return tn('tr.factor_models', f.count);
-    if (f.name === 'fold') return t('tr.factor_folds', { n: num(f.count) });
-    return t('tr.factor_values', { n: num(f.count), name: paramName(f.name) });
+    if (f.name === 'fold') return tn('tr.factor_folds', f.count);
+    return tn('tr.factor_values', f.count, { name: paramName(f.name) });
   };
   return factors.length > 1 ? t('tr.count_eq', { total: tn('tr.trainings', total), parts: factors.map(part).join(' × ') }) : tn('tr.trainings', total);
 }
@@ -72,7 +72,7 @@ export function estimateText(plan) {
   const e = plan.estimate;
   if (e && e.seconds != null) {
     const range = durationText(e.seconds_low) === durationText(e.seconds_high) ? durationText(e.seconds) : t('tr.est_range', { low: durationText(e.seconds_low), high: durationText(e.seconds_high) });
-    parts.push(t(e.basis === 'history' ? 'tr.est_history' : 'tr.est_similar', { range, n: num(e.runs || 0) }));
+    parts.push(tn(e.basis === 'history' ? 'tr.est_history' : 'tr.est_similar', e.runs || 0, { range }));
   } else if (plan.epochs) {
     parts.push(t('tr.est_none', { trainings: tn('tr.trainings', plan.count), epochs: num(plan.epochs) }));
   }

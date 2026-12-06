@@ -17,7 +17,7 @@ import { segModeOf, trainKinds } from './seg_mode.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
-import { LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
+import { I18N, LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
@@ -248,7 +248,11 @@ export function trainingPanel(page) {
   /* a run's failure and warnings in the interface language, by their codes; the server's own words for a run made
      before the codes (#560) */
   const runError = (r) => jobFailure(r);
-  const warningText = (w) => (w.code ? tr(`tr.warn.${w.code}`, w.message, errorParams(w.params)) : w.message);
+  const warningText = (w) => {
+    if (!w.code) return w.message;
+    if (`tr.warn.${w.code}_other` in I18N) return tn(`tr.warn.${w.code}`, (w.params || {}).n, errorParams(w.params));
+    return tr(`tr.warn.${w.code}`, w.message, errorParams(w.params));
+  };
   function warningsBlock(r) {
     const list = (r.warnings || []).map(warningText).filter(Boolean);
     return list.length
@@ -1225,8 +1229,8 @@ export function trainingPanel(page) {
       if (grid && !bad) {
         const level = levelOf(total, limits);
         if (factors.every((f) => f.name === 'fold')) { summary.textContent = t('tr.grid_need'); summary.classList.add('bad'); blocked = true; }
-        else if (level === 'over') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${t('tr.trainings_max', { n: limits.max })}`; summary.classList.add('bad'); blocked = true; }
-        else if (level === 'warn') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${t('tr.near_limit', { n: limits.max })}`; summary.classList.add('warn'); }
+        else if (level === 'over') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${tn('tr.trainings_max', limits.max)}`; summary.classList.add('bad'); blocked = true; }
+        else if (level === 'warn') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${tn('tr.near_limit', limits.max)}`; summary.classList.add('warn'); }
         else { summary.textContent = countText(factors, (n) => lower(paramName(n))); summary.classList.add('ok'); }
       } else if (grid) summary.textContent = '';
       else if (folds > 1) { summary.textContent = t('tr.folds_runs', { k: folds }); summary.classList.add('ok'); }

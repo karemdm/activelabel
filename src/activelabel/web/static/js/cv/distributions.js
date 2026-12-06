@@ -2,7 +2,7 @@
  * image, box sizes) and the class balance of the parts of a split. The numbers come from
  * GET /projects/{id}/curation/distributions and from the split preview. */
 import { el, fill } from '../shell/dom.js';
-import { num, t, tr } from '../shell/i18n.js';
+import { num, t, tn, tr } from '../shell/i18n.js';
 
 export const SHOWN = 8;
 const pct = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
@@ -47,7 +47,7 @@ export function distributionsBlock(data) {
       label: c.name,
       value: classification ? c.images : c.objects,
       text: classification ? num(c.images) : `${num(c.objects)} · ${num(c.images)}`,
-      title: t('dist.class_title', { name: c.name, objects: num(c.objects), images: num(c.images) }),
+      title: tn('dist.class_title', c.images, { name: c.name, objects: num(c.objects) }),
     }));
     fill(classBox, chart(classification ? t('dist.images_per_class') : t('dist.objects_per_class'), all ? rows : rows.slice(0, SHOWN),
       classification ? null : t('dist.classes_note')));

@@ -21,7 +21,7 @@ setMessages({
   'uniq.failed': 'Failed: {error}',
   'uniq.interrupted': 'closed',
   'uniq.cancelled': 'Cancelled',
-  'uniq.summary': '{n} images scored.',
+  'uniq.summary_one': '{n} image scored.', 'uniq.summary_other': '{n} images scored.',
   'uniq.missing': '{n} are not on the map.',
   'uniq.outdated': 'Outdated scores',
   'uniq.other_model': 'Scores of another model',

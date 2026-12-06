@@ -48,7 +48,7 @@ export function openLeakPairs(report, projectId) {
     el('div', { class: 'dialog-body' },
       el('h2', null, t('leaks.title')),
       el('p', null, tn('leaks.found', report.pairs, { n: num(report.pairs), images: num(report.images) })),
-      examples.length < report.pairs ? el('p', { class: 'muted' }, t('leaks.more', { shown: num(examples.length), n: num(report.pairs) })) : null,
+      examples.length < report.pairs ? el('p', { class: 'muted' }, tn('leaks.more', report.pairs, { shown: num(examples.length) })) : null,
       el('ul', { class: 'leak-pairs' }, ...examples.map(row)),
       el('p', { class: 'muted' }, t('leaks.fix')),
       el('div', { class: 'form-actions' }, close)));
