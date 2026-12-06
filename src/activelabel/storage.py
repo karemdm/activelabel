@@ -138,7 +138,7 @@ def write_json(path: Path, data: Any, indent: int | None = 1) -> None:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=indent)
+            handle.write(json.dumps(data, ensure_ascii=False, indent=indent))  # one go: json.dump is slower
             handle.flush()
             os.fsync(handle.fileno())
         _retry(lambda: os.replace(tmp, path))

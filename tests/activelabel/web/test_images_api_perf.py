@@ -26,9 +26,10 @@ from activelabel.tasks_store import ImageTask
 IMAGES = 50_000
 PAGE = 240
 #: Regression guards, about three times the CPU time measured on a laptop (page 1.0 s, filtered page with
-#: facets 2.2 s, save of one label 3.6 s): a page still builds every record and reads every label.
+#: facets 2.2 s, save of one label 1.7 s): a page still builds every record and reads every label. The save
+#: was 3.6 s before the labels were copied and written field by field and the JSON encoded in one go (#1009).
 MAX_PAGE_SECONDS = 6.0
-MAX_SAVE_SECONDS = 10.0
+MAX_SAVE_SECONDS = 5.0
 
 pytestmark = [
     pytest.mark.perf,

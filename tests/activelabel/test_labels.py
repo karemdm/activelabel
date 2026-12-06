@@ -113,6 +113,67 @@ def test_load_annotations_returns_an_editable_copy(tmp_path):
     assert again.images["a.jpg"][0].bbox[0] == 0.1
 
 
+def test_a_label_copy_and_its_dict_share_nothing_with_it():
+    full = Label(
+        "p",
+        bbox=[0.1, 0.1, 0.2, 0.2],
+        polygons=[[[0, 0], [1, 0], [1, 1]]],
+        keypoints=[[0.5, 0.5, 2]],
+        score=0.9,
+        track=3,
+        model="m1",
+        value=None,
+        tags=["t"],
+        attributes={"color": "red"},
+    )
+    twin = full.copy()
+    assert twin == full
+    data = full.as_dict()
+    assert list(data) == [
+        "label",
+        "bbox",
+        "polygons",
+        "keypoints",
+        "score",
+        "track",
+        "model",
+        "tags",
+        "attributes",
+    ]
+    for edited in (twin, Label.from_dict(data)):
+        edited.bbox[0] = 0.9
+        edited.polygons[0][0][0] = 0.9
+        edited.keypoints[0][0] = 0.9
+        edited.tags.append("u")
+        edited.attributes["color"] = "blue"
+    data["bbox"][1] = 0.9
+    assert full == Label(
+        "p",
+        bbox=[0.1, 0.1, 0.2, 0.2],
+        polygons=[[[0, 0], [1, 0], [1, 1]]],
+        keypoints=[[0.5, 0.5, 2]],
+        score=0.9,
+        track=3,
+        model="m1",
+        value=None,
+        tags=["t"],
+        attributes={"color": "red"},
+    )
+
+
+def test_an_annotation_set_copy_is_independent():
+    original = AnnotationSet(Task.DETECTION, ["cat"], {"a": [Label("cat", bbox=[0, 0, 1, 1])]}, {"from": "x"})
+    twin = original.copy()
+    assert twin == original
+    twin.classes.append("dog")
+    twin.images["a"][0].bbox[0] = 0.5
+    twin.images["b"] = []
+    twin.source["from"] = "y"
+    assert original == AnnotationSet(
+        Task.DETECTION, ["cat"], {"a": [Label("cat", bbox=[0, 0, 1, 1])]}, {"from": "x"}
+    )
+
+
 def test_cache_invalidated_after_save(tmp_path):
     _saved(tmp_path, label="cat")
     assert load_annotations_readonly(tmp_path).classes == ["cat"]
