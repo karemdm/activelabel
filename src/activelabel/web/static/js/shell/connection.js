@@ -1,4 +1,4 @@
-/* The warning at the top of the page while the server cannot be reached: it says so once, asks the server again
+/* The warning at the top of the page content while the server cannot be reached: it says so once, asks the server again
    every 5 s (or at once with its button) and goes away with a short message when the server answers. */
 import { api } from './api.js';
 import { el, icon } from './dom.js';
@@ -21,7 +21,7 @@ export function initConnection() {
     icon('warning', 18),
     el('span', { class: 'conn-text' }, t('conn.lost')),
     el('button', { type: 'button', class: 'btn small', onclick: () => pinger.start() }, t('conn.retry')));
-  document.body.appendChild(banner);
+  (document.getElementById('main') || document.body).prepend(banner);   // in the page, above its content: it covers no panel
   onConnection((up) => {
     banner.hidden = up;
     if (up) {
