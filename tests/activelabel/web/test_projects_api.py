@@ -278,6 +278,12 @@ def test_removing_used_classes_needs_a_decision(tmp_path):
     assert client.get("/api/projects/1").json()["classes"] == []
 
 
+def test_class_names_are_validated_before_the_classes_in_use(tmp_path):
+    client, _, _ = setup(tmp_path)
+    response = client.patch("/api/projects/1", json={"classes": ["Cat", "x" * 300]})
+    assert response.status_code == 400 and response.json()["code"] == "class_name_too_long"
+
+
 def test_remove_class_annotations(tmp_path):
     client, state, ids = setup(tmp_path)
     response = client.patch(

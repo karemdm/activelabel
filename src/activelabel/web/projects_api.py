@@ -25,7 +25,7 @@ from activelabel.labels import (
 )
 from activelabel.optional import FIFTYONE
 from activelabel.preannotate import annotated_ids, empty_ids, image_state
-from activelabel.projects import Project, ProjectNotFound, check_class_spelling, clean_classes
+from activelabel.projects import Project, ProjectNotFound, check_class_spelling, check_classes, clean_classes
 from activelabel.renames import case_renames, rename_classes
 from activelabel.storage import DamagedFile
 from activelabel.tasks import Task
@@ -312,7 +312,8 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
 
     Removing classes that the ground truth still uses needs ``classes_action: "remove_annotations"``
     (a backup copy is kept); otherwise HTTP 409 ``classes_in_use``. Adding or reordering classes never
-    needs a decision. The task decision is checked first.
+    needs a decision. The task decision is checked first; the class names are validated before both
+    (``class_name_too_long``, ``class_name_invalid``, ``too_many_classes``).
 
     The change waits for no running job (HTTP 409). Changing the task or the classes also waits for
     training, ONNX export and pre-annotation of the project (HTTP 409 ``busy_training``): they read both.
@@ -332,6 +333,9 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
     if body.classes is not None:
         try:
             check_class_spelling(body.classes, project.classes)
+            check_classes(
+                body.classes
+            )  # the names are valid before the annotations that use them are asked about
         except ValueError as exc:
             raise bad_request(exc) from exc
     changes_labels = (body.task is not None and body.task is not project.task) or (
