@@ -6,8 +6,11 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.curation.distributions import distributions
 from activelabel.curation.issues import BLURRY, BRIGHT, DARK, ISSUES, LOW_CONTRAST, NEAR_DUPLICATE
 from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.labels import AnnotationSet
+from activelabel.tasks import Task
 
 BINS = 20
 HISTOGRAM_METRICS = ("brightness", "contrast", "sharpness")
@@ -61,6 +64,38 @@ def summary(manifest: Manifest) -> dict[str, Any]:
             metric: _histogram([r.metrics[metric] for r in active if metric in r.metrics])
             for metric in HISTOGRAM_METRICS
         },
+    }
+
+
+def project_summary(
+    annotations: AnnotationSet | None, manifest: Manifest, classes: list[str], task: Task
+) -> dict[str, Any]:
+    """The totals of a project's health cards in one answer (#902): images, issues, classes, coverage.
+
+    Excluded images are left out of everything but ``totals``.
+
+    Args:
+        annotations: the ground truth of the project, or None when there is none yet.
+        manifest: images of the project.
+        classes: classes of the project (listed even with no image).
+        task: task of the project.
+
+    Returns:
+        ``{"totals": {images, active, excluded, measured}, "issues": {name: images}, "annotated",
+        "without_annotations", "coverage" (annotated / active, 0 without images), "boxes",
+        "classes": [{"name", "images", "objects"}] (most objects first)}``.
+    """
+    quality = summary(manifest)
+    counts = distributions(annotations, manifest, classes, task)
+    active = quality["totals"]["active"]
+    return {
+        "totals": quality["totals"],
+        "issues": quality["issues"],
+        "annotated": counts["annotated"],
+        "without_annotations": counts["without_annotations"],
+        "coverage": counts["annotated"] / active if active else 0.0,
+        "boxes": counts["boxes"],
+        "classes": counts["classes"],
     }
 
 

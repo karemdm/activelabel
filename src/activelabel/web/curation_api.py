@@ -19,6 +19,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs import Job, Progress
 from activelabel.labels import (
     load_annotations,
+    load_annotations_readonly,
 )
 from activelabel.projects import ProjectNotFound
 from activelabel.scheduler import CPU
@@ -163,6 +164,24 @@ def curation_overview(project_id: int, state: AppState = STATE) -> dict[str, Any
         The curation summary (see :func:`_curation`).
     """
     return _curation(state, project_id)
+
+
+@router.get("/projects/{project_id}/summary")
+def project_summary(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """Totals for the health cards of a project: images, issues by type, classes and annotation coverage.
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        See :func:`activelabel.curation.summary.project_summary`.
+    """
+    project = state.project(project_id)
+    annotations = load_annotations_readonly(state.store.dir(project_id))
+    return curation_summary.project_summary(
+        annotations, state.manifest(project_id), project.classes, project.task
+    )
 
 
 @router.get("/projects/{project_id}/curation/distributions")

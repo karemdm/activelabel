@@ -2,8 +2,16 @@ from curation_images import LIMITS, build
 
 from activelabel.curation.issues import BLURRY, DARK, NEAR_DUPLICATE, flag_issues
 from activelabel.curation.quality import measure_images
-from activelabel.curation.summary import _histogram, _worth_excluding, suggest_exclusions, summary
+from activelabel.curation.summary import (
+    _histogram,
+    _worth_excluding,
+    project_summary,
+    suggest_exclusions,
+    summary,
+)
 from activelabel.images.manifest import EXCLUDED, ImageRecord
+from activelabel.labels import AnnotationSet, Label
+from activelabel.tasks import Task
 
 
 def test_summary(tmp_path):
@@ -43,3 +51,31 @@ def test_suggest_exclusions_skips_excluded_images(tmp_path):
     assert suggest_exclusions(manifest) == ["dark"]
     manifest.set_status(["dark"], EXCLUDED, "x")
     assert suggest_exclusions(manifest) == []
+
+
+def test_the_project_summary_has_classes_coverage_and_issues(tmp_path):
+    manifest = build(tmp_path)
+    manifest.update(
+        {"dark": {"issues": [DARK]}, "wide": {"status": EXCLUDED, "issues": [BLURRY]}}
+    )  # wide: excluded
+    labels = {
+        "ok1": [Label("cat", bbox=[0, 0, 0.1, 0.1]), Label("dog", bbox=[0, 0, 0.2, 0.2])],
+        "ok2": [Label("cat", bbox=[0, 0, 0.1, 0.1])],
+    }
+    found = project_summary(
+        AnnotationSet(Task.DETECTION, ["cat", "dog"], labels, {}),
+        manifest,
+        ["cat", "dog", "bird"],
+        Task.DETECTION,
+    )
+    assert found["totals"]["active"] == 6 and found["totals"]["excluded"] == 1
+    assert found["issues"][DARK] == 1 and found["issues"][BLURRY] == 0
+    assert (found["annotated"], found["without_annotations"], found["boxes"]) == (2, 4, 3)
+    assert found["coverage"] == 2 / 6
+    assert found["classes"] == [
+        {"name": "cat", "objects": 2, "images": 2},
+        {"name": "dog", "objects": 1, "images": 1},
+        {"name": "bird", "objects": 0, "images": 0},
+    ]
+    empty = project_summary(None, type(manifest)(tmp_path / "none"), [], Task.CLASSIFICATION)
+    assert empty["coverage"] == 0.0 and empty["classes"] == []
