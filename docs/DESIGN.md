@@ -65,7 +65,9 @@ Principles (from what went wrong in the previous tool):
   phone. The runs of the Training step use it, with a filter by text and tags and the cards as the other view.
 - **Charts by epoch**: `lineChart` in `cv/line_chart.js` puts round ticks on both axes, a crosshair and a tooltip
   with every series at the epoch under the pointer, or chosen with the arrow keys (Home and End go to the ends,
-  Escape hides it), a legend, and optionally the name of each series at the end of its line.
+  Escape hides it), a legend, and optionally the name of each series at the end of its line. Compared runs take
+  `--series-1`, `--series-3` and `--series-7` in the order they were chosen and keep them while chosen, whatever
+  the filter; the same colour marks the run's checkbox in the table.
 - **Blocked steps**: a step that cannot start yet (Training without a dataset version, Pre-annotate without a
   model, CVAT without a connection, an annotations summary with nothing) shows one component, `blockedState`
   in `shell/widgets.js`: the step's title, then a callout with an icon, the sentence that says what is missing

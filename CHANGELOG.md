@@ -29,7 +29,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   the cards stay one click away. The details of a run show its name, tags and note and edit them in place (the
   server's limits are shown under the form when passed), and the curves export their epochs with *Exportar CSV*.
   The curves have round ticks, a crosshair and a tooltip with every line at the epoch under the pointer (also with
-  the arrow keys once the chart has the focus), and sit in one column on a phone.
+  the arrow keys once the chart has the focus), and sit in one column on a phone. Above the runs, a stats strip
+  gives the best result, the number of runs (running and failed among them) and the total training time. The
+  first three runs chosen for the comparison get their curves side by side, each run in its own colour (also beside
+  its checkbox) with its number at the end of the line, and *Exportar CSV* saves the series shown.
 - A connection warning (#868): while the server cannot be reached, one warning at the top of the page says so
   and tries again (or at once with *Try now*), instead of an error at every read; the screens read again as soon
   as it answers, and the job queue says it could not be read instead of "nothing running".

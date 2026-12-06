@@ -52,6 +52,7 @@ export function filterRuns(runs, { text = '', tags = [] } = {}) {
  * @param {(v: number) => string} o.fmtVal Formats a result.
  * @param {(r: object) => (number|null)} o.durationMs How long a run took (or has taken).
  * @param {(ms: number) => string} o.fmtDuration Formats a duration.
+ * @param {(n: number) => (string|null)} [o.colorOf] The colour of a run's curves in the comparison, if drawn.
  * @returns {HTMLElement} The table.
  */
 export function runsTable(o) {
@@ -61,7 +62,9 @@ export function runsTable(o) {
     : null);
   const columns = [
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('rt.compare')),
-      cell: (r) => (o.comparable(r) ? compareCheck({ id: `run-${r.number}-tcmp`, label: runName(r.number), checked: o.chosen.has(r.number), onChange: (on) => o.onChoose(r.number, on) }) : null) },
+      cell: (r) => (o.comparable(r) ? el('span', { class: 'rt-cmp' },
+        compareCheck({ id: `run-${r.number}-tcmp`, label: runName(r.number), checked: o.chosen.has(r.number), onChange: (on) => o.onChoose(r.number, on) }),
+        o.colorOf && o.colorOf(r.number) ? el('span', { class: `tr-swatch ${o.colorOf(r.number)}`, 'aria-hidden': 'true' }) : null) : null) },
     { key: 'number', label: t('rt.run'), numeric: true, value: (r) => r.number,
       cell: (r) => el('button', { type: 'button', class: 'rt-open', 'data-act': 'detail', onclick: () => o.onOpen(r.number) }, runName(r.number)) },
     { key: 'name', label: t('rt.name'), value: (r) => r.name || '',
@@ -82,4 +85,28 @@ export function runsTable(o) {
     columns, rows: o.runs, sort: o.sort, onSort: o.onSort, caption: t('rt.caption'), className: 'rt-table',
     rowKey: (r) => String(r.number), rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
   });
+}
+
+/**
+ * The figures of the stats strip above the runs: the best result (when every run has the same metric), how many
+ * runs there are (running and failed among them) and how long they trained.
+ *
+ * @param {object[]} runs The runs.
+ * @param {(r: object) => (number|null)} durationMs How long a run took (or has taken).
+ * @param {boolean} ranked Whether the best results of the runs compare (one metric for all).
+ * @returns {{best: (object|null), total: number, running: number, failed: number, totalMs: number, timed: number}}
+ *   `best` is the run with the highest result; `timed` counts the runs with a duration.
+ */
+export function runStats(runs, durationMs, ranked) {
+  const scored = ranked ? runs.filter((r) => r.best && Number.isFinite(r.best.value)) : [];
+  const best = scored.reduce((a, r) => (!a || r.best.value > a.best.value ? r : a), null);
+  const times = runs.map(durationMs).filter((ms) => Number.isFinite(ms) && ms > 0);
+  return {
+    best,
+    total: runs.length,
+    running: runs.filter((r) => r.status === 'running' || r.status === 'queued').length,
+    failed: runs.filter((r) => r.status === 'failed').length,
+    totalMs: times.reduce((a, b) => a + b, 0),
+    timed: times.length,
+  };
 }

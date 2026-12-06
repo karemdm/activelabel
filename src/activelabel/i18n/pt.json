@@ -3134,5 +3134,14 @@
   "rl.tags_help": "Separe as tags por vírgula.",
   "rl.empty": "Sem nome, tags ou nota. Use Editar para achar este treino depois.",
   "rl.saved": "Nome, tags e nota salvos.",
-  "chart.keys": "Use as setas para ler os valores de cada epoch."
+  "chart.keys": "Use as setas para ler os valores de cada epoch.",
+  "rs.best": "Melhor {metric}",
+  "rs.runs": "Treinos",
+  "rs.time": "Tempo total de treino",
+  "rs.running": "{n} em andamento",
+  "rs.failed": "{n} com falha",
+  "rs.mean": "média de {time} por treino",
+  "cc.title": "Curvas dos treinos comparados",
+  "cc.more": "As curvas mostram os {n} primeiros treinos escolhidos.",
+  "cc.epoch": "epoch"
 }
