@@ -169,3 +169,11 @@ def test_with_one_target_or_r2_the_metric_itself_selects(worker):
     assert worker.selection_key("r2", ["age", "mass"]) == "r2"
     one = worker.evaluation([[1.0], [3.0]], [[2.0], [3.0]], ["age"])
     assert one["rmse"] == pytest.approx(math.sqrt(0.5)) and one["rmse_norm"] == one["rmse"]  # spread 1
+
+
+def test_the_training_loader_never_ends_with_one_image(worker):
+    """#998: the same guard as the other training loaders."""
+    items = [{"path": "x.png", "values": [1.0]}] * 5
+    gen, stats = worker.torch.Generator(), ([0.0], [1.0])
+    assert len(worker.make_loader(items, None, True, stats, 4, 0, gen)) == 1
+    assert len(worker.make_loader(items, None, False, stats, 4, 0, gen)) == 2

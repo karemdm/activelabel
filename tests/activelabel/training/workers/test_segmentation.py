@@ -374,3 +374,11 @@ def test_the_best_epoch_follows_the_direction_of_the_metric(worker, tmp_path, mo
         "augmentations": [], "digest": "d", "lower_is_better": lower,
     }  # fmt: skip
     assert worker.train(spec)["best_epoch"] == best
+
+
+def test_the_training_loader_never_ends_with_one_image(worker):
+    """#998: the guard segmentation had is now the shared one."""
+    items = [{"path": "x.png", "regions": []}] * 5
+    gen = worker.torch.Generator()
+    assert len(worker.make_loader(items, None, True, ["a"], 64, "stretch", 4, 0, gen)) == 1
+    assert len(worker.make_loader(items, None, False, ["a"], 64, "stretch", 4, 0, gen)) == 2

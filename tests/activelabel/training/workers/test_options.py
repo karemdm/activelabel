@@ -593,3 +593,29 @@ def test_the_reproducibility_record_names_the_seed_and_the_software(o, torch):
     assert record["seed"] == 7 and record["deterministic"] is True
     assert record["torch"] == torch.__version__ and record["numpy"] == np.__version__
     assert {"python", "platform", "cuda", "cudnn", "loader_seeds"} <= set(record)
+
+
+# -- batch of one image (#998) ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("count", "batch_size", "train", "drop"),
+    [
+        (5, 4, True, True),  # 4 + 1: the single image is dropped
+        (9, 4, True, True),
+        (5, 4, False, False),  # evaluation keeps every image
+        (8, 4, True, False),
+        (6, 4, True, False),
+        (1, 4, True, False),  # no full batch would remain
+        (3, 1, True, False),
+    ],
+)
+def test_the_training_loader_drops_a_last_batch_of_one_image(o, count, batch_size, train, drop):
+    assert o.drop_last_batch(count, batch_size, train) is drop
+
+
+def test_batch_norm_on_one_image_fails_with_a_code(o, torch):
+    norm = torch.nn.BatchNorm1d(2).train()
+    with pytest.raises(ValueError) as caught:
+        norm(torch.zeros(1, 2))
+    assert o.coded(caught.value) == {"code": "single_image_batch", "params": {}}

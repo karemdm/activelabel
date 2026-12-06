@@ -135,6 +135,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **GoogLeNet and Inception V3 train from pretrained weights** (#993). "Transfer" and "finetune" stopped
   at the start: the weights include the auxiliary heads, so the network is now built with them and the heads
   are removed afterwards.
+- **Training no longer stops when the last batch holds a single image** (#998). Classification, detection
+  (instance and keypoints too) and regression now drop that batch in training, as segmentation already did,
+  through one shared rule; a batch of one image that still happens (a training part of one image, a batch size of 1)
+  fails with `single_image_batch` instead of an uncoded PyTorch message.
 - **A saved CVAT or FiftyOne address that is not http(s) no longer reaches the page** (#903). Saving already
   refused it, but a `tools.json` from an older version or edited by hand could hold a `javascript:` or `data:`
   address, and the links to CVAT tasks and jobs were built from it. Such an address now reads as empty: the
