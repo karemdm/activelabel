@@ -517,3 +517,70 @@ def test_the_plan_of_a_single_run_and_of_a_wrong_selection(tmp_path):
     odd = client.post(PLAN, json={"dataset": "x", "models": "yolo26n", "grid": []}).json()
     assert odd["count"] == 1 and odd["error"]["code"] == "models_not_list"
     assert client.post("/api/projects/9/training/plan", json={}).status_code == 404
+
+
+def test_describe_run_name_note_tags(tmp_path):
+    client, _ = _setup(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    fresh = client.get(f"{RUNS}/1").json()
+    assert fresh["name"] == "" and fresh["note"] == "" and fresh["tags"] == []
+    done = client.patch(f"{RUNS}/1", json={"name": " Strong aug ", "tags": ["x", "X", "y"]})
+    assert done.status_code == 200, done.text
+    assert done.json()["name"] == "Strong aug" and done.json()["tags"] == ["x", "y"]
+    assert done.json()["model"] == "fasterrcnn_resnet50_fpn"
+    assert client.patch(f"{RUNS}/1", json={"note": "good"}).json()["name"] == "Strong aug"
+    listed = client.get(RUNS).json()["runs"][0]
+    assert (listed["name"], listed["note"], listed["tags"]) == ("Strong aug", "good", ["x", "y"])
+    assert client.get(f"{RUNS}/1").json()["note"] == "good"
+    assert client.post(f"{RUNS}/1/reproduce").json()["name"] == ""  # a new run starts unnamed
+
+
+def test_describe_run_refusals_have_codes(tmp_path):
+    client, _ = _setup(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    long_name = client.patch(f"{RUNS}/1", json={"name": "x" * 81})
+    assert long_name.status_code == 400
+    assert long_name.json()["code"] == "run_name_too_long" and long_name.json()["params"] == {"max": 80}
+    assert client.patch(f"{RUNS}/1", json={"tags": "a"}).json()["code"] == "run_tags_invalid"
+    assert client.patch(f"{RUNS}/1", json={}).json()["code"] == "run_labels_missing"
+    assert client.patch(f"{RUNS}/9", json={"name": "a"}).json()["code"] == "run_not_found"
+    assert client.get(f"{RUNS}/1").json()["name"] == ""
+
+
+def test_export_runs_csv_in_both_languages(tmp_path):
+    client, state = _setup(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    client.patch(f"{RUNS}/1", json={"name": "A;B", "tags": ["t1", "t2"]})
+    store = RunStore(state.store.dir(1))
+    store.update(1, status="done", started="2026-01-01T10:00:00+00:00", finished="2026-01-01T10:00:30+00:00")
+    (store.path(1) / "results.json").write_text(
+        json.dumps({"metric": "map50_95", "val": {"map50_95": 0.5}}), encoding="utf-8"
+    )
+    pt = client.get("/api/projects/1/runs.csv", params={"lang": "pt"})
+    assert pt.status_code == 200 and pt.headers["content-type"].startswith("text/csv")
+    assert "runs-1.csv" in pt.headers["content-disposition"]
+    assert pt.content.startswith(b"\xef\xbb\xbf")
+    lines = pt.content.decode("utf-8-sig").split("\r\n")
+    assert lines[0].startswith("Treino;Nome;Tags") and len(lines) == 3 and lines[2] == ""
+    assert '"A;B"' in lines[1] and ";0,5;" in lines[1] and ";30,0;" in lines[1]
+    en = client.get("/api/projects/1/runs.csv", params={"lang": "en"}).content.decode("utf-8-sig")
+    assert en.startswith("Run,Name,Tags") and ",0.5," in en and ",30.0," in en
+    by_header = client.get("/api/projects/1/runs.csv", headers={"accept-language": "pt-BR"})
+    assert by_header.content.decode("utf-8-sig").startswith("Treino;")
+    assert client.get("/api/projects/9/runs.csv").status_code == 404
+
+
+def test_export_metrics_csv(tmp_path):
+    client, state = _setup(tmp_path)
+    client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})
+    empty = client.get(f"{RUNS}/1/metrics.csv", params={"lang": "en"})
+    assert empty.status_code == 200 and empty.content == b"\xef\xbb\xbf"
+    store = RunStore(state.store.dir(1))
+    (store.path(1) / "metrics.jsonl").write_text(
+        '{"epoch": 1, "loss": 0.5}\n{"epoch": 2, "loss": 0.25}\n', encoding="utf-8"
+    )
+    pt = client.get(f"{RUNS}/1/metrics.csv", params={"lang": "pt"})
+    assert "run-1-metrics.csv" in pt.headers["content-disposition"]
+    assert pt.content.decode("utf-8-sig") == "epoch;loss\r\n1;0,5\r\n2;0,25\r\n"
+    assert client.get(f"{RUNS}/1/metrics.csv", params={"child": "c1"}).json()["code"] == "run_not_found"
+    assert client.get(f"{RUNS}/9/metrics.csv").status_code == 404

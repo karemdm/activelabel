@@ -18,7 +18,13 @@ SRC = Path(__file__).resolve().parents[3] / "src" / "activelabel"
 WEB = SRC / "web"
 
 # keys that the interface does not write itself (keep each with its reason)
-SERVER_KEYS: dict[str, str] = {}
+SERVER_KEYS: dict[str, str] = {
+    f"export.runs.{column}": "title of a column of the runs CSV, written by the server"
+    for column in (
+        "number name tags note status created started finished duration model start mode dataset "
+        "fingerprint fold metric val test device"
+    ).split()
+}
 
 QUOTED = re.compile(r"['\"`]([A-Za-z0-9_]+(?:\.[A-Za-z0-9_\-]+)+)['\"`]")
 BUILT = re.compile(r"`([A-Za-z0-9_]+\.[A-Za-z0-9_.]*)\$\{")

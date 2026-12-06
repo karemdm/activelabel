@@ -13,11 +13,17 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from activelabel.errors import CodedError
 from activelabel.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.storage import now, read_json, write_json
 from activelabel.training.config import RunConfig
 
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
+#: Longest name, note and tag of a run (characters) and most tags a run keeps.
+MAX_NAME = 80
+MAX_NOTE = 500
+MAX_TAG = 30
+MAX_TAGS = 10
 
 _LOCKS: dict[Path, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -54,6 +60,80 @@ def read_jsonl(file: Path) -> list[dict[str, Any]]:
         except ValueError:
             continue
     return out
+
+
+def _no_labels() -> dict[str, Any]:
+    """The name, note and tags of a run that has none yet (new lists each time).
+
+    Returns:
+        ``{name: "", note: "", tags: []}``.
+    """
+    return {"name": "", "note": "", "tags": []}
+
+
+def with_labels(run: dict[str, Any]) -> dict[str, Any]:
+    """A run with its name, note and tags (an old ``run.json`` has none: they are empty).
+
+    Args:
+        run: the ``run.json`` content.
+
+    Returns:
+        A copy with ``name``, ``note`` and ``tags`` always present.
+    """
+    return {**_no_labels(), **run}
+
+
+def _text(value: Any, limit: int, code: str) -> str:
+    """A trimmed text of at most ``limit`` characters.
+
+    Args:
+        value: the text sent (``None`` counts as empty).
+        limit: most characters allowed.
+        code: error code when it is too long.
+
+    Returns:
+        The text without the spaces around it.
+
+    Raises:
+        CodedError: ``run_text_invalid`` when it is not text, or ``code`` when it is too long.
+    """
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise CodedError("run_text_invalid", "The name and the note of a run are text.")
+    text = value.strip()
+    if len(text) > limit:
+        raise CodedError(code, f"At most {limit} characters.", max=limit)
+    return text
+
+
+def clean_tags(value: Any) -> list[str]:
+    """Tags of a run: trimmed, without empty ones or repeats (letter case ignored, the first spelling stays).
+
+    Args:
+        value: the list sent (``None`` counts as no tags).
+
+    Returns:
+        The clean tags, in the order given.
+
+    Raises:
+        CodedError: ``run_tags_invalid`` when it is not a list of text, ``run_tag_too_long`` or
+            ``run_tags_too_many`` when a limit is passed.
+    """
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(t, str) for t in value):
+        raise CodedError("run_tags_invalid", "The tags of a run are a list of text.")
+    out: dict[str, str] = {}
+    for raw in value:
+        tag = " ".join(raw.split())
+        if len(tag) > MAX_TAG:
+            raise CodedError("run_tag_too_long", f"A tag has at most {MAX_TAG} characters.", max=MAX_TAG)
+        if tag:
+            out.setdefault(tag.casefold(), tag)
+    if len(out) > MAX_TAGS:
+        raise CodedError("run_tags_too_many", f"At most {MAX_TAGS} tags.", max=MAX_TAGS)
+    return list(out.values())
 
 
 class RunNotFound(KeyError):
@@ -137,6 +217,7 @@ class RunStore:
                 "created": now(),
                 "children": [],
                 "device_choice": device,
+                **_no_labels(),
             }
             write_json(folder / "run.json", run)
             write_json(counter_file, {"next": number + 1})
@@ -154,7 +235,7 @@ class RunStore:
         Raises:
             RunNotFound: unknown number.
         """
-        return dict(read_json(self._require(number) / "run.json"))
+        return with_labels(read_json(self._require(number) / "run.json"))
 
     def config(self, number: int) -> RunConfig:
         """The saved configuration of a run.
@@ -180,7 +261,7 @@ class RunStore:
         for n in reversed(self.numbers()):
             data = read_json(self.path(n) / "run.json")
             if data:
-                out.append(data)
+                out.append(with_labels(data))
         return out
 
     def update(self, number: int, **fields: Any) -> dict[str, Any]:
@@ -204,6 +285,29 @@ class RunStore:
             run.update({k: v for k, v in fields.items() if k not in ("number", "created")})
             write_json(self.path(number) / "run.json", run)
         return run
+
+    def describe(self, number: int, **fields: Any) -> dict[str, Any]:
+        """Change the name, the note and the tags of a run (any status; the fields not given stay).
+
+        Args:
+            number: number of the run.
+            **fields: ``name``, ``note`` and ``tags``; other fields are ignored.
+
+        Returns:
+            The run after the change.
+
+        Raises:
+            RunNotFound: unknown number.
+            CodedError: a field is not text, or is longer than its limit.
+        """
+        clean: dict[str, Any] = {}
+        if "name" in fields:
+            clean["name"] = _text(fields["name"], MAX_NAME, "run_name_too_long")
+        if "note" in fields:
+            clean["note"] = _text(fields["note"], MAX_NOTE, "run_note_too_long")
+        if "tags" in fields:
+            clean["tags"] = clean_tags(fields["tags"])
+        return self.update(number, **clean)
 
     def update_child(
         self, number: int, index: int, top: dict[str, Any] | None = None, **fields: Any
