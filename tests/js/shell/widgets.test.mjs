@@ -11,11 +11,11 @@ if (!globalThis.ResizeObserver) {
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { blockedState, chipsInput, classList, classLine, dropZone, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
+const { blockedState, chipsInput, fieldError, classList, classLine, dropZone, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
   '../../../src/activelabel/web/static/js/shell/widgets.js'
 );
 
-setMessages({ 'field.classes': 'Classes', 'classes.repeated': 'Not added, already in the list: {names}', 'classes.less': 'Less', 'classes.see_all': 'See all', 'common.progress': 'Progress' }, 'en');
+setMessages({ 'field.classes': 'Classes', 'classes.repeated': 'Not added, already in the list: {names}', 'classes.too_long': 'Too long (max {max}): {names}', 'classes.less': 'Less', 'classes.see_all': 'See all', 'common.progress': 'Progress' }, 'en');
 
 const key = (input, name) => input.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true }));
 
@@ -201,4 +201,40 @@ test('the blocked state has the step title, a callout with the sentence and the 
   const small = blockedState({ title: 'CVAT', text: 'Connect CVAT.', level: 4 });
   assert.ok(small.querySelector('h4.blocked-title'));
   assert.equal(small.querySelector('.blocked-actions'), null);
+});
+
+test('chipsInput refuses a name longer than the server accepts and says so, like for a repeated one (#1053)', () => {
+  setMessages({ 'classes.repeated': 'Not added, already in the list: {names}', 'classes.too_long': 'Too long (max {max}): {names}' }, 'en');
+  const chips = chipsInput('c-long', ['gato']);
+  document.body.appendChild(chips.node);
+  const input = chips.node.querySelector('input');
+  input.value = `${'x'.repeat(101)},Gato,ave`;
+  key(input, 'Enter');
+  assert.deepEqual(chips.get(), ['gato', 'ave']);
+  const note = chips.node.querySelector('[role="status"]').textContent;
+  assert.match(note, /^Too long \(max 100\): x{20}…/);
+  assert.match(note, /Not added, already in the list: Gato$/);
+  input.value = 'y'.repeat(100);
+  key(input, 'Enter');
+  assert.equal(chips.get().length, 3);
+  chips.node.remove();
+});
+
+test('fieldError marks the field and keeps its own description until the field changes (#1053)', () => {
+  const box = document.createElement('div');
+  box.innerHTML = '<input id="fe" aria-describedby="fe-hint"><p id="fe-hint">hint</p>';
+  document.body.appendChild(box);
+  const field = box.querySelector('#fe');
+  const error = fieldError(field, 'fe-error');
+  error.show('Bad value');
+  const note = document.getElementById('fe-error');
+  assert.equal(field.getAttribute('aria-invalid'), 'true');
+  assert.equal(field.getAttribute('aria-describedby'), 'fe-hint fe-error');
+  assert.equal(note.textContent, 'Bad value');
+  assert.equal(note.hidden, false);
+  field.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(field.hasAttribute('aria-invalid'), false);
+  assert.equal(field.getAttribute('aria-describedby'), 'fe-hint');
+  assert.equal(note.hidden, true);
+  box.remove();
 });

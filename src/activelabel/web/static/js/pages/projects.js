@@ -343,7 +343,7 @@ export function projectCard(p) {
       p.description ? el('p', { class: 'project-desc' }, p.description) : null,
       el('dl', { class: 'pc-meta' },
         meta(t('project.images'), num(c.active || 0)),
-        meta(t('projects.classes'), num((p.classes || []).length)),
+        meta(t(p.task === 'regression' ? 'projects.targets' : 'projects.classes'), num((p.classes || []).length)),
         meta(t('projects.model'), '—', 'pc-model')),
       stepsBar(steps),
       el('div', { class: 'pc-foot' },

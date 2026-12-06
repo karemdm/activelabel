@@ -24,7 +24,7 @@ import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsC
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { chipsInput, classLine, emptyState, problemRow } from '../shell/widgets.js';
+import { chipsInput, classLine, emptyState, fieldError, problemRow } from '../shell/widgets.js';
 
 /** What changed when annotations came back: counts, per class, unknown classes, problems, examples. */
 export function diffView(projectId, diff) {
@@ -193,6 +193,7 @@ export function initProject() {
     const p = ctx.project;
     const nameInput = el('input', { id: 'e-name', type: 'text', value: p.name, maxlength: '100', required: true,
       'aria-describedby': ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null });
+    const nameError = fieldError(nameInput, 'e-name-error');
     const descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, p.description || '');
     const picker = taskPicker('e-task', p.task);
     /* a segmentation project chooses between objects apart and regions by class (#986): the server refuses semantic
@@ -250,7 +251,7 @@ export function initProject() {
     dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameInput.focus(); return; }
+      if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameError.show(t('new.name_required')); return; }
       save.disabled = true;
       const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get(),
         ...(picker.get() === 'keypoints' ? kp.get() : {}), ...(picker.get() === 'regression' ? {} : attrs.get()),
@@ -306,6 +307,7 @@ export function initProject() {
           if (chosen) chosen.focus();
           return;
         }
+        if (err && err.code === 'project_name_taken') nameError.show(err.message);
         toastError(err);
       }
     });
