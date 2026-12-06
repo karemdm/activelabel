@@ -212,15 +212,25 @@ def test_token_pairs_meet_wcag_aa(fg: str, bg: str, minimum: float, theme: int):
     assert ratio >= minimum, f"--{fg} on --{bg} is {ratio:.2f}:1 (needs {minimum}:1)"
 
 
+PART_SERIES = {"train": 1, "val": 3, "test": 4, "fold-2": 7, "fold-3": 5, "fold-4": 2, "fold-5": 6}
+
+
 @pytest.mark.parametrize("theme", THEMES, ids=("light", "dark"))
-def test_data_series_tints_stay_apart(theme: int):
-    """#335: train (the accent text colour) and validation (a 55% tint) are told apart from each other and
-    from the card; test is a hatch of it. Every segment also has its written label, so 2:1 is enough here
-    (the bar is not the only carrier of the information, WCAG 1.4.11)."""
-    assert "--accent-text) 55%, var(--bg-surface))" in CSS
-    accent, surface = _token("accent-text", theme), _token("bg-surface", theme)
-    tint = _mix(accent, surface, 0.55)
-    assert _ratio(tint, accent) >= 2.0 and _ratio(tint, surface) >= 2.0, tint
+def test_data_series_parts_stay_apart(theme: int):
+    """#335, #867: each part of a data split has a series colour (train, validation, test and the folds) that
+    stands out from the card at 2:1 and stays a CIELAB distance of 20 or more from every other part's. Every
+    segment also has its written label, so 2:1 is enough here
+    (WCAG 1.4.11: the bar is not the only carrier)."""
+    for part, n in PART_SERIES.items():
+        assert re.search(
+            r"\.ds-" + re.escape(part) + r"\b[^{]*\{[^}]*var\(--series-" + str(n) + r"\)", CSS
+        ), part
+    surface = _token("bg-surface", theme)
+    colours = {part: _token(f"series-{n}", theme) for part, n in PART_SERIES.items()}
+    for part, colour in colours.items():
+        assert _ratio(colour, surface) >= 2.0, f"{part} is {_ratio(colour, surface):.2f}:1 on the card"
+    for (one, a), (other, b) in itertools.combinations(colours.items(), 2):
+        assert math.dist(_lab(a), _lab(b)) >= 20, f"{one} and {other} are too close"
 
 
 def test_data_series_and_best_values_do_not_use_status_colours():
