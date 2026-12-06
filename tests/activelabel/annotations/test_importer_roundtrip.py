@@ -229,7 +229,7 @@ def make_rig(tmp_path: Path, task: str = "detection", classes: list[str] | None 
         The rig.
     """
     client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "P", "task": task, "classes": classes or []})
+    state.store.create("P", "", task, classes or [])
     paths = [make_image(tmp_path / "src" / n, size=(W, H), seed=i) for i, n in enumerate(NAMES)]
     assert upload(client, 1, paths, list(NAMES)).status_code == 200
     return Rig(client, state, task)

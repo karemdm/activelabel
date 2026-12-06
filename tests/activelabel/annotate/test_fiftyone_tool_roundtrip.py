@@ -96,10 +96,7 @@ def make_scene(tmp_path: Path, task: Task, classes: list[str], truth: dict[int, 
         The scene.
     """
     client, state = make_client(tmp_path)
-    body = {"name": "rt", "task": task.value, "classes": classes}
-    reply = client.post("/api/projects", json=body)
-    assert reply.status_code == 200, reply.text
-    pid = reply.json()["id"]
+    pid = state.store.create("rt", "", task, classes).id
     paths = [
         make_image(tmp_path / "src" / f"img{k}.png", size=SIZES[k % 2], seed=k, fmt="PNG")
         for k in range(COUNT)

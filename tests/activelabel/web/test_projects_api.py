@@ -144,7 +144,8 @@ def test_a_bad_keypoint_schema_is_refused_with_a_code(tmp_path):
     twice = client.patch("/api/projects/1", json={"keypoint_names": ["a", "A"]})
     assert twice.status_code == 400 and twice.json()["code"] == "keypoint_name_repeated"
     created = client.post(
-        "/api/projects", json={"name": "B", "task": "keypoints", "keypoint_skeleton": [[0, 1]]}
+        "/api/projects",
+        json={"name": "B", "task": "keypoints", "keypoint_names": ["a"], "keypoint_skeleton": [[0, 1]]},
     )
     assert created.status_code == 400 and created.json()["code"] == "keypoint_skeleton_invalid"
 
@@ -435,3 +436,20 @@ def test_leaving_segmentation_drops_the_mode_and_arriving_fills_the_default(tmp_
     assert arrived.json()["segmentation_mode"] == "instance"
     both = client.patch("/api/projects/1", json={"task": "detection", "segmentation_mode": "semantic"})
     assert both.status_code == 400 and both.json()["code"] == "segmentation_mode_wrong_task"
+
+
+def test_creation_needs_point_names_for_keypoints_and_targets_for_regression(tmp_path):
+    client, _, _ = _segmentation_project(tmp_path)
+    for body, code in (
+        ({"name": "K", "task": "keypoints"}, "keypoint_names_required"),
+        ({"name": "R", "task": "regression"}, "regression_targets_required"),
+    ):
+        refused = client.post("/api/projects", json=body)
+        assert refused.status_code == 400 and refused.json()["code"] == code
+    assert [p["name"] for p in client.get("/api/projects").json()] == ["P"]  # nothing was created
+    kept = client.post(
+        "/api/projects", json={"name": "K", "task": "keypoints", "keypoint_names": ["nose", "eye"]}
+    )
+    assert kept.status_code == 200 and kept.json()["keypoint_names"] == ["nose", "eye"]
+    targets = client.post("/api/projects", json={"name": "R", "task": "regression", "classes": ["age"]})
+    assert targets.status_code == 200

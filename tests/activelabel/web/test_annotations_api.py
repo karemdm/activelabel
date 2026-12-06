@@ -27,7 +27,7 @@ def _save_labels(state, labels):
 
 def setup_project(tmp_path, task="detection"):
     client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "P", "task": task})
+    state.store.create("P", "", task)
     paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
     assert upload(client, 1, paths).json()["added"] == 2
     return client, state
@@ -66,10 +66,7 @@ def coco_all(names):
 
 def new_project(tmp_path, task="classification", classes=()):
     client, state = make_client(tmp_path)
-    assert (
-        client.post("/api/projects", json={"name": "P", "task": task, "classes": list(classes)}).status_code
-        == 200
-    )
+    state.store.create("P", "", task, list(classes))
     return client, state
 
 

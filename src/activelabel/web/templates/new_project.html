@@ -20,6 +20,10 @@
     <label for="classes-input" id="classes-label">{{ t('field.classes') }}</label>
     <div id="classes-field"></div>
     <p class="hint" id="classes-hint">{{ t('new.classes_hint') }}</p>
+  <div class="field" id="kp-names-row" hidden>
+    <label for="kp-names">{{ t('kp.names') }} <span class="req">*</span></label>
+    <textarea id="kp-names" name="keypoint_names" rows="6" spellcheck="false" aria-describedby="kp-names-hint" placeholder="{{ t('kp.names_ph') }}"></textarea>
+    <p class="hint" id="kp-names-hint">{{ t('kp.names_hint') }}</p>
   </div>
   </div>
   <fieldset class="field field-task">

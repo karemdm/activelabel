@@ -93,7 +93,7 @@ The service has no login: keep the default host `127.0.0.1` unless you are on a 
 ## How it works
 
 **New project** (not a step): name, description and **type** (classification, detection,
-segmentation or keypoints). The project number is automatic. Classes are optional; they can
+segmentation, keypoints or regression). The project number is automatic. Classes are optional, except that a keypoints project asks for its point names (one per line) and a regression project for at least one target; they can
 come from the annotation files, or be typed (Enter or a comma adds a class) or pasted as a list. A project that already exists in CVAT can
 be imported instead ([docs/IMPORT.md](docs/IMPORT.md)). The project page then opens on its
 overview: the six steps in two groups, each with a marker (done, needs attention, in progress), its number and

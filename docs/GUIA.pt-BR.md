@@ -90,7 +90,7 @@ host padrão `127.0.0.1`, a não ser numa rede confiável.
 ### Criar o projeto
 
 Na lista de projetos, *Novo projeto*: nome, descrição e **tipo** (classificação, detecção,
-segmentação ou pontos-chave). O número do projeto é automático. As classes são opcionais;
+segmentação, pontos-chave ou regressão). O número do projeto é automático. As classes são opcionais, mas um projeto de pontos-chave pede os nomes dos pontos (um por linha) e um de regressão pede ao menos um alvo;
 podem vir dos arquivos de anotação, ser digitadas (Enter ou vírgula adiciona uma classe) ou coladas como lista. Num
 projeto de pontos-chave, *Editar* tem a seção *Pontos-chave*: os nomes dos pontos (um por linha, na ordem dos pontos),
 os *pares esquerda/direita* (pontos que trocam de lugar quando a imagem é espelhada; *Sugerir pelos nomes* usa nomes

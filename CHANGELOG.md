@@ -12,6 +12,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Changed
+- New project (#996): a keypoints project asks for its point names and a regression project for at least one
+  target on the form, and the server refuses to create either without them (`keypoint_names_required`,
+  `regression_targets_required`).
 - Image viewer (#851): Next and Previous (and the arrow keys) go on past the page of the grid, over the whole filter,
   reading the neighbour page when needed; closing the viewer takes the grid to the page of the last image shown,
   with focus on its thumbnail.

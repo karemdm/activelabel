@@ -308,7 +308,7 @@ def test_apply_and_discard_tell_the_tool_and_a_failing_tool_does_not_undo_them(e
 
 def test_a_keypoints_project_cannot_open_a_fiftyone_session(env):
     """#458: the App cannot edit keypoints, so the API refuses instead of only the interface."""
-    body = {"name": "k", "task": "keypoints", "classes": ["person"]}
+    body = {"name": "k", "task": "keypoints", "classes": ["person"], "keypoint_names": ["nose"]}
     pid = env.client.post("/api/projects", json=body).json()["id"]
     for scope in ("all", "task"):
         reply = env.client.post(f"/api/projects/{pid}/annotate", json={"tool": "fiftyone", "scope": scope})

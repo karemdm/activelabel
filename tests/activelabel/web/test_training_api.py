@@ -410,8 +410,9 @@ def test_a_finished_run_without_stored_alerts_gets_them_from_its_results(tmp_pat
 
 def _pose_setup(tmp_path, schema):
     client, state = make_client(tmp_path)
-    body = {"name": "P", "task": "keypoints", "classes": ["a"], **schema}
-    assert client.post("/api/projects", json=body).status_code == 200
+    state.store.create(
+        "P", "", "keypoints", ["a"], schema.get("keypoint_names", ()), schema.get("keypoint_flip_pairs")
+    )
     paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(20)]
     assert upload(client, 1, paths).status_code == 200
     ids = [r.id for r in state.manifest(1).all()]
