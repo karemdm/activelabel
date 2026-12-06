@@ -23,6 +23,7 @@ from typing import IO, Any, BinaryIO
 
 from PIL import Image, ImageOps
 
+from activelabel.errors import CodedError
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs import Cancelled, Progress
 from activelabel.storage import _retry, now
@@ -587,7 +588,7 @@ def check_folder(folder: Path, import_root: Path | None) -> Path:
         ValueError: importing by path is off, or the folder is not a folder inside the root.
     """
     if import_root is None:
-        raise ValueError("Importing by path is off: set ACTIVELABEL_IMPORT_ROOT.")
+        raise CodedError("import_path_off", "Importing by path is off: set ACTIVELABEL_IMPORT_ROOT.")
     root = import_root.resolve()
     target = Path(folder).resolve()
     if target != root and root not in target.parents:

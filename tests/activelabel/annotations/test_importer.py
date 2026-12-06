@@ -16,6 +16,7 @@ from activelabel.annotations import (
 )
 from activelabel.annotations.importer import _attribute_changes
 from activelabel.annotations.models import ParseResult
+from activelabel.errors import CodedError
 from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task
@@ -69,8 +70,9 @@ def test_apply_import_replace_and_cleanup(proj):
 def test_apply_refuses_import_on_mismatch(proj):
     store, project, manifest = proj
     token = stage(store.dir(project.id), [coco_file("seg")])
-    with pytest.raises(ValueError, match="not possible"):
+    with pytest.raises(CodedError, match="not possible") as raised:
         apply(store, project.id, manifest, token, "import")
+    assert raised.value.code == "annotation_action_not_possible"
 
 
 def test_apply_change_task_and_new_classes(proj):
@@ -112,8 +114,12 @@ def test_apply_discard(proj):
     assert apply(store, project.id, manifest, token, "discard")["action"] == "discard"
     assert load_annotations(store.dir(project.id)) is None
     assert not (store.dir(project.id) / "staging" / token).exists()
-    with pytest.raises(ValueError, match="Unknown action"):
+    with pytest.raises(CodedError, match="Unknown action") as raised:
         apply(store, project.id, manifest, token, "explode")
+    assert raised.value.code == "annotation_action_unknown"
+    with pytest.raises(CodedError, match="Unknown mode") as raised:
+        apply(store, project.id, manifest, token, "import", "overwrite_all")
+    assert raised.value.code == "annotation_mode_unknown"
 
 
 def _yolo_files(names, lines):

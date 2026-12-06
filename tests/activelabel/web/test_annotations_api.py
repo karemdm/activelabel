@@ -146,7 +146,11 @@ def test_annotations_task_mismatch_offers_choices(tmp_path):
     assert not report["task_matches"]
     assert "import" not in report["options"] and "change_task_and_import" in report["options"]
     bad = client.post(f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "import"})
-    assert bad.status_code == 400
+    assert bad.status_code == 400 and bad.json()["code"] == "annotation_action_not_possible"
+    assert (
+        bad.json()["params"]["action"] == "import"
+        and "change_task_and_import" in bad.json()["params"]["options"]
+    )
     ok = client.post(
         f"/api/projects/1/annotations/{report['token']}/apply", json={"action": "change_task_and_import"}
     )

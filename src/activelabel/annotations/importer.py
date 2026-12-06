@@ -239,14 +239,15 @@ def apply(
         project) for the classes the files declare, and is empty when the ids and the project's order agree.
 
     Raises:
-        ValueError: unknown action or mode, action not allowed for these files, nothing to import,
+        ValueError: unknown action or mode, action not allowed for these files (all three
+            :class:`~activelabel.errors.CodedError`), nothing to import,
             or merge into labels of another task, or class names the project cannot hold
             (:class:`~activelabel.errors.CodedError`).
     """
     if action not in ACTIONS:
-        raise ValueError(f"Unknown action: {action}")
+        raise CodedError("annotation_action_unknown", f"Unknown action: {action}", action=str(action))
     if mode not in MODES:
-        raise ValueError(f"Unknown mode: {mode}")
+        raise CodedError("annotation_mode_unknown", f"Unknown mode: {mode}", mode=str(mode))
     project_dir = store.dir(project_id)
     project = store.get(project_id)
     if action == DISCARD:
@@ -265,7 +266,12 @@ def apply(
     result = parse(files, fmt, target.images() if target else manifest.active(), target, manifest.excluded())
     report = validate(result, project)
     if action not in report.options:
-        raise ValueError(f"Action '{action}' is not possible for these files (options: {report.options}).")
+        raise CodedError(
+            "annotation_action_not_possible",
+            f"Action '{action}' is not possible for these files (options: {report.options}).",
+            action=action,
+            options=", ".join(report.options),
+        )
     if report.inferred_task is None:
         raise ValueError("The type of these annotations could not be recognised.")
     task = Task(report.inferred_task) if action == CHANGE_TASK else project.task
