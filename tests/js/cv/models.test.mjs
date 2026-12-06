@@ -413,3 +413,32 @@ test('a public segmentation model says its mask mAP or mIoU, and the VOC weights
   assert.equal(publicLicenceKey({ task_kind: 'semantic', family: 'torchvision' }), 'md.public_license_voc');
   assert.equal(publicLicenceKey({ task_kind: 'instance', family: null, open_vocabulary: false }), 'md.public_license');
 });
+
+test('#867: a model card says its kind in a chip and its metric value in mono', async () => {
+  setMessages({ 'md.trained_badge': 'Trained', 'md.public_badge': 'Public', 'md.own_badge': 'Own', 'tr.metric.map50_95': 'mAP50-95' }, 'en');
+  const ctx = { project: { id: 8, task: 'detection', classes: ['car'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 8, renderStepper: () => {}, showTab: () => {} });
+  const trained = { number: 1, model: 'yolo11n', metric: 'map50_95', results: { val: { map50_95: 0.612 } }, dataset: 1, run: 1, size: 10 };
+  const pub = { number: 2, source: 'public', model: 'yolo11n', mapping: { car: 'car' } };
+  const own = { number: 3, source: 'own', format: 'onnx', model: '', licence: 'MIT', mapping: { car: 'car' }, check: { status: 'done' }, blocker: '', settings: {}, kinds: ['detection'] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let body = { models: [] };
+    if (String(url).endsWith('/models')) body = { models: [trained, pub, own], current: 1 };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const kind = (n) => panel.node.querySelector(`#model-${n} .tr-run-head .md-kind`);
+    assert.deepEqual([1, 2, 3].map((n) => [kind(n).dataset.kind, kind(n).textContent]), [['trained', 'Trained'], ['public', 'Public'], ['own', 'Own']]);
+    assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v').textContent, '0.612');
+    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /^mAP50-95 0\.612/);
+    assert.ok(!panel.node.querySelector('#model-2 .tr-meta').textContent.includes('Public'), 'the kind is said once, in the chip');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

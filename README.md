@@ -265,7 +265,8 @@ project is its *type*.)
    be resumed from its last checkpoint, and warnings and failures of a run are shown by code in the
    interface language. Packages are installed on demand, at pinned and tested versions, in a separate
    environment. See [docs/TRAINING.md](docs/TRAINING.md).
-6. **Models** keeps the runs you save (*Save as model*): compare the ones you tick (finished runs can be
+6. **Models** keeps the runs you save (*Save as model*); each card says its kind in a chip (*Trained*, *Public*
+   or *Own*) and leads with its metric. Compare the ones you tick (finished runs can be
    compared the same way in Training), choose the current one
    (*Make current*), download the weights and export ONNX or TorchScript (every kind of model but
    regression). *Add a public model* adds a pretrained model that needs no training (COCO for detection,

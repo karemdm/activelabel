@@ -152,6 +152,12 @@ export function modelsPanel(page) {
   /* the classes renamed since the model was trained: [name it was trained with, name now] (#521) */
   const renamedClasses = (m) => (m.trained_classes || []).map((c, i) => [c, (m.classes || [])[i]]).filter(([from, to]) => to && from !== to);
 
+  /* the kind of a model as a chip in its card's head (#867): trained here, public or own */
+  function kindChip(m) {
+    const kind = isOwn(m) ? 'own' : isPublic(m) ? 'public' : 'trained';
+    return el('span', { class: `md-kind kind-${kind}`, 'data-kind': kind }, t(`md.${kind}_badge`));
+  }
+
   function card(m) {
     const res = m.results || {};
     const val = (res.val || {})[m.metric];
@@ -162,12 +168,13 @@ export function modelsPanel(page) {
       el('div', { class: 'tr-run-head' },
         isPublic(m) || isOwn(m) ? null : compareCheck({ id: `${id}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => choose([m.number], on) }),
         el('h3', { id: `${id}-t` }, `m${m.number}`),
+        kindChip(m),
         el('span', { class: 'tr-model' }, archName(m)),
         m.current
           ? el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'))
           : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', onclick: () => change(m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current'))),
       isOwn(m) ? ownMeta(m) : isPublic(m)
-        ? el('p', { class: 'muted tr-meta' }, el('span', { class: 'md-public' }, t('md.public_badge')), ` ${t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) })}`)
+        ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
         : el('p', { class: 'muted tr-meta' }, [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)].join(' · ')),
       isOwn(m) ? checkLine(m) : null,
       isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
@@ -176,7 +183,8 @@ export function modelsPanel(page) {
           el('p', null, el('span', { class: 'muted' }, `${t('md.mapping')}: `),
             Object.entries(m.mapping || {}).map(([from, to]) => (from === to ? from : `${from} → ${to}`)).join(', ')))
         : isPublic(m) || isOwn(m) ? null : el('p', { class: 'tr-facts' },
-          val != null ? el('strong', null, `${metricName(m.metric)} ${nf3.format(val)}`) : null,
+          /* the metric value leads the card in mono (#867); the words around it stay in the text font */
+          val != null ? el('strong', null, `${metricName(m.metric)} `, el('span', { class: 'md-metric-v' }, nf3.format(val))) : null,
           val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
           isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted' }, ` · ${t('md.mean_folds_value', { v: nf3.format(m.value) })}`) : null,
           test != null ? el('span', null, ` · ${t('md.test_value', { v: nf3.format(test) })}`) : null,
@@ -219,7 +227,7 @@ export function modelsPanel(page) {
   /* an own model (#728): what it is, its licence and where it comes from */
   function ownMeta(m) {
     const facts = [t(`md.own_format_${m.format}`), m.licence ? t('md.own_licence_is', { licence: m.licence }) : t('md.own_no_licence'), m.origin || null, fmtDateTime(m.created)];
-    return el('p', { class: 'muted tr-meta' }, el('span', { class: 'md-public md-own' }, t('md.own_badge')), ` ${facts.filter(Boolean).join(' · ')}`);
+    return el('p', { class: 'muted tr-meta' }, facts.filter(Boolean).join(' · '));
   }
   function ownActions(m) {
     if (checking(m)) {

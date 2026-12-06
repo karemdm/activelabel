@@ -19,6 +19,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Data split in the Instrument look (#867): each part has its series colour (train, validation, test and up
   to six folds), the same in the stacked bar, the legend and the class balance, and every version card has a
   closed *Class balance in each part* with its rarest classes first.
+- Models in the Instrument look (#867): each card says its kind in a chip next to its number (*Trained*,
+  *Public* or *Own*), and the metric value leads the card in mono.
 
 - **Project overview** (#861). A project opens on its overview: images, tasks, classes and the last change,
   one way on (*Continue* to the next step, or *Add images* while the project is empty) and the six steps in two

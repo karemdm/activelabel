@@ -1935,6 +1935,7 @@
   "md.public_add": "Adicionar modelo",
   "md.public_added": "Modelo público adicionado como m{n}.",
   "md.public_none": "Não há modelo público para este tipo de projeto ainda.",
+  "md.trained_badge": "Treinado",
   "md.public_badge": "Público",
   "md.public_meta": "pré-treinado no COCO · adicionado em {date}",
   "md.public_meta_open": "vocabulário aberto · adicionado em {date}",
