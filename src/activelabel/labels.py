@@ -13,7 +13,7 @@ import copy
 import math
 import threading
 from collections import Counter, OrderedDict
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -67,13 +67,37 @@ class Label:
     tags: list[str] | None = None
     attributes: dict[str, str | float | bool] | None = None
 
+    def copy(self) -> Label:
+        """An independent copy: its lists and attributes are new, so changing it leaves this label as it is.
+
+        Written field by field, much faster than ``copy.deepcopy`` over a project of many images (#1009).
+
+        Returns:
+            The copy.
+        """
+        return Label(
+            self.label,
+            None if self.bbox is None else list(self.bbox),
+            None if self.polygons is None else [[list(p) for p in ring] for ring in self.polygons],
+            None if self.keypoints is None else [list(k) for k in self.keypoints],
+            self.score,
+            self.track,
+            self.model,
+            self.value,
+            None if self.tags is None else list(self.tags),
+            None if self.attributes is None else dict(self.attributes),
+        )
+
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form without empty fields.
+
+        The keys keep the order of the fields, and the lists are copies, as ``dataclasses.asdict`` gave them
+        (written by hand, it is several times faster on a big project, #1009).
 
         Returns:
             The fields of the label that are not None.
         """
-        return {k: v for k, v in asdict(self).items() if v is not None}
+        return {k: v for k, v in self.copy().__dict__.items() if v is not None}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Label:
@@ -390,6 +414,15 @@ class AnnotationSet:
         images = {k: [Label.from_dict(x) for x in v] for k, v in data.get("images", {}).items()}
         return cls(Task(data["task"]), list(data.get("classes", [])), images, dict(data.get("source", {})))
 
+    def copy(self) -> AnnotationSet:
+        """An independent copy of the set, every label copied (see :meth:`Label.copy`).
+
+        Returns:
+            The copy.
+        """
+        images = {k: [lb.copy() for lb in v] for k, v in self.images.items()}
+        return AnnotationSet(self.task, list(self.classes), images, copy.deepcopy(self.source))
+
 
 def annotations_path(project_dir: Path) -> Path:
     """File with the ground truth of a project.
@@ -476,7 +509,7 @@ def load_annotations(project_dir: Path) -> AnnotationSet | None:
         The annotation set, or None when the file does not exist or is empty.
     """
     found = _cached(project_dir)
-    return copy.deepcopy(found) if found else None
+    return found.copy() if found else None
 
 
 def load_annotations_readonly(project_dir: Path) -> AnnotationSet | None:
