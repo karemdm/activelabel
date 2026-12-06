@@ -414,6 +414,7 @@ export function trainingPanel(page) {
       if (!quiet && !loaded) toastError(err);
       return runs.some(ACTIVE);
     }
+    ctx.runs = runs;
     ctx.runCount = runs.length;
     ctx.runActive = runs.filter(ACTIVE).length;
     runs.forEach(announce);
@@ -1604,6 +1605,7 @@ export function trainingPanel(page) {
   panel.count = async () => {
     try {
       runs = (await api('GET', `/projects/${projectId}/runs`)).runs || [];
+      ctx.runs = runs;
       ctx.runCount = runs.length;
       ctx.runActive = runs.filter(ACTIVE).length;
       renderStepper();

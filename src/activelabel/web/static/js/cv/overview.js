@@ -3,9 +3,10 @@
  * state, its number and its summary, leading to the step. It reads nothing of its own: it draws what the page
  * already knows (the project and the counts of versions, trainings and models) and follows each redraw of the
  * steps in the sidebar. Below the steps, the health and curation cards read GET /projects/{id}/summary once
- * per change of the project's counts, and the versions and models cards draw the lists their steps read
- * (overview_cards.js). */
-import { curationCard, healthCard, modelsCard, versionsCard } from './overview_cards.js';
+ * per change of the project's counts, and the versions, models, training and activity cards draw the lists the
+ * page already read (overview_cards.js); the mini curve of the training reads its run once per epoch. */
+import { activityCard, curationCard, healthCard, modelsCard, shownRun, trainingCard, versionsCard } from './overview_cards.js';
+import { modelName } from './model_picker.js';
 import { STEPS, stepMetric, stepState, stepStatus } from './stepper.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -86,6 +87,29 @@ export function overviewPanel(page) {
   const cards = el('div', { class: 'ov-cards' });
   /* the summary of the counts it was read for: read again only when the counts or the classes change */
   const read = { key: null, summary: null, failed: false };
+  /* the metrics per epoch of the run the training card shows, read again when its state or epoch changes */
+  const curve = { key: null, metrics: null, models: null };
+  const runLabel = () => {
+    const run = shownRun(ctx.runs);
+    const m = run && (curve.models || []).find((x) => x.id === run.model);
+    return m ? modelName(m) : '';
+  };
+  const loadCurve = async (run) => {
+    const key = run ? JSON.stringify([run.number, run.status, run.epoch || 0]) : null;
+    if (key === curve.key) return;
+    Object.assign(curve, { key, metrics: null });
+    if (!run) return;
+    try {
+      const d = await api('GET', `/projects/${ctx.project.id}/runs/${run.number}`);
+      if (curve.key !== key) return;
+      curve.metrics = d.metrics || [];
+      if (!curve.models) {   // the catalog names the models (read once)
+        const catalog = await api('GET', `/training/catalog?type=${encodeURIComponent(ctx.project.task)}`).catch(() => null);
+        curve.models = (catalog && catalog.models) || [];
+      }
+      drawCards();
+    } catch (err) { /* the card stays without its curve */ }
+  };
   const drawCards = () => {
     const p = ctx.project;
     if (read.failed) {
@@ -94,8 +118,10 @@ export function overviewPanel(page) {
       return;
     }
     const counts = p.counts || {};
+    jobsSeen = jobsKey();
     fill(cards, healthCard(read.summary, p, showTab), curationCard(read.summary, counts, showTab),
-      versionsCard(ctx.versions, counts, showTab), modelsCard(ctx.models, counts, showTab));
+      versionsCard(ctx.versions, counts, showTab), modelsCard(ctx.models, counts, showTab),
+      trainingCard(ctx.runs, counts, showTab, curve.metrics, runLabel()), activityCard(ctx.jobs));
   };
   const load = async (key) => {
     read.key = key;
@@ -109,6 +135,15 @@ export function overviewPanel(page) {
     }
     drawCards();
   };
+  /* the activity card follows the job polls, redrawn only when the jobs or their states change */
+  let jobsSeen = '';
+  const jobsKey = () => JSON.stringify((ctx.jobs || []).map((j) => [j.id, j.status]));
+  if (Array.isArray(ctx.watchers)) {
+    ctx.watchers.push(() => {
+      if (!ctx.project || jobsKey() === jobsSeen) return;
+      drawCards();
+    });
+  }
   const draw = () => {
     const p = ctx.project;
     if (!p) return;
@@ -129,6 +164,7 @@ export function overviewPanel(page) {
       read.failed = false;
       load(key);
     }
+    loadCurve(shownRun(ctx.runs));
     drawCards();
   };
   return { node, mounted: false, mount: draw, show: draw, refresh: draw };

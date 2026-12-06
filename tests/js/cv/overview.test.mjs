@@ -114,9 +114,24 @@ test('#861: the versions and models cards follow the lists the steps read', asyn
   const panel = overviewPanel({ ctx, showTab: () => {} });
   panel.mount();
   await settle();
-  assert.equal(panel.node.querySelectorAll('.ov-card').length, 4);
+  assert.equal(panel.node.querySelectorAll('.ov-card').length, 6);
   assert.equal(panel.node.querySelector('.ov-models .ov-rows'), null);
   ctx.models = [{ number: 1, source: 'public', label: 'Public net', current: true }];
   panel.refresh();
   assert.equal(panel.node.querySelector('.ov-models .ov-key').textContent, 'm1');
+});
+
+test('#861: the activity card follows the job polls, and the training card the runs', async () => {
+  const ctx = { project: project({ active: 3 }), watchers: [] };
+  const panel = overviewPanel({ ctx, showTab: () => {} });
+  panel.mount();
+  await settle();
+  assert.equal(ctx.watchers.length, 1);
+  ctx.jobs = [{ id: 7, kind: 'analyze', status: 'running', created: '2026-12-01T10:00:00' }];
+  ctx.watchers.forEach((watch) => watch());
+  assert.equal(panel.node.querySelectorAll('.ov-activity .ov-rows li').length, 1);
+  ctx.runs = [{ number: 1, status: 'done', model: 'resnet18' }];
+  panel.refresh();
+  await settle();
+  assert.ok(panel.node.querySelector('.ov-training .ov-rows'));
 });

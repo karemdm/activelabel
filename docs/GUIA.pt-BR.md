@@ -115,7 +115,8 @@ andamento), o seu número e o seu estado, e um botão para seguir para o próxim
 *Saúde dos dados* mostra as imagens anotadas, a cobertura, os objetos, a classe mais rara e os objetos por
 classe nas cores das classes, e o card *Curadoria* mostra quantas imagens têm cada tipo de problema. Os cards *Versões do dataset* e
 *Modelos* mostram as três versões mais novas com a barra da divisão e o modelo atual primeiro, com o seu
-tipo e a métrica de validação. Dentro de um projeto a cor de destaque é a do seu tipo
+tipo e a métrica de validação. O card *Treinamento* mostra o treino em andamento (ou o último) com uma
+pequena curva da métrica de validação por epoch, e *Atividade recente* mostra os jobs mais novos do projeto. Dentro de um projeto a cor de destaque é a do seu tipo
 (por exemplo verde-azulado na classificação, violeta na detecção), sempre junto do ícone e do nome do tipo;
 a página inicial continua azul. Cada tela tem um único botão cheio, o próximo passo dela (por exemplo *Excluir
 sugeridas* na Curadoria ou *Pré-anotar com este* no modelo atual); os demais botões são contornados. Quando o
