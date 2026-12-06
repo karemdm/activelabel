@@ -311,7 +311,7 @@ def list_images(
         wanted = filters.parse(annotated, classes, objects_min, objects_max, size)
     except filters.FilterError as error:
         raise bad_request(error) from None
-    records = manifest.all()
+    records = manifest.all_readonly()  # only read here, built once while the file does not change (#1009)
     if job is not None and task is None:
         raise ApiError(400, "task_required", "Give the task of the job.")
     if (part is not None or fold is not None) and dataset is None:
@@ -367,9 +367,7 @@ def list_images(
     annotations = load_annotations_readonly(state.store.dir(project_id))
     facts: dict[str, filters.Facts] = {}
     if wanted.active or facets or sort == "objects":  # one pass over the labels of the images still kept
-        task_kind = annotations.task if annotations else None
-        labels_of = annotations.images if annotations else {}
-        facts = {r.id: filters.facts_of(labels_of.get(r.id), task_kind) for r in records}
+        facts = filters.facts_for(annotations, (r.id for r in records))  # worked out once per version (#1009)
     counted: dict[str, dict[str, int]] | None = None
     if facets:
         counted = filters.facets(wanted, facts, (r.id for r in records), state.project(project_id).classes)
@@ -398,7 +396,7 @@ def list_images(
     classified = annotations is not None and annotations.task == Task.CLASSIFICATION
     measured = annotations is not None and annotations.task == Task.REGRESSION
     duplicate_of = issues.load_duplicate_of(state.store.dir(project_id))
-    names = {r.id: r.name for r in manifest.all()} if duplicate_of else {}
+    names = {r.id: r.name for r in manifest.all_readonly()} if duplicate_of else {}
     page = records[offset : offset + limit]
     wanted_on_page = {r.id for r in page}
     task_of = {  # the task of each image of the page, for the image window (#339)

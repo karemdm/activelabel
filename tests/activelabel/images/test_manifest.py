@@ -58,6 +58,18 @@ def test_cached_parse_never_leaks_changes_or_hides_edits(tmp_path):
     assert manifest.get("a").name == "edited by hand.png"
 
 
+def test_readonly_records_are_built_once_until_the_file_changes(tmp_path):
+    """#1009: a page of the image list does not build every record again."""
+    manifest = Manifest(tmp_path)
+    manifest.add([record("a"), record("b")])
+    first = manifest.all_readonly()
+    assert [r.id for r in first] == ["a", "b"]
+    assert Manifest(tmp_path).all_readonly() is first  # another Manifest of the same project shares them
+    manifest.update({"a": {"issues": ["dark"]}})
+    again = manifest.all_readonly()
+    assert again is not first and again[0].issues == ["dark"]
+
+
 def test_file_problem_finds_missing_resized_and_replaced_files(tmp_path):
     """#620: the quick check compares the size; the deep one the content (the id), except for video frames."""
     manifest = Manifest(tmp_path)

@@ -35,6 +35,9 @@ pytestmark = [
     pytest.mark.perf,
     pytest.mark.skipif(os.environ.get("ACTIVELABEL_PERF") != "1", reason="needs ACTIVELABEL_PERF=1"),
 ]
+#: The same filtered page asked again: the records and the facts of the labels are kept while the files do
+#: not change (#1009), so only the filter and the facets are worked out (0.4 s with 30 000 images).
+MAX_REPEAT_SECONDS = 2.0
 
 
 class _CountedRecord(ImageRecord):
@@ -84,6 +87,7 @@ def test_a_big_project_stays_fast(tmp_path: Path, monkeypatch) -> None:
     client.get(url, params={"limit": PAGE})  # the first read parses the files
     page = _cpu(lambda: client.get(url, params={"limit": PAGE, "offset": PAGE}))
     filtered = _cpu(lambda: client.get(url, params={"limit": PAGE, "classes": "cat", "facets": 1}))
+    again = _cpu(lambda: client.get(url, params={"limit": PAGE, "classes": "cat", "facets": 1}))
     monkeypatch.setattr(manifest_module, "ImageRecord", _CountedRecord)
     thumb = _cpu(lambda: client.get(f"{url}/{ids[0]}/thumb"))
     built = _CountedRecord.built
@@ -95,9 +99,11 @@ def test_a_big_project_stays_fast(tmp_path: Path, monkeypatch) -> None:
     poll = _cpu(lambda: client.get("/api/projects/1/curation/uniqueness", params={"scores": "false"}))
     print(
         f"\n{IMAGES} images: page {page:.3f} s, filtered page with facets {filtered:.3f} s,"
-        f" thumbnail {thumb:.3f} s ({built} records built), save one label {save:.3f} s,"
+        f" the same again {again:.3f} s, thumbnail {thumb:.3f} s ({built} records built),"
+        f" save one label {save:.3f} s,"
         f" uniqueness poll {poll:.3f} s (CPU)"
     )
     assert built <= 2  # the thumbnail builds its own record, not one per image
     assert page < MAX_PAGE_SECONDS and filtered < MAX_PAGE_SECONDS
+    assert again < MAX_REPEAT_SECONDS
     assert save < MAX_SAVE_SECONDS

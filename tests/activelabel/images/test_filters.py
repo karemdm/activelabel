@@ -3,19 +3,21 @@
 import pytest
 
 from activelabel.errors import CodedError
+from activelabel.images import filters
 from activelabel.images.filters import (
     Facts,
     FilterError,
     ImageFilter,
     count_bucket,
     facets,
+    facts_for,
     facts_of,
     keeps,
     parse,
     size_of,
     split_list,
 )
-from activelabel.labels import Label
+from activelabel.labels import AnnotationSet, Label
 from activelabel.tasks import Task
 
 
@@ -97,3 +99,37 @@ def test_each_facet_counts_the_images_the_other_groups_keep():
     plain = facets(ImageFilter(), facts, facts)
     assert plain["annotated"] == {"yes": 3, "no": 1}
     assert plain["classes"] == {"cat": 2, "dog": 2}
+
+
+def test_facts_are_worked_out_once_per_version_of_the_labels(monkeypatch):
+    """#1009: the facts of an image are kept while the shared annotation set is the same object."""
+    labels = {"a": [Label("cat", bbox=[0, 0, 0.9, 0.9])], "b": []}
+    current = AnnotationSet(Task.DETECTION, ["cat"], labels, {})
+    calls = []
+    real = filters.facts_of
+    monkeypatch.setattr(filters, "facts_of", lambda found, task: calls.append(1) or real(found, task))
+    first = facts_for(current, ["a", "b", "c"])
+    assert first["a"] == Facts(1, frozenset({"cat"}), frozenset({"large"})) and first["c"] == Facts()
+    assert facts_for(current, ["a", "b"]) == {"a": first["a"], "b": first["b"]}
+    assert len(calls) == 3  # the second page reads the memo
+    edited = AnnotationSet(Task.DETECTION, ["cat"], {"a": []}, {})  # the file changed: a new shared set
+    assert facts_for(edited, ["a"]) == {"a": Facts()}
+    assert len(calls) == 4
+    assert facts_for(None, ["a"]) == {"a": Facts()}
+
+
+def test_facets_skip_an_image_that_two_groups_leave_out():
+    facts = {
+        "a": Facts(1, frozenset({"dog"}), frozenset({"tiny"})),
+        "b": Facts(1, frozenset({"cat"}), frozenset()),
+    }
+    flt = ImageFilter(classes=frozenset({"cat"}), size=frozenset({"large"}))
+    found = facets(flt, facts, ["a", "b"], ["cat", "dog"])
+    assert found["classes"] == {"cat": 0, "dog": 0}  # a has no large box, b has no box at all
+    assert found["size"] == {
+        "tiny": 0,
+        "small": 0,
+        "medium": 0,
+        "large": 0,
+    }  # only b has a cat, without a box
+    assert found["annotated"] == {"yes": 0, "no": 0}

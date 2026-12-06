@@ -14,6 +14,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 ### Changed
 - Saving labels (#1009): a big project saves a label several times faster, with the same file: the labels are
   copied and written field by field instead of generically, and the JSON is encoded in one go.
+- Image list (#1009): a page of a big project no longer builds every image record again, and the facts of the
+  labels behind the filters and facets are worked out once per version of the labels, not on every page.
 - New project (#996): a keypoints project asks for its point names and a regression project for at least one
   target on the form, and the server refuses to create either without them (`keypoint_names_required`,
   `regression_targets_required`).
