@@ -120,8 +120,10 @@ def test_recover_composite_children_and_current(setup):
     runner.recover()
     run = store.get(n)
     assert run["status"] == "failed" and run["error"] == "interrupted" and run["current"] is None
-    assert [c["status"] for c in run["children"]] == ["done", "failed", "failed"]
-    assert run["children"][1]["error"] == "interrupted" and run["children"][2]["error"] == "interrupted"
+    assert run["error_code"] == "server_restarted"
+    assert [c["status"] for c in run["children"]] == ["done", "failed", "skipped"]  # c3 never started
+    assert run["children"][1]["error"] == "interrupted"
+    assert run["children"][1]["error_code"] == "server_restarted" and "error" not in run["children"][2]
 
 
 def test_recover_never_raises(setup, caplog):

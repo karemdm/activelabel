@@ -268,23 +268,6 @@ def test_recover_marks_interrupted(setup):
     assert store.get(n)["error_code"] == "server_restarted"
 
 
-def test_recover_fails_the_running_child_and_skips_the_ones_that_never_started(setup):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = new_run(state)
-    children = [
-        {"id": "c1", "status": "done"},
-        {"id": "c2", "status": "running"},
-        {"id": "c3", "status": "queued"},
-    ]
-    store.update(n, status="running", children=children)
-    runner.recover()
-    done, running, waiting = store.get(n)["children"]
-    assert done["status"] == "done"
-    assert (running["status"], running["error_code"]) == ("failed", "server_restarted")
-    assert waiting["status"] == "skipped" and "error" not in waiting
-
-
 def test_recover_stops_a_worker_left_running_before_removing_its_folder(setup):
     """#812: after a crash the worker kept running and recover() deleted its folder under it."""
     _, state, runner = setup
