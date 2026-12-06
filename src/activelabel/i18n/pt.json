@@ -3123,5 +3123,13 @@
   "rt.view_table": "Em tabela",
   "rt.view_cards": "Em cartões",
   "rt.csv": "Exportar CSV",
-  "rt.none": "Nenhum treino com esse filtro."
+  "rt.none": "Nenhum treino com esse filtro.",
+  "rl.title": "Nome, tags e nota",
+  "rl.edit": "Editar",
+  "rl.name": "Nome",
+  "rl.tags": "Tags",
+  "rl.note": "Nota",
+  "rl.tags_help": "Separe as tags por vírgula.",
+  "rl.empty": "Sem nome, tags ou nota. Use Editar para achar este treino depois.",
+  "rl.saved": "Nome, tags e nota salvos."
 }

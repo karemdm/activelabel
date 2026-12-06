@@ -7,6 +7,7 @@ import { regressionBlock } from './regression_results.js';
 import { sizeBlock } from './size_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
 import { allTags, filterRuns, runsTable } from './runs_table.js';
+import { runLabels } from './run_labels.js';
 import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { modelCompare } from './model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
@@ -430,7 +431,7 @@ export function trainingPanel(page) {
     const keep = new Set();
     const lead = leadRun(runs, ctx.weightless);
     newBtn.classList.toggle('primary', lead == null);
-    csvLink.href = `/api/projects/${projectId}/runs.csv?lang=${encodeURIComponent(LOCALE)}`;
+    csvLink.href = `/api/projects/${projectId}/runs.csv?lang=${LOCALE.slice(0, 2)}`;
     drawTagFilter();
     const shown = filterRuns(runs, runFilter);
     if (view === 'table') drawTable(shown);
@@ -1425,6 +1426,14 @@ export function trainingPanel(page) {
     let sig = '';
     let part = null;
     let lastLive = '';
+    let labels = null;   // the name, tags and note: kept across redraws, so a poll does not erase an open form
+
+    async function saveLabels(fields) {
+      const saved = await api('PATCH', `/projects/${projectId}/runs/${number}`, { json: fields });
+      data = { ...data, name: saved.name, note: saved.note, tags: saved.tags };
+      toast(t('rl.saved'), 'success', 2500);
+      return data;
+    }
 
     function configBlock(r) {
       if (r.config_error) return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' }, el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')), configError(r));
@@ -1604,8 +1613,10 @@ export function trainingPanel(page) {
       /* learning rates are small numbers: scientific notation keeps the axis labels short (1,5E-4) */
       const sig = new Intl.NumberFormat(LOCALE, { notation: 'scientific', maximumSignificantDigits: 2 });
       const lr = pts('lr').length ? lineChart(paramName('lr'), [{ name: paramName('lr'), points: pts('lr') }], null, (v) => (v === 0 ? '0' : sig.format(v))) : null;
+      const csv = `/api/projects/${projectId}/runs/${number}/metrics.csv?lang=${LOCALE.slice(0, 2)}${childSel ? `&child=${encodeURIComponent(childSel)}` : ''}`;
       return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-curves' },
-        el('h3', { id: 'trd-curves', class: 'section-title' }, t('tr.curves')),
+        el('div', { class: 'rl-head' }, el('h3', { id: 'trd-curves', class: 'section-title' }, t('tr.curves')),
+          el('a', { class: 'btn small', id: 'trd-metrics-csv', href: csv, download: '' }, icon('download', 16), t('rt.csv'))),
         el('div', { class: 'tr-charts' }, loss, score, lr));
     }
 
@@ -1634,13 +1645,15 @@ export function trainingPanel(page) {
       const s = JSON.stringify(r) + part + (childSel ? JSON.stringify(childData) : '');
       if (s === sig) return;
       sig = s;
+      if (labels) labels.update(r);
+      else labels = runLabels({ run: r, save: saveLabels });
       const top = body.scrollTop;
       keepFocus(body, () => fill(body,
         el('div', { class: 'tr-detail-head' },
           el('h2', null, t('tr.detail_title', { n: r.number })),
           badge(r),
           el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('close', 18))),
-        progressBlock(r), alertsBlock(r), trainingsBlock(r), viewingNote(r), chartsBlock(view), resultsBlock(view), setupBlock(view), configBlock(r)));
+        labels.node, progressBlock(r), alertsBlock(r), trainingsBlock(r), viewingNote(r), chartsBlock(view), resultsBlock(view), setupBlock(view), configBlock(r)));
       body.scrollTop = top;
       const text = phaseText(r);
       if (text !== lastLive) { lastLive = text; live.textContent = text; }
