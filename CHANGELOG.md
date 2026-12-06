@@ -12,7 +12,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Changed
-- Dialogs (#868): 16 px corners, and every foot reads *Cancel* then the primary, on the right.
+- Dialogs (#868): 16 px corners, and every foot reads *Cancel* then the primary, on the right. The new task
+  dialog keeps *Create* in its foot from the start, off until the files or the frames are chosen; chosen files
+  wait for it, so the name can still be typed after them.
 
 ### Added
 - A connection warning (#868): while the server cannot be reached, one warning at the top of the page says so

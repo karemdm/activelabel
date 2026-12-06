@@ -30,17 +30,24 @@ export function imagesPanel(page) {
   const progressBox = el('div', { class: 'upload-progress', hidden: true });
   const reportBox = el('div', { class: 'report', 'aria-live': 'polite' });
   const classBox = el('div', { class: 'report', 'aria-live': 'polite' }); // the folder names as classes (#568)
-  let staged = null; // files dropped on the empty state, waiting for "Create task"
+  let staged = null; // files chosen or dropped, waiting for "Create task"
   const usable = (entries) => entries.filter((e) => !SKIP_FILES.has(e.name.split('/').pop().toLowerCase()));
 
   /** A drop handler that reads the dropped files and folders and calls onEntries(entries). */
   const dropEntries = (onEntries) => async (dt) => onEntries(await filesFromDrop(dt));
   const drop = dropZone({ id: 'dropzone', iconName: 'upload', title: t('images.drop_title'), help: t('images.drop_help') },
-    dropEntries((entries) => startUpload(entries)),
-    el('button', { type: 'button', class: 'btn primary', onclick: () => fileInput.click() }, t('images.choose_files')),
+    dropEntries((entries) => stageFiles(entries)),
+    el('button', { type: 'button', class: 'btn', onclick: () => fileInput.click() }, t('images.choose_files')),
     el('button', { type: 'button', class: 'btn', onclick: () => folderInput.click() }, t('images.choose_folder')));
-  fileInput.addEventListener('change', () => { startUpload([...fileInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); fileInput.value = ''; });
-  folderInput.addEventListener('change', () => { startUpload([...folderInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); folderInput.value = ''; });
+  /* chosen files wait for Create, the dialog's one primary, so the name can still be typed after them (#868) */
+  const stageFiles = (entries) => {
+    const files = usable(entries);
+    staged = files.length ? files : null;
+    drawStaged();
+    if (!newDlg.open) newDlg.showModal();
+  };
+  fileInput.addEventListener('change', () => { stageFiles([...fileInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); fileInput.value = ''; });
+  folderInput.addEventListener('change', () => { stageFiles([...folderInput.files].map((f) => ({ file: f, name: f.webkitRelativePath || f.name }))); folderInput.value = ''; });
 
   async function filesFromDrop(dt) {
     const out = [];
@@ -649,6 +656,10 @@ export function imagesPanel(page) {
   };
   nameInput.addEventListener('input', () => showNameError(''));
   const stagedBox = el('div', { class: 'staged', hidden: true });
+  /* the dialog's one primary, always in its foot, off until files or frames are chosen (#868) */
+  const createBtn = el('button', { type: 'button', class: 'btn primary', id: 'new-task-create', disabled: true,
+    onclick: () => (mode === 'video' ? createFromVideo() : startUpload(staged)) }, t('tasks.create'));
+  let stageNow = 'form';
   const imagesBox = el('div', { class: 'nt-images' }, drop, stagedBox);
   const videoBox = el('div', { class: 'nt-video', hidden: true });
   const modeBtns = {};
@@ -670,6 +681,15 @@ export function imagesPanel(page) {
     }
     imagesBox.hidden = m !== 'images';
     videoBox.hidden = m !== 'video';
+    syncCreate();
+  }
+
+  /** Shows the Create button while the form is shown, on only once it can be sent. */
+  function syncCreate() {
+    createBtn.hidden = stageNow !== 'form' || !vRun.hidden;
+    createBtn.disabled = mode === 'video'
+      ? vid.busy || !(vid.video && vid.plan && vid.plan.frames > 0)
+      : uploading || !staged;
   }
 
   // ---- video tab
@@ -679,7 +699,7 @@ export function imagesPanel(page) {
   const vFile = el('input', { type: 'file', class: 'sr-only', id: 'video-input', accept: '.mp4,.avi,.mov,.mkv,.webm,.m4v,video/*', tabindex: '-1' });
   const vDrop = dropZone({ id: 'video-dropzone', iconName: 'video', title: t('video.drop_title'), help: t('video.drop_help') },
     dropEntries((entries) => pickVideo(entries.length ? entries[0].file : null)),
-    el('button', { type: 'button', class: 'btn primary', onclick: () => vFile.click() }, t('video.choose')));
+    el('button', { type: 'button', class: 'btn', onclick: () => vFile.click() }, t('video.choose')));
   const vUp = el('div', { class: 'upload-progress', hidden: true });
   const vSel = el('div', { class: 'video-sel', hidden: true });
   const vRun = el('div', { class: 'video-run', hidden: true, 'aria-live': 'polite' });
@@ -712,7 +732,6 @@ export function imagesPanel(page) {
   const vInfo = el('p', { class: 'video-info muted' });
   const vSummary = el('p', { class: 'video-summary', 'aria-live': 'polite' });
   const vStrip = el('ul', { class: 'plain video-strip' });
-  const vCreate = el('button', { type: 'button', class: 'btn primary', id: 'video-create', onclick: () => createFromVideo() }, t('tasks.create'));
   const vAnother = el('button', { type: 'button', class: 'btn', onclick: () => discardVideo() }, t('video.change'));
   add(vSel,
     vInfo,
@@ -723,7 +742,7 @@ export function imagesPanel(page) {
       el('label', { for: 'video-every' }, t('video.every')),
       el('div', { class: 'video-every-row' }, vEvery, unitSwitch)),
     vSummary, vStrip,
-    el('div', { class: 'drop-actions' }, vCreate, vAnother));
+    el('div', { class: 'drop-actions' }, vAnother));
   for (const i of [vStart, vStop, vEvery]) i.addEventListener('input', () => { i.removeAttribute('aria-invalid'); schedulePlan(); });
 
   function setUnit(u) {
@@ -772,7 +791,7 @@ export function imagesPanel(page) {
     updateAlt();
     clearTimeout(vid.timer);
     vid.plan = null;
-    vCreate.disabled = true;
+    syncCreate();
     vid.timer = setTimeout(runPlan, 300);
   }
 
@@ -784,7 +803,7 @@ export function imagesPanel(page) {
       const p = await api('POST', `/projects/${projectId}/videos/${vid.video.id}/plan`, { json: body });
       if (my !== vid.seq || !vid.video) return;
       vid.plan = p;
-      vCreate.disabled = !(p.frames > 0);
+      syncCreate();
       const stepText = vid.unit === 'seconds'
         ? t('video.every_seconds_text', { s: num(Number(vEvery.value)), n: num(p.step) })
         : tn('video.every_frames_text', p.step);
@@ -831,6 +850,7 @@ export function imagesPanel(page) {
     if (!VIDEO_EXT.test(file.name)) { toast(t('video.bad_type'), 'error'); return; }
     vid.busy = true;
     vDrop.hidden = true;
+    syncCreate();
     const form = new FormData();
     form.append('file', file, file.name);
     const xhr = new XMLHttpRequest();
@@ -844,7 +864,7 @@ export function imagesPanel(page) {
         progressBar(done, total, t('images.upload_progress')));
     };
     draw(0, 1);
-    const back = () => { vid.busy = false; vid.xhr = null; vUp.hidden = true; vDrop.hidden = !!vid.video; };
+    const back = () => { vid.busy = false; vid.xhr = null; vUp.hidden = true; vDrop.hidden = !!vid.video; syncCreate(); };
     xhr.upload.addEventListener('progress', (e) => { if (e.lengthComputable) draw(e.loaded, e.total); });
     xhr.addEventListener('abort', back);
     xhr.addEventListener('error', () => { back(); toast(t('common.network_error'), 'error', 10000); });
@@ -866,8 +886,10 @@ export function imagesPanel(page) {
     clearTimeout(vid.timer);
     vid.seq += 1;
     vid.video = null;
+    vid.plan = null;
     vSel.hidden = true;
     vSummary.textContent = '';
+    syncCreate();
     fill(vStrip);
     if (!quiet) vDrop.hidden = false;
     if (v && !vid.taskMade) {
@@ -888,6 +910,7 @@ export function imagesPanel(page) {
     vUp.hidden = true;
     vDrop.hidden = false;
     vSel.hidden = true;
+    syncCreate();
   }
 
   async function createFromVideo() {
@@ -904,6 +927,7 @@ export function imagesPanel(page) {
     fieldsBox.hidden = true;
     vSel.hidden = true;
     vRun.hidden = false;
+    syncCreate();
     closeBtn.hidden = true;
     closeX.hidden = true;
     fill(vRun, el('p', { class: 'muted' }, t('video.starting')));
@@ -972,7 +996,7 @@ export function imagesPanel(page) {
     fill(vRun,
       el('p', { class: `report-line ${ok ? 'ok' : 'bad'}` }, icon(ok ? 'check' : 'warning'), text),
       ok ? null : el('div', { class: 'drop-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => {
-        vRun.hidden = true; modeTabs.hidden = false; fieldsBox.hidden = false;
+        vRun.hidden = true; modeTabs.hidden = false; fieldsBox.hidden = false; syncCreate();
         if (vid.video) { vSel.hidden = false; schedulePlan(); } else vDrop.hidden = false;
       } }, t('video.back'))));
     if (ok) { vid.video = null; vid.taskMade = true; }
@@ -986,7 +1010,7 @@ export function imagesPanel(page) {
     el('div', { class: 'dialog-body' },
       el('div', { class: 'dlg-head' }, el('h2', null, t('tasks.new_title')), closeX),
       formBox, progressBox, reportBox, classBox,
-      el('div', { class: 'form-actions' }, closeBtn)));
+      el('div', { class: 'form-actions' }, closeBtn, createBtn)));
   /* a name, a job size, files or a video chosen and not sent yet: Esc, the X and Back ask first (#852) */
   guardDialog(newDlg, () => !formBox.hidden && !uploading && !(vid.jobId && poller.running) && !!(nameInput.value.trim() || jobSizeInput.value || staged || vid.video));
   newDlg.addEventListener('cancel', (e) => { // Esc must not hide a running upload: say how to stop it
@@ -1007,6 +1031,8 @@ export function imagesPanel(page) {
   });
 
   function setStage(stage) {
+    stageNow = stage;
+    syncCreate();
     formBox.hidden = stage !== 'form';
     progressBox.hidden = stage !== 'uploading';
     closeBtn.hidden = stage === 'uploading';
@@ -1017,12 +1043,12 @@ export function imagesPanel(page) {
   function drawStaged() {
     stagedBox.hidden = !staged;
     drop.hidden = !!staged;
+    syncCreate();
     if (!staged) { fill(stagedBox); return; }
     fill(stagedBox,
       icon('images', 28),
       el('strong', null, tn('images.staged', staged.length)),
       el('div', { class: 'drop-actions' },
-        el('button', { type: 'button', class: 'btn primary', id: 'new-task-create', onclick: () => startUpload(staged) }, t('tasks.create')),
         el('button', { type: 'button', class: 'btn', onclick: () => { staged = null; drawStaged(); } }, t('images.change_files'))));
   }
 

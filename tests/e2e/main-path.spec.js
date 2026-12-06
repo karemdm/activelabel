@@ -82,6 +82,7 @@ test.describe.serial('main path', () => {
   test('upload three generated PNGs', async ({ page, request }) => {
     await page.goto(projectUrl);
     await page.locator('#file-input').setInputFiles(images);
+    await page.locator('#new-task-create').click();   // chosen files wait for Create
     const id = projectUrl.split('/').pop();
     await expect
       .poll(async () => (await (await request.get(`/api/projects/${id}`)).json()).counts.active, {

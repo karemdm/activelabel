@@ -329,7 +329,7 @@ def test_dialog_footers_put_cancel_first_and_the_primary_on_the_right():
     assert re.search(r"^dialog \{[^}]*border-radius: var\(--radius-xl\)", CSS, re.M)
     assert "--radius-xl: 16px" in TOKENS
     assert re.search(r"^\.dialog-body \.form-actions \{[^}]*justify-content: flex-end", CSS, re.M)
-    primary = re.compile(r"\b(save|saveBtn|create|accept|okBtn|apply)\b|btn primary")
+    primary = re.compile(r"\b(save|saveBtn|create|createBtn|accept|okBtn|apply)\b|btn primary")
     cancel = re.compile(r"t\('common\.cancel'\)|\bcancelBtn\b|\bcloseBtn\b")
     feet = 0
     for path in sorted((STATIC / "js").rglob("*.js")):
