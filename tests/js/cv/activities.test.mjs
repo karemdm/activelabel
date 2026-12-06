@@ -125,7 +125,7 @@ test('an address that is not http is never opened', async () => {
 });
 
 test('#861: a job that starts and ends between two reads is seen at the next read of the queue', async () => {
-  const { ctx, jobsBox } = makePage();
+  const { ctx } = makePage();
   let seen = 0;
   ctx.watchers.push(() => { seen += 1; });
   const job = { id: 'quick', kind: 'rebuild_thumbnails', status: 'done', created: '2026-12-06T10:00:00' };
@@ -138,7 +138,7 @@ test('#861: a job that starts and ends between two reads is seen at the next rea
     assert.ok(reads >= 1);
     assert.deepEqual(ctx.jobs.map((j) => j.id), ['quick']);
     assert.ok(seen >= 1);   // the overview's watcher redraws its activity card
-    jobsBox.remove();
+    document.body.replaceChildren();   // every strip of these tests leaves its page
     const before = reads;
     document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // the page was left: no read
     await new Promise((resolve) => setTimeout(resolve, 10));
