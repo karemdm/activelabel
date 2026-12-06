@@ -57,8 +57,29 @@ export function nextChip(keys, current, key) {
   return null;
 }
 
+/** The problems the tiles at the top count (#865), with their icon and tone: the result of the analysis first. */
+export const TILES = [
+  ['near_duplicate', 'copy', 'danger'], ['blurry', 'warning', 'warning'], ['dark', 'moon', 'warning'],
+  ['bright', 'sun', 'warning'], ['low_contrast', 'chart', 'warning'], ['small', 'images', 'warning'],
+];
+
+/**
+ * The tiles of an analysis: each problem with its count and its share of the active images (0..1).
+ *
+ * @param {object|null} summary The curation summary (`issues`, `totals.active`).
+ * @returns {{key: string, icon: string, tone: string, count: number, share: number}[]} One per tile, in order.
+ */
+export function issueTiles(summary) {
+  const counts = (summary && summary.issues) || {};
+  const active = (summary && summary.totals && summary.totals.active) || 0;
+  return TILES.map(([key, icon_, tone]) => {
+    const count = counts[key] || 0;
+    return { key, icon: icon_, tone, count, share: active ? Math.min(1, count / active) : 0 };
+  });
+}
+
 export function curationPanel(page) {
-  const { ctx, jobStarted, kindActive, projectId, refreshProject, renderStepper } = page;
+  const { ctx, jobStarted, kindActive, projectId, refreshProject, renderStepper, tabsView } = page;
   const node = el('section', { class: 'panel', id: 'panel-curation', hidden: true, 'aria-labelledby': 'h-curation' });
   const panel = { node, mounted: false };
   let summary = null;
@@ -73,6 +94,7 @@ export function curationPanel(page) {
   const ANY = '*';  // the quick filter "only with issues": the server filter issue=any
   const noticeBox = el('div', { class: 'cur-notice' });
   const chipsBox = el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') });
+  const tilesBox = el('div', { class: 'cur-tiles', role: 'group', 'aria-label': t('cur.tiles'), hidden: true });
   const histBox = el('div', { class: 'cur-limits-box' });
   let limitsSig = '';  // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
   let suggestedCount = null;
@@ -97,7 +119,7 @@ export function curationPanel(page) {
     ...page,
     onFilter: (q) => {
       textFilter = q;
-      if (q) { similar = null; drawSimilar(); if (view !== 'active') { view = 'active'; draw(); } }
+      if (q) { similar = null; drawSimilar(); if (view !== 'active') { view = 'active'; draw(); } sections.select('problems'); }
       grid.reload();
     },
   });
@@ -132,6 +154,7 @@ export function curationPanel(page) {
   function showSimilar(img) {
     similar = { id: img.id, name: img.name };
     leaveText();
+    sections.select('problems');
     view = 'active';
     drawSimilar();
     grid.reload();
@@ -223,6 +246,7 @@ export function curationPanel(page) {
     drawNotice();
     drawActions();
     drawChips();
+    drawTiles();
     drawLimits();
     drawTabs();
     drawToolbar();
@@ -276,8 +300,24 @@ export function curationPanel(page) {
       ...ISSUES.concat(Object.keys(counts).filter((k) => !ISSUES.includes(k))).map((k) => mk(k, issueName(k), counts[k] || 0, tr(`issue.${k}.help`, ''))));
   }
 
+  /* the result first (#865): a tile per problem with its count and share; it filters the grid like its chip, and
+     pressing the chosen one again shows every image */
+  function drawTiles() {
+    tilesBox.hidden = !analyzed();
+    if (tilesBox.hidden) return;
+    redraw(tilesBox, ...issueTiles(summary).map((x) => el('button', {
+      type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': String(issue === x.key), 'data-tile': x.key,
+      title: tr(`issue.${x.key}.help`, '') || null,
+      onclick: () => { if (view !== 'active') { view = 'active'; draw(); } choose(issue === x.key ? '' : x.key); sections.select('problems'); tilesBox.querySelector(`[data-tile="${x.key}"]`).focus(); },
+    },
+    el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), issueName(x.key)),
+    el('span', { class: 'cur-tile-value' }, num(x.count), el('small', null, tn('cur.tile_images', x.count))),
+    el('span', { class: 'cur-tile-meter', 'aria-hidden': 'true' }, el('span', { style: `width: ${(x.share * 100).toFixed(1)}%` })))));
+    sections.setCount('problems', flaggedIds() ? flaggedIds().length : null);
+  }
+
   function choose(key) {
-    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); grid.reload();
+    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); drawTiles(); grid.reload();
     const chosen = chipsBox.querySelector(`[data-issue="${key}"]`);
     if (chosen && chipsBox.contains(document.activeElement)) chosen.focus();
   }
@@ -507,19 +547,23 @@ export function curationPanel(page) {
   ctx.watchers.push(() => { openFoBtn.disabled = kindActive('fiftyone'); });
   const pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(pullExclusions) }, t('cur.pull_fo')));
 
+  /* one subject per tab under the tiles (#865): the problems and their images first, the map before the
+     uniqueness that needs it */
+  const sections = tabsView('curation', t('cur.sections'), [
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-main' },
+      tabs, similarBox, txt.filterLine, chipsBox, uniq.controls, mapBox, toolbar, grid.node)] },
+    { id: 'map', label: t('cur.tab.map'), nodes: [sim.node] },
+    { id: 'uniqueness', label: t('cur.tab.uniqueness'), nodes: [uniq.node, videoClips.node] },
+    { id: 'distribution', label: t('cur.tab.distribution'), nodes: [histBox, distBox] },
+    { id: 'search', label: t('cur.tab.search'), nodes: [txt.node] },
+  ], 'problems');
   add(node,
     el('h2', { id: 'h-curation' }, t('step.curation')),
     noticeBox,
     actionsBar,
     nextBox,
-    histBox,
-    uniq.node,
-    videoClips.node,
-    distBox,
-    sim.node,
-    txt.node,
-    el('div', { class: 'cur-main' },
-      tabs, similarBox, txt.filterLine, chipsBox, uniq.controls, mapBox, toolbar, grid.node));
+    tilesBox,
+    sections.node);
   panel.mount = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
   panel.refresh = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
   return panel;

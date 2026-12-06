@@ -12,16 +12,25 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { curationPanel, chipIsOff, contradictoryLimits, limitMarkers, nextChip, HIST_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/curation.js');
+const { curationPanel, chipIsOff, contradictoryLimits, issueTiles, limitMarkers, nextChip, HIST_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/curation.js');
 
 setMessages({ 'step.curation': 'Curation', 'cur.not_analyzed': 'The images have not been analyzed yet.' }, 'en');
+
+/** The tabs of a step, as the stepper makes them: every pane in one node; the ids shown and the selected one are kept. */
+const SECTIONS = { ids: [], selected: [], counts: {} };
+function tabsView(key, label, tabs) {
+  SECTIONS.ids = tabs.map((x) => x.id);
+  const node = document.createElement('div');
+  tabs.forEach((x) => node.append(...x.nodes));
+  return { node, select: (id) => SECTIONS.selected.push(id), setCount: (id, n) => { SECTIONS.counts[id] = n; }, hide: () => {}, current: () => 'problems' };
+}
 
 test('the Curation step loads the analysis, updates the step bar and draws the not-analyzed notice', async () => {
   let stepper = 0;
   const ctx = { project: { id: 6, counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
   const page = {
     ctx, projectId: 6, renderStepper: () => { stepper += 1; }, refreshProject: async () => true,
-    jobStarted: async () => {}, kindActive: () => false,
+    jobStarted: async () => {}, kindActive: () => false, tabsView,
   };
   const panel = curationPanel(page);
   assert.equal(panel.node.id, 'panel-curation');
@@ -58,7 +67,7 @@ const BODIES = {
 
 test('#667: the step sorts and filters the grid by uniqueness and by the images without a group', async () => {
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   const gridAsks = [];
   const real = globalThis.fetch;
@@ -116,7 +125,7 @@ test('the Curation step shows the distribution of the annotations, also before t
     return { ok: path !== '/api/projects/7/curation/distributions' || !!distributions, status: distributions ? 200 : 500, text: async () => JSON.stringify(body) };
   };
   const ctx = { project: { id: 7, counts: {} }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 7, renderStepper() {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
+  const panel = curationPanel({ ctx, projectId: 7, renderStepper() {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   try {
     globalThis.fetch = answer({ task: 'detection', images: 3, annotated: 2, without_annotations: 1, boxes: 0, classes: [{ name: 'car', objects: 2, images: 2 }], objects_per_image: [], box_area: [] });
@@ -138,7 +147,7 @@ test('the Curation step shows the distribution of the annotations, also before t
 test('#613: "Show similar" filters the grid by the image and "Show all" clears it', async () => {
   setMessages({ 'cur.similar_to': 'Similar to {name}', 'cur.similar_clear': 'Show all', 'lightbox.similar': 'Show similar' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
-  const page = { ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false };
+  const page = { ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView };
   const panel = curationPanel(page);
   document.body.appendChild(panel.node);
   const asked = [];
@@ -193,7 +202,7 @@ test('#340: limits that contradict each other are found', () => {
 
 test('#340: after the analysis the chips of issues with no image are disabled, and Limits refuses a contradiction', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   const sent = [];
   const real = globalThis.fetch;
@@ -255,7 +264,7 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Other thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small',
   }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
   let measured = 0;
   const real = globalThis.fetch;
@@ -303,7 +312,7 @@ test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" w
   setMessages({ 'cur.exclude_suggested': 'Exclude suggested ({n})', 'cur.reset': 'Reset analysis', 'cur.more': 'More', 'next.go': 'Go to {step}', 'step.datasets': 'Data split' }, 'en');
   const shown = [];
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
-  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, showTab: (step) => shown.push(step) });
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView, showTab: (step) => shown.push(step) });
   document.body.appendChild(panel.node);
   const posted = [];
   const real = globalThis.fetch;
@@ -334,6 +343,56 @@ test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" w
     filled[0].click();
     await wait();
     assert.deepEqual(posted.at(-1), ['/api/projects/6/images/exclude', { ids: ['a', 'b'], reason: 'suggested' }]);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
+test('#865: six tiles count the problems of the analysis and their share of the images', () => {
+  const tiles = issueTiles({ totals: { active: 10 }, issues: { near_duplicate: 4, blurry: 1 } });
+  assert.deepEqual(tiles.map((x) => x.key), ['near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'small']);
+  assert.deepEqual(tiles.slice(0, 3).map((x) => [x.count, x.share]), [[4, 0.4], [1, 0.1], [0, 0]]);
+  assert.equal(issueTiles(null)[0].share, 0);
+});
+
+test('#865: the result comes first: the tiles filter the grid and the step has five tabs, problems first', async () => {
+  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images', 'issue.blurry': 'Blurry' }, 'en');
+  const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path.endsWith('/images')) asked.push(url);
+    const summary = { totals: { measured: 4, active: 4 }, issues: { blurry: 2 }, issue_ids: { blurry: ['a', 'b'] }, thresholds: {} };
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    assert.deepEqual(SECTIONS.ids, ['problems', 'map', 'uniqueness', 'distribution', 'search']);
+    await panel.mount();
+    await wait();
+    const tiles = panel.node.querySelector('.cur-tiles');
+    assert.equal(tiles.hidden, false);
+    assert.equal(tiles.querySelectorAll('.cur-tile').length, 6);
+    const blurry = tiles.querySelector('[data-tile="blurry"]');
+    assert.match(blurry.textContent, /Blurry2images/);
+    assert.equal(blurry.querySelector('.cur-tile-meter span').style.width, '50%');
+    assert.equal(SECTIONS.counts.problems, 2);
+    SECTIONS.selected.length = 0;
+    blurry.click();
+    await wait();
+    assert.equal(panel.node.querySelector('[data-tile="blurry"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(panel.node.querySelector('.issue-chips .active').dataset.issue, 'blurry');   // the chip follows
+    assert.ok(asked.some((u) => u.includes('issue=blurry')));
+    assert.deepEqual(SECTIONS.selected, ['problems']);
+    panel.node.querySelector('[data-tile="blurry"]').click();   // again: every image
+    await wait();
+    assert.equal(panel.node.querySelector('[data-tile="blurry"]').getAttribute('aria-pressed'), 'false');
+    assert.equal(panel.node.querySelector('.issue-chips .active').dataset.issue, '');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();

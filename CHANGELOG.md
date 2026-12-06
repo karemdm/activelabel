@@ -26,6 +26,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   name instead of a class found.
 
 ### Added
+- The Curation step shows the result first (#865): once analysed, six tiles under the actions count the
+  near duplicates and the blurry, dark, bright, low-contrast and small images, each with its share of the images;
+  a tile filters the grid (pressed again, it shows every image). Below them, tabs split the step: *Problemas* (the
+  filters and the images), *Mapa de semelhança*, *Unicidade*, *Distribuição* and *Busca por texto*.
 - The new-run dialog follows the segmentation mode (#986): a semantic project offers only the semantic
   families, with no *Tipo* field; an instance project opens on *Tipo* Instância with the instance families, and the
   semantic ones appear only after *Tipo* changes to Semântica, with a note that the mask is made from the objects.

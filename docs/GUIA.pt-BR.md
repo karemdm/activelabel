@@ -219,7 +219,10 @@ segurança das anotações; ficam as 20 mais recentes. Uma imagem revisada sem n
 de fundo, por exemplo) não conta como anotada: aparece à parte, como "N sem objetos".
 
 **3. Curadoria.** *Analisar imagens* mede brilho, contraste, nitidez, tamanho e um hash
-perceptual de cada imagem. Os filtros por problema (borradas, escuras, claras, baixo contraste,
+perceptual de cada imagem. Depois da análise, o resultado vem primeiro: seis quadros contam as quase duplicatas e
+as imagens borradas, escuras, claras, de baixo contraste e pequenas, com uma barra da parte das imagens; clicar num
+quadro filtra as imagens (clicar de novo mostra todas). Abaixo, as abas *Problemas*, *Mapa de semelhança*,
+*Unicidade*, *Distribuição* e *Busca por texto* separam as partes da etapa. Os filtros por problema (borradas, escuras, claras, baixo contraste,
 pequenas, proporção estranha, tons de cinza, quase duplicatas) mostram as imagens apontadas (um filtro
 sem nenhuma imagem fica desativado);
 *Excluir sugeridas (N)* exclui de uma vez as que provavelmente vale excluir; *Selecionar sugeridas (N)* só as
