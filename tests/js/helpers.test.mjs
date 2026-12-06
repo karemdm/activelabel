@@ -59,4 +59,5 @@ test('isHttp accepts only http and https addresses', () => {
   assert.equal(en.isHttp('HTTP://example.org'), true);
   assert.equal(en.isHttp('javascript:alert(1)'), false);
   assert.equal(en.isHttp(null), false);
+  assert.equal(en.isHttp('data:text/html,x'), false);
 });

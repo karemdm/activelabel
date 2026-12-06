@@ -4,7 +4,7 @@
 import { isHttp, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { fiftyoneButton, fiftyoneError, fiftyoneMissing, fiftyoneMissingNote, sayFiftyoneMissing } from '../shell/features.js';
-import { el, icon } from '../shell/dom.js';
+import { el, externalLink, icon } from '../shell/dom.js';
 import { t, tn } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -69,7 +69,7 @@ export async function openInFiftyOne(page) {
 export const sentence = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
 /** A link that opens `url` in a new tab, as a button. */
-const openLink = (id, url, tool, text) => el('a', { class: 'btn', id, href: url, target: '_blank', rel: 'noopener' },
+const openLink = (id, url, tool, text) => externalLink(url, { class: 'btn', id },
   icon(tool, 18), text, ' ', icon('external', 14));
 
 /** The open row of the CVAT tab, the one place (with the menu of each task) that opens CVAT (#602): the project,

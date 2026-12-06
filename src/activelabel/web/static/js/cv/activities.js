@@ -3,7 +3,7 @@
 import { imagesOf, isHttp, jobMessage, statusText, toolName } from '../integrations/tools.js';
 import { api, jobFailure } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
-import { el, fill, icon } from '../shell/dom.js';
+import { el, externalLink, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, showInTab } from '../shell/newtab.js';
 import { poll } from '../shell/poll.js';
@@ -78,7 +78,7 @@ export function createActivities(page) {
         el('span', { class: 'muted small' }, fmtDateTime(job.finished || job.started || job.created)),
         active && !RUN_KINDS.has(job.kind) ? el('button', { type: 'button', class: 'btn small', onclick: () => cancelJob(job) }, t('jobs.stop')) : null,
         !active && job.status === 'done' && step === 'fiftyone' && url
-          ? el('a', { class: 'btn small', href: url, target: '_blank', rel: 'noopener' }, t('jobs.open'))
+          ? externalLink(url, { class: 'btn small' }, t('jobs.open'))
           : null,
         !active && job.status === 'done' && job.kind === EXPORT_KIND
           ? el('a', { class: 'btn small', href: exportUrl(projectId, job.params.number, job.id), download: '' }, t('jobs.download'))

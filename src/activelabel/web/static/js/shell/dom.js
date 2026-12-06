@@ -13,6 +13,31 @@ export function append(node, kids) {
   return node;
 }
 
+/**
+ * The address for the `href` of a link built from a saved or received URL (a CVAT or FiftyOne address, a job
+ * result), only when it is an absolute http(s) one (#903): `javascript:`, `data:`, a relative path or anything
+ * else gives null, so the link has no address (el() leaves it out) and cannot run or open anything.
+ * @param {*} url The URL.
+ * @returns {string|null} The URL, or null.
+ */
+export function safeHref(url) {
+  const text = typeof url === 'string' ? url : '';
+  return /^https?:\/\/[^\s]/i.test(text) ? text : null;
+}
+
+/**
+ * A link that opens a saved or received URL in a new tab; without a safe address (see safeHref) it stays as a
+ * disabled link with the same text, so the screen does not change shape.
+ * @param {*} url The URL.
+ * @param {object} props The other attributes (class, id...).
+ * @param {...*} kids The text and icons of the link.
+ * @returns {HTMLAnchorElement} The link.
+ */
+export function externalLink(url, props, ...kids) {
+  const href = safeHref(url);
+  return el('a', { ...props, href, target: href ? '_blank' : null, rel: href ? 'noopener' : null, 'aria-disabled': href ? null : 'true' }, ...kids);
+}
+
 /** Builds a DOM element. Strings become text nodes, so server text is never parsed as HTML. */
 export function el(tag, props, ...kids) {
   const node = document.createElement(tag);

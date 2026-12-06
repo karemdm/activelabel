@@ -62,3 +62,14 @@ test('without the reserved tab a new one is tried, and when that is blocked too 
   assert.equal(link.getAttribute('target'), '_blank');
   assert.match(toasts().at(-1).textContent, /Blocked\. Open it here:/);
 });
+
+test('an address that is not http(s) is never opened: the reserved tab closes (#903)', () => {
+  const tab = fakeTab();
+  let asked = 0;
+  window.open = () => { asked += 1; return fakeTab(); };
+  assert.equal(showInTab(tab, 'javascript:alert(1)'), false);
+  assert.equal(tab.location.href, 'about:blank');
+  assert.equal(tab.closed, true);
+  assert.equal(showInTab(null, 'data:text/html,x'), false);
+  assert.equal(asked, 0);
+});

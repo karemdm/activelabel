@@ -2,7 +2,7 @@
  * dialog and the CVAT audit. */
 import { api, errorParams } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
-import { el, fill, icon } from '../shell/dom.js';
+import { el, fill, icon, safeHref } from '../shell/dom.js';
 import { I18N, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 
@@ -56,7 +56,7 @@ export const jobMessage = (job) => {
 
 export const statusLabel = (st) => tr(`annotate.status.${st}`, st || '?');
 
-export const isHttp = (u) => /^https?:\/\//i.test(String(u || ''));
+export const isHttp = (u) => safeHref(u) !== null;
 
 /** The host of a server address (the address itself when it cannot be read). */
 export const serverName = (url) => {

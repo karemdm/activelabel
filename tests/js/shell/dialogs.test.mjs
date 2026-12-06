@@ -245,3 +245,18 @@ test('an Esc the browser does not let the page hold closes without a question ab
   dlg.close();
   dlg.remove();
 });
+
+test('a menu item whose address is not http(s) is disabled, not a link (#903)', () => {
+  const wrap = menuButton('more', 'More', () => [
+    { label: 'Open in CVAT', href: 'javascript:alert(1)' },
+    { label: 'Open', href: 'https://cvat.example.org/tasks/1' },
+  ]);
+  document.body.appendChild(wrap);
+  wrap.querySelector('button').click();
+  const items = wrap.querySelectorAll('[role="menuitem"]');
+  assert.equal(items[0].tagName, 'SPAN');
+  assert.equal(items[0].getAttribute('aria-disabled'), 'true');
+  assert.equal(items[1].tagName, 'A');
+  assert.equal(items[1].getAttribute('href'), 'https://cvat.example.org/tasks/1');
+  wrap.remove();
+});

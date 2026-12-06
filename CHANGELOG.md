@@ -132,6 +132,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   on a hex colour outside the token file.
 
 ### Fixed
+- Links built from a saved or received address (a CVAT or FiftyOne address, a job result, a session link, the
+  CVAT item of a task's menu) open only http(s) addresses (#903): a `javascript:` or `data:` address becomes a
+  disabled link, and the FiftyOne tab never goes to one. One helper, `safeHref` in `shell/dom.js`, decides.
 
 - Form dialogs no longer lose what was typed (#852): with something changed, Esc, the X and the browser's Back ask
   *Discard your changes?* (*Keep editing* has the focus and keeps the text), and leaving the page asks too. A

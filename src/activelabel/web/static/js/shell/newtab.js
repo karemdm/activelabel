@@ -2,7 +2,7 @@
  * click, so the tab is opened at the click, shows a waiting line, and goes to the address when the job ends:
  * the job's own end is too late (a popup blocker stops a window opened then). When there is no tab (blocked) the
  * address is offered as a link that stays until closed. */
-import { el } from './dom.js';
+import { el, safeHref } from './dom.js';
 import { t } from './i18n.js';
 import { toast } from './toast.js';
 
@@ -26,8 +26,10 @@ export function dropTab(tab) {
 }
 
 /** Shows `url` in the reserved tab, or in a new one, or, when the browser blocks both, in a toast with a link that
- *  stays until it is closed. Returns whether a tab now shows the address. */
+ *  stays until it is closed. Returns whether a tab now shows the address. An address that is not http(s) is not
+ *  opened at all (#903): the reserved tab closes. */
 export function showInTab(tab, url) {
+  if (!safeHref(url)) { dropTab(tab); return false; }
   try {
     if (tab && !tab.closed) { tab.location.href = url; return true; }
   } catch (err) { /* the tab went away: try a new one */ }
