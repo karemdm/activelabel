@@ -2450,6 +2450,7 @@
   "error.weights_download_failed": "Could not download the pretrained weights (no internet connection, or the server refused): check the connection and try again, or train from scratch.",
   "error.run_not_resumable": "Only a failed or cancelled run can be resumed.",
   "error.resume_composite": "Resuming a grid or all-folds run comes later.",
+  "error.server_restarted": "Interrupted when ActiveLabel stopped. Start it again.",
   "error.resume_no_checkpoint": "This run has no checkpoint to resume from.",
   "error.resume_config_changed": "The configuration or the data of this run changed since it stopped: start a new run.",
   "error.training_failed": "The training stopped with an error.",
