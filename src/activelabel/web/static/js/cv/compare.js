@@ -2,6 +2,7 @@
  * are chosen, select all of this list, clear) and the table, one row per metric with the best value of each
  * row highlighted. The classes whose value is 0 (or missing) in every chosen column are folded away. */
 import { el, icon } from '../shell/dom.js';
+import { emptyState } from '../shell/widgets.js';
 import { fmtBytes, nf3, num, t, tn, tr } from '../shell/i18n.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
@@ -120,15 +121,16 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
   });
   return el('section', { class: 'tr-section md-compare', id, 'aria-labelledby': `${id}-t` },
     el('h3', { id: `${id}-t`, class: 'section-title' }, title),
-    el('p', { class: 'muted tr-note' }, help),
+    groups.length ? el('p', { class: 'muted tr-note' }, help) : null,
     cols.some(isBestFold) ? el('p', { class: 'muted tr-note cmp-kfold' }, icon('info', 14), ` ${t('cmp.kfold_note')}`) : null,
     warnings.length
       ? el('ul', { class: 'tr-warnings cmp-mixed' }, ...warnings.map((text) => el('li', null, icon('warning', 14), el('span', null, text))))
       : null,
-    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table md-table' },
+    groups.length ? null : emptyState('chart', { text: t('cmp.no_results'), compact: true }),
+    groups.length ? el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table md-table' },
       el('caption', { class: 'sr-only' }, title),
       el('thead', null, el('tr', null, el('th', { scope: 'col' }, t('md.metric')), ...cols.map((c) => el('th', { scope: 'col' }, ...head(c), isBestFold(c) ? el('span', { class: 'muted cmp-fold-tag' }, t('md.best_fold')) : null, oksConvention(resultsOf(c)) === 'old' ? el('span', { class: 'muted cmp-fold-tag', title: t('cmp.oks_old_help') }, t('cmp.oks_old')) : null, ultralytics(c) ? el('span', { class: 'muted cmp-fold-tag', title: t('cmp.map_ultralytics_help') }, t('cmp.map_ultralytics')) : null)))),
-      el('tbody', null, ...body))),
+      el('tbody', null, ...body))) : null,
     zeroClasses.length
       ? el('details', { class: 'cmp-zero' },
           el('summary', null, tn('cmp.zero_classes', zeroClasses.length)),

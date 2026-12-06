@@ -2554,6 +2554,7 @@
   "cmp.chosen_other": "{n} escolhidos para comparar",
   "cmp.need_one_more": "Marque mais um para comparar",
   "cmp.need_two": "Marque 2 ou mais para comparar",
+  "cmp.no_results": "Os treinos ou modelos marcados não têm resultados finais para comparar.",
   "cmp.clear": "Limpar",
   "tr.compare_help": "Cada coluna é um treino; o melhor valor de cada linha fica em destaque.",
   "queue.title": "Fila de jobs",
