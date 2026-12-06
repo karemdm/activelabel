@@ -17,7 +17,7 @@ import { segModeOf, trainKinds } from './seg_mode.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
-import { LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
+import { LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
@@ -168,6 +168,8 @@ export function trainingPanel(page) {
   const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
   const choiceName = (c) => tr(`tr.opt.${c}`, String(c));
   const fmtVal = (v) => (typeof v === 'number' ? nf3.format(v) : String(v));
+  /* the best result of the table and the strip: the same decimals on every row */
+  const fmtScore = (v) => (typeof v === 'number' ? nf3fixed.format(v) : String(v));
   /* a hyperparameter value as the details show it: a choice by its name, on/off for a switch (ema, deterministic), a number exactly */
   const paramText = (v) => (typeof v === 'string' ? choiceName(v) : typeof v === 'boolean' ? choiceName(v ? 'on' : 'off') : plain(v));
   const plain = (v) => nfExact.format(Number(v));   // hyperparameters are shown exactly (no rounding of 0.0001), with the decimal sign of the language
@@ -380,14 +382,16 @@ export function trainingPanel(page) {
     const m = modelOf(r.model);
     return m ? modelName(m) : r.model || '';
   };
-  const metricsOf = () => new Set(runs.map((r) => (modelOf(r.model) || {}).default_metric).filter(Boolean));
+  /* the metric a run was selected by: the one it was set up with, else the default of its model */
+  const runMetric = (r) => r.metric || (modelOf(r.model) || {}).default_metric || '';
+  const metricsOf = (list = runs) => new Set(list.map(runMetric).filter(Boolean));
   const slotsNow = () => curveSlots(chosen, (n) => runs.some((r) => r.number === n && comparableRun(r)));
   let statsSig = '';
   /* the best result (one metric for all runs), how many runs and how long they trained (#866) */
   function drawStats() {
     const metrics = metricsOf();
     const st = runStats(runs, durationMs, metrics.size === 1);
-    const sig = JSON.stringify([st.best && st.best.number, st.best && st.best.best, st.total, st.running, st.failed, Math.round(st.totalMs / 60000), catalog ? 1 : 0]);
+    const sig = JSON.stringify([st.best && st.best.number, st.best && st.best.best, st.total, st.running, st.failed, Math.round(st.totalMs / 60000), [...metrics], catalog ? 1 : 0]);
     statsBox.hidden = !runs.length;
     if (sig === statsSig) return;
     statsSig = sig;
@@ -396,13 +400,13 @@ export function trainingPanel(page) {
       el('strong', { class: 'rt-stat-v' }, value), detail ? el('span', { class: 'rt-stat-d muted' }, detail) : null);
     const b = st.best;
     fill(statsBox,
-      b ? stat('best', fmtVal(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), modelText(b)].filter(Boolean).join(' · ')) : null,
+      b ? stat('best', fmtScore(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), modelText(b)].filter(Boolean).join(' · ')) : null,
       stat('runs', String(st.total), [st.running ? t('rs.running', { n: st.running }) : '', st.failed ? t('rs.failed', { n: st.failed }) : ''].filter(Boolean).join(' · ')),
       st.timed ? stat('time', fmtDuration(st.totalMs), t('rs.mean', { time: fmtDuration(st.totalMs / st.timed) })) : null);
   }
 
   function drawTable(shown) {
-    const metrics = metricsOf();
+    const metrics = metricsOf(shown);
     const slots = slotsNow();
     const sig = JSON.stringify([shown, runSort, [...chosen], catalog ? 1 : 0]);
     if (sig === tableSig) return;
@@ -422,7 +426,7 @@ export function trainingPanel(page) {
         return el('span', { class: 'rt-status' }, badge(r),
           pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
       },
-      modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', fmtVal, durationMs, fmtDuration,
+      modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', fmtVal: fmtScore, durationMs, fmtDuration,
       colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     }));
     if (again) {

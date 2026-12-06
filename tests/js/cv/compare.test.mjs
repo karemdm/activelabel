@@ -146,3 +146,13 @@ test('a keypoint mAP of the old OKS convention is tagged and not ranked with new
   const alone = compareTable({ id: 'o', title: 'T', help: 'h', cols: [old, old], head: () => ['c'], resultsOf: (c) => c.results });
   assert.equal(alone.querySelector('.cmp-mixed'), null);  // old next to old: compared as before
 });
+
+test('#1045: runs without final results give an empty state, not a table with only its header', () => {
+  setMessages({ 'cmp.no_results': 'No final results to compare.', 'md.metric': 'Metric' }, 'en');
+  const none = compareTable({ id: 'c', title: 'Compare', help: 'Help', cols: [A, B], head: (c) => [`#${c.n}`], resultsOf: () => null });
+  assert.equal(none.querySelector('table'), null);
+  assert.match(none.querySelector('.ds-empty').textContent, /No final results to compare\./);
+  const some = compareTable({ id: 'c', title: 'Compare', help: 'Help', cols: [A, B], head: (c) => [`#${c.n}`], resultsOf: (c) => c.results });
+  assert.ok(some.querySelector('table'));
+  assert.equal(some.querySelector('.ds-empty'), null);
+});

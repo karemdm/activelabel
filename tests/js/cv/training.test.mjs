@@ -545,6 +545,34 @@ test('#866: the runs show as a table by default, filtered by tag, with the CSV o
   }
 });
 
+test('#1045: the strip and the table name the metric the runs used, with the same decimals on every row', async () => {
+  window.localStorage.setItem('al-runs-view', 'table');
+  setMessages({ 'rs.best': 'Best {metric}', 'rt.best': 'Best result', 'tr.metric.map': 'mAP50-95', 'tr.metric.map50': 'mAP50', 'rt.run': 'Run', 'run.name': 'run-{n}' }, 'en');
+  const runs = [
+    { number: 1, status: 'done', model: 'yolo', metric: 'map50', tags: [], best: { value: 0.41 } },
+    { number: 2, status: 'done', model: 'yolo', metric: 'map50', tags: [], best: { value: 0.612 } },
+  ];
+  const saved = ANSWERS['/api/projects/5/runs'];
+  ANSWERS['/api/projects/5/runs'] = { runs };
+  try {
+    await withApi(async () => {
+      const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+      document.body.replaceChildren(panel.node);
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.match(panel.node.querySelector('[data-stat="best"] .rt-stat-k').textContent, /Best mAP50$/);   // not the model's default, mAP50-95
+      assert.match(panel.node.querySelector('[data-stat="best"] .rt-stat-v').textContent, /^0\.612$/);
+      assert.ok([...panel.node.querySelectorAll('.rt-table th')].some((th) => th.textContent.includes('mAP50') && !th.textContent.includes('50-95')));
+      const cells = [...panel.node.querySelectorAll('.rt-table tbody td')].map((td) => td.textContent.trim()).filter((x) => /^0\.\d+/.test(x)).map((x) => x.slice(0, 5));
+      assert.deepEqual(cells.sort(), ['0.410', '0.612']);
+      panel.node.remove();
+    });
+  } finally {
+    ANSWERS['/api/projects/5/runs'] = saved;
+    window.localStorage.setItem('al-runs-view', 'cards');
+  }
+});
+
 test('#986: an instance project opens with the instance models and a Tipo; the semantic ones only after the change', async () => {
   setMessages({ 'field.task': 'Type', 'tr.kind.instance': 'Instance', 'tr.kind.semantic': 'Semantic', 'tr.family.smp': 'smp',
     'tr.kind_semantic_note': 'The mask of each class is made from the annotated objects.' }, 'en');
