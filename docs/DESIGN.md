@@ -50,7 +50,7 @@ Principles (from what went wrong in the previous tool):
   Destructive actions that are not the next step wait in the *…* menu (*Reset analysis*).
 - **Touch**: controls are 34 px high (`--control-h`); on a phone every button, tab, chip and field is at least
   44 × 44 px.
-- **Connection**: while the server cannot be reached, one warning at the top of the page says so and asks again
+- **Connection**: while the server cannot be reached, one warning at the top of the page content says so and asks again
   every 5 s (`shell/connection.js`); the reads that fail meanwhile raise no error of their own, every loop reads
   again as soon as the server answers, and a short message says the connection is back. A list that could not be
   read says so instead of showing itself empty.
