@@ -348,9 +348,13 @@ def test_the_portuguese_texts_keep_task_and_say_no_english_for_boxes():
 
 
 def test_changing_only_the_step_in_the_address_closes_the_open_windows():
-    """A hashchange to another step closes the open dialogs (an upload that cannot be cancelled stays)."""
-    handler = re.search(r"^( *)[^\n]*addEventListener\('hashchange', \(\) => \{.*?\n\1\}\);", JS, re.S | re.M)
-    assert handler and "closeOpenDialogs();" in handler.group(0)
+    """A hashchange to another step closes the open dialogs (an upload that cannot be cancelled stays); a form
+    dialog with changes asks first and "Keep editing" stays on the step (#852)."""
+    handler = re.search(
+        r"^( *)[^\n]*addEventListener\('hashchange', async \(\) => \{.*?\n\1\}\);", JS, re.S | re.M
+    )
+    assert handler and "if (!(await closeOpenDialogs()))" in handler.group(0)
+    assert "history.replaceState(null, '', `#${ctx.tab}`)" in handler.group(0)
     assert "dispatchEvent(new Event('cancel', { cancelable: true }))" in JS
 
 

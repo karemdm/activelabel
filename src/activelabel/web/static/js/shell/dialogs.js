@@ -1,12 +1,85 @@
-/* Modal dialogs (choice, confirm), the menu button and the once() click guard. */
+/* Modal dialogs (choice, confirm), the menu button and the once() click guard. A form dialog opened with
+ * `openModal(dlg, { dirty })` asks "Discard your changes?" before Esc, its X or the browser's Back close it with
+ * something typed (#852). */
 import { add, el, icon } from './dom.js';
 import { t } from './i18n.js';
 
-/** Closes every open dialog, except one that refuses to be cancelled (an upload in progress). */
-export function closeOpenDialogs() {
-  document.querySelectorAll('dialog[open]').forEach((dlg) => {
-    if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) dlg.close();
+/* the form dialogs that ask before closing with changes: dialog -> { dirty, asking } */
+const guards = new WeakMap();
+
+/* the values of the fields of a dialog, to tell whether something was changed since it opened */
+function fieldValues(dlg) {
+  return JSON.stringify([...dlg.querySelectorAll('input, select, textarea')].map((f) => {
+    if (f.type === 'checkbox' || f.type === 'radio') return f.checked;
+    if (f.type === 'file') return [...(f.files || [])].map((x) => x.name);
+    if (f.multiple && f.selectedOptions) return [...f.selectedOptions].map((o) => o.value);
+    return f.value;
+  }));
+}
+
+/**
+ * The default test of a form dialog's changes: its fields (and what `extra` returns, for editors that are not
+ * fields, like the chips of the classes) against their values now. `.reset()` takes the values again.
+ * @param {HTMLElement} dlg The dialog.
+ * @param {function} [extra] More state to compare (anything JSON can write).
+ * @returns {function(): boolean} Whether something changed since then.
+ */
+export function fieldsChanged(dlg, extra = () => null) {
+  const now = () => JSON.stringify([fieldValues(dlg), extra()]);
+  let start = now();
+  const changed = () => now() !== start;
+  changed.reset = () => { start = now(); };
+  return changed;
+}
+
+/** Whether a dialog guarded by `openModal(dlg, { dirty })` has changes that closing would lose. */
+export function isDirty(dlg) {
+  const guard = guards.get(dlg);
+  return !!guard && dlg.open && !!guard.dirty();
+}
+
+/** Whether an open form dialog has changes (leaving the page then asks first, #852). */
+export const dirtyDialogOpen = () => [...document.querySelectorAll('dialog[open]')].some(isDirty);
+
+/** Takes the current values of a guarded dialog as its starting point (after the dialog filled its own fields). */
+export function markClean(dlg) {
+  const guard = guards.get(dlg);
+  if (guard && guard.dirty.reset) guard.dirty.reset();
+}
+
+/**
+ * Closes a dialog, asking first when it has changes: "Keep editing" (which has the focus) leaves it open with the
+ * keyboard back where it was. Resolves true when it closed.
+ * @param {HTMLDialogElement} dlg The dialog.
+ * @returns {Promise<boolean>} Whether it closed.
+ */
+export function requestClose(dlg) {
+  const guard = guards.get(dlg);
+  if (!isDirty(dlg)) { dlg.close(); return Promise.resolve(true); }
+  if (guard.asking) return guard.asking;  // Esc pressed again while the question is open
+  const focused = dlg.contains(document.activeElement) ? document.activeElement : null;
+  guard.asking = confirmDialog({
+    title: t('discard.title'), text: t('discard.text'), confirmLabel: t('discard.confirm'), cancelLabel: t('discard.keep'),
+  }).then((discard) => {
+    guard.asking = null;
+    if (discard) { dlg.close(); return true; }
+    returnFocus(focused, dlg.querySelector('input:not([type="hidden"]), select, textarea'), dlg);
+    return false;
   });
+  return guard.asking;
+}
+
+/** Closes every open dialog, except one that refuses to be cancelled (an upload in progress); a form dialog with
+ *  changes asks first (#852). Resolves false when one was kept open. */
+export async function closeOpenDialogs() {
+  for (const dlg of [...document.querySelectorAll('dialog[open]')]) {
+    if (isDirty(dlg)) {
+      if (!(await requestClose(dlg))) return false;
+    } else if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) {
+      dlg.close();
+    }
+  }
+  return true;
 }
 
 /** Click handler for a button that starts something: the button stays disabled until the request settles,
@@ -91,14 +164,31 @@ export function returnFocus(...candidates) {
   if (target) target.focus();
 }
 
-export function openModal(dlg) {
+/**
+ * Shows a dialog as a modal, with the X in its head.
+ * @param {HTMLDialogElement} dlg The dialog.
+ * @param {object} [options]
+ * @param {boolean|function} [options.dirty] For a form dialog: Esc, the X and the browser's Back ask "Discard your
+ *   changes?" when it has changes. `true` compares its fields with their values when it opened (or at the last
+ *   `markClean`); a function says it itself (`fieldsChanged(dlg, extra)` adds editors that are not fields).
+ */
+export function openModal(dlg, { dirty = null } = {}) {
   const title = dlg.querySelector('h2');
   if (title && !dlg.querySelector('.dlg-head')) {
     const head = el('div', { class: 'dlg-head' });
     title.replaceWith(head);
-    head.append(title, el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => dlg.close() }, icon('close', 18)));
+    head.append(title, el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dlg) }, icon('close', 18)));
   }
   dlg.showModal();
+  if (dirty && !guards.has(dlg)) {
+    guards.set(dlg, { dirty: typeof dirty === 'function' ? dirty : fieldsChanged(dlg), asking: null });
+    /* Esc: the question instead of closing (an Esc to leave a field must not lose the form) */
+    dlg.addEventListener('cancel', (e) => {
+      if (!isDirty(dlg)) return;
+      e.preventDefault();
+      requestClose(dlg);
+    });
+  }
 }
 
 /** A question with several answers; resolves with the chosen value, or null when cancelled. */

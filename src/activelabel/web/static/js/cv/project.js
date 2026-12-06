@@ -19,7 +19,7 @@ import { watchQuickEdits } from '../integrations/quick_apply.js';
 import { createSync } from '../integrations/sync.js';
 import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
-import { choiceDialog, closeOpenDialogs, confirmDialog, openModal } from '../shell/dialogs.js';
+import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -286,7 +286,8 @@ export function initProject() {
     });
     dlg.addEventListener('close', () => dlg.remove());
     document.body.appendChild(dlg);
-    openModal(dlg);
+    /* Esc, X or Back with something changed ask first (#852); the classes, points and attributes are not fields */
+    openModal(dlg, { dirty: fieldsChanged(dlg, () => [chips.get(), kp.get(), attrs.get()]) });
     nameInput.focus();
   }
 
@@ -357,15 +358,18 @@ export function initProject() {
   });
   /* back on this tab after a while: the project may have been deleted elsewhere (nothing polls while idle) */
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !ctx.gone) refreshProject(); });
-  /* leaving (a link, the language switch, closing the tab) in the middle of an upload, or with an import report still waiting for a decision, loses it: ask first */
+  /* leaving (a link, the language switch, closing the tab) in the middle of an upload, with an import report still
+     waiting for a decision, or with a form dialog changed (#852), loses it: ask first */
   window.addEventListener('beforeunload', (e) => {
-    if (ctx.busy.size || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
+    if (ctx.busy.size || dirtyDialogOpen() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
   });
   /* a link to another step of this page (#annotations...) changes the step without reloading */
-  window.addEventListener('hashchange', () => {
+  window.addEventListener('hashchange', async () => {
     const step = location.hash.replace('#', '');
     if (!(STEPS.includes(step) || step === OVERVIEW) || step === ctx.tab) return;
-    closeOpenDialogs();  // a window of the step left must not stay on top of the new one
+    /* a window of the step left must not stay on top of the new one; a form with changes asks first, and
+       "Keep editing" stays on this step (#852) */
+    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${ctx.tab}`); return; }
     showTab(step);
   });
 }

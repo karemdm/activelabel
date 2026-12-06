@@ -17,11 +17,11 @@ if (!proto.close) {
   };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { once, menuButton, choiceDialog, confirmDialog, closeOpenDialogs, returnFocus } = await import(
+const { once, menuButton, choiceDialog, confirmDialog, closeOpenDialogs, returnFocus, openModal, fieldsChanged, markClean, isDirty, dirtyDialogOpen, requestClose } = await import(
   '../../../src/activelabel/web/static/js/shell/dialogs.js'
 );
 
-setMessages({ 'common.cancel': 'Cancel', 'common.close': 'Close' }, 'en');
+setMessages({ 'common.cancel': 'Cancel', 'common.close': 'Close', 'discard.title': 'Discard your changes?', 'discard.confirm': 'Discard', 'discard.keep': 'Keep editing' }, 'en');
 
 test('once keeps the button disabled while the action runs, then asks stillBusy', async () => {
   const button = document.createElement('button');
@@ -117,4 +117,101 @@ test('a confirmation whose action is itself a cancel names its other button diff
   assert.deepEqual(labels.sort(), ['Cancel the job', 'Keep it']);
   [...dlg.querySelectorAll('button')].find((b) => b.textContent === 'Keep it').click();
   assert.equal(await pending, false);
+});
+
+/* a form dialog in the page, opened as a modal; returns it and its field */
+function formDialog(options) {
+  const input = document.createElement('input');
+  input.value = 'Birds';
+  const dlg = document.createElement('dialog');
+  const h2 = document.createElement('h2');
+  h2.textContent = 'Edit';
+  dlg.append(h2, input);
+  document.body.append(dlg);
+  openModal(dlg, options);
+  return { dlg, input };
+}
+const question = () => document.querySelector('dialog[aria-label="Discard your changes?"]');
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const escape = (dlg) => dlg.dispatchEvent(new window.Event('cancel', { cancelable: true }));
+
+test('a form dialog without changes closes at once with Esc, the X or Back (#852)', async () => {
+  for (const close of [escape, (d) => d.querySelector('[data-act="close"]').click(), () => closeOpenDialogs()]) {
+    const { dlg } = formDialog({ dirty: true });
+    if (close(dlg) === true) dlg.close();  // Esc not prevented: the browser closes it
+    await tick();
+    assert.equal(dlg.open, false);
+    assert.equal(question(), null);
+    dlg.remove();
+  }
+});
+
+test('Esc on a changed form asks; "Keep editing" keeps the text and gives the field the focus back (#852)', async () => {
+  const { dlg, input } = formDialog({ dirty: true });
+  input.value = 'Birds and fish';
+  input.focus();
+  assert.equal(isDirty(dlg), true);
+  assert.equal(dirtyDialogOpen(), true);
+  assert.equal(escape(dlg), false, 'Esc does not close it');
+  const ask = question();
+  assert.ok(ask);
+  assert.equal(document.activeElement.textContent, 'Keep editing', 'the safe answer has the focus');
+  document.activeElement.click();
+  await tick();
+  assert.equal(dlg.open, true);
+  assert.equal(input.value, 'Birds and fish');
+  assert.equal(document.activeElement, input);
+  dlg.close();
+  dlg.remove();
+});
+
+test('the X of a changed form asks, and "Discard" closes it (#852)', async () => {
+  const { dlg, input } = formDialog({ dirty: true });
+  input.value = 'Fish';
+  dlg.querySelector('[data-act="close"]').click();
+  question().close('ok');   // the Discard button of the method="dialog" form (jsdom does not submit it)
+  await tick();
+  assert.equal(dlg.open, false);
+  dlg.remove();
+});
+
+test('Back (closeOpenDialogs) with a changed form asks and says when it stayed open (#852)', async () => {
+  const { dlg, input } = formDialog({ dirty: true });
+  input.value = 'Fish';
+  const pending = closeOpenDialogs();
+  await tick();
+  [...question().querySelectorAll('button')].find((b) => b.textContent === 'Keep editing').click();
+  assert.equal(await pending, false, 'the page stays on its step');
+  assert.equal(dlg.open, true);
+  const again = closeOpenDialogs();
+  await tick();
+  question().close('ok');
+  assert.equal(await again, true);
+  assert.equal(dlg.open, false);
+  dlg.remove();
+});
+
+test('fieldsChanged also compares editors that are not fields, and markClean takes the values again (#852)', async () => {
+  let classes = ['cat'];
+  const dlg = document.createElement('dialog');
+  dlg.append(document.createElement('input'));
+  document.body.append(dlg);
+  openModal(dlg, { dirty: fieldsChanged(dlg, () => classes) });
+  assert.equal(isDirty(dlg), false);
+  classes = ['cat', 'dog'];
+  assert.equal(isDirty(dlg), true);
+  markClean(dlg);
+  assert.equal(isDirty(dlg), false);
+  assert.equal(await requestClose(dlg), true);
+  assert.equal(dirtyDialogOpen(), false);
+  dlg.remove();
+});
+
+test('a dialog opened without dirty never asks (#852)', async () => {
+  const { dlg, input } = formDialog();
+  input.value = 'changed';
+  assert.equal(isDirty(dlg), false);
+  assert.equal(escape(dlg), true);
+  dlg.close();
+  dlg.remove();
 });
