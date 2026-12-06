@@ -154,5 +154,7 @@ export function uniquenessBlock(page) {
     node, controls, load, query,
     /** Tells whether the similarity map exists: the scores are made from its embeddings. */
     setMap(ready) { if (ready !== mapReady) { mapReady = ready; draw(); } },
+    /** Keeps only the images below this value, or every image with null (#865: the low-uniqueness tile). */
+    filterBelow(value) { applyBelow(value == null ? '' : nf2.format(value)); },
   };
 }

@@ -283,9 +283,13 @@ and a panel that opens over the page (the queue, the search) close it.
      *Discard*); *Replace*, *Complete* (API mode `merge`) or *Add objects* (`add`) when the project already has annotations. When the project
      has video tasks, a *For task* selector matches files made for a video by frame number
      (docs/VIDEO.md, *Loading annotations of a video*).
-   - **Curation**: once analysed, six tiles under the actions (#865) count near duplicates, blurry, dark, bright,
-     low-contrast and small images with a bar of their share (`issueTiles` in `cv/curation.js`, from `GET /curation`
-     only, never the uniqueness poll); a tile is a toggle button that filters the grid like its chip. Below, the step
+   - **Curation**: once analysed, tiles under the actions (#865) count exact duplicates, near duplicates, blurry,
+     dark or bright images, suspicious annotations and low uniqueness with a bar of their share (`issueTiles` in
+     `cv/curation.js`, from `GET /curation` only, never the uniqueness poll; a count the server sends as null leaves
+     its tile out). A tile is a toggle button that filters the grid: by its flag (`issue=dark,bright` for two), by
+     `unique_below=0.3` for low uniqueness; the suspicious annotations have no grid filter and show as a plain card.
+     While the grid shows the near duplicates, the duplicate groups (`duplicate_groups`) list their thumbnails, the
+     image kept first with its reason (`keep_reasons`) and *Manter esta* on the others (`POST /curation/keep`). Below, the step
      tabs (`tabsView`, remembered per project): *Problems* (chips, grid), *Similarity map*, *Uniqueness* (and the
      video clips), *Distribution* (histograms with their limits, annotation distribution) and *Text search*.
      The actions are at the top of the step: *Analyze images* (job), *Reset analysis*,

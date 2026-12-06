@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { curationPanel, chipIsOff, contradictoryLimits, issueTiles, limitMarkers, nextChip, HIST_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/curation.js');
+const { curationPanel, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, nextChip, HIST_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/curation.js');
 
 setMessages({ 'step.curation': 'Curation', 'cur.not_analyzed': 'The images have not been analyzed yet.' }, 'en');
 
@@ -350,14 +350,31 @@ test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" w
 });
 
 test('#865: six tiles count the problems of the analysis and their share of the images', () => {
-  const tiles = issueTiles({ totals: { active: 10 }, issues: { near_duplicate: 4, blurry: 1 } });
-  assert.deepEqual(tiles.map((x) => x.key), ['near_duplicate', 'blurry', 'dark', 'bright', 'low_contrast', 'small']);
-  assert.deepEqual(tiles.slice(0, 3).map((x) => [x.count, x.share]), [[4, 0.4], [1, 0.1], [0, 0]]);
+  const summary = {
+    totals: { active: 10 }, issues: { near_duplicate: 4, blurry: 1, dark: 2, bright: 1 },
+    counts: { exact_duplicates: 1, suspicious_annotations: 3, low_uniqueness: 5 },
+  };
+  const tiles = issueTiles(summary);
+  assert.deepEqual(tiles.map((x) => x.key), ['exact_duplicates', 'near_duplicate', 'blurry', 'dark_bright', 'suspicious_annotations', 'low_uniqueness']);
+  assert.deepEqual(tiles.map((x) => [x.count, x.share]), [[1, 0.1], [4, 0.4], [1, 0.1], [3, 0.3], [3, 0.3], [5, 0.5]]);
+  assert.deepEqual(tiles.map((x) => x.issue), ['near_duplicate', 'near_duplicate', 'blurry', 'dark,bright', null, null]);
+  assert.equal(tiles[0].unit, 'cur.tile_copies');
+  assert.equal(tiles[5].uniqueness, true);
+  /* no label check run and no uniqueness computed: those two tiles are left out */
+  const fewer = issueTiles({ ...summary, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: null } });
+  assert.deepEqual(fewer.map((x) => x.key), ['exact_duplicates', 'near_duplicate', 'blurry', 'dark_bright']);
   assert.equal(issueTiles(null)[0].share, 0);
 });
 
+test('#865: the reason a duplicate is kept reads in the language of the page', () => {
+  const summary = { keep_reasons: { area: { pt: 'maior área', en: 'larger area' } } };
+  assert.equal(keepReason(summary, 'area', 'pt-BR'), 'maior área');
+  assert.equal(keepReason(summary, 'area', 'fr'), 'larger area');
+  assert.equal(keepReason(summary, 'manual', 'en'), 'manual');
+});
+
 test('#865: the result comes first: the tiles filter the grid and the step has five tabs, problems first', async () => {
-  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images', 'issue.blurry': 'Blurry' }, 'en');
+  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images', 'cur.tile.blurry': 'Blurry' }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -366,7 +383,7 @@ test('#865: the result comes first: the tiles filter the grid and the step has f
   globalThis.fetch = async (url) => {
     const path = url.split('?')[0];
     if (path.endsWith('/images')) asked.push(url);
-    const summary = { totals: { measured: 4, active: 4 }, issues: { blurry: 2 }, issue_ids: { blurry: ['a', 'b'] }, thresholds: {} };
+    const summary = { totals: { measured: 4, active: 4 }, issues: { blurry: 2 }, issue_ids: { blurry: ['a', 'b'] }, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: null } };
     const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
@@ -377,7 +394,7 @@ test('#865: the result comes first: the tiles filter the grid and the step has f
     await wait();
     const tiles = panel.node.querySelector('.cur-tiles');
     assert.equal(tiles.hidden, false);
-    assert.equal(tiles.querySelectorAll('.cur-tile').length, 6);
+    assert.equal(tiles.querySelectorAll('.cur-tile').length, 4);   // no label check, no uniqueness: four tiles
     const blurry = tiles.querySelector('[data-tile="blurry"]');
     assert.match(blurry.textContent, /Blurry2images/);
     assert.equal(blurry.querySelector('.cur-tile-meter span').style.width, '50%');
@@ -442,5 +459,87 @@ test('#1049: the toast after excluding offers "View excluded", which opens the E
     globalThis.fetch = real;
     panel.node.remove();
     toasts.remove();
+  }
+});
+
+test('#865: the near duplicates show their groups, the image kept and why, and "keep this one" swaps it', async () => {
+  setMessages({ 'cur.kept_reason': 'Kept: {reason}', 'cur.keep_this': 'Keep this one', 'cur.groups_count_one': '{n} group', 'cur.groups_count_other': '{n} groups' }, 'en');
+  const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const summary = (kept, reason) => ({
+    totals: { measured: 4, active: 4 }, issues: { near_duplicate: 1 }, issue_ids: { near_duplicate: ['b'] }, thresholds: {},
+    counts: { exact_duplicates: 1, suspicious_annotations: 2, low_uniqueness: 1 },
+    duplicate_groups: [{ kept, images: kept === 'a' ? ['a', 'b'] : ['b', 'a'], reason }],
+    keep_reasons: { area: { en: 'larger area' }, manual: { en: 'chosen by hand' } },
+  });
+  const posts = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const path = url.split('?')[0];
+    if (init.method === 'POST') posts.push([path, JSON.parse(init.body)]);
+    const body = path.endsWith('/images') ? { total: 0, items: [] }
+      : path.endsWith('/curation/keep') ? summary('b', 'manual')
+      : path.endsWith('/curation') ? summary('a', 'area') : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    await panel.mount();
+    await wait();
+    const groups = panel.node.querySelector('.cur-groups');
+    assert.equal(groups.hidden, true);   // only with the near duplicates in the grid
+    assert.equal(panel.node.querySelector('[data-tile="suspicious_annotations"]').tagName, 'DIV');   // no filter for it
+    panel.node.querySelector('[data-tile="near_duplicate"]').click();
+    await wait();
+    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').getAttribute('aria-pressed'), 'true');   // same filter
+    assert.equal(groups.hidden, false);
+    assert.match(groups.textContent, /1 group/);
+    assert.match(groups.querySelector('.cur-group-reason').textContent, /Kept: larger area/);
+    assert.ok(groups.querySelector('[data-image="a"]').classList.contains('is-kept'));
+    groups.querySelector('[data-image="b"] button').click();
+    await wait();
+    assert.deepEqual(posts, [['/api/projects/6/curation/keep', { image: 'b' }]]);
+    assert.ok(groups.querySelector('[data-image="b"]').classList.contains('is-kept'));
+    assert.match(groups.querySelector('.cur-group-reason').textContent, /chosen by hand/);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
+test('#865: the low-uniqueness tile keeps the images below 0.3 and the dark-or-bright tile asks for both flags', async () => {
+  const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path.endsWith('/images')) asked.push(url);
+    const summary = { totals: { measured: 4, active: 4 }, issues: { dark: 1 }, issue_ids: { dark: ['a'] }, thresholds: {}, counts: { exact_duplicates: 0, suspicious_annotations: null, low_uniqueness: 2 } };
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary
+      : path.endsWith('/uniqueness') ? { scored: 4, status: 'done' } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    await panel.mount();
+    await wait();
+    panel.node.querySelector('[data-tile="dark_bright"]').click();
+    await wait();
+    assert.ok(asked.some((u) => u.includes('issue=dark%2Cbright')));
+    asked.length = 0;
+    panel.node.querySelector('[data-tile="low_uniqueness"]').click();
+    await wait();
+    assert.ok(asked.some((u) => u.includes('unique_below=0.3') && !u.includes('issue=dark')));
+    assert.equal(panel.node.querySelector('[data-tile="low_uniqueness"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(panel.node.querySelector('[data-tile="dark_bright"]').getAttribute('aria-pressed'), 'false');
+    panel.node.querySelector('[data-tile="low_uniqueness"]').click();   // again: no uniqueness filter
+    await wait();
+    assert.equal(panel.node.querySelector('[data-tile="low_uniqueness"]').getAttribute('aria-pressed'), 'false');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
   }
 });
