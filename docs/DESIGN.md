@@ -133,7 +133,10 @@ Principles (from what went wrong in the previous tool):
 task). Instance projects train every segmentation model, semantic ones only the semantic families (an instance
 model is refused with `model_instance_in_semantic`). Changing a project to `semantic` while it has saved instance
 models answers 409 `segmentation_mode_has_instance_models`; changing back to `instance` works and the answer has
-`warnings: [{code: "segmentation_mode_overlap"}]`. Leaving the segmentation task drops the mode.
+`warnings: [{code: "segmentation_mode_overlap"}]`. Leaving the segmentation task drops the mode. In the Editar dialog
+the mode is two cards (`cv/seg_mode.js`, shown only for the segmentation type): the 409 shows its message under the
+cards and keeps the dialog open, the overlap text is a note while semantic is changed to instance, and each entry of
+`warnings` becomes a warning toast after saving.
 
 **Keypoint schema (#315).** `project.json` of a pose project can also hold `keypoint_names` (one name per point,
 in the order of the points of a label; distinct ignoring case; empty when the points are unnamed),

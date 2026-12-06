@@ -3143,5 +3143,10 @@
   "rs.mean": "média de {time} por treino",
   "cc.title": "Curvas dos treinos comparados",
   "cc.more": "As curvas mostram os {n} primeiros treinos escolhidos.",
-  "cc.epoch": "epoch"
+  "cc.epoch": "epoch",
+  "segmode.field": "Modo de segmentação",
+  "segmode.instance": "Cada objeto separado",
+  "segmode.instance.help": "Pessoas, carros, células: cada objeto com a sua máscara.",
+  "segmode.semantic": "Regiões por classe",
+  "segmode.semantic.help": "Céu, estrada, tecido: uma máscara por classe, sem separar objetos."
 }

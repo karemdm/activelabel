@@ -213,3 +213,72 @@ test('#817: the header has no Delete button; Delete is in the danger zone of the
     assert.ok(confirm.querySelector('input'), 'it asks to type the project name');
   } finally { restore(); }
 });
+
+test('#986: Edit switches the segmentation mode, shows the 409 under the cards and the overlap warning after saving', async () => {
+  setMessages({
+    ...KEYPOINT_TEXTS, 'segmode.field': 'Mode', 'segmode.instance': 'Objects', 'segmode.semantic': 'Regions',
+    'error.segmentation_mode_has_instance_models': 'Delete the {count} instance models first.',
+    'error.segmentation_mode_overlap': 'Overlapping objects: check them.',
+  }, 'en');
+  if (!document.getElementById('toasts')) document.body.append(Object.assign(document.createElement('div'), { id: 'toasts' }));
+  const project = { id: 23, name: 'Roads', description: '', task: 'segmentation', segmentation_mode: 'semantic', classes: ['road'] };
+  const sent = [];
+  const { restore } = await openEditDialog(project, sent);
+  const real = globalThis.fetch;
+  try {
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    const field = dialog.querySelector('#e-segmode-field');
+    assert.equal(field.hidden, false);
+    assert.equal(dialog.querySelector('#e-segmode-semantic').checked, true);
+    assert.equal(dialog.querySelector('#e-segmode-note').hidden, true);
+    const instance = dialog.querySelector('#e-segmode-instance');
+    instance.checked = true;
+    instance.dispatchEvent(new window.Event('change'));
+    assert.equal(dialog.querySelector('#e-segmode-note').hidden, false);   // going back to instance warns before saving
+    const semantic = dialog.querySelector('#e-segmode-semantic');
+    semantic.checked = true;
+    semantic.dispatchEvent(new window.Event('change'));
+    globalThis.fetch = async (url, init = {}) => {
+      if ((init.method || 'GET') === 'PATCH') {
+        sent.push(JSON.parse(init.body));
+        return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'segmentation_mode_has_instance_models', detail: 'x', params: { count: 2 } }) };
+      }
+      return real(url, init);
+    };
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(sent[0].segmentation_mode, 'semantic');
+    const error = dialog.querySelector('#e-segmode-error');
+    assert.equal(error.hidden, false);
+    assert.equal(error.textContent, 'Delete the 2 instance models first.');
+    assert.equal(dialog.hasAttribute('open'), true);   // the dialog stays open to choose again
+    instance.checked = true;
+    instance.dispatchEvent(new window.Event('change'));
+    assert.equal(error.hidden, true);
+    globalThis.fetch = async (url, init = {}) => {
+      if ((init.method || 'GET') === 'PATCH') {
+        sent.push(JSON.parse(init.body));
+        return { ok: true, status: 200, text: async () => JSON.stringify({ ...project, segmentation_mode: 'instance', warnings: [{ code: 'segmentation_mode_overlap', params: {} }] }) };
+      }
+      return real(url, init);
+    };
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(sent[1].segmentation_mode, 'instance');
+    assert.ok([...document.querySelectorAll('#toasts > *')].some((n) => n.dataset.text === 'Overlapping objects: check them.'));
+  } finally { globalThis.fetch = real; restore(); }
+});
+
+test('#986: another type hides the mode and sends none', async () => {
+  setMessages({ ...KEYPOINT_TEXTS, 'segmode.field': 'Mode' }, 'en');
+  const project = { id: 24, name: 'Cars', description: '', task: 'detection', classes: ['car'] };
+  const sent = [];
+  const { restore } = await openEditDialog(project, sent);
+  try {
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    assert.equal(dialog.querySelector('#e-segmode-field').hidden, true);
+    dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal('segmentation_mode' in sent[0], false);
+  } finally { restore(); }
+});

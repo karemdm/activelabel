@@ -266,6 +266,7 @@ a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoratio
 .field label, .field legend { display: block; font-weight: 600; margin-bottom: 0.35rem; padding: 0; }
 .hint { color: var(--text-secondary); font-size: var(--text-sm); margin: 0.35rem 0 0; }
 .field-error { color: var(--danger-text); font-size: var(--text-sm); font-weight: 600; margin: 0.35rem 0 0; }
+.seg-mode-note { color: var(--warning-text); }
 .req { color: var(--danger-text); }
 input[type="text"], input[type="number"], input[type="password"], input[type="url"], input[type="search"], textarea {
   width: 100%; font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-default);
