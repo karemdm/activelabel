@@ -2446,6 +2446,7 @@
   "error.weights_download_failed": "Não foi possível baixar os pesos pré-treinados (sem conexão com a internet, ou o servidor recusou): verifique a conexão e tente de novo, ou comece do zero.",
   "error.run_not_resumable": "Só um treino que falhou ou foi cancelado pode ser retomado.",
   "error.resume_composite": "Retomar uma busca em grid ou um treino com todos os folds fica para depois.",
+  "error.server_restarted": "Interrompido quando o ActiveLabel foi fechado. Inicie de novo.",
   "error.resume_no_checkpoint": "Este treino não tem checkpoint para retomar.",
   "error.resume_config_changed": "A configuração ou os dados deste treino mudaram desde que ele parou: comece um treino novo.",
   "error.training_failed": "O treino parou com um erro.",

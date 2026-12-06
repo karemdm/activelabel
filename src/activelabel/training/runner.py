@@ -102,6 +102,7 @@ LATER_OPTIONS = ("accumulate", "grad_clip", "ema", "sampling", "deterministic", 
 RESUMABLE = (FAILED, CANCELLED)
 #: Status of a child of a grid that never started because the grid stopped early (#732): not a failure.
 SKIPPED = "skipped"
+RESTART_CODE = "server_restarted"  # error_code of a job a restart of the server interrupted
 #: Failure codes every child of a grid would meet the same way (missing or changed data, the device, no
 #: network for the pretrained weights, ``workers/options.py``): the grid stops at the first one (#732).
 SYSTEMATIC_FAILURES = frozenset(
@@ -115,6 +116,31 @@ SYSTEMATIC_FAILURES = frozenset(
 )
 #: Failure codes of one child that never stop a grid: another batch size or model of the grid may fit.
 ISOLATED_FAILURES = frozenset({"out_of_memory"})
+
+
+def _interrupted_child(child: dict[str, Any], finished: str) -> dict[str, Any]:
+    """A child of a composite run as it is after a restart of the server.
+
+    One that was running failed with ``server_restarted``; one still waiting never started (``skipped``).
+
+    Args:
+        child: the child as stored.
+        finished: time of the recovery.
+
+    Returns:
+        The child, changed when it was queued or running.
+    """
+    if child.get("status") == RUNNING:
+        return {
+            **child,
+            "status": FAILED,
+            "error": "interrupted",
+            "error_code": RESTART_CODE,
+            "finished": finished,
+        }
+    if child.get("status") == QUEUED:
+        return {**child, "status": SKIPPED}
+    return child
 
 
 def failure_fields(exc: BaseException) -> dict[str, Any]:
@@ -1200,16 +1226,12 @@ class TrainingRunner(ModelExports, Predictions):
         if run["status"] == RUNNING:
             fields: dict[str, Any] = {}
             if run.get("children"):  # a composite run: its unfinished children were interrupted too
-                fields["children"] = [
-                    {**c, "status": FAILED, "error": "interrupted", "finished": now()}
-                    if c.get("status") in (QUEUED, RUNNING)
-                    else c
-                    for c in run["children"]
-                ]
+                fields["children"] = [_interrupted_child(c, now()) for c in run["children"]]
             store.update(
                 number,
                 status=FAILED,
                 error="interrupted",
+                error_code=RESTART_CODE,
                 finished=now(),
                 phase="",
                 current=None,
@@ -1234,7 +1256,13 @@ class TrainingRunner(ModelExports, Predictions):
             pre = preannotate.PreannotationStore(self._project_dir(project_id))
             for run in sorted(pre.list(), key=lambda r: int(r["number"])):
                 if run["status"] == RUNNING:
-                    pre.update(run["number"], status=FAILED, error="interrupted", finished=now())
+                    pre.update(
+                        run["number"],
+                        status=FAILED,
+                        error="interrupted",
+                        error_code=RESTART_CODE,
+                        finished=now(),
+                    )
                 elif run["status"] == QUEUED:
                     queued.append(("preannotate", project_id, int(run["number"]), ""))
         except Exception:  # noqa: BLE001
@@ -1246,7 +1274,12 @@ class TrainingRunner(ModelExports, Predictions):
                     status = (export or {}).get("status")
                     if status == RUNNING:
                         models.set_export(
-                            card["number"], fmt, status=FAILED, error="interrupted", finished=now()
+                            card["number"],
+                            fmt,
+                            status=FAILED,
+                            error="interrupted",
+                            error_code=RESTART_CODE,
+                            finished=now(),
                         )
                     elif status == QUEUED:
                         queued.append(("export", project_id, int(card["number"]), str(fmt)))
@@ -1341,7 +1374,14 @@ class TrainingRunner(ModelExports, Predictions):
             self._run(key, store, progress)
         except Cancelled:
             if self._closing:  # the app is stopping: the run was interrupted and can be resumed
-                store.update(number, status=FAILED, error="interrupted", finished=now(), phase="")
+                store.update(
+                    number,
+                    status=FAILED,
+                    error="interrupted",
+                    error_code=RESTART_CODE,
+                    finished=now(),
+                    phase="",
+                )
             else:
                 store.update(number, status=CANCELLED, finished=now(), phase="")
         except Exception as exc:  # noqa: BLE001 - shown to the person

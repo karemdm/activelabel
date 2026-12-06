@@ -265,6 +265,24 @@ def test_recover_marks_interrupted(setup):
     store.update(n, status="running")
     runner.recover()
     assert store.get(n)["status"] == "failed" and store.get(n)["error"] == "interrupted"
+    assert store.get(n)["error_code"] == "server_restarted"
+
+
+def test_recover_fails_the_running_child_and_skips_the_ones_that_never_started(setup):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    children = [
+        {"id": "c1", "status": "done"},
+        {"id": "c2", "status": "running"},
+        {"id": "c3", "status": "queued"},
+    ]
+    store.update(n, status="running", children=children)
+    runner.recover()
+    done, running, waiting = store.get(n)["children"]
+    assert done["status"] == "done"
+    assert (running["status"], running["error_code"]) == ("failed", "server_restarted")
+    assert waiting["status"] == "skipped" and "error" not in waiting
 
 
 def test_recover_stops_a_worker_left_running_before_removing_its_folder(setup):
@@ -890,9 +908,10 @@ def test_queued_preannotations_and_exports_are_queued_again_and_running_ones_are
     assert calls == [("preannotate", 1, queued_pre), ("export", 1, model, "onnx")]
     assert pre.get(queued_pre)["status"] == "queued"  # not failed: it goes back in line
     assert pre.get(running_pre)["status"] == "failed" and pre.get(running_pre)["error"] == "interrupted"
+    assert pre.get(running_pre)["error_code"] == "server_restarted"
     exports = models.get(model)["exports"]
     assert exports["onnx"]["status"] == "queued" and exports["other"]["status"] == "failed"
-    assert exports["other"]["error"] == "interrupted"
+    assert exports["other"]["error"] == "interrupted" and exports["other"]["error_code"] == "server_restarted"
 
 
 def test_a_queued_preannotation_and_export_submit_their_jobs_on_the_right_lane(setup, fresh):
