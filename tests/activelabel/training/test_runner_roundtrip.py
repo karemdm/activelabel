@@ -134,8 +134,7 @@ def make_scene(tmp_path: Path, task: str, classes: list[str] | None = None) -> S
         The scene.
     """
     client, state = make_client(tmp_path)
-    body = {"name": "P", "task": task, "classes": classes or CLASSES}
-    assert client.post("/api/projects", json=body).status_code == 200
+    state.store.create("P", "", task, classes or CLASSES)
     paths = [
         make_image(tmp_path / "src" / image_name(k), size=size_of(k), seed=k, fmt="PNG")
         for k in range(IMAGES)
