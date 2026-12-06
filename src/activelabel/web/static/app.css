@@ -1964,7 +1964,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-balance h4 { margin: var(--space-2) 0 0; }
 .dist-balance { display: grid; gap: 0.4rem; overflow-x: auto; }
 /* every part keeps room for its bar and value, so many parts (10 folds and the test part) scroll on a phone */
-.dist-balance-head, .dist-balance-row { display: grid; grid-template-columns: minmax(70px, 160px) repeat(var(--parts), minmax(0, 1fr)); gap: 0.6rem; align-items: center; min-width: calc(70px + var(--parts) * 5.5rem); }
+.dist-balance-head, .dist-balance-row { display: grid; grid-template-columns: minmax(60px, 160px) repeat(var(--parts), minmax(0, 1fr)); gap: 0.6rem; align-items: center; min-width: calc(60px + var(--parts) * 4rem); }
 .dist-balance-head { font-size: var(--text-sm); font-weight: 600; }
 .dist-balance-cell { display: grid; grid-template-columns: 1fr 3rem; gap: 0.4rem; align-items: center; min-width: 0; }
 

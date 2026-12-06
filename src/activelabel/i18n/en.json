@@ -1185,6 +1185,7 @@
   "ds.kfold_sum_one": "{n} fold shares {train}% · test {test}%",
   "ds.kfold_sum_other": "{n} folds share {train}% · test {test}%",
   "ds.kfold_sum_nok": "Folds share {train}% · test {test}%",
+  "ds.shares_rounded": "Rounded values",
   "ds.background_switch": "Include images without annotations (background)",
   "ds.background_help": "Images with no objects, used as negatives.",
   "ds.advanced": "Advanced",

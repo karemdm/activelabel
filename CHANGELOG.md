@@ -195,6 +195,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   on a hex colour outside the token file.
 
 ### Fixed
+- K-fold (#1050): K starts at 5 or at the most folds the images allow, whichever is less; the green sum line shows
+  only for a valid K; the shares of the parts add up to 100 (4, 1 and 1 images show 66/17/17, not 67/17/17).
+  When the leftover points cannot cover a group of equal counts, the shares can fall short of 100, and the
+  preview and the version list then say *Valores arredondados* / *Rounded values*.
 - Training (#1045): the stats strip and the metric column of the runs table name the metric the runs were set
   up with, not the default of the model, and show three decimals on every row. *Comparação dos treinos* says
   there are no final results to compare when the chosen runs have none, instead of a table with only its header.

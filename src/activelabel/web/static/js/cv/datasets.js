@@ -19,23 +19,26 @@ const CARD_CLASSES = 8;
 /* images whose labels changed after the version was made (0 when none); the version keeps the old ones */
 /* images whose labels changed, or that were excluded or put back, since the version was made (#636) */
 /** Whole percentages of some counts that add up to 100 (largest remainder); equal counts always show the same
-    percentage (rounded as usual when the leftover points cannot go to all of them, so ties can leave the sum a
-    little off); all zeros when the total is 0. */
+    percentage, so a group of equal counts gets the extra points together or not at all: when the leftover points
+    cannot cover a group, it keeps its rounded-down share and the sum can then fall short of 100; all zeros when
+    the total is 0. */
 export function sharesOf(counts) {
   const total = counts.reduce((a, n) => a + n, 0);
   if (!(total > 0)) return counts.map(() => 0);
-  const exact = counts.map((n) => (n / total) * 100);
-  const out = exact.map(Math.floor);
+  const out = counts.map((n) => Math.floor((n / total) * 100));
   let left = 100 - out.reduce((a, n) => a + n, 0);
-  /* the remainders, largest first; equal counts form one group that gets the extra point together or not at all */
-  const groups = [...new Set(counts)].map((n) => ({ n, rest: (n / total) * 100 - Math.floor((n / total) * 100), at: counts.map((c, i) => (c === n ? i : -1)).filter((i) => i >= 0) }))
-    .sort((a, b) => b.rest - a.rest || b.n - a.n);
+  /* the remainders, largest first (then the bigger groups of equal counts); a group that does not fit is left out */
+  const groups = [...new Set(counts)].map((n) => {
+    const share = (n / total) * 100;
+    return { n, at: counts.flatMap((c, i) => (c === n ? [i] : [])), rest: Number((share - Math.floor(share)).toFixed(9)) };
+  }).sort((a, b) => b.rest - a.rest || b.at.length - a.at.length || b.n - a.n);
   for (const g of groups) {
-    const up = g.rest > 0 && (g.at.length <= left || g.rest >= 0.5);   // a group too big for what is left rounds as usual
-    if (up) { g.at.forEach((i) => { out[i] += 1; }); left -= g.at.length; }
+    if (g.rest > 0 && g.at.length <= left) { g.at.forEach((i) => { out[i] += 1; }); left -= g.at.length; }
   }
   return out;
 }
+/** Whether the shares of some counts do not add up to 100, so that they are said to be rounded (#1050). */
+export const sharesRounded = (counts) => counts.some((n) => n > 0) && sharesOf(counts).reduce((a, n) => a + n, 0) !== 100;
 /** What a number field holds when it is a whole number, else NaN: "70.5", "1e2" and "" are not (parseInt would
  *  have cut them to 70, 1 and NaN while the field kept showing what was typed). */
 export const wholeNumber = (text) => (/^\s*[+-]?\d+\s*$/.test(String(text)) ? parseInt(String(text), 10) : NaN);
@@ -53,7 +56,8 @@ export function realSplitText(version) {
   const sizes = version.sizes || {};
   if (Array.isArray(sizes.folds)) return '';
   const counts = ['train', 'val', 'test'].filter((p) => sizes[p] != null).map((p) => Number(sizes[p]) || 0);
-  return counts.length > 1 && counts.some((n) => n > 0) ? `${sharesOf(counts).join('/')} %` : '';
+  if (!(counts.length > 1 && counts.some((n) => n > 0))) return '';
+  return `${sharesOf(counts).join('/')} %${sharesRounded(counts) ? ` · ${t('ds.shares_rounded')}` : ''}`;
 }
 /** What keeps images together (#609): only videos and near duplicates, the images of one Task, or one group of the
  *  similarity map. */
@@ -125,7 +129,8 @@ export function datasetsPanel(page) {
   }
   const legend = (items) => el('ul', { class: 'ds-legend' }, ...items.map((x) => el('li', null,
     el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), `${x.label}: `, el('strong', null, num(x.n)),
-    el('span', { class: 'muted' }, ` · ${pctsOf(items)[items.indexOf(x)]}%`))));
+    el('span', { class: 'muted' }, ` · ${pctsOf(items)[items.indexOf(x)]}%`))),
+  ...(sharesRounded(items.map((x) => x.n)) ? [el('li', { class: 'muted ds-rounded' }, t('ds.shares_rounded'))] : []));
   const barLabel = (items) => items.map((x) => `${x.label} ${num(x.n)}`).join(', ');
 
   /* background images of a stats object {part: {images, background, objects}} */
@@ -407,6 +412,10 @@ export function datasetsPanel(page) {
     const kInput = numInput('ds-k', 5, 2, 10);
     const kHelp = el('p', { class: 'muted ds-help', id: 'ds-k-help' });
     kInput.setAttribute('aria-describedby', 'ds-k-help');
+    /* the most folds allowed: 10, or fewer when the images allow fewer (from the preview) */
+    const kLimit = () => (st.maxK == null ? 10 : Math.min(10, st.maxK));
+    const kValid = () => { const k = wholeNumber(kInput.value); return k >= 2 && k <= kLimit(); };
+    const kOff = () => st.maxK != null && st.maxK < 2;   // not even two folds: the K-fold mode is off
     const allowBox = el('input', { type: 'checkbox', id: 'ds-allow-empty', onchange: () => syncCreate() });
     const ktestInput = numInput('ds-ktest', 10, 0, 90);
     const seed = el('input', { type: 'number', id: 'ds-seed', inputmode: 'numeric', min: '0', max: String(MAX_SEED), step: '1', value: '42' });
@@ -487,8 +496,9 @@ export function datasetsPanel(page) {
         sumText.className = `ds-sum ${sum === 100 && [train, val, test].every(validPct) ? 'ok' : 'bad'}`;
         sumText.textContent = t('ds.sum', { n: sum });
       } else {
-        sumText.className = 'ds-sum ok';
-        sumText.textContent = kfoldSumText(wholeNumber(kInput.value), 100 - (int(ktestInput) || 0), int(ktestInput) || 0);
+        const k = kValid() ? wholeNumber(kInput.value) : NaN;   // no green sum line while K is not allowed
+        sumText.className = `ds-sum ${Number.isFinite(k) ? 'ok' : 'bad'}`;
+        sumText.textContent = kfoldSumText(k, 100 - (int(ktestInput) || 0), int(ktestInput) || 0);
       }
     }
     function drawMode() {
@@ -496,7 +506,7 @@ export function datasetsPanel(page) {
         st.mode === 'split'
           ? el('div', { class: 'ds-nums' }, field(t('ds.pct_train'), train), field(t('ds.pct_val'), val), field(t('ds.pct_test'), test))
           : el('div', { class: 'ds-nums' }, field(t('ds.k'), kInput), field(t('ds.pct_test'), ktestInput)),
-        st.mode === 'split' ? null : kHelp,
+        st.mode === 'split' && !kOff() ? null : kHelp,
         ratioBar, sumText);
       drawRatios();
     }
@@ -558,19 +568,24 @@ export function datasetsPanel(page) {
     const previewBox = el('div', { class: 'ds-preview', 'aria-live': 'polite' });
     const showMsg = (text, cl = 'muted') => fill(previewBox, el('p', { class: cl, role: cl === 'ds-error' ? 'alert' : null }, text));
 
-    /* the most folds the images allow (from the preview): limits K in the field and says why */
+    /* the most folds the images allow (from the preview): limits K in the field and says why; a K above it is
+       brought down to it (true then, so the caller asks the preview again) */
     function limitK(maxK) {
       st.maxK = Number.isFinite(maxK) ? maxK : null;
-      if (st.maxK == null) return;
-      kInput.max = String(Math.max(2, Math.min(10, st.maxK)));
+      if (st.maxK == null) return false;
+      const cap = Math.max(2, kLimit());
+      kInput.max = String(cap);
       kHelp.textContent = st.maxK < 2 ? t('ds.k_none') : t('ds.k_max', { max: num(st.maxK) });
-      kfoldRadio.disabled = st.maxK < 2;
+      kfoldRadio.disabled = kOff();
+      if (!(wholeNumber(kInput.value) > cap)) return false;
+      kInput.value = String(cap);
+      return true;
     }
 
     function renderPreview(d) {
       const sizes = normSizes(d);
       const items = partItems(sizes, d.options);
-      limitK(d.max_kfold);
+      if (limitK(d.max_kfold) && st.mode === 'kfold') { changed(); return; }   // the preview again, with the K allowed
       videoOpts.hidden = !(Array.isArray(d.videos) && d.videos.length);
       noMap(!(d.map_groups > 0));
       const blocked = (d.empty_parts || []).filter((p) => p === 'train' || p === 'val');
@@ -654,7 +669,7 @@ export function datasetsPanel(page) {
       } catch (err) {
         if (mine !== token) return;
         create.disabled = true;  // a version the server refuses to preview cannot be created
-        if (err.code === 'kfold_too_few_groups') limitK(err.params.groups);  // that many groups is the most folds
+        if (err.code === 'kfold_too_few_groups' && limitK(err.params.groups)) { changed(); return; }  // that many groups is the most folds
         if (err.code === 'split_no_map') noMap(true);
         showMsg(err.message || String(err), 'ds-error');
       }
