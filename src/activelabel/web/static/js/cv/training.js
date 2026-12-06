@@ -6,7 +6,8 @@ import { lineChart } from './line_chart.js';
 import { regressionBlock } from './regression_results.js';
 import { sizeBlock } from './size_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
-import { allTags, filterRuns, runsTable } from './runs_table.js';
+import { allTags, filterRuns, runStats, runsTable } from './runs_table.js';
+import { compareCurves, curveSlots } from './run_curves.js';
 import { runLabels } from './run_labels.js';
 import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { modelCompare } from './model_compare.js';
@@ -143,6 +144,7 @@ export function trainingPanel(page) {
   const panel = { node, mounted: false };
   const listBox = el('div', { class: 'tr-list' });
   const tableBox = el('div', { class: 'rt-box' });
+  const statsBox = el('div', { class: 'rt-stats', hidden: true });
   const cmpBarBox = el('div', { class: 'cmp-bar-box' });
   const cmpBox = el('div', { class: 'cmp-box' });
   const announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
@@ -377,8 +379,30 @@ export function trainingPanel(page) {
     const m = modelOf(r.model);
     return m ? modelName(m) : r.model || '';
   };
+  const metricsOf = () => new Set(runs.map((r) => (modelOf(r.model) || {}).default_metric).filter(Boolean));
+  const slotsNow = () => curveSlots(chosen, (n) => runs.some((r) => r.number === n && comparableRun(r)));
+  let statsSig = '';
+  /* the best result (one metric for all runs), how many runs and how long they trained (#866) */
+  function drawStats() {
+    const metrics = metricsOf();
+    const st = runStats(runs, durationMs, metrics.size === 1);
+    const sig = JSON.stringify([st.best && st.best.number, st.best && st.best.best, st.total, st.running, st.failed, Math.round(st.totalMs / 60000), catalog ? 1 : 0]);
+    statsBox.hidden = !runs.length;
+    if (sig === statsSig) return;
+    statsSig = sig;
+    const stat = (key, value, detail) => el('div', { class: 'rt-stat', 'data-stat': key },
+      el('span', { class: 'rt-stat-k' }, t(`rs.${key}`, { metric: metrics.size === 1 ? metricName([...metrics][0]) : '' })),
+      el('strong', { class: 'rt-stat-v' }, value), detail ? el('span', { class: 'rt-stat-d muted' }, detail) : null);
+    const b = st.best;
+    fill(statsBox,
+      b ? stat('best', fmtVal(b.best.value), [b.name ? `${runName(b.number)} ${b.name}` : runName(b.number), modelText(b)].filter(Boolean).join(' · ')) : null,
+      stat('runs', String(st.total), [st.running ? t('rs.running', { n: st.running }) : '', st.failed ? t('rs.failed', { n: st.failed }) : ''].filter(Boolean).join(' · ')),
+      st.timed ? stat('time', fmtDuration(st.totalMs), t('rs.mean', { time: fmtDuration(st.totalMs / st.timed) })) : null);
+  }
+
   function drawTable(shown) {
-    const metrics = new Set(runs.map((r) => (modelOf(r.model) || {}).default_metric).filter(Boolean));
+    const metrics = metricsOf();
+    const slots = slotsNow();
     const sig = JSON.stringify([shown, runSort, [...chosen], catalog ? 1 : 0]);
     if (sig === tableSig) return;
     tableSig = sig;
@@ -398,6 +422,7 @@ export function trainingPanel(page) {
           pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
       },
       modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', fmtVal, durationMs, fmtDuration,
+      colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
     }));
     if (again) {
       const target = (again.id && document.getElementById(again.id))
@@ -419,6 +444,7 @@ export function trainingPanel(page) {
       tableSig = '';
       fill(cmpBarBox);
       fill(cmpBox);
+      statsBox.hidden = true;
       fill(listBox, emptyState('chart', t('tr.empty'),
         el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNew(newBtn)) }, icon('plus', 16), t('tr.new'))));
       return;
@@ -433,6 +459,7 @@ export function trainingPanel(page) {
     newBtn.classList.toggle('primary', lead == null);
     csvLink.href = `/api/projects/${projectId}/runs.csv?lang=${LOCALE.slice(0, 2)}`;
     drawTagFilter();
+    drawStats();
     const shown = filterRuns(runs, runFilter);
     if (view === 'table') drawTable(shown);
     const nodes = shown.map((r) => {
@@ -483,7 +510,8 @@ export function trainingPanel(page) {
       : null);
     if (focusedAct) { const again = cmpBarBox.querySelector(`[data-act="${focusedAct}"]`) || cmpBarBox.querySelector('[data-act]'); if (again) again.focus(); }
     const cols = pool.filter((r) => chosen.has(r.number)).sort((a, b) => a.number - b.number);
-    const sig = JSON.stringify(cols);
+    const slots = slotsNow();
+    const sig = JSON.stringify([cols, [...slots]]);
     if (sig === cmpSig) return;
     cmpSig = sig;
     if (cols.length < 2) { fill(cmpBox); return; }
@@ -494,7 +522,24 @@ export function trainingPanel(page) {
       resultsOf: (r) => (details.get(r.number) || {}).data && details.get(r.number).data.results,
       sourceOf: (r) => mapSource(((details.get(r.number) || {}).data || {}).results, (modelOf(r.model) || {}).family),
       head: (r) => { const m = modelOf(r.model); return [`#${r.number}`, el('span', { class: 'md-arch' }, m ? modelName(m) : r.model)]; },
-    }));
+    }), curvesOf(cols, slots));
+  }
+
+  /* the curves of the first three chosen runs, each in its colour (#866): the selection metric, the other validation
+     metrics every run has (one more at most) and the validation loss */
+  function curvesOf(cols, slots) {
+    const entries = [...slots].map(([n, cls]) => {
+      const r = cols.find((c) => c.number === n);
+      const data = (details.get(n) || {}).data;
+      return r && data ? { r, cls, end: runName(n), label: r.name ? `${runName(n)} ${r.name}` : runName(n), metrics: data.metrics || [], metric: (data.config && data.config.metric) || (modelOf(r.model) || {}).default_metric || '' } : null;
+    }).filter(Boolean);
+    if (entries.length < 2) return null;
+    const keysOf = (e) => new Set(e.metrics.flatMap((row) => Object.keys(row)).filter((k) => k.startsWith('val_') && k !== 'val_loss'));
+    const shared = [...keysOf(entries[0])].filter((k) => entries.every((e) => keysOf(e).has(k)));
+    const first = `val_${entries[0].metric}`;
+    const metricKeys = (shared.includes(first) ? [first, ...shared.filter((k) => k !== first)] : shared).slice(0, 2);
+    const charts = [...metricKeys.map((k) => ({ key: k, title: `${metricName(k.slice(4))} (${t('tr.val').toLowerCase()})` })), { key: 'val_loss', title: t('tr.chart_loss') }];
+    return compareCurves({ entries, charts, more: chosen.size - entries.length, csv: { sep: listSeparator(), decimal: decimalSign() } });
   }
 
   async function read() {
@@ -1634,6 +1679,7 @@ export function trainingPanel(page) {
       el('div', null, el('h2', { id: 'h-training' }, t('step.training')), el('p', { class: 'muted' }, t('tr.intro'))),
       newBtn),
     announcer,
+    statsBox,
     toolbar,
     cmpBarBox,
     tableBox,
@@ -1649,6 +1695,7 @@ export function trainingPanel(page) {
     catalog = null;
     cards.clear();
     tableSig = '';
+    statsSig = '';
     if (panel.mounted) load(true);
   };
   /** Run counts for the step's status line, before the panel is opened. */

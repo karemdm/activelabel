@@ -1335,6 +1335,15 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .rt-gap { flex: 1; }
 .rt-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 9rem; white-space: normal; }
 .rt-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.rt-cmp { display: inline-flex; align-items: center; gap: var(--space-1); }
+.rt-cmp .tr-swatch { margin-right: 0; }
+.rt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.rt-stats[hidden] { display: none; }
+.rt-stat { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); min-width: 0; }
+.rt-stat-k { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.rt-stat-v { font-family: var(--font-mono); font-size: var(--text-xl); font-weight: var(--weight-medium); }
+.rt-stat-d { font-size: var(--text-sm); overflow-wrap: anywhere; }
+@media (max-width: 480px) { .rt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); } .rt-stat { padding: var(--space-2); } .rt-stat-v { font-size: var(--text-lg); } }
 .rt-open { border: 0; padding: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 .rt-open:hover { text-decoration: underline; }
 .rt-note { display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
@@ -1508,6 +1517,11 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-pt.cut { fill: var(--bg-surface); stroke: var(--accent); stroke-width: 1.6; }
 .tr-cut-note { color: var(--text-secondary); }
 .tr-plot { position: relative; }
+.tr-line.r1 { stroke: var(--series-1); } .tr-line.r2 { stroke: var(--series-3); } .tr-line.r3 { stroke: var(--series-7); }
+.tr-pt.r1, .tr-mark.r1, .tr-end.r1 { fill: var(--series-1); }
+.tr-pt.r2, .tr-mark.r2, .tr-end.r2 { fill: var(--series-3); }
+.tr-pt.r3, .tr-mark.r3, .tr-end.r3 { fill: var(--series-7); }
+.tr-swatch.r1 { background: var(--series-1); } .tr-swatch.r2 { background: var(--series-3); } .tr-swatch.r3 { background: var(--series-7); }
 .tr-svg:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .tr-cross { stroke: var(--text-tertiary); stroke-width: 1; stroke-dasharray: 3 3; }
 .tr-mark { stroke: var(--bg-surface); stroke-width: 2; }

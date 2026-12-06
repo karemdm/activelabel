@@ -3134,5 +3134,14 @@
   "rl.tags_help": "Separate the tags with commas.",
   "rl.empty": "No name, tags or note. Use Edit to find this run later.",
   "rl.saved": "Name, tags and note saved.",
-  "chart.keys": "Use the arrow keys to read the values of each epoch."
+  "chart.keys": "Use the arrow keys to read the values of each epoch.",
+  "rs.best": "Best {metric}",
+  "rs.runs": "Runs",
+  "rs.time": "Total training time",
+  "rs.running": "{n} running",
+  "rs.failed": "{n} failed",
+  "rs.mean": "{time} per run on average",
+  "cc.title": "Curves of the compared runs",
+  "cc.more": "The curves show the first {n} runs chosen.",
+  "cc.epoch": "epoch"
 }

@@ -109,8 +109,8 @@ export function spreadLabels(ys, gap) {
  *
  * @param {object} o
  * @param {string} o.title The title.
- * @param {{name: string, points: number[][], cls?: string}[]} o.series The series; `cls` colours a line (default
- *   `s1`, `s2`… by position).
+ * @param {{name: string, points: number[][], cls?: string, end?: string}[]} o.series The series; `cls` colours a line
+ *   (default `s1`, `s2`… by position) and `end` is a short name for the end of the line.
  * @param {number|null} [o.best] An epoch marked by a dashed vertical line (the best one).
  * @param {(v: number) => string} [o.label] Writes a value (three decimals by default).
  * @param {boolean} [o.endLabels] Writes the name of each series at the end of its line.
@@ -141,7 +141,8 @@ export function lineChart({ title, series, best = null, label = threeDecimals, e
   });
   if (endLabels) {
     const ys = spreadLabels(ends.map((e) => e.y + 4), 13);
-    ends.forEach((e, k) => kids.push(svg('text', { class: `tr-end ${cls(e.s, e.i)}`, x: W - m.r + 8, y: ys[k] }, e.s.name)));
+    const short = (name) => (name.length > 9 ? `${name.slice(0, 8)}…` : name);
+    ends.forEach((e, k) => kids.push(svg('text', { class: `tr-end ${cls(e.s, e.i)}`, x: W - m.r + 8, y: ys[k] }, svg('title', null, e.s.name), e.s.end || short(e.s.name))));
   }
   const cross = svg('line', { class: 'tr-cross', y1: m.t, y2: H - m.b, visibility: 'hidden' });
   const marks = svg('g', { class: 'tr-marks' });

@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { allTags, filterRuns, runsTable } = await import('../../../src/activelabel/web/static/js/cv/runs_table.js');
+const { allTags, filterRuns, runStats, runsTable } = await import('../../../src/activelabel/web/static/js/cv/runs_table.js');
 
 setMessages({ 'rt.run': 'Run', 'rt.name': 'Name', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}' }, 'en');
 const RUNS = [
@@ -48,4 +48,26 @@ test('#866: the runs table shows name and tags, sorts by the best result and ope
     status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String,
   });
   assert.equal(mixed.querySelector('.dt-best'), null);   // different metrics do not rank
+});
+
+test('#866: the stats strip counts the runs, the time trained and the best result when one metric ranks them', () => {
+  const runs = [
+    { number: 1, status: 'done', best: { value: 0.5 }, ms: 60000 },
+    { number: 2, status: 'failed', best: null, ms: null },
+    { number: 3, status: 'running', best: { value: 0.7 }, ms: 30000 },
+  ];
+  const st = runStats(runs, (r) => r.ms, true);
+  assert.equal(st.best.number, 3);
+  assert.deepEqual([st.total, st.running, st.failed, st.totalMs, st.timed], [3, 1, 1, 90000, 2]);
+  assert.equal(runStats(runs, (r) => r.ms, false).best, null);   // different metrics do not rank
+});
+
+test('#866: a compared run shows the colour of its curves beside its checkbox', () => {
+  const table = runsTable({
+    runs: RUNS, sort: null, onSort: () => {}, chosen: new Set([3, 1]), comparable: (r) => r.status === 'done', onChoose: () => {}, onOpen: () => {},
+    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String,
+    colorOf: (n) => ({ 3: 'r1', 1: 'r2' }[n] || null),
+  });
+  assert.ok(table.querySelector('tr[data-key="3"] .rt-cmp .tr-swatch.r1'));
+  assert.ok(table.querySelector('tr[data-key="1"] .rt-cmp .tr-swatch.r2'));
 });
