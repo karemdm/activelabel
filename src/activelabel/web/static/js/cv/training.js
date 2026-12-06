@@ -6,6 +6,7 @@ import { axisTop } from './chart_scale.js';
 import { regressionBlock } from './regression_results.js';
 import { sizeBlock } from './size_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
+import { allTags, filterRuns, runsTable } from './runs_table.js';
 import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { modelCompare } from './model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
@@ -140,6 +141,7 @@ export function trainingPanel(page) {
   const node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
   const panel = { node, mounted: false };
   const listBox = el('div', { class: 'tr-list' });
+  const tableBox = el('div', { class: 'rt-box' });
   const cmpBarBox = el('div', { class: 'cmp-bar-box' });
   const cmpBox = el('div', { class: 'cmp-box' });
   const announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
@@ -323,11 +325,97 @@ export function trainingPanel(page) {
         ACTIVE(r) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('tr.delete_aria', { n: r.number }), title: t('tr.delete'), onclick: () => removeRun(r) }, icon('trash', 18))));
   }
 
+  // ---------------------------------------------------------------- the runs as a table, or as cards (#866)
+  const VIEW_KEY = 'al-runs-view';
+  let view = 'table';
+  try { view = localStorage.getItem(VIEW_KEY) === 'cards' ? 'cards' : 'table'; } catch (e) { /* no storage */ }
+  let runSort = { key: 'number', dir: 'descending' };
+  const runFilter = { text: '', tags: new Set() };
+  const searchInput = el('input', { type: 'search', id: 'tr-filter', class: 'rt-search', autocomplete: 'off', placeholder: t('rt.filter'), 'aria-label': t('rt.filter') });
+  searchInput.addEventListener('input', () => { runFilter.text = searchInput.value; draw(); });
+  const tagBox = el('div', { class: 'rt-tag-filter', role: 'group', 'aria-label': t('rt.tags') });
+  const viewBtns = {};
+  const viewSwitch = el('div', { class: 'tabs rt-view', role: 'group', 'aria-label': t('rt.view') },
+    ...['table', 'cards'].map((v) => (viewBtns[v] = el('button', {
+      type: 'button', class: `tab${v === view ? ' active' : ''}`, 'aria-pressed': v === view ? 'true' : 'false', 'data-view': v,
+      'aria-label': t(`rt.view_${v}`), title: t(`rt.view_${v}`), onclick: () => setView(v),
+    }, icon(v === 'table' ? 'list' : 'grid', 16)))));
+  const csvLink = el('a', { class: 'btn small', id: 'tr-runs-csv', download: '' }, icon('download', 16), t('rt.csv'));
+  const toolbar = el('div', { class: 'rt-toolbar', hidden: true }, searchInput, tagBox, el('span', { class: 'rt-gap' }), csvLink, viewSwitch);
+  let tagSig = '';
+  let tableSig = '';
+
+  function setView(v) {
+    view = v;
+    try { localStorage.setItem(VIEW_KEY, v); } catch (e) { /* not remembered */ }
+    for (const [k, b] of Object.entries(viewBtns)) {
+      b.classList.toggle('active', k === v);
+      b.setAttribute('aria-pressed', k === v ? 'true' : 'false');
+    }
+    draw();
+  }
+
+  /* one chip per tag of the runs; the chosen ones keep only the runs that have them all */
+  function drawTagFilter() {
+    const tags = allTags(runs);
+    for (const tag of [...runFilter.tags]) if (!tags.includes(tag)) runFilter.tags.delete(tag);
+    const sig = JSON.stringify([tags, [...runFilter.tags]]);
+    if (sig === tagSig) return;
+    tagSig = sig;
+    const focused = document.activeElement && tagBox.contains(document.activeElement) ? document.activeElement.dataset.tag : null;
+    fill(tagBox, ...tags.map((tag) => el('button', {
+      type: 'button', class: `chip-btn${runFilter.tags.has(tag) ? ' active' : ''}`, 'aria-pressed': runFilter.tags.has(tag) ? 'true' : 'false', 'data-tag': tag,
+      onclick: () => { if (runFilter.tags.has(tag)) runFilter.tags.delete(tag); else runFilter.tags.add(tag); draw(); },
+    }, tag)));
+    if (focused) { const again = [...tagBox.children].find((b) => b.dataset.tag === focused); if (again) again.focus(); }
+  }
+
+  const durationMs = (r) => (r.started ? (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started) : null);
+  const modelText = (r) => {
+    if (r.models && r.models.length > 1) return tn('tr.models_count', r.models.length);
+    const m = modelOf(r.model);
+    return m ? modelName(m) : r.model || '';
+  };
+  function drawTable(shown) {
+    const metrics = new Set(runs.map((r) => (modelOf(r.model) || {}).default_metric).filter(Boolean));
+    const sig = JSON.stringify([shown, runSort, [...chosen], catalog ? 1 : 0]);
+    if (sig === tableSig) return;
+    tableSig = sig;
+    const focused = document.activeElement && tableBox.contains(document.activeElement) ? document.activeElement : null;
+    const key = focused ? (focused.closest('tr') || {}).dataset : null;
+    const again = focused ? { sort: focused.dataset.sort, act: focused.dataset.act, row: key && key.key, id: focused.id } : null;
+    if (!shown.length) {
+      fill(tableBox, emptyState('search', { text: t('rt.none'), compact: true }));
+      return;
+    }
+    fill(tableBox, runsTable({
+      runs: shown, sort: runSort, onSort: (s) => { runSort = s; draw(); },
+      chosen, comparable: comparableRun, onChoose: (n, on) => choose([n], on), onOpen: (n) => openDetail(n),
+      status: (r) => {
+        const pct = percentOf(r);
+        return el('span', { class: 'rt-status' }, badge(r),
+          pct != null ? el('progress', { class: 'tr-progress rt-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null);
+      },
+      modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', fmtVal, durationMs, fmtDuration,
+    }));
+    if (again) {
+      const target = (again.id && document.getElementById(again.id))
+        || (again.sort && tableBox.querySelector(`[data-sort="${again.sort}"]`))
+        || (again.row && again.act && tableBox.querySelector(`tr[data-key="${again.row}"] [data-act="${again.act}"]`));
+      if (target) target.focus();
+    }
+  }
+
   function draw() {
     const ul = listBox.querySelector('ul.tr-cards');
     newBtn.hidden = !runs.length;
+    toolbar.hidden = !runs.length;
+    tableBox.hidden = !runs.length || view !== 'table';
+    listBox.hidden = !!runs.length && view !== 'cards';
     if (!runs.length) {
       cards.clear();
+      fill(tableBox);
+      tableSig = '';
       fill(cmpBarBox);
       fill(cmpBox);
       fill(listBox, emptyState('chart', t('tr.empty'),
@@ -342,7 +430,11 @@ export function trainingPanel(page) {
     const keep = new Set();
     const lead = leadRun(runs, ctx.weightless);
     newBtn.classList.toggle('primary', lead == null);
-    const nodes = runs.map((r) => {
+    csvLink.href = `/api/projects/${projectId}/runs.csv?lang=${encodeURIComponent(LOCALE)}`;
+    drawTagFilter();
+    const shown = filterRuns(runs, runFilter);
+    if (view === 'table') drawTable(shown);
+    const nodes = shown.map((r) => {
       keep.add(r.number);
       const sig = JSON.stringify(r) + (catalog ? '1' : '0') + (ctx.weightless.has(r.number) ? 'w' : '') + (chosen.has(r.number) ? 'c' : '') + (lead === r.number ? 'l' : '');
       const old = cards.get(r.number);
@@ -1587,7 +1679,9 @@ export function trainingPanel(page) {
       el('div', null, el('h2', { id: 'h-training' }, t('step.training')), el('p', { class: 'muted' }, t('tr.intro'))),
       newBtn),
     announcer,
+    toolbar,
     cmpBarBox,
+    tableBox,
     listBox,
     cmpBox);
 
@@ -1599,6 +1693,7 @@ export function trainingPanel(page) {
   panel.refresh = () => {
     catalog = null;
     cards.clear();
+    tableSig = '';
     if (panel.mounted) load(true);
   };
   /** Run counts for the step's status line, before the panel is opened. */

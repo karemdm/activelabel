@@ -1325,6 +1325,32 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .tr-badge.running .tr-dot { animation: tr-pulse 1.2s ease-in-out infinite; }
 @keyframes tr-pulse { 50% { opacity: 0.25; } }
 .tr-progress { width: 100%; height: 10px; accent-color: var(--accent); }
+/* the runs as a table (#866): a filter by text and tags, the CSV and the switch to the cards above it */
+.rt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0; }
+.rt-toolbar[hidden], .rt-box[hidden] { display: none; }
+.rt-toolbar .rt-view { margin-bottom: 0; }
+.rt-search { flex: 1 1 14rem; max-width: 22rem; }
+.rt-tag-filter { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.rt-tag-filter:empty { display: none; }
+.rt-gap { flex: 1; }
+.rt-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 9rem; white-space: normal; }
+.rt-tags { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.rt-open { border: 0; padding: 0; background: none; color: var(--accent-text); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+.rt-open:hover { text-decoration: underline; }
+.rt-note { display: inline-block; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.rt-status { display: inline-flex; align-items: center; gap: var(--space-2); }
+.rt-progress { width: 5rem; }
+.rt-table tr.is-chosen td { background: var(--accent-soft); }
+/* a table sorted by a column (shell/data_table.js): the head stays in view while it scrolls */
+.dt-wrap { max-height: 70vh; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.dt { width: 100%; }
+.dt thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-surface); }
+.dt th:not(.num), .dt td:not(.num) { text-align: left; }
+.dt td.num { font-family: var(--font-mono); }
+.dt-sort { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+.dt-sort[data-dir="ascending"] .icon { transform: rotate(180deg); }
+.dt-best { margin-left: 4px; color: var(--warning-text); }
+@media (max-width: 480px) { .dt .dt-secondary { display: none; } }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-form h2, .tr-detail h2 { margin-top: 0; }
