@@ -139,6 +139,8 @@ the release notes, generated from the merged pull requests and grouped by label 
   on a hex colour outside the token file.
 
 ### Fixed
+- The integrity check lists the images with a pose whose number of points is not the project's
+  (`point_count_mismatch`), and the Settings table counts them among the problems (#992).
 - Links built from a saved or received address (a CVAT or FiftyOne address, a job result, a session link, the
   CVAT item of a task's menu) open only http(s) addresses (#903): a `javascript:` or `data:` address becomes a
   disabled link, and the FiftyOne tab never goes to one. One helper, `safeHref` in `shell/dom.js`, decides.

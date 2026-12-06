@@ -45,6 +45,9 @@ export function reportNodes(report) {
     report.orphan_annotations.length
       ? problemList(tn('integrity.orphan_annotations', report.orphan_annotations.length), report.orphan_annotations)
       : null,
+    (report.point_count_mismatch || []).length
+      ? problemList(tn('integrity.point_count_mismatch', report.point_count_mismatch.length), report.point_count_mismatch)
+      : null,
     thumbs,
   ];
 }
