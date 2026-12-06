@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { classBars, curationCard, healthCard, healthStats } = await import('../../../src/activelabel/web/static/js/cv/overview_cards.js');
+
+setMessages({
+  'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
+  'ovc.annotated': 'Annotated images', 'ovc.without_other': '{n} without annotations', 'ovc.without_one': '{n} without annotations', 'ovc.coverage': 'Coverage',
+  'status.empty_other': '{n} without objects', 'status.empty_one': '{n} without objects', 'ovc.classes': 'Classes', 'ovc.with_images_other': '{n} with images',
+  'ovc.objects': 'Objects', 'ovc.per_image': '{n} per annotated image', 'ovc.rarest': 'Rarest class',
+  'ovc.objects_other': '{n} objects', 'ovc.images_other': '{n} images', 'ovc.by_class_objects': 'Objects per class',
+  'ovc.by_class_images': 'Images per class', 'ovc.more_classes_one': '{n} more class in Curation',
+  'ovc.no_issues': 'No problems', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
+  'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
+  'issue.blurry': 'Blurry', 'issue.dark': 'Dark', 'common.loading': 'Loading…',
+}, 'en');
+
+const summary = (over = {}) => ({
+  totals: { images: 10, active: 8, excluded: 2, measured: 8 }, issues: { blurry: 2, dark: 0, near_duplicate: 0 },
+  annotated: 6, without_annotations: 2, coverage: 0.75, boxes: 30,
+  classes: [{ name: 'car', images: 6, objects: 24 }, { name: 'cone', images: 3, objects: 6 }], ...over,
+});
+const detection = { task: 'detection', classes: ['cone', 'car'], counts: { active: 8 } };
+const texts = (nodes) => [...nodes].map((n) => n.textContent);
+
+test('#861: the health numbers: annotated, coverage, objects per image and the rarest class', () => {
+  const stats = healthStats(summary(), detection);
+  assert.deepEqual(stats.map((s) => s.querySelector('.ov-stat-l').textContent), ['Annotated images', 'Coverage', 'Objects', 'Rarest class']);
+  assert.deepEqual(stats.map((s) => s.querySelector('.ov-stat-v').textContent), ['6', '75%', '30', 'cone']);
+  assert.equal(stats[2].querySelector('.ov-stat-d').textContent, '5 per annotated image');
+  assert.equal(stats[3].querySelector('.ov-stat-d').textContent, '6 objects · 20%');
+});
+
+test('#861: classification counts images and classes; regression has no class numbers or bars', () => {
+  const cls = { task: 'classification', classes: ['car', 'cone'] };
+  const stats = healthStats(summary(), cls);
+  assert.equal(stats[2].querySelector('.ov-stat-l').textContent, 'Classes');
+  assert.equal(stats[3].querySelector('.ov-stat-d').textContent, '3 images · 33.3%');
+  assert.equal(classBars(summary(), cls).querySelector('figcaption').textContent, 'Images per class');
+  const regression = { task: 'regression', classes: ['age'] };
+  assert.equal(healthStats(summary({ classes: [] }), regression).length, 2);
+  assert.equal(classBars(summary({ classes: [] }), regression), null);
+});
+
+test('#861: the bars use the colours of the classes and say how many more classes there are', () => {
+  const classes = Array.from({ length: 9 }, (_, i) => ({ name: 'c' + i, images: 1, objects: 9 - i }));
+  const project = { task: 'detection', classes: classes.map((c) => c.name) };
+  const fig = classBars(summary({ classes }), project);
+  const fills = fig.querySelectorAll('.bar-fill');
+  assert.equal(fills.length, 8);
+  assert.match(fills[0].getAttribute('style'), /background:var\(--cls-1\)/);
+  assert.match(fills[1].getAttribute('style'), /background:var\(--cls-2\)/);
+  assert.equal(fig.querySelector('.ov-more').textContent, '1 more class in Curation');
+});
+
+test('#861: the health card while reading, without images and with its numbers', () => {
+  const opened = [];
+  assert.equal(healthCard(null, detection, () => {}).getAttribute('aria-busy'), 'true');
+  const empty = healthCard(summary({ totals: { images: 0, active: 0, excluded: 0, measured: 0 } }), { ...detection, counts: {} }, () => {});
+  assert.equal(empty.querySelector('button'), null, 'an empty project has one way on, the Add images of the overview');
+  assert.equal(empty.querySelector('.ds-empty p').textContent, 'No active images yet.');
+  const card = healthCard(summary(), detection, (step) => opened.push(step));
+  assert.equal(card.querySelectorAll('.ov-stat').length, 4);
+  card.querySelector('[data-step="images"]').click();
+  assert.deepEqual(opened, ['images']);
+});
+
+test('#861: the curation card lists only the kinds with problems, and says when there is none to show', () => {
+  const card = curationCard(summary(), { active: 8, analyzed: 8, with_issues: 2 }, () => {});
+  assert.equal(card.querySelector('.status-badge').textContent, '2 images with problems');
+  assert.deepEqual(texts(card.querySelectorAll('.ov-list li')), ['Blurry2']);
+  const clean = curationCard(summary({ issues: { blurry: 0 } }), { active: 8, analyzed: 8, with_issues: 0 }, () => {});
+  assert.equal(clean.querySelector('.status-badge').textContent, 'No problems');
+  assert.equal(clean.querySelector('.ds-empty p').textContent, 'No problem found.');
+  const none = curationCard(summary({ totals: { images: 8, active: 8, excluded: 0, measured: 0 } }), { active: 8 }, () => {});
+  assert.ok(none.querySelector('[data-step="curation"]'));
+  assert.equal(curationCard(null, {}, () => {}).querySelector('button'), null);
+  assert.equal(none.querySelector('.status-badge'), null);
+  assert.equal(none.querySelector('.ds-empty p').textContent, 'Not analyzed yet.');
+});
+
+test('#861: images marked without objects count in the coverage, as in the Annotations step', () => {
+  const stats = healthStats(summary(), { ...detection, counts: { active: 8, empty: 1 } });
+  assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 without objects');
+  assert.equal(stats[1].querySelector('.ov-stat-v').textContent, '87.5%');
+  assert.equal(stats[1].querySelector('.ov-stat-d').textContent, '1 without annotations');
+});

@@ -12,6 +12,11 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Added
+- Overview cards for data health and curation (#861): annotated images, coverage (images marked without
+  objects count, as in *Annotations*), objects per annotated image, the rarest class and the objects (images
+  in classification) per class in the class colours; and the images with each kind of problem. Both read
+  `GET /projects/{id}/summary` once per change of the project's counts, and a project without images keeps
+  one way on, *Add images*.
 - Job queue in the Instrument look (#867): the panel is a table with the job and its project, the status,
   the progress and the time (how long a job has run and about how long it still needs, or about when a
   waiting one starts). On a phone each job becomes a block with one labelled line per column.

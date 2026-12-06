@@ -215,7 +215,9 @@ and a panel that opens over the page (the queue, the search) close it.
    with problems, versions, trainings, models) and its status in a tooltip; the current step is highlighted.
    Above them, *Overview* (the page with no step in the address, or `#overview`): images, tasks, classes and
    the last change, one primary (*Continue* to the next step, *Add images* while empty) and the six steps as
-   cards in the two groups, each with its state, its number and its summary.
+   cards in the two groups, each with its state, its number and its summary. Under them, the *Data health*
+   card (annotated images, coverage, objects, the rarest class and the objects per class in the class
+   colours) and the *Curation* card (images per kind of problem), both from `GET /projects/{id}/summary`.
    Texts and dialogs share one pattern (title with a close button, both staying in view, sticky footer,
    Cancel focused in destructive ones, touch targets of at least 36 px and 44 × 44 px on a phone, text of at
    least 12 px). The steps (the three below,

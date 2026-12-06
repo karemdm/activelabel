@@ -2,10 +2,14 @@
  * on ("Continue: <step>", or "Add images" while it is empty) and its six steps in two groups, each with its
  * state, its number and its summary, leading to the step. It reads nothing of its own: it draws what the page
  * already knows (the project and the counts of versions, trainings and models) and follows each redraw of the
- * steps in the sidebar. */
+ * steps in the sidebar. Below the steps, the health and curation cards read GET /projects/{id}/summary once
+ * per change of the project's counts (overview_cards.js). */
+import { curationCard, healthCard } from './overview_cards.js';
 import { STEPS, stepMetric, stepState, stepStatus } from './stepper.js';
+import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, t, tn } from '../shell/i18n.js';
+import { errorState } from '../shell/widgets.js';
 
 /** The steps of the overview in their two groups: the data (1-3) and the model made from it (4-6). */
 export const OVERVIEW_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
@@ -78,6 +82,30 @@ function metaLine(p) {
 export function overviewPanel(page) {
   const { ctx, showTab } = page;
   const node = el('section', { class: 'overview', 'aria-labelledby': 'ov-title', hidden: true });
+  const cards = el('div', { class: 'ov-cards' });
+  /* the summary of the counts it was read for: read again only when the counts or the classes change */
+  const read = { key: null, summary: null, failed: false };
+  const drawCards = () => {
+    const p = ctx.project;
+    if (read.failed) {
+      fill(cards, errorState({ text: t('ovc.failed'), card: true },
+        el('button', { type: 'button', class: 'btn', onclick: () => { read.key = null; draw(); } }, t('ovc.retry'))));
+      return;
+    }
+    fill(cards, healthCard(read.summary, p, showTab), curationCard(read.summary, p.counts || {}, showTab));
+  };
+  const load = async (key) => {
+    read.key = key;
+    try {
+      const summary = await api('GET', `/projects/${ctx.project.id}/summary`);
+      if (read.key !== key) return;   // a newer read is on its way
+      Object.assign(read, { summary, failed: false });
+    } catch (err) {
+      if (read.key !== key) return;
+      Object.assign(read, { summary: null, failed: true });
+    }
+    drawCards();
+  };
   const draw = () => {
     const p = ctx.project;
     if (!p) return;
@@ -91,7 +119,14 @@ export function overviewPanel(page) {
         ...OVERVIEW_GROUPS.map(([group, steps]) => el('div', { class: 'ov-group' },
           el('h3', { class: 'ov-group-title', id: `ov-g-${group}` }, t(`project.group_${group}`)),
           el('ol', { class: 'ov-stages', 'aria-labelledby': `ov-g-${group}`, start: String(STEPS.indexOf(steps[0]) + 1) },
-            ...steps.map((step) => stageItem(step, ctx)))))));
+            ...steps.map((step) => stageItem(step, ctx)))))),
+      cards);
+    const key = JSON.stringify([p.counts || {}, p.classes || []]);
+    if (key !== read.key) {
+      read.failed = false;
+      load(key);
+    }
+    drawCards();
   };
   return { node, mounted: false, mount: draw, show: draw, refresh: draw };
 }
