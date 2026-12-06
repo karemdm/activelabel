@@ -141,7 +141,7 @@ def test_the_session_of_a_view():
 
 def test_texts_are_pure_and_the_language_follows_activelabel(monkeypatch):
     assert plugin.TEXT["pt"].keys() == plugin.TEXT["en"].keys()
-    monkeypatch.delenv("ACTIVELABEL_LANG")
+    monkeypatch.delenv("ACTIVELABEL_LANG", raising=False)
     assert plugin.say("label") == "Send to ActiveLabel"  # English, as the app, when the variable is not set
     monkeypatch.setenv("ACTIVELABEL_LANG", "pt-BR")
     assert plugin.say("label") == "Enviar ao ActiveLabel"
