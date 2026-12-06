@@ -146,6 +146,8 @@ export function menuButton(iconName, label, getItems, extraClass = '') {
     const box = menu.getBoundingClientRect();  // on a narrow screen the button may sit near the left edge: keep the menu in view
     const shift = Math.max(8 - box.left, 0) - Math.max(box.right - (window.innerWidth - 8), 0);
     if (shift) menu.style.transform = `translateX(${shift}px)`;
+    /* near the bottom edge the menu opens upwards when there is room above the button */
+    if (box.bottom > window.innerHeight - 8 && wrap.getBoundingClientRect().top - 4 - box.height >= 8) menu.classList.add('menu-up');
     const first = entries().find((x) => !x.hasAttribute('aria-disabled')) || entries()[0];
     if (first) first.focus();
   }

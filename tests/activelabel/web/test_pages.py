@@ -236,3 +236,11 @@ def test_an_unknown_address_shows_the_not_found_page_but_the_api_keeps_json(tmp_
     api = client.get("/api/nothing-here")
     assert api.status_code == 404 and api.json() == {"detail": "Not Found", "code": "not_found", "params": {}}
     assert client.get("/static/nothing.css").headers["content-type"].startswith("application/json")
+
+
+def test_a_project_page_for_an_id_that_is_no_project_answers_404_with_the_in_app_screen(tmp_path):
+    client = TestClient(create_app(Settings(workspace=tmp_path / "ws")))
+    missing = client.get("/projects/987", params={"lang": "pt"})
+    assert missing.status_code == 404 and 'data-project-id="987"' in missing.text
+    made = client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]}).json()
+    assert client.get(f"/projects/{made['id']}").status_code == 200

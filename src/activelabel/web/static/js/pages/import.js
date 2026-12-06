@@ -126,6 +126,10 @@ export function initImport() {
     const name = toolName(state.tool);
     if (state.error) {
       const notSet = state.error.status === 400;
+      if (notSet && !ready(state.tool)) {   // nothing failed: the setup is only pending, and the card above has the button
+        fill(listBox, el('div', { class: 'callout', role: 'status' }, icon('info'), el('p', null, t('import.not_configured', { tool: name }))));
+        return;
+      }
       fill(listBox, errorState({ text: notSet ? t('import.not_configured', { tool: name }) : state.error.message, card: true },
         ...(notSet && ready(state.tool) && state.error.message ? [el('span', { class: 'muted' }, state.error.message)] : []),
         ...(ready(state.tool) ? [el('button', { type: 'button', class: 'btn', onclick: loadItems }, t('import.retry'))] : [])));   // the card above has the one Configurar

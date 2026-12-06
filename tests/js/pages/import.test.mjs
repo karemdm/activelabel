@@ -121,3 +121,10 @@ test('a remote project that already has a local project is marked and leads to i
     root.remove();
   }
 });
+
+test('#1056: a pending setup is a neutral notice, not an error', async () => {
+  const { root } = await render({ '/api/annotation-tools': [{ tool: 'cvat', configured: false }] });
+  assert.equal(root.querySelector('.error-state'), null);
+  const notice = root.querySelector('.callout[role="status"]');
+  assert.ok(notice && notice.textContent.includes('import.not_configured'));
+});
