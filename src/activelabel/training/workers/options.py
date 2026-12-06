@@ -118,6 +118,16 @@ class DeviceError(CodedFailure, ValueError):
     code = "device_unavailable"
 
 
+class SingleImageBatch(CodedFailure, ValueError):
+    """Batch norm got a batch of one image in training (the training part is too small for the batch)."""
+
+    code = "single_image_batch"
+
+
+#: Start of PyTorch's message when batch norm gets one value per channel in training mode.
+SINGLE_VALUE_MESSAGE = "Expected more than 1 value per channel"
+
+
 class OutOfMemory(CodedFailure, RuntimeError):
     """Not even the smallest batch fits in the GPU memory (the message is readable)."""
 
@@ -161,11 +171,14 @@ def coded(exc: BaseException) -> dict[str, Any]:
         exc: the error that stopped the process.
 
     Returns:
-        ``{"code", "params"}`` for a :class:`CodedFailure`, ``{"code": "weights_download_failed"}`` for a
-        network failure (:func:`network_failure`), else an empty dict (the message alone).
+        ``{"code", "params"}`` for a :class:`CodedFailure`, ``single_image_batch`` for batch norm given a
+        batch of one image (#998), ``{"code": "weights_download_failed"}`` for a network failure
+        (:func:`network_failure`), else an empty dict (the message alone).
     """
     if isinstance(exc, CodedFailure):
         return {"code": exc.code, "params": dict(exc.params)}
+    if isinstance(exc, ValueError) and SINGLE_VALUE_MESSAGE in str(exc):
+        return {"code": SingleImageBatch.code, "params": {}}
     if network_failure(exc):
         return {"code": DOWNLOAD_FAILED, "params": {}}
     return {}
@@ -1148,6 +1161,24 @@ def sample_weights(
     total = len(groups)
     factor = {c: max(1.0, math.sqrt(threshold / (n / total))) for c, n in images.items()}
     return [max((factor[c] for c in classes), default=1.0) for classes in groups]
+
+
+def drop_last_batch(count: int, batch_size: int, train: bool) -> bool:
+    """Whether the training loader drops its last batch: it would hold a single image (#998).
+
+    Batch norm cannot train on one image. The last batch is dropped only when another, full, batch remains;
+    a batch of one image that still happens (a training part of one image, a batch size of 1) fails with
+    ``single_image_batch`` (:func:`coded`).
+
+    Args:
+        count: images (or draws of the weighted sampler) per epoch.
+        batch_size: images per batch.
+        train: the loader of the training part (the others keep every image).
+
+    Returns:
+        The ``drop_last`` of the ``DataLoader``.
+    """
+    return train and batch_size > 1 and count > batch_size and count % batch_size == 1
 
 
 def weighted_sampler(weights: list[float], generator: Any) -> Any:

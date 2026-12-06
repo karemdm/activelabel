@@ -317,6 +317,13 @@ segmentation), and each halving is a warning saying which batch size the trainin
 `run.json`, and a `warning:` line in the log). If not even the smallest batch fits, the run fails with a text that
 suggests a smaller image size or the CPU. The CPU and MPS are not probed.
 
+**Last batch of one image (#998).** Batch norm cannot train on a single image, so when the training part
+would end an epoch with a batch of one image (5 images in batches of 4), the classification, detection
+(instance and keypoints too), regression and segmentation workers drop that batch; the image is drawn again in
+another epoch, since the training part is shuffled. Validation and test keep every image. A batch of one image
+that still happens (a training part of one image, or a batch size of 1 on a network with batch norm) fails with
+`single_image_batch`.
+
 **Gradient accumulation (#319).** `accumulate` (1 to 64, default 1) is the number of batches whose gradients add
 up before each optimizer step: the **effective batch** is `batch_size` × `accumulate`, with the memory of one batch,
 which steadies batch statistics and the updates when only 2 to 8 images fit. Each loss is divided by the batches

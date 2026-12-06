@@ -390,3 +390,11 @@ def test_visible_size_leaves_out_the_letterbox_bands(w):
     """#886: the object sizes are relative to the photo, not to the bands letterbox adds."""
     assert w.visible_size((64, 32, 0, 16), 64) == (64, 32)  # an 80 x 40 photo letterboxed into 64 x 64
     assert w.visible_size((128, 64, -32, 0), 64) == (64, 64)  # the same photo center-cropped
+
+
+def test_the_training_loader_never_ends_with_one_image(w):
+    """#998: SSDlite failed on a last batch of 1 image (batch norm)."""
+    items = [{"path": "x.png", "boxes": [], "labels": []}] * 5
+    gen = w.torch.Generator()
+    assert len(w.make_loader(items, True, "detection", 0, [], 64, "stretch", 4, 0, gen)) == 1
+    assert len(w.make_loader(items, False, "detection", 0, [], 64, "stretch", 4, 0, gen)) == 2

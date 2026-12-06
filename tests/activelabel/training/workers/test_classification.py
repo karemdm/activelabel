@@ -414,3 +414,12 @@ def test_the_best_epoch_follows_the_direction_of_the_metric(worker, tmp_path, mo
     monkeypatch.setattr(worker, "evaluation", Scripted([0.5, 0.2, 0.4]))
     spec = {**small_spec(tmp_path, f"dir{lower}"), "lower_is_better": lower}
     assert worker.train(spec)["best_epoch"] == best
+
+
+def test_the_training_loader_never_ends_with_one_image(worker):
+    """#998: 5 images in batches of 4 left a batch of 1, which batch norm cannot train on."""
+    items = [{"path": "x.png", "label": 0}] * 5
+    gen = worker.torch.Generator()
+    assert len(worker.make_loader(items, None, True, 4, 0, gen)) == 1
+    assert len(worker.make_loader(items, None, False, 4, 0, gen)) == 2
+    assert len(worker.make_loader(items, None, True, 4, 0, gen, weights=[1.0] * 5)) == 1

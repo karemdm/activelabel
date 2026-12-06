@@ -794,6 +794,7 @@ def make_loader(
         worker_init_fn=options.seed_worker,
         collate_fn=collate,
         generator=generator if train_mode else None,
+        drop_last=options.drop_last_batch(len(items), batch_size, train_mode),
     )
 
 

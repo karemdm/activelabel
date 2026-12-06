@@ -611,6 +611,7 @@ def make_loader(
         num_workers=workers,
         worker_init_fn=options.seed_worker,
         generator=generator if shuffle else None,
+        drop_last=options.drop_last_batch(len(items), batch_size, shuffle),
     )
 
 
