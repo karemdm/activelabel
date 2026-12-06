@@ -53,6 +53,12 @@ Principles (from what went wrong in the previous tool):
 - **Dialogs**: a head with the title and the close button that stays in view while a long dialog scrolls, and
   a footer with the actions that stays at the bottom. Messages (toasts) raised while a dialog is open appear in a
   strip under that footer, inside the dialog, so they never cover its buttons.
+- **Blocked steps**: a step that cannot start yet (Training without a dataset version, Pre-annotate without a
+  model, CVAT without a connection, an annotations summary with nothing) shows one component, `blockedState`
+  in `shell/widgets.js`: the step's title, then a callout with an icon, the sentence that says what is missing
+  and the button that leads there.
+- **Messages**: toasts form one stack at the bottom right, lifted above the activity strip while it shows, so
+  the two never overlap. An action is confirmed once: a dialog that shows its result raises no toast as well.
 - The contrast of every pair of colour tokens, in light and in dark, is checked by
   `tests/activelabel/web/test_contrast.py`, which also keeps the task colours apart from each other.
 

@@ -92,6 +92,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   Existing numbers do not change; older runs have no such line.
 
 ### Changed
+- One blocked state (#868): Training without a dataset version, Pre-annotate without a model, CVAT without a
+  connection and an annotations summary with nothing show the step's title and a callout with what is missing
+  and the way there. Toasts stack at the bottom right above the activity strip, never over it, and a new task
+  is confirmed by its result card only.
 - Curation polls the uniqueness with its light answer (`?scores=false`, #902): the count of scored images is
   all the screen needs, as the grid sorts and filters on the server. The similarity map draws an even sample
   of 20 000 images above that size, so it stays quick with tens of thousands of images.

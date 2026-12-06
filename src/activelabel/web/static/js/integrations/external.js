@@ -12,6 +12,7 @@ import { el, externalLink, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
+import { blockedState } from '../shell/widgets.js';
 
 /** The id of the edit session whose next step is the FiftyOne tab's one primary button (#336): the first one to bring
  *  back (open), to apply (brought back with changes) or edited again after its apply (`edited` is the count of edited
@@ -35,7 +36,7 @@ export function annotateBlock(page) {
   const cvatInfoBox = el('div', { class: 'cvat-info' });
   const cvatDirBox = el('div', { class: 'cvat-dir' });
   const cvatSendBox = el('div', { class: 'send-row' });
-  const cvatCtaBox = el('div', { class: 'cvat-cta card', hidden: true });
+  const cvatCtaBox = el('div', { class: 'cvat-cta', hidden: true });
   const cvatOpenBox = el('div', { class: 'cvat-open' });
   const cvatCard = el('div', { class: 'card cvat-card', hidden: true }, cvatInfoBox, cvatScopeBox, cvatOpenBox, cvatDirBox, cvatSendBox);
   const foOpenBox = el('div', { class: 'fo-open' });
@@ -155,10 +156,8 @@ export function annotateBlock(page) {
     cvatCtaBox.hidden = !state.loaded || ready || !!link;
     cvatCard.hidden = !state.loaded || !(ready || link);
     if (!state.loaded) return;
-    fill(cvatCtaBox,
-      icon('cvat', 24),
-      el('p', null, t('sync.cta_text', { tool: name })),
-      el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openSetup('cvat') }, t('sync.cta', { tool: name })));
+    fill(cvatCtaBox, blockedState({ title: name, level: 4, icon: 'cvat', text: t('sync.cta_text', { tool: name }) },
+      el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openSetup('cvat') }, t('sync.cta', { tool: name }))));
     const unlink = el('button', { type: 'button', class: 'btn small', onclick: async () => {
       const ok = await confirmDialog({ title: t('sync.unlink_title', { tool: name }), text: t('sync.unlink_text', { tool: name }), confirmLabel: t('sync.unlink') });
       if (!ok) return;

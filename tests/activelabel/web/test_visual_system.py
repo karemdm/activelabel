@@ -306,3 +306,19 @@ def test_the_search_palette_keeps_44px_targets_on_a_phone():
     phone = CSS[CSS.index(".search-empty {") :]
     assert ".search-btn { width: 44px; min-height: 44px;" in phone
     assert ".search-btn-label, .search-kbd { display: none; }" in phone
+
+
+def test_one_blocked_state_in_every_step_that_cannot_start_yet():
+    """#868: Training, Pre-annotate, CVAT and the annotations summary use the same blockedState, and a toast
+    never sits beside the result card of a new task."""
+    for name in ("cv/stepper.js", "cv/preannotate.js", "integrations/external.js", "cv/annotations.js"):
+        assert "blockedState({ title: " in (STATIC / "js" / name).read_text(encoding="utf-8"), name
+    assert "tasks.created" not in (STATIC / "js" / "cv" / "images.js").read_text(encoding="utf-8")
+
+
+def test_toasts_stack_above_the_activity_strip_at_the_bottom_right():
+    """#868: one stack, bottom right, lifted by the height of the activity strip while it shows."""
+    rule = CSS[CSS.index(".toasts { position: fixed;") :]
+    rule = rule[: rule.index("}")]
+    assert "right: 1rem" in rule and "left:" not in rule
+    assert "var(--jobs-h, 0px)" in rule

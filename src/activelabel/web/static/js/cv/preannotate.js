@@ -7,6 +7,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
+import { blockedState } from '../shell/widgets.js';
 
 /* A saved model suggests labels for new images; a person reviews them in CVAT or FiftyOne. A regression model (#712)
    suggests values, reviewed one by one on the Images screen (or all of a task at once here).
@@ -536,8 +537,8 @@ export function preannotateBlock(page, hooks) {
     sig = s2;
     if (!(data.models || []).length) {
       loadPublic();
-      fill(node, el('div', { class: 'ds-empty' }, icon('star', 28), el('p', { class: 'muted' }, t(publicAvailable ? 'pre.no_models' : 'pre.no_models_train')),
-        publicAvailable ? el('a', { class: 'btn', href: '#models' }, t('pre.go_models')) : el('a', { class: 'btn primary', href: '#training' }, t('md.go_training'))));
+      fill(node, blockedState({ title: t('pre.tab'), level: 3, icon: 'star', text: t(publicAvailable ? 'pre.no_models' : 'pre.no_models_train') },
+        publicAvailable ? el('a', { class: 'btn primary', href: '#models' }, t('pre.go_models')) : el('a', { class: 'btn primary', href: '#training' }, t('md.go_training'))));
       return;
     }
     if (!(data.models || []).some((m) => m.supported)) {

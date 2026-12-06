@@ -138,8 +138,7 @@ export function imagesPanel(page) {
         created = null;
       } else {
         nameInput.value = '';
-        jobSizeInput.value = '';
-        toast(t('tasks.created', { name: created.name }), 'success', 4000);
+        jobSizeInput.value = '';   // the result card says the task was made: no toast as well (one confirmation, #868)
       }
     }
     uploading = false;

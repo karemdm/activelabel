@@ -12,7 +12,7 @@ import { confirmDialog } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { dropZone, nextStep, problemRow } from '../shell/widgets.js';
+import { blockedState, dropZone, nextStep, problemRow } from '../shell/widgets.js';
 
 export function annotationsPanel(page) {
   const { ctx, projectId, refreshProject, tabsView } = page;
@@ -289,9 +289,10 @@ export function annotationsPanel(page) {
       el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
       el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
     if (!images && !labels && !emptyImages) {
-      const way = (tab, key) => el('li', null, el('button', { type: 'button', class: 'btn small', onclick: () => annTabs.select(tab, true) }, t(`ann.way_${key}`)), el('span', { class: 'muted' }, t(`ann.way_${key}_help`)));
-      fill(gtBox, el('h3', null, t('ann.current')), el('p', { class: 'muted' }, t('ann.current_none')), waitingNote,
-        el('ul', { class: 'ann-ways' }, ...(isRegression() ? [] : [way('cvat', 'cvat')]), way('fiftyone', 'fiftyone'), way('files', 'files'), way('preannotate', 'model')));
+      /* the blocked state (#868): importing files leads (the one primary, unless reviews wait), the other ways follow */
+      const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => annTabs.select(tab, true) }, t(`ann.way_${key}`));
+      fill(gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
+        way('files', 'files', !waitingNote), isRegression() ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
       return;
     }
     const tile = (label, value, extra = '', open = null) => el('div', { class: `stat-tile${extra}${open ? ' is-link' : ''}` },
