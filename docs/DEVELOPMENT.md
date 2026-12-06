@@ -68,6 +68,11 @@ by hand from the Actions tab, with a CVAT version to choose) against a real CVAT
 need `ACTIVELABEL_CVAT_LIVE_URL`, `ACTIVELABEL_CVAT_LIVE_USER` and `ACTIVELABEL_CVAT_LIVE_PASSWORD`, and
 must never point at a CVAT someone uses.
 
+The tests marked `perf` (`tests/activelabel/web/test_images_api_perf.py`) build a synthetic project of
+50 000 images and print the CPU time of a page of the image list, a filtered page with facets, a thumbnail,
+a save of one label and the uniqueness poll. They are skipped unless `ACTIVELABEL_PERF=1`; run them with
+`ACTIVELABEL_PERF=1 python -m pytest -q -s -m perf tests/activelabel/web/test_images_api_perf.py`.
+
 Training and pre-annotation tests use fake workers and a fake environment, so PyTorch is not needed to
 run them. Do not start real trainings from tests.
 

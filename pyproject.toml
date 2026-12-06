@@ -152,5 +152,5 @@ skip_covered = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests/helpers"]
-markers = ["integration: needs FiftyOne (its database starts on first use)", "cvat_live: needs a real CVAT server (nightly workflow cvat-live.yml only)"]
+markers = ["integration: needs FiftyOne (its database starts on first use)", "cvat_live: needs a real CVAT server (nightly workflow cvat-live.yml only)", "perf: timings of a large synthetic project (runs only with ACTIVELABEL_PERF=1)"]
 addopts = "-p no:cacheprovider --import-mode=importlib"
