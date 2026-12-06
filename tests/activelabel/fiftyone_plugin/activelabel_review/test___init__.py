@@ -77,7 +77,7 @@ def no_browser(monkeypatch):
     opened = []
     monkeypatch.setattr(plugin.webbrowser, "open", opened.append)
     monkeypatch.setattr(plugin.time, "sleep", lambda s: None)
-    monkeypatch.delenv("ACTIVELABEL_LANG", raising=False)
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")  # the texts these tests check are the Portuguese ones
     return opened
 
 
@@ -141,6 +141,9 @@ def test_the_session_of_a_view():
 
 def test_texts_are_pure_and_the_language_follows_activelabel(monkeypatch):
     assert plugin.TEXT["pt"].keys() == plugin.TEXT["en"].keys()
+    monkeypatch.delenv("ACTIVELABEL_LANG")
+    assert plugin.say("label") == "Send to ActiveLabel"  # English, as the app, when the variable is not set
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt-BR")
     assert plugin.say("label") == "Enviar ao ActiveLabel"
     monkeypatch.setenv("ACTIVELABEL_LANG", "en")
     assert plugin.say("label") == "Send to ActiveLabel"

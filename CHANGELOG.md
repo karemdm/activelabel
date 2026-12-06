@@ -205,6 +205,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Upload (#1052): a text file that is not YOLO labels (notes, a README) is listed as rejected with the reason
   "not an image or an annotation file" instead of being dropped, so the report adds up; the video reason names
   the Video tab, as the tab is called.
+- FiftyOne plugins (#1055): the *ActiveLabel* operators write in English when `ACTIVELABEL_LANG` is not set, as the
+  app does; `pt` (or `pt-BR`) gives Portuguese, and any other value English.
 - Training (#1045): the stats strip and the metric column of the runs table name the metric the runs were set
   up with, not the default of the model, and show three decimals on every row. *Comparação dos treinos* says
   there are no final results to compare when the chosen runs have none, instead of a table with only its header.
