@@ -80,7 +80,7 @@ test.describe.serial('main path', () => {
   });
 
   test('upload three generated PNGs', async ({ page, request }) => {
-    await page.goto(projectUrl);
+    await page.goto(`${projectUrl}#images`);   // the dialog lives in the Images step
     await page.locator('#file-input').setInputFiles(images);
     await page.locator('#new-task-create').click();   // chosen files wait for Create
     const id = projectUrl.split('/').pop();
