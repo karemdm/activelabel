@@ -159,7 +159,7 @@ def _add_note(data: dict) -> dict:
 FUTURE = (
     *MIGRATIONS,
     Migration(
-        2,
+        MIGRATIONS[-1].version,  # shares the newest version, so the app still opens the workspace
         "a note in every project and task file",
         ("projects/*/project.json", "projects/*/tasks.json"),
         _add_note,
@@ -194,7 +194,10 @@ def test_a_migration_backs_up_only_adds_is_idempotent_and_the_workspace_still_op
         assert (FORMAT_KEY in new) == name.endswith("tasks.json")  # project.json stays unversioned
     untouched = {k: v for k, v in before.items() if k not in touched}
     assert {k: v for k, v in snapshot(workspace).items() if k in untouched} == untouched
-    assert json.loads((workspace / WORKSPACE_FILE).read_text(encoding="utf-8"))[FORMAT_KEY] == 2
+    assert (
+        json.loads((workspace / WORKSPACE_FILE).read_text(encoding="utf-8"))[FORMAT_KEY]
+        == MIGRATIONS[-1].version
+    )
     once = snapshot(workspace)
     assert migrate(workspace, FUTURE) is None
     assert snapshot(workspace) == once
