@@ -3,8 +3,9 @@
  * state, its number and its summary, leading to the step. It reads nothing of its own: it draws what the page
  * already knows (the project and the counts of versions, trainings and models) and follows each redraw of the
  * steps in the sidebar. Below the steps, the health and curation cards read GET /projects/{id}/summary once
- * per change of the project's counts (overview_cards.js). */
-import { curationCard, healthCard } from './overview_cards.js';
+ * per change of the project's counts, and the versions and models cards draw the lists their steps read
+ * (overview_cards.js). */
+import { curationCard, healthCard, modelsCard, versionsCard } from './overview_cards.js';
 import { STEPS, stepMetric, stepState, stepStatus } from './stepper.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -92,7 +93,9 @@ export function overviewPanel(page) {
         el('button', { type: 'button', class: 'btn', onclick: () => { read.key = null; draw(); } }, t('ovc.retry'))));
       return;
     }
-    fill(cards, healthCard(read.summary, p, showTab), curationCard(read.summary, p.counts || {}, showTab));
+    const counts = p.counts || {};
+    fill(cards, healthCard(read.summary, p, showTab), curationCard(read.summary, counts, showTab),
+      versionsCard(ctx.versions, counts, showTab), modelsCard(ctx.models, counts, showTab));
   };
   const load = async (key) => {
     read.key = key;

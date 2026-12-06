@@ -368,6 +368,7 @@ export function modelsPanel(page) {
       models = d.models || [];
       await evals.sync(models.map((m) => m.number));
       ctx.modelCount = models.length;
+      ctx.models = models;   // the overview lists them (#861)
       ctx.currentModel = d.current;
       renderStepper();
       draw();
@@ -400,7 +401,8 @@ export function modelsPanel(page) {
   panel.count = async () => {
     try {
       const d = await api('GET', `/projects/${projectId}/models`);
-      ctx.modelCount = (d.models || []).length;
+      ctx.models = d.models || [];
+      ctx.modelCount = ctx.models.length;
       ctx.currentModel = d.current;
       renderStepper();
     } catch (err) { /* the status stays "no models" */ }

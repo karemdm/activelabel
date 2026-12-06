@@ -108,3 +108,15 @@ test('#861: the cards read the summary once per change of the counts and lead to
   panel.node.querySelector('.ov-curation [data-step="curation"]').click();
   assert.deepEqual(opened, ['curation']);
 });
+
+test('#861: the versions and models cards follow the lists the steps read', async () => {
+  const ctx = { project: project({ active: 3 }) };
+  const panel = overviewPanel({ ctx, showTab: () => {} });
+  panel.mount();
+  await settle();
+  assert.equal(panel.node.querySelectorAll('.ov-card').length, 4);
+  assert.equal(panel.node.querySelector('.ov-models .ov-rows'), null);
+  ctx.models = [{ number: 1, source: 'public', label: 'Public net', current: true }];
+  panel.refresh();
+  assert.equal(panel.node.querySelector('.ov-models .ov-key').textContent, 'm1');
+});

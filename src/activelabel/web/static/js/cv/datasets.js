@@ -352,6 +352,7 @@ export function datasetsPanel(page) {
       return;
     }
     ctx.datasetCount = versions.length;
+    ctx.versions = versions;   // the overview lists the newest (#861)
     draw();
     renderStepper();
   }
@@ -761,7 +762,8 @@ export function datasetsPanel(page) {
   /** Number of versions for the step's status line, before the panel is opened. */
   panel.count = async () => {
     try {
-      ctx.datasetCount = ((await api('GET', `/projects/${projectId}/datasets`)).versions || []).length;
+      ctx.versions = (await api('GET', `/projects/${projectId}/datasets`)).versions || [];
+      ctx.datasetCount = ctx.versions.length;
       renderStepper();
     } catch (err) { /* the status stays "no versions" */ }
   };
