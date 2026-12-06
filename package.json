@@ -9,10 +9,12 @@
   "scripts": {
     "test:js": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/js/**/*.test.mjs\"",
     "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit -p jsconfig.json",
     "test": "npm run test:js && npm run test:e2e"
   },
   "devDependencies": {
     "@playwright/test": "1.52.0",
-    "jsdom": "26.1.0"
+    "jsdom": "26.1.0",
+    "typescript": "5.8.3"
   }
 }

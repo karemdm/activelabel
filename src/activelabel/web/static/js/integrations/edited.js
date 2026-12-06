@@ -27,8 +27,13 @@ export function editedSession(data) {
 /** How many images of one session are edited in FiftyOne and not in the project yet (0 when none). */
 export const sessionEdited = (data, sessionId) => Number(((data && data.edited) || {})[sessionId]) || 0;
 
-/** The line "N images edited in FiftyOne, not in the project yet" with the button that goes to the session, or
- *  null when nothing is edited. `onReview` opens the session (the button is left out without it). */
+/**
+ * The line "N images edited in FiftyOne, not in the project yet" with the button that goes to the session, or
+ * null when nothing is edited. `onReview` opens the session (the button is left out without it).
+ * @param {*} data The answer of GET /annotate.
+ * @param {{id?: string, onReview?: (function(): void)|null}} [options] The id of the line and what its button does.
+ * @returns {HTMLElement|null} The line, or null when nothing is edited.
+ */
 export function editedNotice(data, { id, onReview = null } = {}) {
   const n = editedCount(data);
   if (!n) return null;

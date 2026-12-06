@@ -214,6 +214,8 @@ jobs:
       - name: Install the Node tools
         # no package-lock.json in the repository yet: npm install, with the exact versions pinned in package.json
         run: npm install --no-audit --no-fund
+      - name: Type check (tsc on the files marked @ts-check)
+        run: npm run typecheck
       - name: Unit tests (node:test + jsdom)
         run: npm run test:js
       - name: Smoke tests (Playwright on the runner's Google Chrome, real server on port 8107)

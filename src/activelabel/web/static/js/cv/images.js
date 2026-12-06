@@ -574,7 +574,7 @@ export function imagesPanel(page) {
       const started = await api('POST', `/projects/${projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids: [img.id] } });
       if (started && started.id) {
         ctx.openWhenDone.set(started.id, tab);
-        (ctx.quickEditJobs = ctx.quickEditJobs || new Set()).add(started.id);   // its edits come back by themselves (quick_apply.js)
+        ctx.quickEditJobs.add(started.id);   // its edits come back by themselves (quick_apply.js)
       } else dropTab(tab);
       toast(t('quick.started'), 'info', 8000);
       await jobStarted(started);

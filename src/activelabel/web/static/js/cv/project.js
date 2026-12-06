@@ -1,3 +1,4 @@
+// @ts-check
 /* The project page: its header (open in CVAT and FiftyOne, edit; delete is in the edit dialog), the step bar, the activity strip, the six steps and the page
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './activities.js';
@@ -100,6 +101,7 @@ export function diffView(projectId, diff) {
 export function initProject() {
   const root = document.getElementById('project-root');
   const projectId = (window.VL || {}).projectId;
+  /** @type {import('../shell/types').Ctx} */
   const ctx = {
     id: projectId,
     project: null,
@@ -118,6 +120,23 @@ export function initProject() {
     watchers: [],  // called after every redraw of the activity strip (the buttons that depend on running jobs)
     fiftyoneEdited: null,  // answer of GET /annotate: the sessions and how many images were edited in the App (#700)
     editedWatchers: [],  // called with it each time it is read
+    gone: false,
+    shown: false,
+    pollFailing: false,
+    runCount: null,
+    runActive: 0,
+    runs: null,
+    modelCount: null,
+    models: null,
+    currentModel: null,
+    datasetCount: null,
+    versions: null,
+    tasksList: null,
+    curationSelected: null,
+    syncDraw: null,
+    cvatDraw: null,
+    quickEditJobs: new Set(),
+    syncNotify: new Set(),
   };
 
   // ---- header, stepper, panels skeleton
@@ -304,7 +323,7 @@ export function initProject() {
           modeError.textContent = err.message;
           modeError.hidden = false;
           const chosen = modes.node.querySelector('input:checked');
-          if (chosen) chosen.focus();
+          if (chosen) /** @type {HTMLElement} */ (chosen).focus();
           return;
         }
         if (err && err.code === 'project_name_taken') nameError.show(err.message);
