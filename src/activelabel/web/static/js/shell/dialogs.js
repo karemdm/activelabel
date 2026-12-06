@@ -180,15 +180,26 @@ export function openModal(dlg, { dirty = null } = {}) {
     head.append(title, el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(dlg) }, icon('close', 18)));
   }
   dlg.showModal();
-  if (dirty && !guards.has(dlg)) {
-    guards.set(dlg, { dirty: typeof dirty === 'function' ? dirty : fieldsChanged(dlg), asking: null });
-    /* Esc: the question instead of closing (an Esc to leave a field must not lose the form) */
-    dlg.addEventListener('cancel', (e) => {
-      if (!isDirty(dlg)) return;
-      e.preventDefault();
-      requestClose(dlg);
-    });
-  }
+  if (dirty) guardDialog(dlg, dirty);
+}
+
+/**
+ * Makes Esc, `requestClose` (its X) and `closeOpenDialogs` (the browser's Back) ask before a dialog with changes
+ * closes; for a dialog that opens itself instead of through `openModal` (once: a second call keeps the first test).
+ * @param {HTMLDialogElement} dlg The dialog.
+ * @param {boolean|function} dirty `true` compares its fields with their values now; a function says it itself.
+ */
+export function guardDialog(dlg, dirty) {
+  if (guards.has(dlg)) return;
+  guards.set(dlg, { dirty: typeof dirty === 'function' ? dirty : fieldsChanged(dlg), asking: null });
+  /* Esc: the question instead of closing (an Esc to leave a field must not lose the form) */
+  dlg.addEventListener('cancel', (e) => {
+    /* the browser closes anyway when it does not let the page hold an Esc (no click or key since the last one):
+       a question then would ask about a dialog that is already gone */
+    if (!e.cancelable || !isDirty(dlg)) return;
+    e.preventDefault();
+    requestClose(dlg);
+  });
 }
 
 /** A question with several answers; resolves with the chosen value, or null when cancelled. */

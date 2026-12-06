@@ -212,6 +212,6 @@ export function openToolSetup(tool, entry, onChange) {
   });
   dlg.addEventListener('close', () => dlg.remove());
   document.body.appendChild(dlg);
-  openModal(dlg);
+  openModal(dlg, { dirty: true });   // an address or a password typed is not lost by Esc, X or Back (#852)
   urlInput.focus();
 }

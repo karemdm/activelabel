@@ -130,7 +130,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 - Form dialogs no longer lose what was typed (#852): with something changed, Esc, the X and the browser's Back ask
   *Discard your changes?* (*Keep editing* has the focus and keeps the text), and leaving the page asks too. A
-  dialog with nothing changed closes at once, as before. *Edit project* is the first to ask.
+  dialog with nothing changed closes at once, as before. It covers *Edit project*, *New task*, *Set up* CVAT or
+  FiftyOne, *Add a public model*, *Send a model trained elsewhere* and a model's settings.
 
 - **GoogLeNet and Inception V3 train from pretrained weights** (#993). "Transfer" and "finetune" stopped
   at the start: the weights include the auxiliary heads, so the network is now built with them and the heads

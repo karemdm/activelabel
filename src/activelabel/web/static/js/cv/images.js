@@ -8,7 +8,7 @@ import { CVAT_FIXABLE, cvatTarget } from '../integrations/open.js';
 import { jobMessage, toolName } from '../integrations/tools.js';
 import { api, errorMessage, errorParams } from '../shell/api.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../shell/features.js';
-import { confirmDialog, menuButton } from '../shell/dialogs.js';
+import { confirmDialog, guardDialog, menuButton, requestClose } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
@@ -982,12 +982,14 @@ export function imagesPanel(page) {
     closeX.hidden = false;
   }
   const closeBtn = el('button', { type: 'button', class: 'btn', id: 'new-task-close', onclick: () => newDlg.close() }, t('common.cancel'));
-  const closeX = el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => newDlg.close() }, icon('close', 18));
+  const closeX = el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => requestClose(newDlg) }, icon('close', 18));
   const newDlg = el('dialog', { class: 'dialog wide new-task-dialog', 'aria-label': t('tasks.new_title') },
     el('div', { class: 'dialog-body' },
       el('div', { class: 'dlg-head' }, el('h2', null, t('tasks.new_title')), closeX),
       formBox, progressBox, reportBox, classBox,
       el('div', { class: 'form-actions' }, closeBtn)));
+  /* a name, a job size, files or a video chosen and not sent yet: Esc, the X and Back ask first (#852) */
+  guardDialog(newDlg, () => !formBox.hidden && !uploading && !(vid.jobId && poller.running) && !!(nameInput.value.trim() || jobSizeInput.value || staged || vid.video));
   newDlg.addEventListener('cancel', (e) => { // Esc must not hide a running upload: say how to stop it
     if (uploading) {
       e.preventDefault();

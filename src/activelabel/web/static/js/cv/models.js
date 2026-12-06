@@ -7,7 +7,7 @@ import { modelName } from './model_picker.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
 import { openLicence } from './training.js';
 import { api } from '../shell/api.js';
-import { confirmDialog, openModal } from '../shell/dialogs.js';
+import { confirmDialog, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
 import { fmtBytes, fmtDateTime, nf3, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
@@ -332,7 +332,7 @@ export function modelsPanel(page) {
     });
     dlg.addEventListener('close', () => { dlg.remove(); if (trigger) trigger.focus(); });
     document.body.appendChild(dlg);
-    openModal(dlg);
+    openModal(dlg, { dirty: fieldsChanged(dlg, () => (openVocab() ? null : editor.mapping())) });   // asks before losing a mapping (#852)
   }
 
   function draw() {

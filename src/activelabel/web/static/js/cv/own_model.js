@@ -108,7 +108,7 @@ export function ownUploadDialog({ projectId, trigger, onAdded }) {
   });
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger) trigger.focus(); });
   document.body.appendChild(dlg);
-  openModal(dlg);
+  openModal(dlg, { dirty: true });   // Esc, X or Back with a file or fields chosen ask first (#852)
   file.focus();
   return dlg;
 }
@@ -236,7 +236,7 @@ export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses
   });
   dlg.addEventListener('close', () => { dlg.remove(); if (trigger) trigger.focus(); });
   document.body.appendChild(dlg);
-  openModal(dlg);
+  openModal(dlg, { dirty: true });
   kind.focus();
   return dlg;
 }
