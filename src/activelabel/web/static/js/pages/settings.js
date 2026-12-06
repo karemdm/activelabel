@@ -1,0 +1,132 @@
+/* The settings page (#867): language and theme, the installed parts (FiftyOne and the training environment,
+ * GET /api/features) and the workspace tools: the diagnostics package (GET /api/diagnostics, #849) and the
+ * integrity check of every project, one after the other (GET /api/projects/<id>/integrity, #847). The check only
+ * reads; the repairs stay on the Integrity tab of each project, which a row opens. */
+import { rememberTab } from '../cv/stepper.js';
+import { api } from '../shell/api.js';
+import { el, fill, icon } from '../shell/dom.js';
+import { diagnosticsCard, drawFeatures } from '../shell/features.js';
+import { num, t, tn } from '../shell/i18n.js';
+import { THEMES, setTheme, themeChoice } from '../shell/theme.js';
+import { toastError } from '../shell/toast.js';
+import { statusBadge } from '../shell/widgets.js';
+
+/** The languages of the interface, each named in itself. */
+export const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
+
+/** A row of options in one box (radio buttons styled as a segmented control). */
+function segmented(name, labelId, options, current, onPick) {
+  return el('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': labelId },
+    ...options.map(([value, text, attrs]) => {
+      const input = el('input', { type: 'radio', name, id: `${name}-${value}`, value, class: 'sr-only', checked: value === current, onchange: () => onPick(value) });
+      return el('label', { for: input.id, class: 'seg-opt', ...(attrs || {}) }, input, text);
+    }));
+}
+
+/** The language and theme section. */
+export function lookSection() {
+  const lang = document.documentElement.lang || 'en';
+  const goLanguage = (code) => { location.href = `${location.pathname}?lang=${code}${location.hash}`; };
+  return el('section', { class: 'card settings-section', id: 'look', 'aria-labelledby': 'look-title' },
+    el('h2', { id: 'look-title' }, t('settings.look_title')),
+    el('div', { class: 'settings-fields' },
+      el('div', { class: 'field' },
+        el('span', { class: 'settings-label', id: 'set-lang-label' }, t('settings.language')),
+        segmented('set-lang', 'set-lang-label', LANGUAGES.map(([code, name]) => [code, name, { lang: code }]), lang, goLanguage)),
+      el('div', { class: 'field' },
+        el('span', { class: 'settings-label', id: 'set-theme-label' }, t('settings.theme')),
+        segmented('set-theme', 'set-theme-label', THEMES.map((th) => [th, t(`settings.theme_${th}`)]), themeChoice(), setTheme),
+        el('p', { class: 'hint' }, t('settings.theme_help')))));
+}
+
+/** The installed parts section; its cards are read when the page opens. */
+export function partsSection() {
+  const body = el('div', { class: 'feature-cards', 'aria-live': 'polite' });
+  drawFeatures(body).catch(toastError);
+  return el('section', { class: 'settings-section', id: 'parts', 'aria-labelledby': 'parts-title' },
+    el('h2', { id: 'parts-title' }, t('features.title')),
+    el('p', { class: 'muted' }, t('features.intro')),
+    body);
+}
+
+/** How many problems an integrity report counts (images without file, versions, annotations without image). */
+export const problemCount = (report) => (report.missing_files || []).length + (report.versions || []).length + (report.orphan_annotations || []).length;
+
+/** One row of the integrity table: the project, the images checked, the result and the way to its repairs. */
+export function integrityRow(project, report) {
+  const href = `/projects/${encodeURIComponent(project.id)}#images`;
+  const n = report ? problemCount(report) : 0;
+  const result = !report
+    ? statusBadge('failed', t('settings.integrity_failed'))
+    : n ? statusBadge('warn', tn('settings.integrity_problems', n)) : statusBadge('ok', t('settings.integrity_ok'));
+  const open = report && n
+    ? el('a', { class: 'btn small', href, onclick: () => rememberTab(project.id, 'images', 'integrity') }, t('settings.integrity_open'))
+    : null;
+  return el('tr', { 'data-project': String(project.id) },
+    el('th', { scope: 'row' }, el('a', { href }, project.name || `#${project.id}`)),
+    el('td', { class: 'settings-num', 'data-label': t('settings.col_images') }, report ? num(report.images || 0) : '—'),
+    el('td', { 'data-label': t('settings.col_result') }, result),
+    el('td', { class: 'settings-act' }, open));
+}
+
+/** The integrity card: "Check integrity" reads every project's report, one at a time, into a table. */
+export function integrityCard() {
+  const status = el('p', { class: 'muted small', 'aria-live': 'polite' });
+  const result = el('div', { class: 'settings-integrity' });
+  const button = el('button', { type: 'button', class: 'btn primary', id: 'set-integrity-check', onclick: () => run() }, icon('refresh', 16), t('settings.integrity_check'));
+  async function run() {
+    button.disabled = true;
+    fill(result);
+    try {
+      const list = await api('GET', '/projects');
+      const projects = Array.isArray(list) ? list : (list && list.items) || [];
+      if (!projects.length) { status.textContent = t('settings.integrity_none'); return; }
+      const body = el('tbody');
+      fill(result, el('table', { class: 'settings-table' },
+        el('thead', null, el('tr', null,
+          el('th', { scope: 'col' }, t('settings.col_project')),
+          el('th', { scope: 'col' }, t('settings.col_images')),
+          el('th', { scope: 'col' }, t('settings.col_result')),
+          el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('settings.col_actions'))))),
+        body));
+      for (const [i, project] of projects.entries()) {
+        status.textContent = t('settings.integrity_checking', { done: num(i + 1), total: num(projects.length) });
+        let report = null;
+        try { report = await api('GET', `/projects/${encodeURIComponent(project.id)}/integrity`); } catch (err) { report = null; }
+        body.appendChild(integrityRow(project, report));
+      }
+      status.textContent = tn('settings.integrity_done', projects.length);
+    } catch (err) {
+      status.textContent = '';
+      toastError(err);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  return {
+    run,
+    node: el('section', { class: 'card feature-card settings-wide', 'aria-labelledby': 'set-integrity' },
+      el('div', { class: 'feature-head' }, el('h3', { id: 'set-integrity' }, icon('check', 20), t('settings.integrity_title'))),
+      el('p', { class: 'muted' }, t('settings.integrity_help')),
+      el('div', { class: 'form-actions' }, button),
+      status,
+      result),
+  };
+}
+
+/** The workspace section: the diagnostics package and the integrity check of every project. */
+export function workspaceSection() {
+  return el('section', { class: 'settings-section', id: 'workspace', 'aria-labelledby': 'workspace-title' },
+    el('h2', { id: 'workspace-title' }, t('settings.workspace_title')),
+    el('p', { class: 'muted' }, t('settings.workspace_help')),
+    el('div', { class: 'feature-cards' }, diagnosticsCard(), integrityCard().node));
+}
+
+export function initSettings() {
+  const root = document.getElementById('settings-root');
+  if (!root) return;
+  fill(root, lookSection(), partsSection(), workspaceSection());
+  /* an address with #parts or #workspace (the FiftyOne note links to the parts) opens on that section */
+  const target = location.hash && document.getElementById(location.hash.slice(1));
+  if (target) target.scrollIntoView({ block: 'start' });
+}

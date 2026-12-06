@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ t('settings.title') }}{% endblock %}
+{% block page %}settings{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t('settings.title') }}</h1>
+</div>
+<div id="settings-root" class="settings" aria-live="polite"><p class="muted">{{ t('common.loading') }}</p></div>
+{% endblock %}

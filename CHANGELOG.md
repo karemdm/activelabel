@@ -15,6 +15,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Job queue in the Instrument look (#867): the panel is a table with the job and its project, the status,
   the progress and the time (how long a job has run and about how long it still needs, or about when a
   waiting one starts). On a phone each job becomes a block with one labelled line per column.
+- **Settings page** (#867), in the sidebar: language and theme (light, dark or the system's), *Installed parts*
+  (no longer a dialog of the home page) and the workspace tools, *Download diagnostics* and *Check integrity*,
+  which checks every project in turn and opens the *Integrity* tab of a project with problems.
 - Annotations in the Instrument look (#867): the six tabs come in two labelled groups, *View* (Summary, Next
   images) and *Bring in* (Pre-annotate, Import, CVAT, FiftyOne). On a phone each group is a row of pills, so
   the open tab is always in view with no scrollbar. The import report and its result count in stat tiles

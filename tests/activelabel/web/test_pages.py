@@ -38,7 +38,7 @@ def client() -> TestClient:
     return make_client()
 
 
-@pytest.mark.parametrize("path", ["/", "/projects/new", "/projects/import", "/projects/7"])
+@pytest.mark.parametrize("path", ["/", "/projects/new", "/projects/import", "/projects/7", "/settings"])
 @pytest.mark.parametrize("lang", ["en", "pt"])
 def test_pages_render_in_both_languages(client, path, lang):
     response = client.get(path, params={"lang": lang})
@@ -53,6 +53,17 @@ def test_import_page_and_entry_point(client):
     html = client.get("/projects/import", params={"lang": "en"}).text
     assert 'data-page="import"' in html and 'id="import-root"' in html
     assert 'href="/projects/import"' in client.get("/", params={"lang": "en"}).text
+
+
+def test_settings_page_and_its_sidebar_link(client):
+    """#867: the settings page has its root, and the sidebar leads to it (current on its page only)."""
+    html = client.get("/settings", params={"lang": "pt"}).text
+    assert 'data-page="settings"' in html and 'id="settings-root"' in html
+    assert "<h1>Configurações</h1>" in html
+    side = html[html.index('<aside class="sidebar"') : html.index("</aside>")]
+    assert '<a class="side-link" href="/settings" aria-current="page">' in side
+    home = client.get("/").text
+    assert '<a class="side-link" href="/settings">' in home
 
 
 def test_project_page_knows_its_id(client):

@@ -20,6 +20,20 @@ const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
  * @param {object} ctx The page context (project counts, datasetCount, runCount, runActive, modelCount).
  * @returns {'done' | 'attention' | 'busy' | 'todo'} The state.
  */
+/* where the last tab of a step is remembered, per project */
+const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
+
+/**
+ * Remembers a tab of a step, so the project page opens on it (the settings page sends to a project's Integrity
+ * tab this way, #867).
+ * @param {number|string} projectId The project.
+ * @param {string} key The step whose tabs it is (e.g. 'images').
+ * @param {string} tab The tab's id (e.g. 'integrity').
+ */
+export function rememberTab(projectId, key, tab) {
+  try { localStorage.setItem(tabStore(projectId, key), tab); } catch (err) { /* not remembered */ }
+}
+
 export function stepState(step, ctx) {
   const c = countsOf(ctx);
   if (step === 'images') return c.active > 0 ? 'done' : 'todo';
@@ -131,7 +145,7 @@ export function createStepper(page) {
    * ([[id, label], ...], each tab naming its `group`) the tabs sit in labelled groups that wrap instead of
    * scrolling, so the open tab is always in view (#867). */
   function tabsView(key, label, tabs, initial, groups = null) {
-    const store = `al.tab.${projectId}.${key}`;
+    const store = tabStore(projectId, key);
     let saved = null;
     try { saved = localStorage.getItem(store); } catch (err) { /* not remembered */ }
     let current = null;

@@ -206,6 +206,19 @@ def import_project_page(request: Request) -> HTMLResponse:
     return render(request, "import_project.html")
 
 
+@router.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request) -> HTMLResponse:
+    """Settings of the workspace: language and theme, installed parts, diagnostics and integrity (#867).
+
+    Args:
+        request: The request.
+
+    Returns:
+        The HTML page.
+    """
+    return render(request, "settings.html")
+
+
 @router.get("/projects/{project_id}", response_class=HTMLResponse)
 def project_page(request: Request, project_id: str) -> HTMLResponse:
     """Page of one project (images, annotations, curation).

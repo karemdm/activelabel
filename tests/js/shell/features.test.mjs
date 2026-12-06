@@ -60,41 +60,44 @@ test('the missing note shows the command with Copy and a way to the installed pa
   const note = f.fiftyoneMissingNote();
   assert.equal(note.querySelector('.cmd-box code').textContent, 'pip install "activelabel[fiftyone]"');
   assert.ok(note.querySelector('.cmd-box button'));
-  assert.ok(note.querySelector('.link-btn'));
+  assert.equal(note.querySelector('.link-btn').getAttribute('href'), '/settings#parts', 'the parts are on the settings page (#867)');
 });
 
-test('the dialog shows FiftyOne and the training environment, and removes the environment after confirming (#658)', async () => {
+test('the parts show FiftyOne and the training environment, and remove the environment after confirming (#658, #867)', async () => {
   const after = { ...MISSING, training_environment: { exists: false, path: '/ws/training-env', bytes: 0, packages: {} } };
+  const body = document.createElement('div');
+  document.body.append(body);
   const asked = await withApi({ 'GET /api/features': MISSING, 'DELETE /api/training/environment': after }, async () => {
-    await f.openFeatures();
-    const dlg = document.querySelector('dialog[open]');
-    const text = dlg.textContent;
+    await f.drawFeatures(body);
+    const text = body.textContent;
     assert.match(text, /Not installed/);
     assert.match(text, /Open in FiftyOne/);
     assert.match(text, /Takes 3/);
     assert.match(text, /2 packages/);
-    dlg.querySelector('#feat-env-remove').click();
+    body.querySelector('#feat-env-remove').click();
     await new Promise((resolve) => setTimeout(resolve, 10));
     const confirm = [...document.querySelectorAll('dialog[open]')].pop();
     confirm.returnValue = 'ok';   // the OK button of a method="dialog" form (jsdom does not submit it)
     confirm.close();
     await new Promise((resolve) => setTimeout(resolve, 30));
     assert.equal(document.querySelector('#feat-env-remove'), null, 'nothing left to remove');
-    dlg.close();
   });
+  body.remove();
   const del = asked.find(([m]) => m === 'DELETE');
   assert.deepEqual([del[1], del[2]], ['/api/training/environment', '{"confirm":true}']);
 });
 
-test('the dialog offers the diagnostics package as a download (#849)', async () => {
-  await withApi({ 'GET /api/features': MISSING }, async () => {
-    await f.openFeatures();
-    const dlg = document.querySelector('dialog[open]');
-    const link = dlg.querySelector('#feat-diag-download');
-    assert.equal(link.getAttribute('href'), '/api/diagnostics');
-    assert.ok(link.hasAttribute('download'));
-    dlg.close();
-  });
+test('the diagnostics card offers the package as a download (#849)', () => {
+  const link = f.diagnosticsCard().querySelector('#feat-diag-download');
+  assert.equal(link.getAttribute('href'), '/api/diagnostics');
+  assert.ok(link.hasAttribute('download'));
+});
+
+test('the parts say the reading failed when the server does not answer (#867)', async () => {
+  const body = document.createElement('div');
+  await withApi({}, () => f.drawFeatures(body));
+  assert.ok(body.querySelector('.error-state'), 'the failure is said, not an old answer');
+  assert.equal(body.querySelector('#feat-env-remove'), null);
 });
 
 test('a FiftyOne button is dimmed and aria-disabled without FiftyOne, and back when it is installed (#675)', () => {

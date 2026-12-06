@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html lang="en"><body><div id="toasts"></div><div id="settings-root"></div></body></html>', { url: 'http://localhost/settings' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, location: window.location, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const s = await import('../../../src/activelabel/web/static/js/pages/settings.js');
+
+setMessages({
+  'settings.integrity_ok': 'No problems', 'settings.integrity_problems_one': '{n} problem', 'settings.integrity_problems_other': '{n} problems',
+  'settings.integrity_failed': 'Not checked', 'settings.integrity_open': 'See and fix', 'settings.integrity_check': 'Check integrity',
+  'settings.integrity_done_one': '{n} project checked.', 'settings.integrity_done_other': '{n} projects checked.',
+  'settings.integrity_none': 'No projects to check.', 'settings.theme_light': 'Light', 'settings.theme_dark': 'Dark', 'settings.theme_system': 'System',
+  'settings.workspace_title': 'Workspace', 'features.title': 'Installed parts', 'settings.look_title': 'Language and theme',
+}, 'en');
+
+const OK = { ok: true, images: 12, missing_files: [], versions: [], orphan_annotations: [], orphan_thumbnails: 0 };
+const BAD = { ok: false, images: 1500, missing_files: [{ id: 1, name: 'a.jpg' }, { id: 2, name: 'b.jpg' }], versions: [{ version: 1, not_in_project: [3], missing_files: [] }], orphan_annotations: [], orphan_thumbnails: 0 };
+
+/** Calls fn with the API answering by method and path; returns the [method, url] asked. */
+async function withApi(answers, fn) {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    asked.push([method, url]);
+    const body = answers[`${method} ${url}`];
+    return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
+  };
+  try { await fn(); } finally { globalThis.fetch = real; }
+  return asked;
+}
+
+test('an integrity row counts the problems and opens the Integrity tab of the project only when there are some (#867)', () => {
+  assert.equal(s.problemCount(BAD), 3);
+  assert.equal(s.problemCount(OK), 0);
+  const bad = s.integrityRow({ id: 7, name: 'Birds' }, BAD);
+  assert.equal(bad.querySelector('th a').getAttribute('href'), '/projects/7#images');
+  assert.equal(bad.querySelector('.settings-num').textContent, '1,500');
+  assert.equal(bad.querySelector('.status-badge').textContent, '3 problems');
+  assert.equal(bad.querySelector('.status-badge').dataset.status, 'warn');
+  const open = bad.querySelector('.settings-act a');
+  assert.equal(open.textContent, 'See and fix');
+  open.dispatchEvent(new window.Event('click'));
+  assert.equal(localStorage.getItem('al.tab.7.images'), 'integrity', 'the project opens on its Integrity tab');
+  const ok = s.integrityRow({ id: 8, name: 'Fruit' }, OK);
+  assert.equal(ok.querySelector('.status-badge').textContent, 'No problems');
+  assert.equal(ok.querySelector('.settings-act a'), null);
+  const failed = s.integrityRow({ id: 9, name: 'Weld' }, null);
+  assert.equal(failed.querySelector('.status-badge').textContent, 'Not checked');
+  assert.equal(failed.querySelector('.settings-num').textContent, '—');
+});
+
+test('"Check integrity" reads every project, one after the other, into a table (#847, #867)', async () => {
+  const card = s.integrityCard();
+  const asked = await withApi({
+    'GET /api/projects': [{ id: 1, name: 'Birds' }, { id: 2, name: 'Fruit' }],
+    'GET /api/projects/1/integrity': BAD,
+    'GET /api/projects/2/integrity': OK,
+  }, () => card.run());
+  assert.deepEqual(asked.map(([, url]) => url), ['/api/projects', '/api/projects/1/integrity', '/api/projects/2/integrity']);
+  assert.ok(asked.every(([method]) => method === 'GET'), 'the check only reads');
+  const rows = card.node.querySelectorAll('.settings-table tbody tr');
+  assert.deepEqual([...rows].map((r) => r.dataset.project), ['1', '2']);
+  assert.match(card.node.textContent, /2 projects checked\./);
+  assert.equal(card.node.querySelector('#set-integrity-check').disabled, false);
+});
+
+test('"Check integrity" says when there is no project (#867)', async () => {
+  const card = s.integrityCard();
+  await withApi({ 'GET /api/projects': [] }, () => card.run());
+  assert.equal(card.node.querySelector('.settings-table'), null);
+  assert.match(card.node.textContent, /No projects to check\./);
+});
+
+test('the page has language and theme, the installed parts and the workspace tools (#867)', async () => {
+  await withApi({ 'GET /api/features': { fiftyone: { installed: true, version: '1.4.0', provides: [] }, training_environment: { exists: false, packages: {} } } }, async () => {
+    s.initSettings();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  const root = document.getElementById('settings-root');
+  assert.deepEqual([...root.querySelectorAll('section.settings-section')].map((x) => x.id), ['look', 'parts', 'workspace']);
+  assert.ok(root.querySelector('#workspace #feat-diag-download'), 'the diagnostics package (#849)');
+  assert.ok(root.querySelector('#workspace #set-integrity-check'), 'the integrity check (#847)');
+  assert.ok(root.querySelector('#parts .feature-card'), 'the installed parts');
+  const langs = [...root.querySelectorAll('input[name="set-lang"]')];
+  assert.deepEqual(langs.map((i) => i.value), ['pt', 'en']);
+  assert.equal(root.querySelector('input[name="set-lang"]:checked').value, 'en');
+  const dark = root.querySelector('#set-theme-dark');
+  dark.checked = true;
+  dark.dispatchEvent(new window.Event('change'));
+  assert.equal(document.documentElement.dataset.theme, 'dark');
+  assert.equal(localStorage.getItem('vl-theme'), 'dark');
+  const system = root.querySelector('#set-theme-system');
+  system.checked = true;
+  system.dispatchEvent(new window.Event('change'));
+  assert.equal(document.documentElement.dataset.theme, undefined, 'the system theme saves nothing');
+  assert.equal(localStorage.getItem('vl-theme'), null);
+});
