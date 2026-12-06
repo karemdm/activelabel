@@ -8,10 +8,12 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.i18n import pick_language
 from activelabel.jobs import DONE
 from activelabel.projects import Project
 from activelabel.storage import now
@@ -47,7 +49,9 @@ from activelabel.training.processes import EXTRA_PACKAGES, RunnerError
 from activelabel.training.quality import quality_alerts
 from activelabel.training.runner import check_resume
 from activelabel.training.runs import QUEUED, RunBusy, RunNotFound, RunStore
+from activelabel.training.runs_csv import metrics_csv, run_row, runs_csv
 from activelabel.web.errors import ApiError, bad_request
+from activelabel.web.pages import LANG_COOKIE
 from activelabel.web.state import AppState, get_state
 
 LOG = logging.getLogger(__name__)
@@ -59,6 +63,10 @@ CONFIG_MESSAGES = {
 WARNING_KEYS = ("code", "params", "message")
 #: the project types the catalogues answer for
 ASKED_TYPES = PROJECT_TYPES
+
+#: Fields ``PATCH /projects/{id}/runs/{n}`` changes.
+RUN_LABELS = ("name", "note", "tags")
+CSV_TYPE = "text/csv; charset=utf-8"
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
@@ -499,6 +507,88 @@ def list_runs(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     }
 
 
+def _csv_response(content: bytes, filename: str) -> Response:
+    """A CSV file to download.
+
+    Args:
+        content: the file content.
+        filename: the name offered to the browser.
+
+    Returns:
+        The response, as an attachment.
+    """
+    return Response(
+        content, media_type=CSV_TYPE, headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
+
+def _language(request: Request, lang: str | None) -> str:
+    """The language of an export: ``?lang=``, the interface cookie, the browser, then English.
+
+    Args:
+        request: The request.
+        lang: The ``lang`` query parameter.
+
+    Returns:
+        ``pt`` or ``en``.
+    """
+    return pick_language(lang, request.cookies.get(LANG_COOKIE), request.headers.get("accept-language"))
+
+
+@router.get("/projects/{project_id}/runs.csv")
+def export_runs(
+    project_id: int, request: Request, lang: str | None = None, state: AppState = STATE
+) -> Response:
+    """The table of runs as CSV.
+
+    Columns: name, tags, note, status, times, duration, main configuration, data version, final metric of
+    the validation and test parts, and device.
+
+    Args:
+        project_id: Id of the project.
+        request: The request (its cookie and headers choose the language when ``lang`` is absent).
+        lang: ``pt`` (``;`` and decimal comma) or ``en`` (``,`` and decimal point).
+        state: The shared state of the application.
+
+    Returns:
+        The CSV file (UTF-8 with a byte order mark), newest run first.
+    """
+    store = _store(state, project_id)
+    rows = [run_row(_summary(store, r), store.results(r["number"])) for r in store.list()]
+    return _csv_response(runs_csv(rows, _language(request, lang)), f"runs-{project_id}.csv")
+
+
+@router.get("/projects/{project_id}/runs/{number}/metrics.csv")
+def export_metrics(
+    project_id: int,
+    number: int,
+    request: Request,
+    child: str | None = None,
+    lang: str | None = None,
+    state: AppState = STATE,
+) -> Response:
+    """The ``metrics.jsonl`` of a run (or of a child of a grid or all-folds run) as CSV, one row per epoch.
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the run.
+        request: The request (its cookie and headers choose the language when ``lang`` is absent).
+        child: Id of the child training, for a grid or all-folds run.
+        lang: ``pt`` or ``en``.
+        state: The shared state of the application.
+
+    Returns:
+        The CSV file; only its byte order mark when training has not written an epoch yet.
+    """
+    store = _store(state, project_id)
+    try:
+        lines = store.metrics(number, child)
+    except RunNotFound:
+        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    name = f"run-{number}" + (f"-{child}" if child else "") + "-metrics.csv"
+    return _csv_response(metrics_csv(lines, _language(request, lang)), name)
+
+
 @router.post("/projects/{project_id}/runs")
 def create_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> dict[str, Any]:
     """Validate a configuration and store the run as queued.
@@ -654,6 +744,34 @@ def get_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, 
         }
     except RunNotFound:
         raise ApiError(404, "run_not_found", "This run does not exist.") from None
+
+
+@router.patch("/projects/{project_id}/runs/{number}")
+def describe_run(
+    project_id: int, number: int, body: dict[str, Any], state: AppState = STATE
+) -> dict[str, Any]:
+    """Change the name, the note and the tags of a run (in any status; the fields not sent stay).
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the run.
+        body: ``name`` (at most 80 characters), ``note`` (500) and ``tags`` (up to 10, 30 characters each).
+        state: The shared state of the application.
+
+    Returns:
+        The run as the list shows it.
+    """
+    store = _store(state, project_id)
+    fields = {k: body[k] for k in RUN_LABELS if k in body}
+    if not fields:
+        raise ApiError(400, "run_labels_missing", "Send a name, a note or tags.")
+    try:
+        run = store.describe(number, **fields)
+    except RunNotFound:
+        raise ApiError(404, "run_not_found", "This run does not exist.") from None
+    except ValueError as error:
+        raise bad_request(error) from None
+    return _summary(store, run)
 
 
 @router.get("/projects/{project_id}/runs/{number}/children/{child}")

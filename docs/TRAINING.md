@@ -610,7 +610,7 @@ The thresholds are named constants in the module.
 | File | What |
 | --- | --- |
 | `config.yaml` | everything needed to repeat the run (dataset version and its fingerprint, model, start, mode, hyperparameters including the resize policy, scheduler and mixed-precision choice, the list of augmentation techniques of a `custom` level, seed) — no device or path |
-| `run.json` | status, times, the device asked for (`device_choice`) and the one found (`device`: PyTorch, CUDA and MPS availability, GPU name), `setup` (`device`, `amp`, `batch_size` the training really used), `warnings` (for example a halved batch), `resize`, the augmentation techniques applied, package versions, ActiveLabel version, child runs (grid / folds) |
+| `run.json` | `name` (up to 80 characters), `note` (500) and `tags` (up to 10 of 30 characters; a run made before them has them empty), status, times, the device asked for (`device_choice`) and the one found (`device`: PyTorch, CUDA and MPS availability, GPU name), `setup` (`device`, `amp`, `batch_size` the training really used), `warnings` (for example a halved batch), `resize`, the augmentation techniques applied, package versions, ActiveLabel version, child runs (grid / folds) |
 | `metrics.jsonl` | one line per epoch: losses and validation metrics |
 | `results.json` | best epoch, validation and test metrics (confusion matrix, per-class metrics and the curves by confidence threshold when the type has them) |
 | `best.pt`, `last.pt` | weights (of the best child for grid / all folds). When the run is saved as a model both leave the run: `best.pt` **moves** to the model and `last.pt` is removed |
@@ -965,6 +965,8 @@ To update the versions:
 | GET | `/api/training/environment` | installed packages, the GPU found and `devices` (the device choices of this computer: `auto`, `cpu`, `cuda:N`, `mps`); with `?model=<id>` also `missing` (packages that model needs) and `install_needed`, which the *New run* dialog uses to say that the first run installs packages |
 | GET/POST | `/api/projects/{id}/runs` | list (each run has `model_number`, the saved model made from it, and `has_weights`) / create (queued job): the configuration plus an optional `device` (default `auto`) |
 | GET | `/api/projects/{id}/runs/{n}` | config, status, metrics per epoch (of the child training now, while a grid runs), results |
+| PATCH | `/api/projects/{id}/runs/{n}` | `name`, `note`, `tags` (any of them, in any status; errors `run_name_too_long`, `run_note_too_long`, `run_tags_invalid`, `run_tag_too_long`, `run_tags_too_many`, `run_text_invalid`, `run_labels_missing`) | the run |
+| GET | `/api/projects/{id}/runs.csv`, `/runs/{n}/metrics.csv` | `lang` (`pt` or `en`; else the language cookie or browser; `child` for a child's metrics) | the runs table (name, tags, note, status, times, duration in seconds, main configuration, data version and fingerprint, final metric of validation and test, device) / the epochs of one run, as CSV: UTF-8 with BOM, `;` and decimal comma in Portuguese, `,` and point in English |
 | GET | `/api/projects/{id}/runs/{n}/children/{c}` | one child of a grid / all-folds run |
 | GET | `/api/projects/{id}/runs/{n}/log?lines=200` | last lines of the log |
 | POST | `/api/projects/{id}/runs/{n}/cancel`, `/reproduce`, `/resume` | cancel (a queued or running run) / new run with the same configuration at once (the screen's *Repeat* opens the dialog instead) / resume a failed or cancelled single run from its checkpoint |
