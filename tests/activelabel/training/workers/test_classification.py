@@ -5,6 +5,8 @@ from PIL import Image
 from sample_images import make_image
 from worker_loader import load_worker
 
+from activelabel.training.catalog import _TV_CLASSIFIERS
+
 
 @pytest.fixture(scope="module")
 def worker():
@@ -293,6 +295,46 @@ def test_networks_with_auxiliary_heads_give_plain_logits_in_training(worker):
     model, _ = worker.build_model(spec, False)
     model.train()
     assert isinstance(model(worker.torch.zeros(2, 3, 96, 96)), worker.torch.Tensor)  # no GoogLeNetOutputs
+
+
+def skip_weight_download(worker, monkeypatch):
+    """Let torchvision build "pretrained" networks offline: the weights are neither fetched nor loaded."""
+    monkeypatch.setattr(worker.torchvision.models.WeightsEnum, "get_state_dict", lambda self, **kw: {})
+    monkeypatch.setattr(worker.torch.nn.Module, "load_state_dict", lambda self, state, *a, **kw: None)
+
+
+#: RegNets compute their layer widths with tensors, which a network built without memory ("meta") cannot
+#: read: they are built for real, except the largest (2.6 GB of weights).
+BUILT_FOR_REAL = "regnet"
+TOO_LARGE = ("regnet_y_128gf",)
+
+
+@pytest.mark.parametrize(
+    ("model_id", "side"), [(entry[0], entry[5]) for entry in _TV_CLASSIFIERS if entry[0] not in TOO_LARGE]
+)
+def test_every_catalog_network_builds_with_pretrained_weights(worker, monkeypatch, model_id, side):
+    """#993: GoogLeNet and Inception V3 failed with "transfer" (their weights need the auxiliary heads)."""
+    skip_weight_download(worker, monkeypatch)
+    spec = {"classes": ["a", "b"], "model": model_id, "family": "torchvision", "params": {"image_size": side}}
+    with worker.torch.device("cpu" if model_id.startswith(BUILT_FOR_REAL) else "meta"):
+        model, head = worker.build_model(spec, True)
+    assert head.out_channels == 2 if isinstance(head, worker.torch.nn.Conv2d) else head.out_features == 2
+    if model_id in worker.NO_AUX:
+        assert model.aux_logits is False
+        assert all(getattr(model, name) is None for name in worker.NO_AUX[model_id])
+
+
+def test_a_pretrained_googlenet_gives_plain_logits_in_training(worker, monkeypatch):
+    skip_weight_download(worker, monkeypatch)
+    spec = {
+        "classes": ["a", "b"],
+        "model": "googlenet",
+        "family": "torchvision",
+        "params": {"image_size": 96},
+    }
+    model, _ = worker.build_model(spec, True)
+    model.train()
+    assert tuple(model(worker.torch.zeros(2, 3, 96, 96)).shape) == (2, 2)
 
 
 def test_networks_with_a_fixed_input_refuse_another_size(worker):

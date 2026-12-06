@@ -75,8 +75,10 @@ TV_HEADS = {
 }
 #: Networks that only take one input size with their pretrained weights (position embeddings, windows).
 FIXED_SIZES = {"vit_h_14": 518, "vit_": 224, "maxvit": 224}
-#: Networks with auxiliary classifiers in training mode: built without them, so they give plain logits.
-NO_AUX = ("googlenet", "inception_v3")
+#: Networks with auxiliary classifiers in training mode, and the attributes holding them: their pretrained
+#: weights include the auxiliary heads, so they are built with them and the heads are removed afterwards
+#: (the network then gives plain logits, #993).
+NO_AUX = {"googlenet": ("aux1", "aux2"), "inception_v3": ("AuxLogits",)}
 ProgressFn = Any
 
 
@@ -380,6 +382,23 @@ def _set(module: Any, path: str, value: Any) -> None:
         setattr(holder, last, value)
 
 
+def drop_aux_heads(model: Any, model_id: str) -> None:
+    """Remove the auxiliary classifiers of GoogLeNet and Inception V3, so they give plain logits in training.
+
+    Their pretrained weights only load into a network built with the auxiliary heads (#993): it is built
+    with them and they are removed here. Other networks are left as they are.
+
+    Args:
+        model: The torchvision network.
+        model_id: Its torchvision name.
+    """
+    heads = NO_AUX.get(model_id, ())
+    if heads:
+        model.aux_logits = False
+    for name in heads:
+        setattr(model, name, None)
+
+
 def build_model(spec: dict[str, Any], pretrained: bool) -> tuple[Any, Any]:
     """The model with a new classifier for the classes, and that classifier layer.
 
@@ -408,10 +427,11 @@ def build_model(spec: dict[str, Any], pretrained: bool) -> tuple[Any, Any]:
     builder = getattr(torchvision.models, model_id, None)
     if builder is None:
         raise SpecError(f"torchvision has no model '{model_id}'.")
-    kwargs: dict[str, Any] = {"aux_logits": False} if model_id in NO_AUX else {}
+    kwargs: dict[str, Any] = {}
     if model_id in NO_AUX and not pretrained:
-        kwargs["init_weights"] = True  # the default torchvision warns about when it is not given
+        kwargs = {"aux_logits": False, "init_weights": True}  # init_weights: torchvision warns without it
     model = builder(weights="DEFAULT" if pretrained else None, **kwargs)
+    drop_aux_heads(model, model_id)
     path = head_path(model_id)
     old = _get(model, path)
     if isinstance(old, torch.nn.Conv2d):  # SqueezeNet classifies with a 1x1 convolution
