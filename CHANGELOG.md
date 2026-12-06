@@ -19,6 +19,12 @@ the release notes, generated from the merged pull requests and grouped by label 
   (no longer a dialog of the home page) and the workspace tools, *Download diagnostics* and *Check integrity*,
   which checks every project in turn and opens the *Integrity* tab of a project with problems.
 - Annotations in the Instrument look (#867): the six tabs come in two labelled groups, *View* (Summary, Next
+
+-- **`GET /api/projects/{id}/summary`** (#902): the totals of a project's health cards in one answer: images,
+  active images per issue, annotated images and coverage, boxes, and images and objects per class. The
+  cards themselves come with the dashboard redesign.
+
+ Annotations in the Instrument look (#867): the six tabs come in two labelled groups, *View* (Summary, Next
   images) and *Bring in* (Pre-annotate, Import, CVAT, FiftyOne). On a phone each group is a row of pills, so
   the open tab is always in view with no scrollbar. The import report and its result count in stat tiles
   instead of label…value lines.

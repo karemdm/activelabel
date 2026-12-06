@@ -155,3 +155,14 @@ def test_reset_curation_is_refused_while_a_job_runs(tmp_path):
         assert client.delete("/api/projects/1/curation").status_code == 409
     finally:
         release.set()
+
+
+def test_the_project_summary_answers_the_totals_of_the_health_cards(tmp_path):
+    client, state = setup_project(tmp_path)
+    first = state.manifest(1).all()[0].id
+    labels = {first: [Label("cat", bbox=[0, 0, 0.1, 0.1])]}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat"], labels, {}))
+    found = client.get("/api/projects/1/summary").json()
+    assert found["totals"]["active"] == 2 and found["annotated"] == 1 and found["coverage"] == 0.5
+    assert [c["name"] for c in found["classes"]] == ["cat"] and "issue_ids" not in found
+    assert client.get("/api/projects/9/summary").status_code == 404
