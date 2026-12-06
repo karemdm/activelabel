@@ -708,11 +708,13 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .job-error { color: var(--danger-text); font-size: var(--text-sm); font-weight: 600; }
 
 /* ---- dialogs, lightbox, toasts ---- */
-dialog { color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: 0; max-width: min(520px, calc(100vw - 2rem)); width: 100%; max-height: 92vh; overflow: hidden; }
+dialog { color: var(--text-primary); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-xl); padding: 0; max-width: min(520px, calc(100vw - 2rem)); width: 100%; max-height: 92vh; overflow: hidden; }
 dialog.wide { max-width: min(1100px, calc(100vw - 2rem)); }
 dialog::backdrop { background: var(--bg-overlay); }
 .dialog-body { padding: 1.25rem; max-height: 92vh; overflow: auto; } /* only the body scrolls: one scroll bar */
-.dialog-body .form-actions { position: sticky; bottom: -1.25rem; z-index: 2; margin: var(--space-4) -1.25rem -1.25rem; padding: var(--space-3) 1.25rem; background: var(--bg-surface); border-top: 1px solid var(--border-default); }
+/* the actions of a dialog (#868): on the right, Cancel first and the primary last, the primary always shown (off
+   while the form cannot be sent yet); a destructive extra (Forget) stays apart on the left */
+.dialog-body .form-actions { justify-content: flex-end; position: sticky; bottom: -1.25rem; z-index: 2; margin: var(--space-4) -1.25rem -1.25rem; padding: var(--space-3) 1.25rem; background: var(--bg-surface); border-top: 1px solid var(--border-default); }
 /* the head (title and X) stays at the top while the body scrolls, mirroring the foot (#333) */
 .dialog-body > .dlg-head, .dialog-body > .tr-detail-head { position: sticky; top: -1.25rem; z-index: 3; margin: -1.25rem -1.25rem var(--space-4); padding: var(--space-3) 1.25rem; background: var(--bg-surface); border-bottom: 1px solid var(--border-default); }
 .dlg-head h2, .tr-detail-head h2 { min-width: 0; overflow-wrap: anywhere; }
@@ -1414,7 +1416,8 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 @media (max-width: 600px) { .tr-cmp-rows { max-height: none; overflow-y: visible; } .tr-cmp-arch { flex-basis: 100%; } }
 .tr-form-error { margin: var(--space-2) 0 0; padding: 0.6rem 0.8rem; border: 1px solid var(--danger-text); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-text); font-weight: 600; overflow-wrap: anywhere; }
 .form-actions > .tr-count-foot { flex: 1 0 100%; margin: 0; }
-.form-actions > .tr-blocked { flex: 1 0 100%; margin: 0; }   /* #635: why Start is off, above the buttons that stay in view */
+.form-actions > .tr-blocked { flex: 1 0 100%; margin: 0; }
+.dialog-body .form-actions > .danger-outline:first-child { margin-right: auto; }   /* #635: why Start is off, above the buttons that stay in view */
 
 .tr-detail-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .tr-detail-head h2 { margin: 0; }

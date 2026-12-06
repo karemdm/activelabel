@@ -125,7 +125,7 @@ export function openLicence(licence, onAccepted) {
       el('p', null, t('tr.licence_text_kept')),
       el('p', null, externalLink(licence.url, null, t('tr.licence_link', { name: licence.name }), ' ', icon('external', 14))),
       el('label', { class: 'ds-check', for: 'lic-confirm' }, check, el('span', null, t('tr.licence_confirm', { name: licence.name }))),
-      el('div', { class: 'form-actions' }, accept, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), accept)));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.appendChild(dlg);
   openModal(dlg);
@@ -463,7 +463,7 @@ export function trainingPanel(page) {
         el('p', { class: 'muted' }, t('md.save_help')),
         formats,
         el('div', { class: 'field' }, el('label', { for: 'md-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
-        el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
+        el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       save.disabled = true;
@@ -1152,7 +1152,7 @@ export function trainingPanel(page) {
           el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
       el('div', { class: 'tr-adv-wrap' }, advBox),
       formError,
-      el('div', { class: 'form-actions' }, countFoot, blockedWhy, create, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel'))));
+      el('div', { class: 'form-actions' }, countFoot, blockedWhy, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), create));
     add(advBox, paramsBox, moreBox);
     const dlg = el('dialog', { class: 'dialog wide tr-dialog', 'aria-label': t('tr.new_title') }, form);
 

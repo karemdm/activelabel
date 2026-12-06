@@ -54,8 +54,10 @@ Principles (from what went wrong in the previous tool):
   every 5 s (`shell/connection.js`); the reads that fail meanwhile raise no error of their own, every loop reads
   again as soon as the server answers, and a short message says the connection is back. A list that could not be
   read says so instead of showing itself empty.
-- **Dialogs**: a head with the title and the close button that stays in view while a long dialog scrolls, and
-  a footer with the actions that stays at the bottom. Messages (toasts) raised while a dialog is open appear in a
+- **Dialogs**: corners of 16 px (`--radius-xl`), a head with the title and the close button that stays in view
+  while a long dialog scrolls, and a footer with the actions that stays at the bottom: on the right, *Cancel*
+  first and the primary last, the primary always shown and disabled while the form cannot be sent yet; a
+  destructive extra (*Forget*) stays apart on the left. Messages (toasts) raised while a dialog is open appear in a
   strip under that footer, inside the dialog, so they never cover its buttons.
 - **Blocked steps**: a step that cannot start yet (Training without a dataset version, Pre-annotate without a
   model, CVAT without a connection, an annotations summary with nothing) shows one component, `blockedState`

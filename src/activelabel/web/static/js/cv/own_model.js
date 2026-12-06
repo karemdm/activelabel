@@ -76,7 +76,7 @@ export function ownUploadDialog({ projectId, trigger, onAdded }) {
       field('md-own-origin', t('md.own_origin'), origin, t('md.own_origin_hint'), true),
       el('p', { class: 'hint' }, icon('info', 14), ` ${t('md.own_safety')}`),
       err,
-      el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
   const fail = (text) => { err.textContent = text; err.hidden = false; };
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -213,7 +213,7 @@ export function ownSettingsDialog({ projectId, model: m, catalog, projectClasses
       field('md-own-set-licence', t('md.own_licence'), licence, t('md.own_licence_hint')),
       field('md-own-set-origin', t('md.own_origin'), origin, null, true),
       err,
-      el('div', { class: 'form-actions' }, save, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
   const fail = (text) => { err.textContent = text; err.hidden = false; };
   dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();

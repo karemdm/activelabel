@@ -322,3 +322,23 @@ def test_toasts_stack_above_the_activity_strip_at_the_bottom_right():
     rule = rule[: rule.index("}")]
     assert "right: 1rem" in rule and "left:" not in rule
     assert "var(--jobs-h, 0px)" in rule
+
+
+def test_dialog_footers_put_cancel_first_and_the_primary_on_the_right():
+    """#868: every dialog foot reads Cancel, then its primary, on the right; dialogs have 16 px corners."""
+    assert re.search(r"^dialog \{[^}]*border-radius: var\(--radius-xl\)", CSS, re.M)
+    assert "--radius-xl: 16px" in TOKENS
+    assert re.search(r"^\.dialog-body \.form-actions \{[^}]*justify-content: flex-end", CSS, re.M)
+    primary = re.compile(r"\b(save|saveBtn|create|accept|okBtn|apply)\b|btn primary")
+    cancel = re.compile(r"t\('common\.cancel'\)|\bcancelBtn\b|\bcloseBtn\b")
+    feet = 0
+    for path in sorted((STATIC / "js").rglob("*.js")):
+        source = path.read_text(encoding="utf-8")
+        for start in [m.end() for m in re.finditer(r"class: 'form-actions' \},", source)]:
+            foot = "\n".join(source[start:].split("\n")[:3])
+            stop = cancel.search(foot)
+            if not stop:
+                continue
+            feet += 1
+            assert not primary.search(foot[: stop.start()]), f"{path.name}: the primary comes before Cancel"
+    assert feet >= 12
