@@ -154,6 +154,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   expects one point per name: the import check reports `keypoints_schema_mismatch` and leaves those poses
   out, the split leaves them out with `keypoints_count_mismatch`, and the integrity check lists their images
   in `point_count_mismatch` (the report is then not `ok`).
+- **Deleting a project twice at once answers 404, not 500** (#989). Of two `DELETE /api/projects/{id}`
+  sent together (a double click, two tabs), the one that found the project already gone answered
+  `internal_error`; it now answers 404 `project_not_found`, as for an unknown project.
 - **A saved CVAT or FiftyOne address that is not http(s) no longer reaches the page** (#903). Saving already
   refused it, but a `tools.json` from an older version or edited by hand could hold a `javascript:` or `data:`
   address, and the links to CVAT tasks and jobs were built from it. Such an address now reads as empty: the

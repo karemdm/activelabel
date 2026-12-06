@@ -25,7 +25,7 @@ from activelabel.labels import (
 )
 from activelabel.optional import FIFTYONE
 from activelabel.preannotate import annotated_ids, empty_ids, image_state
-from activelabel.projects import Project, check_class_spelling, clean_classes
+from activelabel.projects import Project, ProjectNotFound, check_class_spelling, clean_classes
 from activelabel.renames import case_renames, rename_classes
 from activelabel.storage import DamagedFile
 from activelabel.tasks import Task
@@ -468,6 +468,10 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
 
     Returns:
         ``{deleted: project_id}``.
+
+    Raises:
+        ApiError: 400 ``name_mismatch``; 404 ``project_not_found``, also when another request deleted the
+            project meanwhile (a double click, two tabs: #989); 409 ``busy``.
     """
     project = state.project(project_id)
     if body.confirm_name.strip() != project.name:
@@ -475,7 +479,11 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
     state.busy(project_id, training=True)
     project_dir = state.store.dir(project_id)
     recorded = recorded_name(project_dir)
-    state.store.delete(project_id)
+    try:
+        state.store.delete(project_id)
+    except ProjectNotFound:  # another request deleted it after the check above
+        state.project(project_id)  # raises the same 404 as an unknown project
+        raise
     if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
         drop_fiftyone_dataset(project_dir, project_id, recorded)
     return {"deleted": project_id}

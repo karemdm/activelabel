@@ -327,3 +327,12 @@ def test_project_update_holds_the_annotations_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(projects_api, "make_backup", backup)
     r = client.patch("/api/projects/1", json={"task": "detection", "annotations": "discard"})
     assert r.status_code == 200 and held == [True]
+
+
+def test_a_project_deleted_by_another_request_meanwhile_answers_404(tmp_path, monkeypatch):
+    """#989: of two DELETEs at once, the second found the project gone inside the store and answered 500."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    monkeypatch.setattr(projects_api, "recorded_name", lambda folder: state.store.delete(1) or "")
+    answer = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})
+    assert answer.status_code == 404 and answer.json()["code"] == "project_not_found"
