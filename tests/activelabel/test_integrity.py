@@ -46,7 +46,7 @@ def test_a_sound_project_is_ok(project):
         "missing_files": [],
         "versions": [],
         "orphan_annotations": [],
-        "keypoints_mismatch": [],
+        "point_count_mismatch": [],
         "orphan_thumbnails": 0,
     }
 
@@ -120,4 +120,4 @@ def test_poses_with_another_number_of_points_than_the_project_are_listed(tmp_pat
     }
     save_annotations(folder, AnnotationSet(Task.KEYPOINTS, ["a"], poses, {}))
     report = check_project(folder)
-    assert report.keypoints_mismatch == ["x"] and report.ok is False
+    assert report.point_count_mismatch == ["x"] and report.ok is False

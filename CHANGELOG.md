@@ -150,7 +150,7 @@ the release notes, generated from the merged pull requests and grouped by label 
   pose went into a project of 3 named points without a warning. A pose project with named points now
   expects one point per name: the import check reports `keypoints_schema_mismatch` and leaves those poses
   out, the split leaves them out with `keypoints_count_mismatch`, and the integrity check lists their images
-  in `keypoints_mismatch` (the report is then not `ok`).
+  in `point_count_mismatch` (the report is then not `ok`).
 - **A saved CVAT or FiftyOne address that is not http(s) no longer reaches the page** (#903). Saving already
   refused it, but a `tools.json` from an older version or edited by hand could hold a `javascript:` or `data:`
   address, and the links to CVAT tasks and jobs were built from it. Such an address now reads as empty: the

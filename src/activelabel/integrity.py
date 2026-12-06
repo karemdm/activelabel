@@ -70,7 +70,7 @@ class IntegrityReport:
         missing_files: ``{id, name}`` of the images whose original file is gone.
         versions: the dataset versions with problems, by number.
         orphan_annotations: image ids that have annotations but are not in the project.
-        keypoints_mismatch: image ids with a pose whose number of points is not the project's (its named
+        point_count_mismatch: image ids with a pose whose number of points is not the project's (its named
             points); the dataset split leaves those poses out.
         orphan_thumbnails: how many thumbnails belong to no image of the project.
     """
@@ -79,19 +79,20 @@ class IntegrityReport:
     missing_files: list[dict[str, str]] = field(default_factory=list)
     versions: list[VersionProblem] = field(default_factory=list)
     orphan_annotations: list[str] = field(default_factory=list)
-    keypoints_mismatch: list[str] = field(default_factory=list)
+    point_count_mismatch: list[str] = field(default_factory=list)
     orphan_thumbnails: int = 0
 
     @property
     def ok(self) -> bool:
         """True when nothing points to a missing image or file (stray thumbnails do not count: only cache)."""
-        return not (self.missing_files or self.versions or self.orphan_annotations or self.keypoints_mismatch)
+        found = (self.missing_files, self.versions, self.orphan_annotations, self.point_count_mismatch)
+        return not any(found)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
 
         Returns:
-            ``{ok, images, missing_files, versions, orphan_annotations, keypoints_mismatch,
+            ``{ok, images, missing_files, versions, orphan_annotations, point_count_mismatch,
             orphan_thumbnails}``.
         """
         return {
@@ -100,7 +101,7 @@ class IntegrityReport:
             "missing_files": self.missing_files,
             "versions": [v.as_dict() for v in self.versions],
             "orphan_annotations": self.orphan_annotations,
-            "keypoints_mismatch": self.keypoints_mismatch,
+            "point_count_mismatch": self.point_count_mismatch,
             "orphan_thumbnails": self.orphan_thumbnails,
         }
 
@@ -202,7 +203,7 @@ def check_project(project_dir: Path) -> IntegrityReport:
     annotations = load_annotations_readonly(project_dir)
     if annotations:
         report.orphan_annotations = sorted(i for i in annotations.images if i not in known)
-        report.keypoints_mismatch = keypoint_mismatches(project_dir, annotations)
+        report.point_count_mismatch = keypoint_mismatches(project_dir, annotations)
     report.orphan_thumbnails = len(_stray_thumbnails(project_dir, known))
     return report
 
