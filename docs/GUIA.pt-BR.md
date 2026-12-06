@@ -60,10 +60,12 @@ instalação, e o resto funciona. *GET /api/features* mostra o que está instala
 de treino ocupa; *DELETE /api/training/environment* remove esse ambiente (o próximo treino instala de novo o
 que precisar).
 
-O log do servidor fica em `<workspace>/logs/activelabel.log`. Em *Componentes instalados*, na página inicial,
-*Baixar diagnóstico* gera um zip com o log, as versões, a fila, as atividades, a verificação de integridade dos
-projetos e o ambiente de treino, para anexar a um relato de problema (senhas, tokens e a pasta pessoal ficam
-de fora).
+*Configurações*, na barra lateral, reúne o idioma e o tema (claro, escuro ou o do sistema), os *Componentes
+instalados* e as ferramentas do workspace. O log do servidor fica em `<workspace>/logs/activelabel.log`; *Baixar
+diagnóstico* gera um zip com o log, as versões, a fila, as atividades, a verificação de integridade dos projetos
+e o ambiente de treino, para anexar a um relato de problema (senhas, tokens e a pasta pessoal ficam de fora).
+*Verificar integridade* confere cada projeto, um de cada vez, e lista os problemas de cada um; *Ver e corrigir*
+abre a aba *Integridade* do projeto, onde ficam as correções.
 
 ## Rodar
 

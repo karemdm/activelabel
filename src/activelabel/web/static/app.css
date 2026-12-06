@@ -159,6 +159,37 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 .fo-missing { margin: var(--space-2) 0; }
 .link-btn { margin-top: var(--space-1); }
 .feature-head .sbadge { display: inline-flex; align-items: center; gap: 0.3rem; }
+/* the settings page (#867): language and theme, the installed parts and the workspace tools */
+.settings { display: grid; gap: var(--space-6); }
+.settings-section > h2 { margin: 0 0 var(--space-1); }
+.settings-section > .muted { margin: 0; max-width: 72ch; }
+.settings-section .feature-cards { margin-top: var(--space-3); }
+.settings-section .feature-cards > .settings-wide { grid-column: 1 / -1; }
+.settings-fields { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); margin-top: var(--space-3); }
+.settings-fields .field { display: grid; gap: var(--space-1); align-content: start; margin: 0; }
+.settings-label { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.settings-table { width: 100%; margin-top: var(--space-3); border-collapse: collapse; font-size: var(--text-sm); }
+.settings-table thead th { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-default); text-align: left; font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.settings-table tbody th, .settings-table tbody td { padding: var(--space-2); border-bottom: 1px solid var(--border-subtle); vertical-align: middle; text-align: left; font-weight: 400; }
+.settings-table tbody tr:last-child > * { border-bottom: 0; }
+.settings-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.settings-table .status-badge { white-space: nowrap; }
+.settings-act { text-align: right; }
+@media (max-width: 560px) {
+  /* on a phone each project is a block: its name, then one line per column with the column's name */
+  .settings-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .settings-table tbody tr { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+  .settings-table tbody tr:last-child { border-bottom: 0; }
+  .settings-table tbody th, .settings-table tbody td { display: flex; align-items: center; gap: var(--space-2); padding: 0; border: 0; }
+  .settings-table tbody td[data-label]::before { content: attr(data-label); flex: none; width: 5.5rem; font-size: var(--text-xs); color: var(--text-secondary); font-family: var(--font-sans); }
+  .settings-act { justify-content: flex-end; }
+  .settings-act:empty { display: none; }
+  /* the language and theme options are short: one row, not the tall column of .seg on a phone */
+  .settings-fields .field { width: 100%; }
+  .settings-fields .seg { flex-direction: row; }
+  .settings-fields .seg-opt { flex: 1; justify-content: center; }
+  .settings-fields .seg-opt + .seg-opt { border-top: 0; }
+}
 .queue-count { min-width: 1.4rem; padding: 0 0.35rem; border-radius: var(--radius-full); background: var(--accent); color: var(--text-on-accent); font-size: var(--text-xs); font-weight: 700; text-align: center; }
 .queue-count[hidden] { display: none; }
 .queue-panel { position: fixed; top: var(--space-3); left: calc(var(--sidebar-w) + var(--space-3)); z-index: var(--z-dialog); width: min(38rem, calc(100vw - 2rem)); max-height: 70vh; overflow: auto; padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-lg); }

@@ -8,7 +8,6 @@ import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { openFeatures } from '../shell/features.js';
 import { fmtDate, fmtDateTime, nf3, num, runName, t, tr } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
 import { toastError } from '../shell/toast.js';
@@ -19,12 +18,6 @@ export const DETAIL_READS = 3;
 
 export async function initProjects() {
   const root = document.getElementById('projects-root');
-  /* what is installed (FiftyOne, the training environment) and the removal of the environment (#658) */
-  const actions = document.querySelector('.page-head .head-actions');
-  if (actions) {
-    const parts = el('button', { type: 'button', class: 'btn', id: 'features-open', onclick: (e) => openFeatures(e.currentTarget) }, t('features.title'));
-    actions.prepend(parts);
-  }
   let list;
   try {
     list = await api('GET', '/projects');

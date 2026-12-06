@@ -10,13 +10,14 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { crumbsFor, setCrumbs } = await import('../../../src/activelabel/web/static/js/shell/crumbs.js');
 
 setMessages({
-  'nav.projects': 'Projects', 'new.title': 'New project', 'import.title': 'Import a project',
+  'nav.projects': 'Projects', 'settings.title': 'Settings', 'new.title': 'New project', 'import.title': 'Import a project',
   'notfound.title': 'Page not found', 'project.title': 'Project', 'step.training': 'Training',
 }, 'en');
 
 test('every page has its crumbs, the page itself last and without a link', () => {
   assert.deepEqual(crumbsFor('projects'), [{ label: 'Projects' }]);
   assert.deepEqual(crumbsFor('new'), [{ label: 'Projects', href: '/' }, { label: 'New project' }]);
+  assert.deepEqual(crumbsFor('settings'), [{ label: 'Settings' }], 'the settings are not under a project (#867)');
   assert.deepEqual(crumbsFor('import'), [{ label: 'Projects', href: '/' }, { label: 'Import a project' }]);
   assert.deepEqual(crumbsFor('notfound'), [{ label: 'Projects', href: '/' }, { label: 'Page not found' }]);
 });

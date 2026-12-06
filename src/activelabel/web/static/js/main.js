@@ -17,6 +17,7 @@ import { initQueue } from './cv/queue.js';
 import { initProjects } from './pages/projects.js';
 import { initNew } from './pages/new.js';
 import { initImport } from './pages/import.js';
+import { initSettings } from './pages/settings.js';
 
 watchErrors();  // unhandled errors of the page go to the server log (#849)
 const VL = window.VL || {};
@@ -48,4 +49,5 @@ document.addEventListener('DOMContentLoaded', () => {
   else if (page === 'new') initNew();
   else if (page === 'import') initImport();
   else if (page === 'project') initProject();
+  else if (page === 'settings') initSettings();
 });

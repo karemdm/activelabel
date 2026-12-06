@@ -1,14 +1,14 @@
 /* The installed parts (#658, light install #218): FiftyOne is an extra of the Python package and the training
- * packages live in their own environment. GET /api/features says what is there; the dialog shows both, with the
- * command that adds FiftyOne and the removal of the training environment (DELETE /api/training/environment),
- * and the download of the diagnostics package (GET /api/diagnostics, #849).
+ * packages live in their own environment. GET /api/features says what is there; the settings page (#867) shows
+ * both, with the command that adds FiftyOne and the removal of the training environment (DELETE
+ * /api/training/environment), and the download of the diagnostics package (GET /api/diagnostics, #849).
  * The buttons that need FiftyOne ask `fiftyoneMissing()` and, when it is missing, say why and how to add it
  * instead of failing when pressed. */
 import { api } from './api.js';
-import { confirmDialog, openModal } from './dialogs.js';
+import { confirmDialog } from './dialogs.js';
 import { el, fill, icon } from './dom.js';
 import { fmtBytes, num, t, tn, tr } from './i18n.js';
-import { toast, toastError } from './toast.js';
+import { toast } from './toast.js';
 import { errorState } from './widgets.js';
 
 let current = null;   // the last answer of GET /features (null until it came)
@@ -51,11 +51,14 @@ export const commandBox = (command) => el('div', { class: 'cmd-box' },
   el('button', { type: 'button', class: 'btn small', onclick: async () => toast(t((await copyText(command)) ? 'features.copied' : 'features.copy_failed'), 'info', 2500) },
     icon('copy', 14), t('features.copy')));
 
+/** Where the settings page shows the installed parts. */
+export const SETTINGS_PARTS = '/settings#parts';
+
 /** Why a FiftyOne button is not available, with the command and a way to the installed parts (#658). */
 export const fiftyoneMissingNote = () => el('div', { class: 'fo-missing', id: 'fo-missing' },
   el('p', { class: 'report-line' }, icon('info', 16), t('features.fo_missing')),
   commandBox(fiftyoneInstall()),
-  el('button', { type: 'button', class: 'btn small link-btn', onclick: (e) => openFeatures(e.currentTarget) }, t('features.see')));
+  el('a', { class: 'btn small link-btn', href: SETTINGS_PARTS }, t('features.see')));
 
 /** The toast a FiftyOne button gives when pressed without FiftyOne: it stays until closed, so the command can be
  *  read and copied (#675). Returns true when FiftyOne was missing. */
@@ -160,31 +163,22 @@ function environmentCard(env, redraw) {
     error);
 }
 
-/* the zip with the server log, versions, queue, jobs, integrity check and training environment, without secrets */
-function diagnosticsCard() {
+/** The diagnostics card: the zip with the server log, versions, queue, jobs, integrity check and training
+ *  environment, without secrets (#849). */
+export function diagnosticsCard() {
   return el('section', { class: 'card feature-card', 'aria-labelledby': 'feat-diag' },
-    el('div', { class: 'feature-head' }, el('h3', { id: 'feat-diag' }, icon('info', 20), t('features.diag_title'))),
+    el('div', { class: 'feature-head' }, el('h3', { id: 'feat-diag' }, icon('download', 20), t('features.diag_title'))),
     el('p', { class: 'muted' }, t('features.diag_help')),
     el('div', { class: 'form-actions' },
       el('a', { class: 'btn', id: 'feat-diag-download', href: '/api/diagnostics', download: '' }, icon('download', 16), t('features.diag_download'))));
 }
 
-/** The "Installed parts" dialog. `trigger` gets the focus back when it closes. */
-export async function openFeatures(trigger = null) {
-  const body = el('div', { class: 'feature-cards', 'aria-live': 'polite' }, el('p', { class: 'muted' }, t('common.loading')));
-  const dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'feat-title' },
-    el('div', { class: 'dialog-body' },
-      el('h2', { id: 'feat-title' }, t('features.title')),
-      el('p', { class: 'muted' }, t('features.intro')),
-      body));
-  const draw = () => {
-    const f = features();
+/** Draws the installed parts (FiftyOne and the training environment) in `body`, after reading them again. */
+export async function drawFeatures(body) {
+  fill(body, el('p', { class: 'muted' }, t('common.loading')));
+  const draw = (f) => {
     if (!f) { fill(body, errorState(t('common.load_failed'))); return; }
-    fill(body, fiftyoneCard(f.fiftyone || {}), environmentCard(f.training_environment || {}, draw), diagnosticsCard());
+    fill(body, fiftyoneCard(f.fiftyone || {}), environmentCard(f.training_environment || {}, () => draw(features())));
   };
-  dlg.addEventListener('close', () => { dlg.remove(); if (trigger && trigger.isConnected) trigger.focus(); });
-  document.body.appendChild(dlg);
-  openModal(dlg);
-  try { await loadFeatures(true); } catch (err) { toastError(err); }
-  draw();
+  draw(await loadFeatures(true));
 }
