@@ -25,6 +25,7 @@ from PIL import Image, ImageOps
 
 from activelabel.errors import CodedError
 from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs import Cancelled, Progress
 from activelabel.storage import _retry, now
 
@@ -65,8 +66,8 @@ class IngestReport:
         added: images stored.
         duplicates: names of images already in the project (or repeated in the upload).
         rejected: ``{"name": ..., "reason": ...}`` for files that were not stored
-            (``empty``, ``corrupt``, ``too small``, ``too large``, ``unsupported``, ``nested archive``,
-            ``unsafe path``, ...).
+            (``empty``, ``corrupt``, ``too small``, ``too large``, ``unsupported``, ``video``,
+            ``nested archive``, ``unsafe path``, ...).
         other_files: names of annotation files (json, txt, xml, yaml) sent with the images or inside archives.
         ids: ids of the images stored by this import, in order (not part of :meth:`as_dict`).
         per_file: for every file handled at the top level (not the entries of a zip), in order: the id of
@@ -269,7 +270,7 @@ class _Ingester:
 
         Args:
             name: the file.
-            reason: ``corrupt``, ``too small``, ``unsupported``...
+            reason: ``corrupt``, ``too small``, ``unsupported``, ``video``...
         """
         self.report.rejected.append({"name": name, "reason": reason})
 
@@ -310,6 +311,8 @@ class _Ingester:
         elif ext in ANNOTATION_EXTENSIONS:
             if _is_annotation_file(clean, stream):
                 self.report.other_files.append(clean)  # annotation files sent with the images: step 2
+        elif ext in VIDEO_EXTENSIONS:
+            self.reject(clean, "video")  # the Videos tab takes it
         else:
             self.reject(clean, "unsupported")
 
@@ -464,6 +467,8 @@ class _Ingester:
                     self.report.other_files.append(clean)
         elif ext == ".zip":
             self.reject(clean, "nested archive")
+        elif ext in VIDEO_EXTENSIONS:
+            self.reject(clean, "video")
         else:
             self.reject(clean, "unsupported")
         return 0
