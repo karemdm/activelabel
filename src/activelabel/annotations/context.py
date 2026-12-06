@@ -391,7 +391,7 @@ class ParseContext:
         """Relative ``[x, y, w, h]`` from absolute values (use width=height=1 for relative input).
 
         Overflow is clipped and reported (``box_clipped``) when it is more than :data:`CLIP_TOLERANCE`; boxes
-        without area are dropped.
+        without area, or entirely outside the image, are dropped and reported once (``box_degenerate``).
 
         Args:
             x: left edge.
@@ -412,12 +412,12 @@ class ParseContext:
         if x1 - x0 <= EPS or y1 - y0 <= EPS:
             self.problem("box_degenerate", where)
             return None
-        if x0 < -CLIP_TOLERANCE or y0 < -CLIP_TOLERANCE or x1 > 1 + CLIP_TOLERANCE or y1 > 1 + CLIP_TOLERANCE:
-            self.problem("box_clipped", where)
         cx0, cy0, cx1, cy1 = clamp01(x0), clamp01(y0), clamp01(x1), clamp01(y1)
-        if cx1 - cx0 <= EPS or cy1 - cy0 <= EPS:
+        if cx1 - cx0 <= EPS or cy1 - cy0 <= EPS:  # entirely outside the image: dropped, not clipped
             self.problem("box_degenerate", where)
             return None
+        if x0 < -CLIP_TOLERANCE or y0 < -CLIP_TOLERANCE or x1 > 1 + CLIP_TOLERANCE or y1 > 1 + CLIP_TOLERANCE:
+            self.problem("box_clipped", where)
         return [cx0, cy0, cx1 - cx0, cy1 - cy0]
 
     @staticmethod

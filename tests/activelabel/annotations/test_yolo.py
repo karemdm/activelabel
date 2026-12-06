@@ -46,6 +46,19 @@ def test_a_box_rounded_a_hair_outside_the_image_is_not_reported_as_clipped(env):
     assert {p.code: p.count for p in res.problems}["box_clipped"] == 1  # only the second went outside
 
 
+def test_a_box_entirely_outside_the_image_is_one_dropped_box_not_a_clipped_one_too(env):
+    folder, images, recs = env
+    files = [
+        write(folder, "labels/a.txt", "0 3 3 0.2 0.2\n0 0.5 0.5 0.2 0.2\n"),
+        write(folder, "classes.txt", "cat\n"),
+    ]
+    res = parse(files, "yolo", images)
+    assert len(res.labels[recs["a.png"].id]) == 1
+    counts = {p.code: p.count for p in res.problems}
+    assert counts["box_degenerate"] == 1
+    assert "box_clipped" not in counts
+
+
 def test_yolo_segmentation_without_names(env):
     folder, images, recs = env
     files = [write(folder, "labels/a.txt", "3 0.1 0.1 0.5 0.1 0.5 0.5\n2 0.1 0.1 0.5\n")]

@@ -63,7 +63,11 @@ def test_training_and_model_errors_have_codes(tmp_path) -> None:
     runs = "/api/projects/1/runs"
     assert _code(client.get("/api/training/catalog", params={"type": "x"}), 400) == "type_invalid"
     assert _code(client.get("/api/training/environment", params={"model": "x"}), 404) == "model_not_found"
-    assert _code(client.post(runs, json={"dataset": 1}), 400) == "config_choose"
+    assert _code(client.post(runs, json={}), 400) == "config_choose"
+    assert _code(client.post(runs, json={"dataset": 99}), 404) == "dataset_not_found"
+    assert (
+        _code(client.post(runs, json={"dataset": 99, "params": {"epochs": -1}}), 404) == "dataset_not_found"
+    )
     assert _code(client.post(runs, json={"dataset": 1, "model": "x", "path": "/tmp"}), 400) == (
         "config_unknown_options"
     )

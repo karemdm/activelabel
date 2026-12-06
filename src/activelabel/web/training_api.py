@@ -174,6 +174,28 @@ def _summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _dataset_version(state: AppState, project: Project, number: int) -> dict[str, Any]:
+    """One dataset version of the project.
+
+    Args:
+        state: The shared state of the application.
+        project: The project.
+        number: The version number.
+
+    Returns:
+        The version record.
+
+    Raises:
+        ApiError: 404 ``dataset_not_found`` when the project has no such version.
+    """
+    try:
+        return DatasetStore(state.store.dir(project.id)).get(number)
+    except DatasetNotFound:
+        raise ApiError(
+            404, "dataset_not_found", "This dataset version does not exist.", version=number
+        ) from None
+
+
 def _checked(state: AppState, project: Project, config: RunConfig, licences: bool = True) -> RunConfig:
     """Validate against the catalogue and the dataset version; fill in its fingerprint.
 
@@ -190,12 +212,7 @@ def _checked(state: AppState, project: Project, config: RunConfig, licences: boo
     Raises:
         ApiError: the dataset or the configuration is not right.
     """
-    try:
-        version = DatasetStore(state.store.dir(project.id)).get(config.dataset)
-    except DatasetNotFound:
-        raise ApiError(
-            404, "dataset_not_found", "This dataset version does not exist.", version=config.dataset
-        ) from None
+    version = _dataset_version(state, project, config.dataset)
     if version["type"] != project.task.value:
         raise ApiError(400, "dataset_wrong_type", "This dataset version was made for another project type.")
     try:
@@ -624,6 +641,11 @@ def create_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -
     try:
         config = RunConfig.from_dict(options)
     except ConfigError as error:
+        dataset = options.get("dataset")
+        if error.code == "config_choose" and isinstance(dataset, int) and not isinstance(dataset, bool):
+            _dataset_version(
+                state, project, dataset
+            )  # a version that does not exist is said before the model
         raise bad_request(error) from None
     return _create(state, project, config, _device(state, choice))
 

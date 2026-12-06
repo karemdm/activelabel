@@ -329,7 +329,7 @@ stable `code` and the `params` the translated text needs:
 Status codes: 400 (rejected input), 404 (not found), 409 (conflict: a job of the project is running, or the
 state changed since the person looked), 422 (the body or a parameter has the wrong shape: `code` is
 `validation_error`, `detail` a readable text and `params.errors` one entry per wrong field, each with a code the
-interface translates), 500 for a damaged data file (`code: "file_damaged"`, `params.file`; the project
+interface translates; `detail` stays the technical English text of the validator on purpose, for scripts and logs, and the interface shows the translated text built from `params.errors`), 500 for a damaged data file (`code: "file_damaged"`, `params.file`; the project
 list itself survives one damaged project), 503 `fiftyone_unavailable` when the FiftyOne database did not answer,
 501 `fiftyone_not_installed` when a feature needs FiftyOne and only the core is installed (`params.install` is the command that adds it; docs/DEVELOPMENT.md, *Light install*), and 500 `internal_error` for any other unexpected error (its traceback stays in the server log; the body never
 carries the exception text, and the interface never shows a bare "HTTP 500"). Three answers (two 409, one 400) carry an object in `detail` with its own
