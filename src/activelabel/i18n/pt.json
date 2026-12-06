@@ -3163,5 +3163,6 @@
   "cur.tab.map": "Mapa de semelhança",
   "cur.tab.uniqueness": "Unicidade",
   "cur.tab.distribution": "Distribuição",
-  "cur.tab.search": "Busca por texto"
+  "cur.tab.search": "Busca por texto",
+  "segmode.hint": "Dá para trocar depois em Editar."
 }

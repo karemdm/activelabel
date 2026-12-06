@@ -3163,5 +3163,6 @@
   "cur.tab.map": "Similarity map",
   "cur.tab.uniqueness": "Uniqueness",
   "cur.tab.distribution": "Distribution",
-  "cur.tab.search": "Text search"
+  "cur.tab.search": "Text search",
+  "segmode.hint": "You can change it later in Edit."
 }

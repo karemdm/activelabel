@@ -1,6 +1,7 @@
 /* The new-project form. */
 import { parseNames } from '../cv/keypoints.js';
 import { taskPicker } from '../cv/names.js';
+import { segModePicker } from '../cv/seg_mode.js';
 import { api } from '../shell/api.js';
 import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
@@ -56,6 +57,13 @@ export function initNew() {
   };
   picker.node.addEventListener('change', wording);
   wording();
+  /* a segmentation project says at once whether it separates each object or paints regions by class (#986) */
+  const modes = segModePicker('segmentation_mode', draft.segmentation_mode);
+  const modeField = document.getElementById('seg-mode-field');
+  document.getElementById('seg-mode-picker').replaceWith(modes.node);
+  const syncMode = () => { modeField.hidden = picker.get() !== 'segmentation'; };
+  picker.node.addEventListener('change', syncMode);
+  syncMode();
   if (typeof draft.name === 'string') form.elements.name.value = draft.name;
   if (typeof draft.description === 'string') form.elements.description.value = draft.description;
   const btn = document.getElementById('create-btn');
@@ -65,6 +73,7 @@ export function initNew() {
     if (created) return;
     writeDraft(storage, {
       name: form.elements.name.value, description: form.elements.description.value, task: picker.get(), classes: chips.get(), keypoint_names: points.value,
+      segmentation_mode: modes.get(),
     });
   });
   /* a name that is taken stays marked on its field (not only in a toast that fades) until the name changes (#637) */
@@ -114,6 +123,7 @@ export function initNew() {
         json: {
           name, description: form.elements.description.value.trim(), task, classes: chips.get(),
           ...(task === 'keypoints' ? { keypoint_names: parseNames(points.value) } : {}),
+          ...(task === 'segmentation' ? { segmentation_mode: modes.get() } : {}),
         },
       });
       created = true;
