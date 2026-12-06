@@ -3099,5 +3099,10 @@
   "export.runs.metric": "Métrica",
   "export.runs.val": "Validação",
   "export.runs.test": "Teste",
-  "export.runs.device": "Dispositivo"
+  "export.runs.device": "Dispositivo",
+  "error.segmentation_mode_invalid": "O modo de segmentação deve ser um de: {choices}.",
+  "error.segmentation_mode_wrong_task": "O modo de segmentação existe só em projetos de segmentação.",
+  "error.segmentation_mode_has_instance_models": "Este projeto tem {count} modelos de instância: exclua-os antes de mudar para semântica.",
+  "error.segmentation_mode_overlap": "Objetos que se sobrepõem viram regiões por classe no projeto semântico e voltam a ser separados no de instância: confira os objetos sobrepostos.",
+  "error.model_instance_in_semantic": "Este projeto é semântico: ele não treina modelos de instância ({models})."
 }

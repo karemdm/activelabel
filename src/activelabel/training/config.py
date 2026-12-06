@@ -272,7 +272,9 @@ class RunConfig:
         return out
 
 
-def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
+def validate(
+    config: RunConfig, project_type: str, folds: int = 0, segmentation_mode: str | None = None
+) -> RunConfig:
     """Check a configuration against the catalogue and the dataset version.
 
     With ``models`` (the model as one more dimension of a grid, #730) every fixed value and every grid value
@@ -283,6 +285,8 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
         config: the configuration.
         project_type: ``classification``, ``detection``, ``segmentation`` or ``keypoints``.
         folds: number of folds of the dataset version (0 when it has none).
+        segmentation_mode: ``instance`` or ``semantic`` for a segmentation project (``None``: no restriction);
+            a semantic project cannot train an instance model (an instance one trains both kinds).
 
     Returns:
         A normalised copy: default metric filled in, fold ``"all"`` for a K-fold version, the ``custom``
@@ -290,9 +294,17 @@ def validate(config: RunConfig, project_type: str, folds: int = 0) -> RunConfig:
         them (:func:`run_order`) with ``model`` the first of them (``models`` is ``None`` with one model).
 
     Raises:
-        ConfigError: with a readable message (also for the augmentation techniques).
+        ConfigError: with a readable message (also for the augmentation techniques);
+            ``model_instance_in_semantic`` (params ``models``) for an instance model in a semantic project.
     """
     models = run_order(_models_of(config, project_type))
+    instance = [m.id for m in models if m.task_kind == "instance"]
+    if segmentation_mode == "semantic" and instance:
+        raise ConfigError(
+            "model_instance_in_semantic",
+            f"This project is semantic: it cannot train instance models ({', '.join(instance)}).",
+            models=instance,
+        )
     if config.mode not in MODES:
         raise ConfigError("mode_invalid", "The mode must be 'single' or 'grid'.")
     if config.start not in STARTS:

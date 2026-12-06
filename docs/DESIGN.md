@@ -117,6 +117,15 @@ Principles (from what went wrong in the previous tool):
   staging/<token>/    annotation files waiting for a decision (+ <token>.report.json: their report; <token>.target.json: the video task)
 ```
 
+**Segmentation mode (#986).** `project.json` of a segmentation project can hold `segmentation_mode`: `instance`
+(each object separate: people, cars, cells) or `semantic` (one region per class: sky, road, tissue); the task stays
+`segmentation` in both, the data is the same polygons. A project without the field (made before it) reads as
+`instance`, and so does a new one that does not say; the API always answers the effective mode (`null` for another
+task). Instance projects train every segmentation model, semantic ones only the semantic families (an instance
+model is refused with `model_instance_in_semantic`). Changing a project to `semantic` while it has saved instance
+models answers 409 `segmentation_mode_has_instance_models`; changing back to `instance` works and the answer has
+`warnings: [{code: "segmentation_mode_overlap"}]`. Leaving the segmentation task drops the mode.
+
 **Keypoint schema (#315).** `project.json` of a pose project can also hold `keypoint_names` (one name per point,
 in the order of the points of a label; distinct ignoring case; empty when the points are unnamed),
 `keypoint_flip_pairs` (`[left, right]` point indexes that swap places when an image is mirrored; `null` when the
@@ -356,9 +365,9 @@ running.
 | Method | Path | Body / query | Returns |
 | --- | --- | --- | --- |
 | GET | `/projects` | | list of projects with counts |
-| POST | `/projects` | `{name, description, task, classes, keypoint_names?, keypoint_flip_pairs?, keypoint_skeleton?, attributes?}` (`task` is the project type: `classification`, `detection`, `segmentation`, `keypoints`; the keypoint fields are the schema in "Data on disk") | project |
+| POST | `/projects` | `{name, description, task, classes, keypoint_names?, keypoint_flip_pairs?, keypoint_skeleton?, attributes?, segmentation_mode?}` (`segmentation_mode`: `instance` by default or `semantic`, segmentation projects only: 400 `segmentation_mode_invalid`, `segmentation_mode_wrong_task`; `task` is the project type: `classification`, `detection`, `segmentation`, `keypoints`; the keypoint fields are the schema in "Data on disk") | project |
 | GET | `/projects/{id}` | | project + counts + step status |
-| PATCH | `/projects/{id}` | any of `name, description, task, classes, keypoint_names, keypoint_flip_pairs, keypoint_skeleton, attributes` (bad attributes answer 400 `attribute_name_invalid`, `attribute_name_reserved`, `attribute_name_repeated`, `attribute_type_invalid`, `attribute_options_missing`, `attribute_option_invalid`, `attribute_default_invalid` or `too_many_attributes`; `keypoint_flip_pairs: null` makes the pairs undefined again; a schema that does not fit answers 400 `keypoint_name_invalid`, `keypoint_name_too_long`, `keypoint_name_repeated`, `too_many_keypoints`, `keypoint_pairs_invalid` or `keypoint_skeleton_invalid`); `annotations` (`convert`/`discard`) and `classes_action` (`remove_annotations`) answer a 409 (`task_change_annotations`, `classes_in_use`) | project (+ `annotations_result`, `classes_result`) |
+| PATCH | `/projects/{id}` | any of `name, description, task, classes, keypoint_names, keypoint_flip_pairs, keypoint_skeleton, attributes, segmentation_mode` (bad attributes answer 400 `attribute_name_invalid`, `attribute_name_reserved`, `attribute_name_repeated`, `attribute_type_invalid`, `attribute_options_missing`, `attribute_option_invalid`, `attribute_default_invalid` or `too_many_attributes`; `keypoint_flip_pairs: null` makes the pairs undefined again; a schema that does not fit answers 400 `keypoint_name_invalid`, `keypoint_name_too_long`, `keypoint_name_repeated`, `too_many_keypoints`, `keypoint_pairs_invalid` or `keypoint_skeleton_invalid`); `annotations` (`convert`/`discard`) and `classes_action` (`remove_annotations`) answer a 409 (`task_change_annotations`, `classes_in_use`) | project (+ `annotations_result`, `classes_result`) |
 | DELETE | `/projects/{id}` | `{confirm_name}` | `{deleted: id}` |
 | POST | `/projects/{id}/images` | multipart `files` (images and/or .zip); creates a new task with the next automatic name ("Task <n>", docs/TASKS.md) | ingest report (+ `task`) |
 | POST | `/projects/{id}/images/folder` | `{path}`; needs `ACTIVELABEL_IMPORT_ROOT` (400 otherwise), the path must be inside it; API only, the interface has no button for it | job (folder import) |
@@ -439,7 +448,7 @@ running.
 | GET, DELETE | `/projects/{id}/datasets/{n}` | see [DATASETS.md](DATASETS.md) | version / `{deleted}` |
 | POST | `/projects/{id}/datasets/{n}/export` | `{format, images}` (`yolo`/`coco`, images default true); see [DATASETS.md](DATASETS.md) | the job `dataset_export` that writes the zip (refusals answered before it starts) |
 | GET | `/projects/{id}/datasets/{n}/export/{job}`, `/export/check` | -, `format` and `images` | the zip of a finished export job / what an export would hold (same refusals, nothing written) |
-| GET | `/training/catalog` | `type` | models with hyperparameter specs, selection metrics |
+| GET | `/training/catalog` | `type`, `segmentation_mode` (`semantic` leaves out the instance models) | models with hyperparameter specs, selection metrics |
 | GET | `/features` | | what is installed: `{fiftyone: {installed, version, install, provides}, training_environment: {exists, path, bytes, packages}}` (`install` is the command that adds FiftyOne; the light install, docs/DEVELOPMENT.md) |
 | DELETE | `/training/environment` | `{confirm: true}` | removes the training environment (the next run installs what it needs again) and returns what `/features` returns; 400 `confirm_required` without the confirmation, 409 `busy_training` while a training, pre-annotation, export or similarity map waits or runs |
 | GET | `/training/environment` | | installed packages, the GPU found and `devices` (the device choices of this computer) |

@@ -30,6 +30,7 @@ from activelabel.renames import case_renames, rename_classes
 from activelabel.storage import DamagedFile
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
+from activelabel.training.models import ModelStore
 from activelabel.web.api_common import STATE
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState
@@ -49,6 +50,7 @@ class NewProject(BaseModel):
     keypoint_flip_pairs: list[list[int]] | None = None
     keypoint_skeleton: list[list[int]] = Field(default_factory=list)
     attributes: list[dict[str, Any]] = Field(default_factory=list)  # see activelabel.attributes (#702)
+    segmentation_mode: str | None = None  # instance (default) or semantic, segmentation projects only (#986)
 
 
 class ProjectChanges(BaseModel):
@@ -64,6 +66,7 @@ class ProjectChanges(BaseModel):
     )
     keypoint_skeleton: list[list[int]] | None = None
     attributes: list[dict[str, Any]] | None = None
+    segmentation_mode: str | None = None  # instance or semantic (#986)
     annotations: Literal["convert", "discard"] | None = (
         None  # what to do with the ground truth on a task change
     )
@@ -107,6 +110,7 @@ def project_overview(state: AppState, project: Project) -> dict[str, Any]:
         curation = "analyzed"
     return {
         **project.as_dict(),
+        "segmentation_mode": project.effective_segmentation_mode(),  # the default shows for an old project
         "origin": read_origin(project_dir),  # where an imported project came from (None otherwise)
         "counts": {
             "images": len(records),
@@ -210,7 +214,8 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
     """Create a project (the id is automatic).
 
     Args:
-        body: Name, description, task, classes, keypoint schema and label attributes of the new project.
+        body: Name, description, task, classes, keypoint schema, label attributes and, for a segmentation
+            project, the ``segmentation_mode`` (``instance`` when absent) of the new project.
         state: The shared state of the application.
 
     Returns:
@@ -227,6 +232,7 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
             body.keypoint_flip_pairs,
             body.keypoint_skeleton,
             body.attributes,
+            body.segmentation_mode,
         )
     except DamagedFile:
         raise  # a damaged file is not the caller's mistake: answered by the error handler
@@ -315,6 +321,11 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
     needs a decision. The task decision is checked first; the class names are validated before both
     (``class_name_too_long``, ``class_name_invalid``, ``too_many_classes``).
 
+    ``segmentation_mode`` (``instance`` or ``semantic``) changes how a segmentation project trains: to
+    ``semantic`` is refused (HTTP 409 ``segmentation_mode_has_instance_models``) while the project has
+    instance models; to ``instance`` is allowed and the answer has ``warnings`` with
+    ``segmentation_mode_overlap`` (regions that touch become separate objects only after they are redrawn).
+
     The change waits for no running job (HTTP 409). Changing the task or the classes also waits for
     training, ONNX export and pre-annotation of the project (HTTP 409 ``busy_training``): they read both.
     It holds the annotations lock from reading
@@ -338,12 +349,55 @@ def update_project(project_id: int, body: ProjectChanges, state: AppState = STAT
             )  # the names are valid before the annotations that use them are asked about
         except ValueError as exc:
             raise bad_request(exc) from exc
-    changes_labels = (body.task is not None and body.task is not project.task) or (
-        body.classes is not None and clean_classes(body.classes) != project.classes
+    changes_labels = (
+        (body.task is not None and body.task is not project.task)
+        or (body.classes is not None and clean_classes(body.classes) != project.classes)
+        or _mode_changes(project, body)
     )
     state.busy(project_id, training=changes_labels)  # a run or pre-annotation reads the type and classes
+    _check_mode_change(state, project, body)
     with annotations_lock(state.store.dir(project_id)):
         return _update_project_locked(project_id, body, state)
+
+
+def _mode_changes(project: Project, body: ProjectChanges) -> bool:
+    """Whether a change asks for another segmentation mode than the project has.
+
+    Args:
+        project: The project as it is.
+        body: The changes asked for.
+
+    Returns:
+        ``True`` when ``segmentation_mode`` is given and differs from the project's mode.
+    """
+    return bool(body.segmentation_mode) and body.segmentation_mode != project.effective_segmentation_mode()
+
+
+def _check_mode_change(state: AppState, project: Project, body: ProjectChanges) -> None:
+    """Refuse the change of a segmentation project to the semantic mode while it has instance models.
+
+    A semantic project cannot train or use instance models, so they would be left without a project
+    that can retrain them. The way out is to delete those models first.
+
+    Args:
+        state: The shared state of the application.
+        project: The project as it is.
+        body: The changes asked for.
+
+    Raises:
+        ApiError: 409 ``segmentation_mode_has_instance_models`` (params ``count``).
+    """
+    if body.segmentation_mode != "semantic" or project.effective_segmentation_mode() != "instance":
+        return
+    models = [m for m in ModelStore(state.store.dir(project.id)).list() if m.get("task_kind") == "instance"]
+    if models:
+        raise ApiError(
+            409,
+            "segmentation_mode_has_instance_models",
+            f"This project has {len(models)} instance models: delete them before changing to semantic.",
+            count=len(models),
+            models=[m["number"] for m in models],
+        )
 
 
 def _update_project_locked(project_id: int, body: ProjectChanges, state: AppState) -> dict[str, Any]:
@@ -433,6 +487,7 @@ def _update_project_locked(project_id: int, body: ProjectChanges, state: AppStat
             cleaned = AnnotationSet(current.task, current.classes, kept_images, current.source)
             classes_result = {"removed_labels": removed, "images": touched}
     old_classes = list(project.classes)
+    before = project.effective_segmentation_mode()
     try:
         project = state.store.update(project_id, **changes)
     except ValueError as exc:
@@ -452,6 +507,8 @@ def _update_project_locked(project_id: int, body: ProjectChanges, state: AppStat
             current.task = project.task
             save_annotations(project_dir, _with_classes(current, project))
     overview = project_overview(state, project)
+    if before == "semantic" and project.effective_segmentation_mode() == "instance":
+        overview["warnings"] = [{"code": "segmentation_mode_overlap", "params": {}}]
     if result is not None:
         overview["annotations_result"] = result
     if classes_result is not None:

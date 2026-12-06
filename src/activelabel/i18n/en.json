@@ -3099,5 +3099,10 @@
   "export.runs.metric": "Metric",
   "export.runs.val": "Validation",
   "export.runs.test": "Test",
-  "export.runs.device": "Device"
+  "export.runs.device": "Device",
+  "error.segmentation_mode_invalid": "The segmentation mode must be one of: {choices}.",
+  "error.segmentation_mode_wrong_task": "The segmentation mode is only for segmentation projects.",
+  "error.segmentation_mode_has_instance_models": "This project has {count} instance models: delete them before changing to semantic.",
+  "error.segmentation_mode_overlap": "Objects that overlap become regions by class in a semantic project and are separate again in an instance one: check the overlapping objects.",
+  "error.model_instance_in_semantic": "This project is semantic: it cannot train instance models ({models})."
 }

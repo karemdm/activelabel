@@ -1,5 +1,6 @@
 """Tests of the projects endpoints (``activelabel.web.projects_api``)."""
 
+import json
 import tempfile
 import threading
 from pathlib import Path
@@ -342,3 +343,95 @@ def test_a_project_deleted_by_another_request_meanwhile_answers_404(tmp_path, mo
     monkeypatch.setattr(projects_api, "recorded_name", lambda folder: state.store.delete(1) or "")
     answer = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})
     assert answer.status_code == 404 and answer.json()["code"] == "project_not_found"
+
+
+def _segmentation_project(tmp_path, **body):
+    client, state = make_client(tmp_path)
+    created = client.post("/api/projects", json={"name": "P", "task": "segmentation", **body})
+    return client, state, created
+
+
+def _instance_model(state):
+    models = ModelStore(state.store.dir(1))
+    models.path(1).mkdir(parents=True)
+    write_json(
+        models.path(1) / "model.json", {"number": 1, "created": "t", "run": 1, "task_kind": "instance"}
+    )
+
+
+def test_segmentation_mode_defaults_to_instance_and_is_set_on_creation(tmp_path):
+    client, _, created = _segmentation_project(tmp_path)
+    assert created.json()["segmentation_mode"] == "instance"
+    semantic = client.post(
+        "/api/projects", json={"name": "S", "task": "segmentation", "segmentation_mode": "semantic"}
+    )
+    assert semantic.json()["segmentation_mode"] == "semantic"
+    assert client.get("/api/projects/2").json()["segmentation_mode"] == "semantic"
+    other = client.post("/api/projects", json={"name": "D", "task": "detection"})
+    assert other.json()["segmentation_mode"] is None
+
+
+def test_segmentation_mode_is_validated_on_creation_and_change(tmp_path):
+    client, _, _ = _segmentation_project(tmp_path)
+    bad = client.post(
+        "/api/projects", json={"name": "B", "task": "segmentation", "segmentation_mode": "panoptic"}
+    )
+    assert bad.status_code == 400 and bad.json()["code"] == "segmentation_mode_invalid"
+    assert bad.json()["params"]["choices"] == ["instance", "semantic"]
+    wrong = client.post(
+        "/api/projects", json={"name": "W", "task": "detection", "segmentation_mode": "semantic"}
+    )
+    assert wrong.status_code == 400 and wrong.json()["code"] == "segmentation_mode_wrong_task"
+    assert [p["name"] for p in client.get("/api/projects").json()] == ["P"]  # nothing was created
+    patch = client.patch("/api/projects/1", json={"segmentation_mode": "panoptic"})
+    assert patch.status_code == 400 and patch.json()["code"] == "segmentation_mode_invalid"
+    client.post("/api/projects", json={"name": "D", "task": "detection"})
+    refused = client.patch("/api/projects/2", json={"segmentation_mode": "semantic"})
+    assert refused.status_code == 400 and refused.json()["code"] == "segmentation_mode_wrong_task"
+
+
+def test_a_project_file_without_the_mode_reads_as_instance(tmp_path):
+    client, state, _ = _segmentation_project(tmp_path)
+    path = state.store.dir(1) / "project.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["segmentation_mode"]  # a project made before the mode existed
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert client.get("/api/projects/1").json()["segmentation_mode"] == "instance"
+    assert client.patch("/api/projects/1", json={"name": "Q"}).json()["segmentation_mode"] == "instance"
+
+
+def test_changing_to_semantic_is_refused_while_instance_models_exist(tmp_path):
+    client, state, _ = _segmentation_project(tmp_path)
+    _instance_model(state)
+    refused = client.patch("/api/projects/1", json={"segmentation_mode": "semantic"})
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "segmentation_mode_has_instance_models"
+    assert refused.json()["params"] == {"count": 1, "models": [1]}
+    assert client.get("/api/projects/1").json()["segmentation_mode"] == "instance"
+    assert client.patch("/api/projects/1", json={"segmentation_mode": "instance"}).status_code == 200
+
+
+def test_changing_to_semantic_is_allowed_without_instance_models_and_back_warns(tmp_path):
+    client, state, _ = _segmentation_project(tmp_path)
+    models = ModelStore(state.store.dir(1))
+    models.path(1).mkdir(parents=True)
+    write_json(
+        models.path(1) / "model.json", {"number": 1, "created": "t", "run": 1, "task_kind": "semantic"}
+    )
+    to_semantic = client.patch("/api/projects/1", json={"segmentation_mode": "semantic"})
+    assert to_semantic.status_code == 200 and to_semantic.json()["segmentation_mode"] == "semantic"
+    assert "warnings" not in to_semantic.json()
+    back = client.patch("/api/projects/1", json={"segmentation_mode": "instance"})
+    assert back.json()["segmentation_mode"] == "instance"
+    assert back.json()["warnings"] == [{"code": "segmentation_mode_overlap", "params": {}}]
+    assert "warnings" not in client.patch("/api/projects/1", json={"name": "Z"}).json()
+
+
+def test_leaving_segmentation_drops_the_mode_and_arriving_fills_the_default(tmp_path):
+    client, _, _ = _segmentation_project(tmp_path, segmentation_mode="semantic")
+    left = client.patch("/api/projects/1", json={"task": "detection", "annotations": "discard"})
+    assert left.status_code == 200 and left.json()["segmentation_mode"] is None
+    arrived = client.patch("/api/projects/1", json={"task": "segmentation", "annotations": "discard"})
+    assert arrived.json()["segmentation_mode"] == "instance"
+    both = client.patch("/api/projects/1", json={"task": "detection", "segmentation_mode": "semantic"})
+    assert both.status_code == 400 and both.json()["code"] == "segmentation_mode_wrong_task"

@@ -69,6 +69,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         "Image tags in <project>/tags.json and tags on labels in annotations.json (new optional keys: "
         "nothing is rewritten, older code ignores them).",
     ),
+    Migration(
+        3,
+        "segmentation_mode in project.json (instance or semantic; a segmentation project without it is an "
+        "instance one: nothing is rewritten, the code reads the default).",
+    ),
 )
 
 
