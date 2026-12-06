@@ -46,6 +46,7 @@ def test_a_sound_project_is_ok(project):
         "missing_files": [],
         "versions": [],
         "orphan_annotations": [],
+        "keypoints_mismatch": [],
         "orphan_thumbnails": 0,
     }
 
@@ -105,3 +106,18 @@ def test_rebuild_thumbnails_keeps_the_good_ones_and_reports_what_it_did(project)
     assert rebuild_thumbnails(folder, progress) == {"removed": 1, "made": len(ids) - 2, "failed": 1}
     assert kept.stat().st_mtime_ns == stamp
     assert not (folder / "thumbs" / "stray.jpg").exists()
+
+
+def test_poses_with_another_number_of_points_than_the_project_are_listed(tmp_path):
+    """#992: a pose of 4 points in a project of 3 named points was reported as ok."""
+    store = ProjectStore(tmp_path / "ws")
+    proj = store.create("P", "", Task.KEYPOINTS, ["a"])
+    store.update(proj.id, keypoint_names=["n", "l", "r"])
+    folder = store.dir(proj.id)
+    poses = {
+        "x": [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1, 0.1, 2]] * 4)],
+        "y": [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1, 0.1, 2]] * 3)],
+    }
+    save_annotations(folder, AnnotationSet(Task.KEYPOINTS, ["a"], poses, {}))
+    report = check_project(folder)
+    assert report.keypoints_mismatch == ["x"] and report.ok is False

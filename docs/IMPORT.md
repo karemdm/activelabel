@@ -134,7 +134,8 @@ confirmation first.
   labels: a box project does not take a label that has no box (`no_geometry`: "Some labels do not have the
   shape this project type needs (box, polygon or keypoints); they are left out."), and a keypoints project
   leaves out labels whose number of points differs from the most common one
-  (`keypoints_count_mismatch`). When the project is a detection project and the file has polygons or
+  (`keypoints_count_mismatch`), or, when the project names its points, from the number of names
+  (`keypoints_schema_mismatch`, #992). When the project is a detection project and the file has polygons or
   keypoints, *Convert to {task} and import* turns them into boxes (`converted_to_box`).
 - **Keypoint names, left/right pairs and skeleton (#315)** are taken into a keypoints project that has no point
   names yet, when the file's names are as many as the points of the labels: from a COCO category (`keypoints`

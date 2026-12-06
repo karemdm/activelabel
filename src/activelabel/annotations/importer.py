@@ -76,17 +76,20 @@ def addition_preview(existing: AnnotationSet | None, labels: dict[str, list[Labe
     return {"objects_added": added, "objects_skipped": skipped}
 
 
-def _drop_unusable(task: Task, labels: dict[str, list[Label]]) -> dict[str, int]:
+def _drop_unusable(
+    task: Task, labels: dict[str, list[Label]], keypoints: int | None = None
+) -> dict[str, int]:
     """Remove (in place) the labels the task cannot use; returns how many were left out per reason.
 
     Args:
         task: task the labels have to fit.
         labels: labels per image id; changed in place.
+        keypoints: points a pose must have (the project's named points); None takes the most common count.
 
     Returns:
         How many labels were removed per reason (``{reason: count}``).
     """
-    expected = common_keypoint_count(labels) if task is Task.KEYPOINTS else None
+    expected = keypoints or (common_keypoint_count(labels) if task is Task.KEYPOINTS else None)
     dropped: dict[str, int] = {}
     for key, items in labels.items():
         kept = []
@@ -274,7 +277,7 @@ def apply(
             boxes = [to_detection(lb) for lb in items]
             converted += sum(1 for b in boxes if b)
             labels[key] = [b for b in boxes if b]
-    dropped = _drop_unusable(task, labels)
+    dropped = _drop_unusable(task, labels, project.keypoint_count() if task is project.task else None)
     reduced = 0
     if task is Task.CLASSIFICATION:  # one class per image: keep the first
         for key, items in labels.items():
