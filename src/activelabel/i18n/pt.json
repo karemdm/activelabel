@@ -210,6 +210,7 @@
   "reason.corrupt": "arquivo corrompido",
   "reason.unsupported": "tipo não suportado",
   "reason.too_small": "pequena demais",
+  "reason.too_large": "imagem grande demais (acima do limite de pixels)",
   "reason.high_bit_depth": "mais de 8 bits por canal (salve como imagem de 8 bits)",
   "reason.unsafe_path": "caminho inseguro",
   "reason.too_many_entries": "arquivos demais no pacote",

@@ -153,8 +153,10 @@ def test_every_rejection_reason_has_a_text():
     """Files refused on upload carry a short reason; the screen shows it as ``reason.<reason>``."""
     source = (SRC / "images" / "ingest.py").read_text(encoding="utf-8")
     reasons = set(re.findall(r"reject\([^,]+,\s*\"([a-z ]+)\"\)", source))
+    reasons |= set(re.findall(r"ValueError\(\"([a-z ]+)\"\)", source))
     reasons |= {"too small"}
-    assert {"corrupt", "unsupported", "unsafe path", "archive is too large when expanded"} <= reasons
+    assert {"corrupt", "unsupported", "unsafe path", "too large"} <= reasons
+    assert "archive is too large when expanded" in reasons
     for lang in ("en", "pt"):
         messages = load(lang)
         missing = [r for r in sorted(reasons) if f"reason.{r.replace(' ', '_')}" not in messages]
