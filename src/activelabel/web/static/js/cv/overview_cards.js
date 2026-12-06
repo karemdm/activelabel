@@ -1,13 +1,18 @@
-/* The cards of the overview (#861) drawn from GET /projects/{id}/summary: the health of the data (annotated
- * images, coverage, objects, the rarest class and the objects per class in the colours of the classes) and the
- * open problems of the curation by kind. Each card leads to its step and says it briefly when it has nothing. */
+/* The cards of the overview (#861). From GET /projects/{id}/summary: the health of the data (annotated images,
+ * coverage, objects, the rarest class and the objects per class in the colours of the classes) and the open
+ * problems of the curation by kind. From the lists the steps already read (ctx.versions, ctx.models): the newest
+ * versions of the dataset with their split, and the models with the current one first. Each card leads to its
+ * step and says it briefly when it has nothing. */
 import { barList, SHOWN } from './distributions.js';
-import { issueName, ISSUES } from './names.js';
+import { issueName, ISSUES, partName } from './names.js';
+import { isOwn } from './own_model.js';
 import { classColour } from './viewer_labels.js';
 import { el, icon } from '../shell/dom.js';
-import { nf1, num, t, tn } from '../shell/i18n.js';
+import { nf1, nf3, num, t, tn, tr } from '../shell/i18n.js';
 import { emptyState, statusBadge } from '../shell/widgets.js';
 
+export const CARD_ROWS = 3;   // the newest versions and the models a card lists; the step has them all
+const FOLD_COLOURS = 6;       // --series colours of the folds, as in the Data split step (ds-fold-0..5)
 const percent = (part, whole) => (whole > 0 ? `${nf1.format((part / whole) * 100)}%` : '—');
 
 /**
@@ -120,4 +125,83 @@ export function curationCard(s, counts, showTab) {
   if (!kinds.length) return card(emptyState('check', { text: t('ovc.curation_clean'), compact: true }));
   return card(el('ul', { class: 'ov-list' }, ...kinds.map((issue) =>
     el('li', null, el('span', null, issueName(issue)), el('span', { class: 'ov-n' }, num(s.issues[issue]))))));
+}
+
+/**
+ * The parts of a version as the Data split step draws them: train, val and test, or the folds and test.
+ * @param {object} v The version.
+ * @returns {{cls: string, label: string, n: number}[]} The parts, with their colour class and images.
+ */
+export function versionParts(v) {
+  const sizes = v.sizes || {};
+  const count = (x) => (Array.isArray(x) ? x.length : Number(x) || 0);
+  const parts = Array.isArray(sizes.folds)
+    ? sizes.folds.map((n, i) => ({ cls: `fold-${i % FOLD_COLOURS}`, label: t('ds.fold', { n: i + 1 }), n: count(n) }))
+    : ['train', 'val'].filter((p) => sizes[p] != null).map((p) => ({ cls: p, label: partName(p), n: count(sizes[p]) }));
+  if (sizes.test != null) parts.push({ cls: 'test', label: partName('test'), n: count(sizes.test) });
+  return parts;
+}
+
+/** One version: its number, its images and its split as a bar (the parts and their images in words for a reader). */
+function versionRow(v) {
+  const parts = versionParts(v);
+  const total = parts.reduce((sum, p) => sum + p.n, 0);
+  const label = parts.map((p) => `${p.label} ${num(p.n)}`).join(', ');
+  return el('li', null,
+    el('span', { class: 'ov-key' }, `v${v.version}`),
+    el('span', { class: 'ov-sub' }, tn('ovc.images', total)),
+    el('span', { class: 'ds-bar ov-split', role: 'img', 'aria-label': label },
+      ...parts.filter((p) => p.n > 0).map((p) => el('span', { class: `ds-seg ds-${p.cls}`, style: `flex-grow:${p.n}`, title: `${p.label}: ${num(p.n)}` }))));
+}
+
+/**
+ * The versions card: the newest CARD_ROWS versions with their split and, under them, what the colours are.
+ * @param {object[]|undefined} versions The versions of the project (undefined while not read yet).
+ * @param {object} counts The counts of the project (active).
+ * @param {(step: string) => void} showTab Opens a step.
+ * @returns {HTMLElement} The card.
+ */
+export function versionsCard(versions, counts, showTab) {
+  const head = cardHead(t('ovc.versions'), versions && versions.length ? statusBadge('', tn('status.versions', versions.length)) : null,
+    counts.active > 0 ? { label: t('ovc.open_versions'), step: 'datasets' } : null, showTab);
+  const card = (...body) => el('section', { class: 'card ov-card ov-versions' }, head, ...body);
+  if (!versions) return card(el('p', { class: 'muted' }, t('common.loading')));
+  if (!versions.length) return card(emptyState('images', { text: t('ovc.versions_none'), compact: true }));
+  const shown = versions.slice().sort((a, b) => b.version - a.version).slice(0, CARD_ROWS);
+  const kinds = [...new Map(shown.flatMap(versionParts).filter((p) => p.n > 0).map((p) => [p.cls, p])).values()];   // the colours drawn
+  return card(
+    el('ul', { class: 'ov-list ov-rows' }, ...shown.map(versionRow)),
+    el('ul', { class: 'ds-legend ov-legend' }, ...kinds.map((p) => el('li', null, el('span', { class: `ds-dot ds-${p.cls}`, 'aria-hidden': 'true' }), p.label))));
+}
+
+/** What made a model: trained here, public or sent (own), as in the Models step. */
+const modelKind = (m) => (isOwn(m) ? 'own' : m.source === 'public' ? 'public' : 'trained');
+
+/** One model: its number, its kind, its name, "current" and its validation metric when it has one. */
+function modelRow(m) {
+  const kind = modelKind(m);
+  const val = ((m.results || {}).val || {})[m.metric];
+  return el('li', null,
+    el('span', { class: 'ov-key' }, `m${m.number}`),
+    el('span', { class: `md-kind kind-${kind}` }, t(`md.${kind}_badge`)),
+    el('span', { class: 'ov-sub ov-name', title: m.label || m.model || '' }, m.label || m.model || ''),
+    m.current ? statusBadge('ok', t('md.current')) : null,
+    typeof val === 'number' ? el('span', { class: 'ov-n', title: tr(`tr.metric.${m.metric}`, String(m.metric)) }, nf3.format(val)) : null);
+}
+
+/**
+ * The models card: the current model first, then the newest, CARD_ROWS of them.
+ * @param {object[]|undefined} models The models of the project (undefined while not read yet).
+ * @param {object} counts The counts of the project (active).
+ * @param {(step: string) => void} showTab Opens a step.
+ * @returns {HTMLElement} The card.
+ */
+export function modelsCard(models, counts, showTab) {
+  const head = cardHead(t('step.models'), models && models.length ? statusBadge('', tn('status.models', models.length)) : null,
+    counts.active > 0 ? { label: t('ovc.open_models'), step: 'models' } : null, showTab);
+  const card = (...body) => el('section', { class: 'card ov-card ov-models' }, head, ...body);
+  if (!models) return card(el('p', { class: 'muted' }, t('common.loading')));
+  if (!models.length) return card(emptyState('star', { text: t('ovc.models_none'), compact: true }));
+  const shown = models.slice().sort((a, b) => (Number(!!b.current) - Number(!!a.current)) || b.number - a.number).slice(0, CARD_ROWS);
+  return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map(modelRow)));
 }

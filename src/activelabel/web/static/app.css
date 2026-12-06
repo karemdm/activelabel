@@ -1553,12 +1553,13 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ov-stage.is-busy .ov-mark { border-color: var(--accent); color: var(--accent-text); }
 .ov-stage-k { font: var(--weight-semibold) var(--text-xl)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
 .ov-stage-s { font-size: var(--text-xs); color: var(--text-secondary); }
-.ov-cards { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.ov-cards { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
 .ov-card { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .ov-card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .ov-card-t { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
 .ov-card-t h3 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
 .ov-card-h .btn .icon { transform: rotate(-90deg); }
+.ov-card-h .btn { flex: none; white-space: nowrap; }
 .ov-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
 .ov-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ov-stat-l { font-size: var(--text-xs); color: var(--text-secondary); }
@@ -1572,6 +1573,14 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ov-list li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; font-size: var(--text-sm); }
 .ov-list li + li { border-top: 1px solid var(--border-subtle); }
 .ov-n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ov-rows li { align-items: center; justify-content: flex-start; flex-wrap: wrap; }
+.ov-key { font: var(--weight-semibold) var(--text-sm)/1.4 var(--font-mono); }
+.ov-sub { color: var(--text-secondary); font-size: var(--text-xs); }
+.ov-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-split { flex: 1 1 8rem; height: 8px; margin-left: auto; }
+.ov-legend { font-size: var(--text-xs); color: var(--text-secondary); }
+.ov-rows .ov-n { margin-left: auto; }
+.ov-models .ov-name { order: 9; flex-basis: 100%; }   /* the name on its own line: a narrow card keeps it whole */
 @media (max-width: 960px) {
   .ov-pipeline { grid-template-columns: 1fr; }
   .ov-group + .ov-group { border-left: 0; border-top: 1px solid var(--border-subtle); }

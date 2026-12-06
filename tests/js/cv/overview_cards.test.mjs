@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { classBars, curationCard, healthCard, healthStats } = await import('../../../src/activelabel/web/static/js/cv/overview_cards.js');
+const { CARD_ROWS, classBars, curationCard, healthCard, healthStats, modelsCard, versionParts, versionsCard } = await import('../../../src/activelabel/web/static/js/cv/overview_cards.js');
 
 setMessages({
   'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.health_none': 'No active images yet.',
@@ -19,6 +19,11 @@ setMessages({
   'ovc.no_issues': 'No problems', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
   'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
   'issue.blurry': 'Blurry', 'issue.dark': 'Dark', 'common.loading': 'Loading…',
+  'ovc.versions': 'Dataset versions', 'ovc.open_versions': 'Open data split', 'ovc.versions_none': 'No version yet.',
+  'ovc.open_models': 'Open models', 'ovc.models_none': 'No model yet.', 'step.models': 'Models',
+  'status.versions_other': '{n} versions', 'status.models_other': '{n} models', 'ds.fold': 'Fold {n}',
+  'ds.part_train': 'Train', 'ds.part_val': 'Validation', 'ds.part_test': 'Test', 'md.current': 'Current',
+  'md.trained_badge': 'Trained', 'md.public_badge': 'Public', 'md.own_badge': 'Own', 'ovc.images_one': '{n} image',
 }, 'en');
 
 const summary = (over = {}) => ({
@@ -90,4 +95,53 @@ test('#861: images marked without objects count in the coverage, as in the Annot
   assert.equal(stats[0].querySelector('.ov-stat-d').textContent, '1 without objects');
   assert.equal(stats[1].querySelector('.ov-stat-v').textContent, '87.5%');
   assert.equal(stats[1].querySelector('.ov-stat-d').textContent, '1 without annotations');
+});
+
+test('#861: the parts of a version: train, val and test, or the folds and test', () => {
+  assert.deepEqual(versionParts({ sizes: { train: 6, val: 2, test: 2 } }).map((p) => [p.cls, p.label, p.n]),
+    [['train', 'Train', 6], ['val', 'Validation', 2], ['test', 'Test', 2]]);
+  assert.deepEqual(versionParts({ sizes: { folds: [3, 3, ['a', 'b']], test: 1 } }).map((p) => [p.cls, p.n]),
+    [['fold-0', 3], ['fold-1', 3], ['fold-2', 2], ['test', 1]]);
+  assert.deepEqual(versionParts({}), []);
+});
+
+test('#861: the versions card lists the newest versions with their split, and says when there is none', () => {
+  const opened = [];
+  const versions = [1, 2, 3, 4].map((n) => ({ version: n, sizes: { train: 6, val: n === 4 ? 0 : 2, test: 2 } }));
+  const card = versionsCard(versions, { active: 10 }, (step) => opened.push(step));
+  assert.equal(card.querySelector('.status-badge').textContent, '4 versions');
+  const rows = card.querySelectorAll('.ov-rows li');
+  assert.equal(rows.length, CARD_ROWS);
+  assert.deepEqual([...rows].map((li) => li.querySelector('.ov-key').textContent), ['v4', 'v3', 'v2']);
+  assert.equal(rows[0].querySelector('.ov-sub').textContent, '8 images');
+  assert.equal(rows[0].querySelector('.ds-bar').getAttribute('aria-label'), 'Train 6, Validation 0, Test 2');
+  assert.equal(rows[0].querySelectorAll('.ds-seg').length, 2);   // an empty part draws nothing
+  assert.deepEqual([...card.querySelectorAll('.ov-legend li')].map((li) => li.textContent), ['Train', 'Validation', 'Test']);
+  card.querySelector('[data-step="datasets"]').click();
+  assert.deepEqual(opened, ['datasets']);
+  assert.equal(versionsCard(undefined, { active: 10 }, () => {}).querySelector('.muted').textContent, 'Loading…');
+  const none = versionsCard([], {}, () => {});
+  assert.equal(none.querySelector('.ds-empty p').textContent, 'No version yet.');
+  assert.equal(none.querySelector('button'), null);
+});
+
+test('#861: the models card puts the current model first, with its kind and metric', () => {
+  const models = [
+    { number: 1, source: 'public', label: 'Faster R-CNN (COCO)', current: false },
+    { number: 2, source: 'trained', model: 'resnet18', metric: 'accuracy', results: { val: { accuracy: 0.9123 } }, current: true },
+    { number: 3, source: 'own', label: 'my net' },
+    { number: 4, source: 'trained', model: 'resnet50' },
+  ];
+  const card = modelsCard(models, { active: 10 }, () => {});
+  const rows = [...card.querySelectorAll('.ov-rows li')];
+  assert.deepEqual(rows.map((li) => li.querySelector('.ov-key').textContent), ['m2', 'm4', 'm3']);
+  assert.equal(rows[0].querySelector('.md-kind').textContent, 'Trained');
+  assert.equal(rows[0].querySelector('.status-badge').textContent, 'Current');
+  assert.equal(rows[0].querySelector('.ov-n').textContent, '0.912');
+  assert.equal(rows[2].querySelector('.md-kind').textContent, 'Own');
+  assert.equal(rows[2].querySelector('.ov-name').textContent, 'my net');
+  assert.equal(rows[1].querySelector('.ov-n'), null);
+  const none = modelsCard([], { active: 10 }, () => {});
+  assert.equal(none.querySelector('.ds-empty p').textContent, 'No model yet.');
+  assert.ok(none.querySelector('[data-step="models"]'));
 });
