@@ -10,6 +10,7 @@ import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
 import { EXPORT_KIND, exportUrl } from './export.js';
+import { QUEUE_ROWS } from './queue.js';
 
 /** Builds the activity strip of the project page (`page.jobsBox`) and returns the job helpers the steps share.
  *  `page` is the object of the project page (cv/project.js will build it; today initProject in main.js). */
@@ -284,6 +285,16 @@ export function createActivities(page) {
   }
   const poller = poll(readJobs, { every: 2000, retry: 5000, tries: Infinity, onError: readFailed });
   const pollJobs = () => poller.start();
+  /* a job started elsewhere (another tab, the API) starts no poll here, and a short one ends between two reads:
+     each read of the queue (the sidebar's own loop, every 15 s while its panel is closed) reads the project's jobs
+     once when this loop is idle, so the strip and the overview's activity card see it within one cycle (#861) */
+  let shown = false;
+  const onQueueRead = () => {
+    shown = shown || jobsBox.isConnected;
+    if (shown && !jobsBox.isConnected) { document.removeEventListener(QUEUE_ROWS, onQueueRead); return; }   // the page was left
+    if (!poller.running) pollJobs();
+  };
+  document.addEventListener(QUEUE_ROWS, onQueueRead);
 
   async function jobStarted(job) {
     if (job && job.id) {
