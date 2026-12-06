@@ -368,7 +368,7 @@ def test_the_new_task_dialog_says_cancel_until_something_was_done():
 
 def test_the_viewer_shows_the_class_of_a_classification_image():
     box = JS[JS.index("function openLightbox") :]
-    assert "t('lightbox.classes')" in box[:6000] and "img.classes" in box[:6000]
+    assert "t('lightbox.classes')" in box[:8000] and "img.classes" in box[:8000]
 
 
 def test_the_sync_result_rows_are_counts_the_engine_sends_and_have_texts():

@@ -151,6 +151,26 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
   let page = 0;
 
   const fire = () => onSelect && onSelect(selected);
+  /** What the lightbox needs to go on past this page: where the page is, the same filter frozen as it is now (a
+   *  filter change meanwhile does not skip images), and what to do when it closes (#851). */
+  const openingAt = () => {
+    const q = query();
+    const pageSize = size;
+    return {
+      offset: page * size, total, size: pageSize, onClose: showAt,
+      fetchPage: async (offset) => {
+        const data = await api('GET', `/projects/${projectId}/images?${filterParams(q, offset, pageSize)}`);
+        return { items: data.items || [], total: data.total || 0 };
+      },
+    };
+  };
+  /** Takes the grid to the page of the image the lightbox showed last and puts focus on its thumbnail. */
+  async function showAt({ position, id }) {
+    const target = Math.floor(position / size);
+    if (target !== page) { page = target; await load(false); }
+    const thumb = [...list.children].find((li) => li.dataset.id === id);
+    if (thumb) thumb.querySelector('.thumb-btn').focus();
+  }
   const card = (img, index) => {
     const box = selectable
       ? el('label', { class: 'thumb-check' },
@@ -166,7 +186,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
           }))
       : null;
     const li = el('li', { class: `thumb${selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
-      el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => onOpen && onOpen(items, index, { offset: page * size, total }) },
+      el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => onOpen && onOpen(items, index, openingAt()) },
         el('img', { src: `/api/projects/${projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
       box,
       el('div', { class: 'thumb-meta' },
@@ -281,15 +301,20 @@ const lightboxPositionText = (offset, index, count, total) => {
 };
 
 /** Opens image `index` of `items` in the lightbox, which says its position (`offset` and `total` place the page in
- *  the whole list) and the name of its Task. `edit(img)`, when given, adds "Edit in FiftyOne" for that image
+ *  the whole list) and the name of its Task. With `fetchPage(offset)` (answers `{items, total}` for the filter the
+ *  grid had when it opened) the window goes on past the page, `size` images at a time (#851), and `onClose` gets
+ *  `{position, id}` of the image shown last. `edit(img)`, when given, adds "Edit in FiftyOne" for that image
  *  (the App opens on it, ready to edit); it is left out for an excluded image. `similar(img)`, when given, adds
  *  "Show similar" (#613): the images closest to it on the similarity map. `changed()`, when given, adds
  *  Exclude / Include (the exclude and restore calls of the Curation step) and is called after one is done, and when
  *  the window closes after points were saved. `points` adds "Edit points" (a keypoints project, #807): the points
  *  of the image become draggable and each change is saved at once (see keypoint_editor.js); `editing` opens the
  *  window with it on (the link of "Editar no ActiveLabel" in the FiftyOne App). */
-export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, points = false, editing = false } = {}) {
-  const items = pageItems.slice();   // the grid redraws its own list when the filter changes: the window keeps this page
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, points = false, editing = false, fetchPage = null, size = 0, onClose = null } = {}) {
+  let items = pageItems.slice();   // the grid redraws its own list when the filter changes: the window keeps this page
+  let start = offset;              // where `items` begin among the `count` images of the filter
+  let count = total ?? items.length;
+  let turning = false;             // a neighbour page is being read
   if (!lightbox) {
     lightbox = el('dialog', { class: 'lightbox', 'aria-label': t('lightbox.title') });
     document.body.appendChild(lightbox);
@@ -299,7 +324,29 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   let reading = null;  // the request for the labels of the image shown (or its point editor): one per image opened
   let editingPoints = points && editing;   // the point editor stays on from one image to the next
   let pointsSaved = false;
-  const go = (step) => { i += step; draw(step < 0 ? 'prev' : 'next'); };
+  const atStart = () => i === 0 && (!fetchPage || start === 0);
+  const atEnd = () => i >= items.length - 1 && (!fetchPage || start + items.length >= count);
+  /** Moves one image; past the end of the page it reads the neighbour page of the same filter (#851). */
+  function go(step) {
+    const next = i + step;
+    if (next >= 0 && next < items.length) { i = next; draw(step < 0 ? 'prev' : 'next'); return Promise.resolve(); }
+    return fetchPage && !turning ? turn(step) : Promise.resolve();
+  }
+  async function turn(step) {
+    const pageSize = size || items.length;
+    const from = step > 0 ? start + items.length : Math.max(0, start - pageSize);
+    turning = true;
+    try {
+      const page = await fetchPage(from);
+      if (!page.items.length) return;
+      const before = start;
+      items = page.items;
+      count = page.total;
+      start = from;
+      i = step > 0 ? 0 : before - from - 1;   // the first page back may be shorter than the others
+      draw(step < 0 ? 'prev' : 'next');
+    } catch (err) { toastError(err); } finally { turning = false; }
+  }
   /** Leaves the image out of the project, or brings it back (the same calls as the Curation toolbar). */
   async function toggleExclusion(img) {
     const out = img.status !== 'excluded';
@@ -324,15 +371,15 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     fill(lightbox,
       el('div', { class: 'lightbox-body' },
         el('div', { class: 'lightbox-stage' },
-          el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.prev'), 'data-nav': 'prev', disabled: i === 0, onclick: () => go(-1) }, '‹'),
+          el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.prev'), 'data-nav': 'prev', disabled: atStart(), onclick: () => go(-1) }, '‹'),
           el('div', { class: 'lb-frame' }, photo, host),
-          el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.next'), 'data-nav': 'next', disabled: i >= items.length - 1, onclick: () => go(1) }, '›')),
+          el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.next'), 'data-nav': 'next', disabled: atEnd(), onclick: () => go(1) }, '›')),
         el('aside', { class: 'lightbox-side' },
           el('div', { class: 'lightbox-head' },
             el('h2', { title: img.name }, ...breakableName(img.name)),
             el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), onclick: () => lightbox.close() }, icon('close'))),
           el('p', { class: 'muted lb-where' },
-            el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(offset, i, items.length, total))),
+            el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(start, i, items.length, count))),
             img.task ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
           (edit && img.status !== 'excluded') || (canPoints && !editingPoints) || similar || changed
             ? el('p', { class: 'lightbox-actions' },
@@ -410,9 +457,10 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   lightbox.onclose = () => {
     if (reading) reading.abort();
     if (pointsSaved && changed) changed();
+    if (onClose) onClose({ position: start + i, id: items[i].id });
   };
   lightbox.onkeydown = (e) => {
-    if (e.key === 'ArrowLeft' && i > 0) go(-1);
-    if (e.key === 'ArrowRight' && i < items.length - 1) go(1);
+    if (e.key === 'ArrowLeft' && !atStart()) go(-1);
+    if (e.key === 'ArrowRight' && !atEnd()) go(1);
   };
 }
