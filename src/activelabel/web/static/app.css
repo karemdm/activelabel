@@ -1585,7 +1585,13 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 
 /* step 6: public pretrained models */
 .md-head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
-.md-public { display: inline-block; padding: 0 0.45rem; border: 1px solid var(--border-default); border-radius: var(--radius-full); font-size: var(--text-xs); font-weight: 600; color: var(--text-primary); }
+/* the kind of a model (#867): trained here, public or own, as a chip next to its number */
+.md-kind { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: var(--radius-xs); font-size: var(--text-xs); font-weight: var(--weight-semibold); background: var(--bg-sunken); color: var(--text-secondary); }
+.md-kind.kind-trained { background: var(--accent-soft); color: var(--accent-text); }
+.md-model .tr-run-head h3 { font-family: var(--font-mono); letter-spacing: -0.02em; }
+.md-model .tr-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.25rem; color: var(--text-secondary); }
+.md-model .tr-facts strong { font-weight: var(--weight-medium); color: var(--text-primary); }
+.md-metric-v { font: var(--weight-semibold) var(--text-2xl)/1.1 var(--font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .md-mapping { margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
 .md-public-list { display: grid; gap: 0.4rem; }
 .field .md-public-choice, .md-public-choice { display: flex; font-weight: 400; gap: 0.6rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid var(--border-default); border-radius: var(--radius-lg); cursor: pointer; }
