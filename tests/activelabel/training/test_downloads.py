@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from activelabel.training.downloads import clean, downloaded
+from activelabel.training.downloads import clean, downloaded, readable_name
 from activelabel.training.environment import remove_tree
 
 
@@ -29,3 +29,15 @@ def test_clean_reports_a_folder_that_stayed(tmp_path: Path) -> None:
     (tmp_path / "w.bin").write_bytes(b"x")
     report = clean(tmp_path, lambda _path: None)  # the removal failed (it only logs)
     assert report["deleted"] is False and report["bytes"] == 1
+
+
+def test_the_one_letter_cache_folders_are_recorded_by_their_names(tmp_path: Path) -> None:
+    for relative in ("t/hub/checkpoints/a.pth", "h/models--x/b.safetensors", "yolo.pt"):
+        (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / relative).write_bytes(b"w")
+    assert [f["name"] for f in downloaded(tmp_path)] == [
+        "huggingface/models--x/b.safetensors",
+        "torch/hub/checkpoints/a.pth",
+        "yolo.pt",
+    ]
+    assert readable_name(Path("t")) == "t"  # a file named t at the top is not a cache folder

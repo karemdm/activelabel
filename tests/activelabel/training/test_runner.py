@@ -25,6 +25,7 @@ from activelabel.training import runner as runner_module
 from activelabel.training.augmentations import AugmentationError, preset
 from activelabel.training.catalog import get_model
 from activelabel.training.config import RunConfig, validate
+from activelabel.training.environment import TrainingEnvError
 from activelabel.training.licences import LICENCES, LicenceNotAccepted, LicenceStore, licences_of_packages
 from activelabel.training.models import ModelStore
 from activelabel.training.own_models import effective, new_card, run_digest
@@ -483,6 +484,8 @@ def test_failures_and_warnings_keep_their_code_and_params():
         "error_params": {"smallest": 1},
     }
     assert failure_fields(ValueError("x")) == {"error": "x", "error_code": "", "error_params": {}}
+    long = failure_fields(TrainingEnvError("too long", "path_too_long", path="C:/x", max=90))
+    assert (long["error_code"], long["error_params"]) == ("path_too_long", {"path": "C:/x", "max": 90})
     licence = failure_fields(LicenceNotAccepted(LICENCES["ultralytics"]))
     assert (
         licence["error_code"] == "licence_not_accepted"

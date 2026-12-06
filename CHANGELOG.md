@@ -160,6 +160,12 @@ the release notes, generated from the merged pull requests and grouped by label 
 - **Deleting a project twice at once answers 404, not 500** (#989). Of two `DELETE /api/projects/{id}`
   sent together (a double click, two tabs), the one that found the project already gone answered
   `internal_error`; it now answers 404 `project_not_found`, as for an unknown project.
+- **Paths too long for Windows fail with a code, and the run folders are shorter** (#991). A training
+  environment folder past the length Windows takes (the `%LOCALAPPDATA%` fallback can be long too), an
+  install that Windows refused for a long path and a download that failed with `WinError 206` (or
+  `WinError 3` on a path past 248 characters) now fail with `path_too_long`, translated, instead of an
+  English message with the whole path. A run's temporary folder is now `r<number>` (no random letters)
+  with one-letter cache folders, which takes about 20 characters off the path of downloaded weights.
 - **A saved CVAT or FiftyOne address that is not http(s) no longer reaches the page** (#903). Saving already
   refused it, but a `tools.json` from an older version or edited by hand could hold a `javascript:` or `data:`
   address, and the links to CVAT tasks and jobs were built from it. Such an address now reads as empty: the

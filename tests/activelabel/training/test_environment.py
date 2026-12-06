@@ -56,6 +56,7 @@ def test_long_windows_path_uses_localappdata_and_is_recorded(tmp_path, monkeypat
     env = TrainingEnvironment(workspace)
     digest = hashlib.sha256(str(workspace.resolve()).encode()).hexdigest()[:8]
     expected = tmp_path / "local" / "activelabel" / f"train-{digest}"
+    monkeypatch.setattr(envmod, "MAX_PATH_LENGTH", len(str(expected)))  # the fallback fits, the workspace not
     assert env.path == expected
     assert not env.record.exists()  # reading the location does not write to the disk
     monkeypatch.setattr(envmod, "capture", lambda cmd, timeout=30: (0, "{}"))
@@ -455,3 +456,32 @@ def test_each_install_command_rotates_the_log_first(tmp_path: Path, monkeypatch:
     assert code == 0
     assert (tmp_path / "install.log.1").read_text(encoding="utf-8") == "x" * 50
     assert "done" in log.read_text(encoding="utf-8")
+
+
+def test_a_fallback_folder_too_long_for_windows_fails_with_a_code(tmp_path, monkeypatch):
+    """#991: %LOCALAPPDATA% can be long too: the install then failed with WinError 206 and no code."""
+    monkeypatch.setattr(envmod, "IS_WINDOWS", True)
+    monkeypatch.setattr(envmod, "MAX_PATH_LENGTH", 20)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / ("y" * 40)))
+    rec = []
+    monkeypatch.setattr(envmod, "run_logged", lambda *a, **k: rec.append(a) or 0)
+    env = TrainingEnvironment(tmp_path / ("x" * 40))
+    with pytest.raises(TrainingEnvError) as caught:
+        env.create(nothing, lambda step: None)
+    assert caught.value.code == "path_too_long" and caught.value.params["max"] == 20
+    assert caught.value.params["path"] == str(env.path) and rec == []  # nothing was started
+
+
+def test_an_install_that_windows_refused_for_a_long_path_has_a_code(env, monkeypatch):
+    Recorder(env)([envmod.sys.executable, "-m", "venv", str(env.path)], env.log, nothing)
+
+    def run(cmd, log, check, poll=0.5):
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("OSError: [WinError 206] The filename or extension is too long", encoding="utf-8")
+        return 1
+
+    monkeypatch.setattr(envmod, "run_logged", run)
+    monkeypatch.setattr(env, "missing", lambda packages: list(packages))
+    with pytest.raises(TrainingEnvError) as caught:
+        env.ensure(["numpy"], nothing, lambda step: None)
+    assert caught.value.code == "path_too_long"

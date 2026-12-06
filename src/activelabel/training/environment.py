@@ -73,7 +73,30 @@ StepFn = Callable[[str], None]
 
 
 class TrainingEnvError(RuntimeError):
-    """A readable problem with the training environment (creation, install, detection)."""
+    """A readable problem with the training environment (creation, install, detection).
+
+    Attributes:
+        code: a key ``error.<code>`` of the translations ("" when the problem has none).
+        params: the values the translated text names.
+    """
+
+    def __init__(self, message: str, code: str = "", **params: Any) -> None:
+        """Keep the message and, when known, its code and parameters.
+
+        Args:
+            message: the readable (English) message.
+            code: the translation code ("" when the problem has none).
+            **params: the values the translated text names.
+        """
+        super().__init__(message)
+        self.code = code
+        self.params = params
+
+
+#: Code of a training environment whose folder is too long for Windows (#991).
+PATH_TOO_LONG = "path_too_long"
+#: What Windows writes when a path is longer than it accepts (``ERROR_FILENAME_EXCED_RANGE``).
+LONG_PATH_MARK = "WinError 206"
 
 
 @dataclass
@@ -580,6 +603,33 @@ class TrainingEnvironment:
         """
         return TrainingEnvError(f"{what}. Details in {self.log}")
 
+    def _too_long(self) -> TrainingEnvError:
+        """The error of an environment folder too long for Windows (#991).
+
+        Returns:
+            The error to raise, with code ``path_too_long`` and the folder and its limit as params.
+        """
+        return TrainingEnvError(
+            f"The training environment folder is too long for Windows ({len(str(self.path))} characters, at "
+            f"most {MAX_PATH_LENGTH}): {self.path}",
+            PATH_TOO_LONG,
+            path=str(self.path),
+            max=MAX_PATH_LENGTH,
+        )
+
+    def _long_path_in_log(self) -> bool:
+        """Whether the install log ends with Windows refusing a path as too long.
+
+        Returns:
+            True when the last part of the log names ``WinError 206``.
+        """
+        try:
+            with self.log.open("rb") as file:
+                file.seek(max(0, self.log.stat().st_size - 20000))
+                return LONG_PATH_MARK in file.read().decode("utf-8", "replace")
+        except OSError:
+            return False
+
     def create(self, check: CheckFn, step: StepFn) -> None:
         """Create the virtual environment when it is missing (or broken: no Python or no pip).
 
@@ -590,10 +640,13 @@ class TrainingEnvironment:
             step: function that receives the step code (``train_env_create``).
 
         Raises:
-            TrainingEnvError: the environment could not be created.
+            TrainingEnvError: the environment could not be created; with code ``path_too_long`` when its
+                folder is longer than Windows takes (the fallback in ``%LOCALAPPDATA%`` can be long, #991).
         """
         if self.exists():
             return
+        if IS_WINDOWS and len(str(self.path)) > MAX_PATH_LENGTH:
+            raise self._too_long()
         step("train_env_create")
         self._remember_location()
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -636,7 +689,11 @@ class TrainingEnvironment:
         for cmd in pip_commands(self.python(), [pin(p) for p in todo], gpu):
             check()
             if run_logged(cmd, self.log, check) != 0:
-                raise self._fail(f"Could not install {', '.join(todo)}")
+                raise (
+                    self._too_long()
+                    if self._long_path_in_log()
+                    else self._fail(f"Could not install {', '.join(todo)}")
+                )
 
     def device_info(self) -> dict[str, Any]:
         """Torch version, CUDA and MPS availability and device name (for run.json); empty without torch.

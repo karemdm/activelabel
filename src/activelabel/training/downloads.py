@@ -17,6 +17,25 @@ from typing import Any
 #: File endings of model weights (PyTorch, safetensors, Hugging Face binaries, checkpoints).
 WEIGHT_SUFFIXES = (".pt", ".pth", ".safetensors", ".bin", ".ckpt")
 
+#: Readable names of the one-letter cache folders of ``processes.download_env`` (#991).
+CACHE_NAMES = {"t": "torch", "h": "huggingface"}
+
+
+def readable_name(relative: Path) -> str:
+    """The name of a downloaded file as recorded on the job, with the cache folder spelled out.
+
+    Args:
+        relative: path of the file relative to the job's temporary folder.
+
+    Returns:
+        The path with ``/``, its first folder renamed by :data:`CACHE_NAMES` (``t/hub/x.pth`` reads
+        ``torch/hub/x.pth``).
+    """
+    parts = list(relative.parts)
+    if len(parts) > 1:
+        parts[0] = CACHE_NAMES.get(parts[0], parts[0])
+    return "/".join(parts)
+
 
 def downloaded(tmp: Path) -> list[dict[str, Any]]:
     """The weight files inside a job's temporary folder.
@@ -25,8 +44,8 @@ def downloaded(tmp: Path) -> list[dict[str, Any]]:
         tmp: the temporary folder of the job.
 
     Returns:
-        ``{name, bytes}`` per file (``name`` relative to ``tmp``, with ``/``), sorted by name; empty when the
-        folder does not exist.
+        ``{name, bytes}`` per file (``name`` relative to ``tmp``, with ``/`` and the cache folder spelled out:
+        :func:`readable_name`), sorted by name; empty when the folder does not exist.
     """
     if not tmp.is_dir():
         return []
@@ -34,7 +53,7 @@ def downloaded(tmp: Path) -> list[dict[str, Any]]:
     for path in tmp.rglob("*"):
         try:
             if path.suffix.lower() in WEIGHT_SUFFIXES and path.is_file():
-                files.append({"name": path.relative_to(tmp).as_posix(), "bytes": path.stat().st_size})
+                files.append({"name": readable_name(path.relative_to(tmp)), "bytes": path.stat().st_size})
         except OSError:
             continue  # removed meanwhile or unreadable: not counted
     return sorted(files, key=lambda f: str(f["name"]))

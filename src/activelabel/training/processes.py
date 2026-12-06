@@ -93,8 +93,36 @@ def worker_script(task_kind: str) -> Path:
     return script
 
 
+def short_tmp(root: Path, name: str) -> Path:
+    """A new, empty folder ``root/name`` (``name-1``, ``name-2``... when it is taken), with a short path.
+
+    ``tempfile.mkdtemp`` adds eight random characters; the downloads of timm and Hugging Face add about 150
+    more inside the folder, which can pass the 260 characters Windows takes (#991).
+
+    Args:
+        root: the folder of the temporary folders (made when missing).
+        name: the name wanted, e.g. ``r12`` for run 12.
+
+    Returns:
+        The folder, just made.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    attempt = 0
+    while True:
+        folder = root / (name if attempt == 0 else f"{name}-{attempt}")
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            attempt += 1
+            continue
+        return folder
+
+
 def download_env(tmp: Path) -> dict[str, str]:
     """Environment variables that send every download and cache of the worker to ``tmp``.
+
+    The cache folders have one-letter names, and the Hugging Face cache is ``h`` itself (not ``h/hub``):
+    the paths of downloaded weights stay short (#991).
 
     Args:
         tmp: temporary folder of the run.
@@ -103,8 +131,9 @@ def download_env(tmp: Path) -> dict[str, str]:
         Variable names and values (cache folders inside ``tmp``, unbuffered UTF-8 output).
     """
     cache = {
-        "TORCH_HOME": tmp / "torch",
-        "HF_HOME": tmp / "hf",
+        "TORCH_HOME": tmp / "t",
+        "HF_HOME": tmp / "h",
+        "HF_HUB_CACHE": tmp / "h",
         "XDG_CACHE_HOME": tmp / "cache",
         "PIP_CACHE_DIR": tmp / "pip",
         "YOLO_CONFIG_DIR": tmp / "yolo-config",  # Ultralytics settings; its weights go to the working folder
