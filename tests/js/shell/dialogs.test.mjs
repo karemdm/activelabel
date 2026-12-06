@@ -260,3 +260,30 @@ test('a menu item whose address is not http(s) is disabled, not a link (#903)', 
   assert.equal(items[1].getAttribute('href'), 'https://cvat.example.org/tasks/1');
   wrap.remove();
 });
+
+test('#1056: a menu that does not fit below its button opens upwards when there is room above', () => {
+  const real = window.HTMLElement.prototype.getBoundingClientRect;
+  const rect = (top, bottom) => ({ top, bottom, left: 100, right: 300, width: 200, height: bottom - top });
+  const place = (buttonTop) => {
+    window.HTMLElement.prototype.getBoundingClientRect = function box() {
+      if (this.classList.contains('menu')) return rect(buttonTop + 20, buttonTop + 120);   // 100 px tall, below the button
+      return rect(buttonTop, buttonTop + 20);
+    };
+  };
+  const openAt = (buttonTop) => {
+    place(buttonTop);
+    const wrap = menuButton('more', 'More', () => [{ label: 'Open', onclick: () => {} }]);
+    document.body.appendChild(wrap);
+    wrap.querySelector('button').click();
+    const up = wrap.querySelector('.menu').classList.contains('menu-up');
+    wrap.remove();
+    return up;
+  };
+  try {
+    assert.equal(openAt(700), true);    // innerHeight is 768 in jsdom: the menu would end at 820
+    assert.equal(openAt(100), false);   // fits
+    assert.equal(openAt(60), false);    // does not fit above either (keeps the default)
+  } finally {
+    window.HTMLElement.prototype.getBoundingClientRect = real;
+  }
+});

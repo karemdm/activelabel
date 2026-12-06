@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.i18n import DEFAULT, SUPPORTED, messages, pick_language, translate
+from activelabel.projects import ProjectNotFound
 from activelabel.web.errors import plain_http_error
 
 WEB_DIR = Path(__file__).parent
@@ -219,6 +220,26 @@ def settings_page(request: Request) -> HTMLResponse:
     return render(request, "settings.html")
 
 
+def _is_gone(request: Request, project_id: int) -> bool:
+    """Whether the application knows the projects and this id is not one of them.
+
+    Args:
+        request: The request.
+        project_id: Id from the address.
+
+    Returns:
+        True for a project that does not exist (never for an app without a project store).
+    """
+    state = getattr(request.app.state, "activelabel", None)
+    if state is None:
+        return False
+    try:
+        state.store.get(project_id)
+    except ProjectNotFound:
+        return True
+    return False
+
+
 @router.get("/projects/{project_id}", response_class=HTMLResponse)
 def project_page(request: Request, project_id: str) -> HTMLResponse:
     """Page of one project (images, annotations, curation).
@@ -228,8 +249,11 @@ def project_page(request: Request, project_id: str) -> HTMLResponse:
         project_id: Id of the project, as in the address.
 
     Returns:
-        The HTML page, or the not-found page (404) when the id is not a number.
+        The HTML page; the not-found page (404) when the id is not a number. A number that is no project
+        answers 404 too, with the same page: it shows the "project not found" screen with its way out.
     """
     if not (project_id.isascii() and project_id.isdigit()):
         return render(request, "notfound.html", status_code=404)
-    return render(request, "project.html", project_id=int(project_id), vl={"projectId": int(project_id)})
+    number = int(project_id)
+    status = 404 if _is_gone(request, number) else 200
+    return render(request, "project.html", status_code=status, project_id=number, vl={"projectId": number})
