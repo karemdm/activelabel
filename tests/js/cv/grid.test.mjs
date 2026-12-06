@@ -422,7 +422,8 @@ test('#851: the lightbox goes on past the page in both ways, and the grid follow
     await tick(); await tick(); await tick();
   });
   assert.ok(asked.some((u) => new URL(u, 'http://localhost').searchParams.get('offset') === '60'));
-  assert.ok(asked.every((u) => new URL(u, 'http://localhost').searchParams.get('issue') === 'dark'));   // the filter of the grid
+  const pages = asked.filter((u) => new URL(u, 'http://localhost').pathname === '/api/projects/7/images');   // the lightbox also reads labels
+  assert.ok(pages.every((u) => new URL(u, 'http://localhost').searchParams.get('issue') === 'dark'));   // the filter of the grid
   assert.equal(grid.node.querySelector('.grid-info').textContent, '121–130 of 130');   // the grid is on the page of image 130
   assert.equal(document.activeElement.closest('.thumb').dataset.id, 'i129');
   document.activeElement.closest('.thumb').remove();
