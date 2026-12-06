@@ -15,6 +15,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Dialogs (#868): 16 px corners, and every foot reads *Cancel* then the primary, on the right. The new task
   dialog keeps *Create* in its foot from the start, off until the files or the frames are chosen; chosen files
   wait for it, so the name can still be typed after them.
+- Annotation check (#1032): a CVAT file with boxes, polygons and points follows the project's type and
+  reports the shapes left out with their count; a regression target the project lacks is a warning with its
+  name instead of a class found.
 
 ### Added
 - A runs table in the Training step (#866): number, name and tags, status with the progress of a running one,

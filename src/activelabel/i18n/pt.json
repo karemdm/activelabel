@@ -373,6 +373,8 @@
   "problem.no_images_matched": "Nenhuma anotação corresponde a uma imagem deste projeto. O nome da imagem precisa ser o mesmo do arquivo enviado ao projeto (em pastas de classes, o nome do arquivo dentro da pasta).",
   "problem.keypoints_count_mismatch": "Alguns rótulos têm um número de pontos-chave diferente dos demais; eles ficam de fora.",
   "problem.keypoints_schema_mismatch": "Alguns rótulos têm um número de pontos-chave diferente dos pontos do projeto; eles ficam de fora.",
+  "problem.target_unknown": "Alvos que o projeto não tem (os exemplos dão os nomes); importar os adiciona como novos alvos.",
+  "problem.shapes_ignored": "O arquivo mistura tipos de forma (os exemplos dão a contagem de cada um); os que não servem ao tipo do projeto ficam de fora.",
   "problem.converted_to_box": "Polígonos ou pontos-chave foram convertidos em caixas.",
   "problem.dropped_other_kind": "Algumas anotações não cabem no tipo do projeto e ficaram de fora.",
   "problem.images_missing": "Imagens idênticas ou ilegíveis não foram adicionadas.",

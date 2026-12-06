@@ -137,6 +137,8 @@ confirmation first.
   (`keypoints_count_mismatch`), or, when the project names its points, from the number of names
   (`keypoints_schema_mismatch`, #992). When the project is a detection project and the file has polygons or
   keypoints, *Convert to {task} and import* turns them into boxes (`converted_to_box`).
+- **A file that mixes shapes** (boxes, polygons and points together) is read as the project's type when it fits
+  one of them; the shapes that do not fit are left out and reported with their count (`shapes_ignored`, #1032).
 - **Keypoint names, left/right pairs and skeleton (#315)** are taken into a keypoints project that has no point
   names yet, when the file's names are as many as the points of the labels: from a COCO category (`keypoints`
   and `skeleton`, 1-based in the file), from a YOLO `data.yaml` (`flip_idx` gives the pairs, the points are named
@@ -203,7 +205,9 @@ targets (for example `age`). The values come in one `.csv` or `.json` file (form
 - Images are matched by name like the other formats (unknown names: `unmatched_entries`). A value that is not a
   finite number (text, `nan`, `inf`) is skipped and reported (`value_invalid`, with examples).
 - On import an image keeps the first value of each target (`repeated_target` reports the images that had more;
-  `classes_reduced` in the answer counts them). Each value is a `Label(label=<target>, value=<number>)`.
+  `classes_reduced` in the answer counts them). A target the project does not have (when it already has
+  targets) is reported with its name (`target_unknown`, #1032) and is not listed among the classes found.
+  Each value is a `Label(label=<target>, value=<number>)`.
 - The values can also be edited one by one on the Images screen (click the number, type, Enter to save).
 - The values are edited in ActiveLabel (Images screen) and shown in FiftyOne as one float field per target,
   view only (docs/ANNOTATION.md); they do not go to CVAT (docs/SYNC.md). Importing a CVAT project, or a task of

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 
 from activelabel.annotations.context import bbox_of_points
 from activelabel.annotations.models import MAX_EXAMPLES, PROBLEMS, ParseResult, Problem, ValidationReport
@@ -26,6 +27,76 @@ CONVERTIBLE_TO_DETECTION = (Task.SEGMENTATION, Task.KEYPOINTS)
 #: Poses with another number of points than the project's named points (#992); without names the count is
 #: compared with the most common one of the file (``keypoints_count_mismatch``).
 KEYPOINTS_SCHEMA_MISMATCH = "keypoints_schema_mismatch"
+#: A regression target the project does not have (#1032); only checked when the project already has targets.
+TARGET_UNKNOWN = "target_unknown"
+#: Shapes of a file that mixes kinds (box, polygon, points) and do not fit the project's task (#1032).
+SHAPES_IGNORED = "shapes_ignored"
+#: Shape kind of a label to the task that uses it. A box-only label is a ``box``; a polygon or a pose also
+#: carry a box, but their kind is the richer shape.
+SHAPE_TASKS = {"box": Task.DETECTION, "polygons": Task.SEGMENTATION, "keypoints": Task.KEYPOINTS}
+
+
+def shape_kind(label: Label) -> str | None:
+    """The kind of shape of a label, as a key of ``SHAPE_TASKS``.
+
+    Args:
+        label: any label.
+
+    Returns:
+        ``keypoints``, ``polygons`` or ``box`` (the richest the label has), None for a label with no shape.
+    """
+    if label.keypoints:
+        return "keypoints"
+    if label.polygons:
+        return "polygons"
+    return "box" if label.bbox else None
+
+
+def ignored_shapes(labels: list[Label], task: Task) -> dict[str, int]:
+    """Shapes of a file that mixes kinds and do not fit a task, with how many labels have each.
+
+    Args:
+        labels: all labels of the files.
+        task: the project's task.
+
+    Returns:
+        ``{kind: count}`` for the kinds other than the task's, when the labels have more than one kind and
+        one of them is the task's; empty otherwise (a file of one kind is a task mismatch, not a mix).
+    """
+    kinds = Counter(k for k in map(shape_kind, labels) if k)
+    if len(kinds) < 2 or not any(SHAPE_TASKS[k] is task for k in kinds):
+        return {}
+    return {k: n for k, n in kinds.items() if SHAPE_TASKS[k] is not task}
+
+
+def without_shapes(labels: dict[str, list[Label]], kinds: Iterable[str]) -> dict[str, list[Label]]:
+    """The labels without the ones of some shape kinds.
+
+    Args:
+        labels: labels per image id.
+        kinds: shape kinds to leave out (see ``SHAPE_TASKS``); none returns the same labels.
+
+    Returns:
+        A new dict with the other labels of every image.
+    """
+    out = set(kinds)
+    return {k: [lb for lb in v if shape_kind(lb) not in out] for k, v in labels.items()}
+
+
+def unknown_targets(labels: list[Label], project: Project) -> dict[str, int]:
+    """Regression targets that the project does not have, with how many labels use each.
+
+    Args:
+        labels: all labels of the files.
+        project: the project; one without classes has no targets yet and accepts any.
+
+    Returns:
+        ``{target: labels}`` grouped by spelling, empty for a project that has no targets.
+    """
+    known = {c.lower() for c in project.classes}
+    if not known:
+        return {}
+    return dict(Counter(lb.label for lb in labels if lb.label.lower() not in known))
 
 
 def validate(result: ParseResult, project: Project) -> ValidationReport:
@@ -42,6 +113,13 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     (a pose project with named points expects one point per name: ``keypoints_schema_mismatch``)
     and example image ids; :func:`activelabel.annotations.importer.apply` leaves them out.
 
+    A file that mixes shape kinds (boxes, polygons, points) is read as the project's task when that task fits
+    one of the kinds present, instead of the richest kind (a project of boxes is not turned into a keypoints
+    one by one pose); the other kinds are ``shapes_ignored`` (``report.shapes_ignored`` has the count per
+    kind) and the importer leaves them out. When the richest kind is the project's task, the labels of the
+    other kinds are ``no_geometry``. A regression target the project does not have (when it has targets)
+    is a ``target_unknown`` warning with the target names, and is left out of ``classes_found``.
+
     Args:
         result: what the parser read.
         project: the project the files are meant for.
@@ -51,6 +129,8 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     """
     labels = result.all_labels()
     inferred = task_of(labels)
+    ignored = ignored_shapes(labels, project.task) if inferred is not project.task else {}
+    inferred = project.task if ignored else inferred
     problems = [Problem(p.level, p.code, p.message, p.count, list(p.examples)) for p in result.problems]
     if result.images_matched == 0:
         # one message: "no_images_matched" carries the same count and examples as "unmatched_entries"
@@ -74,13 +154,30 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
                     many[:MAX_EXAMPLES],
                 )
             )
+    if ignored:
+        level, message = PROBLEMS[SHAPES_IGNORED]
+        problems.append(
+            Problem(
+                level,
+                SHAPES_IGNORED,
+                message,
+                sum(ignored.values()),
+                [f"{k}: {n}" for k, n in ignored.items()],
+            )
+        )
     matches = inferred is not None and inferred == project.task
+    unknown = unknown_targets(labels, project) if matches and inferred is Task.REGRESSION else {}
+    if unknown:
+        level, message = PROBLEMS[TARGET_UNKNOWN]
+        problems.append(
+            Problem(level, TARGET_UNKNOWN, message, sum(unknown.values()), list(unknown)[:MAX_EXAMPLES])
+        )
     converts = project.task is Task.DETECTION and inferred in CONVERTIBLE_TO_DETECTION
     if inferred is not None and (
         matches or not converts
     ):  # labels the task cannot use are left out on import
         points = project.keypoint_count() if matches else None
-        found = validate_labels(inferred, result.labels, keypoints=points)
+        found = validate_labels(inferred, without_shapes(result.labels, ignored), keypoints=points)
         reported = {p.code for p in problems}  # the parser already reports a value that is not a number
         for code in (NO_GEOMETRY, KEYPOINTS_COUNT_MISMATCH, REPEATED_TARGET, VALUE_INVALID):
             if found.counts[code] and code not in reported:
@@ -103,8 +200,9 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
         inferred_task=inferred.value if inferred else None,
         project_task=project.task.value,
         task_matches=matches,
-        classes_found=list(result.classes),
-        classes_new=[c for c in result.classes if known and c.lower() not in known],
+        classes_found=[c for c in result.classes if c not in unknown],
+        classes_new=[c for c in result.classes if known and c.lower() not in known and c not in unknown],
+        shapes_ignored=ignored,
         counts={
             "annotation_files": len(result.files),
             "images_matched": result.images_matched,
