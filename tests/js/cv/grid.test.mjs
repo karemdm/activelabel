@@ -391,3 +391,38 @@ test('#807: a keypoints project gets "Edit points" in the lightbox; it turns the
     box.close();
   } finally { globalThis.fetch = real; }
 });
+
+test('#851: the lightbox goes on past the page in both ways, and the grid follows it when it closes', async () => {
+  const { imageGrid: pagedGrid, openLightbox: open } = await import('../../../src/activelabel/web/static/js/cv/grid.js?pages');
+  setMessages({ 'lightbox.position': '{n} of {total}' }, 'en');
+  let grid;
+  let box;
+  const where = () => box.querySelector('.lb-position').textContent;
+  const asked = await withImages(130, async () => {
+    grid = pagedGrid({ projectId: 7, query: () => ({ status: 'active', issue: 'dark' }), onOpen: (items, i, at) => open(7, items, i, at) });
+    document.body.appendChild(grid.node);
+    await grid.reload();
+    grid.node.querySelectorAll('.thumb-btn')[59].click();
+    box = document.querySelector('dialog.lightbox');
+    assert.equal(where(), '60 of 130');
+    assert.equal(box.querySelector('[data-nav="next"]').disabled, false);
+    box.querySelector('[data-nav="next"]').click();                       // the 60th of page 1: the 61st opens
+    await tick(); await tick();
+    assert.equal(where(), '61 of 130');
+    assert.equal(box.querySelector('h2').textContent, 'img60.png');
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft' }));   // back to the 60th
+    await tick(); await tick();
+    assert.equal(box.querySelector('h2').textContent, 'img59.png');
+    assert.equal(where(), '60 of 130');
+    for (let k = 0; k < 71; k += 1) { box.querySelector('[data-nav="next"]').click(); await tick(); await tick(); }   // to the last
+    assert.equal(where(), '130 of 130');
+    assert.equal(box.querySelector('[data-nav="next"]').disabled, true);    // only the last image of the filter
+    box.dispatchEvent(new window.Event('close'));
+    await tick(); await tick(); await tick();
+  });
+  assert.ok(asked.some((u) => new URL(u, 'http://localhost').searchParams.get('offset') === '60'));
+  assert.ok(asked.every((u) => new URL(u, 'http://localhost').searchParams.get('issue') === 'dark'));   // the filter of the grid
+  assert.equal(grid.node.querySelector('.grid-info').textContent, '121–130 of 130');   // the grid is on the page of image 130
+  assert.equal(document.activeElement.closest('.thumb').dataset.id, 'i129');
+  document.activeElement.closest('.thumb').remove();
+});

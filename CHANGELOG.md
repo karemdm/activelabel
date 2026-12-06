@@ -12,6 +12,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Changed
+- Image viewer (#851): Next and Previous (and the arrow keys) go on past the page of the grid, over the whole filter,
+  reading the neighbour page when needed; closing the viewer takes the grid to the page of the last image shown,
+  with focus on its thumbnail.
 - Dialogs (#868): 16 px corners, and every foot reads *Cancel* then the primary, on the right. The new task
   dialog keeps *Create* in its foot from the start, off until the files or the frames are chosen; chosen files
   wait for it, so the name can still be typed after them.
