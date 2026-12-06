@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/9' });
 for (const [name, value] of Object.entries({
-  window, document: window.document, Node: window.Node, localStorage: window.localStorage,
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event,
   location: window.location, history: window.history, requestAnimationFrame: (fn) => setTimeout(fn, 0),
 })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
