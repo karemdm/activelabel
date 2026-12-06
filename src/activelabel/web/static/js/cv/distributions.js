@@ -9,7 +9,8 @@ const pct = (n, total) => (total > 0 ? Math.round((n / total) * 100) : 0);
 
 /**
  * A list of bars on one common scale, each with its label and value.
- * @param {{label: string, value: number, text?: string, title?: string}[]} rows The bars.
+ * @param {{label: string, value: number, text?: string, title?: string, colour?: string}[]} rows The bars (a
+ *   colour, such as the colour of a class, paints its bar instead of the accent).
  * @param {number} [max] The value of a full bar (the largest value when not given).
  * @returns {HTMLElement} The `ul.bars` list.
  */
@@ -17,7 +18,7 @@ export function barList(rows, max = Math.max(1, ...rows.map((r) => r.value))) {
   return el('ul', { class: 'bars' }, ...rows.map((r) =>
     el('li', null,
       el('span', { class: 'bar-label', title: r.title || r.label }, r.label),
-      el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round((r.value / max) * 100)}%` })),
+      el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round((r.value / max) * 100)}%${r.colour ? `;background:${r.colour}` : ''}` })),
       el('span', { class: 'bar-value' }, r.text != null ? r.text : num(r.value)))));
 }
 

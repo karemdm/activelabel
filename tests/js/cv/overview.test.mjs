@@ -9,6 +9,15 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { nextOf, overviewAction, overviewPanel, stageItem } = await import('../../../src/activelabel/web/static/js/cv/overview.js');
 
+/* the answer of GET /projects/{id}/summary the panel reads; each test may change it, `reads` counts the calls */
+const SUMMARY = {
+  totals: { images: 3, active: 3, excluded: 0, measured: 0 }, issues: {}, annotated: 0, without_annotations: 3,
+  coverage: 0, boxes: 0, classes: [{ name: 'cat', images: 0, objects: 0 }, { name: 'dog', images: 0, objects: 0 }],
+};
+let reads = 0;
+globalThis.fetch = async () => { reads += 1; return { ok: true, status: 200, text: async () => JSON.stringify(SUMMARY) }; };
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 setMessages({
   'step.overview': 'Overview', 'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation',
   'step.datasets': 'Data split', 'step.training': 'Training', 'step.models': 'Models', 'step.state_done': 'done',
@@ -16,7 +25,8 @@ setMessages({
   'overview.continue': 'Continue: {step}', 'overview.add_images': 'Add images', 'overview.tasks_other': '{n} tasks',
   'overview.tasks_one': '{n} task', 'status.images_active_other': '{n} images', 'status.classes_other': '{n} classes',
   'status.images_none': 'No images', 'status.not_analyzed': 'Not analyzed', 'status.models_none': 'No model',
-  'projects.updated': 'Updated',
+  'projects.updated': 'Updated', 'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.review': 'Review',
+  'common.loading': 'Loading…', 'ovc.curation_none': 'Not analyzed yet.', 'ovc.health_none': 'No active images yet.',
 }, 'en');
 
 const project = (counts) => ({ id: 1, name: 'Cats', task: 'detection', classes: ['cat', 'dog'], counts, created: '2026-01-02T00:00:00' });
@@ -76,4 +86,25 @@ test('#861: without the project read yet the panel draws nothing', () => {
   const panel = overviewPanel({ ctx: { project: null }, showTab: () => {} });
   panel.mount();
   assert.equal(panel.node.children.length, 0);
+});
+
+test('#861: the cards read the summary once per change of the counts and lead to their steps', async () => {
+  const opened = [];
+  const ctx = { project: project({ active: 3 }) };
+  const panel = overviewPanel({ ctx, showTab: (step) => opened.push(step) });
+  const before = reads;
+  panel.mount();
+  assert.equal(panel.node.querySelector('.ov-health').getAttribute('aria-busy'), 'true');
+  await settle();
+  assert.equal(reads, before + 1);
+  assert.equal(panel.node.querySelector('.ov-curation .ds-empty p').textContent, 'Not analyzed yet.');
+  panel.refresh();   // the same counts: no new read
+  await settle();
+  assert.equal(reads, before + 1);
+  ctx.project = project({ active: 4 });
+  panel.refresh();
+  await settle();
+  assert.equal(reads, before + 2);
+  panel.node.querySelector('.ov-curation [data-step="curation"]').click();
+  assert.deepEqual(opened, ['curation']);
 });
