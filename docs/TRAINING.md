@@ -115,6 +115,12 @@ normalised with the mean and standard deviation the weights expect (timm's `pret
 Inception or CLIP values; ImageNet for torchvision), and the saved model records them for pre-annotation and
 ONNX.
 
+In a segmentation project the dialog asks the catalogue for the project's mode
+(`/training/catalog?type=segmentation&segmentation_mode=...`, #986). A semantic project gets only semantic models
+and no *Type* field; an instance project has a *Type* field above the family (*Instance* first, then *Semantic*,
+with a one-line note that the mask is made from the objects), and the family list, the architectures, the
+metrics and the tile options hold only the models of the type chosen.
+
 The new-run dialog chooses the model in three fields (#632): the **family** (*Model family* / *Família do
 modelo*), then its **architecture** and then its **variant**, named in the family's own words: Ultralytics
 *Generation* and *Size* (YOLO26, YOLO11, YOLOv8; n, s, m, l, x), torchvision and timm *Architecture* and

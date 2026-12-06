@@ -3148,5 +3148,6 @@
   "segmode.instance": "Each object apart",
   "segmode.instance.help": "People, cars, cells: each object with its own mask.",
   "segmode.semantic": "Regions by class",
-  "segmode.semantic.help": "Sky, road, tissue: one mask per class, objects not apart."
+  "segmode.semantic.help": "Sky, road, tissue: one mask per class, objects not apart.",
+  "tr.kind_semantic_note": "The mask of each class is made from the annotated objects."
 }

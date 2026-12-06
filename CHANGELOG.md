@@ -23,6 +23,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   name instead of a class found.
 
 ### Added
+- The new-run dialog follows the segmentation mode (#986): a semantic project offers only the semantic
+  families, with no *Tipo* field; an instance project opens on *Tipo* Instância with the instance families, and the
+  semantic ones appear only after *Tipo* changes to Semântica, with a note that the mask is made from the objects.
+  Family, metrics and tiles follow the *Tipo*; the two kinds are never in one list.
 - The Editar dialog of a segmentation project chooses its mode with two cards (#986): *Cada objeto separado*
   (instance) or *Regiões por classe* (semantic). When saved instance models stop the change to semantic, the reason
   shows under the cards and the dialog stays open; going back to instance shows a note before saving and a warning

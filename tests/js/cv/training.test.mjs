@@ -544,3 +544,52 @@ test('#866: the runs show as a table by default, filtered by tag, with the CSV o
     window.localStorage.setItem('al-runs-view', 'cards');
   }
 });
+
+test('#986: an instance project opens with the instance models and a Tipo; the semantic ones only after the change', async () => {
+  setMessages({ 'field.task': 'Type', 'tr.kind.instance': 'Instance', 'tr.kind.semantic': 'Semantic', 'tr.family.smp': 'smp',
+    'tr.kind_semantic_note': 'The mask of each class is made from the annotated objects.' }, 'en');
+  const saved = ANSWERS['/api/training/catalog'];
+  const seg = (id, family, kind) => ({ ...model(id, family), task_kind: kind, metrics: [kind === 'instance' ? 'map' : 'miou'], default_metric: kind === 'instance' ? 'map' : 'miou' });
+  ANSWERS['/api/training/catalog'] = { models: [seg('maskrcnn', 'torchvision', 'instance'), seg('yoloseg', 'ultralytics', 'instance'),
+    seg('deeplab', 'torchvision', 'semantic'), seg('unet', 'smp', 'semantic')], common: [], metrics: {} };
+  const urls = [];
+  const real = globalThis.fetch;
+  for (const mode of ['instance', 'semantic']) {
+    const sctx = { ...ctx, project: { id: 5, task: 'segmentation', segmentation_mode: mode, classes: ['a'] } };
+    const panel = trainingPanel({ ctx: sctx, projectId: 5, renderStepper: () => {} });
+    document.body.appendChild(panel.node);
+    try {
+      await withApi(async () => {
+        const answer = globalThis.fetch;
+        globalThis.fetch = async (url, init) => { urls.push(url); return answer(url, init); };
+        panel.startWith(1);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      const families = () => [...document.getElementById('tr-family').options].map((o) => o.value);
+      const archs = () => [...document.getElementById('tr-arch').options].map((o) => o.value);
+      const metrics = () => [...document.getElementById('tr-metric').options].map((o) => o.value);
+      if (mode === 'instance') {
+        assert.equal(document.getElementById('tr-kind-instance').checked, true);
+        assert.equal(document.getElementById('tr-kind-note').hidden, true);
+        assert.deepEqual(families(), ['torchvision', 'ultralytics']);
+        assert.deepEqual(archs(), ['maskrcnn']);
+        assert.deepEqual(metrics(), ['map']);
+        const semantic = document.getElementById('tr-kind-semantic');
+        semantic.checked = true;
+        semantic.dispatchEvent(new window.Event('change'));
+        assert.equal(document.getElementById('tr-kind-note').hidden, false);
+        assert.deepEqual(families(), ['torchvision', 'smp']);   // never one list with both kinds
+        assert.deepEqual(archs(), ['deeplab']);
+        assert.deepEqual(metrics(), ['miou']);
+      } else {
+        assert.equal(document.getElementById('tr-kind-field'), null, 'a semantic project has no Tipo');
+        assert.ok(urls.some((u) => u.includes('segmentation_mode=semantic')), 'the catalogue is asked for the mode');
+      }
+    } finally {
+      document.querySelector('dialog[open]') && document.querySelector('dialog[open]').close();
+      panel.node.remove();
+    }
+  }
+  globalThis.fetch = real;
+  ANSWERS['/api/training/catalog'] = saved;
+});

@@ -13,6 +13,7 @@ import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFa
 import { modelCompare } from './model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
 import { deviceName } from './names.js';
+import { segModeOf, trainKinds } from './seg_mode.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
@@ -649,16 +650,28 @@ export function trainingPanel(page) {
     let augCat;
     let licences;
     try {
-      cat = await ensureCatalog();
+      await ensureCatalog();   // the names of every run's model
+      /* the form offers only the models the project's mode trains (#986): a semantic project no instance one */
+      const mode = segModeOf(ctx.project);
+      cat = mode ? await api('GET', `/training/catalog?type=segmentation&segmentation_mode=${mode}`) : catalog;
       licences = (await api('GET', '/training/licences')).licences || [];
       augCat = await api('GET', `/training/augmentations?type=${encodeURIComponent(ctx.project.task)}&project_id=${projectId}`);
       versions = ((await api('GET', `/projects/${projectId}/datasets`)).versions || []).filter((v) => !v.incomplete).sort((a, b) => b.version - a.version);
     } catch (err) { toastError(err); return; }
-    const models = cat.models || [];
     const limits = { ...DEFAULT_LIMITS, ...(cat.grid || {}) };   // most trainings of a grid, and where the screen starts to warn
     /* a family whose licence was not accepted (Ultralytics, AGPL-3.0) cannot be chosen until it is (#213) */
     const licenceOf = (f) => licences.find((l) => l.id === f) || null;
     const blocked = (f) => !!licenceOf(f) && !licenceOf(f).accepted;
+    /* the Tipo of an instance segmentation project (#986): the instance models first, the semantic ones after the
+       change; never one list with both. `models` is one array refilled at each change: the family list, the
+       model picker and the comparison read it */
+    const allModels = cat.models || [];
+    const kinds = (trainKinds(ctx.project) || []).filter((k) => allModels.some((m) => m.task_kind === k));
+    const ofKind = (k) => (k ? allModels.filter((m) => m.task_kind === k) : allModels);
+    const presetAny = preset ? allModels.find((m) => m.id === preset.model) : null;
+    let kind = kinds.length > 1 ? (presetAny && kinds.includes(presetAny.task_kind) ? presetAny.task_kind : kinds[0]) : null;
+    if (kind && !ofKind(kind).some((m) => !blocked(m.family))) kind = kinds.find((k) => ofKind(k).some((m) => !blocked(m.family))) || kind;
+    const models = [...ofKind(kind)];
     const defaultArch = cat.default_arch || {};
     const firstFamily = (models.find((m) => !blocked(m.family)) || {}).family;
     const first = firstFamily ? defaultModel(models, firstFamily, defaultArch) : null;
@@ -706,8 +719,9 @@ export function trainingPanel(page) {
 
     // family, then model (#537): only the families with a model for this project type are listed (#601); one whose
     // licence waits to be accepted (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason
-    const FAMILIES = [...new Set(['torchvision', 'timm', 'ultralytics', ...models.map((m) => m.family)])]
+    const familiesOf = () => [...new Set(['torchvision', 'timm', 'ultralytics', ...models.map((m) => m.family)])]
       .filter((f) => models.some((m) => m.family === f));
+    let FAMILIES = familiesOf();
     const familyReason = (f) => (blocked(f) ? t('tr.family_licence', { name: licenceOf(f).name }) : null);
     const familySel = sel('tr-family');
     const familyNote = el('div', { class: 'hint tr-family-note', id: 'tr-family-note' });
@@ -754,6 +768,24 @@ export function trainingPanel(page) {
       st.model = m.id;
       picker.setFamily(f, m);
       drawModel();
+    }
+    const kindNote = el('p', { class: 'hint', id: 'tr-kind-note', hidden: kind !== 'semantic' }, t('tr.kind_semantic_note'));
+    const kindField = !kind ? null : el('fieldset', { class: 'field', id: 'tr-kind-field' }, el('legend', null, t('field.task')),
+      el('div', { class: 'seg tr-seg', role: 'radiogroup', 'aria-label': t('field.task'), 'aria-describedby': 'tr-kind-note' },
+        ...kinds.map((k) => el('label', { for: `tr-kind-${k}`, class: 'seg-opt' },
+          el('input', { type: 'radio', name: 'tr-kind', id: `tr-kind-${k}`, value: k, class: 'sr-only', checked: k === kind, onchange: () => chooseKind(k) }),
+          tr(`tr.kind.${k}`, k)))),
+      kindNote);
+    /* another Tipo: its families only, and the first one that can be chosen with its default model */
+    function chooseKind(k) {
+      kind = k;
+      kindNote.hidden = k !== 'semantic';
+      models.splice(0, models.length, ...ofKind(k));
+      FAMILIES = familiesOf();
+      st.family = FAMILIES.find((f) => !blocked(f)) || FAMILIES[0];
+      drawFamilies();
+      chooseFamily(st.family);
+      changed();
     }
 
     // start
@@ -1278,6 +1310,7 @@ export function trainingPanel(page) {
         el('div', { class: 'tr-col' },
           el('div', { class: 'field' }, el('label', { for: 'tr-dataset' }, t('tr.dataset')), datasetSel, staleNote),
           foldField,
+          kindField,
           el('div', { class: 'field' }, el('label', { for: 'tr-family' }, t('tr.family')), familySel, familyNote),
           picker.archField,
           picker.variantField,

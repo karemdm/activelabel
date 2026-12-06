@@ -19,6 +19,19 @@ export function segModeOf(project) {
 }
 
 /**
+ * The kinds of segmentation model a project trains (#986): an instance project both (instance first, semantic
+ * masks made from its objects), a semantic one only semantic models; null for another task.
+ *
+ * @param {{task?: string, segmentation_mode?: string|null}} project The project.
+ * @returns {string[]|null} The kinds, in the order offered.
+ */
+export function trainKinds(project) {
+  const mode = segModeOf(project);
+  if (!mode) return null;
+  return mode === 'semantic' ? ['semantic'] : ['instance', 'semantic'];
+}
+
+/**
  * Two large cards to choose the mode.
  *
  * @param {string} name The name of the radio group (and the prefix of the ids).

@@ -3148,5 +3148,6 @@
   "segmode.instance": "Cada objeto separado",
   "segmode.instance.help": "Pessoas, carros, células: cada objeto com a sua máscara.",
   "segmode.semantic": "Regiões por classe",
-  "segmode.semantic.help": "Céu, estrada, tecido: uma máscara por classe, sem separar objetos."
+  "segmode.semantic.help": "Céu, estrada, tecido: uma máscara por classe, sem separar objetos.",
+  "tr.kind_semantic_note": "A máscara de cada classe é gerada a partir dos objetos anotados."
 }

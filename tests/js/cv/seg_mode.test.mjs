@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { SEG_MODES, segModeOf, segModePicker } = await import('../../../src/activelabel/web/static/js/cv/seg_mode.js');
+const { SEG_MODES, segModeOf, segModePicker, trainKinds } = await import('../../../src/activelabel/web/static/js/cv/seg_mode.js');
 
 setMessages({ 'segmode.instance': 'Each object apart', 'segmode.semantic': 'Regions by class' }, 'en');
 
@@ -36,4 +36,10 @@ test('#986: the two cards choose the mode and say so with an event', () => {
   picker.set('instance');
   assert.equal(picker.node.querySelector('input[value="instance"]').checked, true);
   picker.node.remove();
+});
+
+test('#986: an instance project trains both kinds of model, a semantic one only semantic ones', () => {
+  assert.deepEqual(trainKinds({ task: 'segmentation' }), ['instance', 'semantic']);
+  assert.deepEqual(trainKinds({ task: 'segmentation', segmentation_mode: 'semantic' }), ['semantic']);
+  assert.equal(trainKinds({ task: 'detection' }), null);
 });
