@@ -39,6 +39,8 @@ MAX_ALIASES = 20  # other names kept per image (a repeated upload of the same fi
 _PARSED_LOCK = threading.Lock()
 # file -> (mtime, size), its JSON list and the index id -> item of that list (#902)
 _PARSED: dict[Path, tuple[tuple[int, int], list[dict[str, Any]], dict[str, dict[str, Any]]]] = {}
+# file -> (mtime, size) and the records built from it, shared by the readers that do not change them (#1009)
+_RECORDS: dict[Path, tuple[tuple[int, int], list[ImageRecord]]] = {}
 
 
 def _index(data: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -239,6 +241,28 @@ class Manifest:
             The records, in the order they were added.
         """
         return list(self.load().values())
+
+    def all_readonly(self) -> list[ImageRecord]:
+        """Every image, like :meth:`all`, but built once while the file does not change (#1009).
+
+        For readers that only look (a page of the image list): the records are shared with the next reader.
+
+        Returns:
+            The records, in the order they were added; they must NOT be changed.
+        """
+        key, stamp = self.path.resolve(), _stamp(self.path)
+        with _PARSED_LOCK:
+            cached = _RECORDS.get(key)
+        if stamp is not None and cached is not None and cached[0] == stamp:
+            return cached[1]
+        records = list(self.load().values())  # a write meanwhile changes the stamp: the next reader rebuilds
+        if stamp is not None:
+            with _PARSED_LOCK:
+                _RECORDS.pop(key, None)
+                _RECORDS[key] = (stamp, records)
+                while len(_RECORDS) > MAX_CACHED:
+                    _RECORDS.pop(next(iter(_RECORDS)))
+        return records
 
     def active(self) -> list[ImageRecord]:
         """Images that are not excluded.

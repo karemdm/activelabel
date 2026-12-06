@@ -17,13 +17,14 @@ that group. A classification image counts its first label only, as the distribut
 
 from __future__ import annotations
 
-from collections import Counter
+import threading
+from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from activelabel.curation.distributions import AREA_BUCKETS, COUNT_BUCKETS
 from activelabel.errors import CodedError
-from activelabel.labels import Label
+from activelabel.labels import AnnotationSet, Label
 from activelabel.tasks import Task
 
 ANNOTATED = ("yes", "no")
@@ -174,6 +175,81 @@ def facts_of(labels: Sequence[Label] | None, task: Task | None) -> Facts:
     return Facts(len(found), frozenset(lb.label for lb in found), frozenset(s for s in sizes if s))
 
 
+_MEMO_SIZE = 6  # projects whose facts are kept
+_MEMO: OrderedDict[int, tuple[AnnotationSet, dict[str, Facts]]] = OrderedDict()
+_MEMO_GUARD = threading.Lock()
+
+
+def facts_memo(annotations: AnnotationSet) -> dict[str, Facts]:
+    """The facts of the images of a shared, cached annotation set, kept while that set is the current one.
+
+    ``load_annotations_readonly`` hands out the same object until the file changes, so the facts of an image
+    are worked out once per version of the labels, not on every page of the image list (#1009). The dict
+    starts empty and :func:`facts_for` fills it.
+
+    Args:
+        annotations: The shared set (never a copy that is being edited).
+
+    Returns:
+        Image id to its facts, for the images asked for so far.
+    """
+    with _MEMO_GUARD:
+        hit = _MEMO.get(id(annotations))
+        if hit and hit[0] is annotations:
+            _MEMO.move_to_end(id(annotations))
+            return hit[1]
+        memo: dict[str, Facts] = {}
+        _MEMO[id(annotations)] = (annotations, memo)  # the set is held, so its id is not given to another
+        while len(_MEMO) > _MEMO_SIZE:
+            _MEMO.popitem(last=False)
+        return memo
+
+
+def facts_for(annotations: AnnotationSet | None, ids: Iterable[str]) -> dict[str, Facts]:
+    """The facts of some images, from the memo of their annotation set (see :func:`facts_memo`).
+
+    Args:
+        annotations: The shared annotation set of the project, or None when it has no labels.
+        ids: The images.
+
+    Returns:
+        Image id to its facts.
+    """
+    if annotations is None:
+        return dict.fromkeys(ids, Facts())
+    memo, labels_of, task = facts_memo(annotations), annotations.images, annotations.task
+    out = {}
+    for image_id in ids:
+        found = memo.get(image_id)
+        if found is None:
+            found = memo[image_id] = facts_of(labels_of.get(image_id), task)
+        out[image_id] = found
+    return out
+
+
+def _rejected_by(flt: ImageFilter, facts: Facts) -> list[str]:
+    """The groups of :data:`GROUPS` that leave an image out.
+
+    Args:
+        flt: The filter.
+        facts: The facts of the image.
+
+    Returns:
+        The names of the groups whose values the image does not match.
+    """
+    out = []
+    if flt.annotated and (facts.objects > 0) != (flt.annotated == "yes"):
+        out.append("annotated")
+    if flt.classes and not flt.classes & facts.classes:
+        out.append("classes")
+    low, high = flt.objects_min, flt.objects_max
+    if (low is not None and facts.objects < low) or (high is not None and facts.objects > high):
+        out.append("objects")
+    if flt.size and not flt.size & facts.sizes:
+        out.append("size")
+    return out
+
+
 def keeps(flt: ImageFilter, facts: Facts, skip: str = "") -> bool:
     """Whether a filter keeps an image.
 
@@ -234,14 +310,21 @@ def facets(
         "size": Counter(dict.fromkeys(SIZES, 0)),
     }
     empty = Facts()
+    annotated, by_class, by_count, by_size = out["annotated"], out["classes"], out["objects"], out["size"]
     for image_id in ids:
         fact = facts.get(image_id, empty)
-        if keeps(flt, fact, "annotated"):
-            out["annotated"]["yes" if fact.objects else "no"] += 1
-        if keeps(flt, fact, "classes"):
-            out["classes"].update(fact.classes)
-        if keeps(flt, fact, "objects"):
-            out["objects"][count_bucket(fact.objects)] += 1
-        if keeps(flt, fact, "size"):
-            out["size"].update(fact.sizes)
+        rejected = _rejected_by(flt, fact) if flt.active else []
+        if len(rejected) > 1:  # left out by two groups: no facet counts it
+            continue
+        skip = rejected[0] if rejected else ""  # left out by one group: only that group's facet counts it
+        if skip in ("", "annotated"):
+            annotated["yes" if fact.objects else "no"] += 1
+        if skip in ("", "classes"):
+            for name in fact.classes:
+                by_class[name] += 1
+        if skip in ("", "objects"):
+            by_count[count_bucket(fact.objects)] += 1
+        if skip in ("", "size"):
+            for key in fact.sizes:
+                by_size[key] += 1
     return {group: dict(counts) for group, counts in out.items()}
