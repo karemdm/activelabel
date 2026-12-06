@@ -5,7 +5,7 @@ import { segModePicker } from '../cv/seg_mode.js';
 import { api } from '../shell/api.js';
 import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
-import { chipsInput } from '../shell/widgets.js';
+import { chipsInput, fieldError } from '../shell/widgets.js';
 
 const DRAFT_KEY = 'activelabel.new-project-draft';
 
@@ -76,36 +76,15 @@ export function initNew() {
       segmentation_mode: modes.get(),
     });
   });
-  /* a name that is taken stays marked on its field (not only in a toast that fades) until the name changes (#637) */
+  /* a name that is empty or taken stays marked on its field (not only in a toast that fades) until it changes (#637) */
   const nameField = form.elements.name;
-  const nameError = document.createElement('p');
-  nameError.className = 'hint';
-  nameError.id = 'f-name-error';
-  nameError.setAttribute('role', 'alert');
-  nameError.style.color = 'var(--danger)';
-  nameError.hidden = true;
-  nameField.insertAdjacentElement('afterend', nameError);
-  const clearNameError = () => {
-    nameField.removeAttribute('aria-invalid');
-    nameField.removeAttribute('aria-describedby');
-    nameField.style.borderColor = '';
-    nameError.hidden = true;
-  };
-  const markNameError = (message) => {
-    nameField.setAttribute('aria-invalid', 'true');
-    nameField.setAttribute('aria-describedby', nameError.id);
-    nameField.style.borderColor = 'var(--danger)';
-    nameError.textContent = message;
-    nameError.hidden = false;
-    nameField.focus();
-  };
-  nameField.addEventListener('input', clearNameError);
+  const nameError = fieldError(nameField, 'f-name-error');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = form.elements.name.value.trim();
     if (!name) {
       toastError(new Error(t('new.name_required')));
-      form.elements.name.focus();
+      nameError.show(t('new.name_required'));
       return;
     }
     const task = picker.get();
@@ -116,7 +95,7 @@ export function initNew() {
       (missing === 'new.points_required' ? points : chips.node.querySelector('input')).focus();
       return;
     }
-    clearNameError();
+    nameError.clear();
     btn.disabled = true;
     try {
       const project = await api('POST', '/projects', {
@@ -131,7 +110,7 @@ export function initNew() {
       location.href = `/projects/${project.id}`;
     } catch (err) {
       btn.disabled = false;
-      if (err && err.code === 'project_name_taken') markNameError(err.message);
+      if (err && err.code === 'project_name_taken') nameError.show(err.message);
       else toastError(err);
     }
   });

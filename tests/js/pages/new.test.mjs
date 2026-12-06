@@ -194,3 +194,13 @@ test('a damaged or blocked storage gives an empty form, never an error', () => {
   assert.equal(readDraft(null), null);
   window.dispatchEvent(new window.Event('pagehide'));   // the page without storage saves nothing and does not throw
 });
+
+test('an empty name is marked on its field as well as in the toast (#1053)', async () => {
+  form.elements.name.value = '  ';
+  assert.equal(await sendWith(), null);
+  assert.equal(form.elements.name.getAttribute('aria-invalid'), 'true');
+  assert.equal(form.querySelector('#f-name-error').textContent, 'Give the project a name');
+  assert.equal(form.elements.name.getAttribute('aria-describedby'), 'f-name-error');
+  form.elements.name.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(form.elements.name.hasAttribute('aria-invalid'), false);
+});

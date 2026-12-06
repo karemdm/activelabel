@@ -4,25 +4,64 @@ import { openModal } from './dialogs.js';
 import { add, el, fill, icon } from './dom.js';
 import { num, t, tr } from './i18n.js';
 
+/**
+ * An error message under a form field, marked on the field itself (`aria-invalid` and `aria-describedby`), so a
+ * screen reader reads it and it stays until the field changes; the same pattern in every form.
+ * @param {HTMLElement} field The input (or textarea) the message belongs to.
+ * @param {string} id The id of the message node.
+ * @returns {{show: function(string): void, clear: function(): void}} `show` marks the field and focuses it;
+ *   `clear` removes the mark and the message (it also runs when the field changes).
+ */
+export function fieldError(field, id) {
+  const note = el('p', { class: 'field-error', id, role: 'alert', hidden: true });
+  const described = field.getAttribute('aria-describedby');
+  const clear = () => {
+    field.removeAttribute('aria-invalid');
+    if (described) field.setAttribute('aria-describedby', described);
+    else field.removeAttribute('aria-describedby');
+    note.hidden = true;
+  };
+  field.addEventListener('input', clear);
+  return {
+    show: (message) => {
+      if (!note.parentNode) field.insertAdjacentElement('afterend', note);   // the field may not be in the page yet when this is built
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', described ? `${described} ${id}` : id);
+      note.textContent = message;
+      note.hidden = false;
+      field.focus();
+    },
+    clear,
+  };
+}
+
+/** Longest class name the server accepts (characters). */
+export const MAX_CLASS_NAME = 100;
+
 /** Chips input: type a name and press Enter (or comma); click x to remove. */
 export function chipsInput(id, initial) {
   const items = [...(initial || [])];
   const list = el('ul', { class: 'chips' });
   const input = el('input', { type: 'text', id, autocomplete: 'off', placeholder: t('classes.placeholder'), 'aria-describedby': `${id}-help` });
   const wrap = el('div', { class: 'chips-box' }, list, input);
-  const note = el('p', { class: 'hint', role: 'status' });
+  const note = el('p', { class: 'hint', role: 'status' });  // what was left out, and why
   let hint = input.placeholder;   // the example text, shown only while there is no chip
   /* a name that is already in the list (any case) is not added twice: the note says which ones were left out (#637) */
   const add = (raw) => {
     const repeated = [];
+    const tooLong = [];
     for (const part of String(raw).split(',')) {
       const name = part.trim();
       if (!name) continue;
-      if (items.some((i) => i.toLowerCase() === name.toLowerCase())) {
+      if (name.length > MAX_CLASS_NAME) tooLong.push(`${name.slice(0, 20)}…`);
+      else if (items.some((i) => i.toLowerCase() === name.toLowerCase())) {
         if (!repeated.some((r) => r.toLowerCase() === name.toLowerCase())) repeated.push(name);
       } else items.push(name);
     }
-    note.textContent = repeated.length ? t('classes.repeated', { names: repeated.join(', ') }) : '';
+    note.textContent = [
+      tooLong.length ? t('classes.too_long', { names: tooLong.join(', '), max: MAX_CLASS_NAME }) : '',
+      repeated.length ? t('classes.repeated', { names: repeated.join(', ') }) : '',
+    ].filter(Boolean).join(' ');
     draw();
   };
   const draw = () => {

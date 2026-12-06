@@ -11,7 +11,7 @@ const { QUEUE_ROWS } = await import('../../../src/activelabel/web/static/js/cv/q
 const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, jobRow, projectEvents, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects, workspaceStats } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 
 setMessages({
-  'projects.empty_title': 'No projects yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes',
+  'projects.empty_title': 'No projects yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes', 'projects.targets': 'Targets',
   'projects.model': 'Current model', 'projects.next': 'Next: {step}', 'projects.steps_done': '{n} of {total} steps done',
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Data split',
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
@@ -269,4 +269,11 @@ test('#862: below the list, the running jobs follow the reads of the sidebar que
   /* once the card left the page, a read no longer draws into it */
   send([{ id: 'j2', project_id: 1, project_name: 'Gatos', kind: 'training', status: 'queued', done: 0, total: 0 }]);
   assert.deepEqual(jobs(), []);
+});
+
+test('#1053: the card of a regression project counts targets, not classes', () => {
+  const labels = (task) => [...projectCard({ id: 5, name: 'Age', task, classes: ['age', 'height'] }).querySelectorAll('.pc-meta dt')].map((n) => n.textContent);
+  assert.ok(labels('regression').includes('Targets'));
+  assert.ok(!labels('regression').includes('Classes'));
+  assert.ok(labels('detection').includes('Classes'));
 });
