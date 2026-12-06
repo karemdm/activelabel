@@ -1580,7 +1580,13 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ov-split { flex: 1 1 8rem; height: 8px; margin-left: auto; }
 .ov-legend { font-size: var(--text-xs); color: var(--text-secondary); }
 .ov-rows .ov-n { margin-left: auto; }
-.ov-models .ov-name { order: 9; flex-basis: 100%; }   /* the name on its own line: a narrow card keeps it whole */
+.ov-models .ov-name, .ov-training .ov-name { order: 9; flex-basis: 100%; }   /* the name on its own line: a narrow card keeps it whole */
+.ov-curve { margin: var(--space-3) 0 0; }
+.ov-spark { display: block; width: 100%; height: 40px; overflow: visible; }
+.ov-spark polyline, .ov-spark path { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ov-spark .ov-spark-end { stroke-width: 6; stroke-linecap: round; }
+.ov-act-name { font-weight: 500; }
+.ov-rows .ov-when { margin-left: auto; }
 @media (max-width: 960px) {
   .ov-pipeline { grid-template-columns: 1fr; }
   .ov-group + .ov-group { border-left: 0; border-top: 1px solid var(--border-subtle); }

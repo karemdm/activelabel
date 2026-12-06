@@ -219,7 +219,9 @@ and a panel that opens over the page (the queue, the search) close it.
    card (annotated images, coverage, objects, the rarest class and the objects per class in the class
    colours) and the *Curation* card (images per kind of problem), both from `GET /projects/{id}/summary`;
    then the *Dataset versions* card (the three newest versions with their split bar) and the *Models* card
-   (the current model first, with its kind and validation metric), from the lists those steps read.
+   (the current model first, with its kind and validation metric), from the lists those steps read; and the
+   *Training* card (the run going on or the last one, with a mini curve of its validation metric per epoch)
+   and the *Recent activity* card (the newest jobs of the project).
    Texts and dialogs share one pattern (title with a close button, both staying in view, sticky footer,
    Cancel focused in destructive ones, touch targets of at least 36 px and 44 × 44 px on a phone, text of at
    least 12 px). The steps (the three below,

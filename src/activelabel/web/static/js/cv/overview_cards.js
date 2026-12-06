@@ -1,14 +1,15 @@
 /* The cards of the overview (#861). From GET /projects/{id}/summary: the health of the data (annotated images,
  * coverage, objects, the rarest class and the objects per class in the colours of the classes) and the open
  * problems of the curation by kind. From the lists the steps already read (ctx.versions, ctx.models): the newest
- * versions of the dataset with their split, and the models with the current one first. Each card leads to its
- * step and says it briefly when it has nothing. */
+ * versions of the dataset with their split, and the models with the current one first; from ctx.runs and
+ * ctx.jobs: the training going on (or the last one) with a mini curve of its validation metric, and the newest
+ * jobs of the project. Each card leads to its step and says it briefly when it has nothing. */
 import { barList, SHOWN } from './distributions.js';
 import { issueName, ISSUES, partName } from './names.js';
 import { isOwn } from './own_model.js';
 import { classColour } from './viewer_labels.js';
 import { el, icon } from '../shell/dom.js';
-import { nf1, nf3, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtDateTime, nf1, nf3, num, t, tn, tr } from '../shell/i18n.js';
 import { emptyState, statusBadge } from '../shell/widgets.js';
 
 export const CARD_ROWS = 3;   // the newest versions and the models a card lists; the step has them all
@@ -208,4 +209,119 @@ export function modelsCard(models, counts, showTab) {
   if (!models.length) return card(emptyState('star', { text: t('ovc.models_none'), compact: true }));
   const shown = models.slice().sort((a, b) => (Number(!!b.current) - Number(!!a.current)) || b.number - a.number).slice(0, CARD_ROWS);
   return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map(modelRow)));
+}
+
+const RUN_ACTIVE = (r) => r.status === 'queued' || r.status === 'running';
+const SVG = 'http://www.w3.org/2000/svg';
+const SPARK = { w: 160, h: 40, pad: 3 };   // the box of the mini curve, in its own units
+
+/**
+ * The run the training card shows: the one training or waiting, else the newest (the list is newest first).
+ * @param {object[]|undefined} runs The runs of the project.
+ * @returns {object|null} The run, or null without runs.
+ */
+export function shownRun(runs) {
+  if (!runs || !runs.length) return null;
+  return runs.find(RUN_ACTIVE) || runs[0];
+}
+
+/** The metric of a run: the one its configuration chose, else the one of its results. */
+const runMetric = (r) => r.metric || (r.results && r.results.metric) || '';
+
+/**
+ * The points of the mini curve: the validation metric of the run per epoch (its own key, else the first
+ * validation value that is not the loss), only the finite ones.
+ * @param {object[]|null} rows The metrics per epoch (GET /projects/{id}/runs/{n}).
+ * @param {string} metric The metric of the run.
+ * @returns {{key: string, points: number[][]}} The key read and its [epoch, value] points.
+ */
+export function curvePoints(rows, metric) {
+  const list = Array.isArray(rows) ? rows : [];
+  const key = list.some((x) => `val_${metric}` in x) ? `val_${metric}`
+    : (Object.keys(list[list.length - 1] || {}).find((k) => k.startsWith('val_') && k !== 'val_loss') || '');
+  const points = key ? list.map((x, i) => [x.epoch ?? i + 1, x[key]]).filter(([e, v]) => Number.isFinite(e) && Number.isFinite(v)) : [];
+  return { key, points };
+}
+
+/**
+ * A mini curve: a line through the points, scaled to its box, with the last point marked; null with fewer
+ * than two points. It is a picture for the eye; its words are in `label`.
+ * @param {number[][]} points The [x, y] points.
+ * @param {string} label What the curve shows, for a screen reader.
+ * @returns {SVGElement|null} The curve.
+ */
+export function sparkline(points, label) {
+  if (!points || points.length < 2) return null;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+  const X = (x) => SPARK.pad + ((x - x0) / ((x1 - x0) || 1)) * (SPARK.w - 2 * SPARK.pad);
+  const Y = (y) => (y1 === y0 ? SPARK.h / 2 : SPARK.h - SPARK.pad - ((y - y0) / (y1 - y0)) * (SPARK.h - 2 * SPARK.pad));
+  const node = (tag, attrs) => {
+    const n = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    return n;
+  };
+  const svg = node('svg', { class: 'ov-spark', viewBox: `0 0 ${SPARK.w} ${SPARK.h}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label });
+  svg.append(node('polyline', { points: points.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ') }));
+  const [lx, ly] = points[points.length - 1];   // a round cap of no length: a dot the stretched box keeps round
+  svg.append(node('path', { class: 'ov-spark-end', d: `M${X(lx).toFixed(1)} ${Y(ly).toFixed(1)}h0` }));
+  return svg;
+}
+
+/** The state of a run in words, as in the Training step. */
+function runState(r) {
+  if (r.status === 'running') return r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
+  return tr(`tr.st_${r.status}`, String(r.status));
+}
+
+/**
+ * The training card: the run going on (or the last one) with its state, its model, its best validation value
+ * and a mini curve of that metric per epoch when it has two epochs or more.
+ * @param {object[]|undefined} runs The runs of the project (undefined while not read yet).
+ * @param {object} counts The counts of the project (active).
+ * @param {(step: string) => void} showTab Opens a step.
+ * @param {object[]|null} [metrics] The metrics per epoch of the run shown, when read.
+ * @param {string} [modelLabel] The name of its model in the catalog, when read (else its id).
+ * @returns {HTMLElement} The card.
+ */
+export function trainingCard(runs, counts, showTab, metrics = null, modelLabel = '') {
+  const head = cardHead(t('step.training'), runs && runs.length ? statusBadge('', tn('status.runs', runs.length)) : null,
+    counts.active > 0 ? { label: t('ovc.open_training'), step: 'training' } : null, showTab);
+  const card = (...body) => el('section', { class: 'card ov-card ov-training' }, head, ...body);
+  if (!runs) return card(el('p', { class: 'muted' }, t('common.loading')));
+  const r = shownRun(runs);
+  if (!r) return card(emptyState('chart', { text: t('ovc.training_none'), compact: true }));
+  const metric = runMetric(r);
+  const name = tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '));
+  const best = r.best && Number.isFinite(r.best.value) ? r.best.value : null;
+  const { points } = curvePoints(metrics, metric);
+  const curve = sparkline(points, t('ovc.curve_label', { metric: name, n: num(points.length) }));
+  return card(
+    el('ul', { class: 'ov-list ov-rows' }, el('li', null,
+      el('span', { class: 'ov-key' }, t('tr.run_n', { n: r.number })),
+      statusBadge(r.status, runState(r)),
+      el('span', { class: 'ov-sub ov-name', title: modelLabel || r.model || '' }, modelLabel || r.model || ''),
+      best != null ? el('span', { class: 'ov-n', title: name }, nf3.format(best)) : null)),
+    curve ? el('figure', { class: 'ov-curve' }, curve,
+      el('figcaption', { class: 'ov-sub' }, t('ovc.curve_caption', { metric: name }))) : null);
+}
+
+/**
+ * The recent activity card: the newest CARD_ROWS jobs of the project with their kind, state and time.
+ * @param {object[]|undefined} jobs The jobs of the project (undefined while not read yet).
+ * @returns {HTMLElement} The card.
+ */
+export function activityCard(jobs) {
+  const head = cardHead(t('ovc.activity'), null, null, () => {});
+  const card = (...body) => el('section', { class: 'card ov-card ov-activity' }, head, ...body);
+  if (!jobs) return card(el('p', { class: 'muted' }, t('common.loading')));
+  if (!jobs.length) return card(emptyState('list', { text: t('ovc.activity_none'), compact: true }));
+  const when = (j) => j.finished || j.started || j.created || '';
+  const shown = jobs.slice().sort((a, b) => String(when(b)).localeCompare(String(when(a)))).slice(0, CARD_ROWS);
+  return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map((j) => el('li', null,
+    el('span', { class: 'ov-act-name' }, tr(`job.kind.${j.kind}`, String(j.kind))),
+    statusBadge(j.status, tr(`job.status.${j.status}`, String(j.status))),
+    when(j) ? el('span', { class: 'ov-sub ov-when' }, fmtDateTime(when(j))) : null))));
 }
