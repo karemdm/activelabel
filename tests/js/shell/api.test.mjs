@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadApp, messages } from '../helpers/load-app.mjs';
 import { api, jobFailure, nameErrorParams, errorParams } from '../../../src/activelabel/web/static/js/shell/api.js';
 import { setMessages } from '../../../src/activelabel/web/static/js/shell/i18n.js';
+import { isConnected } from '../../../src/activelabel/web/static/js/shell/online.js';
 
 const en = await loadApp('en');
 const pt = await loadApp('pt');
@@ -123,4 +124,20 @@ test('jobFailure uses the error code when its text exists, else the server text'
 test('nameErrorParams adds a way to name a param', () => {
   nameErrorParams({ shade: (s) => `<${s}>` });
   assert.deepEqual(errorParams({ shade: 'dark' }), { shade: '<dark>' });
+});
+
+test('#868: a call that reaches no server, or a gateway with no code of ours, marks the page offline; an answer, online', async () => {
+  setMessages({ 'common.network_error': 'No connection' }, 'en');
+  const { error } = await withFetch(new TypeError('Failed to fetch'), () => api('GET', '/x'));
+  assert.equal(error.offline, true);
+  assert.equal(isConnected(), false);
+  await withFetch({ status: 200, body: '{}' }, () => api('GET', '/x'));
+  assert.equal(isConnected(), true);
+  const { error: gateway } = await withFetch({ status: 502, body: '' }, () => api('GET', '/x'));
+  assert.equal(gateway.offline, true);
+  assert.equal(isConnected(), false);
+  /* a 503 with a code of ours is an answer of the server (FiftyOne did not answer), not a lost connection */
+  const { error: ours } = await withFetch({ status: 503, body: '{"code": "fiftyone_unavailable"}' }, () => api('GET', '/x'));
+  assert.equal(ours.offline, false);
+  assert.equal(isConnected(), true);
 });

@@ -1,6 +1,8 @@
 /* One loop for every screen that asks the server again and again while something runs (a job, an analysis, the
    queue): it never has two requests in flight, waits while the browser tab is hidden and asks once when the person
-   comes back, and stops by itself when the work is over, the node left the page or the server keeps failing. */
+   comes back, reads at once when the server answers again after being away, and stops by itself when the work is
+   over, the node left the page or the server keeps failing. */
+import { onConnection } from './online.js';
 
 /**
  * Makes a poller around a function that reads the state once.
@@ -26,6 +28,7 @@ export function poll(tick, { every = 2000, retry, tries = 3, node = null, onErro
   let waiting = false;   // a timer fell due while the tab was hidden
   let queued = null;     // someone asked for a read while one was in flight
   let fails = 0;
+  let unlisten = null;   // the call back when the server answers again
   const FAILED = Symbol('failed');
 
   const wait = (result) => (typeof every === 'function' ? every(result) : every);
@@ -40,10 +43,15 @@ export function poll(tick, { every = 2000, retry, tries = 3, node = null, onErro
     if (waiting && !document.hidden) { waiting = false; cycle(); }
   }
 
+  function onBack(up) {
+    if (up && active && !busy && !document.hidden) { clear(); cycle(); }
+  }
+
   function halt() {
     active = false;
     clear();
     document.removeEventListener('visibilitychange', onVisible);
+    if (unlisten) { unlisten(); unlisten = null; }
   }
 
   function arm(ms) {
@@ -89,6 +97,7 @@ export function poll(tick, { every = 2000, retry, tries = 3, node = null, onErro
     start(delay = 0) {
       clear();
       if (!active) document.addEventListener('visibilitychange', onVisible);
+      if (!unlisten) unlisten = onConnection(onBack);
       active = true;
       if (delay > 0) { arm(delay); return Promise.resolve(); }
       return cycle();

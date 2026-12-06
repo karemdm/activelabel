@@ -245,7 +245,7 @@ export function createActivities(page) {
 
   async function readJobs() {
     const data = await api('GET', `/projects/${projectId}/jobs`);
-    if (ctx.pollFailing) { ctx.pollFailing = false; toast(t('jobs.back_online'), 'info', 3000); }
+    ctx.pollFailing = false;   // the connection warning says when the server is back (shell/connection.js)
     const jobs = Array.isArray(data) ? data : (data && data.jobs) || [];
     ctx.jobs = jobs;
     if (!ctx.jobsSeen) {  // a sync finished before this page was opened is old news: its result card is not shown again

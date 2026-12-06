@@ -153,3 +153,20 @@ test('#867: the queue keeps the times the scheduler gives', () => {
   const rows = rowsFromQueue({ items: [{ id: 'a', kind: 'training', status: 'running', started: 's', eta_seconds: 5, wait_seconds: null }] });
   assert.deepEqual([rows[0].started, rows[0].eta_seconds, rows[0].wait_seconds], ['s', 5, null]);
 });
+
+test('#868: a queue that could not be read says so, not "nothing running"', async () => {
+  setMessages({ 'queue.failed': 'Could not read the queue.', 'queue.empty': 'Nothing running.' }, 'en');
+  document.body.innerHTML = '<aside id="sidebar"><button type="button" id="queue-toggle" aria-expanded="false"></button></aside>';
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  const panel = initQueue();
+  try {
+    panel.open();
+    assert.ok(await until(() => document.querySelector('.queue-failed')));
+    assert.equal(document.querySelector('.queue-failed').textContent, 'Could not read the queue.');
+    panel.close(false);
+  } finally {
+    panel.stop();
+    globalThis.fetch = real;
+  }
+});
