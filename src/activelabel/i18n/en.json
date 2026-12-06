@@ -3125,5 +3125,13 @@
   "rt.view_table": "As a table",
   "rt.view_cards": "As cards",
   "rt.csv": "Export CSV",
-  "rt.none": "No run matches this filter."
+  "rt.none": "No run matches this filter.",
+  "rl.title": "Name, tags and note",
+  "rl.edit": "Edit",
+  "rl.name": "Name",
+  "rl.tags": "Tags",
+  "rl.note": "Note",
+  "rl.tags_help": "Separate the tags with commas.",
+  "rl.empty": "No name, tags or note. Use Edit to find this run later.",
+  "rl.saved": "Name, tags and note saved."
 }
