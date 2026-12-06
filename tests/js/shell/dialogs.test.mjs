@@ -17,7 +17,7 @@ if (!proto.close) {
   };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { once, menuButton, choiceDialog, confirmDialog, closeOpenDialogs, returnFocus, openModal, fieldsChanged, markClean, isDirty, dirtyDialogOpen, requestClose } = await import(
+const { once, menuButton, choiceDialog, confirmDialog, closeOpenDialogs, returnFocus, openModal, fieldsChanged, markClean, isDirty, dirtyDialogOpen, requestClose, guardDialog } = await import(
   '../../../src/activelabel/web/static/js/shell/dialogs.js'
 );
 
@@ -212,6 +212,36 @@ test('a dialog opened without dirty never asks (#852)', async () => {
   input.value = 'changed';
   assert.equal(isDirty(dlg), false);
   assert.equal(escape(dlg), true);
+  dlg.close();
+  dlg.remove();
+});
+
+test('guardDialog guards a dialog that opens itself, once, with its own test (#852)', async () => {
+  let typed = false;
+  const dlg = document.createElement('dialog');
+  dlg.append(document.createElement('input'));
+  document.body.append(dlg);
+  dlg.showModal();
+  guardDialog(dlg, () => typed);
+  guardDialog(dlg, () => true);   // a second call keeps the first test
+  assert.equal(isDirty(dlg), false);
+  assert.equal(escape(dlg), true, 'nothing typed: Esc closes as before');
+  typed = true;
+  assert.equal(escape(dlg), false);
+  question().close('ok');
+  await tick();
+  assert.equal(dlg.open, false);
+  dlg.remove();
+});
+
+test('an Esc the browser does not let the page hold closes without a question about a gone dialog (#852)', () => {
+  const dlg = document.createElement('dialog');
+  dlg.append(document.createElement('input'));
+  document.body.append(dlg);
+  dlg.showModal();
+  guardDialog(dlg, () => true);
+  dlg.dispatchEvent(new window.Event('cancel', { cancelable: false }));
+  assert.equal(question(), null);
   dlg.close();
   dlg.remove();
 });
