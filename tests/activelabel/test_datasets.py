@@ -1268,3 +1268,13 @@ def test_a_version_of_a_project_without_attributes_has_an_empty_list(tmp_path):
     pdir, project = build(tmp_path, balanced(30))
     DatasetStore(pdir).create(plan(pdir, project))
     assert DatasetStore(pdir).read(1)["attributes"] == []
+
+
+def test_poses_with_another_number_of_points_than_the_project_names_are_left_out(tmp_path):
+    """#992: the split took the most common count of the labels, so 4 points passed in a project of 3."""
+    pose = [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(4)])]
+    pdir, project = build_with(tmp_path, "keypoints", {f"p{k:02d}": list(pose) for k in range(14)})
+    named = ProjectStore(pdir.parent).update(project.id, keypoint_names=["a", "b", "c"])
+    with pytest.raises(CodedError) as caught:
+        plan(pdir, named)
+    assert caught.value.code == "no_usable_labels"

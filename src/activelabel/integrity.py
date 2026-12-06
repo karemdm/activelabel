@@ -5,6 +5,7 @@
 - images whose original file is gone from the project folder (deleted or moved outside the app);
 - dataset versions with images that left the project (a deleted task or image, #875) or whose file is gone;
 - annotations of image ids the project does not have;
+- poses with another number of points than the project's named points (#992);
 - thumbnails of image ids the project does not have (left in the thumbnail cache).
 
 The report is a plain dict (:meth:`IntegrityReport.as_dict`), so the API and a diagnostic package can carry it
@@ -22,7 +23,15 @@ from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.images.ingest import thumbnail
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Progress
-from activelabel.labels import load_annotations_readonly
+from activelabel.labels import (
+    KEYPOINTS_COUNT_MISMATCH,
+    AnnotationSet,
+    geometry_problem,
+    load_annotations_readonly,
+)
+from activelabel.projects import Project
+from activelabel.storage import read_json
+from activelabel.tasks import Task
 
 
 @dataclass
@@ -61,6 +70,8 @@ class IntegrityReport:
         missing_files: ``{id, name}`` of the images whose original file is gone.
         versions: the dataset versions with problems, by number.
         orphan_annotations: image ids that have annotations but are not in the project.
+        keypoints_mismatch: image ids with a pose whose number of points is not the project's (its named
+            points); the dataset split leaves those poses out.
         orphan_thumbnails: how many thumbnails belong to no image of the project.
     """
 
@@ -68,18 +79,20 @@ class IntegrityReport:
     missing_files: list[dict[str, str]] = field(default_factory=list)
     versions: list[VersionProblem] = field(default_factory=list)
     orphan_annotations: list[str] = field(default_factory=list)
+    keypoints_mismatch: list[str] = field(default_factory=list)
     orphan_thumbnails: int = 0
 
     @property
     def ok(self) -> bool:
         """True when nothing points to a missing image or file (stray thumbnails do not count: only cache)."""
-        return not (self.missing_files or self.versions or self.orphan_annotations)
+        return not (self.missing_files or self.versions or self.orphan_annotations or self.keypoints_mismatch)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
 
         Returns:
-            ``{ok, images, missing_files, versions, orphan_annotations, orphan_thumbnails}``.
+            ``{ok, images, missing_files, versions, orphan_annotations, keypoints_mismatch,
+            orphan_thumbnails}``.
         """
         return {
             "ok": self.ok,
@@ -87,6 +100,7 @@ class IntegrityReport:
             "missing_files": self.missing_files,
             "versions": [v.as_dict() for v in self.versions],
             "orphan_annotations": self.orphan_annotations,
+            "keypoints_mismatch": self.keypoints_mismatch,
             "orphan_thumbnails": self.orphan_thumbnails,
         }
 
@@ -135,6 +149,27 @@ def _stray_thumbnails(project_dir: Path, known: set[str]) -> list[Path]:
     return [p for p in thumbs.glob("*.jpg") if p.stem not in known]
 
 
+def keypoint_mismatches(project_dir: Path, annotations: AnnotationSet) -> list[str]:
+    """Ids of the images with a pose whose number of points is not the one of the project's named points.
+
+    Args:
+        project_dir: folder of the project (its ``project.json`` holds the point names).
+        annotations: the project's labels.
+
+    Returns:
+        The ids, sorted; empty when the project has no named points or its labels are of another task.
+    """
+    data = read_json(project_dir / "project.json")
+    points = Project.from_dict(data).keypoint_count() if data else None
+    if points is None or annotations.task is not Task.KEYPOINTS:
+        return []
+    return sorted(
+        image_id
+        for image_id, items in annotations.images.items()
+        if any(geometry_problem(Task.KEYPOINTS, lb, points) == KEYPOINTS_COUNT_MISMATCH for lb in items)
+    )
+
+
 def missing_file_ids(project_dir: Path) -> list[str]:
     """Ids of the images of a project whose original file is gone.
 
@@ -167,6 +202,7 @@ def check_project(project_dir: Path) -> IntegrityReport:
     annotations = load_annotations_readonly(project_dir)
     if annotations:
         report.orphan_annotations = sorted(i for i in annotations.images if i not in known)
+        report.keypoints_mismatch = keypoint_mismatches(project_dir, annotations)
     report.orphan_thumbnails = len(_stray_thumbnails(project_dir, known))
     return report
 

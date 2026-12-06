@@ -23,6 +23,9 @@ CHANGE_TASK = "change_task_and_import"
 CONVERT = "convert_and_import"
 DISCARD = "discard"
 CONVERTIBLE_TO_DETECTION = (Task.SEGMENTATION, Task.KEYPOINTS)
+#: Poses with another number of points than the project's named points (#992); without names the count is
+#: compared with the most common one of the file (``keypoints_count_mismatch``).
+KEYPOINTS_SCHEMA_MISMATCH = "keypoints_schema_mismatch"
 
 
 def validate(result: ParseResult, project: Project) -> ValidationReport:
@@ -36,6 +39,7 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     Labels without the shape the task needs (a box in a segmentation file, a pose with another number of
     points than most, a regression image with two values of one target) are reported as ``no_geometry`` /
     ``keypoints_count_mismatch`` / ``repeated_target`` / ``value_invalid`` warnings, with the number
+    (a pose project with named points expects one point per name: ``keypoints_schema_mismatch``)
     and example image ids; :func:`activelabel.annotations.importer.apply` leaves them out.
 
     Args:
@@ -75,12 +79,14 @@ def validate(result: ParseResult, project: Project) -> ValidationReport:
     if inferred is not None and (
         matches or not converts
     ):  # labels the task cannot use are left out on import
-        found = validate_labels(inferred, result.labels)
+        points = project.keypoint_count() if matches else None
+        found = validate_labels(inferred, result.labels, keypoints=points)
         reported = {p.code for p in problems}  # the parser already reports a value that is not a number
         for code in (NO_GEOMETRY, KEYPOINTS_COUNT_MISMATCH, REPEATED_TARGET, VALUE_INVALID):
             if found.counts[code] and code not in reported:
-                level, message = PROBLEMS[code]
-                problems.append(Problem(level, code, message, found.counts[code], found.examples[code]))
+                shown = KEYPOINTS_SCHEMA_MISMATCH if code == KEYPOINTS_COUNT_MISMATCH and points else code
+                level, message = PROBLEMS[shown]
+                problems.append(Problem(level, shown, message, found.counts[code], found.examples[code]))
     can_import = bool(labels) and not any(p.level == "error" for p in problems)
     options = [DISCARD]
     if can_import and inferred is not None:

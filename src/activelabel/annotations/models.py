@@ -59,6 +59,10 @@ PROBLEMS: dict[str, tuple[str, str]] = {
         "warning",
         "Some objects have a different number of keypoints than the others and were skipped.",
     ),
+    "keypoints_schema_mismatch": (
+        "warning",
+        "Some objects have another number of keypoints than the project's points and were skipped.",
+    ),
     "invalid_annotation": ("warning", "Some annotations are malformed and were skipped."),
     "frames_not_in_task": ("warning", "Some annotations are on frames that the task does not use."),
     "frame_number_missing": ("warning", "Some entries have no frame number and were skipped."),

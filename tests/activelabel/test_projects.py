@@ -180,3 +180,11 @@ def test_a_project_made_before_the_attributes_still_opens(tmp_path):
     again = store.get(project.id)
     assert again.attributes == [] and again.attribute_specs() == []
     assert store.update(project.id, description="x").attributes == []
+
+
+def test_the_keypoint_count_is_the_number_of_named_points(tmp_path):
+    store = ProjectStore(tmp_path)
+    pose = store.create("Pose", "", Task.KEYPOINTS, ["a"])
+    assert pose.keypoint_count() is None
+    assert store.update(pose.id, keypoint_names=["n", "l", "r"]).keypoint_count() == 3
+    assert store.create("Boxes", "", Task.DETECTION, ["a"]).keypoint_count() is None

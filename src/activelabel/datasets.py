@@ -1237,7 +1237,7 @@ def regression_strata(
 
 
 def usable_labels(
-    task: Task, labels: dict[str, list[Label]]
+    task: Task, labels: dict[str, list[Label]], keypoints: int | None = None
 ) -> tuple[dict[str, list[Label]], dict[str, Any]]:
     """Keep the labels a task can train on (see :func:`activelabel.labels.geometry_problem`).
 
@@ -1249,6 +1249,8 @@ def usable_labels(
     Args:
         task: the kind of task (project type) that sets the shape a label needs.
         labels: image id -> its labels.
+        keypoints: points a pose must have (the project's named points, #992); None takes the most common
+            count among the labels.
 
     Returns:
         The usable labels per image and ``{"unusable": labels dropped, "keypoints": expected number of
@@ -1256,7 +1258,7 @@ def usable_labels(
         (``labels_without_geometry``, ``keypoints_count_mismatch``, ``multiple_classes``) giving ``count`` and
         up to 5 ``examples`` (image ids).
     """
-    expected = (
+    expected = keypoints or (
         common_count(len(lb.keypoints or []) for items in labels.values() for lb in items)
         if task is Task.KEYPOINTS
         else None
@@ -1530,7 +1532,9 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
             if i in manifest and manifest[i].status == ACTIVE
         )
     )
-    labels, problems = usable_labels(project.task, {i: people[i] for i in chosen if people.get(i)})
+    labels, problems = usable_labels(
+        project.task, {i: people[i] for i in chosen if people.get(i)}, project.keypoint_count()
+    )
     candidates = [i for i in chosen if labels.get(i) or (options.background and not people.get(i))]
     if labelled_only:
         candidates = [i for i in candidates if labels.get(i)]
@@ -1789,7 +1793,8 @@ def stale_counts(
         counts["excluded"] = sum(1 for i in gone_or_out if i in status)
         counts["restored"] = sum(1 for i in data.get("excluded_at_creation") or [] if status.get(i) == ACTIVE)
         ids -= gone_or_out
-    current, _ = usable_labels(Task(data["type"]), {i: people[i] for i in ids if people.get(i)})
+    points = len((data.get("keypoints") or {}).get("names") or []) or None  # the split's rule (#992)
+    current, _ = usable_labels(Task(data["type"]), {i: people[i] for i in ids if people.get(i)}, points)
     frozen = data.get("labels") or {}
     for image_id in ids:
         before = _label_hash(frozen.get(image_id))

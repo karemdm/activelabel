@@ -74,6 +74,17 @@ class Project:
         """
         return specs_of(self.attributes)
 
+    def keypoint_count(self) -> int | None:
+        """How many points a pose of this project has: one per named point (#992).
+
+        Returns:
+            The number of point names of a pose project; None when the points are not named or the project
+            is of another task (then the most common count among the labels is the expected one).
+        """
+        if self.task is not Task.KEYPOINTS or not self.keypoint_names:
+            return None
+        return len(self.keypoint_names)
+
     def keypoint_schema(self) -> dict[str, Any]:
         """The keypoint names, left/right pairs and skeleton, as the API and the dataset versions carry them.
 

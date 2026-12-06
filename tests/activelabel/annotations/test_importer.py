@@ -528,3 +528,12 @@ def test_apply_add_fills_images_without_annotations_and_appends_to_the_others(pr
     final = load_annotations(store.dir(project.id)).images
     assert len(final[ids["a.png"]]) == 2 and len(final[ids["b.png"]]) == 1
     assert summary["classes_added"] == [] and summary["images_added"] == 2
+
+
+def test_poses_with_another_number_of_points_than_the_project_are_left_out(proj):
+    """#992: 4 points per pose were imported into a project whose poses have 3 named points."""
+    store, project, _ = proj
+    _import_pose(proj, _coco_pose(["a", "b", "c", "d"], points=4), project_names=["a", "b", "c"])
+    annotations = load_annotations(store.dir(project.id))
+    assert not any(annotations.images.values()) if annotations else True
+    assert store.get(project.id).keypoint_names == ["a", "b", "c"]

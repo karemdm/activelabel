@@ -96,3 +96,14 @@ def test_regression_repeated_target_is_a_warning(tmp_path):
     report = validate(result, project)
     found = next(p for p in report.problems if p.code == "repeated_target")
     assert found.level == "warning" and found.count == 1
+
+
+def test_poses_are_checked_against_the_named_points_of_the_project(tmp_path):
+    """#992: the check compared the poses with each other only, so a file of 4 points showed no problem."""
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="keypoints", classes=["cat"])
+    named = store.update(project.id, keypoint_names=["a", "b", "c"])
+    pose = Label("cat", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(4)])
+    result = ParseResult("coco", {manifest.all()[0].id: [pose]}, ["cat"], ["pose.json"], 1)
+    found = next(p for p in validate(result, named).problems if p.code == "keypoints_schema_mismatch")
+    assert found.level == "warning" and found.count == 1
+    assert not [p for p in validate(result, project).problems if p.code.startswith("keypoints_")]
