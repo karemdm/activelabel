@@ -146,7 +146,7 @@ test('a large map draws small squares, one fill colour at a time, and the canvas
   const { canvas, calls } = recordingCanvas();
   const xy = Array.from({ length: 30000 }, (_, i) => [(i % 100) / 100, (i % 77) / 77]);
   drawMap(canvas, { xy, group: xy.map((_, i) => (i % 3 === 0 ? -1 : 0)) });
-  assert.equal(calls.filter((c) => c[0] === 'fillRect').length, 30000);
+  assert.equal(calls.filter((c) => c[0] === 'fillRect').length, MAP_DRAWN);   // a sample, still squares (#902)
   assert.equal(calls.filter((c) => c[0] === 'set' && c[1] === 'fillStyle').length, 2);
   const labelled = mapCanvas();
   labelled.show({ xy: [[0, 0], [1, 1]], group: [0, 0] });

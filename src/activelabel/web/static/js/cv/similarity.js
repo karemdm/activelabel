@@ -188,7 +188,7 @@ export function drawMap(canvas, points) {
     if (!byColour.has(token)) byColour.set(token, []);
     byColour.get(token).push(point);
   });
-  const r = dotRadius(xy.length) * side / MAP_SIZE;
+  const r = dotRadius(((points && points.xy) || []).length) * side / MAP_SIZE;   // the size of the whole map, sampled or not
   ctx.globalAlpha = 0.85;
   for (const [token, dots] of byColour) {
     ctx.fillStyle = resolvedColour(token, canvas);
