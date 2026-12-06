@@ -11,7 +11,15 @@ from activelabel.annotations.models import ParseResult
 from activelabel.annotations.parsing import detect_format, parse
 from activelabel.annotations.staging import discard_staged, get_target, load_staged
 from activelabel.annotations.target import build_target
-from activelabel.annotations.validation import CHANGE_TASK, CONVERT, DISCARD, IMPORT, to_detection, validate
+from activelabel.annotations.validation import (
+    CHANGE_TASK,
+    CONVERT,
+    DISCARD,
+    IMPORT,
+    to_detection,
+    validate,
+    without_shapes,
+)
 from activelabel.attributes import clean_label, merge_specs, specs_of
 from activelabel.backups import make_backup
 from activelabel.errors import CodedError
@@ -276,7 +284,9 @@ def apply(
         raise ValueError("The type of these annotations could not be recognised.")
     task = Task(report.inferred_task) if action == CHANGE_TASK else project.task
 
-    labels = {k: [replace(lb) for lb in v] for k, v in result.labels.items()}
+    labels = {
+        k: [replace(lb) for lb in v] for k, v in without_shapes(result.labels, report.shapes_ignored).items()
+    }
     converted = 0
     if action == CONVERT:
         for key, items in labels.items():

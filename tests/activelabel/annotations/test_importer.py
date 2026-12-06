@@ -34,7 +34,7 @@ def coco_file(task="seg"):
             {"id": 2, "file_name": "b.png", "width": 100, "height": 50},
         ],
         "categories": [{"id": 1, "name": "Cat"}],
-        "annotations": [ann, {"image_id": 2, "category_id": 1, "bbox": [0, 0, 10, 10]}],
+        "annotations": [ann, {**ann, "image_id": 2}],
     }
     return ("labels.json", io.BytesIO(json.dumps(data).encode()))
 
@@ -105,7 +105,7 @@ def test_apply_merge_keeps_existing(proj):
     assert summary["images_kept"] == 1 and summary["images_added"] == 1
     images = load_annotations(store.dir(project.id)).images  # type: ignore[union-attr]
     assert images[ids["a.png"]][0].bbox == [0, 0, 1, 1]
-    assert images[ids["b.png"]][0].bbox == pytest.approx([0, 0, 0.1, 0.2])
+    assert images[ids["b.png"]][0].bbox == pytest.approx([0, 0, 0.5, 0.5])
 
 
 def test_apply_discard(proj):
@@ -543,3 +543,20 @@ def test_poses_with_another_number_of_points_than_the_project_are_left_out(proj)
     annotations = load_annotations(store.dir(project.id))
     assert not any(annotations.images.values()) if annotations else True
     assert store.get(project.id).keypoint_names == ["a", "b", "c"]
+
+
+def test_mixed_shapes_import_only_the_ones_of_the_project_task(proj):
+    """#1032: the shapes that do not fit are left out, as the check said."""
+    store, project, manifest = proj
+    xml = (
+        '<annotations><image id="0" name="a.png" width="100" height="50">'
+        '<box label="cat" xtl="10" ytl="5" xbr="30" ybr="15"/>'
+        '<polygon label="cat" points="0,0;50,0;50,25"/>'
+        '<points label="cat" points="10,10;20,20" occluded="0"/></image></annotations>'
+    )
+    token = stage(store.dir(project.id), [("a.xml", io.BytesIO(xml.encode()))])
+    summary = apply(store, project.id, manifest, token, "import")
+    saved = load_annotations(store.dir(project.id))
+    assert summary["task"] == "detection" and summary["labels_dropped"] == {}
+    labels = saved.images[manifest.all()[0].id]
+    assert len(labels) == 1 and not labels[0].polygons and not labels[0].keypoints

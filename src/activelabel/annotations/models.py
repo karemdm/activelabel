@@ -67,6 +67,11 @@ PROBLEMS: dict[str, tuple[str, str]] = {
         "warning",
         "Some objects have another number of keypoints than the project's points and were skipped.",
     ),
+    "target_unknown": ("warning", "Some targets are not in the project; importing adds them as new targets."),
+    "shapes_ignored": (
+        "warning",
+        "The file mixes shape types; the ones that do not fit the project were skipped.",
+    ),
     "invalid_annotation": ("warning", "Some annotations are malformed and were skipped."),
     "frames_not_in_task": ("warning", "Some annotations are on frames that the task does not use."),
     "frame_number_missing": ("warning", "Some entries have no frame number and were skipped."),
@@ -183,8 +188,10 @@ class ValidationReport:
         inferred_task: task the labels fit (None when there are no labels).
         project_task: task of the project.
         task_matches: inferred task equals project task.
-        classes_found: classes in the files.
+        classes_found: classes in the files (regression: the targets the project knows).
         classes_new: found classes missing from the project (empty when the project has none yet).
+        shapes_ignored: files that mix shape kinds: ``{kind: labels}`` of the kinds (``box``, ``polygons``,
+            ``keypoints``) that do not fit the project's task and are left out; empty otherwise.
         counts: annotation_files, images_matched, images_with_labels, images_without_labels,
             labels_total, labels_per_class.
         problems: problems with level, code, message, count and examples.
@@ -199,6 +206,7 @@ class ValidationReport:
     task_matches: bool
     classes_found: list[str]
     classes_new: list[str]
+    shapes_ignored: dict[str, int]
     counts: dict[str, Any]
     problems: list[Problem]
     can_import: bool

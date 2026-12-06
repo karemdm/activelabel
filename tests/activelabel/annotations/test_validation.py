@@ -21,7 +21,7 @@ def coco_file(task="seg"):
             {"id": 2, "file_name": "b.png", "width": 100, "height": 50},
         ],
         "categories": [{"id": 1, "name": "Cat"}],
-        "annotations": [ann, {"image_id": 2, "category_id": 1, "bbox": [0, 0, 10, 10]}],
+        "annotations": [ann, {**ann, "image_id": 2}],
     }
     return ("labels.json", io.BytesIO(json.dumps(data).encode()))
 
@@ -107,3 +107,84 @@ def test_poses_are_checked_against_the_named_points_of_the_project(tmp_path):
     found = next(p for p in validate(result, named).problems if p.code == "keypoints_schema_mismatch")
     assert found.level == "warning" and found.count == 1
     assert not [p for p in validate(result, project).problems if p.code.startswith("keypoints_")]
+
+
+def regression_result(manifest, targets):
+    labels = {manifest.all()[0].id: [Label(t, value=1.0) for t in targets]}
+    return ParseResult("regression", labels, list(targets), ["v.csv"], 1)
+
+
+def test_regression_unknown_target_is_a_coded_problem_and_not_a_found_class(tmp_path):
+    """#1032: a target the project lacks was listed in ``classes_found`` as if it were a class."""
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="regression", classes=["age"])
+    report = validate(regression_result(manifest, ["age", "height"]), project)
+    found = next(p for p in report.problems if p.code == "target_unknown")
+    assert found.level == "warning" and found.count == 1 and found.examples == ["height"]
+    assert report.classes_found == ["age"] and report.classes_new == []
+    assert report.can_import
+
+
+def test_regression_targets_are_free_while_the_project_has_none(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="regression")
+    report = validate(regression_result(manifest, ["age", "height"]), project)
+    assert not [p for p in report.problems if p.code == "target_unknown"]
+    assert report.classes_found == ["age", "height"]
+
+
+def test_regression_target_known_ignoring_case_is_not_reported(tmp_path):
+    store, project, manifest = make_project(tmp_path, ["a.png"], task="regression", classes=["Age"])
+    report = validate(regression_result(manifest, ["age"]), project)
+    assert not [p for p in report.problems if p.code == "target_unknown"]
+    assert report.classes_found == ["age"]
+
+
+MIXED_CVAT = """<annotations><image id="0" name="a.png" width="100" height="50">
+  <box label="cat" xtl="10" ytl="5" xbr="30" ybr="15"/>
+  <polygon label="cat" points="0,0;50,0;50,25"/>
+  <polygon label="cat" points="1,1;40,1;40,20"/>
+  <points label="cat" points="10,10;20,20" occluded="0"/>
+</image></annotations>"""
+
+
+def validate_mixed(proj, task):
+    store, project, manifest = proj
+    token = stage(store.dir(project.id), [("a.xml", io.BytesIO(MIXED_CVAT.encode()))])
+    project = store.update(project.id, task=task)
+    files = load_staged(store.dir(project.id), token)
+    return validate(parse(files, "cvat", manifest.all()), project)
+
+
+@pytest.mark.parametrize(
+    ("task", "ignored"),
+    [
+        ("detection", {"polygons": 2, "keypoints": 1}),
+        ("segmentation", {"box": 1, "keypoints": 1}),
+    ],
+)
+def test_mixed_shapes_follow_the_project_task_and_report_the_rest(proj, task, ignored):
+    """#1032: a CVAT file with boxes, polygons and points was always inferred as keypoints."""
+    report = validate_mixed(proj, task)
+    assert report.inferred_task == task and report.task_matches and report.options[0] == "import"
+    assert report.shapes_ignored == ignored
+    found = next(p for p in report.problems if p.code == "shapes_ignored")
+    assert found.count == sum(ignored.values())
+    assert sorted(found.examples) == sorted(f"{k}: {n}" for k, n in ignored.items())
+    assert not [p for p in report.problems if p.code == "no_geometry"]
+
+
+def test_mixed_shapes_of_a_keypoints_project_are_labels_without_the_shape(proj):
+    report = validate_mixed(proj, "keypoints")
+    assert report.inferred_task == "keypoints" and report.shapes_ignored == {}
+    assert next(p for p in report.problems if p.code == "no_geometry").count == 3
+
+
+def test_mixed_shapes_keep_the_richest_task_when_the_project_fits_none(proj):
+    report = validate_mixed(proj, "classification")
+    assert report.inferred_task == "keypoints" and report.shapes_ignored == {}
+
+
+def test_a_file_of_one_shape_kind_is_no_mix(proj):
+    store, project, manifest = proj
+    token = stage(store.dir(project.id), [coco_file("seg")])
+    report = validate(parse(load_staged(store.dir(project.id), token), "coco", manifest.all()), project)
+    assert report.shapes_ignored == {} and not [p for p in report.problems if p.code == "shapes_ignored"]
