@@ -3143,5 +3143,10 @@
   "rs.mean": "{time} per run on average",
   "cc.title": "Curves of the compared runs",
   "cc.more": "The curves show the first {n} runs chosen.",
-  "cc.epoch": "epoch"
+  "cc.epoch": "epoch",
+  "segmode.field": "Segmentation mode",
+  "segmode.instance": "Each object apart",
+  "segmode.instance.help": "People, cars, cells: each object with its own mask.",
+  "segmode.semantic": "Regions by class",
+  "segmode.semantic.help": "Sky, road, tissue: one mask per class, objects not apart."
 }

@@ -23,6 +23,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   name instead of a class found.
 
 ### Added
+- The Editar dialog of a segmentation project chooses its mode with two cards (#986): *Cada objeto separado*
+  (instance) or *Regiões por classe* (semantic). When saved instance models stop the change to semantic, the reason
+  shows under the cards and the dialog stays open; going back to instance shows a note before saving and a warning
+  after it that overlapping objects become regions by class.
 - A runs table in the Training step (#866): number, name and tags, status with the progress of a running one,
   model, best result (a star on the best when every run has the same metric), duration and note, sorted by any
   column from its head (also by keyboard, with `aria-sort`), filtered by text and by tags, with *Exportar CSV*;

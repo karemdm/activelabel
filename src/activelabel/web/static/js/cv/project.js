@@ -10,6 +10,7 @@ import { imagesPanel } from './images.js';
 import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
+import { segModeOf, segModePicker } from './seg_mode.js';
 import { overviewPanel } from './overview.js';
 import { OVERVIEW, STEPS, createStepper } from './stepper.js';
 import { trainingPanel } from './training.js';
@@ -21,7 +22,7 @@ import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
 import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
-import { num, t } from '../shell/i18n.js';
+import { num, t, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { chipsInput, classLine, emptyState, problemRow } from '../shell/widgets.js';
 
@@ -194,6 +195,19 @@ export function initProject() {
       'aria-describedby': ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null });
     const descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, p.description || '');
     const picker = taskPicker('e-task', p.task);
+    /* a segmentation project chooses between objects apart and regions by class (#986): the server refuses semantic
+       while instance models exist (409) and warns about overlapping objects when going back to instance */
+    const savedMode = segModeOf(p);
+    const modes = segModePicker('e-segmode', savedMode || 'instance');
+    const modeNote = el('p', { class: 'hint seg-mode-note', id: 'e-segmode-note', hidden: true }, t('error.segmentation_mode_overlap'));
+    const modeError = el('p', { class: 'field-error', id: 'e-segmode-error', role: 'alert', hidden: true });
+    const modeField = el('fieldset', { class: 'field', id: 'e-segmode-field' }, el('legend', null, t('segmode.field')), modes.node, modeNote, modeError);
+    const syncMode = () => {
+      modeField.hidden = picker.get() !== 'segmentation';
+      modeNote.hidden = !(savedMode === 'semantic' && modes.get() === 'instance');
+      modeError.hidden = true;
+    };
+    modes.node.addEventListener('segmode', syncMode);
     const chips = chipsInput('e-classes', p.classes || []);
     /* a keypoints project also names its points and says which ones mirror each other (#315) */
     const kp = keypointEditor({ names: p.keypoint_names || [], flip_pairs: p.keypoint_flip_pairs ?? null, skeleton: p.keypoint_skeleton || [] });
@@ -210,7 +224,9 @@ export function initProject() {
       attrs.node.hidden = targets;
     };
     picker.node.addEventListener('change', wording);
+    picker.node.addEventListener('change', syncMode);
     wording();
+    syncMode();
     const save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
     const dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('project.edit') },
       el('form', { class: 'dialog-body form', method: 'dialog' },
@@ -222,7 +238,7 @@ export function initProject() {
               ctx.links.some((l) => l.tool === 'cvat') ? el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat')) : null),
             el('div', { class: 'field' }, el('label', { for: 'e-desc' }, t('field.description')), descInput),
             el('div', { class: 'field' }, classesLabel, chips.node)),
-          el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node)),
+          el('div', null, el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node), modeField)),
         kp.node,
         attrs.node,
         /* deleting is out of the header, where a tap can reach it by mistake: it lives here, with its own confirmation */
@@ -237,7 +253,8 @@ export function initProject() {
       if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameInput.focus(); return; }
       save.disabled = true;
       const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get(),
-        ...(picker.get() === 'keypoints' ? kp.get() : {}), ...(picker.get() === 'regression' ? {} : attrs.get()) };
+        ...(picker.get() === 'keypoints' ? kp.get() : {}), ...(picker.get() === 'regression' ? {} : attrs.get()),
+        ...(picker.get() === 'segmentation' ? { segmentation_mode: modes.get() } : {}) };
       try {
         /* the server may ask for decisions (task change, classes still in use); ask them one by one */
         let updated = null;
@@ -277,10 +294,18 @@ export function initProject() {
         ctx.project = { ...ctx.project, ...updated };
         dlg.close();
         toast(t('project.saved'), 'success', 3000);
+        (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
         await refreshProject();
         Object.values(ctx.panels).forEach((panel) => panel.refresh && panel.refresh());
       } catch (err) {
         save.disabled = false;
+        if (err && err.code === 'segmentation_mode_has_instance_models') {
+          modeError.textContent = err.message;
+          modeError.hidden = false;
+          const chosen = modes.node.querySelector('input:checked');
+          if (chosen) chosen.focus();
+          return;
+        }
         toastError(err);
       }
     });
