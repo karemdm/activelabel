@@ -305,7 +305,7 @@ editing: it asks the ActiveLabel server to read the edits of the open session ba
 *Review and apply*) and opens the ActiveLabel review page (`/projects/{id}?review=<session>#annotations`, which opens the session card), where the summary is
 checked and applied or discarded. Applying stays in ActiveLabel; the button never applies anything. With several
 open sessions it asks which one to read (the session of the open view is the default). Its texts follow
-`ACTIVELABEL_LANG` (Portuguese by default).
+`ACTIVELABEL_LANG` (English by default, as the app; `pt` for Portuguese).
 
 - **Only ActiveLabel datasets.** It needs `project_id` and `activelabel_url` in `dataset.info`. ActiveLabel writes
   the first when it refreshes the dataset, and the second, the address `activelabel serve` announced in the

@@ -74,10 +74,12 @@ def context(dataset, params=None, current=None, selected=None, store=None):
 
 
 def test_the_texts_are_in_one_language(monkeypatch):
+    monkeypatch.delenv("ACTIVELABEL_LANG")
+    assert plugin.say("delete") == "Delete labels"  # English, as the app, when the variable is not set
+    monkeypatch.setenv("ACTIVELABEL_LANG", "pt")
+    assert plugin.say("delete") == "Apagar rótulos"
     monkeypatch.setenv("ACTIVELABEL_LANG", "en")
     assert plugin.say("delete") == "Delete labels"
-    monkeypatch.delenv("ACTIVELABEL_LANG")
-    assert plugin.say("delete") == "Apagar rótulos"
     assert set(plugin.TEXT["pt"]) == set(plugin.TEXT["en"])
 
 

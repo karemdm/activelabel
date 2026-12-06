@@ -118,7 +118,7 @@ class ServerError(Exception):
 
 
 def say(key: str, **values: Any) -> str:
-    """A text of the plugin in the language of ActiveLabel (``ACTIVELABEL_LANG``; Portuguese by default).
+    """A text of the plugin in the language of ActiveLabel (``ACTIVELABEL_LANG``; English by default).
 
     Args:
         key: the name of the text.
@@ -127,7 +127,7 @@ def say(key: str, **values: Any) -> str:
     Returns:
         The text, in one language only.
     """
-    lang = "en" if os.environ.get("ACTIVELABEL_LANG", "").strip().lower().startswith("en") else "pt"
+    lang = "pt" if os.environ.get("ACTIVELABEL_LANG", "").strip().lower().startswith("pt") else "en"
     return TEXT[lang][key].format(**values)
 
 
