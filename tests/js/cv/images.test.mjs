@@ -369,6 +369,7 @@ test('#342: a name the server rejects is said once, under the field; the files w
     const input = document.getElementById('file-input');
     Object.defineProperty(input, 'files', { value: [Object.assign(new Blob(['x'], { type: 'image/png' }), { name: 'a.png' })], configurable: true });
     input.dispatchEvent(new window.Event('change'));
+    document.getElementById('new-task-create').click();   // chosen files wait for Create (#868)
     await new Promise((resolve) => setTimeout(resolve, 30));
     const dialog = document.querySelector('dialog.new-task-dialog');
     const said = document.getElementById('task-name-error');
@@ -376,7 +377,9 @@ test('#342: a name the server rejects is said once, under the field; the files w
     assert.equal(name.getAttribute('aria-invalid'), 'true');
     assert.equal(name.getAttribute('aria-describedby'), 'task-name-error');
     assert.equal(dialog.querySelectorAll('.report-line').length, 0, 'no second and third message');
-    assert.ok(document.getElementById('new-task-create'), 'the files wait for another name');
+    const create = document.getElementById('new-task-create');
+    assert.equal(create.disabled, false, 'the files wait for another name');
+    assert.deepEqual([...create.parentElement.children].map((b) => b.id), ['new-task-close', 'new-task-create']);   // Cancel, then the primary (#868)
     name.value = 'Task 2';
     name.dispatchEvent(new window.Event('input'));
     assert.equal(said.hidden, true);                  // typing clears the message
@@ -384,7 +387,7 @@ test('#342: a name the server rejects is said once, under the field; the files w
     dialog.close();
     document.getElementById('new-task-btn').click();  // Cancel and open again
     assert.equal(name.value, '');
-    assert.equal(document.getElementById('new-task-create'), null);
+    assert.equal(document.getElementById('new-task-create').disabled, true);   // shown, off until files are chosen (#868)
   } finally {
     globalThis.fetch = real;
     document.querySelectorAll('section.panel').forEach((n) => n.remove());
