@@ -311,8 +311,10 @@ class _Ingester:
         elif ext in ANNOTATION_EXTENSIONS:
             if _is_annotation_file(clean, stream):
                 self.report.other_files.append(clean)  # annotation files sent with the images: step 2
+            else:
+                self.reject(clean, "not_image_or_annotation")  # a text file that is not YOLO labels
         elif ext in VIDEO_EXTENSIONS:
-            self.reject(clean, "video")  # the Videos tab takes it
+            self.reject(clean, "video")  # the Video tab takes it
         else:
             self.reject(clean, "unsupported")
 
@@ -465,6 +467,8 @@ class _Ingester:
             with archive.open(info) as entry:
                 if _is_annotation_file(clean, entry):
                     self.report.other_files.append(clean)
+                else:
+                    self.reject(clean, "not_image_or_annotation")
         elif ext == ".zip":
             self.reject(clean, "nested archive")
         elif ext in VIDEO_EXTENSIONS:

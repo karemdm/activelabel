@@ -199,6 +199,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   only for a valid K; the shares of the parts add up to 100 (4, 1 and 1 images show 66/17/17, not 67/17/17).
   When the leftover points cannot cover a group of equal counts, the shares can fall short of 100, and the
   preview and the version list then say *Valores arredondados* / *Rounded values*.
+- Upload (#1052): a text file that is not YOLO labels (notes, a README) is listed as rejected with the reason
+  "not an image or an annotation file" instead of being dropped, so the report adds up; the video reason names
+  the Video tab, as the tab is called.
 - Training (#1045): the stats strip and the metric column of the runs table name the metric the runs were set
   up with, not the default of the model, and show three decimals on every row. *Comparação dos treinos* says
   there are no final results to compare when the chosen runs have none, instead of a table with only its header.

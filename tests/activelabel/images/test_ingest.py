@@ -127,8 +127,12 @@ def test_zip_with_subfolders_and_other_files(manifest, tmp_path):
     assert sorted(report.other_files) == [
         "set/labels.json",
         "set/labels/a.txt",
-    ]  # notes and a README are no annotations
-    assert report.rejected == [{"name": "set/readme.pdf", "reason": "unsupported"}]
+    ]  # notes and a README are no annotations: they are rejected with a reason (#1052)
+    assert report.rejected == [
+        {"name": "set/notes.txt", "reason": "not_image_or_annotation"},
+        {"name": "set/README.txt", "reason": "not_image_or_annotation"},
+        {"name": "set/readme.pdf", "reason": "unsupported"},
+    ]
     assert report.duplicates == []
 
 
@@ -275,7 +279,20 @@ def test_a_text_file_sent_with_images_counts_only_with_yolo_lines(tmp_path):
     ]
     report = ingest_files(Manifest(tmp_path / "p"), files)
     assert report.other_files == ["a.txt"]
-    assert [r["name"] for r in report.rejected] == ["LICENSE"]
+    assert [(r["name"], r["reason"]) for r in report.rejected] == [
+        ("README.txt", "not_image_or_annotation"),
+        ("LICENSE", "unsupported"),
+        ("notes.txt", "not_image_or_annotation"),
+        ("empty.txt", "not_image_or_annotation"),
+        ("classes.txt", "not_image_or_annotation"),
+    ]
+
+
+def test_a_lone_text_file_is_reported_not_dropped(manifest):
+    """#1052: a .txt that is not labels is rejected with a reason, so the upload report adds up."""
+    report = ingest_files(manifest, [("notes.txt", io.BytesIO(b"how this was made\n"))])
+    assert report.added == 0 and report.other_files == []
+    assert [(r["name"], r["reason"]) for r in report.rejected] == [("notes.txt", "not_image_or_annotation")]
 
 
 def test_report_ids_are_exactly_the_images_stored_in_order(tmp_path):
