@@ -81,11 +81,13 @@ test('the status line says where the job is and what it wrote', () => {
   assert.equal(modelOptionText(MODELS[0]), 'SAM 2.1 small (Apache-2.0, ~185 MB)');
 });
 
-test('only a segmentation project shows the block and asks the server', async () => {
+test('only an instance segmentation project shows the block and asks the server (#986)', async () => {
   const asked = await withApi(() => ({}), async () => {
-    const block = boxMasksBlock({ projectId: 3, ctx: { project: { task: 'detection' } } }, { changed: () => {} });
-    await block.load();
-    assert.equal(block.node.hidden, true);
+    for (const project of [{ task: 'detection' }, { task: 'segmentation', segmentation_mode: 'semantic' }]) {
+      const block = boxMasksBlock({ projectId: 3, ctx: { project } }, { changed: () => {} });
+      await block.load();
+      assert.equal(block.node.hidden, true);
+    }
   });
   assert.deepEqual(asked, []);
 });

@@ -416,7 +416,8 @@ avaliar polígonos precisa do pacote `shapely`, que vem com `activelabel[fiftyon
 
 ### Máscaras a partir das caixas (SAM 2.1)
 
-Num projeto de segmentação, um objeto pode ter só a caixa, sem contorno: um retângulo desenhado por uma pessoa ou
+Num projeto de segmentação de objetos separados (num projeto de regiões por classe o bloco não aparece), um objeto
+pode ter só a caixa, sem contorno: um retângulo desenhado por uma pessoa ou
 uma caixa sugerida por um modelo. Em *Anotações*, aba *Pré-anotar*, o bloco *Máscaras a partir das caixas* dá uma
 máscara a cada uma dessas caixas com o SAM 2.1 (Meta, Apache-2.0):
 

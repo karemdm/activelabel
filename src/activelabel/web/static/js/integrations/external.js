@@ -1,5 +1,6 @@
 /* Annotating in an external tool from the Annotations step: CVAT tasks and FiftyOne edit sessions, their
  * setup, and bringing the annotations back. */
+import { segModeOf } from '../cv/seg_mode.js';
 import { editedNotice, editedSession, refreshEdited, sessionEdited } from './edited.js';
 import { cvatOpenRow, cvatProjectGone, fiftyoneOpenRow } from './open.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
@@ -400,7 +401,9 @@ export function annotateBlock(page) {
       legacy ? el('p', { class: 'muted' }, t('annotate.legacy_note')) : null,
       edited ? el('p', { class: 'fo-session-edited small' }, icon('fiftyone', 14), tn('annotate.edited_n', edited)) : null,
       s.status === 'open' && !legacy ? el('p', { class: 'muted' }, t('annotate.pull_hint')) : null,
-      s.status === 'open' && tool === 'fiftyone' ? el('p', { class: 'muted small fo-mouse-hint' }, t('annotate.fo_mouse_hint')) : null,
+      s.status === 'open' && tool === 'fiftyone' ? el('p', { class: 'muted small fo-mouse-hint' },
+        /* regions by class are drawn as polygons: the hint of a semantic project leaves the boxes out (#986) */
+        t(segModeOf(ctx.project) === 'semantic' ? 'annotate.fo_mouse_hint_semantic' : 'annotate.fo_mouse_hint')) : null,
       diffShown ? diffView(projectId, s.diff) : null,
       el('div', { class: 'session-actions' }, ...buttons));
   }

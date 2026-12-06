@@ -136,7 +136,8 @@ models answers 409 `segmentation_mode_has_instance_models`; changing back to `in
 `warnings: [{code: "segmentation_mode_overlap"}]`. Leaving the segmentation task drops the mode. In the Editar dialog
 the mode is two cards (`cv/seg_mode.js`, shown only for the segmentation type): the 409 shows its message under the
 cards and keeps the dialog open, the overlap text is a note while semantic is changed to instance, and each entry of
-`warnings` becomes a warning toast after saving.
+`warnings` becomes a warning toast after saving. A semantic project has no box tools: the masks-from-boxes block is
+hidden and the FiftyOne hint names polygons only.
 
 **Keypoint schema (#315).** `project.json` of a pose project can also hold `keypoint_names` (one name per point,
 in the order of the points of a label; distinct ignoring case; empty when the points are unnamed),
