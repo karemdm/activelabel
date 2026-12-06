@@ -25,6 +25,8 @@ the release notes, generated from the merged pull requests and grouped by label 
   column from its head (also by keyboard, with `aria-sort`), filtered by text and by tags, with *Exportar CSV*;
   the cards stay one click away. The details of a run show its name, tags and note and edit them in place (the
   server's limits are shown under the form when passed), and the curves export their epochs with *Exportar CSV*.
+  The curves have round ticks, a crosshair and a tooltip with every line at the epoch under the pointer (also with
+  the arrow keys once the chart has the focus), and sit in one column on a phone.
 - A connection warning (#868): while the server cannot be reached, one warning at the top of the page says so
   and tries again (or at once with *Try now*), instead of an error at every read; the screens read again as soon
   as it answers, and the job queue says it could not be read instead of "nothing running".

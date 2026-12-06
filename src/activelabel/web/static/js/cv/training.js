@@ -2,7 +2,7 @@
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { realSplitText, staleCount } from './datasets.js';
-import { axisTop } from './chart_scale.js';
+import { lineChart } from './line_chart.js';
 import { regressionBlock } from './regression_results.js';
 import { sizeBlock } from './size_results.js';
 import { curvesBlock, objectConfusion } from './training_curves.js';
@@ -1277,64 +1277,6 @@ export function trainingPanel(page) {
   }
 
   // ---------------------------------------------------------------- charts and tables (no libraries)
-  const SVGNS = 'http://www.w3.org/2000/svg';
-  function svg(tag, attrs, ...kids) {
-    const n = document.createElementNS(SVGNS, tag);
-    for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, String(v));
-    for (const k of kids) if (k) n.appendChild(typeof k === 'string' ? document.createTextNode(k) : k);
-    return n;
-  }
-  /* series: [{name, cls, points: [[epoch, value], ...]}]; bestEpoch draws a vertical marker */
-  /* `label` writes a value of the axis and of the points (three decimals by default; a learning rate needs significant digits) */
-  function lineChart(title, series, bestEpoch, label = (v) => nf3.format(Math.round(v * 1000) / 1000)) {
-    const W = 440;
-    const H = 210;
-    const m = { l: 46, r: 14, t: 12, b: 28 };
-    const all = series.flatMap((s) => s.points).filter(([, y]) => Number.isFinite(y));
-    if (!all.length) return null;
-    const xs = all.map((p) => p[0]);
-    let x0 = Math.min(...xs);
-    let x1 = Math.max(...xs);
-    if (x0 === x1) { x0 -= 1; x1 += 1; }
-    let y0 = Math.min(...all.map((p) => p[1]));
-    let y1 = Math.max(...all.map((p) => p[1]));
-    if (y0 === y1) { const half = Math.abs(y0) * 0.5 || 0.5; y0 -= half; y1 += half; }   // a flat curve: a band around it
-    const pad = (y1 - y0) * 0.08;
-    y0 = y0 >= 0 ? Math.max(0, y0 - pad) : y0 - pad;   // metrics and losses are never negative
-    y1 += pad;
-    /* a first epoch far above the rest (an RMSE of 900 over later ones of 10) is left out of the scale and drawn at the top (#713) */
-    const { top, clipped } = y0 >= 0 ? axisTop(all.map((p) => p[1])) : { top: 0, clipped: [] };
-    if (clipped.length && top > y0) y1 = top + (top - y0) * 0.08;
-    const X = (x) => m.l + ((x - x0) / (x1 - x0)) * (W - m.l - m.r);
-    const Y = (y) => H - m.b - ((Math.min(y, y1) - y0) / (y1 - y0)) * (H - m.t - m.b);
-    const kids = [];
-    for (let i = 0; i <= 3; i++) {
-      const v = y0 + ((y1 - y0) * i) / 3;
-      kids.push(svg('line', { class: 'tr-grid', x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v) }));
-      kids.push(svg('text', { class: 'tr-axis', x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end' }, label(v)));
-    }
-    const step = Math.max(1, Math.ceil((x1 - x0) / 6));
-    for (let x = Math.ceil(x0); x <= x1; x += step) kids.push(svg('text', { class: 'tr-axis', x: X(x), y: H - 8, 'text-anchor': 'middle' }, String(x)));
-    if (bestEpoch != null && bestEpoch >= x0 && bestEpoch <= x1) kids.push(svg('line', { class: 'tr-best', x1: X(bestEpoch), x2: X(bestEpoch), y1: m.t, y2: H - m.b }));
-    series.forEach((s, i) => {
-      const pts = s.points.filter(([, y]) => Number.isFinite(y));
-      if (!pts.length) return;
-      kids.push(svg('polyline', { class: `tr-line s${i + 1}`, fill: 'none', points: pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ') }));
-      if (pts.length <= 40) pts.forEach(([x, y]) => kids.push(svg('circle', { class: `tr-pt s${i + 1}${y > y1 ? ' cut' : ''}`, cx: X(x), cy: Y(y), r: x === bestEpoch ? 4.5 : 2.8 }, svg('title', null, `${t('tr.epoch_n', { n: x })}: ${s.name} ${label(y)}`))));
-    });
-    const high = series.flatMap((s) => s.points.filter(([, y]) => Number.isFinite(y) && y > y1));
-    const above = high.length ? t('tr.chart_cut', { epochs: [...new Set(high.map(([x]) => x))].join(', '), max: label(Math.max(...high.map(([, y]) => y))) }) : '';
-    const last = series.map((s) => { const p = s.points[s.points.length - 1]; return p ? `${s.name} ${label(p[1])}` : ''; }).filter(Boolean).join(', ');
-    const chart = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'tr-svg', role: 'img', 'aria-label': `${title}: ${last}` }, ...kids);
-    return el('figure', { class: 'tr-chart' },
-      el('figcaption', null, el('strong', null, title)),
-      chart,
-      el('ul', { class: 'tr-legend' },
-        ...series.map((s, i) => (s.points.some(([, y]) => Number.isFinite(y)) ? [s, i] : null)).filter(Boolean).map(([s, i]) => el('li', null, el('span', { class: `tr-swatch s${i + 1}`, 'aria-hidden': 'true' }), s.name)),
-        bestEpoch != null ? el('li', null, el('span', { class: 'tr-swatch best', 'aria-hidden': 'true' }), t('tr.best_epoch_n', { n: bestEpoch })) : null,
-        above ? el('li', { class: 'tr-cut-note' }, above) : null));
-  }
-
   function confusionTable(matrix, classes) {
     const n = classes.length;
     const rowSum = matrix.map((row) => row.reduce((a, b) => a + b, 0));
@@ -1607,12 +1549,12 @@ export function trainingPanel(page) {
       const bestRow = [...rows].reverse().find((x) => x.best);
       const best = (r.results && r.results.best_epoch) || (r.best && r.best.epoch) || (bestRow && bestRow.epoch) || null;
       const pts = (k) => rows.filter((x) => x[k] != null).map((x) => [x.epoch, x[k]]);
-      const loss = lineChart(t('tr.chart_loss'), [{ name: t('tr.train'), points: pts('train_loss') }, { name: t('tr.val'), points: pts('val_loss') }], best);
-      const score = keyOf ? lineChart(`${metricName(metric || keyOf.slice(4))} (${t('tr.val').toLowerCase()})`, [{ name: metricName(keyOf.slice(4)), points: pts(keyOf) }], best) : null;
+      const loss = lineChart({ title: t('tr.chart_loss'), series: [{ name: t('tr.train'), points: pts('train_loss') }, { name: t('tr.val'), points: pts('val_loss') }], best });
+      const score = keyOf ? lineChart({ title: `${metricName(metric || keyOf.slice(4))} (${t('tr.val').toLowerCase()})`, series: [{ name: metricName(keyOf.slice(4)), points: pts(keyOf) }], best }) : null;
       /* the learning rate of each epoch, as the schedule and the warmup set it (#529) */
       /* learning rates are small numbers: scientific notation keeps the axis labels short (1,5E-4) */
       const sig = new Intl.NumberFormat(LOCALE, { notation: 'scientific', maximumSignificantDigits: 2 });
-      const lr = pts('lr').length ? lineChart(paramName('lr'), [{ name: paramName('lr'), points: pts('lr') }], null, (v) => (v === 0 ? '0' : sig.format(v))) : null;
+      const lr = pts('lr').length ? lineChart({ title: paramName('lr'), series: [{ name: paramName('lr'), points: pts('lr') }], label: (v) => (v === 0 ? '0' : sig.format(v)) }) : null;
       const csv = `/api/projects/${projectId}/runs/${number}/metrics.csv?lang=${LOCALE.slice(0, 2)}${childSel ? `&child=${encodeURIComponent(childSel)}` : ''}`;
       return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-curves' },
         el('div', { class: 'rl-head' }, el('h3', { id: 'trd-curves', class: 'section-title' }, t('tr.curves')),

@@ -3133,5 +3133,6 @@
   "rl.note": "Nota",
   "rl.tags_help": "Separe as tags por vírgula.",
   "rl.empty": "Sem nome, tags ou nota. Use Editar para achar este treino depois.",
-  "rl.saved": "Nome, tags e nota salvos."
+  "rl.saved": "Nome, tags e nota salvos.",
+  "chart.keys": "Use as setas para ler os valores de cada epoch."
 }
