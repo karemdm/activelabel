@@ -127,6 +127,9 @@ export function curationCard(s, counts, showTab) {
     el('li', null, el('span', null, issueName(issue)), el('span', { class: 'ov-n' }, num(s.issues[issue]))))));
 }
 
+/** Where a part goes in the legend: train, validation, the folds in turn, then test. */
+const partOrder = (cls) => (cls === 'train' ? 0 : cls === 'val' ? 1 : cls === 'test' ? 99 : 2 + Number(cls.slice(5)));
+
 /**
  * The parts of a version as the Data split step draws them: train, val and test, or the folds and test.
  * @param {object} v The version.
@@ -168,7 +171,8 @@ export function versionsCard(versions, counts, showTab) {
   if (!versions) return card(el('p', { class: 'muted' }, t('common.loading')));
   if (!versions.length) return card(emptyState('images', { text: t('ovc.versions_none'), compact: true }));
   const shown = versions.slice().sort((a, b) => b.version - a.version).slice(0, CARD_ROWS);
-  const kinds = [...new Map(shown.flatMap(versionParts).filter((p) => p.n > 0).map((p) => [p.cls, p])).values()];   // the colours drawn
+  const kinds = [...new Map(shown.flatMap(versionParts).filter((p) => p.n > 0).map((p) => [p.cls, p])).values()]   // the colours drawn,
+    .sort((a, b) => partOrder(a.cls) - partOrder(b.cls));   // in the order of a split, whichever version has them
   return card(
     el('ul', { class: 'ov-list ov-rows' }, ...shown.map(versionRow)),
     el('ul', { class: 'ds-legend ov-legend' }, ...kinds.map((p) => el('li', null, el('span', { class: `ds-dot ds-${p.cls}`, 'aria-hidden': 'true' }), p.label))));
