@@ -185,6 +185,17 @@ def test_tasks_filter_and_excluded_images(tmp_path):
         plan(pdir, project, tasks=[2])
 
 
+def test_a_project_with_every_image_excluded_says_so_instead_of_nothing_to_split(tmp_path):
+    ids = list(balanced(10))
+    pdir, project = build(tmp_path, balanced(10))
+    Manifest(pdir).set_status(ids[:9], "excluded")
+    assert sum(plan(pdir, project).sizes().values()) == 1  # one active image: it still splits
+    Manifest(pdir).set_status(ids, "excluded")
+    with pytest.raises(ValueError) as caught:
+        plan(pdir, project)
+    assert (caught.value.code, caught.value.params) == ("all_images_excluded", {"count": 10})
+
+
 def test_zero_parts(tmp_path):
     pdir, project = build(tmp_path, balanced())
     p = plan(pdir, project, split={"train": 80, "val": 0, "test": 20})

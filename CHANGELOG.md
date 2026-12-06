@@ -196,6 +196,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Training (#1045): the stats strip and the metric column of the runs table name the metric the runs were set
   up with, not the default of the model, and show three decimals on every row. *Comparação dos treinos* says
   there are no final results to compare when the chosen runs have none, instead of a table with only its header.
+- Excluded images (#1049): when every image is excluded, the gallery says so and offers *Ver excluídas*; the toast
+  after excluding has the same action, which opens the Excluded tab. Curation's analysis and the data split say
+  that all images are excluded (`all_images_excluded`) instead of that there are none.
 - The overview's *Recent activity* card and the activity strip see a job started elsewhere (another tab, the
   API) or one that ended between two reads: each read of the job queue reads the project's jobs once when
   nothing is being followed (#861).

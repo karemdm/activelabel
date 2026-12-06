@@ -412,3 +412,42 @@ test('#336: the gallery has its one primary action, "Add images", which opens th
   assert.equal(dialog.hasAttribute('open'), true);
   panel.node.remove();
 });
+
+test('#1049: with every image excluded the gallery says so and the button opens the Excluded tab of Curation', async () => {
+  setMessages({ 'images.all_excluded_one': '{n} image is excluded.', 'images.all_excluded_other': '{n} images are excluded.', 'images.view_excluded': 'View excluded', 'images.none_active': 'No active image.', 'grid.no_images': 'No images yet.' }, 'en');
+  const { page } = makePage(true);
+  page.ctx.project.counts = { active: 0, excluded: 3 };
+  const opened = [];
+  page.showTab = (step, scroll) => opened.push([step, scroll]);
+  page.ctx.panels.curation = { showExcluded: () => opened.push(['excluded']) };
+  page.tabsView = (id, title, tabs) => {   // draws the nodes of every tab, which the stand-in above leaves out
+    const tabsNode = document.createElement('div');
+    tabs.forEach((tab) => tab.nodes.forEach((n) => tabsNode.appendChild(n)));
+    return { node: tabsNode, remembered: false, select: () => {}, setCount: () => {}, current: () => 'gallery' };
+  };
+  const panel = imagesPanel(page);
+  document.body.appendChild(panel.node);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = url.includes('/tasks') ? { tasks: [] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const note = panel.node.querySelector('.callout');
+    assert.equal(note.hidden, false);
+    assert.match(note.textContent, /3 images are excluded\./);
+    assert.match(panel.node.textContent, /No active image\./);   // the empty line of the grid
+    assert.doesNotMatch(panel.node.textContent, /No images yet\./);
+    note.querySelector('#gallery-view-excluded').click();
+    assert.deepEqual(opened, [['curation', true], ['excluded']]);
+    page.ctx.project.counts = { active: 2, excluded: 1 };   // some active again: the note goes away
+    panel.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(panel.node.querySelector('.callout').hidden, true);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

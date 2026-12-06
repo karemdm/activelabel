@@ -58,6 +58,15 @@ def setup(tmp_path, task="segmentation", with_labels=True):
 POLY = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.4]]
 
 
+def test_analysis_of_a_project_with_every_image_excluded_says_they_are_excluded(tmp_path):
+    client, state = setup_project(tmp_path)
+    ids = [r.id for r in state.manifest(1).all()]
+    assert client.post("/api/projects/1/images/exclude", json={"ids": ids}).status_code == 200
+    answer = client.post("/api/projects/1/curation/analyze", json={})
+    assert answer.status_code == 400
+    assert (answer.json()["code"], answer.json()["params"]) == ("all_images_excluded", {"count": 2})
+
+
 def test_steps_need_images(tmp_path):
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "Empty", "task": "detection"})

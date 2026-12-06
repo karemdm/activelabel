@@ -80,9 +80,21 @@ class AppState:
 
         Returns:
             The image manifest of the project.
+
+        Raises:
+            ApiError: 400 ``all_images_excluded`` when the project has images but every one is excluded
+                (``count`` says how many), 400 ``no_images`` when it has none.
         """
         manifest = self.manifest(project_id)
         if not manifest.active():
+            excluded = len(manifest.all())
+            if excluded:
+                raise ApiError(
+                    400,
+                    "all_images_excluded",
+                    "Every image of the project is excluded: restore some first (step 3, Excluded tab).",
+                    count=excluded,
+                )
             raise ApiError(400, "no_images", "Add images to the project first (step 1).")
         return manifest
 

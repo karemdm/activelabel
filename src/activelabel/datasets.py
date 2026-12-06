@@ -1509,8 +1509,9 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         The plan: parts, folds, labels, statistics and warnings.
 
     Raises:
-        CodedError: no image to split, fewer image groups than K-fold (or, grouping, the parts) need, or
-            the groups of the similarity map asked for without a map.
+        CodedError: no image to split (``all_images_excluded`` when the project has images but all of them
+            are excluded, ``nothing_to_split`` otherwise), fewer image groups than K-fold (or, grouping, the
+            parts) need, or the groups of the similarity map asked for without a map.
         ValueError: a split attempt failed (K-fold with too few groups surfaces this way, as a
             ``CodedError``) and no other way of splitting is left to try.
     """
@@ -1544,6 +1545,13 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
                 "no_usable_labels",
                 f"None of the labels has the shape a {project.task.value} project needs.",
                 task=project.task.value,
+            )
+        excluded = sum(1 for record in manifest.values() if record.status != ACTIVE)
+        if excluded and excluded == len(manifest):
+            raise CodedError(
+                "all_images_excluded",
+                "Every image of the project is excluded: restore some first (step 3, Excluded tab).",
+                count=excluded,
             )
         raise CodedError(
             "nothing_to_split", "There are no images to split: choose tasks with annotated images."
