@@ -284,9 +284,10 @@ small pill in the bottom-right corner of the project page; it opens a card with 
 (*Parar*) and *See result*. A success fades; a failure stays red until it is opened or dismissed;
 finished activities stay in the history. Heavy work (training, pre-annotation, export, curation
 analysis, video extraction) runs one job at a time per device (CPU, each GPU); the others wait in a
-global queue that survives a restart. *Queue* (*Fila*) in the top bar, on every page (shortcut Alt+Q),
-shows the heavy work of every project that runs or waits, with its place in the queue, progress and
-*Cancel*.
+global queue that survives a restart. *Job queue* (*Fila de jobs*) in the sidebar, on every page (shortcut Alt+Q),
+shows the heavy work of every project that runs or waits as a table: the job and its project, the status
+(with its place in the queue), the progress, the time (how long it has run and about how long it needs, or
+about when it starts) and *Cancel*.
 
 More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (architecture, data model and flows),
 [docs/DESIGN.md](docs/DESIGN.md) (data on disk and the HTTP API),

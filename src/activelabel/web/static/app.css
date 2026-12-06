@@ -161,19 +161,36 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 .feature-head .sbadge { display: inline-flex; align-items: center; gap: 0.3rem; }
 .queue-count { min-width: 1.4rem; padding: 0 0.35rem; border-radius: var(--radius-full); background: var(--accent); color: var(--text-on-accent); font-size: var(--text-xs); font-weight: 700; text-align: center; }
 .queue-count[hidden] { display: none; }
-.queue-panel { position: fixed; top: var(--space-3); left: calc(var(--sidebar-w) + var(--space-3)); z-index: var(--z-dialog); width: min(34rem, calc(100vw - 2rem)); max-height: 70vh; overflow: auto; padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-lg); }
+.queue-panel { position: fixed; top: var(--space-3); left: calc(var(--sidebar-w) + var(--space-3)); z-index: var(--z-dialog); width: min(38rem, calc(100vw - 2rem)); max-height: 70vh; overflow: auto; padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-lg); }
 .queue-panel[hidden] { display: none; }
 /* beside the sidebar on a wide screen; with the drawer, pinned 1rem from both sides under the top bar (#603) */
 @media (max-width: 960px) { .queue-panel { top: calc(var(--topbar-h) + var(--space-2)); left: var(--space-4); right: var(--space-4); width: auto; max-height: calc(100vh - 5rem); } }
 .queue-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .queue-head h2 { margin: 0; font-size: var(--text-lg); }
-.queue-rows { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; }
-.queue-row { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
-.queue-row-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
-.queue-row-top .btn, .queue-row-top > .muted { margin-left: auto; }
-.queue-progress { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
-.queue-progress .progress { flex: 1; }
-.queue-msg { margin: var(--space-1) 0 0; }
+/* the queue as a table (#867): what, status, progress and time, one row per job */
+.queue-table { width: 100%; margin: var(--space-2) 0 0; border-collapse: collapse; font-size: var(--text-sm); }
+.queue-table thead th { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-default); text-align: left; font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--text-secondary); }
+.queue-table tbody th, .queue-table tbody td { padding: var(--space-2); border-bottom: 1px solid var(--border-subtle); vertical-align: middle; text-align: left; }
+.queue-table tbody tr:last-child > * { border-bottom: 0; }
+.queue-what { display: grid; gap: 2px; font-weight: 400; min-width: 8rem; }
+.queue-progress { min-width: 7rem; }
+.queue-progress .progress { margin-bottom: 2px; }
+.queue-count-text, .queue-clock { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--text-xs); }
+.queue-time { display: grid; gap: 2px; white-space: nowrap; }
+.queue-status { white-space: nowrap; }
+.queue-act { text-align: right; }
+.queue-msg { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  /* on a phone each job is a block: its name, then one line per column with the column's name */
+  .queue-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .queue-table tbody tr { display: grid; gap: var(--space-1); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+  .queue-table tbody tr:last-child { border-bottom: 0; }
+  .queue-table tbody th, .queue-table tbody td { display: flex; align-items: center; gap: var(--space-2); padding: 0; border: 0; }
+  .queue-table tbody td[data-label]::before { content: attr(data-label); flex: none; width: 5.5rem; font-size: var(--text-xs); color: var(--text-secondary); }
+  .queue-what { display: grid; }
+  .queue-progress .progress { flex: 1; margin: 0; }
+  .queue-act { justify-content: flex-end; }
+}
 .queue-empty { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-1); }
 .lang-switch { display: inline-flex; border: 1px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; }
 .lang-switch a { display: inline-flex; align-items: center; min-height: var(--control-h); padding: 0 0.65rem; text-decoration: none; color: var(--text-primary); font-weight: 600; font-size: var(--text-sm); }
