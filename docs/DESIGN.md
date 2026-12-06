@@ -59,6 +59,10 @@ Principles (from what went wrong in the previous tool):
   first and the primary last, the primary always shown and disabled while the form cannot be sent yet; a
   destructive extra (*Forget*) stays apart on the left. Messages (toasts) raised while a dialog is open appear in a
   strip under that footer, inside the dialog, so they never cover its buttons.
+- **Tables**: a table of results sorts by any column from its head (`dataTable` in `shell/data_table.js`):
+  a button in each sortable head and `aria-sort` on the sorted one, numbers on the right in the monospaced face,
+  a star on the best value, the head in view while the table scrolls, and the secondary columns hidden on a
+  phone. The runs of the Training step use it, with a filter by text and tags and the cards as the other view.
 - **Blocked steps**: a step that cannot start yet (Training without a dataset version, Pre-annotate without a
   model, CVAT without a connection, an annotations summary with nothing) shows one component, `blockedState`
   in `shell/widgets.js`: the step's title, then a callout with an icon, the sentence that says what is missing

@@ -8,6 +8,7 @@ for (const [name, value] of Object.entries({
 })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+window.localStorage.setItem('al-runs-view', 'cards');   // these tests read the cards; the table has its own (#866)
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
@@ -511,4 +512,35 @@ test('a grid that compared models names them in the ranking, marks a partial res
   delete ANSWERS['/api/projects/5/runs/4'];
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
+});
+
+test('#866: the runs show as a table by default, filtered by tag, with the CSV of the runs', async () => {
+  window.localStorage.setItem('al-runs-view', 'table');
+  const runs = [
+    { number: 1, status: 'done', model: 'yolo', name: 'baseline', tags: ['a'], best: { value: 0.5 } },
+    { number: 2, status: 'done', model: 'yolo', name: 'second', tags: ['b'], best: { value: 0.6 } },
+  ];
+  const saved = ANSWERS['/api/projects/5/runs'];
+  ANSWERS['/api/projects/5/runs'] = { runs };
+  try {
+    await withApi(async () => {
+      const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+      document.body.replaceChildren(panel.node);
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const rows = () => [...panel.node.querySelectorAll('.rt-table tbody tr')].map((tr) => tr.dataset.key);
+      assert.deepEqual(rows(), ['2', '1']);
+      assert.equal(panel.node.querySelector('.tr-list').hidden, true);
+      assert.match(panel.node.querySelector('#tr-runs-csv').getAttribute('href'), /\/api\/projects\/5\/runs\.csv\?lang=/);
+      panel.node.querySelector('.rt-tag-filter [data-tag="a"]').click();
+      assert.deepEqual(rows(), ['1']);
+      panel.node.querySelector('[data-view="cards"]').click();
+      assert.equal(panel.node.querySelector('.rt-box').hidden, true);
+      assert.equal(panel.node.querySelectorAll('.tr-run').length, 1);   // the cards keep the filter
+      panel.node.remove();
+    });
+  } finally {
+    ANSWERS['/api/projects/5/runs'] = saved;
+    window.localStorage.setItem('al-runs-view', 'cards');
+  }
 });

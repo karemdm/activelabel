@@ -17,6 +17,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   wait for it, so the name can still be typed after them.
 
 ### Added
+- A runs table in the Training step (#866): number, name and tags, status with the progress of a running one,
+  model, best result (a star on the best when every run has the same metric), duration and note, sorted by any
+  column from its head (also by keyboard, with `aria-sort`), filtered by text and by tags, with *Exportar CSV*;
+  the cards stay one click away.
 - A connection warning (#868): while the server cannot be reached, one warning at the top of the page says so
   and tries again (or at once with *Try now*), instead of an error at every read; the screens read again as soon
   as it answers, and the job queue says it could not be read instead of "nothing running".
