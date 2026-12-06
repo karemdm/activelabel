@@ -10,6 +10,7 @@ for (const [name, value] of Object.entries({
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { createActivities } = await import('../../../src/activelabel/web/static/js/cv/activities.js');
+const { QUEUE_ROWS } = await import('../../../src/activelabel/web/static/js/cv/queue.js');
 
 setMessages({
   'jobs.title': 'Activities', 'jobs.running_n_one': '{n} running', 'jobs.running_n_other': '{n} running',
@@ -121,4 +122,28 @@ test('an address that is not http is never opened', async () => {
   await finish({ id: 'i', kind: 'fiftyone', status: 'done', result: { url: 'javascript:alert(1)' }, created: '1' }, tab);
   assert.equal(tab.location.href, 'about:blank');
   assert.equal(tab.closed, true);
+});
+
+test('#861: a job that starts and ends between two reads is seen at the next read of the queue', async () => {
+  const { ctx, jobsBox } = makePage();
+  let seen = 0;
+  ctx.watchers.push(() => { seen += 1; });
+  const job = { id: 'quick', kind: 'rebuild_thumbnails', status: 'done', created: '2026-12-06T10:00:00' };
+  const real = globalThis.fetch;
+  let reads = 0;
+  globalThis.fetch = async () => { reads += 1; return { ok: true, status: 200, json: async () => [job], text: async () => JSON.stringify([job]) }; };
+  try {
+    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // no row: the job never queued here
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(reads >= 1);
+    assert.deepEqual(ctx.jobs.map((j) => j.id), ['quick']);
+    assert.ok(seen >= 1);   // the overview's watcher redraws its activity card
+    jobsBox.remove();
+    const before = reads;
+    document.dispatchEvent(new window.CustomEvent(QUEUE_ROWS, { detail: { rows: [] } }));   // the page was left: no read
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(reads, before);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

@@ -142,6 +142,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   on a hex colour outside the token file.
 
 ### Fixed
+- The overview's *Recent activity* card and the activity strip see a job started elsewhere (another tab, the
+  API) or one that ended between two reads: each read of the job queue reads the project's jobs once when
+  nothing is being followed (#861).
 - The integrity check lists the images with a pose whose number of points is not the project's
   (`point_count_mismatch`), and the Settings table counts them among the problems (#992).
 - Links built from a saved or received address (a CVAT or FiftyOne address, a job result, a session link, the
