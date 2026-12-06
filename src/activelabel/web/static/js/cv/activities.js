@@ -12,10 +12,18 @@ import { progressBar, statusBadge } from '../shell/widgets.js';
 import { EXPORT_KIND, exportUrl } from './export.js';
 import { QUEUE_ROWS } from './queue.js';
 
+const TOAST_GAP = 8;   // px between the activity strip and the toasts above it
+
 /** Builds the activity strip of the project page (`page.jobsBox`) and returns the job helpers the steps share.
  *  `page` is the object of the project page (cv/project.js will build it; today initProject in main.js). */
 export function createActivities(page) {
   const { ctx, jobsBox, planIsEmpty, projectId, refreshProject, showMissing, showTab } = page;
+  /* the toasts stack above the strip, never over it (#868): its height, with a gap, while it shows */
+  const placeToasts = () => {
+    const h = jobsBox.isConnected && !jobsBox.hidden ? Math.ceil(jobsBox.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--jobs-h', h ? `${h + TOAST_GAP}px` : '0px');
+  };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(placeToasts).observe(jobsBox);
   /* the comparison no longer matches the project or the tool: compare again */
   const STALE_CODES = new Set(['plan_not_found', 'sync_remote_changed', 'sync_local_changed', 'sync_link_changed', 'sync_task_has_new_images']);
   const isStale = (job) => job.kind === 'sync_apply' && STALE_CODES.has(job.error_code);

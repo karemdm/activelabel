@@ -11,7 +11,7 @@ if (!globalThis.ResizeObserver) {
   globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { chipsInput, classList, classLine, dropZone, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
+const { blockedState, chipsInput, classList, classLine, dropZone, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
   '../../../src/activelabel/web/static/js/shell/widgets.js'
 );
 
@@ -188,4 +188,17 @@ test('dropZone builds the one drop zone, marks a drag over it and hands the drop
   assert.equal(dropped.length, 1);
   const bare = dropZone({ iconName: 'images', title: 'Nothing yet' }, () => {});
   assert.ok(!bare.hasAttribute('id') && !bare.querySelector('.muted') && !bare.querySelector('.drop-actions'));
+});
+
+test('the blocked state has the step title, a callout with the sentence and the way there (#868)', () => {
+  const go = document.createElement('button');
+  go.className = 'btn primary';
+  const node = blockedState({ title: 'Training', text: 'Make a dataset version first.' }, go, null);
+  assert.equal(node.querySelector('h2.blocked-title').textContent, 'Training');
+  assert.equal(node.querySelector('.callout.blocked-callout p').textContent, 'Make a dataset version first.');
+  assert.equal(node.querySelector('.blocked-actions').children.length, 1);   // a null way is left out
+  assert.ok(node.querySelector('.blocked-callout > svg, .blocked-callout > .icon'));
+  const small = blockedState({ title: 'CVAT', text: 'Connect CVAT.', level: 4 });
+  assert.ok(small.querySelector('h4.blocked-title'));
+  assert.equal(small.querySelector('.blocked-actions'), null);
 });

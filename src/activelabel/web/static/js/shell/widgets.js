@@ -1,4 +1,5 @@
-/* Small shared widgets: chips input, class chips, progress bar, empty state, drop zone and the next-step line. */
+/* Small shared widgets: chips input, class chips, progress bar, empty and blocked states, drop zone and the
+ * next-step line. */
 import { openModal } from './dialogs.js';
 import { add, el, fill, icon } from './dom.js';
 import { num, t, tr } from './i18n.js';
@@ -149,6 +150,24 @@ export function emptyState(iconName, content, ...actions) {
   return el('div', { class: `ds-empty${o.compact ? ' compact' : ''}${o.card ? ' card' : ''}` },
     icon(iconName, o.compact ? 20 : 28), heading, el('p', { class: 'muted' }, o.text),
     actions.length ? el('div', { class: 'ds-empty-actions' }, ...actions) : null);
+}
+
+/**
+ * The one "do this first" state (#868): the title of the step, then a callout with an icon, the sentence that
+ * says what is missing and the way there. The same in every step that cannot start yet (Training without a
+ * dataset version, Pre-annotate without a model, CVAT without a connection, an annotations summary with nothing).
+ * @param {{title: string, text: string, icon?: string, level?: number}} o The title of the step, the sentence,
+ *   the icon (info by default) and the level of the title (2 by default).
+ * @param {...(Node|null)} actions The way there first (the step's one primary button), then any other way.
+ * @returns {HTMLElement} The state.
+ */
+export function blockedState(o, ...actions) {
+  const ways = actions.filter(Boolean);
+  return el('div', { class: 'blocked-state' },
+    el(`h${o.level || 2}`, { class: 'blocked-title' }, o.title),
+    el('div', { class: 'callout blocked-callout' }, icon(o.icon || 'info', 20),
+      el('div', { class: 'blocked-body' }, el('p', null, o.text),
+        ways.length ? el('div', { class: 'blocked-actions' }, ...ways) : null)));
 }
 
 /**

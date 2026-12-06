@@ -4,6 +4,7 @@ import { annotationStatus } from './names.js';
 import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
 import { add, el, icon, redraw } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
+import { blockedState } from '../shell/widgets.js';
 
 /** The six steps of a project page, in order (they are also the addresses #images … #models). */
 export const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
@@ -218,14 +219,13 @@ export function createStepper(page) {
     const c = (ctx.project && ctx.project.counts) || {};
     return (c.active || 0) + (c.excluded || 0) > 0;  // excluded images can be restored in step 3
   };
-  const gateNode = el('section', { class: 'card gate', hidden: true },
-    el('p', { class: 'report-line' }, icon('info'), t('gate.need_images')),
-    el('button', { type: 'button', class: 'btn primary', onclick: () => showTab('images') }, t('gate.go_images')));
+  const gateNode = el('section', { class: 'card gate', hidden: true });
 
   /* step 5 needs a dataset version: without one it sends the person to step 4 */
-  const gateDatasetNode = el('section', { class: 'card gate', hidden: true },
-    el('p', { class: 'report-line' }, icon('info'), t('gate.need_dataset')),
-    el('button', { type: 'button', class: 'btn primary', onclick: () => showTab('datasets') }, t('gate.go_datasets')));
+  const gateDatasetNode = el('section', { class: 'card gate', hidden: true });
+  /* a gate is the blocked state of the step asked for: its title, what is missing and the way there (#868) */
+  const drawGate = (node, step, text, target, label) => redraw(node, blockedState({ title: t(`step.${step}`), text },
+    el('button', { type: 'button', class: 'btn primary', onclick: () => showTab(target) }, label)));
 
   function showTab(step, scrollToPanel = false) {
     ctx.tab = step;
@@ -238,6 +238,8 @@ export function createStepper(page) {
     for (const s of Object.keys(ctx.panels)) ctx.panels[s].node.hidden = gated || s !== step;
     gateNode.hidden = !noImages;
     gateDatasetNode.hidden = !noDataset;
+    if (noImages) drawGate(gateNode, step, t('gate.need_images'), 'images', t('gate.go_images'));
+    if (noDataset) drawGate(gateDatasetNode, step, t('gate.need_dataset'), 'datasets', t('gate.go_datasets'));
     renderStepper();
     setCrumbs(crumbsFor('project', { projectId, project: ctx.project, step }));
     if (gated) return;

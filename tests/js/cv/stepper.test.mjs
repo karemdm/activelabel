@@ -12,7 +12,7 @@ for (const [name, value] of Object.entries({
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { OVERVIEW, createStepper, stepMetric, stepState, stepStatus } = await import('../../../src/activelabel/web/static/js/cv/stepper.js');
 
-setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'gate.need_images': 'Add images first' }, 'en');
+setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'gate.need_images': 'Add images first', 'gate.go_images': 'Go to Images' }, 'en');
 
 const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
 
@@ -43,6 +43,9 @@ test('without images the data steps show the card that sends the person to step 
   assert.equal(parts.hasImages(), false);
   parts.showTab('curation');
   assert.equal(parts.gateNode.hidden, false);
+  assert.equal(parts.gateNode.querySelector('.blocked-title').textContent, 'Curation');   // the step's title (#868)
+  assert.equal(parts.gateNode.querySelector('.blocked-callout p').textContent, 'Add images first');
+  assert.equal(parts.gateNode.querySelector('.btn.primary').textContent, 'Go to Images');
   assert.equal(ctx.panels.curation.node.hidden, true);
   assert.equal(ctx.panels.curation.mounted, false);
   stepper.remove();
