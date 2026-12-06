@@ -1,0 +1,116 @@
+/* Shapes shared by the modules of the interface, for the type check (`npm run typecheck`). Types only: nothing
+ * here is loaded by the page. */
+
+/** A project record as the API sends it (the fields the interface reads; others may come). */
+export interface Project {
+  id: number;
+  name: string;
+  description: string;
+  task: string;
+  classes: string[];
+  origin?: unknown;
+  keypoint_names?: string[];
+  keypoint_flip_pairs?: number[][] | null;
+  keypoint_skeleton?: number[][];
+  attributes?: any[];
+  [field: string]: any;
+}
+
+/** A job of the project (the activity strip and the queue). */
+export interface Job {
+  id: number;
+  kind: string;
+  status: string;
+  [field: string]: any;
+}
+
+/** A link of the project to an annotation tool (CVAT) or to FiftyOne. */
+export interface Link {
+  tool: string;
+  [field: string]: any;
+}
+
+/** One step panel of the project page, as `createStepper` mounts it; each panel offers the parts it has. */
+export interface Panel {
+  mounted?: boolean;
+  node?: HTMLElement;
+  refresh?: () => unknown;
+  count?: () => Promise<unknown>;
+  reveal?: (...args: any[]) => unknown;
+  [member: string]: any;
+}
+
+/**
+ * The state of one project page. `initProject` (cv/project.js) creates it with every field below, so a field is
+ * never made up halfway; each field names who writes it and who reads it.
+ */
+export interface Ctx {
+  /** Project id, from the address (project.js; everyone). */
+  id: number;
+  /** The project record, null until the first read (project.js writes; all read). */
+  project: Project | null;
+  /** The step on screen (stepper.js writes; all read). */
+  tab: string;
+  /** Jobs of the project, newest first (activities.js writes; overview, quick_apply read). */
+  jobs: Job[];
+  /** Work that leaving the page would lose, such as an upload (images.js writes; project.js reads). */
+  busy: Set<string>;
+  /** Last status seen per job id (activities.js). */
+  jobStatus: Map<number, string>;
+  /** Job id -> the tab reserved for its App, or null (external.js writes; activities.js reads). */
+  openWhenDone: Map<number, unknown>;
+  /** Stops the activity polling (activities.js writes; project.js reads). */
+  stopPolling: () => void;
+  /** The mounted step panels by name (stepper.js writes; all read). */
+  panels: Record<string, Panel>;
+  /** Runs whose weights went with a deleted model (models.js writes; training.js reads). */
+  weightless: Set<number>;
+  /** Links of the project to CVAT and FiftyOne (project.js writes; sync, external read). */
+  links: Link[];
+  /** The sync state per tool (sync.js). */
+  syncTool: Record<string, unknown>;
+  /** Sync notices the person dismissed (sync.js). */
+  syncDismissed: Set<string>;
+  /** Whether the first read of the jobs happened (activities.js). */
+  jobsSeen: boolean;
+  /** Called after each redraw of the activity strip (activities.js calls; panels add). */
+  watchers: Array<() => void>;
+  /** Answer of GET /annotate: sessions and edited images (edited.js writes; panels read). */
+  fiftyoneEdited: object | null;
+  /** Called with it each time it is read (edited.js). */
+  editedWatchers: Array<(data: unknown) => void>;
+  /** The project no longer exists (project.js writes; project.js reads). */
+  gone: boolean;
+  /** Whether a step was already shown, so the next one pushes history (stepper.js). */
+  shown: boolean;
+  /** The jobs poll is failing (activities.js writes; shell/connection.js reads). */
+  pollFailing: boolean;
+  /** Number of runs, null until read (training.js writes; stepper, datasets read). */
+  runCount: number | null;
+  /** Number of runs queued or running (training.js writes; stepper reads). */
+  runActive: number;
+  /** The runs, null until read (training.js writes; overview reads). */
+  runs: object[] | null;
+  /** Number of models, null until read (models.js writes; stepper reads). */
+  modelCount: number | null;
+  /** The models, null until read (models.js writes; overview reads). */
+  models: object[] | null;
+  /** Number of the current model (models.js writes; stepper reads). */
+  currentModel: number | null;
+  /** Number of dataset versions (datasets.js writes; stepper reads). */
+  datasetCount: number | null;
+  /** The dataset versions, null until read (datasets.js writes; overview reads). */
+  versions: object[] | null;
+  /** The tasks of the project, null until read (external.js writes; sync, external read). */
+  tasksList: object[] | null;
+  /** The ids selected in the curation grid (curation.js writes; external.js reads). */
+  curationSelected: (() => number[]) | null;
+  /** Redraws the sync card (sync.js writes; activities.js reads). */
+  syncDraw: (() => void) | null;
+  /** Redraws the CVAT card (external.js writes; sync.js reads). */
+  cvatDraw: ((redraw?: boolean) => void) | null;
+  /** Jobs of "Edit in FiftyOne" started from the viewer (images.js adds; quick_apply.js reads). */
+  quickEditJobs: Set<number>;
+  /** Sync jobs whose end the person must be told (activities.js). */
+  syncNotify: Set<number>;
+}

@@ -307,7 +307,7 @@ export function createActivities(page) {
   async function jobStarted(job) {
     if (job && job.id) {
       ctx.jobStatus.set(job.id, job.status || 'queued');
-      if (/^sync_/.test(String(job.kind))) (ctx.syncNotify = ctx.syncNotify || new Set()).add(job.id);
+      if (/^sync_/.test(String(job.kind))) ctx.syncNotify.add(job.id);
     }
     await pollJobs();  // so the buttons that wait for this job are disabled when the caller redraws
   }

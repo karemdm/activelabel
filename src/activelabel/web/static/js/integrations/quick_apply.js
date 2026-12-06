@@ -50,7 +50,6 @@ export async function waitJob(id, { every = 1000, sleep = (ms) => new Promise((r
  *  after an apply or an undo (the step redraws its counts and images). Returns the watcher (for the tests). */
 export function watchQuickEdits(page, { after = () => {}, wait = waitJob } = {}) {
   const { ctx, projectId } = page;
-  ctx.quickEditJobs = ctx.quickEditJobs || new Set();
   const busy = new Set();
 
   async function undo(sid, button) {
