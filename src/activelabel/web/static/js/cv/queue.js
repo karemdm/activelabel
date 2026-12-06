@@ -2,6 +2,7 @@
  * small panel with the trainings, pre-annotations, curation analyses and model exports that run or wait, with
  * their place in the queue, progress and Cancel. It reads the global queue (GET /api/queue, the scheduler of
  * #604) and cancels through the one cancel route of every job (POST /api/jobs/{id}/cancel). */
+import { durationText } from './grid_plan.js';
 import { jobMessage } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
@@ -42,7 +43,10 @@ export function rowsFromQueue(snapshot) {
 
 /* the fields the panel shows */
 function pick(j) {
-  return { id: j.id, project_id: j.project_id, kind: j.kind, status: j.status, done: j.done || 0, total: j.total || 0, message: j.message || '', created: j.created || '' };
+  return {
+    id: j.id, project_id: j.project_id, kind: j.kind, status: j.status, done: j.done || 0, total: j.total || 0, message: j.message || '',
+    created: j.created || '', started: j.started || '', eta_seconds: j.eta_seconds ?? null, wait_seconds: j.wait_seconds ?? null,
+  };
 }
 /* running first, then by place in the queue */
 function order(a, b) {
@@ -55,23 +59,67 @@ export async function loadQueue() {
   return rowsFromQueue(await api('GET', '/queue'));
 }
 
-/** One line of the panel: what, of which project (a link to its step), where it is, progress and Cancel. */
-export function queueRow(row, onCancel) {
+/**
+ * A running time as a clock: "4:05", or "1:02:09" from an hour on.
+ * @param {number} seconds The seconds.
+ * @returns {string} The clock.
+ */
+export function clockText(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const mm = String(Math.floor((s % 3600) / 60));
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${mm.padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+}
+
+/**
+ * The time of a row (#867): how long a running job has run (and about how long it still needs), or about when a
+ * waiting one starts; a dash when the queue does not know.
+ * @param {object} row A row of rowsFromQueue.
+ * @param {number} now The time now, in ms.
+ * @returns {HTMLElement} The cell's content.
+ */
+export function timeCell(row, now = Date.now()) {
+  if (row.status === 'running') {
+    const since = Date.parse(row.started || '');
+    return el('span', { class: 'queue-time' },
+      Number.isFinite(since) ? el('span', { class: 'queue-clock' }, clockText((now - since) / 1000)) : el('span', { class: 'queue-clock' }, '—'),
+      row.eta_seconds != null ? el('span', { class: 'muted small' }, t('queue.eta', { d: durationText(row.eta_seconds) })) : null);
+  }
+  return el('span', { class: 'queue-time' }, row.wait_seconds != null
+    ? el('span', { class: 'muted small' }, t('queue.wait', { d: durationText(row.wait_seconds) }))
+    : el('span', { class: 'queue-clock muted' }, '—'));
+}
+
+/** One row of the table: what, of which project (a link to its step), status, progress, time and Cancel. */
+export function queueRow(row, onCancel, now = Date.now()) {
   const name = tr(`job.kind.${row.kind}`, row.kind);
   const where = row.status === 'running' ? t('queue.running') : row.position ? t('queue.position', { n: num(row.position) }) : t('queue.waiting');
   const href = row.project_id ? `/projects/${row.project_id}#${STEP_OF[row.kind] || 'images'}` : null;
-  return el('li', { class: `queue-row st-${row.status}`, 'data-job': row.id },
-    el('div', { class: 'queue-row-top' },
+  const running = row.status === 'running';
+  return el('tr', { class: `queue-row st-${row.status}`, 'data-job': row.id },
+    el('th', { scope: 'row', class: 'queue-what' },
       el('strong', null, name),
       href ? el('a', { href, class: 'queue-project' }, row.project_name || `#${row.project_id}`) : null,
-      statusBadge(row.status, where),
-      row.cancel
-        ? el('button', { type: 'button', class: 'btn small danger-outline', 'data-act': 'cancel', onclick: () => onCancel(row) }, t('queue.cancel'))
-        : el('span', { class: 'muted small' }, t('queue.no_cancel'))),
-    row.status === 'running'
-      ? el('div', { class: 'queue-progress' }, progressBar(row.done, row.total, name), row.total ? el('span', { class: 'muted small' }, `${num(row.done)} / ${num(row.total)}`) : null)
-      : null,
-    row.status === 'running' && row.message ? el('p', { class: 'muted small queue-msg' }, jobMessage(row)) : null);
+      running && row.message ? el('span', { class: 'muted small queue-msg' }, jobMessage(row)) : null),
+    el('td', { class: 'queue-status', 'data-label': t('queue.col_status') }, statusBadge(row.status, where)),
+    el('td', { 'data-label': t('queue.col_progress'), class: 'queue-progress' }, running
+      ? [progressBar(row.done, row.total, name), row.total ? el('span', { class: 'queue-count-text' }, `${num(row.done)} / ${num(row.total)}`) : null]
+      : el('span', { class: 'muted' }, '—')),
+    el('td', { 'data-label': t('queue.col_time') }, timeCell(row, now)),
+    el('td', { class: 'queue-act' }, row.cancel
+      ? el('button', { type: 'button', class: 'btn small danger-outline', 'data-act': 'cancel', onclick: () => onCancel(row) }, t('queue.cancel'))
+      : el('span', { class: 'muted small' }, t('queue.no_cancel'))));
+}
+
+/** The table of the queue (#867): one row per job, with a header for its columns. */
+export function queueTable(rows, onCancel, now = Date.now()) {
+  return el('table', { class: 'queue-table' },
+    el('thead', null, el('tr', null,
+      el('th', { scope: 'col' }, t('queue.col_job')), el('th', { scope: 'col' }, t('queue.col_status')),
+      el('th', { scope: 'col' }, t('queue.col_progress')), el('th', { scope: 'col' }, t('queue.col_time')),
+      el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('queue.col_actions'))))),
+    el('tbody', null, ...rows.map((r) => queueRow(r, onCancel, now))));
 }
 
 /**
@@ -112,7 +160,7 @@ export function initQueue() {
     const focused = document.activeElement && list.contains(document.activeElement) ? document.activeElement : null;
     const job = focused && focused.closest('[data-job]') ? focused.closest('[data-job]').dataset.job : null;
     fill(list, n
-      ? el('ul', { class: 'plain queue-rows' }, ...rows.map((r) => queueRow(r, cancel)))
+      ? queueTable(rows, cancel)
       : el('p', { class: 'muted queue-empty' }, icon('check', 16), t('queue.empty')));
     if (focused) {
       const again = (job && list.querySelector(`[data-job="${CSS.escape(job)}"] [data-act="cancel"]`)) || panel.querySelector('.icon-btn');

@@ -119,3 +119,37 @@ test('#862: each read of the queue is sent to the page and kept for a screen tha
     globalThis.fetch = real;
   }
 });
+
+test('#867: the queue is a table with status, progress and time', () => {
+  setMessages({
+    'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.position': 'Waiting · #{n}', 'queue.cancel': 'Cancel',
+    'queue.col_job': 'Job', 'queue.col_status': 'Status', 'queue.col_progress': 'Progress', 'queue.col_time': 'Time', 'queue.col_actions': 'Actions',
+    'queue.eta': '{d} left', 'queue.wait': 'starts in {d}', 'tr.est_min': 'about {m} min',
+  }, 'en');
+  const now = Date.parse('2026-12-06T10:10:05Z');
+  const running = { id: 'r', project_id: 3, project_name: 'Cats', kind: 'training', status: 'running', done: 3, total: 10, message: '', cancel: '/x', started: '2026-12-06T10:06:00Z', eta_seconds: 600, wait_seconds: null };
+  const waiting = { id: 'w', project_id: 3, project_name: 'Cats', kind: 'training', status: 'queued', position: 1, done: 0, total: 0, message: '', cancel: '/y', started: '', eta_seconds: null, wait_seconds: 600 };
+  const table = queue.queueTable([running, waiting], () => {}, now);
+  assert.deepEqual([...table.querySelectorAll('thead th')].map((th) => th.textContent), ['Job', 'Status', 'Progress', 'Time', 'Actions']);
+  const [r, w] = table.querySelectorAll('tbody tr');
+  assert.equal(r.querySelector('th[scope="row"] a').getAttribute('href'), '/projects/3#training');
+  assert.ok(r.querySelector('[role="progressbar"]'));
+  assert.equal(r.querySelector('.queue-count-text').textContent, '3 / 10');
+  assert.equal(r.querySelector('.queue-clock').textContent, '4:05');
+  assert.match(r.querySelector('.queue-time').textContent, /about 10 min left/);
+  assert.equal(w.querySelector('[role="progressbar"]'), null);
+  assert.match(w.querySelector('.queue-time').textContent, /starts in about 10 min/);
+  assert.deepEqual([...r.querySelectorAll('td[data-label]')].map((td) => td.dataset.label), ['Status', 'Progress', 'Time']);
+});
+
+test('#867: clockText reads minutes and seconds, and hours from an hour on', () => {
+  assert.equal(queue.clockText(0), '0:00');
+  assert.equal(queue.clockText(65.9), '1:05');
+  assert.equal(queue.clockText(3729), '1:02:09');
+  assert.equal(queue.clockText(-3), '0:00');
+});
+
+test('#867: the queue keeps the times the scheduler gives', () => {
+  const rows = rowsFromQueue({ items: [{ id: 'a', kind: 'training', status: 'running', started: 's', eta_seconds: 5, wait_seconds: null }] });
+  assert.deepEqual([rows[0].started, rows[0].eta_seconds, rows[0].wait_seconds], ['s', 5, null]);
+});
