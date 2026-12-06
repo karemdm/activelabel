@@ -1,15 +1,18 @@
 """Quality issues flagged from the measures, with thresholds saved per project.
 
-``<project>/curation.json`` holds ``{"thresholds": {...overrides...}, "duplicate_of": {id: id}}``.
+``<project>/curation.json`` holds ``{"thresholds": {...overrides...}, "duplicate_of": {id: id},
+"kept_by_hand": [id, ...]}``.
 ``ImageRecord`` has no field for the image a duplicate repeats, so that map lives in this file. It holds
 every image of a near-duplicate group, chained ones included, because a data split keeps the whole group in
 one part; the images suggested for exclusion are those of the map flagged ``near_duplicate``
-(:func:`flagged_duplicates`, what FiftyOne shows).
+(:func:`flagged_duplicates`, what FiftyOne shows). ``kept_by_hand`` lists the images a person chose to keep
+in their group (:func:`keep_image`), oldest choice first; every analysis applies the choice again.
 """
 
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Iterator, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -34,6 +37,19 @@ FILE_ISSUES = (FILE_MISSING, FILE_CHANGED)
 #: Problems that count against an image when a near-duplicate group chooses the one to keep (#874).
 KEEP_PROBLEMS = frozenset({DARK, BRIGHT, LOW_CONTRAST, BLURRY, GRAYSCALE})
 ISSUES = (DARK, BRIGHT, LOW_CONTRAST, BLURRY, SMALL, ODD_ASPECT, GRAYSCALE, NEAR_DUPLICATE, *FILE_ISSUES)
+#: Why the kept image of a group was kept, in the order :func:`_keep_rank` compares.
+KEEP_REASONS = ("objects", "fewer_problems", "area", "sharpness", "id")
+#: The reason of an image a person chose to keep (:func:`keep_image`).
+MANUAL = "manual"
+#: The texts of the reasons in each interface language (the code is what stays stable).
+KEEP_REASON_LABELS: dict[str, dict[str, str]] = {
+    "objects": {"pt": "Tem mais objetos anotados", "en": "Has more annotated objects"},
+    "fewer_problems": {"pt": "Tem menos problemas de qualidade", "en": "Has fewer quality problems"},
+    "area": {"pt": "Tem a maior resolução", "en": "Has the highest resolution"},
+    "sharpness": {"pt": "É a mais nítida", "en": "Is the sharpest"},
+    "id": {"pt": "Empate em tudo: fica a de maior id", "en": "A tie on everything: the larger id stays"},
+    MANUAL: {"pt": "Escolhida por uma pessoa", "en": "Chosen by a person"},
+}
 
 
 @dataclass
@@ -221,6 +237,56 @@ def _save_duplicate_of(project_dir: Path, duplicate_of: dict[str, str]) -> None:
     write_json(curation_path(project_dir), data)
 
 
+def load_kept_by_hand(project_dir: Path) -> list[str]:
+    """The images a person chose to keep in their duplicate group, oldest choice first.
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        The image ids (empty when nobody chose).
+    """
+    saved = read_json(curation_path(project_dir), {}).get("kept_by_hand", [])
+    return [str(i) for i in saved] if isinstance(saved, list) else []
+
+
+def duplicate_group_of(duplicate_of: Mapping[str, str], image_id: str) -> set[str]:
+    """The images of the duplicate group that ``image_id`` belongs to (the kept one included).
+
+    Args:
+        duplicate_of: duplicate image id -> id of the image it repeats (:func:`load_duplicate_of`).
+        image_id: any image of the group, the kept one or a duplicate.
+
+    Returns:
+        The ids of the group; empty when the image is in no group.
+    """
+    kept = duplicate_of.get(image_id, image_id)
+    group = {i for i, k in duplicate_of.items() if k == kept}
+    return {kept, *group} if group else set()
+
+
+def keep_image(project_dir: Path, image_id: str) -> None:
+    """Make ``image_id`` the image kept of its duplicate group (the choice outlives new analyses).
+
+    Only saves the choice: :func:`flag_issues` applies it, so the caller flags the images again.
+
+    Args:
+        project_dir: folder of the project.
+        image_id: an image of a duplicate group of the last analysis.
+
+    Raises:
+        CodedError: ``not_in_duplicate_group`` when the image is in no group.
+    """
+    group = duplicate_group_of(load_duplicate_of(project_dir), image_id)
+    if not group:
+        raise CodedError(
+            "not_in_duplicate_group", "This image is not in a group of duplicates.", image=image_id
+        )
+    data = read_json(curation_path(project_dir), {})
+    data["kept_by_hand"] = [*[i for i in load_kept_by_hand(project_dir) if i not in group], image_id]
+    write_json(curation_path(project_dir), data)
+
+
 def _find(parent: list[int], i: int) -> int:
     """The root of ``i`` in the union-find forest ``parent`` (compresses the path it walks).
 
@@ -321,6 +387,25 @@ def _keep_rank(
     )
 
 
+def keep_reason(
+    kept: ImageRecord, others: list[ImageRecord], objects: dict[str, int], problems: dict[str, list[str]]
+) -> str:
+    """What decided that ``kept`` stays: the first part of :func:`_keep_rank` where it beats the runner-up.
+
+    Args:
+        kept: the image the rule keeps.
+        others: the other images of the group (at least one).
+        objects: reviewed labels per image id.
+        problems: the issues found so far per image id.
+
+    Returns:
+        One of :data:`KEEP_REASONS`.
+    """
+    runner_up = max(others, key=lambda r: _keep_rank(r, objects, problems))
+    ours, theirs = _keep_rank(kept, objects, problems), _keep_rank(runner_up, objects, problems)
+    return next((name for name, a, b in zip(KEEP_REASONS, ours, theirs, strict=True) if a != b), "id")
+
+
 def choose_kept(group: list[ImageRecord], objects: dict[str, int], problems: dict[str, list[str]]) -> str:
     """The image of a near-duplicate group to keep: annotated first, then in the best shape and the biggest.
 
@@ -337,6 +422,80 @@ def choose_kept(group: list[ImageRecord], objects: dict[str, int], problems: dic
         The id of the image to keep.
     """
     return max(group, key=lambda r: _keep_rank(r, objects, problems)).id
+
+
+def _kept_of(
+    group: list[ImageRecord], objects: dict[str, int], problems: dict[str, list[str]], by_hand: list[str]
+) -> str:
+    """The image to keep of a group: the one a person chose (the latest choice), else :func:`choose_kept`.
+
+    Args:
+        group: the images of one group (at least one).
+        objects: reviewed labels per image id.
+        problems: the issues found so far per image id.
+        by_hand: the images people chose to keep, oldest first (:func:`load_kept_by_hand`).
+
+    Returns:
+        The id of the image to keep.
+    """
+    members = {r.id for r in group}
+    return next((i for i in reversed(by_hand) if i in members), None) or choose_kept(group, objects, problems)
+
+
+def duplicate_groups(manifest: Manifest) -> list[dict[str, Any]]:
+    """The duplicate groups of the last analysis with the image kept and why (active images only).
+
+    Args:
+        manifest: images of the project.
+
+    Returns:
+        One ``{"kept", "images", "reason"}`` per group of at least two active images with the kept one
+        among them: ``images`` lists the kept one first, ``reason`` is one of :data:`KEEP_REASONS` or
+        :data:`MANUAL`. Empty before the first analysis.
+    """
+    project_dir = manifest.project_dir
+    active = {r.id: r for r in manifest.active()}
+    members: dict[str, list[str]] = {}
+    for image_id, kept in load_duplicate_of(project_dir).items():
+        if image_id in active and kept in active:
+            members.setdefault(kept, []).append(image_id)
+    objects = reviewed_objects(project_dir)
+    problems = {i: r.issues for i, r in active.items()}
+    by_hand = set(load_kept_by_hand(project_dir))
+    return [
+        {
+            "kept": kept,
+            "images": [kept, *others],
+            "reason": MANUAL
+            if kept in by_hand
+            else keep_reason(active[kept], [active[i] for i in others], objects, problems),
+        }
+        for kept, others in members.items()
+    ]
+
+
+def exact_duplicates(manifest: Manifest) -> int:
+    """How many active images repeat another one exactly (perceptual hashes at distance 0).
+
+    Counts the extra copies, as the near-duplicate count does: a group of three identical images is 2.
+    Reads the groups of the last analysis, so nothing is measured again.
+
+    Args:
+        manifest: images of the project.
+
+    Returns:
+        The number of extra copies (0 before the first analysis).
+    """
+    active = {r.id: r for r in manifest.active()}
+    groups: dict[str, set[str]] = {}
+    for image_id, kept in load_duplicate_of(manifest.project_dir).items():
+        if image_id in active and kept in active:
+            groups.setdefault(kept, {kept}).add(image_id)
+    return sum(
+        count - 1
+        for group in groups.values()
+        for count in Counter(active[i].phash for i in group if active[i].phash).values()
+    )
 
 
 def reviewed_objects(project_dir: Path) -> dict[str, int]:
@@ -383,13 +542,12 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
     Near duplicates are grouped by perceptual hash, chaining (A~B, B~C make one group); pairs the
     similarity map found almost the same (``embedding_distance``, see :func:`map_links`) join those
     groups: crops, brightness changes and neighbouring video frames the hash misses. In each group
-    :func:`choose_kept` picks the image to keep, and only the images within ``phash_distance`` of it (or
-    linked to it by the map) get ``near_duplicate``: the far end of a chain is not suggested against it
-    (#874). The whole group, flagged or not, is saved in ``curation.json`` (``duplicate_of``) so a data split
-    keeps it together. The same
-    file cannot be stored twice (ids are content hashes), but identical video frames can (their ids
-    are salted): they are near duplicates at distance 0. Excluded and unmeasured images are neither
-    flagged nor counted.
+    :func:`choose_kept` picks the image to keep (a choice made with :func:`keep_image` wins), and only the
+    images within ``phash_distance`` of it (or linked to it by the map) get ``near_duplicate``: the far end
+    of a chain is not suggested against it (#874). The whole group, flagged or not, is saved in
+    ``curation.json`` (``duplicate_of``) so a data split keeps it together. The same file cannot be stored
+    twice (ids are content hashes), but identical video frames can (their ids are salted): they are near
+    duplicates at distance 0. Excluded and unmeasured images are neither flagged nor counted.
 
     Args:
         manifest: images of the project.
@@ -436,9 +594,10 @@ def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dic
         [r.id for r in hashed], [r.phash for r in hashed], thresholds.phash_distance, links
     )
     objects = reviewed_objects(manifest.project_dir)
+    by_hand = load_kept_by_hand(manifest.project_dir)
     linked = {frozenset(pair) for pair in links}
     for group in groups:
-        best = choose_kept([by_id[i] for i in group], objects, flags)
+        best = _kept_of([by_id[i] for i in group], objects, flags, by_hand)
         for image_id in group:
             if image_id == best:
                 continue

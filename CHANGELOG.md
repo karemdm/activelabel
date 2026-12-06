@@ -26,6 +26,10 @@ the release notes, generated from the merged pull requests and grouped by label 
   name instead of a class found.
 
 ### Added
+- Curation API for the decision groups (#865): `GET .../curation` lists each duplicate group with the image kept and
+  why (`objects`, `fewer_problems`, `area`, `sharpness`, `id` or `manual`, with its text in pt and en) and the counts of
+  exact duplicates, suspicious annotations and low uniqueness, read on the server without the uniqueness scores.
+  `POST .../curation/keep` keeps another image of a group; the choice stays through new analyses.
 - The Curation step shows the result first (#865): once analysed, six tiles under the actions count the
   near duplicates and the blurry, dark, bright, low-contrast and small images, each with its share of the images;
   a tile filters the grid (pressed again, it shows every image). Below them, tabs split the step: *Problemas* (the

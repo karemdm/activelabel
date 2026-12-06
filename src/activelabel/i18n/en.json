@@ -2163,6 +2163,8 @@
   "error.tasks_not_list": "Tasks must be a list of task ids.",
   "error.no_images": "Add images to the project first (step 1).",
   "error.image_not_found": "This image is not in the project.",
+  "error.image_excluded": "This image is excluded: restore it first.",
+  "error.not_in_duplicate_group": "This image is not in a group of duplicates.",
   "error.image_file_missing": "The file of this image is no longer in the project folder: {name}.",
   "error.image_file_unreadable": "The file of this image could not be read: {name}.",
   "error.file_damaged": "A data file of the project is damaged and could not be read: {file}.",
