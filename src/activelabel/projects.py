@@ -26,6 +26,9 @@ MAX_NAME = 100
 MAX_DESCRIPTION = 2000
 MAX_CLASS_NAME = 100
 MAX_CLASSES = 1000
+#: Ways a segmentation project is annotated and trained (#986): separate objects, or one region per class.
+SEGMENTATION_MODES = ("instance", "semantic")
+DEFAULT_SEGMENTATION_MODE = "instance"  # a project with no mode (made before it existed) is an instance one
 KEYPOINT_FIELDS = frozenset({"keypoint_names", "keypoint_flip_pairs", "keypoint_skeleton"})
 RESERVED_CLASS_NAMES = frozenset({"background", "__background__"})  # the detectors' own name for "no object"
 
@@ -50,6 +53,8 @@ class Project:
         keypoint_skeleton: ``[a, b]`` point indexes joined by a line (the viewer draws them).
         attributes: the label attributes (#702), as :func:`activelabel.attributes.check_attributes` gives them
             (empty: none).
+        segmentation_mode: ``instance`` or ``semantic`` for a segmentation project (``None`` in a file made
+            before it existed: see :meth:`effective_segmentation_mode`), always ``None`` for another task.
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
@@ -65,6 +70,17 @@ class Project:
     keypoint_flip_pairs: list[list[int]] | None = None
     keypoint_skeleton: list[list[int]] = field(default_factory=list)
     attributes: list[dict[str, Any]] = field(default_factory=list)
+    segmentation_mode: str | None = None
+
+    def effective_segmentation_mode(self) -> str | None:
+        """The mode of a segmentation project, with the default for one that has none stored.
+
+        Returns:
+            ``instance`` or ``semantic``; ``None`` when the project is not a segmentation one.
+        """
+        if self.task is not Task.SEGMENTATION:
+            return None
+        return self.segmentation_mode or DEFAULT_SEGMENTATION_MODE
 
     def attribute_specs(self) -> builtins.list[AttributeSpec]:
         """The label attributes of the project.
@@ -120,6 +136,39 @@ class Project:
             The project.
         """
         return cls(**{**known_fields(cls, data), "task": Task(data["task"])})
+
+
+def check_segmentation_mode(task: Task | str, mode: str | None) -> str | None:
+    """Check the segmentation mode against the task and give the value to store.
+
+    Args:
+        task: the task of the project.
+        mode: the mode given (``None`` or empty: none given).
+
+    Returns:
+        ``None`` for another task than segmentation; for segmentation the mode (``instance`` when none given).
+
+    Raises:
+        CodedError: ``segmentation_mode_invalid`` (param ``choices``) or ``segmentation_mode_wrong_task``
+            (a mode given to a project that is not a segmentation one).
+    """
+    if Task(task) is not Task.SEGMENTATION:
+        if mode:
+            raise CodedError(
+                "segmentation_mode_wrong_task",
+                "The segmentation mode is only for segmentation projects.",
+                task=Task(task).value,
+            )
+        return None
+    if not mode:
+        return DEFAULT_SEGMENTATION_MODE
+    if mode not in SEGMENTATION_MODES:
+        raise CodedError(
+            "segmentation_mode_invalid",
+            f"The segmentation mode must be one of: {', '.join(SEGMENTATION_MODES)}.",
+            choices=list(SEGMENTATION_MODES),
+        )
+    return mode
 
 
 def check_classes(classes: list[str] | tuple[str, ...]) -> None:
@@ -343,6 +392,7 @@ class ProjectStore:
         keypoint_flip_pairs: Sequence[Sequence[int]] | None = None,
         keypoint_skeleton: Sequence[Sequence[int]] = (),
         attributes: Sequence[dict[str, Any]] = (),
+        segmentation_mode: str | None = None,
     ) -> Project:
         """Create a project with the next free id.
 
@@ -355,13 +405,14 @@ class ProjectStore:
             keypoint_flip_pairs: the left/right point pairs, or None when not defined.
             keypoint_skeleton: the lines of the skeleton, as pairs of point indexes.
             attributes: the label attributes (see :mod:`activelabel.attributes`).
+            segmentation_mode: ``instance`` or ``semantic`` (segmentation only; ``instance`` when absent).
 
         Returns:
             The new project.
 
         Raises:
-            CodedError: empty, too long or repeated name, a bad class list, a bad keypoint schema or bad
-                attributes.
+            CodedError: empty, too long or repeated name, a bad class list, a bad keypoint schema, bad
+                attributes or a bad segmentation mode.
             ValueError: unknown task.
         """
         with self._lock:
@@ -373,6 +424,7 @@ class ProjectStore:
                 list(keypoint_skeleton),
             )
             checked = check_attributes(attributes)
+            mode = check_segmentation_mode(task, segmentation_mode)
             counter = self.root / "next_id.json"
             next_id = int(read_json(counter, 1))
             project_id = max([next_id, *(i + 1 for i in self._folders())])  # damaged folders keep their id
@@ -389,6 +441,7 @@ class ProjectStore:
                 pairs,
                 skeleton,
                 checked,
+                mode,
             )
             write_json(self._file(project_id), project.as_dict())
             write_json(counter, project_id + 1)
@@ -400,18 +453,26 @@ class ProjectStore:
         Args:
             project_id: the project.
             **changes: any of ``name``, ``description``, ``task``, ``classes``, ``keypoint_names``,
-                ``keypoint_flip_pairs``, ``keypoint_skeleton`` and ``attributes``; the three keypoint fields
-                are checked together with the ones that stay.
+                ``keypoint_flip_pairs``, ``keypoint_skeleton``, ``attributes`` and ``segmentation_mode``; the
+                three keypoint fields are checked together with the ones that stay.
 
         Returns:
             The project after the change.
 
         Raises:
             ProjectNotFound: when it does not exist.
-            CodedError: a bad keypoint schema or bad attributes.
+            CodedError: a bad keypoint schema, bad attributes or a bad segmentation mode.
             ValueError: invalid values or an unknown field.
         """
-        allowed = {"name", "description", "task", "classes", "attributes", *KEYPOINT_FIELDS}
+        allowed = {
+            "name",
+            "description",
+            "task",
+            "classes",
+            "attributes",
+            "segmentation_mode",
+            *KEYPOINT_FIELDS,
+        }
         unknown = set(changes) - allowed
         if unknown:
             raise ValueError(f"These fields cannot be changed: {', '.join(sorted(unknown))}")
@@ -434,6 +495,12 @@ class ProjectStore:
                 )
             if "attributes" in changes:
                 project.attributes = check_attributes(changes["attributes"])
+            if "task" in changes or "segmentation_mode" in changes:
+                # leaving segmentation drops the mode; arriving at it (or keeping it) fills the default
+                kept = project.segmentation_mode if project.task is Task.SEGMENTATION else None
+                project.segmentation_mode = check_segmentation_mode(
+                    project.task, changes.get("segmentation_mode") or kept
+                )
             project.updated = now()
             write_json(self._file(project_id), project.as_dict())
             return project

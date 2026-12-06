@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.i18n import pick_language
 from activelabel.jobs import DONE
-from activelabel.projects import Project
+from activelabel.projects import SEGMENTATION_MODES, Project
 from activelabel.storage import now
 from activelabel.textcheck import message_of
 from activelabel.training import augmentations, devices, plan
@@ -199,7 +199,9 @@ def _checked(state: AppState, project: Project, config: RunConfig, licences: boo
     if version["type"] != project.task.value:
         raise ApiError(400, "dataset_wrong_type", "This dataset version was made for another project type.")
     try:
-        checked = validate(config, project.task.value, len(version["folds"] or []))
+        checked = validate(
+            config, project.task.value, len(version["folds"] or []), project.effective_segmentation_mode()
+        )
     except ConfigError as error:
         raise bad_request(error) from None
     if checked.augmentations is not None and project.task.value == "keypoints":
@@ -282,11 +284,16 @@ def _create(state: AppState, project: Project, config: RunConfig, device: str = 
 
 
 @router.get("/training/catalog")
-def catalog(type: str | None = None) -> dict[str, Any]:  # noqa: A002 - the query parameter is named type
+def catalog(
+    type: str | None = None,  # noqa: A002 - the query parameter is named type
+    segmentation_mode: str | None = None,
+) -> dict[str, Any]:
     """Models (with their hyperparameter specs) a project type offers; all without ``type``.
 
     Args:
         type: Project type to list the models of (all when omitted).
+        segmentation_mode: ``semantic`` leaves out the instance models of the ``segmentation`` type (a
+            semantic project cannot train them); ``instance`` or none lists them all.
 
     Returns:
         ``{models, common, metrics, default_arch, grid}``: each model has its ``arch`` and ``variant`` (the
@@ -301,8 +308,18 @@ def catalog(type: str | None = None) -> dict[str, Any]:  # noqa: A002 - the quer
             f"The type must be one of: {', '.join(ASKED_TYPES)}.",
             choices=list(ASKED_TYPES),
         )
+    if segmentation_mode is not None and segmentation_mode not in SEGMENTATION_MODES:
+        raise ApiError(
+            400,
+            "segmentation_mode_invalid",
+            f"The segmentation mode must be one of: {', '.join(SEGMENTATION_MODES)}.",
+            choices=list(SEGMENTATION_MODES),
+        )
+    models = models_for(type)
+    if type == "segmentation" and segmentation_mode == "semantic":
+        models = [m for m in models if m.task_kind != "instance"]
     return {
-        "models": [m.as_dict() for m in models_for(type)],
+        "models": [m.as_dict() for m in models],
         "common": [p.as_dict() for p in COMMON_PARAMS],
         "metrics": {kind: {"choices": list(v[0]), "default": v[1]} for kind, v in METRICS.items()},
         "default_arch": dict(DEFAULT_ARCH),

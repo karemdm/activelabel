@@ -584,3 +584,52 @@ def test_export_metrics_csv(tmp_path):
     assert pt.content.decode("utf-8-sig") == "epoch;loss\r\n1;0,5\r\n2;0,25\r\n"
     assert client.get(f"{RUNS}/1/metrics.csv", params={"child": "c1"}).json()["code"] == "run_not_found"
     assert client.get(f"{RUNS}/9/metrics.csv").status_code == 404
+
+
+def _segmentation_setup(tmp_path, mode):
+    client, state = make_client(tmp_path)
+    body = {"name": "P", "task": "segmentation", "classes": ["a", "b"], "segmentation_mode": mode}
+    assert client.post("/api/projects", json=body).status_code == 200
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(20)]
+    assert upload(client, 1, paths).status_code == 200
+    polygon = [[0.1, 0.1], [0.6, 0.1], [0.6, 0.6]]
+    images = {
+        r.id: [Label("a" if k % 3 else "b", polygons=[polygon])]
+        for k, r in enumerate(state.manifest(1).all())
+    }
+    save_annotations(state.store.dir(1), AnnotationSet(Task.SEGMENTATION, ["a", "b"], images, {}))
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    return client
+
+
+def test_a_semantic_project_refuses_to_train_instance_models(tmp_path):
+    client = _segmentation_setup(tmp_path, "semantic")
+    refused = client.post(RUNS, json={"dataset": 1, "model": "maskrcnn_resnet50_fpn"})
+    assert refused.status_code == 400 and refused.json()["code"] == "model_instance_in_semantic"
+    assert refused.json()["params"] == {"models": ["maskrcnn_resnet50_fpn"]}
+    plan = client.post("/api/projects/1/training/plan", json={"dataset": 1, "model": "maskrcnn_resnet50_fpn"})
+    assert plan.json()["valid"] is False and plan.json()["error"]["code"] == "model_instance_in_semantic"
+    assert client.get(RUNS).json() == {"runs": []}
+    ok = client.post(RUNS, json={"dataset": 1, "model": "deeplabv3_resnet50"})
+    assert ok.status_code == 200, ok.text
+
+
+def test_an_instance_project_trains_instance_and_semantic_models(tmp_path):
+    client = _segmentation_setup(tmp_path, "instance")
+    assert client.post(RUNS, json={"dataset": 1, "model": "maskrcnn_resnet50_fpn"}).status_code == 200
+    assert client.post(RUNS, json={"dataset": 1, "model": "deeplabv3_resnet50"}).status_code == 200
+
+
+def test_catalog_hides_instance_models_for_a_semantic_project(tmp_path):
+    client, _ = make_client(tmp_path)
+    params = {"type": "segmentation"}
+    both = client.get("/api/training/catalog", params=params).json()["models"]
+    semantic = client.get("/api/training/catalog", params={**params, "segmentation_mode": "semantic"}).json()
+    assert {m["task_kind"] for m in both} == {"semantic", "instance"}
+    assert {m["task_kind"] for m in semantic["models"]} == {"semantic"}
+    instance = client.get("/api/training/catalog", params={**params, "segmentation_mode": "instance"}).json()
+    assert len(instance["models"]) == len(both)
+    bad = client.get("/api/training/catalog", params={**params, "segmentation_mode": "x"})
+    assert bad.status_code == 400 and bad.json()["code"] == "segmentation_mode_invalid"
+    other = client.get("/api/training/catalog", params={"type": "detection", "segmentation_mode": "semantic"})
+    assert other.json()["models"] and other.status_code == 200

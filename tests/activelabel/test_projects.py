@@ -3,7 +3,14 @@ import json
 import pytest
 
 from activelabel.errors import CodedError
-from activelabel.projects import ProjectNotFound, ProjectStore, check_class_spelling, clean_classes
+from activelabel.projects import (
+    Project,
+    ProjectNotFound,
+    ProjectStore,
+    check_class_spelling,
+    check_segmentation_mode,
+    clean_classes,
+)
 from activelabel.tasks import Task
 
 
@@ -188,3 +195,55 @@ def test_the_keypoint_count_is_the_number_of_named_points(tmp_path):
     assert pose.keypoint_count() is None
     assert store.update(pose.id, keypoint_names=["n", "l", "r"]).keypoint_count() == 3
     assert store.create("Boxes", "", Task.DETECTION, ["a"]).keypoint_count() is None
+
+
+def test_segmentation_mode_is_stored_for_segmentation_only(tmp_path):
+    store = ProjectStore(tmp_path)
+    assert store.create("A", "", "segmentation").segmentation_mode == "instance"
+    assert store.create("B", "", "segmentation", segmentation_mode="semantic").segmentation_mode == "semantic"
+    assert store.create("C", "", "detection").segmentation_mode is None
+    assert (
+        store.get(2).segmentation_mode == "semantic"
+        and store.get(2).effective_segmentation_mode() == "semantic"
+    )
+    assert store.get(3).effective_segmentation_mode() is None
+
+
+def test_project_without_the_field_reads_the_default():
+    data = {"id": 1, "name": "A", "description": "", "task": "segmentation"}
+    project = Project.from_dict(data)
+    assert project.segmentation_mode is None and project.effective_segmentation_mode() == "instance"
+    assert (
+        Project.from_dict({**data, "segmentation_mode": "semantic"}).effective_segmentation_mode()
+        == "semantic"
+    )
+    assert Project.from_dict({**data, "task": "detection"}).effective_segmentation_mode() is None
+
+
+@pytest.mark.parametrize(
+    ("task", "mode", "stored", "code"),
+    [
+        ("segmentation", None, "instance", None),
+        ("segmentation", "", "instance", None),
+        ("segmentation", "semantic", "semantic", None),
+        ("detection", None, None, None),
+        ("detection", "instance", None, "segmentation_mode_wrong_task"),
+        ("segmentation", "other", None, "segmentation_mode_invalid"),
+    ],
+)
+def test_check_segmentation_mode(task, mode, stored, code):
+    if code:
+        with pytest.raises(CodedError) as caught:
+            check_segmentation_mode(task, mode)
+        assert caught.value.code == code
+    else:
+        assert check_segmentation_mode(task, mode) == stored
+
+
+def test_update_keeps_and_drops_the_mode_with_the_task(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("A", "", "segmentation", segmentation_mode="semantic")
+    assert store.update(1, name="B").segmentation_mode == "semantic"
+    assert store.update(1, task="detection").segmentation_mode is None
+    assert store.update(1, task="segmentation").segmentation_mode == "instance"
+    assert store.update(1, segmentation_mode="semantic").segmentation_mode == "semantic"

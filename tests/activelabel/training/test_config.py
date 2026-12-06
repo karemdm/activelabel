@@ -366,3 +366,17 @@ def test_double_compensations_counts_the_trainings_with_rebalanced_sampling_and_
     assert double_compensations(grid.children(0)) == 1 and len(grid.children(0)) == 2
     plain = validate(_cfg(params={"sampling": "balanced"}), "classification")
     assert double_compensations(plain.children(0)) == 0
+
+
+def test_a_semantic_project_refuses_instance_models_and_an_instance_one_trains_both():
+    instance = _cfg(model="maskrcnn_resnet50_fpn")
+    with pytest.raises(ConfigError) as caught:
+        validate(instance, "segmentation", 0, "semantic")
+    assert caught.value.code == "model_instance_in_semantic" and caught.value.params == {
+        "models": ["maskrcnn_resnet50_fpn"]
+    }
+    assert validate(instance, "segmentation", 0, "instance").model == "maskrcnn_resnet50_fpn"
+    assert validate(instance, "segmentation").model == "maskrcnn_resnet50_fpn"  # no mode: no restriction
+    semantic = _cfg(model="deeplabv3_resnet50")
+    assert validate(semantic, "segmentation", 0, "semantic").model == "deeplabv3_resnet50"
+    assert validate(semantic, "segmentation", 0, "instance").model == "deeplabv3_resnet50"
