@@ -8,7 +8,7 @@ import {
 } from './tools.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
-import { el, fill, icon } from '../shell/dom.js';
+import { el, externalLink, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -395,7 +395,7 @@ export function annotateBlock(page) {
         el('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
         el('time', { datetime: s.created || null }, fmtDateTime(s.created))),
       links.length && !legacyTool
-        ? el('p', { class: 'session-links' }, ...links.map((l) => el('a', { class: 'btn small', href: l.url, target: '_blank', rel: 'noopener' },
+        ? el('p', { class: 'session-links' }, ...links.map((l) => externalLink(l.url, { class: 'btn small' },
             links.length === 1 ? t('annotate.open_in', { tool: toolName(tool) }) : l.label || t('annotate.open_in', { tool: toolName(tool) }), icon('external', 14))))
         : null,
       legacy ? el('p', { class: 'muted' }, t('annotate.legacy_note')) : null,

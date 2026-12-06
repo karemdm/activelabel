@@ -800,7 +800,7 @@ def test_the_agpl_licence_is_accepted_in_a_dialog_before_ultralytics_can_be_chos
     start = JS.index("function openLicence(")
     dialog = JS[start : JS.index("async function openNew(", start)]
     assert "type: 'checkbox', id: 'lic-confirm'" in dialog and "disabled: true" in dialog
-    assert "href: licence.url, target: '_blank', rel: 'noopener'" in dialog
+    assert "externalLink(licence.url, null, t('tr.licence_link'" in dialog
     assert "/accept`, { json: { accept: true } }" in dialog
     assert "api('GET', '/training/licences')" in JS and "data-act': `licence-${f}`" in JS
     assert "filter((m) => m.family !== 'ultralytics')" not in JS

@@ -12,7 +12,7 @@ import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picke
 import { deviceName } from './names.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
-import { add, el, fill, icon, redraw } from '../shell/dom.js';
+import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
 import { LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -123,7 +123,7 @@ export function openLicence(licence, onAccepted) {
       el('p', null, t('tr.licence_text_share')),
       el('p', null, t('tr.licence_text_private')),
       el('p', null, t('tr.licence_text_kept')),
-      el('p', null, el('a', { href: licence.url, target: '_blank', rel: 'noopener' }, t('tr.licence_link', { name: licence.name }), ' ', icon('external', 14))),
+      el('p', null, externalLink(licence.url, null, t('tr.licence_link', { name: licence.name }), ' ', icon('external', 14))),
       el('label', { class: 'ds-check', for: 'lic-confirm' }, check, el('span', null, t('tr.licence_confirm', { name: licence.name }))),
       el('div', { class: 'form-actions' }, accept, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')))));
   dlg.addEventListener('close', () => dlg.remove());

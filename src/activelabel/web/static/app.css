@@ -244,7 +244,8 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 }
 .btn:hover:not(:disabled) { background: var(--bg-surface-2); border-color: var(--border-strong); }
 .btn:active:not(:disabled) { transform: translateY(0.5px); }
-.btn:disabled, .btn.primary:disabled, .btn.danger:disabled { background: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); box-shadow: none; cursor: not-allowed; }
+.btn:disabled, .btn.primary:disabled, .btn.danger:disabled, a.btn[aria-disabled="true"] { background: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); box-shadow: none; cursor: not-allowed; }
+a[aria-disabled="true"]:not(.btn) { color: var(--text-secondary); text-decoration: none; cursor: not-allowed; }   /* a saved address that is not http(s), #903 */
 .btn.primary { background: var(--accent); color: var(--text-on-accent); border-color: transparent; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-on-accent) 16%, transparent), var(--shadow-xs); }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: transparent; }
 .btn.danger { color: var(--danger-text); }

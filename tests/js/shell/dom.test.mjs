@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { esc, el, fill, add, redraw, icon } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
+const { esc, el, externalLink, fill, add, redraw, icon, safeHref } = await import('../../../src/activelabel/web/static/js/shell/dom.js');
 
 test('esc escapes the characters that matter in HTML', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -54,4 +54,29 @@ test('icon is a hidden span with an svg; an unknown name gives an empty svg', ()
   assert.equal(node.getAttribute('aria-hidden'), 'true');
   assert.match(node.innerHTML, /^<svg [^>]*width="16"[^>]*>.+<\/svg>$/);
   assert.match(icon('nope').innerHTML, /<svg [^>]*width="18"[^>]*><\/svg>/);
+});
+
+test('safeHref keeps only absolute http(s) addresses (#903)', () => {
+  assert.equal(safeHref('https://cvat.example.org/tasks/3'), 'https://cvat.example.org/tasks/3');
+  assert.equal(safeHref('HTTP://localhost:5151/'), 'HTTP://localhost:5151/');
+  for (const bad of ['javascript:alert(1)', 'JavaScript:alert(1)', ' javascript:alert(1)', 'data:text/html,<b>x</b>',
+    'vbscript:x', '//evil.example', '/api/x', 'https://', 'https:// x', '', null, undefined, 42, { toString: () => 'https://x' }]) {
+    assert.equal(safeHref(bad), null, String(bad));
+  }
+});
+
+test('externalLink opens a safe address in a new tab and leaves an unsafe one as a disabled link (#903)', () => {
+  const good = externalLink('https://cvat.example.org', { class: 'btn' }, 'Open');
+  assert.equal(good.getAttribute('href'), 'https://cvat.example.org');
+  assert.equal(good.getAttribute('target'), '_blank');
+  assert.equal(good.getAttribute('rel'), 'noopener');
+  assert.equal(good.getAttribute('aria-disabled'), null);
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x']) {
+    const link = externalLink(bad, { class: 'btn' }, 'Open');
+    assert.equal(link.hasAttribute('href'), false);
+    assert.equal(link.hasAttribute('target'), false);
+    assert.equal(link.getAttribute('aria-disabled'), 'true');
+    assert.equal(link.className, 'btn');
+    assert.equal(link.textContent, 'Open');
+  }
 });
