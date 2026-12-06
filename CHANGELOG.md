@@ -32,9 +32,12 @@ the release notes, generated from the merged pull requests and grouped by label 
   why (`objects`, `fewer_problems`, `area`, `sharpness`, `id` or `manual`, with its text in pt and en) and the counts of
   exact duplicates, suspicious annotations and low uniqueness, read on the server without the uniqueness scores.
   `POST .../curation/keep` keeps another image of a group; the choice stays through new analyses.
-- The Curation step shows the result first (#865): once analysed, six tiles under the actions count the
-  near duplicates and the blurry, dark, bright, low-contrast and small images, each with its share of the images;
-  a tile filters the grid (pressed again, it shows every image). Below them, tabs split the step: *Problemas* (the
+- The Curation step shows the result first (#865): once analysed, tiles under the actions count the exact
+  duplicates, the near duplicates, the blurry images, the dark or bright ones, the suspicious annotations (after a
+  label check) and the low-uniqueness images (after the uniqueness), each with its share of the images; a tile
+  filters the grid (pressed again, it shows every image). With the near duplicates, each duplicate group shows which
+  image stays and why, and *Manter esta* keeps another one. The image list takes several flags at once
+  (`issue=dark,bright`). Below them, tabs split the step: *Problemas* (the
   filters and the images), *Mapa de semelhança*, *Unicidade*, *Distribuição* and *Busca por texto*.
 - New project (#986): a segmentation project chooses its mode on the form with the same two cards as
   Editar, *Cada objeto separado* by default, and the mode goes with the creation; another type sends none.

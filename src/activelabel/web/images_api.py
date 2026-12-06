@@ -248,9 +248,10 @@ def list_images(
 ) -> dict[str, Any]:
     """A page of images, filtered by status, issue, task, job or a comma-separated list of ids.
 
-    ``issue`` is one flag (blurry, dark, ...) or ``any`` for every image with at least one flag. In a
-    classification project every item also has ``classes``: the class names of its ground truth; in a
-    regression project it has ``values``: its number per target (``{target: value}``).
+    ``issue`` is one flag (blurry, dark, ...), several separated by commas (any of them) or ``any`` for every
+    image with at least one flag. In a classification project every item also has ``classes``: the class names
+    of its ground truth; in a regression project it has ``values``: its number per target
+    (``{target: value}``).
 
     With ``task`` the items are in task order; ``job`` (1-based) needs ``task``. ``dataset`` keeps the
     images of a dataset version, of one ``part`` (train, val, test) or ``fold`` (0-based).
@@ -258,7 +259,7 @@ def list_images(
     Args:
         project_id: Id of the project.
         status: ``active``, ``excluded`` or ``all``.
-        issue: Keep the images flagged with this issue.
+        issue: Keep the images flagged with this issue (several separated by commas: with any of them).
         ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins).
         task: Keep the images of this task.
         job: Keep the images of this job (1-based; needs ``task``).
@@ -345,8 +346,9 @@ def list_images(
         records = [r for r in records if r.status == status]
     if issue == "any":
         records = [r for r in records if r.issues]
-    elif issue:
-        records = [r for r in records if issue in r.issues]
+    elif issue:  # one flag, or several separated by commas: any of them (the dark-or-bright tile, #865)
+        wanted_issues = set(issue.split(","))
+        records = [r for r in records if wanted_issues.intersection(r.issues)]
     if ids:  # in the order given (the worst images of an evaluation, the next images to annotate)
         given = {image_id: k for k, image_id in enumerate(ids.split(","))}
         records = sorted((r for r in records if r.id in given), key=lambda r: given[r.id])

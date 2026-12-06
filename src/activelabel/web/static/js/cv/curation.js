@@ -11,7 +11,7 @@ import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, menuButton, once } from '../shell/dialogs.js';
 import { add, el, esc, fill, icon, redraw } from '../shell/dom.js';
-import { fmt, nf1, num, t, tn, tr } from '../shell/i18n.js';
+import { LOCALE, fmt, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 import { nextStep } from '../shell/widgets.js';
@@ -59,25 +59,60 @@ export function nextChip(keys, current, key) {
   return null;
 }
 
-/** The problems the tiles at the top count (#865), with their icon and tone: the result of the analysis first. */
+/** Uniqueness below which an image counts as low uniqueness (the server's `LOW_UNIQUENESS`, the tile's filter). */
+export const LOW_UNIQUENESS = 0.3;
+
+/**
+ * The problems the tiles at the top count (#865), with their icon, tone and the grid filter they turn on: `issue`
+ * is the server filter (several flags separated by commas), `uniqueness` the "below" filter of the uniqueness,
+ * neither for a count the grid cannot filter by (the label check).
+ */
 export const TILES = [
-  ['near_duplicate', 'copy', 'danger'], ['blurry', 'warning', 'warning'], ['dark', 'moon', 'warning'],
-  ['bright', 'sun', 'warning'], ['low_contrast', 'chart', 'warning'], ['small', 'images', 'warning'],
+  { key: 'exact_duplicates', icon: 'copy', tone: 'danger', issue: 'near_duplicate', unit: 'cur.tile_copies' },
+  { key: 'near_duplicate', icon: 'images', tone: 'warning', issue: 'near_duplicate' },
+  { key: 'blurry', icon: 'warning', tone: 'warning', issue: 'blurry' },
+  { key: 'dark_bright', icon: 'moon', tone: 'warning', issue: 'dark,bright' },
+  { key: 'suspicious_annotations', icon: 'error', tone: 'danger' },
+  { key: 'low_uniqueness', icon: 'chart', tone: 'accent', uniqueness: true },
 ];
 
 /**
- * The tiles of an analysis: each problem with its count and its share of the active images (0..1).
+ * The tiles of an analysis: each problem with its count and its share of the active images (0..1). A count the
+ * server sends as null (no label check run, no uniqueness computed) leaves its tile out.
  *
- * @param {object|null} summary The curation summary (`issues`, `totals.active`).
- * @returns {{key: string, icon: string, tone: string, count: number, share: number}[]} One per tile, in order.
+ * @param {object|null} summary The curation summary (`issues`, `counts`, `totals.active`).
+ * @returns {{key: string, icon: string, tone: string, issue: string|null, uniqueness: boolean, unit: string, count: number, share: number}[]}
+ *   One per tile shown, in order.
  */
 export function issueTiles(summary) {
-  const counts = (summary && summary.issues) || {};
+  const flags = (summary && summary.issues) || {};
+  const counts = (summary && summary.counts) || {};
   const active = (summary && summary.totals && summary.totals.active) || 0;
-  return TILES.map(([key, icon_, tone]) => {
-    const count = counts[key] || 0;
-    return { key, icon: icon_, tone, count, share: active ? Math.min(1, count / active) : 0 };
-  });
+  const countOf = {
+    exact_duplicates: counts.exact_duplicates || 0,
+    near_duplicate: flags.near_duplicate || 0,
+    blurry: flags.blurry || 0,
+    dark_bright: (flags.dark || 0) + (flags.bright || 0),
+    suspicious_annotations: counts.suspicious_annotations,
+    low_uniqueness: counts.low_uniqueness,
+  };
+  return TILES.filter((x) => countOf[x.key] != null).map((x) => ({
+    key: x.key, icon: x.icon, tone: x.tone, issue: x.issue || null, uniqueness: !!x.uniqueness,
+    unit: x.unit || 'cur.tile_images', count: countOf[x.key], share: active ? Math.min(1, countOf[x.key] / active) : 0,
+  }));
+}
+
+/**
+ * The text of why the image of a duplicate group is kept, in the language of the page.
+ *
+ * @param {object|null} summary The curation summary (`keep_reasons`: `{code: {pt, en}}`).
+ * @param {string} code The reason of the group.
+ * @param {string} locale The language of the page (`pt-BR`, `en`...).
+ * @returns {string} The text, or the code when the server sent none for it.
+ */
+export function keepReason(summary, code, locale) {
+  const texts = ((summary && summary.keep_reasons) || {})[code] || {};
+  return texts[String(locale).slice(0, 2)] || texts.en || code;
 }
 
 export function curationPanel(page) {
@@ -97,6 +132,9 @@ export function curationPanel(page) {
   const noticeBox = el('div', { class: 'cur-notice' });
   const chipsBox = el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') });
   const tilesBox = el('div', { class: 'cur-tiles', role: 'group', 'aria-label': t('cur.tiles'), hidden: true });
+  const groupsBox = el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true });
+  const GROUPS_PAGE = 8;
+  let groupsShown = GROUPS_PAGE;
   const histBox = el('div', { class: 'cur-limits-box' });
   let limitsSig = '';  // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
   let suggestedCount = null;
@@ -249,6 +287,7 @@ export function curationPanel(page) {
     drawActions();
     drawChips();
     drawTiles();
+    drawGroups();
     drawLimits();
     drawTabs();
     drawToolbar();
@@ -307,19 +346,77 @@ export function curationPanel(page) {
   function drawTiles() {
     tilesBox.hidden = !analyzed();
     if (tilesBox.hidden) return;
-    redraw(tilesBox, ...issueTiles(summary).map((x) => el('button', {
-      type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': String(issue === x.key), 'data-tile': x.key,
-      title: tr(`issue.${x.key}.help`, '') || null,
-      onclick: () => { if (view !== 'active') { view = 'active'; draw(); } choose(issue === x.key ? '' : x.key); sections.select('problems'); tilesBox.querySelector(`[data-tile="${x.key}"]`).focus(); },
-    },
-    el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), issueName(x.key)),
-    el('span', { class: 'cur-tile-value' }, num(x.count), el('small', null, tn('cur.tile_images', x.count))),
-    el('span', { class: 'cur-tile-meter', 'aria-hidden': 'true' }, el('span', { style: `width: ${(x.share * 100).toFixed(1)}%` })))));
+    const lowOn = uniq.query().uniqueBelow === LOW_UNIQUENESS;
+    redraw(tilesBox, ...issueTiles(summary).map((x) => {
+      const parts = [
+        el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), t(`cur.tile.${x.key}`)),
+        el('span', { class: 'cur-tile-value' }, num(x.count), el('small', null, tn(x.unit, x.count))),
+        el('span', { class: 'cur-tile-meter', 'aria-hidden': 'true' }, el('span', { style: `width: ${(x.share * 100).toFixed(1)}%` })),
+      ];
+      if (!x.issue && !x.uniqueness) {  // a count without a grid filter: shown, not pressed
+        return el('div', { class: `cur-tile is-static tone-${x.tone}`, 'data-tile': x.key, title: t(`cur.tile.${x.key}.help`) }, ...parts);
+      }
+      const pressed = x.uniqueness ? lowOn : issue === x.issue;
+      return el('button', {
+        type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': String(pressed), 'data-tile': x.key,
+        title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
+        onclick: () => {
+          if (view !== 'active') { view = 'active'; draw(); }
+          if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
+            issue = ''; similar = null; leaveText(); drawSimilar(); uniq.filterBelow(pressed ? null : LOW_UNIQUENESS); drawChips(); drawTiles(); drawGroups();
+          } else {
+            choose(pressed ? '' : x.issue);
+          }
+          sections.select('problems');
+          tilesBox.querySelector(`[data-tile="${x.key}"]`).focus();
+        },
+      }, ...parts);
+    }));
     sections.setCount('problems', flaggedIds() ? flaggedIds().length : null);
   }
 
+  /* the duplicate groups to decide (#865): which image of each group stays and why, and "keep this one" for the
+     others; shown while the grid shows the near duplicates */
+  function drawGroups() {
+    const groups = (summary && summary.duplicate_groups) || [];
+    groupsBox.hidden = !(analyzed() && view === 'active' && issue === 'near_duplicate' && !similar && !textFilter && groups.length);
+    if (groupsBox.hidden) { groupsShown = GROUPS_PAGE; return; }
+    const shown = groups.slice(0, groupsShown);
+    redraw(groupsBox,
+      el('div', { class: 'cur-groups-head' },
+        el('h3', { id: 'h-cur-groups', tabindex: '-1' }, t('cur.groups')),
+        el('span', { class: 'muted' }, tn('cur.groups_count', groups.length))),
+      el('ol', { class: 'cur-group-list' }, ...shown.map((g, k) => el('li', { class: 'cur-group', 'data-group': String(k) },
+        el('div', { class: 'cur-group-images' }, ...g.images.map((id, i) => groupImage(g, id, i))),
+        el('p', { class: 'cur-group-reason' }, icon('check', 14), t('cur.kept_reason', { reason: keepReason(summary, g.reason, LOCALE) }))))),
+      groups.length > shown.length
+        ? el('button', { type: 'button', class: 'btn small', onclick: () => { groupsShown += GROUPS_PAGE; drawGroups(); } }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, groups.length - shown.length)) }))
+        : null);
+  }
+
+  function groupImage(group, id, i) {
+    const kept = id === group.kept;
+    const label = t('cur.group_image', { n: i + 1 });
+    return el('figure', { class: `cur-group-image${kept ? ' is-kept' : ''}`, 'data-image': id },
+      el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: label, loading: 'lazy', width: '120', height: '120' }),
+      kept
+        ? el('figcaption', { class: 'cur-kept-badge' }, t('cur.kept'))
+        : el('button', { type: 'button', class: 'btn small', 'aria-label': t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(id)) }, t('cur.keep_this')));
+  }
+
+  async function keepImage(id) {
+    try {
+      summary = await api('POST', `/projects/${projectId}/curation/keep`, { json: { image: id } });
+      toast(t('cur.kept_done'), 'success', 3000);
+      draw();
+      grid.reload();
+      const head = groupsBox.querySelector('h3');   // the button pressed is gone: the focus stays in the groups
+      if (head) head.focus();
+    } catch (err) { toastError(err); }
+  }
+
   function choose(key) {
-    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); drawTiles(); grid.reload();
+    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); drawTiles(); drawGroups(); grid.reload();
     const chosen = chipsBox.querySelector(`[data-issue="${key}"]`);
     if (chosen && chipsBox.contains(document.activeElement)) chosen.focus();
   }
@@ -576,7 +673,7 @@ export function curationPanel(page) {
      uniqueness that needs it */
   const sections = tabsView('curation', t('cur.sections'), [
     { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-main' },
-      tabs, similarBox, txt.filterLine, chipsBox, uniq.controls, mapBox, toolbar, grid.node)] },
+      tabs, similarBox, txt.filterLine, chipsBox, uniq.controls, mapBox, groupsBox, toolbar, grid.node)] },
     { id: 'map', label: t('cur.tab.map'), nodes: [sim.node] },
     { id: 'uniqueness', label: t('cur.tab.uniqueness'), nodes: [uniq.node, videoClips.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [histBox, distBox] },

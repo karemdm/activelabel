@@ -203,6 +203,16 @@ def test_issue_any_lists_every_flagged_image_whatever_the_count(tmp_path):
     assert page["total"] == 1
 
 
+def test_several_issues_keep_the_images_with_any_of_them(tmp_path):
+    """#865: the dark-or-bright tile asks for two flags at once."""
+    client, state = setup_project(tmp_path)
+    first, second = (r.id for r in state.manifest(1).all())
+    state.manifest(1).update({first: {"issues": ["dark"]}, second: {"issues": ["bright"]}})
+    both = client.get("/api/projects/1/images", params={"issue": "dark,bright"}).json()
+    assert sorted(item["id"] for item in both["items"]) == sorted([first, second])
+    assert client.get("/api/projects/1/images", params={"issue": "dark,blurry"}).json()["total"] == 1
+
+
 def test_a_classification_image_item_names_its_classes(tmp_path):
     client, state = setup_project(tmp_path, task="classification")
     first, second = (r.id for r in state.manifest(1).all())
