@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
@@ -20,7 +20,7 @@ setMessages({
 
 const box = document.createElement('div');
 box.innerHTML = `<form id="new-form"><input name="name"><textarea name="description"></textarea>
-  <div id="task-picker"></div><label id="classes-label"></label><div id="classes-field"></div>
+  <div id="task-picker"></div><fieldset id="seg-mode-field" hidden><div id="seg-mode-picker"></div></fieldset><label id="classes-label"></label><div id="classes-field"></div>
   <p id="classes-hint"></p><div id="kp-names-row" hidden><textarea name="keypoint_names"></textarea></div><button id="create-btn">Create</button></form>`;
 document.body.appendChild(box);
 if (!document.getElementById('toasts')) {
@@ -34,7 +34,8 @@ const submit = () => form.dispatchEvent(new window.Event('submit', { cancelable:
 const lastToast = () => document.getElementById('toasts').lastElementChild;
 
 test('the form gets the task cards and the class chips, and starts on the name', () => {
-  assert.equal(form.querySelectorAll('.task-card').length, 5);
+  assert.equal(form.querySelectorAll('.task-card').length - form.querySelectorAll('.seg-mode-cards .task-card').length, 5);
+  assert.equal(document.getElementById('seg-mode-field').hidden, true);   // only a segmentation project has a mode
   assert.ok(form.querySelector('.chips-box'));
   assert.equal(document.activeElement, form.elements.name);
 });
@@ -114,7 +115,7 @@ test('the project is sent with its name, task and classes; an error gives the bu
   form.elements.name.value = '  Cats ';
   form.querySelector('.chips-box input').value = 'cat, dog';
   form.querySelector('input[value="segmentation"]').checked = true;
-  form.querySelector('input[value="segmentation"]').dispatchEvent(new window.Event('change'));
+  form.querySelector('input[value="segmentation"]').dispatchEvent(new window.Event('change', { bubbles: true }));
   let body = null;
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
@@ -125,7 +126,7 @@ test('the project is sent with its name, task and classes; an error gives the bu
   assert.equal(document.getElementById('create-btn').disabled, true);
   await new Promise((resolve) => setTimeout(resolve, 20));
   globalThis.fetch = real;
-  assert.deepEqual(body, { name: 'Cats', description: '', task: 'segmentation', classes: ['cat', 'dog'] });
+  assert.deepEqual(body, { name: 'Cats', description: '', task: 'segmentation', classes: ['cat', 'dog'], segmentation_mode: 'instance' });
   assert.equal(document.getElementById('create-btn').disabled, false);
   /* the taken name stays marked on its field, not only in a toast (#637) */
   const nameError = document.getElementById('f-name-error');
@@ -137,6 +138,29 @@ test('the project is sent with its name, task and classes; an error gives the bu
   form.elements.name.dispatchEvent(new window.Event('input', { bubbles: true }));
   assert.equal(form.elements.name.hasAttribute('aria-invalid'), false);
   assert.equal(nameError.hidden, true);
+});
+
+test('#986: a segmentation project shows the two mode cards and sends the mode chosen; another task sends none', async () => {
+  assert.equal(document.getElementById('seg-mode-field').hidden, false);
+  assert.deepEqual([...form.querySelectorAll('.seg-mode-cards input')].map((i) => i.value), ['instance', 'semantic']);
+  const semantic = form.querySelector('.seg-mode-cards input[value="semantic"]');
+  semantic.checked = true;
+  semantic.dispatchEvent(new window.Event('change', { bubbles: true }));
+  let body = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { body = JSON.parse(init.body); return { ok: false, status: 500, text: async () => '{}' }; };
+  form.elements.name.value = 'Roads';
+  submit();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(body.segmentation_mode, 'semantic');
+  const detection = form.querySelector('input[value="detection"]');
+  detection.checked = true;
+  detection.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(document.getElementById('seg-mode-field').hidden, true);
+  submit();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = real;
+  assert.equal('segmentation_mode' in body, false);
   box.remove();
 });
 

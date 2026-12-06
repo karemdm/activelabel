@@ -99,7 +99,7 @@ como `left_eye` e `right_eye`, e *Nenhum ponto tem par esquerda/direita* marca q
 CVAT), vão para as exportações COCO e YOLO e são o padrão do espelhamento no aumento de dados. Um projeto que já existe no CVAT pode
 ser importado em vez de criado (veja [IMPORT.md](IMPORT.md), em inglês).
 
-Num projeto de segmentação, *Editar* escolhe o *Modo de segmentação*: *Cada objeto separado* (pessoas, carros,
+Num projeto de segmentação, o formulário de criação e depois *Editar* escolhem o *Modo de segmentação*: *Cada objeto separado* (pessoas, carros,
 células: cada objeto com a sua máscara) ou *Regiões por classe* (céu, estrada, tecido: uma máscara por classe). Um
 projeto com modelos de instância salvos não passa para regiões por classe, e o motivo aparece logo abaixo dos
 cartões; ao voltar para objetos separados, um aviso lembra que objetos sobrepostos viram regiões por classe.
