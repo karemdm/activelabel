@@ -122,6 +122,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ### Fixed
 
+- Form dialogs no longer lose what was typed (#852): with something changed, Esc, the X and the browser's Back ask
+  *Discard your changes?* (*Keep editing* has the focus and keeps the text), and leaving the page asks too. A
+  dialog with nothing changed closes at once, as before. *Edit project* is the first to ask.
+
 - **A saved CVAT or FiftyOne address that is not http(s) no longer reaches the page** (#903). Saving already
   refused it, but a `tools.json` from an older version or edited by hand could hold a `javascript:` or `data:`
   address, and the links to CVAT tasks and jobs were built from it. Such an address now reads as empty: the
