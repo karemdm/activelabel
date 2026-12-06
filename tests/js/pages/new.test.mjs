@@ -14,12 +14,14 @@ setMessages({
   'error.project_name_taken': 'That name is taken',
   'field.classes': 'Classes',
   'field.targets': 'Targets',
+  'new.points_required': 'Name the points',
+  'new.targets_required': 'Give a target',
 }, 'en');
 
 const box = document.createElement('div');
 box.innerHTML = `<form id="new-form"><input name="name"><textarea name="description"></textarea>
   <div id="task-picker"></div><label id="classes-label"></label><div id="classes-field"></div>
-  <p id="classes-hint"></p><button id="create-btn">Create</button></form>`;
+  <p id="classes-hint"></p><div id="kp-names-row" hidden><textarea name="keypoint_names"></textarea></div><button id="create-btn">Create</button></form>`;
 document.body.appendChild(box);
 if (!document.getElementById('toasts')) {
   const toasts = document.createElement('div');
@@ -58,6 +60,54 @@ test('without a name nothing is sent and the form says why', () => {
   globalThis.fetch = real;
   assert.equal(sent, 0);
   assert.equal(lastToast().dataset.text, 'Give the project a name');
+});
+
+const pick = (task) => {
+  const input = form.querySelector(`input[value="${task}"]`);
+  input.checked = true;
+  input.dispatchEvent(new window.Event('change', { bubbles: true }));
+};
+const sendWith = async () => {
+  let body = null;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    body = JSON.parse(init.body);
+    return { ok: false, status: 400, text: async () => JSON.stringify({ code: 'x', detail: 'x', params: {} }) };
+  };
+  submit();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  globalThis.fetch = real;
+  return body;
+};
+
+test('a keypoints project asks for point names and sends them; without them nothing is sent (#996)', async () => {
+  form.elements.name.value = 'Pose';
+  const row = document.getElementById('kp-names-row');
+  assert.equal(row.hidden, true);
+  pick('keypoints');
+  assert.equal(row.hidden, false);
+  form.elements.keypoint_names.value = '';
+  assert.equal(await sendWith(), null);
+  assert.equal(lastToast().dataset.text, 'Name the points');
+  form.elements.keypoint_names.value = ' nose \n\nleft_eye\n';
+  const body = await sendWith();
+  assert.equal(body.task, 'keypoints');
+  assert.deepEqual(body.keypoint_names, ['nose', 'left_eye']);
+  pick('classification');
+  assert.equal(row.hidden, true);
+});
+
+test('a regression project needs at least one target (#996)', async () => {
+  form.elements.name.value = 'Age';
+  pick('regression');
+  assert.equal(await sendWith(), null);
+  assert.equal(lastToast().dataset.text, 'Give a target');
+  form.querySelector('.chips-box input').value = 'age';
+  const body = await sendWith();
+  assert.equal(body.task, 'regression');
+  assert.deepEqual(body.classes, ['age']);
+  form.querySelector('.chip-x').click();
+  pick('classification');
 });
 
 test('the project is sent with its name, task and classes; an error gives the button back', async () => {

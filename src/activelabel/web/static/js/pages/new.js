@@ -1,4 +1,5 @@
 /* The new-project form. */
+import { parseNames } from '../cv/keypoints.js';
 import { taskPicker } from '../cv/names.js';
 import { api } from '../shell/api.js';
 import { t } from '../shell/i18n.js';
@@ -21,7 +22,7 @@ export function readDraft(storage) {
 export function writeDraft(storage, draft) {
   try {
     if (!storage) return;
-    const typed = draft && (draft.name || draft.description || (draft.classes || []).length);
+    const typed = draft && (draft.name || draft.description || (draft.classes || []).length || draft.keypoint_names);
     if (typed) storage.setItem(DRAFT_KEY, JSON.stringify(draft));
     else storage.removeItem(DRAFT_KEY);
   } catch { /* private window or full storage: nothing is kept */ }
@@ -43,8 +44,12 @@ export function initNew() {
   /* regression: the "classes" are the targets, the names of the values to predict */
   const label = document.getElementById('classes-label');
   const hint = document.getElementById('classes-hint');
+  const pointsRow = document.getElementById('kp-names-row');
+  const points = form.elements.keypoint_names;
+  if (typeof draft.keypoint_names === 'string') points.value = draft.keypoint_names;
   const wording = () => {
     const targets = picker.get() === 'regression';
+    pointsRow.hidden = picker.get() !== 'keypoints';
     if (label) label.textContent = t(targets ? 'field.targets' : 'field.classes');
     if (hint) hint.textContent = t(targets ? 'new.targets_hint' : 'new.classes_hint');
     chips.setPlaceholder(t(targets ? 'targets.placeholder' : 'classes.placeholder'));
@@ -59,7 +64,7 @@ export function initNew() {
   window.addEventListener('pagehide', () => {
     if (created) return;
     writeDraft(storage, {
-      name: form.elements.name.value, description: form.elements.description.value, task: picker.get(), classes: chips.get(),
+      name: form.elements.name.value, description: form.elements.description.value, task: picker.get(), classes: chips.get(), keypoint_names: points.value,
     });
   });
   /* a name that is taken stays marked on its field (not only in a toast that fades) until the name changes (#637) */
@@ -94,11 +99,22 @@ export function initNew() {
       form.elements.name.focus();
       return;
     }
+    const task = picker.get();
+    const missing = task === 'keypoints' && !parseNames(points.value).length ? 'new.points_required'
+      : task === 'regression' && !chips.get().length ? 'new.targets_required' : null;
+    if (missing) {
+      toastError(new Error(t(missing)));
+      (missing === 'new.points_required' ? points : chips.node.querySelector('input')).focus();
+      return;
+    }
     clearNameError();
     btn.disabled = true;
     try {
       const project = await api('POST', '/projects', {
-        json: { name, description: form.elements.description.value.trim(), task: picker.get(), classes: chips.get() },
+        json: {
+          name, description: form.elements.description.value.trim(), task, classes: chips.get(),
+          ...(task === 'keypoints' ? { keypoint_names: parseNames(points.value) } : {}),
+        },
       });
       created = true;
       writeDraft(storage, null);

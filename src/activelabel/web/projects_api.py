@@ -25,7 +25,14 @@ from activelabel.labels import (
 )
 from activelabel.optional import FIFTYONE
 from activelabel.preannotate import annotated_ids, empty_ids, image_state
-from activelabel.projects import Project, ProjectNotFound, check_class_spelling, check_classes, clean_classes
+from activelabel.projects import (
+    Project,
+    ProjectNotFound,
+    check_class_spelling,
+    check_classes,
+    check_new_project_needs,
+    clean_classes,
+)
 from activelabel.renames import case_renames, rename_classes
 from activelabel.storage import DamagedFile
 from activelabel.tasks import Task
@@ -215,7 +222,8 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
 
     Args:
         body: Name, description, task, classes, keypoint schema, label attributes and, for a segmentation
-            project, the ``segmentation_mode`` (``instance`` when absent) of the new project.
+            project, the ``segmentation_mode`` (``instance`` when absent) of the new project. A keypoints
+            project needs point names and a regression project needs targets (its classes).
         state: The shared state of the application.
 
     Returns:
@@ -223,6 +231,7 @@ def create_project(body: NewProject, state: AppState = STATE) -> dict[str, Any]:
     """
     try:
         check_class_spelling(body.classes)
+        check_new_project_needs(body.task, body.classes, body.keypoint_names)
         project = state.store.create(
             body.name,
             body.description,

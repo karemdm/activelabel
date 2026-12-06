@@ -72,8 +72,7 @@ def _wait_for_job(client: Any, project_id: int, job_id: str) -> None:
 def _add_project(client: Any, state: Any, source: Path, kind: str) -> int:
     """A project with images (some in a task with jobs), annotations and a curation analysis."""
     name, classes = TYPES[kind]
-    project = client.post("/api/projects", json={"name": name, "task": kind, "classes": classes}).json()
-    pid = project["id"]
+    pid = state.store.create(name, "", kind, classes).id
     paths = [make_image(source / kind / f"foto {k} ação.png", seed=k, fmt="PNG") for k in range(IMAGES)]
     names = [p.name for p in paths]
     assert upload(client, pid, paths[:4], names[:4]).status_code == 200

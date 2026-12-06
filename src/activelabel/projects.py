@@ -171,6 +171,23 @@ def check_segmentation_mode(task: Task | str, mode: str | None) -> str | None:
     return mode
 
 
+def check_new_project_needs(task: Task | str, classes: Sequence[str], keypoint_names: Sequence[str]) -> None:
+    """Refuse a new keypoints project without point names and a new regression project without targets.
+
+    Args:
+        task: the task of the project to create.
+        classes: the class names, which are the targets of a regression project.
+        keypoint_names: the point names of a pose.
+
+    Raises:
+        CodedError: ``keypoint_names_required`` or ``regression_targets_required``.
+    """
+    if Task(task) is Task.KEYPOINTS and not keypoint_names:
+        raise CodedError("keypoint_names_required", "A keypoints project needs the names of its points.")
+    if Task(task) is Task.REGRESSION and not classes:
+        raise CodedError("regression_targets_required", "A regression project needs at least one target.")
+
+
 def check_classes(classes: list[str] | tuple[str, ...]) -> None:
     """Refuse class lists that are too long or have a name that is too long (or has control characters).
 

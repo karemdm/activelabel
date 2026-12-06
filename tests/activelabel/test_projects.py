@@ -8,6 +8,7 @@ from activelabel.projects import (
     ProjectNotFound,
     ProjectStore,
     check_class_spelling,
+    check_new_project_needs,
     check_segmentation_mode,
     clean_classes,
 )
@@ -247,3 +248,23 @@ def test_update_keeps_and_drops_the_mode_with_the_task(tmp_path):
     assert store.update(1, task="detection").segmentation_mode is None
     assert store.update(1, task="segmentation").segmentation_mode == "instance"
     assert store.update(1, segmentation_mode="semantic").segmentation_mode == "semantic"
+
+
+@pytest.mark.parametrize(
+    ("task", "classes", "names", "code"),
+    [
+        ("keypoints", [], [], "keypoint_names_required"),
+        ("keypoints", ["person"], ["nose"], None),
+        ("regression", [], [], "regression_targets_required"),
+        ("regression", ["age"], [], None),
+        ("detection", [], [], None),
+        ("segmentation", [], [], None),
+    ],
+)
+def test_check_new_project_needs(task, classes, names, code):
+    if code:
+        with pytest.raises(CodedError) as caught:
+            check_new_project_needs(task, classes, names)
+        assert caught.value.code == code
+    else:
+        check_new_project_needs(task, classes, names)

@@ -30,7 +30,7 @@ def refreshes(monkeypatch):
 
 def setup(tmp_path, task="detection", classes=("cat", "dog")):
     client, state = make_client(tmp_path)
-    client.post("/api/projects", json={"name": "P", "task": task, "classes": list(classes)})
+    state.store.create("P", "", task, list(classes))
     paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(2)]
     assert upload(client, 1, paths).json()["added"] == 2
     ids = [item["id"] for item in client.get("/api/projects/1/images").json()["items"]]

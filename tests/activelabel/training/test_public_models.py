@@ -170,7 +170,10 @@ def test_threshold_is_checked_as_stored_and_model_delete_waits(det):
 
 def test_a_keypoint_model_with_another_skeleton_is_refused(det):
     client, state, runner = det
-    client.post("/api/projects", json={"name": "K", "task": "keypoints", "classes": ["person"]})
+    client.post(
+        "/api/projects",
+        json={"name": "K", "task": "keypoints", "classes": ["person"], "keypoint_names": ["nose"]},
+    )
     paths = [make_image(tmp_path_of(state) / f"k{k}.png", seed=90 + k, fmt="PNG") for k in range(3)]
     assert upload(client, 3, paths).status_code == 200
     ids = [r.id for r in state.manifest(3).all()]
