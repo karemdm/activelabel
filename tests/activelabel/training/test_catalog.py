@@ -406,6 +406,14 @@ def test_the_size_proposed_first_follows_the_device():
     assert catalog.device_size(8192, True) == catalog.device_size(24576, True) == "m"
 
 
+def test_smp_models_have_a_download_size():
+    """#997: the download of an smp model is its encoder's weights, so no model leaves the size empty."""
+    smp_models = [m for m in catalog.MODELS if m.family == "smp"]
+    assert all(m.as_dict()["file_mb"] for m in smp_models)
+    assert get_model("smp_unet_resnet34").as_dict()["file_mb"] == 83.3  # the published checkpoint size
+    assert get_model("smp_segformer_mit_b0").as_dict()["file_mb"] == round(3.4 * 4 * 1e6 / 2**20, 1)
+
+
 def test_smp_offers_decoders_on_encoders_for_semantic_segmentation():
     """#606: the smp family, decoder as architecture and encoder as variant, installed only when used."""
     smp_models = [m for m in catalog.MODELS if m.family == "smp"]
@@ -464,8 +472,8 @@ def test_the_two_segformer_families_say_which_they_are():
     assert (hf.arch, hf.label) == ("SegFormer (transformers)", "SegFormer (transformers) B0")
 
 
-def test_mask2former_sizes_are_the_published_ones_and_smp_sizes_stay_unknown():
-    """#671: published sizes only; smp publishes encoder sizes, not whole models, so those stay unknown."""
+def test_mask2former_sizes_are_the_published_ones_and_smp_parameters_stay_unknown():
+    """#671: published sizes only; smp publishes encoder sizes, so only its file size is filled (#997)."""
     sizes = [
         get_model(f"hf_mask2former_mask2former_swin_{s}_coco_instance").params_m
         for s in ("tiny", "small", "base")
