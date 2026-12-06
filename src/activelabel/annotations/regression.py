@@ -80,13 +80,14 @@ def is_regression_json(data: Any) -> bool:
         data: the decoded JSON document.
 
     Returns:
-        True for ``{image: {target: value}}`` or a list of objects that each have an image key and at least
-        one target; every value must be a number, a string or null.
+        True for ``{image: {target: value}}`` or a list of objects that have an image key and at least
+        one target, when at least one entry has that shape (:func:`parse_regression` skips and reports the
+        others); every value must be a number, a string or null.
     """
     if isinstance(data, dict):
-        return bool(data) and "images" not in data and all(_scalars(e) for e in data.values())
+        return bool(data) and "images" not in data and any(_scalars(e) for e in data.values())
     if isinstance(data, list):
-        return bool(data) and all(_list_entry(e) for e in data)
+        return any(_list_entry(e) for e in data)
     return False
 
 
@@ -185,15 +186,22 @@ def _parse_json(ctx: ParseContext, data: Any) -> None:
         data: ``{image: {target: value}}`` or a list of ``{"image": ..., target: value}``.
 
     Raises:
-        ValueError: the document does not have one of those shapes.
+        ValueError: the document does not have one of those shapes (entries that do not are skipped and
+            reported as ``invalid_annotation``).
     """
     if not is_regression_json(data):
         raise ValueError("not a file of regression values")
     if isinstance(data, dict):
         for name, values in data.items():
+            if not _scalars(values):
+                ctx.problem("invalid_annotation", str(name))
+                continue
             _add_entry(ctx, str(name), [(str(k), v) for k, v in values.items()])
         return
-    for entry in data:
+    for number, entry in enumerate(data, 1):
+        if not _list_entry(entry):
+            ctx.problem("invalid_annotation", f"entry {number}")
+            continue
         key = image_key(list(entry))
         _add_entry(ctx, str(entry[key]), [(str(k), v) for k, v in entry.items() if k != key])
 

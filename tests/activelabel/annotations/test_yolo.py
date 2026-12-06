@@ -34,6 +34,18 @@ def test_yolo_detection_names_and_folders(env):
     assert {"box_clipped", "unmatched_entries"} <= {p.code for p in res.problems}
 
 
+def test_a_box_rounded_a_hair_outside_the_image_is_not_reported_as_clipped(env):
+    folder, images, recs = env
+    files = [
+        write(folder, "labels/a.txt", "0 0.09999 0.5 0.2 0.2\n0 0.05 0.5 0.2 0.2\n"),
+        write(folder, "classes.txt", "cat\n"),
+    ]
+    res = parse(files, "yolo", images)
+    first, second = res.labels[recs["a.png"].id]
+    assert first.bbox[0] == 0.0 and second.bbox[0] == 0.0  # both are clipped to the border
+    assert {p.code: p.count for p in res.problems}["box_clipped"] == 1  # only the second went outside
+
+
 def test_yolo_segmentation_without_names(env):
     folder, images, recs = env
     files = [write(folder, "labels/a.txt", "3 0.1 0.1 0.5 0.1 0.5 0.5\n2 0.1 0.1 0.5\n")]

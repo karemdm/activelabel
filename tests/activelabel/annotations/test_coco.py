@@ -1,3 +1,4 @@
+import json
 import math
 
 import pytest
@@ -13,6 +14,23 @@ def env(tmp_path):
     manifest = make_manifest(tmp_path / "p", ["a.png", "b.png", "sub/c.png"])
     recs = {r.name: r for r in manifest.all()}
     return tmp_path / "files", manifest.all(), recs
+
+
+def test_annotations_of_an_image_the_file_does_not_list_are_reported(env):
+    folder, images, recs = env
+    data = {
+        "images": [{"id": 1, "file_name": "a.png", "width": 100, "height": 50}],
+        "categories": [{"id": 1, "name": "cat"}],
+        "annotations": [
+            {"image_id": 1, "category_id": 1, "bbox": [10, 5, 20, 10]},
+            {"image_id": 99, "category_id": 1, "bbox": [10, 5, 20, 10]},
+        ],
+    }
+    path = write(folder, "c.json", json.dumps(data))
+    res = parse([path], "coco", images)
+    problem = next(p for p in res.problems if p.code == "unknown_image_id")
+    assert (problem.level, problem.count, problem.examples) == ("warning", 1, ["image 99"])
+    assert len(res.labels[recs["a.png"].id]) == 1
 
 
 def test_coco_detection_polygon_rle(env):

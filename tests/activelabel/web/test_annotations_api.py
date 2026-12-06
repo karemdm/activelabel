@@ -252,6 +252,15 @@ def test_a_cut_off_json_is_reported_as_unreadable_not_as_unknown_format(tmp_path
     assert not_text.json()["code"] == "annotation_not_text" and not_text.json()["params"] == {
         "file": "b.json"
     }
+    mixed = client.post(
+        "/api/projects/1/annotations",
+        files=[
+            ("files", ("instances.json", coco(["0.png"]).encode())),
+            ("files", ("a.txt", b"0 0.5 0.5 0.2 0.2\n")),
+        ],
+    )
+    assert mixed.status_code == 400 and mixed.json()["code"] == "annotation_formats_mixed"
+    assert mixed.json()["params"] == {"formats": "coco, yolo"}
     other = client.post("/api/projects/1/annotations", files=[("files", ("x.json", b'{"a": 1}'))])
     assert other.json()["code"] == "annotation_format_unknown"
     old = b'[{"id": 1, "data": {"image": "/data/upload/1/a-0.png"}, "annotations": [{"result": []}]}]'

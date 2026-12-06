@@ -142,9 +142,17 @@ def _check_staged(
         raise _unreadable(str(exc)) from exc
     if fmt is None:
         broken = ann.unreadable_file(staged)
+        mixed = sorted(ann.formats_found(staged))
         ann.discard_staged(project_dir, token)
         if broken is not None:
             raise _malformed(broken)
+        if len(mixed) > 1:
+            raise ApiError(
+                400,
+                "annotation_formats_mixed",
+                f"The files hold more than one annotation format ({', '.join(mixed)}): send one at a time.",
+                formats=", ".join(mixed),
+            )
         raise ApiError(
             400,
             "annotation_format_unknown",

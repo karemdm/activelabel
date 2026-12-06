@@ -76,6 +76,7 @@ def _parse_one(ctx: ParseContext, data: dict[str, Any]) -> None:
         if isinstance(points, list) and points:
             ctx.set_keypoints([str(n) for n in points], from_coco_skeleton(cat.get("skeleton"), len(points)))
     images: dict[Any, tuple[Any, float, float]] = {}
+    listed = {im["id"] for im in data["images"] if isinstance(im, dict) and "id" in im}
     for im in data["images"]:
         name = str(im["file_name"])
         rec = ctx.match(name)
@@ -86,6 +87,10 @@ def _parse_one(ctx: ParseContext, data: dict[str, Any]) -> None:
     for ann in data.get("annotations") or []:
         entry = images.get(ann.get("image_id"))
         if entry is None:
+            if (
+                ann.get("image_id") not in listed
+            ):  # one the project does not have is already counted as unmatched
+                ctx.problem("unknown_image_id", f"image {ann.get('image_id')}")
             continue
         rec, width, height = entry
         label = _annotation(ctx, ann, cats, width, height, rec.name)

@@ -11,6 +11,7 @@ from activelabel.annotations.parsing import (
     VIDEO_ONLY,
     Unreadable,
     detect_format,
+    formats_found,
     parse,
     unreadable_file,
 )
@@ -45,6 +46,7 @@ __all__ = [
     "detect_format",
     "discard_staged",
     "folder_classes",
+    "formats_found",
     "load_staged",
     "pending_report",
     "parse",
