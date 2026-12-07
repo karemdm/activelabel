@@ -20,7 +20,7 @@ const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'mod
 function makeStepper(counts) {
   const mounted = [];
   const panels = Object.fromEntries(STEPS.map((s) => [s, { node: document.createElement('section'), mounted: false, mount: () => mounted.push(s) }]));
-  const ctx = { project: { id: 1, counts }, tab: 'images', panels, jobs: [] };
+  const ctx = { project: { id: 1, counts }, tab: 'images', panels, jobs: [], subtabs: {} };
   const stepper = document.createElement('nav');
   document.body.appendChild(stepper);
   return { ctx, stepper, mounted, parts: createStepper({ ctx, projectId: 1, STEPS, stepper }) };
@@ -157,4 +157,38 @@ test('#1103: a step that reads its data on mounting shows a skeleton (aria-busy)
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(ctx.panels.curation.node.hasAttribute('aria-busy'), false);
   stepper.remove();
+});
+
+test('#1054: a tab has its own address, restored on load; an unknown one opens the first tab', () => {
+  const tabs = [{ id: 'gallery', label: 'G', nodes: [] }, { id: 'tasks', label: 'T', nodes: [] }, { id: 'integrity', label: 'I', nodes: [] }];
+  history.replaceState(null, '', '/projects/1#images/tasks');
+  let { parts } = makeStepper({ active: 3 });
+  assert.equal(parts.tabsView('images', 'Images', tabs, 'gallery').current(), 'tasks', 'the address names the tab');
+  history.replaceState(null, '', '/projects/1#images/nowhere');
+  ({ parts } = makeStepper({ active: 3 }));
+  assert.equal(parts.tabsView('images', 'Images', tabs, 'gallery').current(), 'gallery', 'an unknown tab: the first, no error');
+  history.replaceState(null, '', '/projects/1#curation/tasks');
+  ({ parts } = makeStepper({ active: 3 }));
+  assert.equal(parts.tabsView('images', 'Images', tabs, 'gallery').current(), 'gallery', 'another step: not this one');
+  history.replaceState(null, '', '/projects/1');
+});
+
+test('#1054: choosing a tab writes its address as a history entry; the first tab and showTab write theirs too', () => {
+  const tabs = [{ id: 'gallery', label: 'G', nodes: [] }, { id: 'tasks', label: 'T', nodes: [] }];
+  history.replaceState(null, '', '/projects/1');
+  const { ctx, parts } = makeStepper({ active: 3 });
+  const view = parts.tabsView('images', 'Images', tabs, 'gallery');
+  ctx.panels.images.node.append(view.node);
+  parts.showTab('images');
+  assert.equal(location.hash, '#images/gallery');
+  view.node.querySelector('#tab-images-tasks').click();
+  assert.equal(location.hash, '#images/tasks');
+  assert.equal(view.current(), 'tasks');
+  parts.showTab('curation');
+  assert.equal(location.hash, '#curation');
+  parts.showTab('images');
+  assert.equal(location.hash, '#images/tasks', 'back to the step: the tab it was on');
+  view.select('gallery');   // following an address does not add another entry
+  assert.equal(location.hash, '#images/tasks');
+  history.replaceState(null, '', '/projects/1');
 });
