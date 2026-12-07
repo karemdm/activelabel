@@ -162,13 +162,14 @@ project is its *type*.)
    aspect ratio, grayscale, near duplicate) show the flagged images; *Select suggested (N)* picks the
    ones that are probably worth excluding (*Select all (N)* picks the filter); select and *Exclude selected* (reversible, *Excluded*
    tab, *Restore selected*) or *Delete permanently* (asks first). The limits of brightness, contrast and
-   sharpness sit under their histogram (a dashed line marks them on the chart), the others under
-   *Other thresholds*; they change without measuring again (before the analysis only *Analyze images* and
+   sharpness sit under their histogram (a dashed line marks them on the chart), the others after them, all in the
+   folded *Thresholds* panel beside the problems, next to a compact similarity map that marks the images of the
+   chosen filter; they change without measuring again (before the analysis only *Analyze images* and
    *Open in FiftyOne* are offered), and *Reset analysis* forgets the
    measures, flags and near-duplicate groups (images, exclusions and annotations stay).
    With a similarity map, pairs of images the network sees as almost the same (crops, brightness
    changes, neighbouring video frames the hash misses) are near duplicates too; the limit is
-   *Near duplicate from the similarity map* under *Other thresholds* (0 turns it off).
+   *Near duplicate from the similarity map* under *Thresholds* (0 turns it off).
    In a group of near duplicates the image kept is the annotated one, then the one without problems
    (grayscale, blurry, dark...), the largest and the sharpest; only the images within the limit of that
    one are suggested for exclusion (the far end of a chain of look-alikes is not).

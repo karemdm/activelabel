@@ -10,7 +10,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_COLOURS, MAP_DRAWN, NO_GROUP, chosenModel, clusterStatusText, dotRadius, drawMap, groupColour, mapCanvas, mapPosition, mapSample, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
+const { GROUP_COLOURS, MAP_DRAWN, NO_GROUP, chosenModel, clusterStatusText, dotRadius, drawMap, groupColour, mapCanvas, mapPosition, mapSample, markedPoints, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
 
 setMessages({
   'sim.title': 'Similarity map',
@@ -139,6 +139,23 @@ test('the map is drawn on a canvas: one dot per image, coloured by group, y upwa
   assert.deepEqual(mapPosition([1, 1], 400), [392, 8]);
   assert.equal(groupColour(GROUP_COLOURS), 'var(--group-1)');   // groups beyond the palette reuse the colours
   assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // one fill per colour, not per dot
+});
+
+test('#865: the marked images are drawn last, larger, with a ring, and only those on the map', () => {
+  const points = { ids: ['a', 'b', 'c'], xy: [[0, 0], [0.5, 0.5], [1, 1]], group: [0, 0, 1] };
+  assert.deepEqual(markedPoints(points, new Set(['c', 'a', 'gone'])), [[0, 0], [1, 1]]);
+  assert.deepEqual(markedPoints(points, new Set()), []);
+  assert.deepEqual(markedPoints(points, null), []);
+  assert.deepEqual(markedPoints(null, new Set(['a'])), []);
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, points, new Set(['b']));
+  canvas.remove();
+  assert.equal(calls.filter((c) => c[0] === 'arc').length, 4);   // three dots, then the marked one again on top
+  const last = calls.filter((c) => c[0] === 'arc').at(-1);
+  assert.deepEqual(last.slice(1, 3), [200, 200]);
+  assert.ok(last[3] > calls.find((c) => c[0] === 'arc')[3], 'the marked dot is larger');
+  assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
 });
 
 test('a large map draws small squares, one fill colour at a time, and the canvas is labelled', () => {

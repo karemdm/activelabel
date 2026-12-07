@@ -230,7 +230,7 @@ sem nenhuma imagem fica desativado);
 *Excluir sugeridas (N)* exclui de uma vez as que provavelmente vale excluir; *Selecionar sugeridas (N)* só as
 marca, para conferir antes. Selecione e use *Excluir
 selecionadas* (reversível: aba *Excluídas*, botão *Restaurar selecionadas*) ou *Apagar
-definitivamente* (pede confirmação). Os limites de brilho, contraste e nitidez ficam sob o respectivo histograma (uma linha tracejada os marca no gráfico) e os demais em *Outros limites*; mudam sem medir de novo (antes da análise só aparecem *Analisar imagens* e *Abrir no FiftyOne*; as setas do teclado trocam de filtro) (limites que se contradizem, como escura acima de clara, são recusados); *Zerar análise* (no menu *…*) esquece as medidas, os problemas apontados e os grupos
+definitivamente* (pede confirmação). Os limites de brilho, contraste e nitidez ficam sob o respectivo histograma (uma linha tracejada os marca no gráfico) e os demais logo depois, tudo no painel recolhido *Limites* ao lado dos problemas, junto de um mapa de semelhança compacto que destaca as imagens do filtro escolhido; mudam sem medir de novo (antes da análise só aparecem *Analisar imagens* e *Abrir no FiftyOne*; as setas do teclado trocam de filtro) (limites que se contradizem, como escura acima de clara, são recusados); *Zerar análise* (no menu *…*) esquece as medidas, os problemas apontados e os grupos
 de quase duplicatas (imagens, exclusões e anotações ficam). *Abrir no FiftyOne* abre o mesmo
 filtro no App do FiftyOne; imagens marcadas com a tag `exclude` lá voltam com *Trazer exclusões
 do FiftyOne*. A *Distribuição das anotações* mostra, em barras, os objetos e as imagens por classe, as imagens
@@ -256,7 +256,7 @@ Embeddings, execução `activelabel_similarity`, cores pelo campo `similarity_gr
 *Mostrar parecidas*, na janela de uma imagem da Curadoria, deixa na grid essa imagem e as 24 mais
 parecidas com ela, da mais parecida para a menos (*Mostrar todas* volta); no App, a ordenação por
 semelhança também funciona (índice `activelabel_similar`). Pares de imagens quase iguais para a rede (recortes, mudança de brilho, frames vizinhos de vídeo, que o
-hash perceptual não pega) também viram quase duplicatas; o limite fica em *Outros limites* ("Quase duplicata
+hash perceptual não pega) também viram quase duplicatas; o limite fica em *Limites* ("Quase duplicata
 pelo mapa de semelhança", 0 desliga). Arquivos idênticos nunca chegam a ser duas imagens: o envio os
 reconhece pelo conteúdo.
 

@@ -210,15 +210,13 @@ def test_long_image_names_keep_their_end():
 
 
 def test_curation_histograms_fill_the_row_and_limits_show_their_state():
-    """#340 items 2, 3 and alignment."""
+    """#340 items 2, 3 and alignment; #865: the thresholds fold beside the problems and show when open."""
     block = CSS[CSS.index("/* #340 (Curation)") :]
     assert re.search(r"\.hist \{ flex: 1 1 240px", block)
-    assert re.search(
-        r'\.btn\[aria-controls="cur-limits"\]\[aria-expanded="true"\] \{ background: var\(--accent-soft\)',
-        block,
-    )
     assert re.search(r"\.th-grid \.field\.inline \{[^}]*justify-content: flex-end", block)
-    assert "'aria-controls': 'cur-limits'" in JS
+    # the caret every details has marks the Thresholds panel open
+    assert re.search(r"\.cur-limits summary \{ display: flex", CSS)
+    assert "el('details', { class: 'cur-limits', id: 'cur-limits'" in JS
 
 
 def test_cards_use_the_whole_row_and_delete_is_not_alone_on_a_phone():

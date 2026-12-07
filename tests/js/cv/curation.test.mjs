@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { curationPanel, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, nextChip, HIST_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/curation.js');
+const { curationPanel, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip, HIST_LIMITS } = await import('../../../src/activelabel/web/static/js/cv/curation.js');
 
 setMessages({ 'step.curation': 'Curation', 'cur.not_analyzed': 'The images have not been analyzed yet.' }, 'en');
 
@@ -220,8 +220,9 @@ test('#340: after the analysis the chips of issues with no image are disabled, a
     assert.equal(panel.node.querySelector('[data-issue="dark"]').disabled, true);
     assert.equal(panel.node.querySelector('[data-issue="blurry"]').disabled, false);
     assert.equal(panel.node.querySelector('[data-issue=""]').disabled, false);
-    panel.node.querySelector('[aria-controls="cur-limits"]').click();
-    const form = panel.node.querySelector('.th-form');
+    const limits = panel.node.querySelector('details#cur-limits');
+    assert.equal(limits.open, false);   // folded beside the problems (#865)
+    const form = limits.querySelector('.th-form');
     form.querySelector('[name="dark"]').value = '200';
     form.querySelector('[name="bright"]').value = '10';
     form.dispatchEvent(new window.Event('submit', { cancelable: true }));
@@ -229,10 +230,21 @@ test('#340: after the analysis the chips of issues with no image are disabled, a
     assert.deepEqual(sent, []);   // nothing is sent
     assert.equal(form.querySelector('[role="alert"]').hidden, false);
     assert.equal(form.querySelector('[name="dark"]').getAttribute('aria-invalid'), 'true');
+    assert.equal(limits.open, true);   // the panel opens on the refused limit
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
   }
+});
+
+test('#865: the compact map marks the images of the chosen problem', () => {
+  const summary = { issue_ids: { dark: ['a', 'b'], bright: ['c'], blurry: ['b', 'd'] } };
+  assert.deepEqual([...markedIds(summary, 'dark')], ['a', 'b']);
+  assert.deepEqual([...markedIds(summary, 'dark,bright')].sort(), ['a', 'b', 'c']);
+  assert.deepEqual([...markedIds(summary, '*')].sort(), ['a', 'b', 'c', 'd']);
+  assert.equal(markedIds(summary, '').size, 0);
+  assert.equal(markedIds(summary, 'near_duplicate').size, 0);
+  assert.equal(markedIds(null, 'dark').size, 0);
 });
 
 test('#340: a limit is a line on the histogram of its metric, only when it falls inside the chart', () => {
@@ -261,7 +273,7 @@ test('#340: the arrow keys move between the filters like a radio group', () => {
 test('#340: limits sit under their histogram, the buttons say what they select, and before the analysis only Analyze and FiftyOne are offered', async () => {
   setMessages({
     'cur.select_all_n': 'Select all ({n})', 'cur.select_suggested_n': 'Select suggested ({n})', 'cur.select_suggested': 'Select suggested',
-    'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Other thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small',
+    'cur.pull_fo': 'Pull', 'cur.open_fo': 'Open', 'cur.limits': 'Thresholds', 'threshold.dark': 'Dark', 'threshold.min_side': 'Small',
   }, 'en');
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
@@ -282,16 +294,21 @@ test('#340: limits sit under their histogram, the buttons say what they select, 
     await panel.mount();
     await wait();
     const buttons = () => [...panel.node.querySelector('.cur-actions').querySelectorAll('button')].map((b) => b.textContent);
-    assert.deepEqual(buttons(), ['Open']);   // not analyzed yet: no Pull, no thresholds
+    assert.deepEqual(buttons(), ['Open']);   // not analyzed yet: no Pull
+    assert.equal(panel.node.querySelector('#cur-limits').hidden, true);   // nor thresholds
     measured = 4;
     await panel.refresh();
     await wait();
-    assert.deepEqual(buttons().filter((b) => ['Pull', 'Other thresholds'].includes(b)), ['Pull', 'Other thresholds']);
+    assert.ok(buttons().includes('Pull') && !buttons().includes('Thresholds'));
+    const limits = panel.node.querySelector('.cur-side details#cur-limits');   // the thresholds are folded beside the problems (#865)
+    assert.equal(limits.hidden, false);
+    assert.equal(limits.querySelector('summary').textContent, 'Thresholds');
     const figure = panel.node.querySelector('.hist');
     assert.ok(figure.querySelector('[name="dark"]') && figure.querySelector('[name="bright"]'), 'dark and bright sit under the brightness histogram');
     assert.equal(figure.querySelectorAll('line.hist-limit').length, 2);
-    assert.equal(panel.node.querySelector('#cur-limits [name="min_side"]') !== null, true);   // the limits with no chart stay behind the button
-    assert.equal(panel.node.querySelector('#cur-limits [name="dark"]'), null);
+    assert.ok(limits.contains(figure), 'the histograms sit in the panel');
+    assert.equal(limits.querySelector('.th-grid [name="min_side"]') !== null, true);   // the limits with no chart come after them
+    assert.equal(limits.querySelector('.th-grid [name="dark"]'), null);
     assert.equal(panel.node.querySelector('.th-form button[type="submit"]').disabled, true);  // until a limit changes
     assert.equal(panel.node.querySelector('[data-act="all"]').textContent, 'Select all (4)');
     assert.equal(panel.node.querySelector('[data-act="suggested"]').textContent, 'Select suggested (2)');
