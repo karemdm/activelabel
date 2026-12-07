@@ -411,8 +411,58 @@ def cuda_tag(cuda_version: str | None) -> str | None:
     return None
 
 
+def torch_build_mismatch(
+    installed: dict[str, str], gpu: GpuInfo | None, platform_name: str | None = None
+) -> bool:
+    """Whether the PyTorch installed is the CPU build though an NVIDIA GPU with a supported CUDA exists.
+
+    ``missing`` compares versions without their local part, so a ``2.14.1+cpu`` torch counts as ``2.14.1``
+    and would never be replaced when the machine gets a GPU or a newer driver.
+
+    Args:
+        installed: ``{distribution name: version}`` of the environment.
+        gpu: the NVIDIA GPU, or ``None``.
+        platform_name: ``sys.platform`` value (PyTorch comes from PyPI on ``darwin``). Defaults to the
+            current platform.
+
+    Returns:
+        ``True`` when torch is a ``+cpu`` build and ``gpu`` has a CUDA version a PyTorch build exists for.
+    """
+    if (platform_name or sys.platform) == "darwin" or gpu is None or cuda_tag(gpu.cuda) is None:
+        return False
+    version = next((v for n, v in installed.items() if normalize(n) == "torch"), "")
+    return version.lower().endswith("+cpu")
+
+
+#: Disk space (MB) an installed package takes, with its downloads, for the check before an install. PyTorch
+#: with CUDA is several GB; the CPU build, the others and anything not listed are smaller.
+SPACE_MB: dict[str, int] = {"torch": 1500, "torchvision": 100, "ultralytics": 400, "transformers": 600}
+SPACE_MB_CUDA = {"torch": 6000, "torchvision": 400}
+SPACE_MB_OTHER = 200
+SPACE_MARGIN = 1.2  # room for the pip cache and temporary files
+
+
+def space_needed_mb(packages: Iterable[str], cuda: bool) -> int:
+    """Rough disk space (MB) to install ``packages``, with a margin.
+
+    Args:
+        packages: requirements to install.
+        cuda: whether PyTorch comes as its CUDA build (several GB) instead of the CPU one.
+
+    Returns:
+        The estimate in MB.
+    """
+    table = {**SPACE_MB, **(SPACE_MB_CUDA if cuda else {})}
+    total = sum(table.get(normalize(requirement_name(p)), SPACE_MB_OTHER) for p in packages)
+    return int(total * SPACE_MARGIN)
+
+
 def pip_commands(
-    python: Path, packages: Iterable[str], gpu: GpuInfo | None, platform_name: str | None = None
+    python: Path,
+    packages: Iterable[str],
+    gpu: GpuInfo | None,
+    platform_name: str | None = None,
+    reinstall_torch: bool = False,
 ) -> list[list[str]]:
     """The ``pip install`` commands for ``packages``: PyTorch from its own index, the rest from PyPI.
 
@@ -422,6 +472,7 @@ def pip_commands(
         gpu: the NVIDIA GPU, or ``None`` (PyTorch then comes from the CPU index).
         platform_name: ``sys.platform`` value; on ``darwin`` PyTorch comes from PyPI. Defaults to the
             current platform.
+        reinstall_torch: add ``--force-reinstall`` to the PyTorch command (replace a CPU build by a CUDA one).
 
     Returns:
         One command for the PyTorch packages (if any) and one for the others (if any).
@@ -437,7 +488,8 @@ def pip_commands(
             commands.append([*base, *torch_like])
         else:
             tag = cuda_tag(gpu.cuda) if gpu else None
-            commands.append([*base, *torch_like, "--index-url", f"{TORCH_INDEX}{tag or 'cpu'}"])
+            force = ["--force-reinstall"] if reinstall_torch else []
+            commands.append([*base, *force, *torch_like, "--index-url", f"{TORCH_INDEX}{tag or 'cpu'}"])
     if others:
         commands.append([*base, *others])
     return commands
@@ -689,13 +741,17 @@ class TrainingEnvironment:
         if problem:
             raise TrainingEnvError(problem)
         LicenceStore(self.workspace).require(licences_of_packages(packages))
+        self.check_space(packages)
         self.create(check, step)
         todo = self.missing(packages)
+        gpu = self.gpu() if any(_is_torch(p) for p in packages) else None
+        swap = torch_build_mismatch(self.installed(), gpu)  # a CPU build with a GPU here: replace it (#887)
+        if swap:
+            todo += [p for p in packages if _is_torch(p) and p not in todo]
         if not todo:
             return
         step("train_env_install:" + ",".join(todo))
-        gpu = self.gpu() if any(_is_torch(p) for p in todo) else None
-        for cmd in pip_commands(self.python(), [pin(p) for p in todo], gpu):
+        for cmd in pip_commands(self.python(), [pin(p) for p in todo], gpu, reinstall_torch=swap):
             check()
             if run_logged(cmd, self.log, check) != 0:
                 raise (
@@ -703,6 +759,33 @@ class TrainingEnvironment:
                     if self._long_path_in_log()
                     else self._fail(f"Could not install {', '.join(todo)}")
                 )
+
+    def check_space(self, packages: Iterable[str]) -> None:
+        """Refuse an install when the disk has no room for it, before the environment or pip run (#887).
+
+        Args:
+            packages: requirements the environment must have.
+
+        Raises:
+            TrainingEnvError: with code ``train_env_no_space`` (params ``need``, ``free`` in MB) when the free
+                space where the environment goes is under the estimate for what is missing.
+        """
+        packages = list(packages)
+        todo = self.missing(packages) if self.exists() else packages
+        if not todo:
+            return
+        gpu = self.gpu() if any(_is_torch(p) for p in todo) else None
+        need = space_needed_mb(todo, cuda=gpu is not None and cuda_tag(gpu.cuda) is not None)
+        place = next((p for p in (self.path, *self.path.parents) if p.exists()), Path(self.workspace))
+        free = shutil.disk_usage(place).free // (1024 * 1024)
+        if free < need:
+            raise TrainingEnvError(
+                f"Not enough free disk space to install the training packages: {need} MB needed, {free} MB "
+                f"free at {place}.",
+                "train_env_no_space",
+                need=need,
+                free=free,
+            )
 
     def device_info(self) -> dict[str, Any]:
         """Torch version, CUDA and MPS availability and device name (for run.json); empty without torch.

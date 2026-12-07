@@ -2547,6 +2547,8 @@
   "error.out_of_memory": "Not even a batch of 1 image fits in the GPU memory: lower the image size or train on the CPU.",
   "error.single_image_batch": "The last training batch had a single image, and batch norm needs at least two: add images to the training part or change the batch size.",
   "error.path_too_long": "A folder path is too long for Windows. Move the workspace to a shorter path (for example C:\\activelabel) or turn on long paths in Windows, then try again.",
+  "error.train_env_no_space": "Not enough free disk space to install the training packages: about {need} MB are needed and {free} MB are free. Free some space or move the workspace to another disk.",
+  "tr.build_mismatch": "An NVIDIA GPU was found but PyTorch is installed for the CPU: the next training replaces it with the GPU build (a download of several GB).",
   "error.weights_download_failed": "Could not download the pretrained weights (no internet connection, or the server refused): check the connection and try again, or train from scratch.",
   "error.run_not_resumable": "Only a failed or cancelled run can be resumed.",
   "error.resume_composite": "Resuming a grid or all-folds run comes later.",

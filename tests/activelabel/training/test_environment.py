@@ -6,6 +6,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -345,6 +346,54 @@ def test_ensure_installs_only_missing(env, monkeypatch):
     steps.clear()
     env.ensure(["torch", "timm"], nothing, steps.append)
     assert rec.cmds == [] and steps == []
+
+
+GPU = GpuInfo("RTX", "561", "12.6")
+
+
+def test_a_cpu_build_of_torch_with_a_gpu_here_is_a_mismatch():
+    """#887: ``2.14.1+cpu`` counted as ``2.14.1`` and was never replaced when the machine had a GPU."""
+    cpu, cuda = {"torch": "2.14.1+cpu"}, {"torch": "2.14.1+cu126"}
+    assert envmod.torch_build_mismatch(cpu, GPU, "linux") is True
+    assert envmod.torch_build_mismatch(cuda, GPU, "linux") is False
+    assert envmod.torch_build_mismatch(cpu, None, "linux") is False  # no GPU: the CPU build is right
+    assert envmod.torch_build_mismatch(cpu, GpuInfo("old", "300", "9.0"), "linux") is False  # no build fits
+    assert envmod.torch_build_mismatch(cpu, GPU, "darwin") is False
+    assert envmod.torch_build_mismatch({}, GPU, "linux") is False
+
+
+def test_ensure_replaces_a_cpu_torch_when_a_gpu_exists(env, monkeypatch):
+    rec = Recorder(env)
+    monkeypatch.setattr(envmod, "run_logged", rec)
+    monkeypatch.setattr(envmod.TrainingEnvironment, "gpu", lambda self: GPU)
+    monkeypatch.setattr(envmod.sys, "platform", "linux")
+    pins = envmod.PINNED_VERSIONS
+    state = {"torch": f"{pins['torch']}+cpu", "torchvision": f"{pins['torchvision']}+cpu"}
+    monkeypatch.setattr(envmod, "capture", lambda cmd, timeout=30: (0, json.dumps(state)))
+    env.ensure(["torch", "torchvision"], nothing, lambda s: None)
+    pips = [c for c in rec.cmds if "pip" in c]
+    assert len(pips) == 1 and "--force-reinstall" in pips[0] and pips[0][-1].endswith("cu126")
+    state.update({"torch": f"{pins['torch']}+cu126", "torchvision": f"{pins['torchvision']}+cu126"})
+    rec.cmds.clear()
+    env.ensure(["torch", "torchvision"], nothing, lambda s: None)
+    assert rec.cmds == []  # the GPU build is already there
+
+
+def test_ensure_fails_before_pip_when_the_disk_has_no_room(env, monkeypatch):
+    """#887: PyTorch with CUDA takes several GB; the install stops with a coded error before anything runs."""
+    ran = []
+    monkeypatch.setattr(envmod, "run_logged", lambda *a, **k: ran.append(a) or 0)
+    monkeypatch.setattr(envmod.TrainingEnvironment, "gpu", lambda self: GPU)
+    monkeypatch.setattr(envmod.shutil, "disk_usage", lambda path: SimpleNamespace(free=1000 * 1024 * 1024))
+    with pytest.raises(TrainingEnvError) as caught:
+        env.ensure(["torch", "torchvision"], nothing, lambda s: None)
+    assert caught.value.code == "train_env_no_space"
+    assert caught.value.params["free"] == 1000 and caught.value.params["need"] > 7000
+    assert ran == [] and not env.path.exists()  # no venv, no pip
+    monkeypatch.setattr(envmod.TrainingEnvironment, "gpu", lambda self: None)
+    assert envmod.space_needed_mb(["torch", "torchvision"], cuda=False) < envmod.space_needed_mb(
+        ["torch", "torchvision"], cuda=True
+    )
 
 
 def test_ensure_install_failure(env, monkeypatch):

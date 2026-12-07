@@ -19,7 +19,12 @@ configuration is saved as YAML so it can be reproduced, on this or any other mac
   ones (a visible step of the run, with progress), at tested versions (see *Pinned package versions*).
   PyTorch is installed with GPU support when an NVIDIA GPU is found (`nvidia-smi`) whose driver has a
   PyTorch CUDA build of the pinned version, otherwise the CPU build. Ultralytics (licence AGPL-3.0) is installed
-  only when a YOLO model is chosen and the licence was accepted (see *Licences*).
+  only when a YOLO model is chosen and the licence was accepted (see *Licences*). A CPU build of PyTorch
+  (`+cpu`) left from a machine without a GPU is replaced by the GPU build (`--force-reinstall` of torch and
+  torchvision) at the next run once a GPU with a supported CUDA is found; `GET /training/environment` says so
+  with `build_mismatch` and the new-run dialog warns about it. Before the environment is created or anything is
+  installed, the free space where it goes is compared with an estimate for the missing packages (several GB
+  for PyTorch with CUDA); too little stops the run with `train_env_no_space` before any download.
 - **Separate environment.** Training packages live in their own Python environment managed by
   ActiveLabel (`<workspace>/training/env`, or a short folder under `%LOCALAPPDATA%` on Windows when
   the path is long), so ActiveLabel itself stays light and free of version conflicts. When that folder is

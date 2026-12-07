@@ -143,6 +143,7 @@ def test_log_tail_metric_and_environment(tmp_path, monkeypatch):
     body = client.get("/api/training/environment").json()
     assert body == {
         "exists": False,
+        "build_mismatch": False,
         "packages": {},
         "gpu": None,
         "devices": ["auto", "cpu"],
@@ -234,6 +235,21 @@ def test_a_version_with_classes_the_project_lost_cannot_train(tmp_path):
     assert refused.json()["params"]["classes"] == ["b"]
     state.store.update(1, classes=["a", "b", "c"])  # a class that was only added is fine
     assert client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"}).status_code == 200
+
+
+def test_the_environment_says_when_a_cpu_torch_has_a_gpu_to_use(tmp_path, monkeypatch):
+    """#887: the dialog warns that the next training replaces the CPU build of PyTorch."""
+    monkeypatch.setattr(environment.TrainingEnvironment, "exists", lambda self: True)
+    monkeypatch.setattr(environment.TrainingEnvironment, "installed", lambda self: {"torch": "2.14.1+cpu"})
+    monkeypatch.setattr(
+        environment.TrainingEnvironment, "gpu", lambda self: environment.GpuInfo("RTX", "561", "12.6", 12000)
+    )
+    monkeypatch.setattr(environment.TrainingEnvironment, "gpu_count", lambda self: 1)
+    monkeypatch.setattr(environment.sys, "platform", "linux")
+    client, _ = make_client(tmp_path)
+    assert client.get("/api/training/environment").json()["build_mismatch"] is True
+    monkeypatch.setattr(environment.TrainingEnvironment, "installed", lambda self: {"torch": "2.14.1+cu126"})
+    assert client.get("/api/training/environment").json()["build_mismatch"] is False
 
 
 def test_reading_the_environment_writes_nothing(tmp_path, monkeypatch):
