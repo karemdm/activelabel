@@ -1815,6 +1815,8 @@
   "gal.sort_name": "Name",
   "gal.sort_objects": "Most objects",
   "gal.selection": "Selection",
+  "gal.split": "Split v{n}",
+  "gal.split_any": "Every part",
   "gal.empty": "No image matches these filters.",
   "images.view_excluded": "View excluded",
   "images.none_active": "No active image.",

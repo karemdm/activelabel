@@ -55,6 +55,17 @@ export function imagesPanel(page) {
       el('button', { type: 'button', class: 'btn primary', id: 'gallery-view-excluded', onclick: () => { showTab('curation', true); if (ctx.panels.curation) ctx.panels.curation.showExcluded(); } }, t('images.view_excluded'))));
   }
 
+  let versions = [];   // the dataset versions, newest first: their parts filter the gallery (#863)
+  /** Reads the dataset versions again (one may have been made or deleted in step 4). */
+  async function loadVersions() {
+    try {
+      versions = (await api('GET', `/projects/${projectId}/datasets`)).versions || [];
+    } catch (err) {
+      versions = [];   // the gallery works without the parts; step 4 says what is wrong
+    }
+    side.redraw();
+  }
+
   const tasksBox = el('div', { class: 'tasks-wrap' });
   const filterBox = el('div', { class: 'task-filter' });
   const taskById = (id) => tasks.find((x) => x.id === id);
@@ -77,6 +88,12 @@ export function imagesPanel(page) {
     classes: () => (ctx.project ? ctx.project.classes : []),
     onChange: () => grid.reload(),
     tools,
+    /* the parts of the newest dataset version (or of the one step 4 sent), as one more group (#863) */
+    split: {
+      version: () => (filter.dataset && versions.find((v) => v.version === filter.dataset.n)) || versions[0] || null,
+      current: () => filter.dataset,
+      choose: (part) => { filter = { ...filter, dataset: part }; drawFilter(); grid.reload(); },
+    },
   });
 
   const grid = imageGrid({
@@ -488,7 +505,7 @@ export function imagesPanel(page) {
     imageTabs.node,
     ...newTask.nodes);
 
-  const reload = () => { loadTasks(); grid.reload(); };
+  const reload = () => { loadTasks(); loadVersions(); grid.reload(); };
   /* a project without images opens on its tasks, where images are added (unless the person chose a tab before) */
   panel.mount = () => {
     const linked = new URLSearchParams(window.location.search).has('image');
@@ -497,7 +514,7 @@ export function imagesPanel(page) {
     openFromLink();
   };
   panel.refresh = reload;
-  panel.show = async () => { await refreshCounts(); drawExcludedNote(); loadTasks(); };  // coming back from another step (an import, an apply, a sync changed the counts)
+  panel.show = async () => { await refreshCounts(); drawExcludedNote(); loadTasks(); loadVersions(); };  // coming back from another step (an import, an apply, a sync changed the counts)
   /** Step 4 sends the person here to see one part of a dataset version. */
   panel.showDataset = (n, part, fold = null) => {
     filter = { task: null, job: null, dataset: { n, part, fold } };
@@ -525,6 +542,8 @@ export function imagesPanel(page) {
   };
   /** A deleted dataset version can no longer filter the gallery (every load would answer 404). */
   panel.forgetDataset = (n) => {
+    versions = versions.filter((v) => v.version !== n);
+    side.redraw();
     if (!filter.dataset || filter.dataset.n !== n) return;
     filter = { ...filter, dataset: null };
     drawFilter();

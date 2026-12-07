@@ -7,12 +7,13 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { activeChips, filterQuery, galleryFilters, noFilters, toggled, withoutValue } = await import('../../../src/activelabel/web/static/js/cv/gallery_filters.js');
+const { activeChips, filterQuery, galleryFilters, noFilters, splitParts, toggled, withoutValue } = await import('../../../src/activelabel/web/static/js/cv/gallery_filters.js');
 
 setMessages({
   'gal.annotated': 'Annotated', 'gal.not_annotated': 'Not annotated', 'gal.issue': 'With a curation issue', 'gal.objects_0': 'No object',
   'gal.objects_2_3': '2 to 3 objects', 'dist.area.tiny': 'Tiny', 'gal.results_one': '{n} image', 'gal.results_other': '{n} images',
   'gal.remove': 'Remove the filter {name}', 'gal.filters': 'Filters',
+  'gal.split': 'Split v{n}', 'gal.split_any': 'Every part', 'ds.fold': 'Fold {n}', 'ds.part_train': 'Train', 'ds.part_test': 'Test',
 }, 'en');
 
 test('#863: no filter adds nothing to the query; both status values keep every image', () => {
@@ -67,6 +68,41 @@ test('#863: the panel shows the counts of the server, and a click filters, chips
   assert.equal(side.active(), false);
   assert.equal(side.bar.querySelector('.gf-chips').hidden, true);
   side.panel.remove(); side.bar.remove();
+});
+
+test('#863: the parts of a version: train, validation and test with images, or the folds and test', () => {
+  assert.deepEqual(splitParts({ version: 3, sizes: { train: 8, val: 0, test: 2 } }).map((p) => [p.key, p.n, p.pick]),
+    [['train', 8, { n: 3, part: 'train', fold: null }], ['test', 2, { n: 3, part: 'test', fold: null }]]);
+  assert.deepEqual(splitParts({ version: 2, sizes: { folds: [4, 5], test: 0 } }).map((p) => [p.key, p.label, p.pick.fold]),
+    [['fold0', 'Fold 1', 0], ['fold1', 'Fold 2', 1]]);
+  assert.deepEqual(splitParts(null), []);
+});
+
+test('#863: the panel offers the parts of the version; a pick goes to the gallery, which keeps it', () => {
+  let current = null;
+  const picked = [];
+  const filters = galleryFilters({
+    task: () => 'detection', classes: () => [], onChange: () => {},
+    split: { version: () => ({ version: 3, sizes: { train: 8, val: 1, test: 2 } }), current: () => current, choose: (p) => { picked.push(p); current = p; } },
+  });
+  const panel = filters.panel;
+  assert.equal(panel.querySelector('#gf-h-split').textContent, 'Split v3');
+  assert.ok(panel.querySelector('#gf-split-any').checked);
+  assert.deepEqual([...panel.querySelectorAll('[name="gf-split"]')].map((i) => i.id), ['gf-split-any', 'gf-split-train', 'gf-split-val', 'gf-split-test']);
+  const test = panel.querySelector('#gf-split-test');
+  test.checked = true;
+  test.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(picked, [{ n: 3, part: 'test', fold: null }]);
+  filters.redraw();
+  assert.ok(panel.querySelector('#gf-split-test').checked);
+  current = { n: 3, part: 'train' };   // sent by step 4 without a fold
+  filters.redraw();
+  assert.ok(panel.querySelector('#gf-split-train').checked);
+});
+
+test('#863: no version, no group of parts', () => {
+  const panel = galleryFilters({ task: () => 'detection', classes: () => [], onChange: () => {}, split: { version: () => null, current: () => null, choose: () => {} } }).panel;
+  assert.equal(panel.querySelector('#gf-h-split'), null);
 });
 
 test('#863: sizes and objects per image only for boxes; no classes group for regression', () => {
