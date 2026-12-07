@@ -433,6 +433,39 @@ test('#865: the result comes first: the tiles filter the grid and the step has f
   }
 });
 
+test('#1095: the exact-duplicates tile and the near-duplicates tile are pressed one at a time, and the note says where the copies are', async () => {
+  setMessages({ 'cur.tile_images_one': 'image', 'cur.tile_images_other': 'images', 'cur.tile_copies_one': 'copy', 'cur.tile_copies_other': 'copies', 'cur.exact_where': 'Exact copies are among the near duplicates' }, 'en');
+  const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    const summary = { totals: { measured: 4, active: 4 }, issues: { near_duplicate: 2 }, issue_ids: { near_duplicate: ['a', 'b'] }, thresholds: {}, counts: { exact_duplicates: 1, suspicious_annotations: null, low_uniqueness: null } };
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : path.endsWith('/curation') ? summary : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const pressed = (key) => panel.node.querySelector(`[data-tile="${key}"]`).getAttribute('aria-pressed');
+  const note = () => panel.node.querySelector('.cur-notice ~ p[role="status"], .cur-tiles ~ p[role="status"]');
+  try {
+    await panel.mount();
+    await wait();
+    assert.equal(note().hidden, true);
+    panel.node.querySelector('[data-tile="exact_duplicates"]').click();
+    await wait();
+    assert.deepEqual([pressed('exact_duplicates'), pressed('near_duplicate')], ['true', 'false']);
+    assert.equal(note().hidden, false);
+    panel.node.querySelector('[data-tile="near_duplicate"]').click();
+    await wait();
+    assert.deepEqual([pressed('exact_duplicates'), pressed('near_duplicate')], ['false', 'true']);
+    assert.equal(note().hidden, true);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
 test('#1049: the toast after excluding offers "View excluded", which opens the Excluded tab', async () => {
   setMessages({ 'cur.excluded_n_one': '{n} excluded.', 'cur.excluded_n_other': '{n} excluded.', 'cur.view_excluded': 'View excluded', 'cur.tab_excluded': 'Excluded', 'cur.tab_active': 'Active', 'cur.exclude_suggested': 'Exclude suggested ({n})' }, 'en');
   window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() { this.dataset.scrolled = 'yes'; };
@@ -509,7 +542,8 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
     assert.equal(panel.node.querySelector('[data-tile="suspicious_annotations"]').tagName, 'DIV');   // no filter for it
     panel.node.querySelector('[data-tile="near_duplicate"]').click();
     await wait();
-    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').getAttribute('aria-pressed'), 'true');   // same filter
+    assert.equal(panel.node.querySelector('[data-tile="near_duplicate"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(panel.node.querySelector('[data-tile="exact_duplicates"]').getAttribute('aria-pressed'), 'false');   // same filter, not the same tile (#1095)
     assert.equal(groups.hidden, false);
     assert.match(groups.textContent, /1 group/);
     assert.match(groups.querySelector('.cur-group-reason').textContent, /Kept: larger area/);
