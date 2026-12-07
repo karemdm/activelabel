@@ -1446,6 +1446,7 @@
   "tr.metric.mae": "MAE",
   "tr.metric.r2": "R²",
   "tr.metric.loss": "Loss",
+  "tr.metric.suggested_threshold": "Suggested threshold",
   "tr.metric.images": "Images",
   "tr.metric.precision": "Precision",
   "tr.metric.recall": "Recall",
