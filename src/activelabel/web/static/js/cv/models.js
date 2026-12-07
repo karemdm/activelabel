@@ -166,14 +166,17 @@ export function modelsPanel(page) {
     const id = `model-${m.number}`;
     const evaluated = evaluationResult(m, evals.get(m.number), evalWays);
     return el('li', { class: `tr-run card md-model${m.current ? ' current' : ''}${evaluated ? ' has-eval' : ''}`, id, 'aria-labelledby': `${id}-t` },
+      /* the same head on every card (#1166): name, kind and architecture on the left; the compare box (trained
+         models only) and Current or Make current on the right, so the cards line up side by side */
       el('div', { class: 'tr-run-head' },
-        isPublic(m) || isOwn(m) ? null : compareCheck({ id: `${id}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => choose([m.number], on) }),
         el('h3', { id: `${id}-t` }, `m${m.number}`),
         kindChip(m),
         el('span', { class: 'tr-model' }, archName(m)),
-        m.current
+        el('div', { class: 'md-head-end' },
+          isPublic(m) || isOwn(m) ? null : compareCheck({ id: `${id}-cmp`, label: `m${m.number}`, checked: chosen.has(m.number), onChange: (on) => choose([m.number], on) }),
+          m.current
           ? el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'))
-          : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', disabled: m.can_predict === false, title: m.can_predict === false ? t('md.cannot_predict') : null, onclick: () => change(m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current'))),
+          : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', disabled: m.can_predict === false, title: m.can_predict === false ? t('md.cannot_predict') : null, onclick: () => change(m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current')))),
       isOwn(m) ? ownMeta(m) : isPublic(m)
         ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
         : el('p', { class: 'muted tr-meta' }, [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)].join(' · ')),
