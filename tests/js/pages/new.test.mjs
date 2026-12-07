@@ -103,6 +103,13 @@ test('a regression project needs at least one target (#996)', async () => {
   pick('regression');
   assert.equal(await sendWith(), null);
   assert.equal(lastToast().dataset.text, 'Give a target');
+  const targets = form.querySelector('.chips-box input');   // #1082: the error is under the field too
+  assert.equal(targets.getAttribute('aria-invalid'), 'true');
+  assert.equal(form.querySelector('#f-targets-error').textContent, 'Give a target');
+  assert.match(targets.getAttribute('aria-describedby'), /f-targets-error/);
+  targets.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.equal(targets.hasAttribute('aria-invalid'), false);
+  assert.equal(form.querySelector('#f-targets-error').hidden, true);
   form.querySelector('.chips-box input').value = 'age';
   const body = await sendWith();
   assert.equal(body.task, 'regression');

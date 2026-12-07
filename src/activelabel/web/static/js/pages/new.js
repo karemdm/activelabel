@@ -83,6 +83,8 @@ export function initNew() {
   /* a name that is empty or taken stays marked on its field (not only in a toast that fades) until it changes (#637) */
   const nameField = form.elements.name;
   const nameError = fieldError(nameField, 'f-name-error');
+  const targetsInput = chips.node.querySelector('input');
+  const targetsError = fieldError(targetsInput, 'f-targets-error', chips.node.firstElementChild);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = form.elements.name.value.trim();
@@ -94,12 +96,18 @@ export function initNew() {
     const task = picker.get();
     const missing = task === 'keypoints' && !parseNames(points.value).length ? 'new.points_required'
       : task === 'regression' && !chips.get().length ? 'new.targets_required' : null;
+    if (missing === 'new.targets_required') {
+      toastError(new Error(t(missing)));
+      targetsError.show(t(missing));
+      return;
+    }
     if (missing) {
       toastError(new Error(t(missing)));
-      (missing === 'new.points_required' ? points : chips.node.querySelector('input')).focus();
+      points.focus();
       return;
     }
     nameError.clear();
+    targetsError.clear();
     btn.disabled = true;
     try {
       const project = await api('POST', '/projects', {
