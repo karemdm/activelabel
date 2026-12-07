@@ -755,8 +755,10 @@ regression), which is then queued right after saving.
   `evaluation_fold_only_own` otherwise), and a model trained on every fold only on a test part
   (`evaluation_needs_test_part` when the version has none). Public models can be evaluated too. It is a job of the global queue (device lane, cancellable, one
   at a time in a project) with three phases: *environment*, *predicting* (the prediction worker, under a
-  name of its own so that cancelling an evaluation never stops a label check, with a low confidence of 0.05
-  so that the doubtful predictions count) and *fiftyone*. Only the
+  name of its own so that cancelling an evaluation never stops a label check; a detector keeps every
+  detection, as in its training run (`EVAL_SCORE_THRESH` in `workers/scores.py`), so a barely trained model is not left
+  with none, and the other kinds a low confidence of 0.05 so that the doubtful predictions count; the result keeps the
+  confidence used and the panel shows it) and *fiftyone*. Only the
   active images of the part that a person reviewed are evaluated (an image reviewed with no objects counts);
   the API can also choose the version, part and fold. *TTA (mirror)* (*TTA (espelhar)*) next to the button,
   or `tta: true` in the API, evaluates with test-time augmentation (#325, off by default: the model also

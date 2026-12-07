@@ -2851,6 +2851,8 @@
   "md.eval_tta_help": "Test-time augmentation: the model also predicts on the mirrored image and the answers are merged. Takes about twice as long.",
   "md.eval_with_tta": "with TTA",
   "md.eval_with_tiles": "on tiles of {n} px",
+  "md.eval_conf_all": "every prediction counts, no minimum confidence",
+  "md.eval_conf_from": "minimum confidence {c}",
   "job.kind.evaluation": "Evaluating a model",
   "error.evaluation_running": "Model m{model} is already being evaluated.",
   "error.no_images_in_part": "No image of this part has labels a person reviewed.",

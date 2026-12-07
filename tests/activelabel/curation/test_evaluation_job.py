@@ -13,6 +13,7 @@ from activelabel.errors import CodedError
 from activelabel.labels import load_annotations, save_annotations
 from activelabel.tasks import Task
 from activelabel.training.models import ModelNotFound, ModelStore
+from activelabel.training.workers.scores import EVAL_SCORE_THRESH
 
 FINISHED = ("done", "failed", "cancelled")
 
@@ -193,6 +194,7 @@ def test_test_time_augmentation_is_asked_for_and_recorded(setup):
     assert done["status"] == "done" and done["result"]["tta"] is True
     options = json.loads(spec_file.read_text())["options"]
     assert options["tta"] is True and options["confidence"] == evaluation_job.CONFIDENCE
+    assert done["result"]["confidence"] == evaluation_job.CONFIDENCE  # recorded, for the panel (#1107)
 
 
 def test_the_result_records_the_tiles_and_a_kind_without_tiles_ignores_the_trained_ones(setup):
@@ -492,3 +494,12 @@ def test_a_model_being_evaluated_cannot_be_deleted(setup):
     assert (refused.status_code, refused.json()["code"]) == (409, "model_in_use")
     evaluation_job.cancel(runner, 1, state.store.dir(1), 1)
     gate.append(True)
+
+
+def test_a_detector_is_evaluated_with_every_detection_like_its_training_run(tmp_path):
+    """#1107: the threshold of a detector is the one of its training run; the other kinds keep 0.05."""
+    assert evaluation_job.confidence_for("detection") == EVAL_SCORE_THRESH == 0.0
+    for kind in ("keypoints", "instance", "obb"):
+        assert evaluation_job.confidence_for(kind) == EVAL_SCORE_THRESH
+    for kind in ("classification", "semantic", "regression"):
+        assert evaluation_job.confidence_for(kind) == evaluation_job.CONFIDENCE

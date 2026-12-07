@@ -81,15 +81,16 @@ from torchvision.transforms.functional import pil_to_tensor
 
 try:
     from activelabel.training.workers import open_vocab, options, own_model, tiles, tta
+    from activelabel.training.workers.scores import DETECTION_KINDS
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import open_vocab  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     import own_model  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
     import tta  # type: ignore[no-redef]
+    from scores import DETECTION_KINDS  # type: ignore[no-redef]
 
 KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
-DETECTION_KINDS = ("detection", "keypoints", "instance", "obb")
 MAX_MASK_SIDE = tiles.MAX_MASK_SIDE
 #: Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE`` (``tiles.mask_step``).
 mask_step = tiles.mask_step

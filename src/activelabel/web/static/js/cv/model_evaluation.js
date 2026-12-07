@@ -25,6 +25,17 @@ export function statusText(state) {
 }
 
 /** The part an evaluation was made on, in words: "Test of version 3" (a K-fold validation part: "Fold 1 of ..."). */
+/**
+ * What the predictions of an evaluation had to reach to count: every one of them (a detector, as in its training
+ * run), or a minimum confidence. Empty for a result saved before the threshold was recorded.
+ * @param {{confidence?: number}} r The result of an evaluation.
+ * @returns {string} The text, or ''.
+ */
+export function confidenceText(r) {
+  if (typeof r.confidence !== 'number') return '';
+  return r.confidence > 0 ? t('md.eval_conf_from', { c: nf3.format(r.confidence) }) : t('md.eval_conf_all');
+}
+
 export function whereText(r) {
   const part = r.fold != null && r.part !== 'test' ? t('ds.fold', { n: r.fold + 1 }) : partName(r.part);
   return t('md.eval_where', { part, version: r.version });
@@ -167,7 +178,7 @@ export function evaluationResult(m, state, ways) {
   return el('div', { class: 'md-eval', 'aria-label': t('md.eval_title', { n: m.number }) },
     ...notes,
     el('h4', null, t('md.eval_title', { n: m.number })),
-    el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', r.tiles ? t('md.eval_with_tiles', { n: r.tiles }) : '', fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
+    el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', r.tiles ? t('md.eval_with_tiles', { n: r.tiles }) : '', confidenceText(r), fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) })) : null,

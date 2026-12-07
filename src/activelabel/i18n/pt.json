@@ -2851,6 +2851,8 @@
   "md.eval_tta_help": "Aumento de dados na previsão: o modelo também prevê na imagem espelhada e as respostas são juntadas. Leva cerca do dobro do tempo.",
   "md.eval_with_tta": "com TTA",
   "md.eval_with_tiles": "em tiles de {n} px",
+  "md.eval_conf_all": "todas as predições contam, sem confiança mínima",
+  "md.eval_conf_from": "confiança mínima {c}",
   "job.kind.evaluation": "Avaliando um modelo",
   "error.evaluation_running": "O modelo m{model} já está sendo avaliado.",
   "error.no_images_in_part": "Nenhuma imagem desta parte tem rótulos revisados por uma pessoa.",
