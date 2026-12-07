@@ -163,6 +163,27 @@ class LicenceStore:
         write_json(self.path, {**data, "licences": entries})
         return date
 
+    def revoke(self, licence_id: str) -> bool:
+        """Take back the acceptance of a licence (the package asks for it again before its next use).
+
+        Args:
+            licence_id: a key of :data:`LICENCES`.
+
+        Returns:
+            ``True`` when it was accepted and is not any more, ``False`` when there was nothing to take back.
+
+        Raises:
+            KeyError: unknown licence.
+        """
+        if licence_id not in LICENCES:
+            raise KeyError(licence_id)
+        data = self._read()
+        entries = dict(data.get("licences") or {})
+        if entries.pop(licence_id, None) is None:
+            return False
+        write_json(self.path, {**data, "licences": entries})
+        return True
+
     def require(self, licences: Iterable[Licence]) -> None:
         """Check that every licence was accepted.
 

@@ -478,6 +478,27 @@ def accept_licence(licence_id: str, body: AcceptLicence, state: AppState = STATE
     return next(entry for entry in store.status() if entry["id"] == licence_id)
 
 
+@router.delete("/training/licences/{licence_id}")
+def revoke_licence(licence_id: str, state: AppState = STATE) -> dict[str, Any]:
+    """Take back the acceptance of a licence: the package asks for it again before its next use.
+
+    Args:
+        licence_id: Id of the licence (``ultralytics``).
+        state: The shared state of the application.
+
+    Returns:
+        The licence with its state, as in :func:`licences` (``accepted`` is false now).
+
+    Raises:
+        ApiError: unknown licence (404, ``licence_not_found``).
+    """
+    if licence_id not in LICENCES:
+        raise ApiError(404, "licence_not_found", "This licence does not exist.")
+    store = LicenceStore(state.settings.workspace)
+    store.revoke(licence_id)
+    return next(entry for entry in store.status() if entry["id"] == licence_id)
+
+
 @router.get("/projects/{project_id}/runs/{number}/log")
 def run_log(project_id: int, number: int, lines: int = 200, state: AppState = STATE) -> dict[str, Any]:
     """The last ``lines`` lines of a run's log (1..2000).

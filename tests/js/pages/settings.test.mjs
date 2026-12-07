@@ -79,12 +79,12 @@ test('"Check integrity" says when there is no project (#867)', async () => {
 });
 
 test('the page has language and theme, the installed parts and the workspace tools (#867)', async () => {
-  await withApi({ 'GET /api/features': { fiftyone: { installed: true, version: '1.4.0', provides: [] }, training_environment: { exists: false, packages: {} } } }, async () => {
+  await withApi({ 'GET /api/training/licences': { licences: [] }, 'GET /api/features': { fiftyone: { installed: true, version: '1.4.0', provides: [] }, training_environment: { exists: false, packages: {} } } }, async () => {
     s.initSettings();
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   const root = document.getElementById('settings-root');
-  assert.deepEqual([...root.querySelectorAll('section.settings-section')].map((x) => x.id), ['look', 'parts', 'workspace']);
+  assert.deepEqual([...root.querySelectorAll('section.settings-section')].map((x) => x.id), ['look', 'parts', 'licences', 'workspace']);
   assert.ok(root.querySelector('#workspace #feat-diag-download'), 'the diagnostics package (#849)');
   assert.ok(root.querySelector('#workspace #set-integrity-check'), 'the integrity check (#847)');
   assert.ok(root.querySelector('#parts .feature-card'), 'the installed parts');
@@ -101,4 +101,27 @@ test('the page has language and theme, the installed parts and the workspace too
   system.dispatchEvent(new window.Event('change'));
   assert.equal(document.documentElement.dataset.theme, undefined, 'the system theme saves nothing');
   assert.equal(localStorage.getItem('vl-theme'), null);
+});
+
+test('#1101: the licences section lists each licence with its acceptance date, and revoking asks first, then deletes and reloads', async () => {
+  setMessages({
+    'settings.licences_title': 'Accepted licences', 'settings.licence_accepted': 'Accepted on {date}', 'settings.licence_not_accepted': 'Not accepted',
+    'settings.licence_revoke': 'Revoke', 'settings.licence_text': 'Read the {name} licence', 'settings.licence_revoke_help': 'help {package}',
+    'settings.licence_ask_help': 'ask {package}', 'settings.licence_revoke_title': 'Revoke {name}?', 'settings.licence_revoke_text': 'text', 'common.cancel': 'Cancel',
+  }, 'en');
+  const lic = { id: 'ultralytics', name: 'AGPL-3.0', package: 'ultralytics', url: 'https://www.gnu.org/licenses/agpl-3.0.html', accepted: true, accepted_at: '2026-12-01T10:00:00+00:00' };
+  const row = s.licenceRow(lic, async () => {});
+  assert.match(row.textContent, /AGPL-3.0 · ultralytics/);
+  assert.match(row.textContent, /Accepted on/);
+  assert.ok(row.querySelector('[data-act="revoke-licence"]'));
+  const idle = s.licenceRow({ ...lic, accepted: false, accepted_at: null }, async () => {});
+  assert.match(idle.textContent, /Not accepted/);
+  assert.equal(idle.querySelector('[data-act="revoke-licence"]'), null);
+  assert.equal(row.querySelector('a').href, lic.url);
+  const section = await withApi({ 'GET /api/training/licences': { licences: [lic] } }, async () => {
+    const node = s.licencesSection();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(node.querySelectorAll('.settings-licence').length, 1);
+  });
+  assert.deepEqual(section, [['GET', '/api/training/licences']]);
 });

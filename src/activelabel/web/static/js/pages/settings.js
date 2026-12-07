@@ -5,9 +5,10 @@
  * reads; the repairs stay on the Integrity tab of each project, which a row opens. */
 import { rememberTab } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
+import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { diagnosticsCard, drawFeatures } from '../shell/features.js';
-import { num, t, tn } from '../shell/i18n.js';
+import { fmtDate, num, t, tn } from '../shell/i18n.js';
 import { THEMES, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
 import { statusBadge } from '../shell/widgets.js';
@@ -48,6 +49,54 @@ export function partsSection() {
     el('h2', { id: 'parts-title' }, t('features.title')),
     el('p', { class: 'muted' }, t('features.intro')),
     body);
+}
+
+/**
+ * One licence of the list: its name and package, the date it was accepted (or that it was not) and, when accepted,
+ * the way to take the acceptance back.
+ * @param {{id: string, name: string, package: string, url: string, accepted: boolean, accepted_at: string|null}} lic
+ *   A licence as GET /training/licences sends it.
+ * @param {function(string): Promise<void>} onRevoke Called with the id when the person confirms the revoke.
+ * @returns {HTMLElement} The row.
+ */
+export function licenceRow(lic, onRevoke) {
+  const link = el('a', { href: lic.url, target: '_blank', rel: 'noopener' }, t('settings.licence_text', { name: lic.name }));
+  const help = lic.accepted ? t('settings.licence_revoke_help', { package: lic.package }) : t('settings.licence_ask_help', { package: lic.package });
+  const revoke = async () => {
+    const ok = await confirmDialog({
+      title: t('settings.licence_revoke_title', { name: lic.name }),
+      text: t('settings.licence_revoke_text', { package: lic.package }),
+      confirmLabel: t('settings.licence_revoke'),
+    });
+    if (ok) await onRevoke(lic.id);
+  };
+  return el('li', { class: 'settings-licence', 'data-licence': lic.id },
+    el('div', null,
+      el('strong', null, `${lic.name} · ${lic.package}`), ' ',
+      lic.accepted
+        ? statusBadge('ok', t('settings.licence_accepted', { date: fmtDate(lic.accepted_at || '') }))
+        : statusBadge('neutral', t('settings.licence_not_accepted')),
+      el('p', { class: 'hint' }, help, ' ', link)),
+    lic.accepted
+      ? el('button', { type: 'button', class: 'btn danger-outline small', 'data-act': 'revoke-licence', onclick: revoke }, t('settings.licence_revoke'))
+      : null);
+}
+
+/** The licences section: each licence that must be accepted before a package is used, and its state. */
+export function licencesSection() {
+  const list = el('ul', { class: 'plain settings-licences' });
+  async function load() {
+    const data = await api('GET', '/training/licences');
+    fill(list, ...(data.licences || []).map((lic) => licenceRow(lic, async (id) => {
+      try { await api('DELETE', `/training/licences/${encodeURIComponent(id)}`); } catch (err) { toastError(err); }
+      await load();
+    })));
+  }
+  load().catch(toastError);
+  return el('section', { class: 'card settings-section', id: 'licences', 'aria-labelledby': 'licences-title' },
+    el('h2', { id: 'licences-title' }, t('settings.licences_title')),
+    el('p', { class: 'muted' }, t('settings.licences_help')),
+    list);
 }
 
 /** How many problems an integrity report counts (images without file, versions, annotations without image and
@@ -128,7 +177,7 @@ export function workspaceSection() {
 export function initSettings() {
   const root = document.getElementById('settings-root');
   if (!root) return;
-  fill(root, lookSection(), partsSection(), workspaceSection());
+  fill(root, lookSection(), partsSection(), licencesSection(), workspaceSection());
   /* an address with #parts or #workspace (the FiftyOne note links to the parts) opens on that section */
   const target = location.hash && document.getElementById(location.hash.slice(1));
   if (target) target.scrollIntoView({ block: 'start' });

@@ -770,7 +770,8 @@ running.
 | DELETE | `/training/environment` | `{confirm: true}` | removes the training environment (the next run installs what it needs again) and returns what `/features` returns; 400 `confirm_required` without the confirmation, 409 `busy_training` while a training, pre-annotation, export or similarity map waits or runs |
 | GET | `/training/environment` | | installed packages, the GPU found and `devices` (the device choices of this computer) |
 | GET | `/training/augmentations` | `type` | augmentation levels and techniques (docs/TRAINING.md) |
-| GET | `/training/licences` | | the licences to accept before a package is installed (Ultralytics, AGPL-3.0) and whether each was accepted |
+| GET | `/training/licences` | | the licences to accept before a package is installed (Ultralytics, AGPL-3.0) and whether each was accepted; the Settings page lists them with the date |
+| DELETE | `/training/licences/{id}` | | takes the acceptance back (404 `licence_not_found`): the package asks for it again before its next use |
 | POST | `/training/licences/{id}/accept` | `{accept: true}` | the acceptance, recorded with its date |
 | GET / POST | `/projects/{id}/runs` | POST: run configuration and optional `device` (docs/TRAINING.md) | runs (each with `model_number` and `has_weights`) / the new run, stored as `queued`; it starts as soon as no other heavy process is running |
 | GET / DELETE | `/projects/{id}/runs/{n}` | DELETE: `{confirm: true}` (409 while running) | config, status, metrics, results / `{deleted}` |
