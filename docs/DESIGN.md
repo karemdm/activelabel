@@ -563,7 +563,7 @@ and a panel that opens over the page (the queue, the search) close it.
      a click opens the image window (almost the whole screen: the image on `--bg-media` with the arrows on its
      edges, a 320 px side panel that scrolls, under the image below 760 px; the focus starts on the next image;
      zoom up to 8x in `.lb-view`, one transform on `.lb-zoom` that holds the image and its annotations, buttons in
-     `.lb-zoom-bar`, see `cv/zoom.js`),
+     `.lb-zoom-bar`, see `cv/zoom.js`; keys: arrows, Esc, 0 to fit, + and -; the counter `.lb-position` in mono),
      which draws the image's annotations over it
      (read-only: class colours from the project's class list, legend with a checkbox per class that hides its
      objects, *Show annotations*, pre-annotations dashed with their

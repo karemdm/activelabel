@@ -147,6 +147,9 @@ interface chama de *Tipo*.
   com a cor da sua classe. O painel lista as classes com a quantidade, e *Mostrar anotações* liga e desliga o desenho
   (fica lembrado). Num projeto de pontos-chave com esqueleto definido, as linhas entre os pontos também são desenhadas
   e o nome de cada ponto aparece ao passar o mouse. Pré-anotações ainda não revisadas aparecem tracejadas, com a confiança (por exemplo "cat 87%").
+  Cada classe do painel tem uma caixa que mostra ou esconde os seus objetos. O zoom vai até 8 vezes (roda do mouse,
+  pinça no celular ou os botões −, + e *Ajustar*) e a imagem ampliada é arrastada para mudar de lugar. Teclas: ← e →
+  passam de imagem, Esc fecha, 0 ajusta a imagem, + e − mudam o zoom.
 - *Tasks e jobs*: as tasks do projeto (cada envio de imagens, ou cada vídeo, é uma task),
   divididas em jobs do tamanho que você escolher, como no CVAT. Em *Nova task* solte
   arquivos, uma pasta, um .zip ou um vídeo. Os arquivos são guardados sem alteração (o tipo da imagem vem do conteúdo, não da extensão); imagens
