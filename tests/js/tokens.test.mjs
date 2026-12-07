@@ -42,5 +42,5 @@ test('no hex colour outside tokens.css', () => {
   const found = files(STATIC)
     .filter((path) => path !== TOKENS)
     .flatMap((path) => hexColours(readFileSync(path, 'utf8'), extname(path)).map((hex) => `${relative(STATIC, path)}: ${hex}`));
-  assert.deepEqual(found, [], 'use a token from static/tokens.css instead');
+  assert.deepEqual(found, [], 'use a role of static/tokens.css instead (the roles: docs/DESIGN.md, Visual system)');
 });

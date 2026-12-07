@@ -224,6 +224,286 @@ parameters and time, under a stable key: `activelabel_uniqueness`, `activelabel_
 map itself is FiftyOne's brain run `activelabel_similarity`. `GET .../curation/runs` lists every run of the
 dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/curation/fiftyone_runs.py`).
 
+## Visual system
+
+The look of the app, as `static/tokens.css` and `static/app.css` define it. `tokens.css` is the only place with colour values (`tests/js/tokens.test.mjs` fails on a hex colour anywhere else under `static/`); a rule reaches for a role, never a primitive, and both themes follow it. `docs/design/instrument/` keeps the reference pages of the direction (`index.html` lists the components).
+
+### Principles
+
+- A lab instrument: precise, calm and dense, data first. The sidebar is dark "ink" in both themes, numbers are mono with tabular figures, and there is one accent, Iris; data colours (classes, series, annotation types) never borrow it.
+- Light and dark are finished to the same level: every colour role is `light-dark(light, dark)`; the theme button sets `data-theme` on `<html>`, otherwise the system preference decides.
+- Contrast: text roles keep AA on the surfaces they sit on and type colours stay apart (CIELAB); `tests/activelabel/web/test_contrast.py` checks the pairs.
+- No uppercase anywhere (it breaks Portuguese accents and names like mAP50-95); the layout uses the whole width.
+
+### Colour roles
+
+Every role, resolved for each theme (`light-dark()` and `var()` unfolded to their values).
+
+**Backgrounds**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--bg-canvas` | `#f4f5f8` | `#0b0c11` | the app background behind the cards |
+| `--bg-surface` | `#ffffff` | `#14171e` | card, table, dialog, input |
+| `--bg-surface-2` | `#fafbfc` | `#1b1f28` | table head, inset area, hover of a secondary button |
+| `--bg-sunken` | `#eceef3` | `#0f1117` | bar track, well, disabled control |
+| `--bg-hover` | `rgba(20, 23, 30, 0.045)` | `rgba(255, 255, 255, 0.05)` | hover of a row or a quiet control |
+| `--bg-active` | `rgba(20, 23, 30, 0.08)` | `rgba(255, 255, 255, 0.09)` | pressed row or control |
+| `--bg-overlay` | `rgba(11, 12, 17, 0.48)` | `rgba(0, 0, 0, 0.6)` | the scrim behind a dialog or the drawer |
+| `--bg-media` | `#e9ebf0` | `#1a1d25` | neutral behind images (thumbnails, viewer) |
+
+**Borders**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--border-subtle` | `#e4e7ee` | `#1f232d` | card and tile edges, dividers |
+| `--border-default` | `#d9dde6` | `#2a2f3b` | controls, cards that need a firmer edge |
+| `--border-strong` | `#c2c8d4` | `#3a4050` | hover of a control, switch track |
+| `--border-focus` | `#4744d9` | `#9ea4ff` | the 3 px focus ring of every control |
+
+**Text**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--text-primary` | `#14171e` | `#eceef3` | body text, titles, numbers |
+| `--text-secondary` | `#4f5668` | `#a8aebd` | labels, meta, inactive tabs |
+| `--text-tertiary` | `#6a7185` | `#80879a` | units, hints, axis values |
+| `--text-disabled` | `#7d8497` | `#6f768a` | text of a disabled control (3:1 on bg-sunken) |
+| `--text-on-accent` | `#ffffff` | `#ffffff` | text on a primary button or an accent fill |
+
+**Accent**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--accent` | `#4744d9` | `#5b5ef0` | the primary button, the selected tab, the active tile edge |
+| `--accent-hover` | `#3a35b5` | `#4744d9` | hover of the primary button |
+| `--accent-soft` | `#eef0ff` | `rgba(124, 128, 251, 0.14)` | selected row, filter chip, callout background |
+| `--accent-soft-2` | `#dfe2ff` | `rgba(124, 128, 251, 0.24)` | a stronger accent tint (pressed chip) |
+| `--accent-text` | `#3a35b5` | `#9ea4ff` | links and accent text on the surfaces |
+| `--accent-ring` | `rgba(71, 68, 217, 0.32)` | `rgba(124, 128, 251, 0.45)` | the halo of the focus shadow |
+
+**Status**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--success` | `#12a150` | `#3ccf7a` | success marks and fills (kept image ring) |
+| `--success-text` | `#0b7a3b` | `#5fdc93` | success text (AA on the surfaces) |
+| `--success-soft` | `#e7f7ee` | `rgba(60, 207, 122, 0.12)` | success badge and toast background |
+| `--warning` | `#b26b00` | `#f0b43b` | warning fills (tile bars) |
+| `--warning-text` | `#8a5300` | `#f5c463` | warning text |
+| `--warning-soft` | `#fff5e0` | `rgba(240, 180, 59, 0.12)` | warning badge and tile icon background |
+| `--danger` | `#d42f3d` | `#ff6b72` | danger fills (tile bars) |
+| `--danger-text` | `#b3202d` | `#ff8d92` | danger text, destructive buttons, limit lines on histograms |
+| `--danger-soft` | `#ffeced` | `rgba(255, 107, 114, 0.12)` | danger badge and hover of a destructive button |
+| `--info` | `#4744d9` | `#5b5ef0` | info marks (the accent) |
+| `--info-text` | `#3a35b5` | `#9ea4ff` | info text (the accent text) |
+| `--info-soft` | `#eef0ff` | `rgba(124, 128, 251, 0.14)` | info toast and callout (the accent tint) |
+
+**Shell (dark in both themes)**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--shell-bg` | `#101218` | `#08090d` | the sidebar, dark in both themes |
+| `--shell-border` | `rgba(255, 255, 255, 0.06)` | `rgba(255, 255, 255, 0.06)` | dividers in the sidebar |
+| `--shell-text` | `#c9cdd8` | `#c9cdd8` | sidebar links |
+| `--shell-text-muted` | `#7d8497` | `#6f768a` | sidebar group names and footer |
+| `--shell-hover` | `rgba(255, 255, 255, 0.06)` | `rgba(255, 255, 255, 0.05)` | hover of a sidebar link |
+| `--shell-active` | `rgba(124, 128, 251, 0.18)` | `rgba(124, 128, 251, 0.2)` | the current page or step in the sidebar |
+| `--shell-active-text` | `#ffffff` | `#ffffff` | text of the current sidebar link |
+
+**Charts**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--series-1` | `#257de0` | `#338ced` | chart series 1 (the class colour in charts) |
+| `--series-2` | `#f47230` | `#e76624` | chart series 2 (the class colour in charts) |
+| `--series-3` | `#00b894` | `#00a888` | chart series 3 (the class colour in charts) |
+| `--series-4` | `#f2a600` | `#d28e05` | chart series 4 (the class colour in charts) |
+| `--series-5` | `#ee7fac` | `#e24d8b` | chart series 5 (the class colour in charts) |
+| `--series-6` | `#008a17` | `#0aac23` | chart series 6 (the class colour in charts) |
+| `--series-7` | `#6a4ce2` | `#9887ef` | chart series 7 (the class colour in charts) |
+| `--series-8` | `#ec4647` | `#eb6263` | chart series 8 (the class colour in charts) |
+| `--chart-grid` | `#e4e7ee` | `#222733` | grid lines of a chart |
+| `--chart-axis` | `#c2c8d4` | `#3a4050` | axis lines of a chart |
+| `--chart-seq-1` | `#dfe2ff` | `#24245a` | sequential scale, lowest step (heat, density) |
+| `--chart-seq-2` | `#9ea4ff` | `#3a3aa0` | sequential scale, second step |
+| `--chart-seq-3` | `#5b5ef0` | `#5b5ef0` | sequential scale, third step |
+| `--chart-seq-4` | `#3a35b5` | `#9ea4ff` | sequential scale, highest step |
+
+**Annotation type**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--type-detection` | `#257de0` | `#4b9bf0` | detection projects (badge square, card mark) |
+| `--type-segmentation` | `#00a383` | `#1cc39f` | segmentation projects |
+| `--type-classification` | `#6a4ce2` | `#9887ef` | classification projects |
+| `--type-keypoints` | `#e0631f` | `#f08548` | keypoint (pose) projects |
+| `--type-semantic` | `#008a17` | `#0aac23` | semantic segmentation projects |
+| `--type-regression` | `#c93f7a` | `#e24d8b` | regression projects |
+
+**Similarity groups**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--group-1` | `#257de0` | `#338ced` | similarity-map group 1 (= series-1) |
+| `--group-2` | `#f47230` | `#e76624` | similarity-map group 2 (= series-2) |
+| `--group-3` | `#00b894` | `#00a888` | similarity-map group 3 (= series-3) |
+| `--group-4` | `#f2a600` | `#d28e05` | similarity-map group 4 (= series-4) |
+| `--group-5` | `#ee7fac` | `#e24d8b` | similarity-map group 5 (= series-5) |
+| `--group-6` | `#008a17` | `#0aac23` | similarity-map group 6 (= series-6) |
+| `--group-7` | `#6a4ce2` | `#9887ef` | similarity-map group 7 (= series-7) |
+| `--group-8` | `#ec4647` | `#eb6263` | similarity-map group 8 (= series-8) |
+| `--group-none` | `#6a7185` | `#80879a` | images the similarity map left without a group |
+
+**Classes in the viewer**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--cls-1` | `#257de0` | `#338ced` | class 1 in the viewer (= series-1) |
+| `--cls-2` | `#f47230` | `#e76624` | class 2 in the viewer (= series-2) |
+| `--cls-3` | `#00b894` | `#00a888` | class 3 in the viewer (= series-3) |
+| `--cls-4` | `#f2a600` | `#d28e05` | class 4 in the viewer (= series-4) |
+| `--cls-5` | `#ee7fac` | `#e24d8b` | class 5 in the viewer (= series-5) |
+| `--cls-6` | `#008a17` | `#0aac23` | class 6 in the viewer (= series-6) |
+| `--cls-7` | `#6a4ce2` | `#9887ef` | class 7 in the viewer (= series-7) |
+| `--cls-8` | `#ec4647` | `#eb6263` | class 8 in the viewer (= series-8) |
+| `--cls-9` | `#2d2a87` | `#c3c8ff` | ninth class in the viewer |
+| `--cls-10` | `#6a7185` | `#c2c8d4` | tenth class in the viewer |
+| `--cls-none` | `#4f5668` | `#c2c8d4` | a label whose class is not in the project |
+
+**Marks on a photo and scrollers**
+
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--mark-edge` | `#ffffff` | `#ffffff` | the white edge of marks drawn on a photo |
+| `--mark-ink` | `#0b0c11` | `#0b0c11` | dark ink of marks drawn on a photo |
+| `--scroll-edge` | `rgba(20, 30, 50, 0.22)` | `rgba(0, 0, 0, 0.7)` | shadow at the side of a sideways scroller with more to show |
+
+### Primitives
+
+Raw scales the roles are built from; a screen never uses them directly.
+
+- **gray** (cool "graphite" greys, the neutrals of every role): `--gray-0` #ffffff, `--gray-25` #fafbfc, `--gray-50` #f4f5f8, `--gray-100` #eceef3, `--gray-150` #e4e7ee, `--gray-200` #d9dde6, `--gray-300` #c2c8d4, `--gray-400` #949bad, `--gray-500` #6a7185, `--gray-600` #4f5668, `--gray-700` #373d4c, `--gray-800` #252a35, `--gray-850` #1b1f28, `--gray-900` #14171e, `--gray-925` #101218, `--gray-950` #0b0c11.
+- **iris** (the one accent, Iris): `--iris-50` #eef0ff, `--iris-100` #dfe2ff, `--iris-200` #c3c8ff, `--iris-300` #9ea4ff, `--iris-400` #7c80fb, `--iris-500` #5b5ef0, `--iris-600` #4744d9, `--iris-700` #3a35b5, `--iris-800` #2d2a87, `--iris-900` #1d1b55.
+- **lime** (signal: "running" in the shell only): `--lime-400` #b6f24a, `--lime-500` #8fd61c.
+- **green** (success hues): `--green-500` #12a150, `--green-400` #3ccf7a, `--green-50` #e7f7ee, `--green-950` #0d2a1b.
+- **amber** (warning hues): `--amber-600` #b26b00, `--amber-400` #f0b43b, `--amber-50` #fff5e0, `--amber-950` #2e2208.
+- **red** (danger hues): `--red-600` #d42f3d, `--red-400` #ff6b72, `--red-50` #ffeced, `--red-950` #33121a.
+- **cat** (the categorical palette of classes and series (fixed order, checked for colour-vision deficiency)): `--cat-1` #257de0, `--cat-2` #f47230, `--cat-3` #00b894, `--cat-4` #f2a600, `--cat-5` #ee7fac, `--cat-6` #008a17, `--cat-7` #6a4ce2, `--cat-8` #ec4647.
+
+### Type
+
+System fonts only: nothing is downloaded.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--font-sans` | `"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif` | the interface |
+| `--font-display` | `"Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", system-ui, sans-serif` | page titles |
+| `--font-mono` | `"Cascadia Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace` | numbers, metrics, counts, ids, file names (tabular-nums) |
+| `--text-2xs` | `11px` | axis legend |
+| `--text-xs` | `12px` | meta, badge |
+| `--text-sm` | `13px` | table, dense controls |
+| `--text-md` | `14px` | body |
+| `--text-lg` | `16px` | card title |
+| `--text-xl` | `20px` | section title |
+| `--text-2xl` | `24px` | page title |
+| `--text-3xl` | `32px` | hero number |
+| `--leading-tight` | `1.2` | titles and numbers |
+| `--leading-normal` | `1.5` | body text |
+| `--weight-regular` | `400` | body |
+| `--weight-medium` | `500` | labels, tabs, buttons |
+| `--weight-semibold` | `600` | titles, numbers |
+| `--weight-bold` | `700` | rare emphasis |
+| `--tracking-tight` | `-0.015em` | titles |
+| `--tracking-eyebrow` | `0.06em` | small labels above a title |
+| `--text-secondary` | `light-dark(var(--gray-600), #a8aebd)` |  |
+
+### Space, radius, controls and layout
+
+Space has a base of 4.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--space-0` | `0` | no gap |
+| `--space-1` | `4px` | icon gap |
+| `--space-2` | `8px` | between controls |
+| `--space-3` | `12px` | inside a tile, between cards |
+| `--space-4` | `16px` | card padding (block) |
+| `--space-5` | `20px` | card padding (inline) |
+| `--space-6` | `24px` | between sections |
+| `--space-8` | `32px` | between page blocks |
+| `--space-10` | `40px` | larger gaps |
+| `--space-12` | `48px` | larger gaps |
+| `--space-16` | `64px` | page breathing room |
+| `--radius-xs` | `4px` | badge, checkbox |
+| `--radius-sm` | `6px` | button, input |
+| `--radius-md` | `8px` | menu, thumbnail, tile |
+| `--radius-lg` | `12px` | card, panel |
+| `--radius-xl` | `16px` | dialog |
+| `--radius-full` | `999px` | chip, pill, switch |
+| `--control-h-sm` | `28px` | small control |
+| `--control-h` | `34px` | the one height of input, select and button |
+| `--control-h-lg` | `40px` | big call to action |
+| `--sidebar-w` | `248px` | width of the sidebar |
+| `--topbar-h` | `52px` | height of the top bar (sticky toolbars sit under it) |
+| `--page-max` | `1840px` | widest page |
+| `--gutter` | `clamp(0.75rem, 2.2vw, 2.5rem)` | page side padding, grows with the screen |
+
+### Shadows, motion and layers
+
+Shadows are layered and subtle in light; in dark the borders separate the surfaces and shadows are deeper. Motion is `ease-out` and switched off under `prefers-reduced-motion` (the durations become 0).
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | entering, hover |
+| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | moving across |
+| `--dur-fast` | `120ms` | hover, press |
+| `--dur-base` | `180ms` | open and close |
+| `--dur-slow` | `280ms` | theme switch, drawer |
+| `--z-sticky` | `10` | sticky headers and toolbars |
+| `--z-sidebar` | `20` | the sidebar |
+| `--z-overlay` | `40` | scrims and floating panels |
+| `--z-dialog` | `50` | dialogs |
+| `--z-toast` | `60` | toasts, above everything |
+| `--shadow-xs` | `0 1px 2px light-dark(rgba(16, 18, 24, 0.06), rgba(0, 0, 0, 0.4))` | a control at rest |
+| `--shadow-sm` | `0 1px 2px light-dark(rgba(16, 18, 24, 0.05), rgba(0, 0, 0, 0.4)), 0 1px 3px light-dark(rgba(16, 18, 24, 0.06), rgba(255, 255, 255, 0.02))` | a card, the active tab or tile |
+| `--shadow-md` | `0 4px 12px -2px light-dark(rgba(16, 18, 24, 0.08), rgba(0, 0, 0, 0.55)), 0 2px 4px light-dark(rgba(16, 18, 24, 0.04), transparent)` | a raised card on hover, menus |
+| `--shadow-lg` | `0 16px 40px -8px light-dark(rgba(16, 18, 24, 0.18), rgba(0, 0, 0, 0.7)), 0 4px 10px light-dark(rgba(16, 18, 24, 0.06), transparent)` | dialogs, the jobs bar |
+| `--shadow-focus` | `0 0 0 3px var(--accent-ring)` | the focus halo (3 px of accent-ring) |
+
+### Components
+
+Rules every screen follows (classes of `app.css`):
+
+- **Buttons** (`.btn`): one primary (`.btn.primary`, solid accent with a 1 px inner light) per area; the others are outlined surfaces. `.btn.small` keeps the control height, `.btn.big` uses `--control-h-lg`. Destructive: `.btn.danger` (red text), `.btn.danger-outline` (red edge) and `.btn.quiet-danger` (text only, in menus and rows). Disabled sits on `--bg-sunken` with `--text-disabled`, never a faded label; an action that cannot run yet says why next to it.
+- **Controls**: inputs, selects and buttons share `--control-h` (34 px) and line up on one row; the border darkens on hover and the focus ring is 3 px of `--border-focus` on every control. Checkboxes and radios use the accent; `.switch` and the segmented `.seg-opt` are drawn by the app, not the browser.
+- **Folded panels**: every `details` shows the same caret before its summary, turning when open.
+- **Cards** (`.card`): `--bg-surface`, `--border-default`, `--radius-lg`; a head with the title and its actions on the right. **Stat tiles** (`.stat-tile`) carry a mono number over a short label; the curation tiles (`.cur-tile`) add an icon on a status tint and a bar of their share, and act as filters (`aria-pressed`).
+- **Tabs**: the step tabs (`.step-tab`) underline the chosen one in the accent and carry a mono count; they scroll sideways when they do not fit, with a shadow at the side that has more (`--scroll-edge`). The small view switch (`.tabs`/`.tab`) is a segmented pair.
+- **Chips** (`.chip-btn`): filters with a count; the chosen one is solid, a chip with no image is disabled; one radio group, so one Tab stop and the arrow keys move between them. Removable chips (`.chip`) sit on the accent tint with a ×.
+- **Badges** (`.badge`): 20 px, `--radius-xs`, a dot or icon with the label. A status is never the colour alone: it always has an icon or a word. The annotation-type badge (`.task-badge`) shows the type icon in its `--type-*` colour and the name in the text colour.
+- **Callouts and empty states**: `.callout` on the accent tint with an icon, one sentence and at most one primary; an empty list says what is missing and offers the next step.
+- **Toasts** (`.toast`): success, info or error, with an icon; an action in a toast is a small button.
+- **Tables**: a sticky head with `aria-sort`, numbers right-aligned in mono, the chosen row on the accent tint.
+- **Thumbnails** (`.thumb`): the image on `--bg-media`, the name cut at its start so the end stays, a checkbox, and issue tags (`.tag`) that say the issue in words.
+- **Colour follows the entity**: a class keeps its colour (`--cls-*`, `--series-*`) on every screen, whatever its rank; an annotation type keeps its `--type-*`; the accent stays for the interface.
+
+### Shell and navigation
+
+- The **sidebar** (`--sidebar-w`, `--shell-*`) holds the brand, the global places (projects, jobs, settings) and, inside a project, its steps in two groups, Data and Model, each with its state and count. "Recolher menu" folds it into a column of icons (remembered), with the name in a tooltip.
+- Up to 960 px the sidebar is a **drawer**: the menu button of the top bar opens it over a scrim; Esc, the scrim or choosing a place closes it.
+- The **top bar** (`--topbar-h`, translucent, sticky) shows the breadcrumb (Projects / project / step; on a phone only the page itself), the search (`Ctrl K`), the language and the theme.
+- Breakpoints: 1100 px (side columns drop under the content), 960 px (drawer), 760 px (two-column bodies stack) and 560 px (phone: tiles in two columns, dense paddings).
+
+### Charts
+
+- Series use `--series-1…8` in a fixed order, and a class keeps the same colour in every chart and table; sequential data (heat, density) uses `--chart-seq-1…4`; grid and axes use `--chart-grid` and `--chart-axis`.
+- Axes have round ticks (`cv/chart_scale.js`); a first value far above the rest is left out of the scale, its point marked and the epochs said under the chart, so it does not flatten the curve.
+- Line charts (`cv/line_chart.js`) have a crosshair and a tooltip with every series at the point (also with the arrow keys), a legend and labels at the end of the lines; the same run has the same colour as in its table.
+- Histograms (Curation) draw bars in `--text-secondary`, the limits as dashed `--danger-text` lines, and an axis with the low, middle and high values; every chart has a text label (`aria-label`) with what it shows.
+- The similarity map draws one dot per image in its group colour (`--group-*`, `--group-none` for no group) and the images of the chosen filter larger in `--text-primary` with a ring.
+
+
 ## Screens
 
 Every page shares one frame: a **sidebar** on the left with *Projects*, *Job queue* (Alt+Q opens the same

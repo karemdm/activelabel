@@ -14,6 +14,7 @@ STATIC = Path(__file__).resolve().parents[3] / "src" / "activelabel" / "web" / "
 CSS = (STATIC / "app.css").read_text(encoding="utf-8")
 TOKENS = (STATIC / "tokens.css").read_text(encoding="utf-8")
 JS = js_source()
+DESIGN = (STATIC.parents[3] / "docs" / "DESIGN.md").read_text(encoding="utf-8")
 
 
 def test_the_page_loads_the_tokens_before_the_rules():
@@ -340,3 +341,13 @@ def test_dialog_footers_put_cancel_first_and_the_primary_on_the_right():
             feet += 1
             assert not primary.search(foot[: stop.start()]), f"{path.name}: the primary comes before Cancel"
     assert feet >= 12
+
+
+def test_every_token_is_documented_in_the_visual_system():
+    """#869: each token of tokens.css has a row in the Visual system section of docs/DESIGN.md."""
+    start = DESIGN.index("## Visual system\n")
+    section = DESIGN[start : DESIGN.index("\n## ", start + 5)]
+    names = dict.fromkeys(re.findall(r"--([a-z0-9-]+):", re.sub(r"/\*.*?\*/", "", TOKENS, flags=re.S)))
+    assert len(names) > 150
+    missing = [n for n in names if f"`--{n}`" not in section]
+    assert missing == [], "document these tokens in docs/DESIGN.md, Visual system"
