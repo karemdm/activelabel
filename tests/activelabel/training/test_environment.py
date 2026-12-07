@@ -472,6 +472,27 @@ def test_a_fallback_folder_too_long_for_windows_fails_with_a_code(tmp_path, monk
     assert caught.value.params["path"] == str(env.path) and rec == []  # nothing was started
 
 
+CHECK_PATH = TrainingEnvironment.check_path  # the real check, which conftest.py switches off
+
+
+def test_check_path_refuses_a_missing_environment_in_a_folder_too_long_for_windows(tmp_path, monkeypatch):
+    """#1091: the run is refused before it is queued, with the code the install would give later."""
+    monkeypatch.setattr(envmod, "IS_WINDOWS", True)
+    monkeypatch.setattr(envmod, "MAX_PATH_LENGTH", 20)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / ("y" * 40)))
+    env = TrainingEnvironment(tmp_path / ("x" * 40))
+    monkeypatch.setattr(TrainingEnvironment, "check_path", CHECK_PATH)
+    monkeypatch.setattr(TrainingEnvironment, "exists", lambda self: False)
+    with pytest.raises(TrainingEnvError) as caught:
+        env.check_path()
+    assert caught.value.code == "path_too_long"
+    monkeypatch.setattr(TrainingEnvironment, "exists", lambda self: True)
+    env.check_path()  # an environment that already works is not in the way
+    monkeypatch.setattr(envmod, "MAX_PATH_LENGTH", 10_000)
+    monkeypatch.setattr(TrainingEnvironment, "exists", lambda self: False)
+    env.check_path()  # a short folder is fine
+
+
 def test_an_install_that_windows_refused_for_a_long_path_has_a_code(env, monkeypatch):
     Recorder(env)([envmod.sys.executable, "-m", "venv", str(env.path)], env.log, nothing)
 

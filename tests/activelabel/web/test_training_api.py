@@ -13,6 +13,8 @@ from activelabel.training.config import RunConfig
 from activelabel.training.runs import RunStore
 from activelabel.web.training_api import _tail
 
+CHECK_PATH = environment.TrainingEnvironment.check_path  # the real check, which conftest.py switches off
+
 PINS = environment.PINNED_VERSIONS  # torch and torchvision count as installed only at these versions
 
 RUNS = "/api/projects/1/runs"
@@ -246,6 +248,19 @@ def test_reading_the_environment_writes_nothing(tmp_path, monkeypatch):
 
 
 BODY = {"dataset": 1, "model": "fasterrcnn_resnet50_fpn"}
+
+
+def test_a_run_is_refused_before_it_is_queued_when_the_environment_folder_is_too_long(tmp_path, monkeypatch):
+    """#1091: no failed run is left in the history for a folder Windows will not take."""
+    monkeypatch.setattr(environment, "IS_WINDOWS", True)
+    monkeypatch.setattr(environment, "MAX_PATH_LENGTH", 0)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr(environment.TrainingEnvironment, "exists", lambda self: False)
+    monkeypatch.setattr(environment.TrainingEnvironment, "check_path", CHECK_PATH)
+    client, _ = _setup(tmp_path)
+    refused = client.post(RUNS, json=BODY)
+    assert refused.status_code == 400 and refused.json()["code"] == "path_too_long"
+    assert client.get(RUNS).json() == {"runs": []}
 
 
 def _gpus(monkeypatch, count=0, mps=False):
