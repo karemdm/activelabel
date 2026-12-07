@@ -269,6 +269,27 @@ test('#986: Edit switches the segmentation mode, shows the 409 under the cards a
   } finally { globalThis.fetch = real; restore(); }
 });
 
+test('#1079: switching the segmentation mode and cancelling asks before discarding', async () => {
+  setMessages({
+    ...KEYPOINT_TEXTS, 'segmode.field': 'Mode', 'segmode.instance': 'Objects', 'segmode.semantic': 'Regions',
+    'discard.title': 'Discard your changes?', 'discard.text': 'Lost.', 'discard.confirm': 'Discard', 'discard.keep': 'Keep editing',
+  }, 'en');
+  const project = { id: 25, name: 'Roads', description: '', task: 'segmentation', segmentation_mode: 'semantic', classes: ['road'] };
+  const { restore } = await openEditDialog(project, []);
+  try {
+    const dialog = document.querySelector('dialog[aria-label="Edit"]');
+    const cancel = () => [...dialog.querySelectorAll('.form-actions .btn')].find((b) => b.textContent === 'Cancel');
+    const question = () => document.querySelector('dialog[aria-label="Discard your changes?"]');
+    const other = dialog.querySelector('#e-segmode-instance');
+    other.checked = true;
+    other.dispatchEvent(new window.Event('change'));
+    cancel().click();
+    assert.ok(question(), 'the question opens');
+    assert.equal(dialog.hasAttribute('open'), true);
+    question().remove();
+  } finally { restore(); }
+});
+
 test('#986: another type hides the mode and sends none', async () => {
   setMessages({ ...KEYPOINT_TEXTS, 'segmode.field': 'Mode' }, 'en');
   const project = { id: 24, name: 'Cars', description: '', task: 'detection', classes: ['car'] };

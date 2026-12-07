@@ -21,7 +21,7 @@ import { watchQuickEdits } from '../integrations/quick_apply.js';
 import { createSync } from '../integrations/sync.js';
 import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
-import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsChanged, openModal } from '../shell/dialogs.js';
+import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsChanged, openModal, requestClose } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -266,7 +266,7 @@ export function initProject() {
           el('h3', { id: 'e-danger' }, t('project.danger_title')),
           el('p', { class: 'hint' }, t('project.danger_text')),
           el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-project', onclick: () => { dlg.close(); openDelete(); } }, t('project.delete'))),
-        el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
+        el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(dlg) }, t('common.cancel')), save)));
     dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
     dlg.querySelector('form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -332,8 +332,8 @@ export function initProject() {
     });
     dlg.addEventListener('close', () => dlg.remove());
     document.body.appendChild(dlg);
-    /* Esc, X or Back with something changed ask first (#852); the classes, points and attributes are not fields */
-    openModal(dlg, { dirty: fieldsChanged(dlg, () => [chips.get(), kp.get(), attrs.get()]) });
+    /* Esc, X or Back with something changed ask first (#852); the classes, points, attributes and mode are not fields */
+    openModal(dlg, { dirty: fieldsChanged(dlg, () => [chips.get(), kp.get(), attrs.get(), modes.get()]) });
     nameInput.focus();
   }
 
