@@ -294,6 +294,9 @@ npx playwright install chromium     # Linux CI also needs --with-deps
   images, open each of the six steps in Portuguese and in English) and fail on any uncaught page error or
   console error, on a raw text key on screen, or on a page that scrolls sideways at phone width. The report of
   a failed run is in `playwright-report/`.
+  A second file, `keyboard.spec.js`, walks the keyboard paths: Tab and Enter on the steps, the arrow keys, Home and
+  End on the tabs of a step, a dialog that gives the focus back on Esc, the image window with the arrows, `+`, `0`
+  and Esc, and a phone-sized window in the dark theme; each test makes its own project through the API.
 - Python tests that read the interface's JavaScript use `js_source()` (`tests/helpers/frontend.py`), which
   joins every `.js` file under `web/static` (subfolders included), so they keep working as `static/js/` is
   split into more modules.
