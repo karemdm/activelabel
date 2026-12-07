@@ -1,3 +1,4 @@
+// @ts-check
 /* A table sorted by one column (#866): a button in each sortable head and `aria-sort` on the sorted one, numbers
    on the right in a monospaced face, a star on the best value of a column, and the secondary columns hidden on a
    phone. The rows are given; the caller keeps the sort and draws the table again when it changes. */
@@ -51,7 +52,7 @@ export function sortRows(rows, column, dir) {
  * @returns {number|null} The value to mark.
  */
 export function bestOf(rows, column) {
-  const values = rows.map((row) => column.value(row)).filter((v) => typeof v === 'number' && !Number.isNaN(v));
+  const values = /** @type {number[]} */ (rows.map((row) => column.value(row)).filter((v) => typeof v === 'number' && !Number.isNaN(v)));
   if (values.length < 2) return null;
   return column.best === 'min' ? Math.min(...values) : Math.max(...values);
 }

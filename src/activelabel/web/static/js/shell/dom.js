@@ -1,3 +1,4 @@
+// @ts-check
 /* Building and redrawing DOM nodes without HTML parsing of server text, and the icon set. */
 
 export const esc = (s) =>
@@ -106,7 +107,7 @@ export const icon = (name, size = 18) =>
 /** Redraws a box whose controls carry `data-act` keys and keeps keyboard focus on the same control
  *  (or on the first one when it is gone), so a refresh does not send the person back to the page top. */
 export function redraw(box, ...nodes) {
-  const key = box.contains(document.activeElement) ? document.activeElement.dataset.act : null;
+  const key = box.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.act : null;
   fill(box, ...nodes);
   if (key == null) return;
   const keyed = [...box.querySelectorAll('[data-act]')];

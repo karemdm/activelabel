@@ -1,3 +1,4 @@
+// @ts-check
 /* Short messages at the bottom of the page (or inside the open modal dialog, which would hide them otherwise). */
 import { el, icon } from './dom.js';
 import { t } from './i18n.js';
@@ -20,7 +21,8 @@ export function toastBox() {
 export function toast(message, kind = 'info', ms = 7000) {
   const box = toastBox();
   if (!box) return;
-  const same = typeof message === 'string' ? [...box.children].find((n) => n.dataset.kind === kind && n.dataset.text === message) : null;
+  /** @type {(HTMLElement & {timer?: *})|null|undefined} */
+  const same = typeof message === 'string' ? /** @type {HTMLElement[]} */ ([...box.children]).find((n) => n.dataset.kind === kind && n.dataset.text === message) : null;
   if (same) { clearTimeout(same.timer); same.timer = ms ? setTimeout(() => same.remove(), ms) : 0; return; }   // the same message is shown once
   const node = el(
     'div',

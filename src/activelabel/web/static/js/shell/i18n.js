@@ -1,3 +1,4 @@
+// @ts-check
 /* Texts and number/date formats in the interface language. setMessages() is called once by main.js before any
  * page starts; the exported LOCALE, I18N, nf and nf1 are live bindings, so importers always read the current
  * values. No module may call t() or read LOCALE when it is first imported (the texts are not set yet). */

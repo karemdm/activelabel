@@ -272,6 +272,10 @@ npm install
 npx playwright install chromium     # Linux CI also needs --with-deps
 ```
 
+- **Type check** (`npm run typecheck`): `tsc` reads `jsconfig.json` and checks the modules that start with
+  `// @ts-check` (all of `shell/`; the others are added step by step). The shapes shared by the modules (`Ctx`,
+  `Project`, `Job`, `Panel`) are in `static/js/shell/types.d.ts`, and what the page template puts on `window` in
+  `globals.d.ts`.
 - **Unit tests** (`npm run test:js`): the built-in `node:test` runner, files `tests/js/**/*.test.mjs`. The
   interface is made of native ES modules under `static/js/` (`<script type="module">`, no bundler): `main.js`
   and the folders `shell/` (texts, DOM, dialogs, API), `integrations/` (CVAT and FiftyOne), `cv/` (the project

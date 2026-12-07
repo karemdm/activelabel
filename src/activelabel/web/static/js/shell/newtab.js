@@ -1,3 +1,4 @@
+// @ts-check
 /* A tab for a tool that takes time to start (the FiftyOne App). Browsers only allow a new tab straight after a
  * click, so the tab is opened at the click, shows a waiting line, and goes to the address when the job ends:
  * the job's own end is too late (a popup blocker stops a window opened then). When there is no tab (blocked) the

@@ -1,3 +1,4 @@
+// @ts-check
 /* The installed parts (#658, light install #218): FiftyOne is an extra of the Python package and the training
  * packages live in their own environment. GET /api/features says what is there; the settings page (#867) shows
  * both, with the command that adds FiftyOne and the removal of the training environment (DELETE

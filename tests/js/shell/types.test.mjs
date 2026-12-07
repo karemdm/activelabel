@@ -31,3 +31,9 @@ test('every field of the page state is declared in Ctx and created with the stat
     assert.match(literal, new RegExp(`\\b${field}:`), `${field} is not created with the state in initProject`);
   }
 });
+
+test('every module of shell/ is checked by tsc (#854)', () => {
+  const dir = join(JS.pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'shell');
+  const unchecked = readdirSync(dir).filter((name) => name.endsWith('.js') && !readFileSync(join(dir, name), 'utf8').startsWith('// @ts-check'));
+  assert.deepEqual(unchecked, []);
+});

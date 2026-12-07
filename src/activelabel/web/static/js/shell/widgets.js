@@ -1,3 +1,4 @@
+// @ts-check
 /* Small shared widgets: chips input, class chips, progress bar, empty and blocked states, drop zone and the
  * next-step line. */
 import { openModal } from './dialogs.js';
