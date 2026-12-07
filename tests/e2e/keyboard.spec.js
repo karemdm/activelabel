@@ -60,7 +60,7 @@ test.describe('keyboard', () => {
     await expect(page).toHaveURL(/#curation/);
   });
 
-  test('the tabs of a step move with the arrow keys, Home and End, and the open one is marked', async ({ page, request }) => {
+  test('the tabs of a step move with the arrow keys, wrapping at the ends, and with Home and End, and the open one is marked', async ({ page, request }) => {
     const project = await makeProject(request, 'Keys tabs', 2);
     await page.goto(`${project.url}#images`);
     const tabs = page.locator('.panels > section:not([hidden]) [role="tab"]');
@@ -77,7 +77,9 @@ test.describe('keyboard', () => {
     await expect(tabs.nth(count - 1)).toBeFocused();
     await page.keyboard.press('Home');
     await expect(tabs.first()).toBeFocused();
-    await page.keyboard.press('ArrowLeft');   // the first tab has no one before it: it stays
+    await page.keyboard.press('ArrowLeft');   // the list wraps: before the first comes the last
+    await expect(tabs.nth(count - 1)).toBeFocused();
+    await page.keyboard.press('ArrowRight');   // and after the last comes the first
     await expect(tabs.first()).toBeFocused();
   });
 
