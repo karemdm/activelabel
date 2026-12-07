@@ -105,7 +105,8 @@ project is its *type*.)
 
 ### Data
 
-1. **Images** has three tabs. *Gallery* (*Galeria*) is the grid of images, filtered by task and job.
+1. **Images** has three tabs. *Gallery* (*Galeria*) is the grid of images, filtered by task and job and by the side filters (status,
+   classes, object size, objects per image; each value shows how many images it has).
    *Tasks and jobs* (*Tasks e jobs*) lists the tasks (one upload, or one video, is one task) split
    into jobs of a chosen size, as in CVAT; *New task* takes files, a folder, a .zip or a video. In a
    classification project, images in class folders (a folder or .zip with one sub-folder per class) can

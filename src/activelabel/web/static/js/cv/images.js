@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
+import { galleryFilters } from './gallery_filters.js';
 import { imageGrid, openLightbox } from './grid.js';
 import { integrityCard } from './integrity.js';
 import { nextTaskNumber, partName } from './names.js';
@@ -56,6 +57,12 @@ export function imagesPanel(page) {
   const tasksBox = el('div', { class: 'tasks-wrap' });
   const filterBox = el('div', { class: 'task-filter' });
   const taskById = (id) => tasks.find((x) => x.id === id);
+  /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
+  const side = galleryFilters({
+    task: () => (ctx.project ? ctx.project.task : ''),
+    classes: () => (ctx.project ? ctx.project.classes : []),
+    onChange: () => grid.reload(),
+  });
 
   const grid = imageGrid({
     projectId,
@@ -65,12 +72,14 @@ export function imagesPanel(page) {
       job: filter.job,
       dataset: filter.dataset,
       ids: filter.ids ? filter.ids.list : null,
-      emptyText: filter.task != null || filter.dataset || filter.ids ? t('tasks.filter_empty') : allExcluded() ? t('images.none_active') : t('grid.no_images'),
+      ...side.query(),
+      facets: true,
+      emptyText: side.active() ? t('gal.empty') : filter.task != null || filter.dataset || filter.ids ? t('tasks.filter_empty') : allExcluded() ? t('images.none_active') : t('grid.no_images'),
     }),
     onOpen: (items, i, where) => openLightbox(projectId, items, i, lightboxOptions(where)),
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshCounts(),
-    onLoad: () => drawExcludedNote(),
+    onLoad: (total, facets) => { drawExcludedNote(); side.setFacets(facets, total); },
   });
   const gridTitle = el('h3', { class: 'section-title', id: 'h-images-grid', tabindex: '-1' }, t('images.grid_title'));
 
@@ -381,7 +390,8 @@ export function imagesPanel(page) {
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle,
       el('div', { class: 'grid-head-actions' }, filterBox,
-        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), excludedNote, grid.node] },
+        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), excludedNote,
+      el('div', { class: 'gf-layout' }, side.panel, el('div', { class: 'gf-main' }, side.bar, grid.node))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [tasksBox] },
     { id: 'integrity', label: t('images.tab_integrity'), nodes: [integrity.node], onShow: () => integrity.showOnce() },
   ], 'gallery');
@@ -403,6 +413,7 @@ export function imagesPanel(page) {
   /** Step 4 sends the person here to see one part of a dataset version. */
   panel.showDataset = (n, part, fold = null) => {
     filter = { task: null, job: null, dataset: { n, part, fold } };
+    side.clear();   // the list another step sends is shown whole
     imageTabs.select('gallery');
     drawFilter();
     grid.reload();
@@ -410,6 +421,7 @@ export function imagesPanel(page) {
   /** The pre-annotation tab sends the person here to review the values a model suggested for a task (#712). */
   panel.showTask = (taskId) => {
     filter = { task: taskId, job: null, dataset: null, ids: null };
+    side.clear();   // the list another step sends is shown whole
     imageTabs.select('gallery');
     drawFilter();
     grid.reload();
@@ -418,6 +430,7 @@ export function imagesPanel(page) {
    *  (#149) sends a round or the review order, named by `text` (the images keep the order given). */
   panel.showIds = (ids, model, text = '') => {
     filter = { task: null, job: null, dataset: null, ids: { list: ids, model, text } };
+    side.clear();   // the list another step sends is shown whole
     imageTabs.select('gallery');
     drawFilter();
     grid.reload();

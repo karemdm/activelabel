@@ -29,6 +29,12 @@ function filterParams(q, offset, limit) {
   if (q.sort) params.set('sort', q.sort);                          // uniqueness_desc | uniqueness_asc (#667)
   if (q.uniqueBelow != null) params.set('unique_below', String(q.uniqueBelow));
   if (q.group != null) params.set('group', String(q.group));       // a group of the similarity map; -1: no group
+  if (q.annotated) params.set('annotated', q.annotated);          // the side filters of the gallery (#863)
+  if (q.classes && q.classes.length) params.set('classes', q.classes.join(','));
+  if (q.size && q.size.length) params.set('size', q.size.join(','));
+  if (q.objectsMin != null) params.set('objects_min', String(q.objectsMin));
+  if (q.objectsMax != null) params.set('objects_max', String(q.objectsMax));
+  if (q.facets) params.set('facets', 'true');                     // images per value of each side filter
   return params;
 }
 
@@ -131,11 +137,11 @@ export const valueLine = (projectId, img, targets, saved) => (targets && targets
 /**
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
  * has a checkbox and `selected` (a Set of ids) is kept up to date. In a regression project `targets()` names its targets and
- * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total)` after a
- * page is drawn, with the number of images of the filter.
+ * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
+ * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863).
  * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
- *   onValue?: function(): void, onLoad?: function(number): void}} options What the grid shows and tells.
+ *   onValue?: function(): void, onLoad?: function(number, *): void}} options What the grid shows and tells.
  * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
  */
 export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad }) {
@@ -144,6 +150,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
   const selected = new Set();
   const items = [];
   let total = 0;
+  let facets = null;   // images per value of each side filter, when the query asks (#863)
   let token = 0;  // only the latest request may draw: a filter change while one is in flight wins
   const list = el('ul', { class: 'thumb-grid' });
   const info = el('p', { class: 'muted grid-info', 'aria-live': 'polite' });
@@ -249,6 +256,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
       const data = await api('GET', `/projects/${projectId}/images?${params}`);
       if (mine !== token) return;
       total = data.total || 0;
+      facets = data.facets || null;
       if (page > 0 && page * size >= total) { page = Math.max(0, Math.ceil(total / size) - 1); return await load(false); }
       items.length = 0;
       fill(list);
@@ -262,7 +270,7 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
       ? t('grid.range', { from: num(from), to: num(from + items.length - 1), total: num(total) })
       : (query().emptyText || t('grid.empty'));
     renderPager();
-    if (onLoad) onLoad(total);
+    if (onLoad) onLoad(total, facets);
   }
 
   /** Ids of every image of the current filter, in one request that answers only the ids (#855); null when the

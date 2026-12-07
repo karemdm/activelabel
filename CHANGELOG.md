@@ -12,6 +12,10 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Changed
+- Gallery (#863): a side panel filters the images by status (annotated, not annotated, with a curation
+  issue), class, object size and objects per image, each value with the number of images the server counts;
+  the filters in use show as chips with ×, with the number of results. On a phone the panel opens from a
+  *Filters* button.
 - Curation, *Select all (N)* (#855): the ids of the whole filter come in one request (`ids_only` on the image
   list) instead of one request per page, and an answer that arrives after the filter changed is dropped.
 - Components page (#869): `docs/design/instrument/index.html` draws every component with the app's own
