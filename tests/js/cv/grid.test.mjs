@@ -457,6 +457,91 @@ test('#864: the image window zooms with its buttons, and the arrow keys still mo
   } finally { globalThis.fetch = real; }
 });
 
+/* ---- the image window: zoom keys in a field, the class list and the counter (#853) ---- */
+
+/** Opens the window on `count` images whose labels answer has two classes; resolves with the dialog. */
+async function openWithClasses(count = 3, start = 0) {
+  const labels = [
+    { label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] },
+    { label: 'dog', bbox: [0.5, 0.5, 0.3, 0.3] },
+  ];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels, classes: ['cat', 'dog'], revision: 'r', tags: [] }) });
+  setMessages({ 'lightbox.annots': 'Annotations', 'lightbox.position': '{n} of {total}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next', 'lightbox.zoom_in': 'Zoom in', 'lightbox.zoom_out': 'Zoom out', 'lightbox.zoom_fit': 'Fit' }, 'en');
+  openLightbox(3, images(count), start);
+  const box = document.querySelector('dialog.lightbox');
+  await tick(); await tick();
+  return box;
+}
+
+test('#853: the zoom keys do nothing in a field or with Ctrl, Alt or Meta, and 0 and + work without them', async () => {
+  const real = globalThis.fetch;
+  try {
+    const box = await openWithClasses();
+    const transform = () => box.querySelector('.lb-zoom').style.transform;
+    const field = document.createElement('input');
+    box.append(field);
+    const press = (target, key, extra = {}) => target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
+    press(field, '+');
+    assert.equal(transform(), '', 'a field keeps its keys');
+    for (const extra of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+      press(box, '+', extra);
+      assert.equal(transform(), '', `no zoom with ${Object.keys(extra)[0]}`);
+    }
+    press(box, '=');
+    assert.match(transform(), /scale\(1\.5\)/, '= is + without Shift');
+    press(box, '+');
+    assert.match(transform(), /scale\(2\.25\)/);
+    press(box, '0');
+    assert.equal(transform(), '');
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#853: a class checkbox in the list hides and shows that class on the image, not the others', async () => {
+  const real = globalThis.fetch;
+  try {
+    const box = await openWithClasses();
+    const boxes = [...box.querySelectorAll('.lb-legend input[type="checkbox"]')];
+    assert.equal(boxes.length, 2);
+    assert.ok(boxes.every((b) => b.checked));
+    const cat = () => box.querySelector('.lb-host [data-label="cat"]');
+    const dog = () => box.querySelector('.lb-host [data-label="dog"]');
+    boxes[0].checked = false;
+    boxes[0].dispatchEvent(new window.Event('change'));
+    assert.ok(cat().classList.contains('is-cls-off'));
+    assert.equal(dog().classList.contains('is-cls-off'), false);
+    boxes[0].checked = true;
+    boxes[0].dispatchEvent(new window.Event('change'));
+    assert.equal(cat().classList.contains('is-cls-off'), false);
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#853: the counter follows the arrows, and the buttons stop at the first and the last image', async () => {
+  const real = globalThis.fetch;
+  try {
+    const box = await openWithClasses(3, 0);
+    const counter = () => box.querySelector('.lb-position').textContent;
+    const prev = () => box.querySelector('[data-nav="prev"]');
+    const next = () => box.querySelector('[data-nav="next"]');
+    assert.equal(counter(), '1 of 3');
+    assert.equal(prev().disabled, true);
+    next().click();
+    await tick(); await tick();
+    assert.equal(counter(), '2 of 3');
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await tick(); await tick();
+    assert.equal(counter(), '3 of 3');
+    assert.equal(next().disabled, true);
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    assert.equal(counter(), '3 of 3', 'the last image has no next');
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    await tick(); await tick();
+    assert.equal(counter(), '2 of 3');
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
 test('#339: the lightbox says the position among all the images and the Task of the image', () => {
   assert.deepEqual(lightboxPosition(60, 8, 60, 105), { n: 69, total: 105 });   // the second page, the ninth image
   assert.deepEqual(lightboxPosition(0, 2, 5), { n: 3, total: 5 });              // no total given: the images it holds
