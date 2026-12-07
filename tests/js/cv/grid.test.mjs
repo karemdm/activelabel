@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { imageGrid, openLightbox, lightboxPosition } = await import('../../../src/activelabel/web/static/js/cv/grid.js');
+const { imageGrid, neighbour, openLightbox, lightboxPosition } = await import('../../../src/activelabel/web/static/js/cv/grid.js');
 
 setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
   'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'grid.value_invalid': '{target} needs a number.' }, 'en');
@@ -76,6 +76,45 @@ test('a selectable grid keeps the selected ids, and allIds asks for every id of 
   box.checked = false;
   box.dispatchEvent(new window.Event('change'));
   assert.deepEqual(seen, ['i0', 'i2']);   // one image left out of "all" stays out
+});
+
+test('#863: the arrow keys go one card, one row, or to the first and last card', () => {
+  assert.equal(neighbour(0, 'ArrowRight', 10, 4), 1);
+  assert.equal(neighbour(0, 'ArrowLeft', 10, 4), null);
+  assert.equal(neighbour(1, 'ArrowDown', 10, 4), 5);
+  assert.equal(neighbour(7, 'ArrowDown', 10, 4), null);   // no card below on the last row
+  assert.equal(neighbour(5, 'ArrowUp', 10, 4), 1);
+  assert.equal(neighbour(5, 'Home', 10, 4), 0);
+  assert.equal(neighbour(5, 'End', 10, 4), 9);
+  assert.equal(neighbour(9, 'End', 10, 4), null);
+  assert.equal(neighbour(3, 'a', 10, 4), null);
+});
+
+test('#863: Shift+click marks the cards from the one marked last; space marks the card in focus', async () => {
+  let seen = [];
+  await withImages(6, async () => {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), selectable: true, onSelect: (s) => { seen = [...s]; } });
+    document.body.append(grid.node);
+    await grid.reload();
+    const boxes = [...grid.node.querySelectorAll('.thumb input[type="checkbox"]')];
+    const click = (box, shiftKey) => box.dispatchEvent(new window.MouseEvent('click', { shiftKey, bubbles: true, cancelable: true }));   // checks it and fires change, as a browser does
+    click(boxes[1], false);
+    click(boxes[4], true);
+    assert.deepEqual(seen, ['i1', 'i2', 'i3', 'i4']);
+    assert.ok(grid.node.querySelector('.thumb-grid').classList.contains('selecting'));
+    click(boxes[2], false);
+    assert.deepEqual(seen, ['i1', 'i3', 'i4']);
+    const buttons = [...grid.node.querySelectorAll('.thumb-btn')];
+    buttons[5].dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    assert.deepEqual(seen, ['i1', 'i3', 'i4', 'i5']);
+    assert.ok(boxes[5].checked);
+    buttons[5].focus();
+    buttons[5].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    assert.equal(document.activeElement, buttons[4]);
+    grid.setSelected([]);
+    assert.equal(grid.node.querySelector('.thumb-grid').classList.contains('selecting'), false);
+    grid.node.remove();
+  });
 });
 
 test('#855: the ids of a filter that changed while they were on their way are dropped', async () => {

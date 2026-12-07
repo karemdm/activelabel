@@ -138,7 +138,9 @@ interface chama de *Tipo*.
   classes, tamanho do objeto, objetos por imagem), cada valor com o número de imagens; os filtros em uso
   aparecem como chips com ×. Numa tela estreita, o painel abre pelo botão *Filtros*. As anotações aparecem
   sobre as miniaturas na cor da classe (o botão *Anotações* as esconde), um controle deslizante muda o tamanho
-  das miniaturas e a ordem pode ser a do projeto, mais antigas primeiro, nome ou mais objetos. *Adicionar imagens* abre o mesmo diálogo de
+  das miniaturas e a ordem pode ser a do projeto, mais antigas primeiro, nome ou mais objetos. As imagens
+  selecionadas (Shift+clique marca um intervalo; espaço marca o card em foco) ganham uma barra com *Selecionar
+  todas*, *Editar no FiftyOne* e *Excluir selecionadas*. *Adicionar imagens* abre o mesmo diálogo de
   *Nova task* da aba *Tasks e jobs*.
 - *Galeria*, visualizador: ao clicar numa imagem, a janela desenha as anotações sobre ela (só leitura; a edição
   continua no CVAT e no FiftyOne): caixas, polígonos, pontos-chave e, em classificação, a classe no canto, cada uma

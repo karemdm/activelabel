@@ -551,6 +551,8 @@ and a panel that opens over the page (the queue, the search) close it.
      the panel opens from a *Filters* button above the grid; the thumbnails show the whole image
      (`object-fit: contain`) with the labels over it in the class colour (`.thumb-labels`, read as the
      cards come into view, four requests at a time), a size slider (hidden under 760 px) and a sort menu;
+     selection with the checkbox on hover (always on touch screens), Shift+click for a range, arrows and
+     space, and a sticky `.sel-bar` at the bottom with the actions on the selected images;
      drop zone for files, folders and .zip; upload
      in chunks with a progress bar and *Cancel*; result: added, duplicates, rejected with reasons;
      annotation files found in the upload lead to step 2; in a classification project, images in class folders

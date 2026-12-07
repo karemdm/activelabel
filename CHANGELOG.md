@@ -19,6 +19,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 - Gallery (#863): the labels show over the thumbnails in the colour of their class, read as the cards come
   into view (an *Annotations* button turns them off); the thumbnails show the whole image, and a slider sets
   their size; the images sort by project order, oldest first, name or most objects.
+- Gallery (#863): images can be selected (a checkbox on hover, Shift+click for a range, space on the card in
+  focus; the arrow keys move between the cards). A bar at the bottom offers *Select all*, *Edit in FiftyOne*
+  and *Exclude selected*.
 - Curation, *Select all (N)* (#855): the ids of the whole filter come in one request (`ids_only` on the image
   list) instead of one request per page, and an answer that arrives after the filter changed is dropped.
 - Components page (#869): `docs/design/instrument/index.html` draws every component with the app's own
