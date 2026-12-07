@@ -46,9 +46,12 @@ export const JOB_MESSAGE_SHAPES = [
   [/^Sending to (\w+)$/, 'jobmsg.sending'],
 ];
 
-/** A job's progress message in the interface language (the text itself when it is not a known one). */
+/** A job's progress message in the interface language (the text itself when it is not a known one). The steps of
+ *  the training environment come as codes: `train_env_create`, and `train_env_install:<package>,<package>`. */
 export const jobMessage = (job) => {
   const m = String((job && job.message) || '');
+  const install = /^train_env_install:(.+)$/.exec(m);
+  if (install) return t('md.installing', { pkg: install[1].split(',').join(', ') });
   for (const [shape, key] of JOB_MESSAGE_SHAPES) {
     const found = shape.exec(m);
     if (found) return t(key, { tool: toolName(found[1].toLowerCase()) });

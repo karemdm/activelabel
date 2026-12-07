@@ -775,6 +775,7 @@
   "import.progress_title": "Importando “{name}”",
   "import.progress_help": "Você pode deixar esta página aberta; ela se atualiza sozinha.",
   "import.cancelling": "Cancelando…",
+  "jobmsg.train_env_create": "Criando o ambiente de treino",
   "jobmsg.listing": "Listando os dados de {tool}",
   "jobmsg.reading": "Lendo {tool}",
   "jobmsg.reading_annotations_from": "Lendo as anotações de {tool}",
