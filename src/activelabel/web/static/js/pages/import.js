@@ -1,3 +1,4 @@
+// @ts-check
 /* The page that imports a whole project from CVAT: choose the server and project, check, then import. */
 import { taskBadge, taskPicker } from '../cv/names.js';
 import { jobMessage, openToolSetup, statusText, toolName } from '../integrations/tools.js';
@@ -41,7 +42,7 @@ export function initImport() {
   }
 
   function drawSource() {
-    const focused = document.activeElement && document.activeElement.name === 'import-tool' ? document.activeElement.value : null;
+    const focused = document.activeElement && /** @type {HTMLInputElement} */ (document.activeElement).name === 'import-tool' ? /** @type {HTMLInputElement} */ (document.activeElement).value : null;
     fill(sourceBox,
       el('h2', { id: 'h-source' }, t('import.step_source')),
       el('div', { class: 'task-cards tool-cards', role: 'radiogroup', 'aria-labelledby': 'h-source' }, ...SOURCES.map((tool) => {

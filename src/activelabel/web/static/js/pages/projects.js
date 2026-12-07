@@ -1,3 +1,4 @@
+// @ts-check
 /* The home page: the list of projects (#862). Each project is a card with a cover of three of its images, its
  * type, its numbers (images, classes, current model), how far its six steps are and the next one, and a menu
  * that opens any step. The list comes from GET /projects; the cover, the model and steps 4-6 of a card are read

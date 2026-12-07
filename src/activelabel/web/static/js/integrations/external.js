@@ -1,3 +1,4 @@
+// @ts-check
 /* Annotating in an external tool from the Annotations step: CVAT tasks and FiftyOne edit sessions, their
  * setup, and bringing the annotations back. */
 import { editedNotice, editedSession, refreshEdited, sessionEdited } from './edited.js';
@@ -103,7 +104,7 @@ export function annotateBlock(page) {
     const c = state.cvat;
     const list = cvatTasks();
     const task = cvatTask();
-    const focusedId = document.activeElement && document.activeElement.name === 'cvat-scope' ? document.activeElement.id : null;
+    const focusedId = document.activeElement && /** @type {HTMLInputElement} */ (document.activeElement).name === 'cvat-scope' ? document.activeElement.id : null;
     const row = (scope, label, extra, ok = true) => {
       const id = `cvat-scope-${scope}`;
       const input = el('input', { type: 'radio', name: 'cvat-scope', id, value: scope, disabled: !ok });
@@ -200,7 +201,7 @@ export function annotateBlock(page) {
     const c = state.cvat;
     const name = toolName('cvat');
     const help = el('p', { class: 'muted dir-help', id: 'cvat-dir-help', 'aria-live': 'polite' }, t(`sync.dir_${c.direction}_help`, { tool: name }));
-    const focusedId = document.activeElement && document.activeElement.name === 'cvat-direction' ? document.activeElement.id : null;
+    const focusedId = document.activeElement && /** @type {HTMLInputElement} */ (document.activeElement).name === 'cvat-direction' ? document.activeElement.id : null;
     const opts = DIRECTIONS.map((d) => {
       const id = `cvat-direction-${d}`;
       const input = el('input', { type: 'radio', name: 'cvat-direction', id, value: d, class: 'sr-only', 'aria-describedby': 'cvat-dir-help' });
@@ -255,7 +256,7 @@ export function annotateBlock(page) {
     drawCvatScope();
     if (!state.scope || !scopeAvailable(state.scope)) state.scope = defaultScope();
     if (!state.issue || !state.issues[state.issue]) state.issue = (issueEntries()[0] || [''])[0];
-    const focusedId = document.activeElement && document.activeElement.name === 'annotate-scope' ? document.activeElement.id : null;
+    const focusedId = document.activeElement && /** @type {HTMLInputElement} */ (document.activeElement).name === 'annotate-scope' ? document.activeElement.id : null;
     const row = (scope, label, extra, hint) => {
       const id = `annotate-scope-${scope}`;
       const ok = scopeAvailable(scope);
@@ -299,7 +300,7 @@ export function annotateBlock(page) {
     if (state.scope === 'selected') body.ids = selectedIds();
     if (state.scope === 'issue') body.issue = state.issue;
     const button = document.getElementById('fo-open');
-    if (button) button.disabled = true;
+    if (button) /** @type {HTMLButtonElement} */ (button).disabled = true;
     const tab = reserveTab(t('cur.fo_waiting'));
     try {
       const job = await api('POST', `/projects/${projectId}/annotate`, { json: body });

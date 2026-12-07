@@ -1,3 +1,4 @@
+// @ts-check
 /* Synchronisation with CVAT on the project page: the links, the comparison (plan) and applying it, and the
  * sync block of the Annotations step. */
 import { TOOLS, isHttp, toolName } from './tools.js';
