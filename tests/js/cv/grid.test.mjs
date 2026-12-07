@@ -424,6 +424,30 @@ test('#864: the image window opens with the focus on the next image and has one 
   } finally { globalThis.fetch = real; }
 });
 
+test('#864: the image window zooms with its buttons, and the arrow keys still move to the next image', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [] }) });
+  try {
+    openLightbox(3, images(2), 0);
+    const box = document.querySelector('dialog.lightbox');
+    const view = box.querySelector('.lb-view');
+    Object.defineProperty(view, 'clientWidth', { value: 400 });
+    Object.defineProperty(view, 'clientHeight', { value: 200 });
+    const button = (z) => box.querySelector(`.lb-zoom-bar [data-zoom="${z}"]`);
+    assert.ok(button('−').disabled && button('fit').disabled && !button('+').disabled);
+    button('+').click();
+    assert.match(box.querySelector('.lb-zoom').style.transform, /scale\(1\.5\)/);
+    assert.ok(!button('−').disabled && !button('fit').disabled);
+    button('fit').click();
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');
+    button('+').click();
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    assert.equal(box.querySelector('h2').textContent.replace(/\u200b/g, ''), 'img1.png');
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');   // the next image opens whole
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
 test('#339: the lightbox says the position among all the images and the Task of the image', () => {
   assert.deepEqual(lightboxPosition(60, 8, 60, 105), { n: 69, total: 105 });   // the second page, the ninth image
   assert.deepEqual(lightboxPosition(0, 2, 5), { n: 3, total: 5 });              // no total given: the images it holds

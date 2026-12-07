@@ -786,6 +786,13 @@ dialog::backdrop { background: var(--bg-overlay); }
 .lightbox-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 0; min-height: 0; background: var(--bg-media); padding: var(--space-4) 3.75rem; }
 .lightbox-side { min-height: 0; overflow: auto; padding: var(--space-4); border-left: 1px solid var(--border-default); }
 .lb-frame { position: relative; display: flex; min-width: 0; max-width: 100%; }
+/* zoom and pan (#864): the view clips the image, the zoom box (image and annotations) gets one transform */
+.lb-view { position: relative; display: flex; min-width: 0; max-width: 100%; overflow: hidden; touch-action: none; }
+.lb-view.is-zoomed { cursor: grab; }
+.lb-view.is-zoomed:active { cursor: grabbing; }
+.lb-zoom { position: relative; display: flex; min-width: 0; max-width: 100%; transform-origin: 0 0; }
+.lb-zoom-bar { position: absolute; bottom: var(--space-3); left: 50%; transform: translateX(-50%); display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-md); background: var(--bg-surface); box-shadow: var(--shadow-lg); }
+.lb-zoom-bar .btn[data-zoom="+"], .lb-zoom-bar .btn[data-zoom="−"] { min-width: var(--control-h); justify-content: center; font-size: 1.15rem; }
 .lb-frame img { display: block; max-width: 100%; max-height: calc(100vh - 2rem - 2 * var(--space-4)); object-fit: contain; min-width: 0; }
 /* the annotations: a layer the size of the drawn image (placed by JS), so shapes in percent match the pixels */
 .lb-host { position: absolute; pointer-events: none; }
@@ -878,6 +885,7 @@ dialog > .toasts .toast { box-shadow: none; }
   /* the image takes the whole width; the two arrows go under it (#339) */
   .lightbox-stage { flex-wrap: wrap; justify-content: space-between; padding: var(--space-2); }
   .lightbox-stage .lb-nav { position: static; transform: none; height: auto; }
+  .lb-zoom-bar { position: static; transform: none; box-shadow: none; background: none; }
   .lb-legend li { min-height: 44px; }
   .lightbox-stage .lb-frame { order: -1; flex: 1 0 100%; justify-content: center; }
   .topbar-inner { gap: var(--space-2); }

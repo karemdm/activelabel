@@ -12,6 +12,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Changed
+- Image window (#864): zoom up to 8 times with the wheel, a pinch or the -, + and *Fit* buttons; the annotations
+  follow the image and a zoomed image is dragged to move it. The arrow keys and Esc keep working.
 - Image window (#864): it takes almost the whole screen, with the image on the media colour, large arrows on
   its edges and a side panel of 320 px (under the image on a phone); each class of *Annotations* has a checkbox
   that shows or hides its objects; the focus starts on the next image (or Close).

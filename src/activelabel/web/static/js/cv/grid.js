@@ -7,6 +7,7 @@ import { fmtBytes, nf1, nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '.
 import { toastError } from '../shell/toast.js';
 import { keypointEditor } from './keypoint_editor.js';
 import { classColour, followImage, mountAnnotations } from './viewer_labels.js';
+import { MAX_ZOOM, ZOOM_STEP, zoomable } from './zoom.js';
 
 /** A uniqueness score (0 to 1) as the person reads it: two decimals. */
 const score = (value) => nf2.format(value);
@@ -475,11 +476,20 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     const photo = el('img', { src: `/api/projects/${projectId}/images/${img.id}/file`, alt: img.name });
     const host = el('div', { class: 'lb-host' });   // the annotations, over the image (#339)
     const annots = el('div', { class: 'lb-annots', 'aria-live': 'polite', tabindex: '-1' });
+    /* zoom and pan (#864): the image and its annotations move together; the point editor keeps the whole image */
+    const zoomBox = el('div', { class: 'lb-zoom' }, photo, host);
+    const view = el('div', { class: 'lb-view' }, zoomBox);
+    let zoom = null;
+    const zoomButton = (label, text, action, disabled) => el('button', { type: 'button', class: 'btn', 'aria-label': t(label), 'data-zoom': text, disabled, onclick: () => zoom && action(zoom) }, text);
+    const zoomOut = zoomButton('lightbox.zoom_out', '−', (z) => z.zoomBy(1 / ZOOM_STEP), true);
+    const zoomIn = zoomButton('lightbox.zoom_in', '+', (z) => z.zoomBy(ZOOM_STEP), false);
+    const zoomFit = el('button', { type: 'button', class: 'btn', 'data-zoom': 'fit', disabled: true, onclick: () => zoom && zoom.fit() }, t('lightbox.zoom_fit'));
     fill(lightbox,
       el('div', { class: 'lightbox-body' },
         el('div', { class: 'lightbox-stage' },
           el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.prev'), 'data-nav': 'prev', disabled: atStart(), onclick: () => go(-1) }, '‹'),
-          el('div', { class: 'lb-frame' }, photo, host),
+          el('div', { class: 'lb-frame' }, view),
+          editingPoints ? null : el('div', { class: 'lb-zoom-bar', role: 'group', 'aria-label': t('lightbox.zoom') }, zoomOut, zoomIn, zoomFit),
           el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.next'), 'data-nav': 'next', disabled: atEnd(), onclick: () => go(1) }, '›')),
         el('aside', { class: 'lightbox-side' },
           el('div', { class: 'lightbox-head' },
@@ -540,6 +550,11 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
             ? el('dl', { class: 'facts compact' }, ...metrics.map(([k, v]) => el('div', null, el('dt', null, tr(`metric.${k}`, k)), el('dd', null, nf1.format(v)))))
             : null)));
     followImage(photo, host, { w: img.width, h: img.height });
+    if (!editingPoints) {
+      zoom = zoomable(view, zoomBox, {
+        onChange: (v) => { zoomOut.disabled = v.s <= 1; zoomFit.disabled = v.s <= 1; zoomIn.disabled = v.s >= MAX_ZOOM; },
+      });
+    }
     if (reading) reading.abort();
     reading = editingPoints
       ? keypointEditor(projectId, img.id, host, annots, {
