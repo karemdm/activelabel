@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
+from activelabel.core.errors import CodedError
 from activelabel.curation import text_search
-from activelabel.errors import CodedError
 
 
 def unit(*rows):

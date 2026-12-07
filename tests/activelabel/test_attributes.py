@@ -2,7 +2,7 @@ import pytest
 
 from activelabel import attributes as attrs
 from activelabel.attributes import AttributeSpec
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.labels import Label
 
 

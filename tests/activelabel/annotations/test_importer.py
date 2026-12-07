@@ -16,7 +16,7 @@ from activelabel.annotations import (
 )
 from activelabel.annotations.importer import _attribute_changes
 from activelabel.annotations.models import ParseResult
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task

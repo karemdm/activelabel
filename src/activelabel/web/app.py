@@ -15,9 +15,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from activelabel import __version__, server_log
+from activelabel import __version__
 from activelabel.annotations import cleanup_staging
-from activelabel.config import Settings
+from activelabel.core import server_log
+from activelabel.core.config import Settings
 from activelabel.exporting.version import clear_exports
 from activelabel.migrations import migrate
 from activelabel.web import (
@@ -99,7 +100,7 @@ class RevalidatedStaticFiles(StaticFiles):
 
 @asynccontextmanager
 async def lifespan(state: AppState, app: FastAPI) -> AsyncIterator[None]:
-    """Start-up and shutdown, with the server log (:mod:`activelabel.server_log`) open the whole time.
+    """Start-up and shutdown, with the server log (:mod:`activelabel.core.server_log`) open the whole time.
 
     Args:
         state: The shared state of the application.

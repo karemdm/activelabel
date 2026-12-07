@@ -7,8 +7,8 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from activelabel.core.errors import CodedError
 from activelabel.curation import clustering_job, embedding_models, similarity_job
-from activelabel.errors import CodedError
 from activelabel.training import devices
 from activelabel.training.environment import TrainingEnvironment
 from activelabel.web.errors import ApiError, bad_request

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from activelabel import optional
+from activelabel.core import optional
 
 SRC = Path(optional.__file__).resolve().parents[1]
 LIGHT_SCRIPT = textwrap.dedent(

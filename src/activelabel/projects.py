@@ -16,11 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.attributes import AttributeSpec, check_attributes, specs_of
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
+from activelabel.core.textcheck import has_control_characters
 from activelabel.keypoints import check_schema
 from activelabel.storage import DamagedFile, _retry, known_fields, now, read_json, write_json
 from activelabel.tasks import Task
-from activelabel.textcheck import has_control_characters
 
 MAX_NAME = 100
 MAX_DESCRIPTION = 2000

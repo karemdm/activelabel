@@ -6,7 +6,7 @@ from sample_images import make_image
 from training_fakes import FakeEnv, wait_for
 
 from activelabel import box_masks
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import EXCLUDED
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.tasks import Task

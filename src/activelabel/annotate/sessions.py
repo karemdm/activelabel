@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.labels import load_annotations
 from activelabel.preannotate import unreviewed_images

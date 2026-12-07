@@ -21,10 +21,10 @@ from dataclasses import asdict, dataclass, field
 from functools import partial
 from typing import Any
 
-from activelabel.constants import CANCELLED, DONE, FAILED, FINISHED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, DONE, FAILED, FINISHED, QUEUED, RUNNING
+from activelabel.core.textcheck import message_of
 from activelabel.scheduler import LIGHT, Limits, Scheduler
 from activelabel.storage import now
-from activelabel.textcheck import message_of
 
 LOG = logging.getLogger(__name__)
 

@@ -3,7 +3,7 @@ import pytest
 from sample_images import make_image
 
 from activelabel import preannotate
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.projects import Project

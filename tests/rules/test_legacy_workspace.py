@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.migrations import MIGRATIONS, WORKSPACE_FILE, Migration, migrate, removed_or_changed
 from activelabel.storage import FORMAT_KEY
 from activelabel.web.app import create_app
@@ -33,7 +33,7 @@ DERIVED = [
     "projects/*/thumbs/*",
     "training",
     "training/env.json",
-    # the server log (activelabel.server_log) is written by every start: it is not data of the workspace
+    # the server log (activelabel.core.server_log) is written by every start: it is not data of the workspace
     "logs",
     "logs/activelabel.log*",
 ]

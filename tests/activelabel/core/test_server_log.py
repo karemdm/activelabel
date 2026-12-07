@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from activelabel import server_log
+from activelabel.core import server_log
 from activelabel.jobs import DONE, FAILED, JobManager
 
 

@@ -1,6 +1,6 @@
 import pytest
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training import devices
 from activelabel.training.devices import DeviceError, available, check, check_here, choices
 from activelabel.training.environment import TrainingEnvironment

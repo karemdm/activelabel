@@ -27,7 +27,7 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training.workers.tiles import Tile, tile_grid
 
 #: Pixels a piece of an object must have on each side to stay in a tile.

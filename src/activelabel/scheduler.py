@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from activelabel.constants import QUEUED, RUNNING
+from activelabel.core.constants import QUEUED, RUNNING
 from activelabel.storage import DamagedFile, now, read_json, write_json
 
 LOG = logging.getLogger(__name__)

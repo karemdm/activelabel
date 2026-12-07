@@ -12,9 +12,9 @@ from import_fakes import FakeResp, FakeSession, make_images
 from sync_fakes import FakeRemote, box
 
 from activelabel import fiftyone_bridge as bridge
-from activelabel import optional
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.attributes import from_cvat_labels
+from activelabel.core import optional
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.importing import cvat_import as ci

@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.labels import AnnotationSet, annotations_lock, annotations_path, save_annotations
 from activelabel.projects import ProjectStore
 from activelabel.storage import DamagedFile, read_json

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from activelabel import annotations as ann
 from activelabel import fiftyone_bridge
 from activelabel.backups import make_backup
+from activelabel.core.optional import FIFTYONE
 from activelabel.fiftyone_names import recorded_name
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.importing.common import read_origin
@@ -23,7 +24,6 @@ from activelabel.labels import (
     load_annotations_readonly,
     save_annotations,
 )
-from activelabel.optional import FIFTYONE
 from activelabel.preannotate import annotated_ids, empty_ids, image_state
 from activelabel.projects import (
     Project,

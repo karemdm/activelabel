@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from pymongo.errors import ServerSelectionTimeoutError
 from sample_images import make_image
 
-from activelabel import fiftyone_bridge, optional
+from activelabel import fiftyone_bridge
+from activelabel.core import optional
 from activelabel.web import fiftyone_api
 
 

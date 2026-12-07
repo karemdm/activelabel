@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.tags import load_tags
 from activelabel.labels import (
     BOX_INVALID,

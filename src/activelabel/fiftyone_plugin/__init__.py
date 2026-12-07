@@ -16,8 +16,8 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from activelabel.constants import SERVER_URL_ENV
-from activelabel.optional import fo
+from activelabel.core.constants import SERVER_URL_ENV
+from activelabel.core.optional import fo
 
 log = logging.getLogger(__name__)
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.web.app import create_app
 
 

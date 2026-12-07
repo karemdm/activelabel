@@ -3,7 +3,7 @@ import threading
 
 import pytest
 
-from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.curation.state_store import JobRunning, StateStore, ToolJob, _lock
 
 

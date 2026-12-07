@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 
 from activelabel import fiftyone_bridge
+from activelabel.core.errors import CodedError
 from activelabel.curation import evaluation_fiftyone as ef
 from activelabel.curation import fiftyone_runs
-from activelabel.errors import CodedError
 from activelabel.labels import Label
 from activelabel.tasks import Task
 

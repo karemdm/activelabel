@@ -25,8 +25,8 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.core.errors import CodedError
 from activelabel.curation.state_store import StateStore
-from activelabel.errors import CodedError
 from activelabel.storage import read_json, write_json
 
 SEARCH_FILE = "text_search.json"

@@ -7,7 +7,7 @@ import pytest
 
 from activelabel import cli, fiftyone_plugin
 from activelabel.annotate.fiftyone_tool import view_name
-from activelabel.constants import SERVER_URL_ENV
+from activelabel.core.constants import SERVER_URL_ENV
 from activelabel.fiftyone_plugin.activelabel_review import VIEW_PREFIX
 
 PLUGIN = fiftyone_plugin.PLUGINS_DIR / "activelabel_annotate"

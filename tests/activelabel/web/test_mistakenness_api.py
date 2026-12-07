@@ -1,7 +1,7 @@
 import pytest
 from training_fakes import saved_model_project, wait_for
 
-from activelabel import optional
+from activelabel.core import optional
 from activelabel.curation import mistakenness_job
 from activelabel.labels import load_annotations, save_annotations
 

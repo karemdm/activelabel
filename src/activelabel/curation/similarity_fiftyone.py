@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from activelabel.optional import fo, fob
+from activelabel.core.optional import fo, fob
 
 BRAIN_KEY = "activelabel_similarity"
 GROUP_FIELD = "similarity_group"

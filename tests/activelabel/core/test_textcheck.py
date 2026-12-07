@@ -1,6 +1,6 @@
 import pytest
 
-from activelabel.textcheck import has_control_characters, message_of
+from activelabel.core.textcheck import has_control_characters, message_of
 
 
 @pytest.mark.parametrize("text", ["cat", "gato é bom", "日本語", "a b", ""])

@@ -17,7 +17,7 @@ from activelabel.annotations import (
     stage_folders,
 )
 from activelabel.annotations.staging import MAX_AGE_SECONDS, REPORT_SUFFIX
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 
 def zip_bytes(entries):

@@ -5,6 +5,7 @@ import time
 import pytest
 
 from activelabel.annotate.base import ToolError
+from activelabel.core.textcheck import message_of
 from activelabel.jobs import (
     CANCELLED,
     DONE,
@@ -20,7 +21,6 @@ from activelabel.jobs import (
     readable_error,
 )
 from activelabel.scheduler import CPU, Limits, Scheduler
-from activelabel.textcheck import message_of
 
 
 def wait(job, timeout=5.0):

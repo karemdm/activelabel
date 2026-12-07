@@ -1,4 +1,5 @@
-from activelabel import constants, jobs
+from activelabel import jobs
+from activelabel.core import constants
 from activelabel.images import manifest
 
 

@@ -17,8 +17,8 @@ from typing import Any
 import numpy as np
 
 from activelabel import fiftyone_bridge
+from activelabel.core.optional import fo, fob
 from activelabel.labels import Label
-from activelabel.optional import fo, fob
 from activelabel.tasks import Task
 
 PRED_FIELD = "activelabel_predictions"

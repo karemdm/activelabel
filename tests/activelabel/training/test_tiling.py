@@ -3,7 +3,7 @@
 import pytest
 from PIL import Image
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training import tiling
 
 

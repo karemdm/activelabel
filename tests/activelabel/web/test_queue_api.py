@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sample_images import make_image
 from training_fakes import wait_for
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.jobs import Job, Progress
 from activelabel.scheduler import CPU
 from activelabel.storage import write_json

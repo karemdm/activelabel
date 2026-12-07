@@ -19,8 +19,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from activelabel.errors import CodedError
-from activelabel.textcheck import has_control_characters
+from activelabel.core.errors import CodedError
+from activelabel.core.textcheck import has_control_characters
 
 MAX_POINTS = 500
 MAX_POINT_NAME = 100

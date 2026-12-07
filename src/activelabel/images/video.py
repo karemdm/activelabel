@@ -16,7 +16,7 @@ from typing import Any
 
 import cv2
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.jobs import Progress
 from activelabel.storage import known_fields, read_json, write_json
 

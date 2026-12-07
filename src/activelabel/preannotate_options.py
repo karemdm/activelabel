@@ -39,7 +39,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.keypoints import schema_for
 from activelabel.training.catalog import TILE_KINDS
 

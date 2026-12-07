@@ -7,7 +7,7 @@ from pathlib import Path
 from api_client import make_client
 from training_fakes import wait_for
 
-from activelabel import optional
+from activelabel.core import optional
 from activelabel.training.environment import TrainingEnvironment
 from activelabel.web.features_api import folder_size
 

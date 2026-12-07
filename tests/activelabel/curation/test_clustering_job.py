@@ -9,6 +9,7 @@ from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv, wait_for
 
 from activelabel import fiftyone_bridge
+from activelabel.core.errors import CodedError
 from activelabel.curation import (
     clustering_job,
     fiftyone_runs,
@@ -16,7 +17,6 @@ from activelabel.curation import (
     similarity_fiftyone,
     similarity_job,
 )
-from activelabel.errors import CodedError
 from activelabel.training.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")

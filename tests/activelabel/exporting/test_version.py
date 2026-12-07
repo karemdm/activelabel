@@ -11,7 +11,7 @@ import yaml
 from ann_helpers import make_manifest
 
 from activelabel.annotations.parsing import parse
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.exporting import version
 from activelabel.exporting.version import (
     check_export,

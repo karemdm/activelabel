@@ -6,9 +6,9 @@ import requests
 from api_client import make_client
 from import_fakes import FakeKeyring, FakeResp, FakeSession
 
-from activelabel import optional
 from activelabel.annotate import credentials
 from activelabel.annotate.base import ToolError
+from activelabel.core import optional
 from activelabel.importing import cvat_import
 from activelabel.sync import links
 from activelabel.tasks import Task

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from activelabel.annotate.base import AnnotationTool, ToolError
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
-from activelabel.optional import FIFTYONE, FIFTYONE_INSTALL
+from activelabel.core.optional import FIFTYONE, FIFTYONE_INSTALL
 
 OVERRIDES: dict[str, AnnotationTool] = {}  # tests register fakes here
 

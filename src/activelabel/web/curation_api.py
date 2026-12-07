@@ -11,11 +11,11 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from activelabel.core.errors import CodedError
 from activelabel.curation import issues, mistakenness_job, quality, uniqueness
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.distributions import distributions
 from activelabel.datasets import DatasetNotFound, DatasetStore
-from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs import Job, Progress
 from activelabel.labels import (

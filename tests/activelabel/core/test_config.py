@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 
 
 def test_from_env(tmp_path):

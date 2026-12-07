@@ -39,7 +39,7 @@ from collections.abc import Iterable
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.preannotate import KIND_TASK
 from activelabel.tasks import Task
 from activelabel.training.catalog import ModelSpec, get_model

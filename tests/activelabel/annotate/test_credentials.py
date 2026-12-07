@@ -5,7 +5,7 @@ import pytest
 from activelabel.annotate import credentials
 from activelabel.annotate import credentials as cred
 from activelabel.annotate.base import ToolError
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.storage import FORMAT_VERSION
 
 

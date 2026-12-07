@@ -15,7 +15,7 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 FAMILIES = ("torchvision", "timm", "smp", "transformers", "ultralytics")
 TASK_KINDS = ("classification", "detection", "semantic", "instance", "keypoints", "regression")

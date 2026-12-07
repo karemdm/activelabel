@@ -19,7 +19,7 @@ from typing import Any
 
 from activelabel import fiftyone_bridge
 from activelabel.annotate import sessions
-from activelabel.optional import FIFTYONE
+from activelabel.core.optional import FIFTYONE
 from activelabel.tasks import Task
 
 log = logging.getLogger(__name__)

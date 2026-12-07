@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from activelabel import annotations as ann
 from activelabel.attributes import as_text, effective_values
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.labels import (
     load_annotations,
 )

@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training.environment import TrainingEnvironment
 
 AUTO = "auto"

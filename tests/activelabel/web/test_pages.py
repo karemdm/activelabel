@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from frontend import js_source
 
 from activelabel.annotations.models import PROBLEMS
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.curation.issues import Thresholds
 from activelabel.i18n import messages
 from activelabel.web import pages

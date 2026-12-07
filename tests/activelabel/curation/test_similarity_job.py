@@ -5,9 +5,9 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv, wait_for
 
-from activelabel import optional
+from activelabel.core import optional
+from activelabel.core.errors import CodedError
 from activelabel.curation import embedding_models, issues, similarity, similarity_job
-from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.training.runner import TrainingRunner
 
