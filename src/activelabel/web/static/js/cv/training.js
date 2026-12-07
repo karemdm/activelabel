@@ -1120,7 +1120,7 @@ export function trainingPanel(page) {
       const missing = have ? need.filter((p) => !have.includes(p.toLowerCase().replace(/[-_.]+/g, '-'))) : need;
       const pkgs = !need.length ? '' : have && !missing.length ? t('tr.packages_ready', { list: need.join(', ') })
         : t('tr.packages_note', { list: missing.join(', ') });
-      modelNote.textContent = [tr(`tr.note.${m.family}`, ''), pkgs].filter(Boolean).join(' ');
+      modelNote.textContent = [tr(`tr.note.${m.family}`, ''), pkgs, st.env && st.env.build_mismatch ? t('tr.build_mismatch') : ''].filter(Boolean).join(' ');
     }
     /* `sizeOnly`: another size of the same architecture keeps every value the person chose and says nothing,
        unless a value had to go back to its default (#312, #632) */

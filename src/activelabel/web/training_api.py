@@ -36,7 +36,7 @@ from activelabel.training.config import (
     double_compensations,
     validate,
 )
-from activelabel.training.environment import TrainingEnvError, TrainingEnvironment
+from activelabel.training.environment import TrainingEnvError, TrainingEnvironment, torch_build_mismatch
 from activelabel.training.licences import (
     LICENCES,
     Licence,
@@ -404,8 +404,10 @@ def environment(model: str | None = None, state: AppState = STATE) -> dict[str, 
         state: The shared state of the application.
 
     Returns:
-        ``{exists, packages, gpu, devices, default_size}`` (plus ``missing`` and ``install_needed`` with
-        ``model``); ``default_size`` is the model size the dialog proposes first here (``n`` without a GPU,
+        ``{exists, build_mismatch, packages, gpu, devices, default_size}`` (plus ``missing`` and
+        ``install_needed`` with ``model``); ``build_mismatch`` is true when PyTorch is the CPU build and a
+        GPU with a supported CUDA exists (the next run replaces it); ``default_size`` is the model size the
+        dialog proposes first here (``n`` without a GPU,
         ``s`` on a GPU under 8 GB, ``m`` from 8 GB);
         ``devices`` are the device choices of this computer (``auto``, ``cpu``, ``cuda:N``, ``mps``).
     """
@@ -415,6 +417,7 @@ def environment(model: str | None = None, state: AppState = STATE) -> dict[str, 
     installed: dict[str, str] = env.installed() if exists else {}
     answer: dict[str, Any] = {
         "exists": exists,
+        "build_mismatch": torch_build_mismatch(installed, gpu),
         "packages": installed,
         "gpu": None if gpu is None else gpu.as_dict(),
         "devices": devices.available(env),
