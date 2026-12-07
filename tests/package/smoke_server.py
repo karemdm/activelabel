@@ -123,7 +123,9 @@ def main() -> int:
     print(f"package at {installed}")
     if "site-packages" not in installed.parts:
         raise SystemExit("this is not the installed package (is it an editable install?)")
-    with tempfile.TemporaryDirectory() as workspace:
+    # On Windows a child of the server can still hold logs/activelabel.log after the server exits; the
+    # pages were already checked, so a folder the runner cannot remove must not fail the test.
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
         env = {**os.environ, "ACTIVELABEL_WORKSPACE": workspace}
         server = subprocess.Popen([sys.executable, "-m", "activelabel.cli", "serve", "--port", port], env=env)
         try:
