@@ -48,9 +48,11 @@ export function breakableName(name) {
   return pieces.flatMap((piece, i) => (i < pieces.length - 1 ? [piece, el('wbr')] : [piece]));
 }
 
-/** Large selectable cards for the task. Returns {node, get, set}. */
+/** Large selectable cards for the task. Returns {node, get, set, setMode}; `setMode` tells the Segmentation card
+ *  which mode the project has (`semantic` describes regions by class instead of the outline of each object). */
 export function taskPicker(name, value) {
   let current = value || 'detection';
+  let segMode = 'instance';
   const node = el('div', { class: 'task-cards', role: 'radiogroup' });
   const draw = () => {
     fill(node,
@@ -69,17 +71,22 @@ export function taskPicker(name, value) {
           input,
           icon(task, 28),
           el('span', { class: 'task-card-title' }, taskName(task)),
-          el('span', { class: 'task-card-help' }, t(`task.${task}.help`)),
+          el('span', { class: 'task-card-help' }, t(task === 'segmentation' && segMode === 'semantic' ? 'task.segmentation.help.semantic' : `task.${task}.help`)),
         );
       }),
     );
   };
   draw();
-  return { node, get: () => current, set: (v) => { current = v; draw(); } };
+  return {
+    node, get: () => current, set: (v) => { current = v; draw(); },
+    setMode: (mode) => { segMode = mode; draw(); },
+  };
 }
 
-/* the type badge: the task colour (app.css .task-<type>) always with its icon and its name (#621) */
-export const taskBadge = (task) => el('span', { class: `badge task-badge task-${task}` }, icon(task, 14), taskName(task));
+/* the type badge: the task colour (app.css .task-<type>) always with its icon and its name (#621); a segmentation
+   project adds its mode (`instance` or `semantic`, #1080) */
+export const taskBadge = (task, mode = null) => el('span', { class: `badge task-badge task-${task}` }, icon(task, 14), taskName(task),
+  mode ? ` · ${t(`segmode.${mode}.badge`)}` : null);
 
 /** How far the annotation of a project is (its counts, as the API gives them), in a few words. */
 export function annotationStatus(c) {
