@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { SHOWN, barList, distributionsBlock, partBalance } = await import('../../../src/activelabel/web/static/js/cv/distributions.js');
 
 setMessages({
-  'dist.title': 'Distribution', 'dist.summary': '{annotated} of {total}; {without} none', 'dist.none': 'Nothing',
+  'dist.title': 'Distribution', 'dist.summary_one': '{annotated} of {n} image; {without} none', 'dist.summary_other': '{annotated} of {n} images; {without} none', 'dist.none': 'Nothing',
   'dist.objects_per_class': 'Objects per class', 'dist.images_per_class': 'Images per class', 'dist.classes_note': 'note',
   'dist.class_title_one': '{name}: {n} image; objects: {objects}', 'dist.class_title_other': '{name}: {n} images; objects: {objects}', 'dist.per_image': 'Per image', 'dist.per_image_note': 'n',
   'dist.box_sizes': 'Box sizes', 'dist.box_sizes_note': '{boxes} boxes', 'dist.area.tiny': 'Tiny', 'dist.class': 'Class',
@@ -39,7 +39,7 @@ test('a detection project shows classes, objects per image and box sizes', () =>
     box_area: [{ key: 'tiny', objects: 6 }, { key: 'odd', objects: 0 }],
   });
   assert.equal(texts(block, 'figcaption').join('|'), 'Objects per class|Per image|Box sizes');
-  assert.ok(block.textContent.includes('4 of 5; 1 none'));
+  assert.ok(block.textContent.includes('4 of 5 images; 1 none'));
   assert.deepEqual(texts(block.querySelectorAll('figure')[0], '.bar-value'), ['8 · 3', '2 · 1']);
   assert.deepEqual(texts(block.querySelectorAll('figure')[2], '.bar-label'), ['Tiny', 'odd']);  // a bucket with no text keeps its key
 });

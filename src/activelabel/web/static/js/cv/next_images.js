@@ -165,7 +165,7 @@ export function nextImagesBlock(page, ways) {
     } },
     ...data.runs.map((r) => el('option', { value: String(r.number), selected: r.number === form.run }, runText(r))),
     el('option', { value: '', selected: form.run == null }, t('al.run_none')));
-    const runHint = !data.runs.length ? t('al.no_runs') : run ? t('al.run_scored', { n: num(run.scored), pool: num(data.pool) }) : t('al.run_none_help');
+    const runHint = !data.runs.length ? t('al.no_runs') : run ? tn('al.run_scored', data.pool, { scored: num(run.scored) }) : t('al.run_none_help');
     const strategySel = run && run.strategies.length
       ? el('select', { id: 'al-strategy', class: 'tr-select', 'aria-describedby': 'al-strategy-hint', onchange: (e) => { form.strategy = e.target.value; result = null; draw(); } },
         ...run.strategies.map((s) => el('option', { value: s, selected: s === form.strategy }, tr(`al.strategy.${s}`, s))))
@@ -255,7 +255,7 @@ export function nextImagesBlock(page, ways) {
     fill(node,
       el('section', { class: 'pre-section', 'aria-labelledby': 'al-h' },
         el('h3', { id: 'al-h' }, t('al.title')),
-        el('p', { class: 'muted' }, t('al.intro', { pool: num(data.pool), done: num(data.annotated) })),
+        el('p', { class: 'muted' }, tn('al.intro', data.pool, { done: num(data.annotated) })),
         formNode(),
         resultNode()),
       reviewNode(),
