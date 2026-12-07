@@ -10,7 +10,7 @@ import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtDate, fmtDateTime, nf3, num, runName, t, tr } from '../shell/i18n.js';
+import { fmtDate, fmtDateTime, fmtMetric, num, runName, t, tr } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
 import { toastError } from '../shell/toast.js';
 import { emptyState, errorState, progressBar, statusBadge } from '../shell/widgets.js';
@@ -313,7 +313,7 @@ export function modelLine(answer) {
   const current = models.find((m) => m.number === (answer && answer.current));
   if (!current) return '';
   const value = ((current.results || {}).val || {})[current.metric];
-  return value == null ? `#${current.number}` : `#${current.number} · ${tr(`tr.metric.${current.metric}`, current.metric)} ${nf3.format(value)}`;
+  return value == null ? `#${current.number}` : `#${current.number} · ${tr(`tr.metric.${current.metric}`, current.metric)} ${fmtMetric(value)}`;
 }
 
 /** One number of a card: what it is above, the value in mono below. */

@@ -49,7 +49,7 @@ test('the table highlights the best value and lists the folded classes', () => {
   const node = compareTable({ id: 'x', title: 'Comparison', help: 'help', cols: [A, B], head: (c) => [`m${c.n}`], resultsOf: (c) => c.results });
   assert.deepEqual([...node.querySelectorAll('thead th')].map((th) => th.textContent), ['Metric', 'm1', 'm2']);
   assert.ok([...node.querySelectorAll('tr.cmp-group')].length >= 2);
-  assert.deepEqual([...node.querySelectorAll('td.best')].map((td) => td.textContent), ['0.9', '0.4', '0.9', '0.1']);
+  assert.deepEqual([...node.querySelectorAll('td.best')].map((td) => td.textContent), ['0.900', '0.400', '0.900', '0.100']);
   assert.match(node.querySelector('.cmp-zero summary').textContent, /1 class with 0/);
 });
 

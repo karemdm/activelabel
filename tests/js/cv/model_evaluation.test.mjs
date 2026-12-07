@@ -99,7 +99,7 @@ test('the class table lists each class, and its last column counts objects or im
   const objects = ev.classTable(DETECTION.classes, 'detection');
   assert.equal(objects.querySelectorAll('tbody tr').length, 2);
   assert.match(text(objects.querySelector('thead')), /Objects/);
-  assert.match(text(objects.querySelector('tbody tr')), /car0.90.50.6410/);
+  assert.match(text(objects.querySelector('tbody tr')), /car0.9000.5000.64010/);
   assert.match(text(ev.classTable(CLASSIFICATION.classes, 'classification').querySelector('thead')), /Images/);
   assert.equal(ev.classTable([], 'detection'), null);
 });
@@ -215,7 +215,7 @@ test('a finished evaluation shows its numbers, tables and the two ways on', () =
   assert.match(text(node), /Evaluation of m1/);
   assert.match(text(node), /Test of version 3 · 12 images/);
   assert.equal(node.querySelectorAll('.tr-stat').length, 4);
-  assert.match(text(node.querySelector('.tr-stats')), /Precision0\.8Recall0\.5F10\.615mAP0\.4/);
+  assert.match(text(node.querySelector('.tr-stats')), /Precision0\.800Recall0\.500F10\.615mAP0\.400/);
   assert.match(text(node), /8 found, 2 wrong, 8 missed/);
   assert.ok(node.querySelector('.md-eval-classes') && node.querySelector('.md-eval-matrix'));
   assert.match(text(node), /Choose eval_m1/);

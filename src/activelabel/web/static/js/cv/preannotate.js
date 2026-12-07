@@ -5,7 +5,7 @@ import { deviceName } from './names.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtDateTime, fmtMetric, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { blockedState } from '../shell/widgets.js';
@@ -201,7 +201,7 @@ export function preannotateBlock(page, hooks) {
       el('p', { class: 'muted' }, t(tk('pre.form_intro'))),
       el('div', { class: 'pre-form' },
         el('div', { class: 'field' }, el('label', { for: 'pre-model' }, t('pre.model')), modelSel,
-          model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: nf3.format(model.value) })) : null,
+          model && model.value != null ? el('p', { class: 'hint', id: 'pre-model-detail' }, t('pre.model_result', { metric: metricName(model.metric), value: fmtMetric(model.value) })) : null,
           /* an open-vocabulary model (#625) looks for the chosen classes by their names */
           model && model.open_vocabulary ? el('p', { class: 'hint', id: 'pre-model-open' }, t('pre.model_open_vocab')) : null,
           gone.length ? el('p', { class: 'hint', id: 'pre-model-hint' }, t('pre.model_missing_hint')) : null),

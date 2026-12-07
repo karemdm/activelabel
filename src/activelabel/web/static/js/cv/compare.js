@@ -4,7 +4,7 @@
  * row highlighted. The classes whose value is 0 (or missing) in every chosen column are folded away. */
 import { el, icon } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
-import { fmtBytes, nf3, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtBytes, fmtMetric, num, t, tn, tr } from '../shell/i18n.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
 /** Rows whose best value is the lowest: the loss and the error metrics (catalog.LOWER_IS_BETTER, #619). */
@@ -110,7 +110,7 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
   if (apart.some(Boolean)) warnings.push(t('cmp.old_oks'));
   if (new Set(newer).size > 1) warnings.push(t('cmp.mixed_oks'));
   const { groups, zeroClasses } = comparisonRows(cols, resultsOf, sizeOf);
-  const cell = (row, v, best) => el('td', { class: `num${best ? ' best' : ''}` }, v == null ? '—' : row.size ? fmtBytes(v) : nf3.format(v));
+  const cell = (row, v, best) => el('td', { class: `num${best ? ' best' : ''}` }, v == null ? '—' : row.size ? fmtBytes(v) : fmtMetric(v));
   const body = [];
   groups.forEach((g) => {
     if (!(g.rows.length === 1 && g.rows[0].size)) body.push(el('tr', { class: 'cmp-group' }, el('th', { scope: 'colgroup', colspan: String(cols.length + 1) }, g.title)));
