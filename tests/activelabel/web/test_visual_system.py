@@ -124,6 +124,13 @@ def test_type_has_no_uppercase_and_uses_mono_for_ids_and_metrics():
     mono = re.search(r"^\.project-id, ([^{]*)\{ font-family: var\(--font-mono\)", CSS, re.M)
     assert mono and ".thumb-name" in mono.group(1) and ".step-status" not in mono.group(1)
     assert re.search(r"^\.stat-tile dd \{[^}]*font-family: var\(--font-mono\)", CSS, re.M)
+    # #1081: on a phone the tiles wrap and every row fills the width
+    narrow = re.search(
+        r"@media \(max-width: 560px\) \{ \.stat-tiles \{([^}]*)\} \.stat-tiles > \.stat-tile \{([^}]*)\}", CSS
+    )
+    assert (
+        narrow and "display: flex; flex-wrap: wrap" in narrow.group(1) and "flex: 1 1 7rem" in narrow.group(2)
+    )
 
 
 def test_running_badges_and_info_toasts_are_neutral():

@@ -534,6 +534,8 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .stat-tile { display: flex; flex-direction: column-reverse; gap: 6px; padding: var(--space-4) var(--space-5); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
 .stat-tile dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-2xl); line-height: 1.1; font-weight: var(--weight-semibold); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .stat-tile dt { color: var(--text-secondary); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+/* narrow screens: the tiles wrap and each row fills the width (a lone last tile takes the whole row, #1081) */
+@media (max-width: 560px) { .stat-tiles { display: flex; flex-wrap: wrap; gap: var(--space-2); } .stat-tiles > .stat-tile { flex: 1 1 7rem; } }
 .stat-tile.is-attention { border-color: var(--warning-text); background: var(--warning-soft); }
 .stat-tile.is-link { position: relative; }
 .stat-tile.is-link:hover { border-color: var(--accent); }
