@@ -19,6 +19,12 @@ const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 /* where the last tab of a step is remembered, per project */
 const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
 
+/** The step and the tab of the address (`#images/tasks`): `['images', 'tasks']`; the tab is '' when there is none. */
+export function hashParts() {
+  const [step, tab = ''] = location.hash.replace('#', '').split('/');
+  return [step, tab];
+}
+
 /**
  * Remembers a tab of a step, so the project page opens on it (the settings page sends to a project's Integrity
  * tab this way, #867).
@@ -149,6 +155,7 @@ export function createStepper(page) {
    * scrolling, so the open tab is always in view (#867). */
   function tabsView(key, label, tabs, initial, groups = null) {
     const store = tabStore(projectId, key);
+    const [hashStep, hashTab] = hashParts();   // a link or a reload of "#images/tasks" opens that tab (#1054)
     let saved = null;
     try { saved = localStorage.getItem(store); } catch (err) { /* not remembered */ }
     let current = null;
@@ -161,9 +168,12 @@ export function createStepper(page) {
       add(list, box);
       return [gid, { box, labelId }];
     }));
-    function select(id, focus = false) {
+    /* `address`: a tab the person chose is a history entry (Back returns to the previous tab); the first one, a
+       hash that was followed and the tab that replaces a hidden one are not */
+    function select(id, focus = false, address = false) {
       if (!parts.has(id)) return;
       current = id;
+      if (address && ctx.tab === key && location.hash !== `#${key}/${id}`) history.pushState(null, '', `#${key}/${id}`);
       for (const [tid, part] of parts) {
         const on = tid === id;
         part.button.setAttribute('aria-selected', String(on));
@@ -181,7 +191,7 @@ export function createStepper(page) {
       const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: ids.length - 1 }[e.key];
       if (next == null) return;
       e.preventDefault();
-      select(ids[(next + ids.length) % ids.length], true);
+      select(ids[(next + ids.length) % ids.length], true, true);
     }
     const panes = tabs.map((tab) => {
       const id = `tab-${key}-${tab.id}`;
@@ -189,15 +199,17 @@ export function createStepper(page) {
       const group = boxes.get(tab.group);
       const button = el('button', {
         type: 'button', role: 'tab', id, class: 'step-tab', 'aria-controls': `${id}-pane`,
-        'aria-describedby': group ? group.labelId : null, onclick: () => select(tab.id), onkeydown: keys,
+        'aria-describedby': group ? group.labelId : null, onclick: () => select(tab.id, false, true), onkeydown: keys,
       }, tab.label, count);
       const pane = el('div', { role: 'tabpanel', id: `${id}-pane`, class: 'step-tab-pane', 'aria-labelledby': id }, ...tab.nodes);
       parts.set(tab.id, { button, pane, count });
       add(group ? group.box : list, button);
       return pane;
     });
-    select(parts.has(saved) ? saved : (typeof initial === 'function' ? initial() : initial) || tabs[0].id);
-    return {
+    const named = hashStep === key && hashTab !== '';   // an address with a tab: that one, or the first when it is unknown
+    const start = named ? (parts.has(hashTab) ? hashTab : tabs[0].id) : parts.has(saved) ? saved : (typeof initial === 'function' ? initial() : initial) || tabs[0].id;
+    select(start);
+    const view = {
       node: el('div', { class: 'tabs-view' }, list, ...panes),
       select,
       current: () => current,
@@ -214,6 +226,8 @@ export function createStepper(page) {
       /** a number next to a tab's name (hidden for null) */
       setCount: (id, n) => { const part = parts.get(id); if (!part) return; part.count.hidden = n == null; part.count.textContent = n == null ? '' : num(n); },
     };
+    ctx.subtabs[key] = view;
+    return view;
   }
 
   /* steps 2 and 3 work on the project's images: without images they only say so */
@@ -232,7 +246,9 @@ export function createStepper(page) {
   function showTab(step, scrollToPanel = false) {
     ctx.tab = step;
     /* a step the person opens is a history entry (Back goes to the previous step); the first one and redraws are not */
-    if (location.hash !== `#${step}`) history[ctx.shown ? 'pushState' : 'replaceState'](null, '', `#${step}`);
+    const sub = ctx.subtabs[step] ? ctx.subtabs[step].current() : null;
+    const address = sub ? `#${step}/${sub}` : `#${step}`;
+    if (location.hash !== address) history[ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
     ctx.shown = true;
     const noImages = step !== 'images' && step !== OVERVIEW && step !== 'models' && !hasImages();
     const noDataset = step === 'training' && !noImages && !ctx.datasetCount;

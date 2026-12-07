@@ -13,7 +13,7 @@ import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
 import { segModeOf, segModePicker } from './seg_mode.js';
 import { overviewPanel } from './overview.js';
-import { OVERVIEW, STEPS, createStepper } from './stepper.js';
+import { OVERVIEW, STEPS, createStepper, hashParts } from './stepper.js';
 import { trainingPanel } from './training.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
@@ -112,6 +112,7 @@ export function initProject() {
     openWhenDone: new Map(),  // job id -> the tab reserved for its App (or null)
     stopPolling: () => {},   // set when the activity strip is made
     panels: {},
+    subtabs: {},  // the tabs inside each step, by step (the address names the open one, #1054)
     weightless: new Set(),  // runs whose weights just went with a deleted model (until the list says has_weights: false)
     links: [],
     syncTool: {},
@@ -388,9 +389,9 @@ export function initProject() {
   if (sideSlot) fill(sideSlot, stepper);
   fill(root, headerBox, el('div', { class: 'project-body' }, sideSlot ? null : stepper, panelsBox), jobsBox);
   renderJobs();
-  const startHash = location.hash.replace('#', '');  // read before anything rewrites the address
+  const [startStep] = hashParts();  // read before anything rewrites the address
   /* no step in the address (or #overview) opens the overview (#861); the links to a step (#images...) still work */
-  ctx.tab = STEPS.includes(startHash) ? startHash : OVERVIEW;
+  ctx.tab = STEPS.includes(startStep) ? startStep : OVERVIEW;
   /* FiftyOne may not be installed (#218): its buttons say so once the server answered (#658) */
   ctx.editedWatchers.push(() => { if (ctx.project) renderHeader(); });
   refreshEdited(page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
@@ -417,11 +418,18 @@ export function initProject() {
   });
   /* a link to another step of this page (#annotations...) changes the step without reloading */
   window.addEventListener('hashchange', async () => {
-    const step = location.hash.replace('#', '');
-    if (!(STEPS.includes(step) || step === OVERVIEW) || step === ctx.tab) return;
+    const [step, tab] = hashParts();
+    if (!(STEPS.includes(step) || step === OVERVIEW)) return;
+    const tabs = ctx.subtabs[step];
+    /* the same step: only its tab may change (a link "#images/tasks", Back or Forward); an unknown tab is ignored */
+    if (step === ctx.tab) {
+      if (tabs && tab && tab !== tabs.current()) tabs.select(tab);
+      return;
+    }
     /* a window of the step left must not stay on top of the new one; a form with changes asks first, and
        "Keep editing" stays on this step (#852) */
-    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${ctx.tab}`); return; }
+    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${ctx.tab}${ctx.subtabs[ctx.tab] ? `/${ctx.subtabs[ctx.tab].current()}` : ''}`); return; }
+    if (tabs && tab) tabs.select(tab);
     showTab(step);
   });
 }

@@ -359,7 +359,7 @@ def test_changing_only_the_step_in_the_address_closes_the_open_windows():
         r"^( *)[^\n]*addEventListener\('hashchange', async \(\) => \{.*?\n\1\}\);", JS, re.S | re.M
     )
     assert handler and "if (!(await closeOpenDialogs()))" in handler.group(0)
-    assert "history.replaceState(null, '', `#${ctx.tab}`)" in handler.group(0)
+    assert "history.replaceState(null, '', `#${ctx.tab}" in handler.group(0)
     assert "dispatchEvent(new Event('cancel', { cancelable: true }))" in JS
 
 
