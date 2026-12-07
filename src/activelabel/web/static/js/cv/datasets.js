@@ -477,6 +477,8 @@ export function datasetsPanel(page) {
     // ratios
     const ratioBar = el('div', { class: 'ds-bar', 'aria-hidden': 'true' });
     const sumText = el('p', { class: 'ds-sum', role: 'status' });
+    /* the three shares stay linked, so changing one moves the others: say what moved, and that there is no test part (#1093) */
+    const adjustNote = el('p', { class: 'hint ds-adjust', role: 'status', hidden: true });
     const modeBox = el('div', { class: 'ds-ratios' });
     const raw = (inp) => wholeNumber(inp.value);   // as typed: a negative or a too big value stays visible
     const int = (inp) => { const n = raw(inp); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : NaN; };
@@ -509,30 +511,47 @@ export function datasetsPanel(page) {
           ? el('div', { class: 'ds-nums' }, field(t('ds.pct_train'), train), field(t('ds.pct_val'), val), field(t('ds.pct_test'), test))
           : el('div', { class: 'ds-nums' }, field(t('ds.k'), kInput), field(t('ds.pct_test'), ktestInput)),
         st.mode === 'split' && !kOff() ? null : kHelp,
-        ratioBar, sumText);
+        ratioBar, sumText, adjustNote);
       drawRatios();
     }
-    /* the three percentages stay linked: changing one adjusts the next so the sum is 100 */
+    /* the three percentages stay linked: changing one adjusts the next so the sum is 100; the note says what moved */
+    function linkShares(apply) {
+      const before = [int(val), int(test)];
+      apply();
+      const after = [int(val), int(test)];
+      const moved = before[0] !== after[0] || before[1] !== after[1];
+      adjustNote.textContent = [
+        moved ? t('ds.adjusted', { val: after[0], test: after[1] }) : '',
+        after[1] === 0 ? t('ds.no_test') : '',
+      ].filter(Boolean).join(' ');
+      adjustNote.hidden = !adjustNote.textContent;
+    }
     train.addEventListener('input', () => {
       const a = int(train);
       if (Number.isNaN(a)) return;
-      const v = Math.min(int(val) || 0, 100 - a);
-      val.value = String(v);
-      test.value = String(100 - a - v);
+      linkShares(() => {
+        const v = Math.min(int(val) || 0, 100 - a);
+        val.value = String(v);
+        test.value = String(100 - a - v);
+      });
     });
     val.addEventListener('input', () => {
       const v = int(val);
       if (Number.isNaN(v)) return;
-      const m = Math.min(v, 100 - (int(train) || 0));
-      if (m !== v) val.value = String(m);
-      test.value = String(100 - (int(train) || 0) - m);
+      linkShares(() => {
+        const m = Math.min(v, 100 - (int(train) || 0));
+        if (m !== v) val.value = String(m);
+        test.value = String(100 - (int(train) || 0) - m);
+      });
     });
     test.addEventListener('input', () => {
       const x = int(test);
       if (Number.isNaN(x)) return;
-      const m = Math.min(x, 100 - (int(train) || 0));
-      if (m !== x) test.value = String(m);
-      val.value = String(100 - (int(train) || 0) - m);
+      linkShares(() => {
+        const m = Math.min(x, 100 - (int(train) || 0));
+        if (m !== x) test.value = String(m);
+        val.value = String(100 - (int(train) || 0) - m);
+      });
     });
 
     /* the request body, or the reason it cannot be sent */
@@ -683,7 +702,7 @@ export function datasetsPanel(page) {
       allowBox.checked = false;  // a new choice of proportions needs a new "create anyway"
       st.blocked = false;
       const opts = options();
-      create.disabled = !!opts.error;
+      create.disabled = true;   // off while the preview is worked out (the answer turns it on, see syncCreate)
       if (opts.error) { showMsg(opts.error, 'ds-error'); return; }
       showMsg(t('ds.previewing'));
       timer = setTimeout(runPreview, 400);

@@ -1193,6 +1193,8 @@
   "ds.pct_test": "Teste %",
   "ds.k": "Folds (K)",
   "ds.sum": "Total: {n}%",
+  "ds.adjusted": "Validação e teste foram ajustados para somar 100%: {val}% e {test}%.",
+  "ds.no_test": "Não há parte de teste: a versão não terá imagens separadas para a nota final.",
   "ds.kfold_sum_one": "{n} fold divide {train}% · teste {test}%",
   "ds.kfold_sum_other": "{n} folds dividem {train}% · teste {test}%",
   "ds.kfold_sum_nok": "Os folds dividem {train}% · teste {test}%",
