@@ -528,7 +528,8 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
   globalThis.fetch = async (url, init = {}) => {
     const path = url.split('?')[0];
     if (init.method === 'POST') posts.push([path, JSON.parse(init.body)]);
-    const body = path.endsWith('/images') ? { total: 0, items: [] }
+    const names = url.includes('ids=') ? [{ id: 'a', name: 'street_01.jpg' }, { id: 'b', name: 'street_01_copy.jpg' }] : [];
+    const body = path.endsWith('/images') ? { total: names.length, items: names }
       : path.endsWith('/curation/keep') ? summary('b', 'manual')
       : path.endsWith('/curation') ? summary('a', 'area') : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -548,6 +549,10 @@ test('#865: the near duplicates show their groups, the image kept and why, and "
     assert.match(groups.textContent, /1 group/);
     assert.match(groups.querySelector('.cur-group-reason').textContent, /Kept: larger area/);
     assert.ok(groups.querySelector('[data-image="a"]').classList.contains('is-kept'));
+    /* #1165: each image shows its file name, which is also its alt text and names its button */
+    assert.equal(groups.querySelector('[data-image="b"] .cur-group-name').textContent, 'street_01_copy.jpg');
+    assert.equal(groups.querySelector('[data-image="b"] img').alt, 'street_01_copy.jpg');
+    assert.equal(groups.querySelector('[data-image="b"] button').getAttribute('aria-label'), 'Keep this one: street_01_copy.jpg');
     groups.querySelector('[data-image="b"] button').click();
     await wait();
     assert.deepEqual(posts, [['/api/projects/6/curation/keep', { image: 'b' }]]);
