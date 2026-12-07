@@ -29,8 +29,8 @@ from typing import Any
 import cv2
 import numpy as np
 
+from activelabel.core.errors import CodedError
 from activelabel.datasets import common_count
-from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs import QUEUED
 from activelabel.labels import (

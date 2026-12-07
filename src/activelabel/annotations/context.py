@@ -9,7 +9,7 @@ from typing import Any
 from activelabel.annotations.models import PROBLEMS, ParseResult, Problem
 from activelabel.annotations.target import VideoTarget
 from activelabel.attributes import infer_specs, merge_specs
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels import Label, Point, clamp01
 

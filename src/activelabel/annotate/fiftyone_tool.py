@@ -7,8 +7,8 @@ from typing import Any
 from activelabel import fiftyone_bridge
 from activelabel.annotate.base import Pulled, Sent, ToolError, ToolSettings, need_dataset
 from activelabel.annotate.fo_labels import labels_and_notes
+from activelabel.core.optional import F
 from activelabel.labels import Label
-from activelabel.optional import F
 from activelabel.projects import Project
 
 

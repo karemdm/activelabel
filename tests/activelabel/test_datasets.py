@@ -5,6 +5,7 @@ from collections import Counter
 
 import pytest
 
+from activelabel.core.errors import CodedError
 from activelabel.curation.issues import curation_path
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.datasets import (
@@ -20,7 +21,6 @@ from activelabel.datasets import (
     regression_strata,
     value_bins,
 )
-from activelabel.errors import CodedError
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.projects import ProjectStore

@@ -5,8 +5,8 @@ temporary file and then the routes copy them into the workspace. Without a limit
 before any check of the content runs. :class:`BodyLimit` answers before the body is read:
 
 * ``body_too_large`` (HTTP 413): a ``Content-Length`` above ``ACTIVELABEL_MAX_UPLOAD_MB``
-  (:attr:`activelabel.config.Settings.max_upload_mb`), or a body without ``Content-Length`` (chunked) that
-  goes past it while it is read;
+  (:attr:`activelabel.core.config.Settings.max_upload_mb`), or a body without ``Content-Length`` (chunked)
+  that goes past it while it is read;
 * ``not_enough_disk`` (HTTP 507): a ``Content-Length`` larger than the free space of the workspace or of the
   temporary folder, minus :data:`DISK_RESERVE_BYTES` kept free for the rest of the system.
 

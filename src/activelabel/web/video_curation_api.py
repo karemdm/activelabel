@@ -11,11 +11,11 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from activelabel import fiftyone_bridge
-from activelabel.constants import ACTIVE, DATASET_STEPS, EXCLUDED, PROGRESS_STEPS
+from activelabel.core.constants import ACTIVE, DATASET_STEPS, EXCLUDED, PROGRESS_STEPS
+from activelabel.core.errors import CodedError
 from activelabel.curation import video_clips
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.curation.uniqueness import UniquenessStore
-from activelabel.errors import CodedError
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore
 from activelabel.jobs import Progress

@@ -12,8 +12,8 @@ from typing import Any
 
 import yaml
 
-from activelabel.errors import CodedError
-from activelabel.textcheck import message_of
+from activelabel.core.errors import CodedError
+from activelabel.core.textcheck import message_of
 from activelabel.training import augmentations
 from activelabel.training.catalog import METRICS, STARTS, TILE_KINDS, TILE_PARAM_NAMES, ModelSpec, get_model
 from activelabel.training.workers import imbalance
@@ -39,7 +39,7 @@ KEYS = (
 
 
 class ConfigError(CodedError):
-    """The configuration is not valid (a :class:`~activelabel.errors.CodedError`: the message is readable)."""
+    """The configuration is not valid (a :class:`~activelabel.core.errors.CodedError`, readable)."""
 
 
 @dataclass

@@ -10,7 +10,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.web import body_limit
 from activelabel.web.app import create_app
 from activelabel.web.body_limit import MB, BodyLimit, free_bytes, upload_folders

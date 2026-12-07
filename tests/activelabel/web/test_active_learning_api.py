@@ -6,7 +6,7 @@ from api_client import make_client, upload
 from sample_images import make_image
 
 from activelabel.active_learning import signals
-from activelabel.constants import EXCLUDED
+from activelabel.core.constants import EXCLUDED
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels import AnnotationSet, Label, save_annotations

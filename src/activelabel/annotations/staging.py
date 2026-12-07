@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import IO, Any, BinaryIO
 
 from activelabel.annotations.folders import folder_classes
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 STAGING = "staging"
 #: ``staging/<token>.report.json``: the report of a check, beside the folder (no upload can clash).

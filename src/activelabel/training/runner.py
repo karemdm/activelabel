@@ -42,8 +42,8 @@ from pathlib import Path
 from typing import IO, Any
 
 from activelabel import __version__, preannotate
+from activelabel.core.errors import CodedError
 from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
-from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Job, JobFunction, JobManager, Progress
 from activelabel.keypoints import schema_for, sigmas_for

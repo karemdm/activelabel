@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.projects import (
     Project,
     ProjectNotFound,

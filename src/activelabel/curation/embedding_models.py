@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 #: Packages every embedding network needs in the training environment.
 BASE_PACKAGES = ("torch", "torchvision", "pillow", "numpy")

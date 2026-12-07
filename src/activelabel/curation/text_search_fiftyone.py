@@ -12,8 +12,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from activelabel.core.optional import F, fo
 from activelabel.curation import fiftyone_runs
-from activelabel.optional import F, fo
 
 SEARCH_FIELD = "text_search"
 SEARCH_VIEW = "curation - text search"

@@ -37,7 +37,7 @@ LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 LIVE = ("open", "pulled")  # sessions that can be pulled
 TIMEOUT = 10.0  # seconds for one call to the server
 PULL_WAIT = 300.0  # seconds to wait for the pull job
-FINISHED = ("done", "failed", "cancelled")  # states of a finished job (activelabel.constants)
+FINISHED = ("done", "failed", "cancelled")  # states of a finished job (activelabel.core.constants)
 TIMED_OUT = "timeout"
 #: Seconds to wait before reading the edits again when none came back: the App saves an edit a moment after
 #: the mouse is released, so a click on the button right after a drag can come first.

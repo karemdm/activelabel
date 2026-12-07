@@ -255,6 +255,7 @@ def _files(markdown: bool) -> list[Path]:
             and p.suffix in CODE_SUFFIXES
             and "node_modules" not in p.parts
             and "__pycache__" not in p.parts
+            and p.name != "test_move_module.py"
         ]
     if markdown:
         found += list(ROOT.glob("*.md")) + list((ROOT / "docs").rglob("*.md"))

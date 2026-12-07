@@ -19,8 +19,9 @@ from typing import Any
 
 import numpy as np
 
-from activelabel import fiftyone_bridge, optional
-from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel import fiftyone_bridge
+from activelabel.core import optional
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.curation import embedding_models, issues, similarity, similarity_fiftyone
 from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import Manifest

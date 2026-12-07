@@ -4,9 +4,9 @@ from api_client import make_client
 from make_video import make_video
 
 from activelabel import fiftyone_bridge
+from activelabel.core.errors import CodedError
 from activelabel.curation import similarity, uniqueness
 from activelabel.curation.video_clips import THIN_REASON
-from activelabel.errors import CodedError
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.tasks import Task
 from activelabel.web import video_curation_api

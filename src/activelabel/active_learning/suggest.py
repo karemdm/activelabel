@@ -21,9 +21,9 @@ from typing import Any
 import numpy as np
 
 from activelabel.active_learning import diversity, signals, uncertainty
-from activelabel.constants import DONE
+from activelabel.core.constants import DONE
+from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import SimilarityStore
-from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels import is_preannotation, load_annotations
 from activelabel.preannotate import PreannotationStore, image_state

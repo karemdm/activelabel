@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import Request
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Job, JobManager
 from activelabel.projects import Project, ProjectNotFound, ProjectStore

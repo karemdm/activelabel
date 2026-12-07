@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 if sys.platform == "win32":
     import msvcrt

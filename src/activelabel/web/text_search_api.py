@@ -12,9 +12,9 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from activelabel.core.errors import CodedError
 from activelabel.curation import embedding_models, similarity, similarity_job, text_search, text_search_job
 from activelabel.curation.state_store import JobRunning
-from activelabel.errors import CodedError
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
 

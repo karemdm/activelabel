@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from activelabel import box_masks
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.video import MAX_TASK_FRAMES
 from activelabel.projects import Project
 from activelabel.tasks import Task

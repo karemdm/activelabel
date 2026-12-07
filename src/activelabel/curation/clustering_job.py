@@ -16,11 +16,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel import fiftyone_bridge, optional
-from activelabel.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel import fiftyone_bridge
+from activelabel.core import optional
+from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.errors import CodedError
 from activelabel.curation import fiftyone_runs, similarity, similarity_job
 from activelabel.curation.state_store import ToolJob
-from activelabel.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.projects import Project

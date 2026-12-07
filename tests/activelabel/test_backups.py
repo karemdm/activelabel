@@ -11,7 +11,7 @@ from activelabel.backups import (
     prune_backups,
     restore_backup,
 )
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.labels import AnnotationSet, Label, annotations_path, load_annotations, save_annotations
 from activelabel.projects import ProjectStore
 from activelabel.tasks import Task

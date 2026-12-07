@@ -9,9 +9,9 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from activelabel import optional
+from activelabel.core import optional
+from activelabel.core.errors import CodedError
 from activelabel.curation.state_store import JobRunning
-from activelabel.errors import CodedError
 from activelabel.storage import DamagedFile
 from activelabel.web.errors import (
     ApiError,

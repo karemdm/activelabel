@@ -21,9 +21,9 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.core.errors import CodedError
 from activelabel.curation.quality import hamming
 from activelabel.curation.similarity import PAIR_LIMIT, SimilarityStore
-from activelabel.errors import CodedError
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs import Progress
 from activelabel.labels import is_preannotation, load_annotations_readonly

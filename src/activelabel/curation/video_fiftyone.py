@@ -21,11 +21,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.optional import F, fo
 from activelabel.curation import video_clips
 from activelabel.images.manifest import ImageRecord
 from activelabel.images.video import VideoInfo, VideoStore
 from activelabel.labels import Label
-from activelabel.optional import F, fo
 
 VIDEO_SUFFIX = "-videos"
 VIEW_PREFIX = "video - "

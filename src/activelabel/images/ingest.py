@@ -23,7 +23,7 @@ from typing import IO, Any, BinaryIO
 
 from PIL import Image, ImageOps
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs import Cancelled, Progress

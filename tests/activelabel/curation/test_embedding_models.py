@@ -1,7 +1,7 @@
 import pytest
 
+from activelabel.core.errors import CodedError
 from activelabel.curation import embedding_models
-from activelabel.errors import CodedError
 
 
 def test_the_default_is_the_small_torchvision_network():

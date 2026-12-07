@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.storage import now, read_json, write_json
 from activelabel.training.config import RunConfig

@@ -3,7 +3,7 @@ import uuid
 import fiftyone as fo
 import pytest
 
-from activelabel.constants import ACTIVE, EXCLUDED
+from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.curation import video_fiftyone as vf
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels import Label

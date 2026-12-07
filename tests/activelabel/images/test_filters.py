@@ -2,7 +2,7 @@
 
 import pytest
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images import filters
 from activelabel.images.filters import (
     Facts,

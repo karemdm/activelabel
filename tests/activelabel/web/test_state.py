@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState

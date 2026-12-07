@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import logging
 
+from activelabel.core.optional import fo
 from activelabel.curation.similarity_fiftyone import BRAIN_KEY
-from activelabel.optional import fo
 
 log = logging.getLogger(__name__)
 

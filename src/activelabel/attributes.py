@@ -30,9 +30,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
+from activelabel.core.textcheck import has_control_characters
 from activelabel.labels import Label
-from activelabel.textcheck import has_control_characters
 
 AttributeValue = str | float | bool
 TYPES = ("text", "number", "bool", "choice")

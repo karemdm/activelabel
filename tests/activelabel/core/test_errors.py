@@ -1,6 +1,6 @@
 import pytest
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 
 def test_a_coded_error_keeps_its_code_message_and_params():

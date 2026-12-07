@@ -16,10 +16,10 @@ from importlib.util import find_spec
 from typing import Any
 
 from activelabel import fiftyone_bridge
+from activelabel.core.errors import CodedError
+from activelabel.core.optional import F, fo
 from activelabel.curation import fiftyone_runs
-from activelabel.errors import CodedError
 from activelabel.labels import Label
-from activelabel.optional import F, fo
 from activelabel.tasks import Task
 
 #: Tasks the evaluation handles (keypoints and regression have no evaluation in FiftyOne's App here).

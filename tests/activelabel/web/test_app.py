@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from activelabel import web
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.web.app import create_app
 from activelabel.web.state import AppState
 

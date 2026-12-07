@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.constants import ACTIVE, EXCLUDED
+from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.storage import read_json, write_json
 
 _LOCKS: dict[Path, threading.RLock] = {}

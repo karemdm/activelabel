@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from importlib import metadata
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 try:
     import fiftyone as fo

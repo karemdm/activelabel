@@ -22,8 +22,8 @@ from collections import Counter, OrderedDict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from activelabel.core.errors import CodedError
 from activelabel.curation.distributions import AREA_BUCKETS, COUNT_BUCKETS
-from activelabel.errors import CodedError
 from activelabel.labels import AnnotationSet, Label
 from activelabel.tasks import Task
 

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training.config import RunConfig
 from activelabel.training.runs import MAX_NAME, MAX_NOTE, MAX_TAG, MAX_TAGS, RunBusy, RunNotFound, RunStore
 

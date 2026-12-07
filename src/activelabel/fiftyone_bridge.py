@@ -48,6 +48,7 @@ from activelabel import fiftyone_plugin
 from activelabel.annotate import sessions
 from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
 from activelabel.attributes import AttributeSpec, clean_label
+from activelabel.core.optional import ActiveFields, F, SidebarGroupDocument, fo, to_slug
 from activelabel.curation import video_fiftyone
 from activelabel.curation.fiftyone_workspace import save_workspace
 from activelabel.curation.issues import ISSUES, NEAR_DUPLICATE, flagged_duplicates, load_duplicate_of
@@ -56,7 +57,6 @@ from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import image_tags, load_tags
 from activelabel.images.video import VideoStore
 from activelabel.labels import AnnotationSet, Label, image_values
-from activelabel.optional import ActiveFields, F, SidebarGroupDocument, fo, to_slug
 from activelabel.preannotate import is_preannotation
 from activelabel.projects import Project
 from activelabel.sync.links import label_hash

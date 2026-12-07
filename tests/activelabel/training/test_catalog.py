@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from activelabel import i18n
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training import catalog
 from activelabel.training.catalog import (
     COMMON_PARAMS,

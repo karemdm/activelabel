@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training.catalog import get_model
 from activelabel.training.licences import (
     LICENCES,

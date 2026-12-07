@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.active_learning import diversity, rounds, suggest, uncertainty
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ACTIVE
 from activelabel.training.catalog import lower_is_better
 from activelabel.training.models import ModelNotFound, ModelStore

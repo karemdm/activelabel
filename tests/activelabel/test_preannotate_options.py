@@ -7,7 +7,7 @@ import math
 import pytest
 
 from activelabel import preannotate_options as po
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 
 
 def names(kind: str) -> list[str]:

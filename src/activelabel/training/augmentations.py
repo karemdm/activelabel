@@ -16,8 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from activelabel.errors import CodedError
-from activelabel.textcheck import message_of
+from activelabel.core.errors import CodedError
+from activelabel.core.textcheck import message_of
 from activelabel.training.catalog import ParamSpec
 
 PRESETS_NAMES = ("none", "light", "standard", "strong")
@@ -32,7 +32,7 @@ ALL_KINDS = CLASSIFICATION + OBJECTS + REGRESSION
 
 
 class AugmentationError(CodedError):
-    """The list of techniques is not valid (a :class:`~activelabel.errors.CodedError`: readable message)."""
+    """The list of techniques is not valid (a :class:`~activelabel.core.errors.CodedError`, readable)."""
 
 
 def _p(

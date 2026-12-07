@@ -4,7 +4,8 @@ import fiftyone as fo
 import pytest
 from api_client import make_client
 
-from activelabel import fiftyone_bridge, optional
+from activelabel import fiftyone_bridge
+from activelabel.core import optional
 from activelabel.curation import fiftyone_runs, similarity_fiftyone
 
 pytestmark = pytest.mark.integration

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import keyring
 
 from activelabel.annotate.base import TOOLS, ToolError, ToolSettings
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.storage import read_json, write_json
 
 SERVICE = "activelabel"

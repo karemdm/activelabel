@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel import preannotate, preannotate_options
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.training import devices
 from activelabel.training.catalog import get_model
 from activelabel.training.licences import LicenceNotAccepted, LicenceStore, licences_of_packages

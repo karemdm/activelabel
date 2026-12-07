@@ -12,12 +12,12 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from activelabel.core.textcheck import message_of
 from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.i18n import pick_language
 from activelabel.jobs import DONE
 from activelabel.projects import SEGMENTATION_MODES, Project
 from activelabel.storage import now
-from activelabel.textcheck import message_of
 from activelabel.training import augmentations, devices, plan
 from activelabel.training.catalog import (
     COMMON_PARAMS,

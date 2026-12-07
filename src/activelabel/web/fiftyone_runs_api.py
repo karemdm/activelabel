@@ -6,7 +6,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from activelabel import fiftyone_bridge, optional
+from activelabel import fiftyone_bridge
+from activelabel.core import optional
 from activelabel.curation import fiftyone_runs
 from activelabel.web.errors import ApiError, need_fiftyone
 from activelabel.web.state import AppState, get_state

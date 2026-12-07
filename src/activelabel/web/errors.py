@@ -18,12 +18,12 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.annotate.base import ToolError
+from activelabel.core.errors import CodedError
+from activelabel.core.optional import FeatureMissing, require_fiftyone
+from activelabel.core.textcheck import message_of
 from activelabel.curation.state_store import JobRunning
-from activelabel.errors import CodedError
 from activelabel.jobs import database_failure
-from activelabel.optional import FeatureMissing, require_fiftyone
 from activelabel.storage import DamagedFile
-from activelabel.textcheck import message_of
 
 
 class ApiError(HTTPException):
@@ -44,7 +44,7 @@ class ApiError(HTTPException):
 
 
 def bad_request(exc: Exception) -> HTTPException:
-    """HTTP 400 for a rejected input (keeps the code of a :class:`~activelabel.errors.CodedError`).
+    """HTTP 400 for a rejected input (keeps the code of a :class:`~activelabel.core.errors.CodedError`).
 
     A job that is already queued or running (:class:`~activelabel.curation.state_store.JobRunning`) is a
     conflict: HTTP 409.

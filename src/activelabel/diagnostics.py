@@ -1,7 +1,7 @@
 """The diagnostics package: one zip with what helps to understand a problem, without secrets (#849).
 
-It holds the server log (:mod:`activelabel.server_log`), the versions and installed parts, ``format.json``,
-``queue.json``, the jobs of this run of the server, the integrity check of every project
+It holds the server log (:mod:`activelabel.core.server_log`), the versions and installed parts,
+``format.json``, ``queue.json``, the jobs of this run of the server, the integrity check of every project
 (:func:`activelabel.integrity.check_project`), the ``ACTIVELABEL_*`` and ``FIFTYONE_*`` variables, and from
 the training environment its ``install.log``, ``env.json``, ``pip freeze`` and device data.
 
@@ -28,9 +28,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel import __version__
+from activelabel.core.server_log import LOG_DIR
 from activelabel.integrity import check_project
 from activelabel.migrations import WORKSPACE_FILE
-from activelabel.server_log import LOG_DIR
 from activelabel.training.environment import TrainingEnvironment, capture
 
 MASK = "***"

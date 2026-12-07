@@ -23,10 +23,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.errors import CodedError
 from activelabel.curation.issues import curation_path, load_duplicate_of
 from activelabel.curation.leaks import find_leaks
 from activelabel.curation.similarity import SimilarityStore
-from activelabel.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.video import VideoStore
 from activelabel.labels import (

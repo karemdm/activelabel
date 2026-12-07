@@ -17,8 +17,8 @@ from activelabel.annotate import credentials, edited, sessions
 from activelabel.annotate import diff as diffing
 from activelabel.annotate.base import TOOLS, Pulled, ToolError, ToolSettings
 from activelabel.annotate.registry import get_tool
-from activelabel.constants import DATASET_STEPS, PROGRESS_STEPS
-from activelabel.errors import CodedError
+from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
+from activelabel.core.errors import CodedError
 from activelabel.jobs import Progress
 from activelabel.labels import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.projects import Project

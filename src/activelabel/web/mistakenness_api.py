@@ -7,8 +7,8 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from activelabel.core.errors import CodedError
 from activelabel.curation import mistakenness_job
-from activelabel.errors import CodedError
 from activelabel.training import devices
 from activelabel.training.models import ModelNotFound
 from activelabel.training.processes import RunnerError

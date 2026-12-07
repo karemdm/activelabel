@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope, Send
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.web.app import create_app
 from activelabel.web.guard import LocalOnly, origin_address, split_host
 

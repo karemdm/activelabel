@@ -10,8 +10,8 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.constants import EXCLUDED
-from activelabel.errors import CodedError
+from activelabel.core.constants import EXCLUDED
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled
 from activelabel.training import own_checks, own_models

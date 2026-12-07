@@ -17,8 +17,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.errors import CodedError
 from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
-from activelabel.errors import CodedError
 from activelabel.storage import now, read_json, write_json
 from activelabel.training.catalog import EXPORT_FORMATS, get_model
 from activelabel.training.own_models import FILES as OWN_FILE_NAMES

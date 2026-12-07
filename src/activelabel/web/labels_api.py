@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from activelabel import fiftyone_bridge
 from activelabel.annotations.edit import image_labels, save_image_labels
 from activelabel.attributes import clean_label
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.fiftyone_names import recorded_name
 from activelabel.labels import Label
 from activelabel.tasks import Task

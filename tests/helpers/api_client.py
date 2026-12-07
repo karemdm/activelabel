@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from activelabel.config import Settings
+from activelabel.core.config import Settings
 from activelabel.web import (
     active_learning_api,
     annotate_api,

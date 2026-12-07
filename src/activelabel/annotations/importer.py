@@ -22,7 +22,7 @@ from activelabel.annotations.validation import (
 )
 from activelabel.attributes import clean_label, merge_specs, specs_of
 from activelabel.backups import make_backup
-from activelabel.errors import CodedError
+from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.keypoints import check_schema, infer_pairs
 from activelabel.labels import (
@@ -248,9 +248,9 @@ def apply(
 
     Raises:
         ValueError: unknown action or mode, action not allowed for these files (all three
-            :class:`~activelabel.errors.CodedError`), nothing to import,
+            :class:`~activelabel.core.errors.CodedError`), nothing to import,
             or merge into labels of another task, or class names the project cannot hold
-            (:class:`~activelabel.errors.CodedError`).
+            (:class:`~activelabel.core.errors.CodedError`).
     """
     if action not in ACTIONS:
         raise CodedError("annotation_action_unknown", f"Unknown action: {action}", action=str(action))
