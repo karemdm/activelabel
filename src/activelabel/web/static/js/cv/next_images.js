@@ -1,3 +1,4 @@
+// @ts-check
 /* Next images, a tab of the Annotations step (#149): the active-learning cycle in one place. It suggests the next
  * images to annotate (the most uncertain for a model, from a pre-annotation run, spread over the similarity map),
  * opens them in Images or in FiftyOne as a new round, orders the review of pre-annotations by confidence, and shows

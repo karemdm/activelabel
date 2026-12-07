@@ -32,8 +32,8 @@ test('every field of the page state is declared in Ctx and created with the stat
   }
 });
 
-test('every module of shell/ is checked by tsc (#854)', () => {
-  const dir = join(JS.pathname.replace(/^\/([A-Za-z]:)/, '$1'), 'shell');
-  const unchecked = readdirSync(dir).filter((name) => name.endsWith('.js') && !readFileSync(join(dir, name), 'utf8').startsWith('// @ts-check'));
-  assert.deepEqual(unchecked, []);
+test('every module of the interface is checked by tsc (#854)', () => {
+  const root = JS.pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const unchecked = sources(root).filter((path) => !readFileSync(path, 'utf8').startsWith('// @ts-check'));
+  assert.deepEqual(unchecked.map((path) => path.slice(root.length + 1)), []);
 });
