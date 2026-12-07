@@ -2947,7 +2947,7 @@
   "al.empty_share": "Images without detections",
   "al.empty_share_none": "None",
   "al.empty_share_pct": "{pct} % of the batch",
-  "al.empty_share_help": "Images where the model found no object score 0 and are never ranked; this keeps part of the batch for them, spread by the diversity.",
+  "al.empty_share_help": "Images where the model found no object have an uncertainty of 0: they sit at the end of the ranking and only enter the batch when the others cannot fill it. This option keeps part of the batch for them, spread by the diversity.",
   "al.empty_share_text": "{pct} % without detections",
   "al.empty_count": "{n} of them without any detection.",
   "al.diversity": "Diversity",

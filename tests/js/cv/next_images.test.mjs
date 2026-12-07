@@ -163,3 +163,12 @@ test('without runs a link leads to the pre-annotation tab', async () => {
   assert.equal(made.node.querySelector('#al-run').value, '');
   made.node.remove();
 });
+
+test('#1109: the help of the share of images without detections says they fill the batch when the others cannot', async () => {
+  const det = { ...RUN, kind: 'detection', strategies: ['object_entropy'] };
+  const made = block();
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [det] } }, () => made.load());
+  assert.match(made.node.textContent, /only enter the batch when the others cannot fill it/);
+  assert.doesNotMatch(made.node.textContent, /never ranked/);
+  made.node.remove();
+});
