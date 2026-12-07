@@ -6,6 +6,7 @@ import { boxMasksBlock } from './box_masks.js';
 import { taskName } from './names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
+import { classColour } from './viewer_labels.js';
 import { annotateBlock } from '../integrations/external.js';
 import { toolName } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
@@ -306,9 +307,9 @@ export function annotationsPanel(page) {
         tile(t('ann.tile_images'), images), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
         waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
       waitingNote,
-      waitingReview ? null : nextStep(t('step.curation'), () => page.showTab('curation', true)),
-      classes.length ? classBars(classes) : el('span'),
-      attributeBars(data.attribute_counts || {}));
+      classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(ctx.project.classes, name)) : el('span'),
+      attributeBars(data.attribute_counts || {}),
+      waitingReview ? null : nextStep(t('step.curation'), () => page.showTab('curation', true)));
   }
 
   /* how many labels have each value of each label attribute (#702), with the class bars' look */
@@ -320,10 +321,11 @@ export function annotationsPanel(page) {
         classBars(Object.entries(values).map(([value, count]) => ({ name: valueLabel(value), count })), name))));
   }
 
-  /* the classes with their counts: the biggest few, a search and "see all" when there are many */
+  /* the classes with their counts: the biggest few, a search and "see all" when there are many; `colourOf` gives a
+   * bar the colour of its class, as in the gallery and the viewer (attribute values keep the accent) */
   const BARS_SHOWN = 8;
   const BARS_SEARCH_FROM = 12;
-  function classBars(classes, title = t('ann.classes_title')) {
+  function classBars(classes, title = t('ann.classes_title'), colourOf = null) {
     const max = Math.max(1, ...classes.map((c) => c.count || 0));
     let all = false;
     let query = '';
@@ -337,7 +339,7 @@ export function annotationsPanel(page) {
       fill(list, ...shown.map((c) =>
         el('li', null,
           el('span', { class: 'bar-label', title: c.name }, c.name),
-          el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round(((c.count || 0) / max) * 100)}%` })),
+          el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round(((c.count || 0) / max) * 100)}%${colourOf ? `;background:${colourOf(c.name)}` : ''}` })),
           el('span', { class: 'bar-value' }, num(c.count || 0)))),
         found.length ? null : el('li', { class: 'muted' }, t('ann.no_classes')));
       more.hidden = !!query || classes.length <= BARS_SHOWN;

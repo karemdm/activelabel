@@ -551,6 +551,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .review-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 0.6rem; }
 .review-line .report-line { margin: 0; }
 .stat-tile.is-attention dd, .stat-tile.is-attention dt { color: var(--warning-text); }
+.class-bars { margin-top: var(--space-4); }
 .class-bars h4 { margin: 0; font-size: var(--text-lg); }
 .class-bars .row-between { align-items: center; gap: var(--space-3); }
 .bars-search { max-width: 260px; min-height: var(--control-h); }

@@ -309,6 +309,31 @@ test('#336: pre-annotations waiting for review are the summary\'s one primary ac
   }
 });
 
+test('the class bars of the summary take each class\'s colour, and the next step comes after them', async () => {
+  setMessages({ 'next.go': 'Go to {step}', 'step.curation': 'Curation' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/annotations') ? { labels_per_class: { car: 40, bus: 10, cat: 0 }, labels_total: 50, images_annotated: 20 } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const page = summaryPage([]);
+    page.ctx.project.classes = ['bus', 'car'];
+    const panel = annotationsPanel(page);
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const fills = [...panel.node.querySelectorAll('.class-bars .bar-fill')].map((f) => f.getAttribute('style'));
+    assert.deepEqual(fills, ['width:100%;background:var(--cls-2)', 'width:25%;background:var(--cls-1)', 'width:0%;background:var(--cls-none)']);
+    const bars = panel.node.querySelector('.class-bars');
+    const next = panel.node.querySelector('[data-act="next-step"]');
+    assert.ok(bars.compareDocumentPosition(next) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    panel.node.remove();
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('Complete says how many annotated images are kept and how many annotations stay out (#873)', async () => {
   setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_merge': 'Complete', 'ann.mode_replace': 'Replace', 'ann.completion_images_other': '{n} images kept', 'ann.completion_labels_other': '{n} annotations out' }, 'en');
   window.sessionStorage.clear();
