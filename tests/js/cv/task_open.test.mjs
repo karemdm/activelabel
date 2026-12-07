@@ -37,6 +37,23 @@ test('a task that is not in CVAT yet leads to the CVAT tab with that task chosen
   assert.deepEqual(calls, [['tab', 'annotations'], ['focus', 7], ['reveal', 'sync']]);
 });
 
+test('#863: editImages starts one edit session on the images selected', async () => {
+  const { page } = makePage('detection');
+  const real = globalThis.fetch;
+  let body = null;
+  globalThis.fetch = async (url, init) => {
+    body = JSON.parse(init.body);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 13 }) };
+  };
+  try {
+    globalThis.window.open = () => ({ closed: false, close() {}, document: { title: '' }, location: {} });
+    await taskOpening(page).editImages(['a', 'b']);
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(body, { tool: 'fiftyone', scope: 'selected', ids: ['a', 'b'] });
+});
+
 test('editImage starts one edit session on the image and remembers the job for the quick apply', async () => {
   const { page, calls } = makePage('detection');
   const real = globalThis.fetch;

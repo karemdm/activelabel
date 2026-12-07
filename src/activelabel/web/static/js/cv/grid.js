@@ -135,8 +135,40 @@ export const valueLine = (projectId, img, targets, saved) => (targets && targets
   : null);
 
 /**
+ * The card the arrow keys go to in a grid of `count` cards laid out in `columns` columns (#863): left and right go
+ * one card, up and down one row, Home and End to the first and the last card.
+ * @param {number} index The card in focus.
+ * @param {string} key The key pressed.
+ * @param {number} count The number of cards.
+ * @param {number} columns The cards in one row.
+ * @returns {number|null} The card to focus, or null when the key does not move (or there is no card there).
+ */
+export function neighbour(index, key, count, columns) {
+  /** @type {Record<string, number>} */
+  const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns, Home: -index, End: count - 1 - index };
+  const step = steps[key];
+  if (step === undefined || index < 0) return null;
+  const next = index + step;
+  return next >= 0 && next < count && next !== index ? next : null;
+}
+
+/**
+ * The cards in the first row of a grid: its number of columns as drawn.
+ * @param {HTMLElement} list The grid.
+ * @returns {number} The columns (1 at least).
+ */
+function columnsOf(list) {
+  const cards = /** @type {HTMLElement[]} */ ([...list.children]);
+  if (!cards.length) return 1;
+  const top = cards[0].offsetTop;
+  const second = cards.findIndex((li) => li.offsetTop !== top);
+  return second > 0 ? second : cards.length;
+}
+
+/**
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
- * has a checkbox and `selected` (a Set of ids) is kept up to date. In a regression project `targets()` names its targets and
+ * has a checkbox and `selected` (a Set of ids) is kept up to date; Shift+click marks every card from the one marked
+ * last, and space marks the card in focus (#863). The arrow keys move between the cards. In a regression project `targets()` names its targets and
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
  * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
  * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it).
@@ -165,6 +197,42 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
   let page = 0;
 
   const fire = () => onSelect && onSelect(selected);
+  let anchor = null;      // the card marked last on this page: Shift+click marks from there (#863)
+  let shiftNext = false;  // the click that changes a checkbox was made with Shift
+  /** Marks the card at `index` as `on`; with `range`, every card from the one marked last too. */
+  function pick(index, on, range) {
+    const cards = [...list.children];
+    const from = range && anchor !== null ? Math.min(anchor, index) : index;
+    const to = range && anchor !== null ? Math.max(anchor, index) : index;
+    for (let i = from; i <= to; i += 1) {
+      const li = /** @type {HTMLElement} */ (cards[i]);
+      if (!li) continue;
+      if (on) selected.add(li.dataset.id); else selected.delete(li.dataset.id);
+      li.classList.toggle('is-selected', on);
+      const cb = /** @type {HTMLInputElement|null} */ (li.querySelector('input[type=checkbox]'));
+      if (cb) cb.checked = on;
+    }
+    anchor = index;
+    list.classList.toggle('selecting', selected.size > 0);
+    fire();
+  }
+  /* the arrow keys move between the cards; space marks the card in focus, Enter opens it */
+  list.addEventListener('keydown', (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const button = target && target.closest ? target.closest('.thumb-btn') : null;
+    if (!button) return;
+    const cards = [...list.children];
+    const index = cards.indexOf(button.closest('.thumb'));
+    if (e.key === ' ' && selectable) {
+      e.preventDefault();
+      pick(index, !selected.has(/** @type {HTMLElement} */ (cards[index]).dataset.id), e.shiftKey);
+      return;
+    }
+    const next = neighbour(index, e.key, cards.length, columnsOf(list));
+    if (next === null) return;
+    e.preventDefault();
+    /** @type {HTMLElement} */ (cards[next].querySelector('.thumb-btn')).focus();
+  });
   /** What the lightbox needs to go on past this page: where the page is, the same filter frozen as it is now (a
    *  filter change meanwhile does not skip images), and what to do when it closes (#851). */
   const openingAt = () => {
@@ -192,10 +260,10 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
             type: 'checkbox',
             'aria-label': t('grid.select', { name: img.name }),
             checked: selected.has(img.id),
+            onclick: (e) => { shiftNext = e.shiftKey; },
             onchange: (e) => {
-              if (e.target.checked) selected.add(img.id); else selected.delete(img.id);
-              li.classList.toggle('is-selected', e.target.checked);
-              fire();
+              pick(index, e.target.checked, shiftNext);
+              shiftNext = false;
             },
           }))
       : null;
@@ -262,6 +330,8 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
       if (page > 0 && page * size >= total) { page = Math.max(0, Math.ceil(total / size) - 1); return await load(false); }
       items.length = 0;
       fill(list);
+      anchor = null;
+      list.classList.toggle('selecting', selected.size > 0);
       (data.items || []).forEach((img, i) => {
         items.push(img);
         const li = card(img, i);
@@ -293,6 +363,8 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
   const setSelected = (ids) => {
     selected.clear();
     ids.forEach((id) => selected.add(id));
+    anchor = null;
+    list.classList.toggle('selecting', selected.size > 0);
     list.querySelectorAll('.thumb').forEach((li) => {
       const on = selected.has(li.dataset.id);
       li.classList.toggle('is-selected', on);

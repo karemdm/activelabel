@@ -11,7 +11,7 @@ import { taskOpening } from './task_open.js';
 import { dropEntries } from './upload_report.js';
 import { toolName } from '../integrations/tools.js';
 import { api, errorParams } from '../shell/api.js';
-import { confirmDialog, menuButton } from '../shell/dialogs.js';
+import { confirmDialog, menuButton, once } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -32,7 +32,7 @@ export function imagesPanel(page) {
     onClassesApplied: async () => { await refreshProject(); grid.reload(); refreshCounts(); },
   });
   const openNewTask = newTask.open;
-  const { openItems, canEditInApp, canEditPoints, editImage } = taskOpening(page);
+  const { openItems, canEditInApp, canEditPoints, editImage, editImages } = taskOpening(page);
 
   // ---- tasks (cards), and the filter of the grid
   let tasks = [];
@@ -81,6 +81,8 @@ export function imagesPanel(page) {
 
   const grid = imageGrid({
     projectId,
+    selectable: true,
+    onSelect: () => drawSelection(),
     query: () => ({
       status: 'active',
       task: filter.task,
@@ -95,7 +97,7 @@ export function imagesPanel(page) {
     onOpen: (items, i, where) => openLightbox(projectId, items, i, lightboxOptions(where)),
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshCounts(),
-    onLoad: (total, facets) => { drawExcludedNote(); side.setFacets(facets, total); },
+    onLoad: (total, facets) => { drawExcludedNote(); side.setFacets(facets, total); galleryTotal = total; drawSelection(); },
     decorate: thumbs.decorate,
   });
   const sizeGrid = () => {
@@ -119,6 +121,55 @@ export function imagesPanel(page) {
   });
   sortSelect.addEventListener('change', () => { sort = sortSelect.value; grid.reload(); });
   const gridTitle = el('h3', { class: 'section-title', id: 'h-images-grid', tabindex: '-1' }, t('images.grid_title'));
+
+  /* the images selected in the gallery and what can be done with them (#863): the bar shows once one is selected and
+     stays at the bottom of the view while the grid scrolls */
+  let galleryTotal = 0;
+  const selCount = el('span', { class: 'sel-count', 'aria-live': 'polite' });
+  const selActions = el('span', { class: 'sel-actions' });
+  const selBar = el('div', { class: 'sel-bar', id: 'gallery-selection', role: 'region', 'aria-label': t('gal.selection'), hidden: true },
+    selCount, selActions);
+  function drawSelection() {
+    const n = grid.selected.size;
+    selBar.hidden = !n;
+    selCount.textContent = n ? tn('cur.selected', n) : '';
+    if (!n) { fill(selActions); return; }
+    fill(selActions,
+      n < galleryTotal
+        ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(selectAllImages) }, t('cur.select_all_n', { n: num(galleryTotal) }))
+        : null,
+      canEditInApp()
+        ? el('button', { type: 'button', class: 'btn small primary', id: 'gallery-edit', onclick: once(() => editImages([...grid.selected])) }, t('tasks.menu_edit_fo'))
+        : null,
+      el('button', { type: 'button', class: 'btn small', id: 'gallery-exclude', onclick: once(excludeSelected) }, t('cur.exclude')),
+      el('button', { type: 'button', class: 'icon-btn small', id: 'gallery-clear-selection', 'aria-label': t('cur.clear'), title: t('cur.clear'), onclick: clearSelection }, icon('close', 16)));
+  }
+  /** Selects every image of the gallery filter, on every page (one request for the ids, #855). */
+  async function selectAllImages() {
+    try {
+      const ids = await grid.allIds();
+      if (ids) grid.setSelected(ids);
+    } catch (err) { toastError(err); }
+  }
+  /** Excludes the images selected (the Excluded tab of Curation can restore them). */
+  async function excludeSelected() {
+    const ids = [...grid.selected];
+    try {
+      const r = await api('POST', `/projects/${projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
+      toast(tn('cur.excluded_n', (r && r.changed) ?? ids.length), 'success', 8000);
+    } catch (err) {
+      toastError(err);
+      return;
+    }
+    grid.reload();
+    refreshCounts();
+    if (ctx.panels.curation && ctx.panels.curation.mounted) ctx.panels.curation.refresh();
+  }
+  /** Clears the selection; the bar goes away, so the focus goes to the title of the grid. */
+  function clearSelection() {
+    grid.setSelected([]);
+    gridTitle.focus();
+  }
 
   /** Reads the tasks; `refresh` makes the server ask CVAT for the job states again instead of reusing a read of the last minute. */
   async function loadTasks(refresh = false) {
@@ -428,7 +479,7 @@ export function imagesPanel(page) {
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle,
       el('div', { class: 'grid-head-actions' }, filterBox,
         el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), excludedNote,
-      el('div', { class: 'gf-layout' }, side.panel, el('div', { class: 'gf-main' }, side.bar, grid.node))] },
+      el('div', { class: 'gf-layout' }, side.panel, el('div', { class: 'gf-main' }, side.bar, grid.node, selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [tasksBox] },
     { id: 'integrity', label: t('images.tab_integrity'), nodes: [integrity.node], onShow: () => integrity.showOnce() },
   ], 'gallery');

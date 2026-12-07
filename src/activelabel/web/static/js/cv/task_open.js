@@ -1,6 +1,6 @@
 // @ts-check
 /* What the Images step opens in another tool: a task or a job in CVAT or in the FiftyOne App, and one image
- * in the App from the viewer. */
+ * in the App from the viewer, or the images selected in the gallery. */
 import { CVAT_FIXABLE, cvatTarget } from '../integrations/open.js';
 import { toolName } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
@@ -13,8 +13,9 @@ import { toast, toastError } from '../shell/toast.js';
  * The ways out of the Images step to CVAT and the FiftyOne App.
  * @param {object} page The project page (`ctx`, `projectId`, `jobStarted`, `showTab`).
  * @returns {{openItems: function(object, (number|null)=): object[], canEditInApp: function(): boolean,
- *   canEditPoints: function(): boolean, editImage: function(object): Promise<void>}} The menu items of a task or
- *   job, what the viewer may offer, and the edit of one image in the App.
+ *   canEditPoints: function(): boolean, editImage: function(object): Promise<void>,
+ *   editImages: function(string[]): Promise<void>}} The menu items of a task or job, what the viewer may offer, and
+ *   the edit in the App of one image or of the images selected.
  */
 export function taskOpening(page) {
   const { ctx, jobStarted, projectId, showTab } = page;
@@ -73,13 +74,14 @@ export function taskOpening(page) {
     return !!ctx.project && ctx.project.task === 'keypoints';
   }
 
-  /** "Edit in FiftyOne" from the lightbox (#706): an edit session on this one image; the App opens on it. Coming back
-   *  to this window with the image edited applies the edits, with Undo (#807, integrations/quick_apply.js). */
-  async function editImage(img) {
+  /** "Edit in FiftyOne" from the lightbox (#706) or from the gallery selection (#863): an edit session on these
+   *  images; the App opens on them. Coming back to this window with them edited applies the edits, with Undo (#807,
+   *  integrations/quick_apply.js). */
+  async function editImages(ids) {
     if (sayFiftyoneMissing()) return;
     const tab = reserveTab(t('cur.fo_waiting'));
     try {
-      const started = await api('POST', `/projects/${projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids: [img.id] } });
+      const started = await api('POST', `/projects/${projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids } });
       if (started && started.id) {
         ctx.openWhenDone.set(started.id, tab);
         ctx.quickEditJobs.add(started.id);   // its edits come back by themselves (quick_apply.js)
@@ -88,6 +90,9 @@ export function taskOpening(page) {
       await jobStarted(started);
     } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
   }
+
+  /** "Edit in FiftyOne" from the lightbox: the one image shown. */
+  const editImage = (img) => editImages([img.id]);
 
   /** An edit session on exactly the active images of the task or job (its card is in Annotations). */
   async function editInFiftyOne(task, job) {
@@ -101,5 +106,5 @@ export function taskOpening(page) {
     } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
   }
 
-  return { openItems, canEditInApp, canEditPoints, editImage };
+  return { openItems, canEditInApp, canEditPoints, editImage, editImages };
 }

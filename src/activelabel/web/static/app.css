@@ -1239,6 +1239,16 @@ dialog .jobs.scroll-box { max-height: 60vh; }
 .thumb-labels .lb-chip { display: none; }
 .thumb-labels .lb-shape { stroke-width: 1.5; }
 .thumb-labels .lb-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-width: 1px; }
+/* the gallery selection (#863): the checkbox shows on hover, on focus and once an image is selected (always on a
+   touch screen); the bar of actions stays at the bottom of the view while the grid scrolls */
+.gallery-grid .thumb-check { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.gallery-grid .thumb:hover .thumb-check, .gallery-grid .thumb:focus-within .thumb-check,
+.gallery-grid .selecting .thumb-check { opacity: 1; }
+@media (hover: none) { .gallery-grid .thumb-check { opacity: 1; } }
+.sel-bar { position: sticky; bottom: var(--space-3); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.sel-bar[hidden] { display: none; }
+.sel-count { font-weight: 600; font-variant-numeric: tabular-nums; margin-right: auto; }
+.sel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .no-labels .thumb-labels { display: none; }
 @media (max-width: 760px) {
   .gf-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
