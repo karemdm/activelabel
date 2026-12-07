@@ -138,14 +138,16 @@ export const valueLine = (projectId, img, targets, saved) => (targets && targets
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
  * has a checkbox and `selected` (a Set of ids) is kept up to date. In a regression project `targets()` names its targets and
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
- * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863).
+ * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
+ * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it).
  * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
- *   onValue?: function(): void, onLoad?: function(number, *): void}} options What the grid shows and tells.
+ *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void}} options
+ *   What the grid shows and tells.
  * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad }) {
-  const showUniqueness = () => !!(query().sort || query().uniqueBelow != null);  // the value on the card only when it is what the grid is about
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate }) {
+  const showUniqueness = () => String(query().sort || '').startsWith('uniqueness') || query().uniqueBelow != null;  // the value on the card only when it is what the grid is about
   const showSuggestion = () => !!query().zeroShot;   // the zero-shot class on the card while the grid shows one class (#624)
   const selected = new Set();
   const items = [];
@@ -260,7 +262,12 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
       if (page > 0 && page * size >= total) { page = Math.max(0, Math.ceil(total / size) - 1); return await load(false); }
       items.length = 0;
       fill(list);
-      (data.items || []).forEach((img, i) => { items.push(img); list.appendChild(card(img, i)); });
+      (data.items || []).forEach((img, i) => {
+        items.push(img);
+        const li = card(img, i);
+        list.appendChild(li);
+        if (decorate) decorate(li, img);
+      });
     } catch (err) {
       if (mine === token) toastError(err);
       return;

@@ -562,7 +562,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .bar-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 /* ---- thumbnails ---- */
-.thumb-grid { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--space-3); }
+.thumb-grid { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--thumb-min, 170px)), 1fr)); gap: var(--space-3); }
 .thumb { position: relative; background: var(--bg-surface); border: 2px solid var(--border-default); border-radius: var(--radius-sm); overflow: hidden; display: flex; flex-direction: column; }
 .thumb.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .thumb-btn { border: 0; padding: 0; background: var(--bg-media); cursor: zoom-in; display: block; aspect-ratio: 1; overflow: hidden; width: 100%; }
@@ -1229,6 +1229,17 @@ dialog .jobs.scroll-box { max-height: 60vh; }
 .gf-toggle { display: none; }
 .gf-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .gf-results { font-size: var(--text-sm); }
+.gf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-left: auto; }
+.gf-size { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-secondary); }
+.gf-size input { width: 7rem; accent-color: var(--accent); }
+/* the labels over a thumbnail (#863): the layer covers the whole image, cut as the thumbnail cuts it */
+.thumb-btn { position: relative; }
+.thumb-labels { position: absolute; pointer-events: none; }
+.gallery-grid .thumb-btn img { object-fit: contain; }
+.thumb-labels .lb-chip { display: none; }
+.thumb-labels .lb-shape { stroke-width: 1.5; }
+.thumb-labels .lb-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-width: 1px; }
+.no-labels .thumb-labels { display: none; }
 @media (max-width: 760px) {
   .gf-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .gf-main { display: contents; }   /* the bar with the Filters button comes first, the panel opens below it */
@@ -1236,6 +1247,8 @@ dialog .jobs.scroll-box { max-height: 60vh; }
   .gf-toggle { display: inline-flex; }
   .gf-panel { display: none; position: static; max-height: none; }
   .gf-panel.is-open { display: block; margin-bottom: var(--space-3); }
+  .gf-tools { margin-left: 0; }
+  .gf-size { display: none; }
 }
 .task-filter-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .task-filter .field.inline { margin: 0; display: flex; min-width: 0; max-width: 100%; }

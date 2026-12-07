@@ -131,8 +131,9 @@ function group(id, title, inUse, clear, options) {
 /**
  * The filters of the gallery: the side panel, and the bar with the Filters button (narrow screens), the chips in use,
  * the number of results and Clear filters.
- * @param {{task: () => string, classes: () => string[], onChange: () => void}} o The annotation type and the classes
- *   of the project, and what runs when a filter changes (the grid reloads).
+ * @param {{task: () => string, classes: () => string[], onChange: () => void, tools?: HTMLElement}} o The annotation
+ *   type and the classes of the project, what runs when a filter changes (the grid reloads), and the view controls
+ *   that end the bar.
  * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
  *   setFacets: (facets: *, total: number) => void, clear: () => void}} The filters.
  */
@@ -145,7 +146,7 @@ export function galleryFilters(o) {
   const chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
   const count = el('span', { class: 'gf-results muted', role: 'status' });
   const clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
-  const bar = el('div', { class: 'gf-bar' }, toggle, chips, count, clearAll);
+  const bar = el('div', { class: 'gf-bar' }, toggle, chips, count, clearAll, o.tools || null);
   const counted = (groupName, key) => (facets && facets[groupName] && key in facets[groupName] ? facets[groupName][key] : null);
   const change = (next) => { f = next; draw(); o.onChange(); };
 
