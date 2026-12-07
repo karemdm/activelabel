@@ -188,7 +188,7 @@ export function trainingPanel(page) {
     return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
   }
   function durationOf(r) {
-    if (!r.started) return '';
+    if (!r.started || r.phase === 'environment') return '';   // the environment is being prepared: not training yet (#1097)
     const end = r.finished ? Date.parse(r.finished) : Date.now();
     return fmtDuration(end - Date.parse(r.started));
   }
@@ -382,7 +382,7 @@ export function trainingPanel(page) {
     if (focused) { const again = [...tagBox.children].find((b) => b.dataset.tag === focused); if (again) again.focus(); }
   }
 
-  const durationMs = (r) => (r.started ? (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started) : null);
+  const durationMs = (r) => (r.started && r.phase !== 'environment' ? (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started) : null);
   const modelText = (r) => {
     if (r.models && r.models.length > 1) return tn('tr.models_count', r.models.length);
     const m = modelOf(r.model);
