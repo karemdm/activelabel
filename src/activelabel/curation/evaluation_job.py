@@ -39,15 +39,30 @@ from activelabel.tasks import Task
 from activelabel.training.config import RunConfig
 from activelabel.training.models import ModelStore
 from activelabel.training.runner import TrainingRunner
+from activelabel.training.workers.scores import DETECTION_KINDS, EVAL_SCORE_THRESH
 
 LOG = logging.getLogger(__name__)
 KIND = "evaluation"
 STATE_FILE = "evaluations.json"
 WORKER = "evaluate"  # name of the worker process (what cancelling kills; the label check has its own)
-#: Lowest confidence of a prediction kept: low, so the metrics see the doubtful predictions too.
+#: Lowest confidence of a prediction kept for a model with one answer per image: low, so the metrics see the
+#: doubtful predictions too. A detector keeps every one (``EVAL_SCORE_THRESH``, as in its training).
 CONFIDENCE = 0.05
 PROGRESS_EVERY = 1.0  # seconds between writes of the progress to the state file
 ACTIVE = (QUEUED, RUNNING)
+
+
+def confidence_for(kind: str) -> float:
+    """The lowest confidence a prediction needs to count in the evaluation of a model.
+
+    Args:
+        kind: The kind of the model (``detection``, ``classification``...).
+
+    Returns:
+        ``EVAL_SCORE_THRESH`` (no minimum) for a detector, as in its training run; ``CONFIDENCE`` for
+        the others.
+    """
+    return EVAL_SCORE_THRESH if kind in DETECTION_KINDS else CONFIDENCE
 
 
 def store(project_dir: Path) -> StateStore:
@@ -421,7 +436,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         trained = preannotate_options.trained_tiles(predictor.card)
         options = {
             **preannotate_options.resolve(predictor.kind, given, None, trained),
-            "confidence": CONFIDENCE,
+            "confidence": confidence_for(predictor.kind),
         }
         runner.predict(
             project.id,
@@ -444,6 +459,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
             part=part,
             fold=fold,
             tta=tta,
+            confidence=float(options["confidence"]),
             tiles=int(options.get("tile_size") or 0),
             evaluated=now(),
             unreadable=events.unreadable,

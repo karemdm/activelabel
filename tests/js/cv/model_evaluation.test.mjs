@@ -25,6 +25,7 @@ setMessages({
   'md.interrupted': 'Interrupted',
   'md.eval_cancelled': 'Cancelled',
   'md.eval_title': 'Evaluation of m{n}',
+  'md.eval_conf_all': 'every prediction counts', 'md.eval_conf_from': 'minimum confidence {c}',
   'md.eval_where': '{part} of version {version}',
   'md.eval_images_n_one': '{n} image',
   'md.eval_images_n_other': '{n} images',
@@ -291,4 +292,11 @@ test('#331: the result of a model evaluated on tiles says their size; whole imag
   assert.match(text(tiled), /Test of version 3 · 12 images · on tiles of 512 px/);
   const whole = ev.evaluationResult({ number: 1 }, { status: 'done', result: { ...DETECTION, tiles: 0 } }, {});
   assert.doesNotMatch(text(whole), /tiles/);
+});
+
+test('#1107: the result says which confidence the predictions had to reach, none for an older result', () => {
+  setMessages({ 'md.eval_conf_all': 'every prediction counts', 'md.eval_conf_from': 'minimum confidence {c}' }, 'en');
+  assert.equal(ev.confidenceText({ confidence: 0 }), 'every prediction counts');
+  assert.equal(ev.confidenceText({ confidence: 0.05 }), 'minimum confidence 0.05');
+  assert.equal(ev.confidenceText({}), '');
 });

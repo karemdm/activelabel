@@ -47,6 +47,7 @@ try:
         save_checkpoint,
         seed_everything,
     )
+    from activelabel.training.workers.scores import EVAL_SCORE_THRESH
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
@@ -62,11 +63,11 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         save_checkpoint,
         seed_everything,
     )
+    from scores import EVAL_SCORE_THRESH  # type: ignore[no-redef]
 
 METRICS = ("map50_95", "map50")
 TASKS = ("detection", "instance", "keypoints")
 MAX_SIDE_FACTOR = 1.667  # torchvision's default max_size / min_size (1333 / 800)
-EVAL_SCORE_THRESH = 0.0  # evaluation sees every detection (COCO), whatever the user's score_thresh
 Array = Any
 
 
