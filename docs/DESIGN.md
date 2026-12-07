@@ -553,6 +553,8 @@ and a panel that opens over the page (the queue, the search) close it.
      cards come into view, four requests at a time), a size slider (hidden under 760 px) and a sort menu;
      selection with the checkbox on hover (always on touch screens), Shift+click for a range, arrows and
      space, and a sticky `.sel-bar` at the bottom with the actions on the selected images;
+     the panel ends with the parts of the newest data split version (or of the one step 4 sent), one at a
+     time, with their sizes in the version;
      drop zone for files, folders and .zip; upload
      in chunks with a progress bar and *Cancel*; result: added, duplicates, rejected with reasons;
      annotation files found in the upload lead to step 2; in a classification project, images in class folders

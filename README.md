@@ -106,7 +106,8 @@ project is its *type*.)
 ### Data
 
 1. **Images** has three tabs. *Gallery* (*Galeria*) is the grid of images, filtered by task and job and by the side filters (status,
-   classes, object size, objects per image; each value shows how many images it has). The labels show over the
+   classes, object size, objects per image, and the part of the newest data split version; each value shows how
+   many images it has). The labels show over the
    thumbnails in the colour of their class (*Annotations* turns them off), a slider sets the thumbnail size, and
    the images sort by project order, oldest first, name or most objects. Selected images (Shift+click for a
    range, space on the card in focus) get a bar with *Select all*, *Edit in FiftyOne* and *Exclude selected*.

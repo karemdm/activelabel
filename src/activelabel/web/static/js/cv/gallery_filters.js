@@ -1,7 +1,9 @@
 // @ts-check
 /* The side filters of the gallery (#863): status, classes, object size and objects per image, each value with the
  * number of images the server counts for it (the facets of GET /images, #901), and the chips of the filters in use.
- * The groups combine with AND and the values inside a group with OR, as the server reads them. */
+ * The groups combine with AND and the values inside a group with OR, as the server reads them. The parts of a dataset
+ * version (train, validation, test or the folds) are one more group, when the project has a version. */
+import { partName } from './names.js';
 import { classColour } from './viewer_labels.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
@@ -113,6 +115,49 @@ function option(o) {
 }
 
 /**
+ * The parts of a dataset version a gallery can show, in the order of step 4: train, validation and test, or the folds
+ * and test; each with its number of images in the version.
+ * @param {*} version The version (its `version` number and `sizes`).
+ * @returns {{key: string, label: string, n: number, pick: {n: number, part: string|null, fold: number|null}}[]} The parts.
+ */
+export function splitParts(version) {
+  const sizes = (version && version.sizes) || {};
+  const n = version ? version.version : 0;
+  const parts = Array.isArray(sizes.folds)
+    ? sizes.folds.map((size, i) => ({ key: `fold${i}`, label: t('ds.fold', { n: i + 1 }), n: Number(size) || 0, pick: { n, part: null, fold: i } }))
+    : ['train', 'val'].filter((p) => Number(sizes[p]) > 0)
+      .map((p) => ({ key: p, label: partName(p), n: Number(sizes[p]), pick: { n, part: p, fold: null } }));
+  if (Number(sizes.test) > 0) parts.push({ key: 'test', label: partName('test'), n: Number(sizes.test), pick: { n, part: 'test', fold: null } });
+  return parts;
+}
+
+/**
+ * Whether two parts of a version are the same (a part sent by step 4 may say `fold` or `part` only).
+ * @param {*} a A part, or null.
+ * @param {*} b A part, or null.
+ * @returns {boolean} The same part of the same version.
+ */
+function samePart(a, b) {
+  if (!a || !b) return false;
+  return a.n === b.n && (a.fold ?? null) === (b.fold ?? null) && (a.fold != null || (a.part || null) === (b.part || null));
+}
+
+/**
+ * The group of the parts of a version: one picked at a time, "every part" first.
+ * @param {{version: () => *, current: () => *, choose: (part: *) => void}} s The version shown, the part in use and what
+ *   picks one (the gallery reloads).
+ * @returns {HTMLElement} The group.
+ */
+function splitGroup(s) {
+  const version = s.version();
+  const current = s.current();
+  return group('gf-h-split', t('gal.split', { n: version.version }), !!current, () => s.choose(null), [
+    option({ type: 'radio', name: 'gf-split', id: 'gf-split-any', checked: !current, label: t('gal.split_any'), count: null, onchange: () => s.choose(null) }),
+    ...splitParts(version).map((p) => option({ type: 'radio', name: 'gf-split', id: `gf-split-${p.key}`, checked: samePart(current, p.pick), label: p.label, count: p.n, onchange: () => s.choose(p.pick) })),
+  ]);
+}
+
+/**
  * One group of the panel: its title, an optional Clear and its options.
  * @param {string} id The id of the title.
  * @param {string} title The title.
@@ -131,11 +176,12 @@ function group(id, title, inUse, clear, options) {
 /**
  * The filters of the gallery: the side panel, and the bar with the Filters button (narrow screens), the chips in use,
  * the number of results and Clear filters.
- * @param {{task: () => string, classes: () => string[], onChange: () => void, tools?: HTMLElement}} o The annotation
- *   type and the classes of the project, what runs when a filter changes (the grid reloads), and the view controls
- *   that end the bar.
+ * @param {{task: () => string, classes: () => string[], onChange: () => void, tools?: HTMLElement,
+ *   split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o The annotation type and the classes of
+ *   the project, what runs when a filter changes (the grid reloads), the view controls that end the bar, and the
+ *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
  * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
- *   setFacets: (facets: *, total: number) => void, clear: () => void}} The filters.
+ *   setFacets: (facets: *, total: number) => void, clear: () => void, redraw: () => void}} The filters.
  */
 export function galleryFilters(o) {
   let f = noFilters();
@@ -184,6 +230,7 @@ export function galleryFilters(o) {
           ...OBJECT_BUCKETS.map((b) => option({ type: 'radio', name: 'gf-objects', id: `gf-objects-${b.key.replace('+', 'p')}`, checked: f.objects === b.key, label: t(OBJECTS_LABEL[b.key]), count: counted('objects', b.key), onchange: () => change({ ...f, objects: b.key }) })),
         ])
         : null,
+      o.split && o.split.version() ? splitGroup(o.split) : null,
     ];
     const focused = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
     fill(panel, ...groups);
@@ -205,5 +252,6 @@ export function galleryFilters(o) {
     active: () => activeChips(f).length > 0,
     setFacets: (next, n) => { facets = next || null; total = n; draw(); },
     clear: () => { f = noFilters(); draw(); },
+    redraw: draw,
   };
 }
