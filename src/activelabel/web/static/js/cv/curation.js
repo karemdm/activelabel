@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 3, Curation: measure the images, flag the ones that may hurt the dataset, exclude or restore them, and
  * the thresholds of the checks. */
 import { distributionsBlock } from './distributions.js';
@@ -435,7 +436,7 @@ export function curationPanel(page) {
   }
   chipsBox.addEventListener('keydown', (e) => {
     const keys = [...chipsBox.querySelectorAll('button:not(:disabled)')].map((b) => b.dataset.issue);
-    const at = document.activeElement && chipsBox.contains(document.activeElement) ? document.activeElement.dataset.issue : issue;
+    const at = document.activeElement && chipsBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.issue : issue;
     const to = nextChip(keys, at, e.key);
     if (to == null) return;
     e.preventDefault();

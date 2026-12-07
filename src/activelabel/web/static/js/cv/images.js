@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
 import { imageGrid, openLightbox } from './grid.js';
@@ -33,6 +34,7 @@ export function imagesPanel(page) {
 
   // ---- tasks (cards), and the filter of the grid
   let tasks = [];
+  /** @type {{task: *, job: *, dataset: *, ids?: *}} */
   let filter = { task: null, job: null, dataset: null, ids: null }; // dataset: {n, part|fold} set from step 4; ids: {list, model, text} the worst images of a model (step 6), or a list named by `text` (next images, #149)
   let renaming = null; // id of the task being renamed
   let renameDraft = null; // text typed so far (kept if the cards are redrawn)

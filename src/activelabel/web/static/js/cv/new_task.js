@@ -1,3 +1,4 @@
+// @ts-check
 /* The New task dialog: a name, the images per job, then files (or a video); upload progress and the report. */
 import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './class_folders.js';
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem } from './names.js';
@@ -444,6 +445,7 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
     if (!sel) return;
     const jobSize = readJobSize();
     if (jobSize == null) return;
+    /** @type {Record<string, *>} */
     const body = { video: vid.video.id, name: nameInput.value.trim(), ...sel };
     if (jobSize) body.job_size = Number(jobSize);
     vid.busy = true;

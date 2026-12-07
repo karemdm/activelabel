@@ -1,3 +1,4 @@
+// @ts-check
 /* The parts of the New task dialog that do not touch the page: reading dropped files and folders, merging the
  * reports of the chunks, and the card that says what an upload did. */
 import { el, icon } from '../shell/dom.js';

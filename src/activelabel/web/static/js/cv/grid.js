@@ -133,6 +133,10 @@ export const valueLine = (projectId, img, targets, saved) => (targets && targets
  * has a checkbox and `selected` (a Set of ids) is kept up to date. In a regression project `targets()` names its targets and
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total)` after a
  * page is drawn, with the number of images of the filter.
+ * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
+ *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
+ *   onValue?: function(): void, onLoad?: function(number): void}} options What the grid shows and tells.
+ * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
  */
 export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad }) {
   const showUniqueness = () => !!(query().sort || query().uniqueBelow != null);  // the value on the card only when it is what the grid is about

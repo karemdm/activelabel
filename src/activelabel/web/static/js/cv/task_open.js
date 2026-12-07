@@ -1,3 +1,4 @@
+// @ts-check
 /* What the Images step opens in another tool: a task or a job in CVAT or in the FiftyOne App, and one image
  * in the App from the viewer. */
 import { CVAT_FIXABLE, cvatTarget } from '../integrations/open.js';
@@ -26,6 +27,7 @@ export function taskOpening(page) {
     const link = (ctx.links || []).find((l) => l.tool === 'cvat') || null;
     /* a task always says its own reason (not the project's), linked or not */
     const target = cvatTarget({ link: link || {}, configured: true, task, job: job || null });
+    /** @type {Array<{label: string, disabled?: boolean, reason?: string, href?: string, onclick?: function(): *}>} */
     const items = [viewOnly
       ? { label: t('tasks.menu_edit_fo'), disabled: true, reason: t(regression ? 'tasks.fo_no_regression' : 'tasks.fo_no_keypoints') }
       : { label: t('tasks.menu_edit_fo'), onclick: () => editInFiftyOne(task, job) }];
