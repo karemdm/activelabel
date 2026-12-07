@@ -122,3 +122,179 @@ test('a wrong number of images per job is said under its field and nothing is se
     clean();
   }
 });
+
+/* ---- cancelling, class folders and the video tab (#853) ---- */
+
+/** The dialog on a classification project (class folders are offered only there). */
+function makeClassification() {
+  const hooks = { tasks: 0, classes: 0 };
+  const ctx = { project: { id: 2, task: 'classification', classes: [] }, panels: {}, busy: new Set() };
+  const dialog = newTaskDialog({ ctx, projectId: 2, showTab: () => {} }, { onTasksChanged: async () => { hooks.tasks += 1; }, onClassesApplied: async () => { hooks.classes += 1; } });
+  document.body.append(...dialog.nodes);
+  return { dialog, hooks, ctx };
+}
+
+test('Cancel during an upload stops it, keeps what was sent and redraws the page once', async () => {
+  const { dialog, hooks, ctx } = makeClassification();
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, options = {}) => new Promise((resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+  });
+  try {
+    dialog.open();
+    choose('a.png');
+    document.getElementById('new-task-create').click();
+    await settle();
+    assert.ok(ctx.busy.has('upload'), 'leaving the page would lose it');
+    document.getElementById('upload-cancel').click();
+    await settle();
+    assert.equal(ctx.busy.has('upload'), false);
+    assert.equal(hooks.tasks, 1, 'the page redraws once');
+    assert.equal(document.getElementById('new-task-create').disabled, true);
+  } finally {
+    globalThis.fetch = real;
+    clean();
+  }
+});
+
+test('Esc while uploading does not hide the dialog', async () => {
+  const { dialog } = makeDialog();
+  const real = globalThis.fetch;
+  globalThis.fetch = () => new Promise(() => {});
+  try {
+    dialog.open();
+    choose('a.png');
+    document.getElementById('new-task-create').click();
+    await settle();
+    const dlg = document.querySelector('dialog.new-task-dialog');
+    const esc = new window.Event('cancel', { cancelable: true });
+    dlg.dispatchEvent(esc);
+    assert.equal(esc.defaultPrevented, true);
+    assert.equal(dlg.open, true);
+  } finally {
+    globalThis.fetch = real;
+    clean();
+  }
+});
+
+test('images that came in class folders offer the folder names as classes', async () => {
+  const { dialog } = makeClassification();
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, options = {}) => {
+    asked.push(`${options.method || 'GET'} ${url}`);
+    let body = {};
+    if (url.endsWith('/tasks')) body = { task: { id: 5 }, report: { added: 2 } };
+    else if (url.endsWith('/class-folders')) body = { found: true, classes_found: ['cat', 'dog'], classes_new: ['cat', 'dog'], counts: { labels_per_class: { cat: 1, dog: 1 } }, split_folders: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    dialog.open();
+    const input = document.getElementById('file-input');
+    Object.defineProperty(input, 'files', { value: [Object.assign(new Blob(['x']), { name: 'cat/a.png' })], configurable: true });
+    input.dispatchEvent(new window.Event('change'));
+    document.getElementById('new-task-create').click();
+    await settle();
+    assert.ok(asked.includes('POST /api/projects/2/images/class-folders'));
+    const card = document.getElementById('class-folders');
+    assert.ok(card, 'the card with the classes found');
+    assert.match(card.textContent, /cat/);
+  } finally {
+    globalThis.fetch = real;
+    clean();
+  }
+});
+
+/** A stand-in for XMLHttpRequest that answers the video upload with `answer`. */
+function fakeXhr(answer) {
+  return class FakeXhr {
+    constructor() {
+      this.listeners = {};
+      this.status = 200;
+      this.upload = { addEventListener: (name, fn) => { this.listeners[`up-${name}`] = fn; } };
+    }
+
+    addEventListener(name, fn) { this.listeners[name] = fn; }
+
+    open(method, url) { this.url = url; }
+
+    setRequestHeader() {}
+
+    abort() { this.listeners.abort(); }
+
+    send() {
+      setTimeout(() => {
+        this.responseText = JSON.stringify(answer);
+        this.listeners['up-progress']({ lengthComputable: true, loaded: 1, total: 2 });
+        this.listeners.load();
+      }, 0);
+    }
+  };
+}
+
+const VIDEO = { id: 'v1', duration: 12, fps: 10, frames: 120, width: 640, height: 480 };
+
+test('the video tab uploads a video, plans the frames, makes the task and follows the job to its end', async () => {
+  const { dialog, hooks } = makeDialog();
+  const realFetch = globalThis.fetch;
+  const realXhr = globalThis.XMLHttpRequest;
+  globalThis.XMLHttpRequest = fakeXhr(VIDEO);
+  const asked = [];
+  globalThis.fetch = async (url, options = {}) => {
+    asked.push(`${options.method || 'GET'} ${url}`);
+    let body = {};
+    if (url.endsWith('/plan')) body = { frames: 12, step: 10, first: 0 };
+    else if (url.endsWith('/from-video')) body = { id: 'j1', status: 'queued', done: 0, total: 12 };
+    else if (url.endsWith('/jobs/j1')) body = { id: 'j1', status: 'done', done: 12, total: 12, result: { frames: 12 } };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    dialog.open();
+    document.getElementById('nt-mode-video').click();
+    assert.equal(document.getElementById('nt-mode-video').getAttribute('aria-pressed'), 'true');
+    assert.equal(document.getElementById('new-task-create').disabled, true, 'nothing to send yet');
+    const picker = document.getElementById('video-input');
+    Object.defineProperty(picker, 'files', { value: [Object.assign(new Blob(['x']), { name: 'clip.mp4' })], configurable: true });
+    picker.dispatchEvent(new window.Event('change'));
+    await settle();
+    await settle();
+    assert.ok(document.querySelector('.video-sel:not([hidden])'), 'the selection of frames shows');
+    assert.match(document.querySelector('.video-info').textContent, /640×480/);
+    assert.equal(document.getElementById('video-stop').value, '119');
+    assert.ok(asked.some((a) => a.endsWith('/videos/v1/plan')));
+    assert.equal(document.getElementById('new-task-create').disabled, false);
+    document.getElementById('task-name').value = 'Clip';
+    document.getElementById('new-task-create').click();
+    await settle();
+    await settle();
+    assert.ok(asked.some((a) => a.endsWith('/tasks/from-video')));
+    assert.equal(hooks.tasks, 1, 'the page redraws when the job ends');
+    assert.equal(document.getElementById('task-name').value, '', 'the form is emptied for the next task');
+    assert.ok(document.querySelector('.video-run .report-line.ok'));
+  } finally {
+    globalThis.fetch = realFetch;
+    globalThis.XMLHttpRequest = realXhr;
+    clean();
+  }
+});
+
+test('a file that is not a video is refused before anything is uploaded', async () => {
+  const { dialog } = makeDialog();
+  const realXhr = globalThis.XMLHttpRequest;
+  let uploads = 0;
+  globalThis.XMLHttpRequest = class { constructor() { uploads += 1; } };
+  try {
+    if (!document.getElementById('toasts')) document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+    dialog.open();
+    document.getElementById('nt-mode-video').click();
+    const picker = document.getElementById('video-input');
+    Object.defineProperty(picker, 'files', { value: [Object.assign(new Blob(['x']), { name: 'notes.txt' })], configurable: true });
+    picker.dispatchEvent(new window.Event('change'));
+    await settle();
+    assert.equal(uploads, 0);
+    assert.match(document.getElementById('toasts').textContent, /video\.bad_type/);
+  } finally {
+    globalThis.XMLHttpRequest = realXhr;
+    clean();
+  }
+});
