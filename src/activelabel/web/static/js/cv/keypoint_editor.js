@@ -1,3 +1,4 @@
+// @ts-check
 /* The point editor of the lightbox (#807): the keypoints of one image, edited inside ActiveLabel, because the
    FiftyOne App cannot edit keypoints. Drag a point to move it; each point's state (visible, hidden, not labeled)
    is a select in the side panel. Every change is saved at once (PUT .../labels with the revision read) and can

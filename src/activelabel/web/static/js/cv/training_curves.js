@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 5, Training, run detail: the precision × recall and F1 × confidence curves of a part of the results (#322),
    with a class picker and the same numbers as a table. The workers write `curves` to each part of results.json:
    {iou, match, confidence: [0 … 1], classes: {name: {precision, recall, f1, support}}, all: {precision, recall, f1}},

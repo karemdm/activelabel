@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 1, Images: after an upload to a classification project, offers the folder names of the images as their
  * classes, with a preview of the classes found (#568). The check and the apply are the annotation routes. */
 import { api } from '../shell/api.js';

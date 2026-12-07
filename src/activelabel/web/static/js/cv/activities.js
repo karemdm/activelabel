@@ -1,3 +1,4 @@
+// @ts-check
 /* The activity strip of a project (running and finished jobs), its history, and the job helpers the steps
  * share (is it running, did it go stale, start one and wait for the strip to show it). */
 import { imagesOf, isHttp, jobMessage, statusText, toolName } from '../integrations/tools.js';

@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 5, Training, run detail of a regression run (#713): the scores of each target in a table (RMSE, MAE, R², the
    images with a value and the range of the real values) and a predicted × actual chart per target with the line of
    a perfect prediction. The regression worker writes to each part of results.json `per_target`

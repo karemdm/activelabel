@@ -1,3 +1,4 @@
+// @ts-check
 /* Video frames in the Curation step (#628): per video, its clips (runs of similar consecutive frames) with a timeline
  * strip coloured by uniqueness, per-video statistics, and a one-step "keep one frame in every N" that excludes the
  * rest of a clip (or of every clip) and can be undone; the clips with objects of each class, to review in the gallery or

@@ -1,3 +1,4 @@
+// @ts-check
 /* The keypoint schema in the project dialog (#315): the name of each point, the left/right pairs that swap places when
    an image is mirrored, and the skeleton lines the image viewer draws. Indexes are 0-based, as in project.json. */
 import { el, fill } from '../shell/dom.js';

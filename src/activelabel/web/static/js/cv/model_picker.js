@@ -1,3 +1,4 @@
+// @ts-check
 /* The model of a new run in three fields (#632): family, then architecture (or generation), then its size or
  * variant. The catalogue gives every model its `arch` and `variant`; the task comes from the project type, so
  * it is never a choice (it is said in the summary line). A family names the two fields in its own words:

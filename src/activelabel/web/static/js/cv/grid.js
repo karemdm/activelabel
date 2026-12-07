@@ -1,3 +1,4 @@
+// @ts-check
 /* The thumbnail grid of a project's images (paged, filterable, selectable) and the lightbox that opens one. */
 import { breakableName, issueTag } from './names.js';
 import { api } from '../shell/api.js';

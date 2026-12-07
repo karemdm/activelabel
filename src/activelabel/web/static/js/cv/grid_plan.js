@@ -1,3 +1,4 @@
+// @ts-check
 /* The count of a grid search before it starts (#730): how many trainings the selection makes, as which factors,
  * how close that is to the limit, and the time the server estimates for it. Same rule as the server:
  * trainings = models x product of the grid lists x folds, refused above the limit. */

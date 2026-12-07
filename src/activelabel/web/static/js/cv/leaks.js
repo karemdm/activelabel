@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 4, Data split: the leak report of a split (#609), near-identical images that fall in different parts, in
  * the preview of a new version and on a saved one, with a dialog that shows the pairs side by side. */
 import { partName } from './names.js';

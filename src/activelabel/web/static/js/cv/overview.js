@@ -1,3 +1,4 @@
+// @ts-check
 /* The overview of a project (#861): what the project holds (images, tasks, classes, last change), the one way
  * on ("Continue: <step>", or "Add images" while it is empty) and its six steps in two groups, each with its
  * state, its number and its summary, leading to the step. It reads nothing of its own: it draws what the page
@@ -14,6 +15,7 @@ import { fmtDate, t, tn } from '../shell/i18n.js';
 import { errorState } from '../shell/widgets.js';
 
 /** The steps of the overview in their two groups: the data (1-3) and the model made from it (4-6). */
+/** @type {Array<[string, string[]]>} */
 export const OVERVIEW_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
 
 /**

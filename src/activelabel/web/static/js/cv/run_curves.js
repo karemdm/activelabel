@@ -1,3 +1,4 @@
+// @ts-check
 /* The curves of the runs chosen for the comparison (#866): up to three runs, each in its own colour for as long as it
    stays chosen (the same colour beside its checkbox), drawn as small multiples with the name at the end of each line,
    and the series shown exported as CSV. */
@@ -41,7 +42,7 @@ export function seriesOf(entries, key) {
  * @returns {string} The CSV text (lines ended by CRLF).
  */
 export function curvesCsv(charts, { sep = ',', decimal = '.', epoch = 'epoch' } = {}) {
-  const cols = charts.flatMap((c) => c.series.map((s) => ({ head: `${s.name} · ${c.title}`, map: new Map(s.points) })));
+  const cols = charts.flatMap((c) => c.series.map((s) => ({ head: `${s.name} · ${c.title}`, map: new Map(/** @type {Array<[number, number]>} */ (s.points)) })));
   const epochs = [...new Set(cols.flatMap((c) => [...c.map.keys()]))].sort((a, b) => a - b);
   const quote = (v) => (/["\r\n]/.test(v) || v.includes(sep) ? `"${v.replace(/"/g, '""')}"` : v);
   const num = (v) => (v == null ? '' : String(v).replace('.', decimal));

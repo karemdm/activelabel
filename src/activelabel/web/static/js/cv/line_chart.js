@@ -1,3 +1,4 @@
+// @ts-check
 /* A chart of values by epoch (#866): round ticks on both axes, a crosshair and a tooltip with every series at the
    epoch under the pointer (or chosen with the arrow keys), a legend, an optional label at the end of each line, and
    a first value far above the rest left out of the scale (#713). */

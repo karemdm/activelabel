@@ -1,3 +1,4 @@
+// @ts-check
 /* The cards of the overview (#861). From GET /projects/{id}/summary: the health of the data (annotated images,
  * coverage, objects, the rarest class and the objects per class in the colours of the classes) and the open
  * problems of the curation by kind. From the lists the steps already read (ctx.versions, ctx.models): the newest

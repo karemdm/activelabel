@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 2, Annotations: the summary of the project's labels, importing annotation files, and the tabs of
  * pre-annotation, of the next images to annotate (active learning, #149) and of the external tools. */
 import { valueLabel } from './attributes.js';
@@ -269,6 +270,7 @@ export function annotationsPanel(page) {
 
   async function loadGt() {
     loadBackups();
+    /** @type {any} */
     let data;
     try {
       data = await api('GET', `/projects/${projectId}/annotations`);

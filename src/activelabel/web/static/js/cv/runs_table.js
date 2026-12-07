@@ -1,3 +1,4 @@
+// @ts-check
 /* The runs of the Training step as a table (#866): name, tags and note, status, model, best result and duration,
    sorted by any column and filtered by text and by tags; the cards stay as the other view. */
 import { compareCheck } from './compare.js';
@@ -40,7 +41,7 @@ export function filterRuns(runs, { text = '', tags = [] } = {}) {
  *
  * @param {object} o
  * @param {object[]} o.runs The runs to show (already filtered).
- * @param {{key: string, dir: string}} o.sort The sorted column.
+ * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
  * @param {(sort: object) => void} o.onSort Called with a new sort.
  * @param {Set<number>} o.chosen The runs chosen for the comparison.
  * @param {(r: object) => boolean} o.comparable Whether a run can be compared.
@@ -60,6 +61,7 @@ export function runsTable(o) {
   const tagChips = (r) => ((r.tags || []).length
     ? el('span', { class: 'rt-tags' }, ...r.tags.map((tag) => el('span', { class: 'chip static' }, tag)))
     : null);
+  /** @type {import('../shell/data_table.js').Column[]} */
   const columns = [
     { key: 'cmp', label: el('span', { class: 'sr-only' }, t('rt.compare')),
       cell: (r) => (o.comparable(r) ? el('span', { class: 'rt-cmp' },

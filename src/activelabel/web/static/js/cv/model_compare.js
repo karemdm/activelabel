@@ -1,3 +1,4 @@
+// @ts-check
 /* Models and sizes as one more dimension of a grid search (#730): next to the model chosen in the new-run dialog,
  * the person ticks the other versions and sizes of the same family to train and compare. Rows are architectures
  * (or generations), boxes their sizes or variants. The chosen model is always part of the comparison. */

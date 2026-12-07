@@ -1,3 +1,4 @@
+// @ts-check
 /* The mapping of a model's categories to the project's classes (#650), shared by the public models and the own
  * models (#728): one row per project class with its categories as chips, a list and Add for one more (a category
  * another class has is shown, disabled, with that class) and Clear. No Ctrl needed, and the list adds nothing by

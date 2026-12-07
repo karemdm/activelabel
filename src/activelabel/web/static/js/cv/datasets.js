@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 4, Data split: the frozen dataset versions (train / validation / test or k folds), making a new one
  * with its checks, and what changed in the labels since a version was made. */
 import { partBalance } from './distributions.js';
@@ -90,6 +91,7 @@ export function datasetsPanel(page) {
   function partItems(sizes, options) {
     const asked = ((options || {}).split) || {};
     const wanted = (p) => count(sizes[p]) > 0 || p === 'train' || Number(asked[p]) > 0;
+    /** @type {Array<{key: string, label: string, n: number, cls: string, part?: string, fold?: number}>} */
     const items = [];
     if (Array.isArray(sizes.folds)) {
       sizes.folds.forEach((n, i) => items.push({ key: `fold${i}`, label: t('ds.fold', { n: i + 1 }), n: count(n), cls: `fold-${i % FOLD_COLOURS}`, fold: i }));
@@ -743,6 +745,7 @@ export function datasetsPanel(page) {
       if (opts.error) return;
       create.disabled = true;
       try {
+        /** @type {Record<string, any>} */
         const body = { ...opts.body, note: note.value.trim() };
         if (st.blocked && allowBox.checked) body.allow_empty = true;
         const v = await api('POST', `/projects/${projectId}/datasets`, { json: body });

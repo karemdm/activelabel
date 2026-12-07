@@ -1,3 +1,4 @@
+// @ts-check
 /* Computer-vision names: task types, curation issues, data-split parts, and the task picker and badge. */
 import { el, fill, icon } from '../shell/dom.js';
 import { t, tn, tr } from '../shell/i18n.js';

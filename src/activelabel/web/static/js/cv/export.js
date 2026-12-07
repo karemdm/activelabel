@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 4, Data split: the buttons that export a dataset version as a YOLO or COCO zip (docs/DATASETS.md). The
    server checks the version and starts an export job; the activity panel shows its progress and the browser
    downloads the zip when the job is done. */

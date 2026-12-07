@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 5, Training, run detail of a detection, instance or keypoint run (#886): the box AP by object size. The
    workers write to each part of results.json `by_size` ({tiny|small|medium|large: {map50, map50_95, objects}}),
    the size being the area of the box relative to the photo, in the buckets of the box sizes chart
