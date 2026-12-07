@@ -136,6 +136,7 @@ export function curationPanel(page) {
   let summary = null;
   let dists = null;
   let issue = '';
+  let exactOn = false;  // the "Exact duplicates" tile was the one pressed: it shares the near-duplicate filter with its neighbour
   let similar = null;  // {id, name}: the grid shows the images most similar to this one (#613)
   let textFilter = null;  // the grid shows a text search or the images of one zero-shot class (#624)
   let mapKey = '';  // the map and its model: the text search depends on them
@@ -145,6 +146,8 @@ export function curationPanel(page) {
   const noticeBox = el('div', { class: 'cur-notice' });
   const chipsBox = el('div', { class: 'issue-chips', role: 'radiogroup', 'aria-label': t('cur.filter') });
   const tilesBox = el('div', { class: 'cur-tiles', role: 'group', 'aria-label': t('cur.tiles'), hidden: true });
+  /* where the exact copies are: the grid has no filter of its own for them */
+  const exactNote = el('p', { class: 'hint', role: 'status', hidden: true }, t('cur.exact_where'));
   const groupsBox = el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true });
   const GROUPS_PAGE = 8;
   let groupsShown = GROUPS_PAGE;
@@ -361,6 +364,7 @@ export function curationPanel(page) {
     tilesBox.hidden = !analyzed();
     if (tilesBox.hidden) return;
     const lowOn = uniq.query().uniqueBelow === LOW_UNIQUENESS;
+    exactNote.hidden = !(exactOn && issue === 'near_duplicate');
     redraw(tilesBox, ...issueTiles(summary).map((x) => {
       const parts = [
         el('span', { class: 'cur-tile-top' }, el('span', { class: 'cur-tile-icon', 'aria-hidden': 'true' }, icon(x.icon, 16)), t(`cur.tile.${x.key}`)),
@@ -370,7 +374,7 @@ export function curationPanel(page) {
       if (!x.issue && !x.uniqueness) {  // a count without a grid filter: shown, not pressed
         return el('div', { class: `cur-tile is-static tone-${x.tone}`, 'data-tile': x.key, title: t(`cur.tile.${x.key}.help`) }, ...parts);
       }
-      const pressed = x.uniqueness ? lowOn : issue === x.issue;
+      const pressed = x.uniqueness ? lowOn : issue === x.issue && (x.key === 'exact_duplicates') === exactOn;
       return el('button', {
         type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': String(pressed), 'data-tile': x.key,
         title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
@@ -379,7 +383,7 @@ export function curationPanel(page) {
           if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
             issue = ''; similar = null; leaveText(); drawSimilar(); uniq.filterBelow(pressed ? null : LOW_UNIQUENESS); drawChips(); drawTiles(); drawGroups(); drawSide();
           } else {
-            choose(pressed ? '' : x.issue);
+            choose(pressed ? '' : x.issue, x.key === 'exact_duplicates' && !pressed);
           }
           sections.select('problems');
           tilesBox.querySelector(`[data-tile="${x.key}"]`).focus();
@@ -429,8 +433,8 @@ export function curationPanel(page) {
     } catch (err) { toastError(err); }
   }
 
-  function choose(key) {
-    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); drawTiles(); drawGroups(); drawSide(); grid.reload();
+  function choose(key, exact = false) {
+    issue = key; exactOn = exact; similar = null; leaveText(); drawSimilar(); drawChips(); drawTiles(); drawGroups(); drawSide(); grid.reload();
     const chosen = chipsBox.querySelector(`[data-issue="${key}"]`);
     if (chosen && chipsBox.contains(document.activeElement)) chosen.focus();
   }
@@ -724,6 +728,7 @@ export function curationPanel(page) {
     actionsBar,
     nextBox,
     tilesBox,
+    exactNote,
     sections.node);
   /** The Images step sends the person here when every image is excluded. */
   panel.showExcluded = showExcluded;
