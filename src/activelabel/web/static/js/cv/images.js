@@ -3,6 +3,7 @@
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
 import { galleryFilters } from './gallery_filters.js';
 import { imageGrid, openLightbox } from './grid.js';
+import { THUMB_SIZE, thumbLabels } from './thumb_labels.js';
 import { integrityCard } from './integrity.js';
 import { nextTaskNumber, partName } from './names.js';
 import { newTaskDialog } from './new_task.js';
@@ -57,11 +58,25 @@ export function imagesPanel(page) {
   const tasksBox = el('div', { class: 'tasks-wrap' });
   const filterBox = el('div', { class: 'task-filter' });
   const taskById = (id) => tasks.find((x) => x.id === id);
+  /* the view of the gallery (#863): labels over the thumbnails, their size and the order */
+  const thumbs = thumbLabels({ projectId });
+  let sort = '';
+  let thumbSize = THUMB_SIZE.start;
+  try { thumbSize = Number(localStorage.getItem('al-gallery-thumb')) || THUMB_SIZE.start; } catch (err) { /* no storage */ }
+  const labelsButton = el('button', { type: 'button', class: thumbs.on() ? 'chip-btn active' : 'chip-btn', id: 'gallery-labels', 'aria-pressed': String(thumbs.on()) }, t('gal.labels'));
+  const sizeRange = el('input', { type: 'range', id: 'gallery-size', min: String(THUMB_SIZE.min), max: String(THUMB_SIZE.max), step: String(THUMB_SIZE.step), value: String(thumbSize), 'aria-label': t('gal.thumb_size') });
+  const sortSelect = el('select', { id: 'gallery-sort' },
+    ...[['', 'gal.sort_default'], ['added', 'gal.sort_added'], ['name', 'gal.sort_name'], ['objects', 'gal.sort_objects']]
+      .map(([value, key]) => el('option', { value }, t(key))));
+  const tools = el('div', { class: 'gf-tools' }, labelsButton,
+    el('span', { class: 'gf-size' }, icon('grid', 16), sizeRange),
+    el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), sortSelect);
   /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
   const side = galleryFilters({
     task: () => (ctx.project ? ctx.project.task : ''),
     classes: () => (ctx.project ? ctx.project.classes : []),
     onChange: () => grid.reload(),
+    tools,
   });
 
   const grid = imageGrid({
@@ -73,6 +88,7 @@ export function imagesPanel(page) {
       dataset: filter.dataset,
       ids: filter.ids ? filter.ids.list : null,
       ...side.query(),
+      sort,
       facets: true,
       emptyText: side.active() ? t('gal.empty') : filter.task != null || filter.dataset || filter.ids ? t('tasks.filter_empty') : allExcluded() ? t('images.none_active') : t('grid.no_images'),
     }),
@@ -80,7 +96,28 @@ export function imagesPanel(page) {
     targets: () => (ctx.project && ctx.project.task === 'regression' ? ctx.project.classes : null),
     onValue: () => refreshCounts(),
     onLoad: (total, facets) => { drawExcludedNote(); side.setFacets(facets, total); },
+    decorate: thumbs.decorate,
   });
+  const sizeGrid = () => {
+    const list = grid.node.querySelector('.thumb-grid');
+    if (list) list.style.setProperty('--thumb-min', `${thumbSize}px`);
+  };
+  sizeGrid();
+  grid.node.classList.add('gallery-grid');   // whole images, so the labels near an edge show
+  grid.node.classList.toggle('no-labels', !thumbs.on());
+  labelsButton.addEventListener('click', () => {
+    const on = !thumbs.on();
+    thumbs.setOn(on);
+    labelsButton.setAttribute('aria-pressed', String(on));
+    labelsButton.classList.toggle('active', on);
+    grid.node.classList.toggle('no-labels', !on);
+  });
+  sizeRange.addEventListener('input', () => {
+    thumbSize = Number(sizeRange.value);
+    try { localStorage.setItem('al-gallery-thumb', String(thumbSize)); } catch (err) { /* not remembered */ }
+    sizeGrid();
+  });
+  sortSelect.addEventListener('change', () => { sort = sortSelect.value; grid.reload(); });
   const gridTitle = el('h3', { class: 'section-title', id: 'h-images-grid', tabindex: '-1' }, t('images.grid_title'));
 
   /** Reads the tasks; `refresh` makes the server ask CVAT for the job states again instead of reusing a read of the last minute. */

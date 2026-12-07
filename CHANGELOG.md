@@ -16,6 +16,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   issue), class, object size and objects per image, each value with the number of images the server counts;
   the filters in use show as chips with ×, with the number of results. On a phone the panel opens from a
   *Filters* button.
+- Gallery (#863): the labels show over the thumbnails in the colour of their class, read as the cards come
+  into view (an *Annotations* button turns them off); the thumbnails show the whole image, and a slider sets
+  their size; the images sort by project order, oldest first, name or most objects.
 - Curation, *Select all (N)* (#855): the ids of the whole filter come in one request (`ids_only` on the image
   list) instead of one request per page, and an answer that arrives after the filter changed is dropped.
 - Components page (#869): `docs/design/instrument/index.html` draws every component with the app's own

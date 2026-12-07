@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { AT_ONCE, fitBox, labelsOn, thumbLabels } = await import('../../../src/activelabel/web/static/js/cv/thumb_labels.js');
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A card as the grid draws it: the button with the thumbnail. */
+function card(id) {
+  const li = document.createElement('li');
+  li.dataset.id = id;
+  const button = document.createElement('button');
+  button.className = 'thumb-btn';
+  li.append(button);
+  document.body.append(li);
+  return li;
+}
+
+/** Answers the labels call with one box of `car` (classes car, bus); returns the image ids asked. */
+function withLabels() {
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url).split('/images/')[1].split('/')[0]);
+    const body = { labels: [{ label: 'car', bbox: [0.1, 0.2, 0.3, 0.4] }, { label: 'bus' }], classes: ['car', 'bus'], keypoints: null, attributes: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  return asked;
+}
+
+test('#863: the layer sits on the whole image, centred in the square thumbnail', () => {
+  assert.deepEqual(fitBox(200, 200), { left: 0, top: 0, width: 100, height: 100 });
+  assert.deepEqual(fitBox(400, 200), { left: 0, top: 25, width: 100, height: 50 });   // a wide image: bars above and below
+  assert.deepEqual(fitBox(200, 400), { left: 25, top: 0, width: 50, height: 100 });
+  assert.deepEqual(fitBox(0, 0), { left: 0, top: 0, width: 100, height: 100 });       // no size known: the square
+});
+
+test('#863: a card with labels gets its shapes in the colour of the class; a card without labels asks nothing', async () => {
+  localStorage.clear();
+  const real = globalThis.fetch;
+  const asked = withLabels();
+  try {
+    const thumbs = thumbLabels({ projectId: 3 });
+    const li = card('a');
+    thumbs.decorate(li, { id: 'a', labels: 2, width: 400, height: 200 });
+    thumbs.decorate(card('b'), { id: 'b', labels: 0, width: 10, height: 10 });
+    await tick(); await tick();
+    assert.deepEqual(asked, ['a']);
+    const layer = li.querySelector('.thumb-labels');
+    assert.equal(layer.getAttribute('style'), 'left:0%;top:25%;width:100%;height:50%');
+    const rect = layer.querySelector('rect');
+    assert.equal(rect.getAttribute('style'), '--c:var(--cls-1)');
+    assert.equal(layer.querySelectorAll('.lb-corner').length, 0);   // a class of the whole image is not drawn on the thumbnail
+  } finally {
+    globalThis.fetch = real;
+    document.body.innerHTML = '';
+  }
+});
+
+test('#863: off, the cards wait; turned on, they are drawn, and each image is read once', async () => {
+  localStorage.clear();
+  const real = globalThis.fetch;
+  const asked = withLabels();
+  try {
+    const thumbs = thumbLabels({ projectId: 3 });
+    thumbs.setOn(false);
+    assert.equal(labelsOn(), false);                                  // remembered
+    const li = card('a');
+    thumbs.decorate(li, { id: 'a', labels: 1 });
+    await tick();
+    assert.deepEqual(asked, []);
+    thumbs.setOn(true);
+    await tick(); await tick();
+    assert.deepEqual(asked, ['a']);
+    assert.ok(li.querySelector('.thumb-labels'));
+    const again = card('a');
+    thumbs.decorate(again, { id: 'a', labels: 1 });                   // the same image on the next page draw
+    await tick(); await tick();
+    assert.deepEqual(asked, ['a']);
+    assert.ok(again.querySelector('.thumb-labels'));
+  } finally {
+    globalThis.fetch = real;
+    document.body.innerHTML = '';
+  }
+});
+
+test('#863: no more than a few requests run at the same time', async () => {
+  localStorage.clear();
+  const real = globalThis.fetch;
+  let running = 0;
+  let most = 0;
+  const release = [];
+  globalThis.fetch = () => {
+    running += 1;
+    most = Math.max(most, running);
+    return new Promise((resolve) => release.push(() => { running -= 1; resolve({ ok: true, status: 200, text: async () => '{"labels":[],"classes":[]}' }); }));
+  };
+  try {
+    const thumbs = thumbLabels({ projectId: 3 });
+    for (let i = 0; i < 10; i += 1) thumbs.decorate(card(`i${i}`), { id: `i${i}`, labels: 1 });
+    await tick();
+    assert.equal(most, AT_ONCE);
+    while (release.length) { release.shift()(); await tick(); await tick(); }
+    assert.equal(most, AT_ONCE);
+    assert.equal(running, 0);
+  } finally {
+    globalThis.fetch = real;
+    document.body.innerHTML = '';
+  }
+});

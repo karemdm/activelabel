@@ -548,7 +548,10 @@ and a panel that opens over the page (the queue, the search) close it.
    - **Images**: tabs *Gallery* and *Tasks and jobs*; the gallery has a side filter panel (status, classes
      with their colour, object size, objects per image, each value with its facet count from `GET /images`;
      groups combine with AND, values inside a group with OR) and a bar with the chips in use; under 760 px
-     the panel opens from a *Filters* button above the grid; drop zone for files, folders and .zip; upload
+     the panel opens from a *Filters* button above the grid; the thumbnails show the whole image
+     (`object-fit: contain`) with the labels over it in the class colour (`.thumb-labels`, read as the
+     cards come into view, four requests at a time), a size slider (hidden under 760 px) and a sort menu;
+     drop zone for files, folders and .zip; upload
      in chunks with a progress bar and *Cancel*; result: added, duplicates, rejected with reasons;
      annotation files found in the upload lead to step 2; in a classification project, images in class folders
      get a preview of the classes and *Use folder names as classes* (see [IMPORT.md](IMPORT.md)). Paged grid of thumbnails;

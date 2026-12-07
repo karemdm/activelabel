@@ -163,6 +163,14 @@ test('#863: the side filters and the facets go to the server, and the facets rea
   assert.deepEqual(['annotated', 'classes', 'size', 'objects_min', 'objects_max', 'facets'].filter((k) => none.has(k)), []);
 });
 
+test('#863: decorate gets each card with its image once the card is in the grid', async () => {
+  const seen = [];
+  await withImages(3, async () => {
+    await imageGrid({ projectId: 7, query: () => ({}), decorate: (li, img) => seen.push([li.isConnected || li.parentNode !== null, li.dataset.id, img.id]) }).reload();
+  });
+  assert.deepEqual(seen, [[true, 'i0', 'i0'], [true, 'i1', 'i1'], [true, 'i2', 'i2']]);
+});
+
 test('#667: the value shows on the card only when the grid is sorted or filtered by it, and always in the lightbox', async () => {
   const scored = async (query) => {
     let grid;
@@ -174,6 +182,7 @@ test('#667: the value shows on the card only when the grid is sorted or filtered
   assert.match((await scored(() => ({ sort: 'uniqueness_desc' }))).querySelector('.thumb-uniq').textContent, /Uniqueness 0\.50/);
   assert.ok((await scored(() => ({ uniqueBelow: 0.9 }))).querySelector('.thumb-uniq'));
   assert.equal((await scored(() => ({}))).querySelector('.thumb-uniq'), null);
+  assert.equal((await scored(() => ({ sort: 'name' }))).querySelector('.thumb-uniq'), null);   // another order is not about it (#863)
 
   openLightbox(1, [{ id: 'a', name: 'a.png', issues: [], uniqueness: 0.5 }, { id: 'b', name: 'b.png', issues: [] }], 0);
   const box = document.querySelector('dialog.lightbox');
