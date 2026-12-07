@@ -1,3 +1,4 @@
+// @ts-check
 /* The similarity map of the Curation step: embeddings of the images (a small network in the training environment),
  * a 2-D map where similar images sit together, and groups of similar images. The same map opens in the FiftyOne
  * App (Embeddings panel). */
@@ -69,7 +70,7 @@ export function noiseCount(points) {
 }
 
 /** The dialog that asks how to group the map again. Resolves with {method, groups, min_size}, or null when cancelled. */
-export function regroupDialog({ images, current = {} }) {
+export function regroupDialog({ images, current = /** @type {{method?: string, groups?: number, min_size?: number}} */ ({}) }) {
   return new Promise((resolve) => {
     let method = ['auto', 'kmeans', 'hdbscan'].includes(current.method) ? current.method : 'auto';
     let result = null;
@@ -139,7 +140,12 @@ export function dotRadius(count) {
   return 1;
 }
 
-/** The position of a point of the map on the canvas of `size` pixels (y grows upwards on the map). */
+/**
+ * The position of a point of the map on the canvas of `size` pixels (y grows upwards on the map).
+ * @param {number[]} point The point, `[x, y]` in 0..1.
+ * @param {number} size The canvas side in pixels.
+ * @returns {number[]} The pixel position `[x, y]`.
+ */
 export function mapPosition([x, y], size) {
   const pad = MAP_PAD * size / MAP_SIZE;
   return [pad + x * (size - 2 * pad), size - pad - y * (size - 2 * pad)];

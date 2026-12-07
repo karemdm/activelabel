@@ -1,3 +1,4 @@
+// @ts-check
 /* The steps of the project page in the sidebar (six steps in two groups, each with its state and a short
  * number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from './names.js';
@@ -15,12 +16,6 @@ export const OVERVIEW = 'overview';
 /** The counts of the project, empty before it is read. */
 const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 
-/**
- * Where a step stands, for its marker: done, needs attention, busy or still to do.
- * @param {string} step The step.
- * @param {object} ctx The page context (project counts, datasetCount, runCount, runActive, modelCount).
- * @returns {'done' | 'attention' | 'busy' | 'todo'} The state.
- */
 /* where the last tab of a step is remembered, per project */
 const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
 
@@ -35,6 +30,12 @@ export function rememberTab(projectId, key, tab) {
   try { localStorage.setItem(tabStore(projectId, key), tab); } catch (err) { /* not remembered */ }
 }
 
+/**
+ * Where a step stands, for its marker: done, needs attention, busy or still to do.
+ * @param {string} step The step.
+ * @param {object} ctx The page context (project counts, datasetCount, runCount, runActive, modelCount).
+ * @returns {'done' | 'attention' | 'busy' | 'todo'} The state.
+ */
 export function stepState(step, ctx) {
   const c = countsOf(ctx);
   if (step === 'images') return c.active > 0 ? 'done' : 'todo';
@@ -102,6 +103,7 @@ export function stepStatus(step, ctx) {
 export function createStepper(page) {
   const { STEPS, ctx, projectId, stepper } = page;
   /* the steps come in two groups: the data (1-3) and the model made from it (4-6) */
+  /** @type {Array<[string, string[]]>} */
   const STEP_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
   function renderStepper() {
     const item = (step) => {

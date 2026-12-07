@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 6, Models: the saved models (from training runs, public ones and own ones sent as a file, #728), comparing the
  * chosen ones, downloading, choosing the current one and pre-annotating with one. */
 import { mappingEditor } from './class_mapping.js';
@@ -248,7 +249,7 @@ export function modelsPanel(page) {
 
   /* a redraw keeps the keyboard focus on the same button of the same model */
   function refocus(redraw) {
-    const a = document.activeElement;
+    const a = /** @type {HTMLElement|null} */ (document.activeElement);
     const act = a && box.contains(a) && a.dataset ? a.dataset.act : null;
     const owner = act ? a.closest('li[id]') : null;
     const ownerId = owner ? owner.id : null;

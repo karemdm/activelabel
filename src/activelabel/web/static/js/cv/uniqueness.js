@@ -1,3 +1,4 @@
+// @ts-check
 /* The uniqueness of the images in the Curation step (#667): a score from 0 (almost the same as another image) to 1
  * (nothing like the others), computed on the embeddings of the similarity map. The block computes it (a job of the
  * global queue, like the map) and the controls sort the grid by it and keep only the images below a value. */

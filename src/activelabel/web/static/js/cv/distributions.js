@@ -1,3 +1,4 @@
+// @ts-check
 /* The distribution of the annotations as horizontal bars (#623): the Curation block (classes, objects per
  * image, box sizes) and the class balance of the parts of a split. The numbers come from
  * GET /projects/{id}/curation/distributions and from the split preview. */

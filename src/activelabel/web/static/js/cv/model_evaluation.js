@@ -1,3 +1,4 @@
+// @ts-check
 /* Evaluating a saved model on one part of a dataset version (#611): the "Evaluate" button of a model card, the
  * progress while it runs and, once done, the metrics, the metrics of each class, the confusion matrix and the way
  * to the worst images and to the FiftyOne App (Model Evaluation panel). The job runs in the global queue like the

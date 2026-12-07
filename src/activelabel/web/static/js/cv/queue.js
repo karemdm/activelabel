@@ -1,3 +1,4 @@
+// @ts-check
 /* The queue of heavy work, from any screen (#603): a button in the sidebar (and the shortcut Alt+Q) opens a
  * small panel with the trainings, pre-annotations, curation analyses and model exports that run or wait, with
  * their place in the queue, progress and Cancel. It reads the global queue (GET /api/queue, the scheduler of
@@ -158,8 +159,8 @@ export function initQueue() {
     if (panel.hidden || sig === shown) return;
     shown = sig;
     /* the keyboard stays on the same button of the same job */
-    const focused = document.activeElement && list.contains(document.activeElement) ? document.activeElement : null;
-    const job = focused && focused.closest('[data-job]') ? focused.closest('[data-job]').dataset.job : null;
+    const focused = document.activeElement && list.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
+    const job = focused && focused.closest('[data-job]') ? /** @type {HTMLElement} */ (focused.closest('[data-job]')).dataset.job : null;
     fill(list, failed
       ? el('p', { class: 'muted queue-empty queue-failed' }, icon('warning', 16), t('queue.failed'))
       : n
@@ -221,7 +222,8 @@ export function initQueue() {
   });
   document.addEventListener('click', (e) => {
     /* a click in a window (Cancel of the confirmation closes it at once) or on a node a redraw removed is not outside */
-    const inside = !e.target.isConnected || e.target.closest('dialog') || panel.contains(e.target) || button.contains(e.target);
+    const target = /** @type {Element} */ (e.target);
+    const inside = !target.isConnected || target.closest('dialog') || panel.contains(target) || button.contains(target);
     if (!panel.hidden && !inside && !document.querySelector('dialog[open]')) close(false);
   });
   refresh();

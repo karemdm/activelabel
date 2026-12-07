@@ -1,3 +1,4 @@
+// @ts-check
 /* Step 5, Training: the runs of the project (list, progress, charts, detail), the new-run dialog (family,
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
@@ -229,7 +230,7 @@ export function trainingPanel(page) {
   }
   /* keeps the keyboard focus on the same button when a card or the detail is redrawn */
   function keepFocus(container, redraw) {
-    const a = document.activeElement;
+    const a = /** @type {HTMLElement|null} */ (document.activeElement);
     const act = a && container.contains(a) && a.dataset ? a.dataset.act : null;
     redraw();
     if (act) {
@@ -339,6 +340,7 @@ export function trainingPanel(page) {
   const VIEW_KEY = 'al-runs-view';
   let view = 'table';
   try { view = localStorage.getItem(VIEW_KEY) === 'cards' ? 'cards' : 'table'; } catch (e) { /* no storage */ }
+  /** @type {{key: string, dir: 'ascending'|'descending'}} */
   let runSort = { key: 'number', dir: 'descending' };
   const runFilter = { text: '', tags: new Set() };
   const searchInput = el('input', { type: 'search', id: 'tr-filter', class: 'rt-search', autocomplete: 'off', placeholder: t('rt.filter'), 'aria-label': t('rt.filter') });
@@ -372,7 +374,7 @@ export function trainingPanel(page) {
     const sig = JSON.stringify([tags, [...runFilter.tags]]);
     if (sig === tagSig) return;
     tagSig = sig;
-    const focused = document.activeElement && tagBox.contains(document.activeElement) ? document.activeElement.dataset.tag : null;
+    const focused = document.activeElement && tagBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.tag : null;
     fill(tagBox, ...tags.map((tag) => el('button', {
       type: 'button', class: `chip-btn${runFilter.tags.has(tag) ? ' active' : ''}`, 'aria-pressed': runFilter.tags.has(tag) ? 'true' : 'false', 'data-tag': tag,
       onclick: () => { if (runFilter.tags.has(tag)) runFilter.tags.delete(tag); else runFilter.tags.add(tag); draw(); },
@@ -415,7 +417,7 @@ export function trainingPanel(page) {
     const sig = JSON.stringify([shown, runSort, [...chosen], catalog ? 1 : 0]);
     if (sig === tableSig) return;
     tableSig = sig;
-    const focused = document.activeElement && tableBox.contains(document.activeElement) ? document.activeElement : null;
+    const focused = document.activeElement && tableBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
     const key = focused ? (focused.closest('tr') || {}).dataset : null;
     const again = focused ? { sort: focused.dataset.sort, act: focused.dataset.act, row: key && key.key, id: focused.id } : null;
     if (!shown.length) {
@@ -459,7 +461,7 @@ export function trainingPanel(page) {
       return;
     }
     const list = ul || el('ul', { class: 'tr-cards' });
-    const focused = document.activeElement;
+    const focused = /** @type {HTMLElement|null} */ (document.activeElement);
     const act = focused && list.contains(focused) && focused.dataset ? focused.dataset.act : null;
     const owner = act ? [...list.children].findIndex((li) => li.contains(focused)) : -1;
     const ownerNumber = owner >= 0 ? Number(list.children[owner].id.replace('run-', '')) : null;
@@ -513,7 +515,7 @@ export function trainingPanel(page) {
     const pool = runs.filter(comparableRun);
     for (const n of [...chosen]) if (!pool.some((r) => r.number === n)) chosen.delete(n);
     for (const n of [...details.keys()]) if (!pool.some((r) => r.number === n)) details.delete(n);
-    const focusedAct = document.activeElement && cmpBarBox.contains(document.activeElement) ? document.activeElement.dataset.act : null;
+    const focusedAct = document.activeElement && cmpBarBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.act : null;
     fill(cmpBarBox, pool.length >= 2
       ? compareBar({ prefix: 'tr-cmp', chosen: chosen.size, total: pool.length, onAll: (on) => choose(pool.map((r) => r.number), on), onClear: () => choose([...chosen], false) })
       : null);
@@ -944,7 +946,7 @@ export function trainingPanel(page) {
     function toCustom() {
       st.sel.augmentation = ['custom'];
       st.augLevel = 'custom';
-      const select = document.getElementById('tr-p-augmentation');
+      const select = /** @type {HTMLSelectElement|null} */ (document.getElementById('tr-p-augmentation'));
       if (select && select.tagName === 'SELECT') select.value = 'custom';
     }
     function toggleAug(tq, on) {
@@ -1046,6 +1048,7 @@ export function trainingPanel(page) {
        Returns the lines that say what changed. */
     function carryValues(prev) {
       const m = modelNow();
+      /** @type {string[] & {resets?: number}} */
       const notes = [];
       notes.resets = 0;   // values the person chose that the new model does not take
       const kept = [];

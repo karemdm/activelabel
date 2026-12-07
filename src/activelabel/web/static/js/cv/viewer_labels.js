@@ -1,3 +1,4 @@
+// @ts-check
 /* The annotations drawn over the image of the lightbox (read-only, #339): boxes, polygons, keypoints and image
    classes with the colour of their class, a legend, and pre-annotations (dashed, with their score) told apart
    from ground truth. The geometry and colour logic is plain functions; the DOM parts only place what they return. */

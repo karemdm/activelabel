@@ -1,3 +1,4 @@
+// @ts-check
 /* Comparing only the chosen training runs or models (#214): the checkbox of a card, the compare bar (how many
  * are chosen, select all of this list, clear) and the table, one row per metric with the best value of each
  * row highlighted. The classes whose value is 0 (or missing) in every chosen column are folded away. */

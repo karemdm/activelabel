@@ -1,3 +1,4 @@
+// @ts-check
 /* The name, tags and note of a run in its details (#866): shown, and edited in place. The server checks the limits
    and answers with a code (run_name_too_long, run_tags_too_many…) whose text is shown under the form. */
 import { el, fill, icon } from '../shell/dom.js';

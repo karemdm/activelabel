@@ -1,3 +1,4 @@
+// @ts-check
 /* Label attributes (#702): the editor of the project dialog (name, type, options, default, classes, CVAT's
    "mutable") and the small helpers the image window uses to show a label's values with the defaults filled in.
    A label keeps only the values that differ from the default (see attributes.py). */

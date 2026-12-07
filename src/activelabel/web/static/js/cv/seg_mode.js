@@ -1,3 +1,4 @@
+// @ts-check
 /* The mode of a segmentation project (#986): each object apart (instance) or regions by class (semantic), chosen
    with two cards when the project is made and changed in the Editar dialog. */
 import { el, fill, icon } from '../shell/dom.js';

@@ -1,3 +1,4 @@
+// @ts-check
 /* The integrity check of a project (#847): images whose file is gone, dataset versions with images that left
  * the project or lost their file, and annotations of ids the project does not have. The check only reads (the
  * report is the one GET /api/projects/<id>/integrity returns, so a diagnostic package can carry the same data);

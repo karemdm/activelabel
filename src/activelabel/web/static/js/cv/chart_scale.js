@@ -1,3 +1,4 @@
+// @ts-check
 /* Scales of the training charts (#713): the top of an axis that is not stretched by a few huge first values (the
    first epoch of a run from scratch can have an RMSE a hundred times the later ones and would flatten the curve),
    and round tick values for an axis. Pure functions, no DOM. */

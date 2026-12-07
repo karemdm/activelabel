@@ -1,3 +1,4 @@
+// @ts-check
 /* Masks from boxes (#626), under the pre-annotation of an instance segmentation project (a semantic one paints
  * regions by class and has no boxes to start from, #986): SAM 2.1 draws the outline of every
  * box that has none yet (drawn by a person or suggested by a model); the outlines are suggestions to review like

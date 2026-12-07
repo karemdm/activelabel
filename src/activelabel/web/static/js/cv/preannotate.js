@@ -1,3 +1,4 @@
+// @ts-check
 /* Pre-annotation, a tab of the Annotations step: run a saved or public model on the images and review the
  * result. */
 import { deviceName } from './names.js';
@@ -527,7 +528,7 @@ export function preannotateBlock(page, hooks) {
     if (!data) { fill(node, el('p', { class: 'muted' }, t('common.loading'))); return; }
     const s2 = JSON.stringify([data, form]);
     if (!force && s2 === sig) return;
-    const typing = document.activeElement && node.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type === 'number';
+    const typing = document.activeElement && node.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && /** @type {HTMLInputElement} */ (document.activeElement).type === 'number';
     if (!force && typing) {   // a value being typed is not replaced: only the progress line changes
       const running = (data.runs || []).find(ACTIVE);
       const line = node.querySelector('.pre-live');

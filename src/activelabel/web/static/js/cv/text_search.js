@@ -1,3 +1,4 @@
+// @ts-check
 /* Text search and zero-shot classification in the Curation step (#624): with a similarity map made by an image-text
  * model (OpenCLIP or SigLIP), the images are found by a description, or each one gets the project class whose prompt
  * fits it best, without training. Both are jobs of the global queue; the result filters the grid of the step and opens
