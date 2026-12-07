@@ -7,7 +7,7 @@ import { openLightbox } from './grid.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../shell/features.js';
-import { fmtDateTime, nf2, nf3, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtDateTime, fmtMetric, nf2, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 
@@ -223,7 +223,7 @@ export function nextImagesBlock(page, ways) {
   }
 
   function metricText(metric, value) {
-    return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${nf3.format(value)}` : '—';
+    return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${fmtMetric(value)}` : '—';
   }
 
   function roundsNode() {
@@ -244,7 +244,7 @@ export function nextImagesBlock(page, ways) {
             el('td', null, `${num(r.annotated)} / ${num(r.size)}`),
             el('td', null, r.after
               ? el('span', null, `m${r.after.number} · ${metricText(r.after.metric, r.after.value)}`,
-                delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${nf3.format(Math.abs(delta))})`) : null)
+                delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null)
               : el('span', { class: 'muted' }, t('al.after_none'))),
             el('td', null, el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(r) }, t('al.round_open'))));
         })))));

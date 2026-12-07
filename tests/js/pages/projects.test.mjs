@@ -127,7 +127,7 @@ test('#862: once in view a card gets its cover, its model and the last three ste
     globalThis.fetch = real;
   }
   assert.deepEqual([...card.querySelectorAll('.pc-media img')].map((i) => i.getAttribute('src')), ['/api/projects/5/images/a1/thumb', '/api/projects/5/images/a2/thumb']);
-  assert.equal(card.querySelector('.pc-model dd').textContent, '#1 · mAP50 0.5');
+  assert.equal(card.querySelector('.pc-model dd').textContent, '#1 · mAP50 0.500');
   /* the runs failed: training stays to do, and it is the next step */
   assert.equal(card.querySelector('.pc-steps').getAttribute('aria-label'), '5 of 6 steps done');
   assert.equal(card.querySelector('.pc-next').getAttribute('href'), '/projects/5#training');

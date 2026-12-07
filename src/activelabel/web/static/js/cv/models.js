@@ -10,7 +10,7 @@ import { openLicence } from './training.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
-import { fmtBytes, fmtDateTime, nf3, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtBytes, fmtDateTime, fmtMetric, nf3, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
@@ -186,10 +186,10 @@ export function modelsPanel(page) {
             Object.entries(m.mapping || {}).map(([from, to]) => (from === to ? from : `${from} → ${to}`)).join(', ')))
         : isPublic(m) || isOwn(m) ? null : el('p', { class: 'tr-facts' },
           /* the metric value leads the card in mono (#867); the words around it stay in the text font */
-          val != null ? el('strong', null, `${metricName(m.metric)} `, el('span', { class: 'md-metric-v' }, nf3.format(val))) : null,
+          val != null ? el('strong', null, `${metricName(m.metric)} `, el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
           val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
-          isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted' }, ` · ${t('md.mean_folds_value', { v: nf3.format(m.value) })}`) : null,
-          test != null ? el('span', null, ` · ${t('md.test_value', { v: nf3.format(test) })}`) : null,
+          isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
+          test != null ? el('span', null, ` · ${t('md.test_value', { v: fmtMetric(test) })}`) : null,
           el('span', { class: 'muted' }, ` · ${fmtBytes(m.size || 0)}`)),
       renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,
       el('p', { class: 'md-note' },

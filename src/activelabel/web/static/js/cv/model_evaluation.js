@@ -7,7 +7,7 @@
 import { api } from '../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, nf3, num, t, tn } from '../shell/i18n.js';
+import { fmtDateTime, fmtMetric, nf3, num, t, tn } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 import { partName } from './names.js';
@@ -52,7 +52,7 @@ export function mainMetrics(result) {
 
 function metricCards(result) {
   return el('dl', { class: 'tr-stats md-eval-stats' }, ...mainMetrics(result).map(([label, value]) =>
-    el('div', { class: 'tr-stat' }, el('dt', null, label), el('dd', null, value == null ? '–' : nf3.format(value)))));
+    el('div', { class: 'tr-stat' }, el('dt', null, label), el('dd', null, value == null ? '–' : fmtMetric(value)))));
 }
 
 /** The table with the metrics of each class (the most frequent first). */
@@ -67,7 +67,7 @@ export function classTable(rows, kind) {
         el('th', { scope: 'col' }, t('tr.metric.recall')), el('th', { scope: 'col' }, t('tr.metric.f1')), el('th', { scope: 'col' }, kind === 'detection' ? t('tr.support.objects') : t('md.eval_support_images')))),
       el('tbody', null, ...rows.map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.class }, r.class),
-        el('td', null, nf3.format(r.precision)), el('td', null, nf3.format(r.recall)), el('td', null, nf3.format(r.f1)), el('td', null, num(r.support))))))));
+        el('td', null, fmtMetric(r.precision)), el('td', null, fmtMetric(r.recall)), el('td', null, fmtMetric(r.f1)), el('td', null, num(r.support))))))));
 }
 
 /** The confusion matrix (real class in rows, predicted in columns); `other` and `missing` are the extra last ones. */

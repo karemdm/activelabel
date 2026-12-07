@@ -10,7 +10,7 @@ import { issueName, ISSUES, partName } from './names.js';
 import { isOwn } from './own_model.js';
 import { classColour } from './viewer_labels.js';
 import { el, icon } from '../shell/dom.js';
-import { fmtDateTime, nf1, nf3, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { emptyState, statusBadge } from '../shell/widgets.js';
 
 export const CARD_ROWS = 3;   // the newest versions and the models a card lists; the step has them all
@@ -192,7 +192,7 @@ function modelRow(m) {
     el('span', { class: `md-kind kind-${kind}` }, t(`md.${kind}_badge`)),
     el('span', { class: 'ov-sub ov-name', title: m.label || m.model || '' }, m.label || m.model || ''),
     m.current ? statusBadge('ok', t('md.current')) : null,
-    typeof val === 'number' ? el('span', { class: 'ov-n', title: tr(`tr.metric.${m.metric}`, String(m.metric)) }, nf3.format(val)) : null);
+    typeof val === 'number' ? el('span', { class: 'ov-n', title: tr(`tr.metric.${m.metric}`, String(m.metric)) }, fmtMetric(val)) : null);
 }
 
 /**
@@ -304,7 +304,7 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
       el('span', { class: 'ov-key' }, t('tr.run_n', { n: r.number })),
       statusBadge(r.status, runState(r)),
       el('span', { class: 'ov-sub ov-name', title: modelLabel || r.model || '' }, modelLabel || r.model || ''),
-      best != null ? el('span', { class: 'ov-n', title: name }, nf3.format(best)) : null)),
+      best != null ? el('span', { class: 'ov-n', title: name }, fmtMetric(best)) : null)),
     curve ? el('figure', { class: 'ov-curve' }, curve,
       el('figcaption', { class: 'ov-sub' }, t('ovc.curve_caption', { metric: name }))) : null);
 }

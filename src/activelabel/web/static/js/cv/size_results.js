@@ -5,7 +5,7 @@
    (curation/distributions.py). A size without objects has no AP (null): shown as a dash, not 0. Older runs have
    no `by_size` and show nothing. */
 import { el } from '../shell/dom.js';
-import { nf3, num, t } from '../shell/i18n.js';
+import { fmtMetric, num, t } from '../shell/i18n.js';
 
 /** The object sizes, smallest first (the keys of `by_size` and of the box sizes chart `dist.area.*`). */
 export const SIZES = ['tiny', 'small', 'medium', 'large'];
@@ -20,7 +20,7 @@ export function sizeRows(part) {
 export function sizeBlock(part) {
   const rows = sizeRows(part);
   if (!rows.length) return null;
-  const ap = (v) => el('td', { class: 'num' }, typeof v === 'number' ? nf3.format(v) : '—');
+  const ap = (v) => el('td', { class: 'num' }, typeof v === 'number' ? fmtMetric(v) : '—');
   return el('div', { class: 'tr-block tr-by-size' },
     el('h4', null, t('tr.by_size')),
     el('p', { class: 'muted tr-note' }, t('tr.by_size_help')),

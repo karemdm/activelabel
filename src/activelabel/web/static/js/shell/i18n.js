@@ -12,6 +12,10 @@ export let nf3 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 /** Three decimals always (0,410 and 0,612 in one column), for the results of the training runs. */
 export let nf3fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 export let nf4 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
+/** A metric value (mAP, accuracy, F1, loss...): always three decimals, so 0,400 and 0,274 line up wherever it is shown.
+ *  @param {number} value The value.
+ *  @returns {string} The text, in the decimal sign of the language. */
+export const fmtMetric = (value) => nf3fixed.format(value);
 /** A number exactly as it is (no rounding, no thousands separator): a learning rate of 0.0001 stays 0.0001 (0,0001 in pt). */
 export let nfExact = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 20, useGrouping: false });
 

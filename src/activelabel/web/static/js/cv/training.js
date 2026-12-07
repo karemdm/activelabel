@@ -18,7 +18,7 @@ import { segModeOf, trainKinds } from './seg_mode.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
-import { I18N, LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
+import { I18N, LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, fmtMetric, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
@@ -169,7 +169,7 @@ export function trainingPanel(page) {
   const startName = (s) => tr(`tr.start_${s}`, s);
   const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
   const choiceName = (c) => tr(`tr.opt.${c}`, String(c));
-  const fmtVal = (v) => (typeof v === 'number' ? nf3.format(v) : String(v));
+  const fmtVal = (v) => (typeof v === 'number' ? fmtMetric(v) : String(v));
   /* the best result of the table and the strip: the same decimals on every row */
   const fmtScore = (v) => (typeof v === 'number' ? nf3fixed.format(v) : String(v));
   /* a hyperparameter value as the details show it: a choice by its name, on/off for a switch (ema, deterministic), a number exactly */
@@ -1410,7 +1410,7 @@ export function trainingPanel(page) {
     rows.forEach(([, v]) => Object.keys(v).forEach((k) => { if (!keys.includes(k) && typeof v[k] === 'number') keys.push(k); }));
     keys.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
     const shown = rows.filter(([, v]) => !('support' in v) || v.support > 0 || keys.some((k) => k !== 'support' && v[k] > 0));
-    const fmtCell = (k, v) => (k === 'support' || (Number.isInteger(v) && v > 1) ? num(v) : nf3.format(v));
+    const fmtCell = (k, v) => (k === 'support' || (Number.isInteger(v) && v > 1) ? num(v) : fmtMetric(v));
     return el('div', { class: 'tr-block' },
       el('h4', null, t('tr.per_class')),
       el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table' },
@@ -1422,7 +1422,7 @@ export function trainingPanel(page) {
     const scalars = Object.entries(part).filter(([k, v]) => typeof v === 'number' && k !== 'suggested_threshold');   // in the curves
     const classes = part.classes || Object.keys(part.per_class || {});
     return el('div', { class: 'tr-part' },
-      scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : nf3.format(v))))) : null,
+      scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : fmtMetric(v))))) : null,
       regressionBlock(part, selection),
       curvesBlock(part),
       sizeBlock(part),
@@ -1606,12 +1606,12 @@ export function trainingPanel(page) {
           const pick = ids.filter((id) => id in scores).sort((a, b) => scores[b] - scores[a])[0] || null;
           const entry = kids.find((c) => c.id === (pick || ids[0])) || { values: row.values };
           const failed = ids.map((id) => kids.find((c) => c.id === id)).filter((c) => c && c.status === 'failed');
-          const mean = row.mean == null ? '—' : perCombo > 1 ? `${nf3.format(row.mean)} ± ${nf3.format(row.std || 0)}` : nf3.format(row.mean);
+          const mean = row.mean == null ? '—' : perCombo > 1 ? `${fmtMetric(row.mean)} ± ${fmtMetric(row.std || 0)}` : fmtMetric(row.mean);
           return el('tr', { class: row.combo === res.best_combo ? 'best' : null },
             el('th', { scope: 'row' }, row.mean == null ? '—' : String(row.rank)),
             ...names.map((k) => el('td', null, valueText(k, (row.values || {})[k] ?? (k === 'model' ? row.model : undefined)))),
             sized ? el('td', { class: 'num muted' }, row.params_m == null ? '—' : nf1.format(row.params_m)) : null,
-            perCombo > 1 ? el('td', { class: 'muted' }, ids.map((id) => (id in scores ? nf3.format(scores[id]) : '—')).join(' · ')) : null,
+            perCombo > 1 ? el('td', { class: 'muted' }, ids.map((id) => (id in scores ? fmtMetric(scores[id]) : '—')).join(' · ')) : null,
             el('td', { class: 'num', title: failed.length ? failed.map((c) => c.error).join('\n') : null },
               el('strong', null, mean), failed.length ? el('span', { class: 'tr-fail-note' }, ` ${tn('tr.failed_n', failed.length)}`) : null),
             el('td', null, pick ? viewBtn(pick, childLabel(entry)) : null));
@@ -1621,7 +1621,7 @@ export function trainingPanel(page) {
           el('th', { scope: 'row' }, String(i + 1)),
           ...names.map((k) => el('td', null, valueText(k, (c.values || {})[k]))),
           perCombo > 1 ? el('td', null, t('ds.fold', { n: Number(c.fold) + 1 })) : null,
-          el('td', { class: 'num', title: c.error || null }, c.best && c.best.value != null ? nf3.format(c.best.value) : el('span', { class: 'muted' }, phaseText(c))),
+          el('td', { class: 'num', title: c.error || null }, c.best && c.best.value != null ? fmtMetric(c.best.value) : el('span', { class: 'muted' }, phaseText(c))),
           el('td', null, c.status !== 'queued' ? viewBtn(c.id, childLabel(c)) : null)));
       }
       /* a grid cut short (cancelled, or stopped by a failure that would repeat in every training): the ranking is partial */

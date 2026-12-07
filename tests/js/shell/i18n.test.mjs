@@ -108,3 +108,10 @@ test('plural texts of the screens read the real files: 1 item is singular in bot
   assert.equal(tn('error.sync_task_has_new_images', 1, { name: 'T' }), "The task 'T' in CVAT has 1 image added since the last synchronisation, so it was not deleted. Compare again.");
   setMessages(null);
 });
+
+test('#1148: a metric value always has three decimals, with the decimal sign of the language', () => {
+  setMessages({}, 'pt-BR');
+  assert.deepEqual([0.4, 0.31, 0.274, 1, 0].map(i18n.fmtMetric), ['0,400', '0,310', '0,274', '1,000', '0,000']);
+  setMessages({}, 'en');
+  assert.deepEqual([0.4, 0.31].map(i18n.fmtMetric), ['0.400', '0.310']);
+});
