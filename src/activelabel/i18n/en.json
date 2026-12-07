@@ -1324,6 +1324,7 @@
   "tr.mode_single_help": "One run with the values below.",
   "tr.mode_grid_help": "Several values separated by commas (0.01, 0.001): every combination is a run.",
   "tr.grid_need": "Give two or more values to at least one parameter.",
+  "tr.grid_field_help": "In a grid, separate the values with commas, for example {example}.",
   "tr.select_metric": "Best-epoch metric",
   "tr.select_metric_help": "Chooses the best epoch (and the best run).",
   "tr.params": "Hyperparameters",
