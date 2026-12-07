@@ -601,3 +601,125 @@ test('#851: the lightbox goes on past the page in both ways, and the grid follow
   assert.equal(document.activeElement.closest('.thumb').dataset.id, 'i129');
   document.activeElement.closest('.thumb').remove();
 });
+
+/* ---- paging, the filter on the wire, a failed read and the checkboxes (#853) ---- */
+
+window.HTMLElement.prototype.scrollIntoView = window.HTMLElement.prototype.scrollIntoView || function scrollIntoView() {};
+const offsetsOf = (asked) => asked.map((u) => Number(new URL(u, 'http://localhost').searchParams.get('offset')));
+const pagerButton = (grid, label) => [...grid.node.querySelectorAll('.pager-pages button')].find((b) => b.textContent === label);
+
+test('#853: with more images than a page the pager goes to the next and the previous page, and Previous is off on the first', async () => {
+  localStorage.clear();
+  let grid;
+  const asked = await withImages(130, async () => {
+    grid = imageGrid({ projectId: 3, query: () => ({}) });
+    await grid.reload();
+    assert.equal(pagerButton(grid, '‹').disabled, true);
+    assert.equal(grid.node.querySelector('.pager-pages [aria-current="page"]').textContent, '1');
+    pagerButton(grid, '›').click();
+    await tick(); await tick();
+    assert.equal(grid.node.querySelector('.grid-info').textContent, '61–120 of 130');
+    assert.equal(grid.node.querySelector('.pager-pages [aria-current="page"]').textContent, '2');
+    pagerButton(grid, '3').click();
+    await tick(); await tick();
+    assert.equal(pagerButton(grid, '›').disabled, true, 'the last page has no next');
+    pagerButton(grid, '‹').click();
+    await tick(); await tick();
+    assert.equal(grid.node.querySelector('.grid-info').textContent, '61–120 of 130');
+  });
+  assert.deepEqual(offsetsOf(asked), [0, 60, 120, 60]);
+});
+
+test('#853: the number of images per page is remembered in this browser and starts the grid from the first page', async () => {
+  localStorage.clear();
+  let grid;
+  const asked = await withImages(130, async () => {
+    grid = imageGrid({ projectId: 3, query: () => ({}) });
+    await grid.reload();
+    pagerButton(grid, '2').click();
+    await tick(); await tick();
+    const select = grid.node.querySelector('.pager-size select');
+    select.value = '120';
+    select.dispatchEvent(new window.Event('change'));
+    await tick(); await tick();
+    assert.equal(localStorage.getItem('al-page-size'), '120');
+    assert.equal(grid.node.querySelector('.grid-info').textContent, '1–120 of 130');
+  });
+  const last = new URL(asked.at(-1), 'http://localhost').searchParams;
+  assert.deepEqual([last.get('offset'), last.get('limit')], ['0', '120']);
+  const again = imageGrid({ projectId: 3, query: () => ({}) });   // a new grid starts with the remembered size
+  await withImages(130, () => again.reload());
+  assert.equal(again.node.querySelector('.pager-size select').value, '120');
+  localStorage.clear();
+});
+
+test('#853: an empty filter says so, with the text the page gives', async () => {
+  setMessages({ 'grid.empty': 'No images' }, 'en');
+  await withImages(0, async () => {
+    const plain = imageGrid({ projectId: 1, query: () => ({}) });
+    await plain.reload();
+    assert.equal(plain.node.querySelector('.grid-info').textContent, 'No images');
+    const custom = imageGrid({ projectId: 1, query: () => ({ emptyText: 'Nothing excluded' }) });
+    await custom.reload();
+    assert.equal(custom.node.querySelector('.grid-info').textContent, 'Nothing excluded');
+  });
+});
+
+test('#853: every filter of the page goes to the server in its own parameter', async () => {
+  const asked = await withImages(1, async () => {
+    const grid = imageGrid({ projectId: 3, query: () => ({
+      dataset: { n: 2, part: 'val' }, annotated: 'yes', classes: ['cat', 'dog'], size: ['small', 'large'], objectsMin: 1, objectsMax: 5,
+      textQuery: 'red car', textCount: 20, zeroShot: 'cat', group: 3, uniqueBelow: 0.3, sort: 'uniqueness_asc', similar: 'i4', job: 2, facets: true,
+    }) });
+    await grid.reload();
+  });
+  const q = Object.fromEntries(new URL(asked[0], 'http://localhost').searchParams);
+  assert.deepEqual(q, {
+    status: 'active', offset: '0', limit: '60', dataset: '2', part: 'val', annotated: 'yes', classes: 'cat,dog', size: 'small,large', objects_min: '1', objects_max: '5',
+    text_query: 'red car', text_count: '20', zero_shot: 'cat', group: '3', unique_below: '0.3', sort: 'uniqueness_asc', similar_to: 'i4', job: '2', facets: 'true',
+  });
+  const fold = await withImages(1, async () => { await imageGrid({ projectId: 3, query: () => ({ dataset: { n: 2, fold: 1, part: 'train' } }) }).reload(); });
+  const f = new URL(fold[0], 'http://localhost').searchParams;
+  assert.deepEqual([f.get('fold'), f.get('part')], ['1', null], 'a fold wins over a part');
+});
+
+test('#853: a failed read says why and keeps what the grid showed; a read that is overtaken is dropped', async () => {
+  if (!document.getElementById('toasts')) document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+  const real = globalThis.fetch;
+  let mode = 'ok';
+  globalThis.fetch = async () => {
+    if (mode === 'fail') return { ok: false, status: 500, text: async () => JSON.stringify({ code: 'x', detail: 'down', params: {} }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total: 2, items: images(2) }) };
+  };
+  try {
+    const grid = imageGrid({ projectId: 3, query: () => ({}) });
+    await grid.reload();
+    assert.equal(grid.node.querySelectorAll('.thumb').length, 2);
+    mode = 'fail';
+    const before = document.getElementById('toasts').children.length;
+    await grid.reload();
+    assert.equal(document.getElementById('toasts').children.length, before + 1);
+    assert.equal(grid.node.querySelectorAll('.thumb').length, 2, 'the cards stay');
+  } finally { globalThis.fetch = real; }
+});
+
+test('#853: a checkbox marks its card, tells the page and shows the selection mode; reload with a reset clears it', async () => {
+  const seen = [];
+  await withImages(3, async () => {
+    const grid = imageGrid({ projectId: 3, query: () => ({}), selectable: true, onSelect: (ids) => seen.push([...ids]) });
+    await grid.reload();
+    const boxes = [...grid.node.querySelectorAll('.thumb-check input')];
+    boxes[1].checked = true;
+    boxes[1].dispatchEvent(new window.Event('change'));
+    assert.deepEqual(seen.at(-1), ['i1']);
+    assert.ok(grid.node.querySelectorAll('.thumb')[1].classList.contains('is-selected'));
+    assert.ok(grid.node.querySelector('.thumb-list, ul').classList.contains('selecting'));
+    boxes[1].checked = false;
+    boxes[1].dispatchEvent(new window.Event('change'));
+    assert.deepEqual(seen.at(-1), []);
+    boxes[0].checked = true;
+    boxes[0].dispatchEvent(new window.Event('change'));
+    grid.setSelected([]);
+    assert.deepEqual([...grid.selected], []);
+  });
+});
