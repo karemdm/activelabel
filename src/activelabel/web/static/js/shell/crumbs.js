@@ -1,3 +1,4 @@
+// @ts-check
 /* The breadcrumb of the top bar: Projects / project / step. The last crumb is the page itself (no link,
  * aria-current); on a phone only that one shows. */
 import { el, fill } from './dom.js';

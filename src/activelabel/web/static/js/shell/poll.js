@@ -1,3 +1,4 @@
+// @ts-check
 /* One loop for every screen that asks the server again and again while something runs (a job, an analysis, the
    queue): it never has two requests in flight, waits while the browser tab is hidden and asks once when the person
    comes back, reads at once when the server answers again after being away, and stops by itself when the work is
@@ -26,6 +27,7 @@ export function poll(tick, { every = 2000, retry, tries = 3, node = null, onErro
   let busy = false;
   let timer = null;
   let waiting = false;   // a timer fell due while the tab was hidden
+  /** @type {{promise?: Promise<void>, resolve?: function(*): void}|null} */
   let queued = null;     // someone asked for a read while one was in flight
   let fails = 0;
   let unlisten = null;   // the call back when the server answers again

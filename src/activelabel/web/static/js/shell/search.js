@@ -1,3 +1,4 @@
+// @ts-check
 /* The search of the top bar (#860): Ctrl K (Cmd K on a Mac) or the Buscar button opens a window that finds a
  * project by its name, and a step of the project on screen by its name. The arrows move through the results,
  * Enter opens one, Esc closes the window and gives the keyboard back. */
@@ -25,10 +26,11 @@ export const fold = (text) => String(text || '').normalize('NFD').replace(/[Ì€-Í
  */
 export function searchItems(projects, query, { projectId = '', steps = [], taskLabel = (task) => task } = {}) {
   const here = projectId === '' || projectId == null ? null : projects.find((p) => String(p.id) === String(projectId));
+  /** @type {Array<{kind: 'step'|'project', label: string, hint: string, href: string}>} */
   const stepItems = here
     ? steps.map((s) => ({ kind: 'step', label: t(`step.${s}`), hint: t('search.step_of', { project: here.name }), href: `/projects/${here.id}#${s}` }))
     : [];
-  const all = [...stepItems, ...projects.map((p) => ({ kind: 'project', label: p.name, hint: taskLabel(p.task), href: `/projects/${p.id}` }))];
+  const all = [...stepItems, ...projects.map((p) => /** @type {const} */ ({ kind: 'project', label: p.name, hint: taskLabel(p.task), href: `/projects/${p.id}` }))];
   const q = fold(query);
   if (!q) return all.slice(0, SEARCH_LIMIT);
   const rank = (item) => {
@@ -36,7 +38,7 @@ export function searchItems(projects, query, { projectId = '', steps = [], taskL
     return name.startsWith(q) ? 0 : name.includes(q) ? 1 : 2;
   };
   return all
-    .map((item) => [rank(item), item])
+    .map((item) => /** @type {[number, typeof item]} */ ([rank(item), item]))
     .filter(([r]) => r < 2)
     .sort((a, b) => a[0] - b[0])
     .map(([, item]) => item)

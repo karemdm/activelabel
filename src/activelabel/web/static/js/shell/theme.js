@@ -1,3 +1,4 @@
+// @ts-check
 /* The light/dark switch in the header, and the theme choice of the settings page (light, dark or the system's,
  * #867); the choice is kept in localStorage (vl-theme), and no saved choice follows the system. */
 import { fill, icon } from './dom.js';

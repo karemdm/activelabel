@@ -1,3 +1,4 @@
+// @ts-check
 /* Whether the server answers: one state for the whole page, told by every call to the API. The loops read again
    when it comes back, and the page shows one warning while it is away instead of an error at every read. */
 

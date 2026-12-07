@@ -1,3 +1,4 @@
+// @ts-check
 /* The warning at the top of the page content while the server cannot be reached: it says so once, asks the server again
    every 5 s (or at once with its button) and goes away with a short message when the server answers. */
 import { api } from './api.js';

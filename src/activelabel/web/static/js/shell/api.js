@@ -1,3 +1,4 @@
+// @ts-check
 /* Calls to the JSON API under /api and the texts of its errors (by error code, in the interface language). */
 import { I18N, nf, t, tn, tr } from './i18n.js';
 import { setConnected } from './online.js';
@@ -60,7 +61,21 @@ export function jobFailure(job) {
   return job.error_code && key in I18N ? t(key, errorParams(job.error_params)) : job.error;
 }
 
+/**
+ * An error of a call: the answer's status, code, params and detail, or `offline` when the server did not answer.
+ * @typedef {Error & {status?: number, code?: string|null, params?: object, detail?: any, offline?: boolean}} ApiFailure
+ */
+
+/**
+ * One call to the JSON API under /api.
+ * @param {string} method The HTTP method.
+ * @param {string} path The path after /api.
+ * @param {{json?: unknown, body?: BodyInit|null, signal?: AbortSignal}} [options] A JSON body, or a raw one, and an abort signal.
+ * @returns {Promise<any>} The answer's JSON, or null when it has none.
+ * @throws {ApiFailure} On a network failure or a status that is not 2xx.
+ */
 export async function api(method, path, { json, body, signal } = {}) {
+  /** @type {RequestInit & {headers: Record<string, string>}} */
   const init = { method, headers: { Accept: 'application/json' }, signal };
   if (json !== undefined) {
     init.headers['Content-Type'] = 'application/json';
@@ -73,7 +88,7 @@ export async function api(method, path, { json, body, signal } = {}) {
     response = await fetch(`/api${path}`, init);
   } catch (err) {
     if (err && err.name === 'AbortError') throw err;
-    const lost = new Error(t('common.network_error'));
+    const lost = /** @type {ApiFailure} */ (new Error(t('common.network_error')));
     lost.offline = true;   // the page shows one warning for it (shell/connection.js), not an error at every read
     setConnected(false);
     throw lost;
@@ -88,7 +103,7 @@ export async function api(method, path, { json, body, signal } = {}) {
     }
   }
   if (!response.ok) {
-    const err = new Error(errorMessage(data, response.status));
+    const err = /** @type {ApiFailure} */ (new Error(errorMessage(data, response.status)));
     err.status = response.status;
     err.code = data && typeof data.code === 'string' ? data.code : null;
     err.params = data && data.params ? data.params : {};

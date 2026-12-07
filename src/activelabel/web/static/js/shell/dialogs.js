@@ -1,3 +1,4 @@
+// @ts-check
 /* Modal dialogs (choice, confirm), the menu button and the once() click guard. A form dialog opened with
  * `openModal(dlg, { dirty })` asks "Discard your changes?" before Esc, its X or the browser's Back close it with
  * something typed (#852). */
@@ -72,7 +73,7 @@ export function requestClose(dlg) {
 /** Closes every open dialog, except one that refuses to be cancelled (an upload in progress); a form dialog with
  *  changes asks first (#852). Resolves false when one was kept open. */
 export async function closeOpenDialogs() {
-  for (const dlg of [...document.querySelectorAll('dialog[open]')]) {
+  for (const dlg of /** @type {HTMLDialogElement[]} */ ([...document.querySelectorAll('dialog[open]')])) {
     if (isDirty(dlg)) {
       if (!(await requestClose(dlg))) return false;
     } else if (dlg.dispatchEvent(new Event('cancel', { cancelable: true }))) {
@@ -127,7 +128,7 @@ export function menuButton(iconName, label, getItems, extraClass = '') {
     else if (e.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(-1);
-    else if (e.key === ' ' && document.activeElement.tagName === 'A') { e.preventDefault(); document.activeElement.click(); }
+    else if (e.key === ' ' && document.activeElement.tagName === 'A') { e.preventDefault(); /** @type {HTMLElement} */ (document.activeElement).click(); }
   }
   function item(it) {
     const body = [el('span', { class: 'menu-label' }, it.label), it.reason ? el('span', { class: 'menu-reason' }, it.reason) : null];

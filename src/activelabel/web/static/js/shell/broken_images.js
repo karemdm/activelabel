@@ -1,3 +1,4 @@
+// @ts-check
 /* A placeholder in place of a project image the server cannot send: its file is missing or unreadable (#847).
  * One capturing listener covers every thumbnail and the lightbox, so no page has to handle it on its own. */
 import { el, icon } from './dom.js';

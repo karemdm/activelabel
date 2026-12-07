@@ -1,3 +1,4 @@
+// @ts-check
 /* Unhandled errors of the page go to the server log (POST /api/client-errors, #849), so the diagnostics
  * package tells what failed in the browser too. At most MAX_REPORTS per page, each different error once;
  * a report that cannot be sent is dropped (never a toast, never a second error). */

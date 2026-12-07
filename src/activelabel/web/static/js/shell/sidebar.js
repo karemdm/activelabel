@@ -1,3 +1,4 @@
+// @ts-check
 /* The sidebar (#860). Below 960 px it is a drawer: the menu button of the top bar opens it over the page, and the
  * overlay, Esc, choosing a place in it or a panel that opens over it (the queue, the search) close it again. On a
  * wider screen it is always there, and "Recolher menu" in its footer folds it into a column of icons (remembered
@@ -45,7 +46,7 @@ export function initSidebar() {
     scrim.hidden = false;
     button.setAttribute('aria-expanded', 'true');
     const first = side.querySelector('a, button');
-    if (first) first.focus();
+    if (first) /** @type {HTMLElement} */ (first).focus();
   }
   function close(focusButton = false) {
     if (!isOpen()) return;
@@ -61,7 +62,7 @@ export function initSidebar() {
   });
   /* a step or a link chosen in the drawer closes it, so the page shows */
   side.addEventListener('click', (e) => {
-    if (e.target.closest('.step, a[href]')) close(false);
+    if (/** @type {Element} */ (e.target).closest('.step, a[href]')) close(false);
   });
   /* a panel over the page (the queue, the search) never sits on top of the drawer */
   document.addEventListener(PANEL_OPEN, () => close(false));
