@@ -1192,6 +1192,8 @@
   "ds.pct_test": "Test %",
   "ds.k": "Folds (K)",
   "ds.sum": "Total: {n}%",
+  "ds.adjusted": "Validation and test were adjusted to add up to 100%: {val}% and {test}%.",
+  "ds.no_test": "There is no test part: the version will have no images held out for the final score.",
   "ds.kfold_sum_one": "{n} fold shares {train}% · test {test}%",
   "ds.kfold_sum_other": "{n} folds share {train}% · test {test}%",
   "ds.kfold_sum_nok": "Folds share {train}% · test {test}%",

@@ -191,6 +191,49 @@ test('#1050: K starts at the most folds the images allow, and the green sum line
   }
 });
 
+test('#1093: raising Train says what moved and that there is no test part, and Create waits for the preview', async () => {
+  const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+  setMessages(en, 'en');
+  const ctx = { project: { id: 6, task: 'detection' }, jobs: [], panels: {}, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
+  document.body.appendChild(panel.node);
+  let release = () => {};
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let data = {};
+    if (url === '/api/projects/6/tasks') data = { tasks: [{ id: 1, name: 'Task 1', active: 6 }] };
+    else if (url === '/api/projects/6/datasets/preview') {
+      await new Promise((resolve) => { release = resolve; });
+      data = { sizes: { train: 5, val: 1, test: 0 }, options: {}, warnings: [], empty_parts: [], map_groups: 0, max_kfold: 4 };
+    } else if (url === '/api/projects/6/datasets') data = { versions: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(data) };
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    panel.node.querySelector('#ds-new').click();
+    await wait(100);
+    const train = document.querySelector('#ds-train');
+    train.value = '90';
+    train.dispatchEvent(new window.Event('input'));
+    assert.equal(document.querySelector('#ds-test').value, '0');
+    const note = document.querySelector('.ds-adjust');
+    assert.equal(note.hidden, false);
+    assert.match(note.textContent, /adjusted to add up to 100%: 10% and 0%/);
+    assert.match(note.textContent, /no test part/);
+    const create = document.querySelector('.ds-form button[type="submit"]');
+    for (let i = 0; i < 100 && !document.querySelector('.ds-preview') ; i += 1) await wait(20);
+    await wait(500);   // the preview request is sent after the pause of the form
+    assert.equal(create.disabled, true, 'off while the preview is worked out');
+    release();
+    for (let i = 0; i < 100 && create.disabled; i += 1) await wait(20);
+    assert.equal(create.disabled, false, 'on once the preview answered');
+  } finally {
+    release();
+    globalThis.fetch = real;
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+  }
+});
+
 test('a version card names why its proportions moved and shows its leak report (#609)', async () => {
   const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
   setMessages(en, 'en');
