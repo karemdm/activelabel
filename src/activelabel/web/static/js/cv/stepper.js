@@ -246,7 +246,15 @@ export function createStepper(page) {
     setCrumbs(crumbsFor('project', { projectId, project: ctx.project, step }));
     if (gated) return;
     const panel = ctx.panels[step];
-    if (!panel.mounted) { panel.mounted = true; panel.mount(); } else if (panel.show) panel.show();
+    if (!panel.mounted) {
+      panel.mounted = true;
+      const reading = panel.mount();
+      if (reading && typeof reading.then === 'function') {   // the step reads its data: a skeleton shows meanwhile (#1103)
+        panel.node.setAttribute('aria-busy', 'true');
+        const done = () => panel.node.removeAttribute('aria-busy');
+        reading.then(done, done);
+      }
+    } else if (panel.show) panel.show();
     if (scrollToPanel) panel.node.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 

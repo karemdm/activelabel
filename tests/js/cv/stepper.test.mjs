@@ -145,3 +145,16 @@ test('#867: tabs without groups keep the flat scrolling list', () => {
   assert.equal(list.querySelectorAll('.step-tab-group').length, 0);
   assert.equal(list.children.length, 2);
 });
+
+test('#1103: a step that reads its data on mounting shows a skeleton (aria-busy) until it has answered', async () => {
+  const { ctx, stepper, parts } = makeStepper({ active: 3 });
+  let answer = () => {};
+  ctx.panels.curation.mount = () => new Promise((resolve) => { answer = resolve; });
+  parts.showTab('curation');
+  assert.equal(ctx.panels.curation.node.getAttribute('aria-busy'), 'true');
+  assert.equal(ctx.panels.images.node.hasAttribute('aria-busy'), false);
+  answer();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(ctx.panels.curation.node.hasAttribute('aria-busy'), false);
+  stepper.remove();
+});

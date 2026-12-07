@@ -732,7 +732,7 @@ export function curationPanel(page) {
     sections.node);
   /** The Images step sends the person here when every image is excluded. */
   panel.showExcluded = showExcluded;
-  panel.mount = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
+  panel.mount = () => Promise.allSettled([load(), sim.load(), uniq.load(), videoClips.load(), txt.load()]);   // a skeleton shows meanwhile (#1103)
   panel.refresh = () => { load(); sim.load(); uniq.load(); videoClips.load(); txt.load(); };
   return panel;
 }

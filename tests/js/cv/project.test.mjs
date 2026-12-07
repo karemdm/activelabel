@@ -303,3 +303,34 @@ test('#986: another type hides the mode and sends none', async () => {
     assert.equal('segmentation_mode' in sent[0], false);
   } finally { restore(); }
 });
+
+test('#1103: before the project is read no step is stacked on screen: the panels are hidden and a loading line is shown', async () => {
+  const page = document.getElementById('project-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'project-root';
+  document.body.appendChild(root);
+  window.VL = { ...(window.VL || {}), projectId: 5 };
+  const real = globalThis.fetch;
+  let release = () => {};
+  const released = new Promise((resolve) => { release = resolve; });
+  globalThis.fetch = async (url) => {
+    await released;   // nothing answers until the test says so
+    return { ok: true, status: 200, text: async () => JSON.stringify(url.endsWith('/projects/5') ? { id: 5, name: 'P', task: 'detection', classes: [], counts: { active: 0 } } : {}) };
+  };
+  try {
+    initProject();
+    const panels = [...root.querySelectorAll('.panels > section')];
+    assert.ok(panels.length >= 7);
+    assert.ok(panels.every((p) => p.hidden), 'no panel is shown yet');
+    assert.ok(root.querySelector('.panels > [role="status"]'), 'a loading line instead');
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.equal(root.querySelector('.panels > [role="status"]'), null);
+    assert.equal(panels.filter((p) => !p.hidden).length, 1, 'only the current step shows');
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+    if (page) page.id = 'project-root';
+  }
+});
