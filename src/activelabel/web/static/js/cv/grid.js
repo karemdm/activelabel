@@ -261,19 +261,14 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
     if (onLoad) onLoad(total);
   }
 
-  /** Ids of every image of the current filter (all pages). */
+  /** Ids of every image of the current filter, in one request that answers only the ids (#855); null when the
+   *  filter changed while it was on its way, so the selection of an old filter is never applied. */
   async function allIds() {
-    const q = query();
-    const ids = [];
-    let offset = 0;
-    for (;;) {
-      const params = filterParams(q, offset, 200);
-      const data = await api('GET', `/projects/${projectId}/images?${params}`);
-      const got = data.items || [];
-      got.forEach((i) => ids.push(i.id));
-      offset += got.length;
-      if (!got.length || offset >= (data.total || 0)) return ids;
-    }
+    const mine = token;
+    const params = filterParams(query(), 0, 1);
+    params.set('ids_only', 'true');
+    const data = await api('GET', `/projects/${projectId}/images?${params}`);
+    return mine === token ? (data.ids || []) : null;
   }
 
   const setSelected = (ids) => {

@@ -213,6 +213,20 @@ def test_several_issues_keep_the_images_with_any_of_them(tmp_path):
     assert client.get("/api/projects/1/images", params={"issue": "dark,blurry"}).json()["total"] == 1
 
 
+def test_ids_only_answers_every_id_of_the_filter_at_once(tmp_path):
+    """#855: "Select all" of a filter asks the ids once, with no page and no item details."""
+    client, state = setup_project(tmp_path)
+    first, second = (r.id for r in state.manifest(1).all())
+    state.manifest(1).update({second: {"issues": ["dark"]}})
+    every = client.get("/api/projects/1/images", params={"ids_only": True, "limit": 1, "sort": "name"}).json()
+    assert every == {"total": 2, "ids": [r.id for r in sorted(state.manifest(1).all(), key=lambda r: r.name)]}
+    dark = client.get("/api/projects/1/images", params={"ids_only": True, "issue": "dark"}).json()
+    assert dark == {"total": 1, "ids": [second]}
+    client.post("/api/projects/1/images/exclude", json={"ids": [first], "reason": "blurry"})
+    excluded = client.get("/api/projects/1/images", params={"ids_only": True, "status": "excluded"}).json()
+    assert excluded["ids"] == [first]
+
+
 def test_a_classification_image_item_names_its_classes(tmp_path):
     client, state = setup_project(tmp_path, task="classification")
     first, second = (r.id for r in state.manifest(1).all())

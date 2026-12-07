@@ -26,6 +26,7 @@ async function withImages(total, fn) {
   globalThis.fetch = async (url) => {
     asked.push(url);
     const q = new URL(url, 'http://localhost').searchParams;
+    if (q.get('ids_only') === 'true') return { ok: true, status: 200, text: async () => JSON.stringify({ total, ids: images(total).map((i) => i.id) }) };
     const offset = Number(q.get('offset'));
     const items = images(total).slice(offset, offset + Number(q.get('limit')));
     return { ok: true, status: 200, text: async () => JSON.stringify({ total, items }) };
@@ -53,10 +54,10 @@ test('the grid asks for one page with the filter and draws a card per image', as
   assert.equal(grid.node.querySelector('.pager-pages'), null);  // one page: no page buttons
 });
 
-test('a selectable grid keeps the selected ids, and allIds walks every page', async () => {
+test('a selectable grid keeps the selected ids, and allIds asks for every id of the filter at once (#855)', async () => {
   let grid;
   let seen = null;
-  await withImages(250, async () => {
+  const asked = await withImages(250, async () => {
     grid = imageGrid({ projectId: 1, query: () => ({}), selectable: true, onSelect: (s) => { seen = [...s]; } });
     await grid.reload();
     const box = grid.node.querySelector('.thumb input[type="checkbox"]');
@@ -67,8 +68,43 @@ test('a selectable grid keeps the selected ids, and allIds walks every page', as
     assert.ok(grid.node.querySelector('.pager-pages'));
     assert.equal((await grid.allIds()).length, 250);
   });
+  assert.equal(asked.filter((u) => u.includes('ids_only=true')).length, 1);   // one request, not one per page
   grid.setSelected(['i1']);
   assert.deepEqual(seen, ['i1']);
+  grid.setSelected(['i0', 'i1', 'i2']);
+  const box = [...grid.node.querySelectorAll('.thumb')].find((li) => li.dataset.id === 'i1').querySelector('input[type="checkbox"]');
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(seen, ['i0', 'i2']);   // one image left out of "all" stays out
+});
+
+test('#855: the ids of a filter that changed while they were on their way are dropped', async () => {
+  const real = globalThis.fetch;
+  let answer;
+  let issue = 'dark';
+  const pending = [];
+  globalThis.fetch = (url) => {
+    const q = new URL(url, 'http://localhost').searchParams;
+    const body = q.get('ids_only') === 'true' ? { total: 2, ids: ['i0', 'i1'] } : { total: 1, items: images(1) };
+    if (q.get('ids_only') !== 'true') return Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+    return new Promise((resolve) => { answer = () => resolve({ ok: true, status: 200, text: async () => JSON.stringify(body) }); pending.push(q.get('issue')); });
+  };
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({ issue }), selectable: true });
+    await grid.reload();
+    const all = grid.allIds();
+    assert.deepEqual(pending, ['dark']);
+    issue = 'blurry';
+    await grid.reload();   // the filter changes before the ids come back
+    answer();
+    assert.equal(await all, null);
+    const again = grid.allIds();
+    answer();
+    assert.deepEqual(await again, ['i0', 'i1']);
+    assert.deepEqual(pending, ['dark', 'blurry']);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test('the lightbox shows one image and moves with its buttons', () => {
