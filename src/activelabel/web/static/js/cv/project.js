@@ -145,6 +145,8 @@ export function initProject() {
   const sideSlot = document.getElementById('side-project');
   const stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
   const panelsBox = el('div', { class: 'panels' });
+  /* until the project is read no step is known: the panels stay hidden (not stacked) and this line is shown (#1103) */
+  const loadingLine = el('p', { class: 'muted', role: 'status' }, t('common.loading'));
   const jobsBox = el('section', { class: 'jobs-bar', 'aria-label': t('jobs.title') });
 
   /** The Annotations step on the session that holds the edits made in the FiftyOne App. */
@@ -158,10 +160,12 @@ export function initProject() {
     try {
       ctx.project = await api('GET', `/projects/${projectId}`);
     } catch (err) {
+      loadingLine.remove();
       if (err.status === 404) { showMissing(); return false; }
       toastError(err);
       return false;
     }
+    loadingLine.remove();
     document.title = `${ctx.project.name} · ${t('app.name')}`;
     await loadLinks();
     renderHeader();
@@ -379,7 +383,8 @@ export function initProject() {
 
   // ---- assemble
   ctx.panels = { [OVERVIEW]: overviewPanel(page), images: imagesPanel(page), annotations: annotationsPanel(page), curation: curationPanel(page), datasets: datasetsPanel(page), training: trainingPanel(page), models: modelsPanel(page) };
-  add(panelsBox, gateNode, gateDatasetNode, ctx.panels[OVERVIEW].node, ...STEPS.map((s) => ctx.panels[s].node));
+  Object.values(ctx.panels).forEach((panel) => { panel.node.hidden = true; });
+  add(panelsBox, loadingLine, gateNode, gateDatasetNode, ctx.panels[OVERVIEW].node, ...STEPS.map((s) => ctx.panels[s].node));
   if (sideSlot) fill(sideSlot, stepper);
   fill(root, headerBox, el('div', { class: 'project-body' }, sideSlot ? null : stepper, panelsBox), jobsBox);
   renderJobs();

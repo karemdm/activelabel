@@ -376,11 +376,13 @@ export function annotationsPanel(page) {
     annTabs.node);
   const placeTabs = () => { if (isRegression()) annTabs.hide('cvat'); };
   panel.mount = () => {
-    placeTabs(); loadGt(); loadVideoTasks(); loadPending();
+    placeTabs();
+    const reading = Promise.allSettled([loadGt(), loadVideoTasks(), loadPending()]);
     const loaded = annotate.mount();
     /* the link of the FiftyOne button "Enviar ao ActiveLabel" (#703): ?review=<session> opens that session's card */
     const review = new URLSearchParams(window.location.search).get('review');
     if (review) loaded.then(() => panel.reveal(review));
+    return Promise.allSettled([reading, loaded]);   // a skeleton shows until the step has read its data (#1103)
   };
   panel.refresh = () => { placeTabs(); loadGt(); loadVideoTasks(); annotate.refresh(); };
   panel.show = annotate.show;

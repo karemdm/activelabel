@@ -519,8 +519,9 @@ export function imagesPanel(page) {
   panel.mount = () => {
     const linked = new URLSearchParams(window.location.search).has('image');
     if (!linked && !imageTabs.remembered && !hasImages()) imageTabs.select('tasks');
-    reload();
+    const reading = Promise.allSettled([loadTasks(), grid.reload()]);   // the step shows a skeleton until both answered (#1103)
     openFromLink();
+    return reading;
   };
   panel.refresh = reload;
   panel.show = async () => { await refreshCounts(); drawExcludedNote(); loadTasks(); loadVersions(); };  // coming back from another step (an import, an apply, a sync changed the counts)
