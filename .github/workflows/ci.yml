@@ -244,14 +244,14 @@ jobs:
           retention-days: 7
 
   audit:
-    # Not required (continue-on-error): it lists known vulnerabilities of the installed Python packages and of the
-    # Node tools, so they show in the summary of the run without stopping a merge. pip-audit has no severity
-    # filter: it fails on any known vulnerability; npm audit fails from high severity. Every Node package is a
-    # development tool (tests and type check), so the audit covers them all, not only the production ones.
+    # Not required: it lists the known vulnerabilities of the installed Python packages and of the Node tools in
+    # the summary of the run, without stopping a merge (a step that finds some is marked, the job stays green).
+    # pip-audit has no severity filter: it reports every known vulnerability; npm audit reports from high
+    # severity. Every Node package is a development tool (tests and type check), so the audit covers them all,
+    # not only the production ones.
     name: audit (dependencies)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -260,13 +260,24 @@ jobs:
           cache: pip
           cache-dependency-path: '**/pyproject.toml'
       - name: Python packages of the installed environment
+        continue-on-error: true
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]" pip-audit
-          python -m pip_audit --skip-editable
+          { echo "### pip-audit"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python -m pip_audit --skip-editable 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          status=${PIPESTATUS[0]}
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
           cache: npm
       - name: Node packages (from package-lock.json)
-        run: npm audit --audit-level=high
+        continue-on-error: true
+        run: |
+          { echo "### npm audit"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          npm audit --audit-level=high 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          status=${PIPESTATUS[0]}
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
