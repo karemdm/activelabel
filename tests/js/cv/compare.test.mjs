@@ -156,3 +156,13 @@ test('#1045: runs without final results give an empty state, not a table with on
   assert.ok(some.querySelector('table'));
   assert.equal(some.querySelector('.ds-empty'), null);
 });
+
+test('#1108: the suggested threshold row has a name in the language of the page, in both catalogs', async () => {
+  const fs = await import('node:fs');
+  for (const [lang, name] of [['pt', 'Limiar sugerido'], ['en', 'Suggested threshold']]) {
+    const messages = JSON.parse(fs.readFileSync(new URL(`../../../src/activelabel/i18n/${lang}.json`, import.meta.url), 'utf8'));
+    setMessages(messages, lang);
+    const { groups } = comparisonRows([{ n: 1, results: { val: { suggested_threshold: 0.4 } } }, { n: 2, results: { val: { suggested_threshold: 0.5 } } }], (c) => c.results);
+    assert.equal(groups[0].rows[0].label, name, lang);
+  }
+});
