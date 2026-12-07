@@ -2969,7 +2969,7 @@
   "al.empty_share": "Imagens sem detecção",
   "al.empty_share_none": "Nenhuma",
   "al.empty_share_pct": "{pct} % do lote",
-  "al.empty_share_help": "Imagens em que o modelo não achou objeto têm incerteza 0 e nunca entram no ranking; isto reserva parte do lote para elas, espalhadas pela diversidade.",
+  "al.empty_share_help": "Imagens em que o modelo não achou objeto têm incerteza 0: ficam no fim do ranking e só entram no lote se as outras não bastarem para completá-lo. Esta opção reserva parte do lote para elas, espalhadas pela diversidade.",
   "al.empty_share_text": "{pct} % sem detecção",
   "al.empty_count": "{n} delas sem nenhuma detecção.",
   "al.diversity": "Diversidade",
