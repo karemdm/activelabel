@@ -226,7 +226,7 @@ dataset and `DELETE .../curation/runs/{key}` deletes one of ours (`activelabel/c
 
 ## Visual system
 
-The look of the app, as `static/tokens.css` and `static/app.css` define it. `tokens.css` is the only place with colour values (`tests/js/tokens.test.mjs` fails on a hex colour anywhere else under `static/`); a rule reaches for a role, never a primitive, and both themes follow it. `docs/design/instrument/` keeps the reference pages of the direction (`index.html` lists the components).
+The look of the app, as `static/tokens.css` and `static/app.css` define it. `tokens.css` is the only place with colour values (`tests/js/tokens.test.mjs` fails on a hex colour anywhere else under `static/`); a rule reaches for a role, never a primitive, and both themes follow it. `docs/design/instrument/` keeps the reference pages of the direction; its `index.html` is the components page: every component drawn by the app's own `widgets.js` with `tokens.css` and `app.css`, light and dark side by side (serve the repository root, for example `python -m http.server`, and open `/docs/design/instrument/`). A test checks that it loads those files and that every class it uses is a rule of `app.css`.
 
 ### Principles
 
