@@ -3,10 +3,10 @@
 import { breakableName, issueTag } from './names.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtBytes, nf1, nf2, nf4, nfExact, num, parseNumber, t, tr } from '../shell/i18n.js';
+import { fmtBytes, nf1, nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { keypointEditor } from './keypoint_editor.js';
-import { followImage, mountAnnotations } from './viewer_labels.js';
+import { classColour, followImage, mountAnnotations } from './viewer_labels.js';
 
 /** A uniqueness score (0 to 1) as the person reads it: two decimals. */
 const score = (value) => nf2.format(value);
@@ -166,19 +166,37 @@ function columnsOf(list) {
 }
 
 /**
+ * The objects of an image on its gallery card (#863): a dot in the colour of each class it has (classification) and
+ * how many labels it has.
+ * @param {*} img The image.
+ * @param {string[]} classes The classes of the project, for the colours.
+ * @returns {HTMLElement|null} The line, or null for an image without labels.
+ */
+function infoLine(img, classes) {
+  const names = img.classes || [];
+  if (!img.labels && !names.length) return null;
+  return el('span', { class: 'thumb-info' },
+    ...names.map((c) => el('span', { class: 'gf-dot', style: `background:${classColour(classes, c)}`, title: c, 'aria-hidden': 'true' })),
+    names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null,
+    img.labels ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null);
+}
+
+/**
  * Paged grid of thumbnails. `query()` returns {status, issue, sort, uniqueBelow, group}. With `selectable`, every card
  * has a checkbox and `selected` (a Set of ids) is kept up to date; Shift+click marks every card from the one marked
  * last, and space marks the card in focus (#863). The arrow keys move between the cards. In a regression project `targets()` names its targets and
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
  * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
- * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it).
+ * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it). Given the classes of
+ * the project (the gallery), a card also shows its labels and a flag when it has a curation issue (#863).
  * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
- *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void}} options
+ *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void,
+ *   classes?: (function(): string[])|null}} options
  *   What the grid shows and tells.
  * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate }) {
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null }) {
   const showUniqueness = () => String(query().sort || '').startsWith('uniqueness') || query().uniqueBelow != null;  // the value on the card only when it is what the grid is about
   const showSuggestion = () => !!query().zeroShot;   // the zero-shot class on the card while the grid shows one class (#624)
   const selected = new Set();
@@ -269,10 +287,12 @@ export function imageGrid({ projectId, query, selectable = false, onSelect, onOp
       : null;
     const li = el('li', { class: `thumb${selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
       el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => onOpen && onOpen(items, index, openingAt()) },
-        el('img', { src: `/api/projects/${projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
+        el('img', { src: `/api/projects/${projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
+        classes && (img.issues || []).length ? el('span', { class: 'thumb-flag', 'aria-hidden': 'true' }, icon('warning', 14)) : null),
       box,
       el('div', { class: 'thumb-meta' },
         el('span', { class: 'thumb-name', title: img.name }, img.name),
+        classes ? infoLine(img, classes() || []) : null,
         valueLine(projectId, img, targets && targets(), onValue),
         (img.issues || []).length
           ? el('span', { class: 'thumb-tags' }, ...img.issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))

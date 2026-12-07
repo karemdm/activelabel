@@ -1819,6 +1819,8 @@
   "gal.selection": "Selection",
   "gal.split": "Split v{n}",
   "gal.split_any": "Every part",
+  "gal.labels_n_one": "{n} annotation",
+  "gal.labels_n_other": "{n} annotations",
   "gal.empty": "No image matches these filters.",
   "images.view_excluded": "View excluded",
   "images.none_active": "No active image.",

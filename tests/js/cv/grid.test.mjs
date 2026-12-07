@@ -15,7 +15,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { imageGrid, neighbour, openLightbox, lightboxPosition } = await import('../../../src/activelabel/web/static/js/cv/grid.js');
 
 setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
-  'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'grid.value_invalid': '{target} needs a number.' }, 'en');
+  'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations', 'grid.value_invalid': '{target} needs a number.' }, 'en');
 
 const images = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, name: `img${i}.png`, issues: i === 0 ? ['dark'] : [] }));
 
@@ -115,6 +115,24 @@ test('#863: Shift+click marks the cards from the one marked last; space marks th
     assert.equal(grid.node.querySelector('.thumb-grid').classList.contains('selecting'), false);
     grid.node.remove();
   });
+});
+
+test('#863: given the classes, a card shows its labels, a dot per class and a flag for a curation issue', async () => {
+  const real = globalThis.fetch;
+  const items = [{ id: 'a', name: 'a.png', issues: ['dark'], labels: 3 }, { id: 'b', name: 'b.png', issues: [], labels: 1, classes: ['dog'] }, { id: 'c', name: 'c.png', issues: [], labels: 0 }];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ total: 3, items }) });
+  try {
+    const grid = imageGrid({ projectId: 1, query: () => ({}), classes: () => ['cat', 'dog'] });
+    await grid.reload();
+    const cards = [...grid.node.querySelectorAll('.thumb')];
+    assert.deepEqual(cards.map((li) => (li.querySelector('.thumb-count') || {}).textContent || null), ['3 annotations', '1 annotation', null]);
+    assert.ok(cards[0].querySelector('.thumb-btn .thumb-flag'));
+    assert.equal(cards[1].querySelector('.thumb-flag'), null);
+    assert.equal(cards[1].querySelector('.gf-dot').getAttribute('style'), 'background:var(--cls-2)');
+    const plain = imageGrid({ projectId: 1, query: () => ({}) });
+    await plain.reload();
+    assert.equal(plain.node.querySelector('.thumb-info, .thumb-flag'), null);   // other grids stay as they were
+  } finally { globalThis.fetch = real; }
 });
 
 test('#855: the ids of a filter that changed while they were on their way are dropped', async () => {

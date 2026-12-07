@@ -68,6 +68,7 @@ export function imagesPanel(page) {
 
   const tasksBox = el('div', { class: 'tasks-wrap' });
   const filterBox = el('div', { class: 'task-filter' });
+  const taskTabs = el('nav', { class: 'task-tabs', 'aria-label': t('tasks.filter_task'), hidden: true });   // one tab per task, with its images (#863)
   const taskById = (id) => tasks.find((x) => x.id === id);
   /* the view of the gallery (#863): labels over the thumbnails, their size and the order */
   const thumbs = thumbLabels({ projectId });
@@ -116,6 +117,7 @@ export function imagesPanel(page) {
     onValue: () => refreshCounts(),
     onLoad: (total, facets) => { drawExcludedNote(); side.setFacets(facets, total); galleryTotal = total; drawSelection(); },
     decorate: thumbs.decorate,
+    classes: () => (ctx.project ? ctx.project.classes : []),
   });
   const sizeGrid = () => {
     const list = grid.node.querySelector('.thumb-grid');
@@ -206,6 +208,12 @@ export function imagesPanel(page) {
     imageTabs.setCount('tasks', tasks.length);
   }
 
+  /** After a chip went away: the focus goes to the tab of every task, or to the title of the grid. */
+  function focusTasks() {
+    const all = document.getElementById('filter-task-all');
+    if (all && !taskTabs.hidden) all.focus(); else gridTitle.focus();
+  }
+
   function setFilter(task, job, { reveal = false, dataset = null } = {}) {
     filter = { task, job, dataset };
     drawFilter();
@@ -220,12 +228,14 @@ export function imagesPanel(page) {
   function drawFilter() {
     const task = taskById(filter.task);
     const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest('.task-filter') ? document.activeElement.id : null;
-    const taskSelect = el('select', {
-      id: 'filter-task',
-      onchange: (e) => setFilter(e.target.value === '' ? null : Number(e.target.value), null, { dataset: filter.dataset }),
-    },
-    el('option', { value: '' }, t('tasks.filter_all_tasks')),
-    ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === filter.task }, x.name)));
+    const tabFocused = document.activeElement && taskTabs.contains(document.activeElement) ? document.activeElement.id : null;
+    const everyTask = { id: null, name: t('tasks.filter_all_tasks'), images: tasks.reduce((n, x) => n + (x.images || 0), 0) };
+    fill(taskTabs, ...[everyTask, ...tasks].map((x) => el('button', {
+      type: 'button', class: 'task-tab', id: x.id == null ? 'filter-task-all' : `filter-task-${x.id}`,
+      'aria-pressed': String(filter.task === x.id), onclick: () => setFilter(x.id, null, { dataset: filter.dataset }),
+    }, el('span', { class: 'task-tab-name' }, x.name), el('span', { class: 'count' }, num(x.images || 0)))));
+    taskTabs.hidden = tasks.length < 2;   // one task: the tab would say the same as "every task"
+    if (tabFocused) { const again = document.getElementById(tabFocused); if (again) again.focus(); }
     const jobSelect = task && task.jobs.length > 1
       ? el('select', {
         id: 'filter-job',
@@ -234,26 +244,25 @@ export function imagesPanel(page) {
       el('option', { value: '' }, t('tasks.filter_all_jobs')),
       ...task.jobs.map((j) => el('option', { value: String(j.n), selected: j.n === filter.job }, t('tasks.job_option', { n: j.n, first: num(j.first), last: num(j.last) }))))
       : null;
-    const chipText = task
+    const chipText = task && (filter.job != null || taskTabs.hidden)
       ? (filter.job != null ? t('tasks.filter_chip_job', { name: task.name, n: filter.job }) : t('tasks.filter_chip', { name: task.name }))
       : null;
     fill(filterBox,
       el('div', { class: 'task-filter-row' },
-        el('div', { class: 'field inline' }, el('label', { for: 'filter-task', class: 'sr-only' }, t('tasks.filter_task')), taskSelect),
         jobSelect ? el('div', { class: 'field inline' }, el('label', { for: 'filter-job', class: 'sr-only' }, t('tasks.filter_job')), jobSelect) : null,
         chipText
           ? el('span', { class: 'chip filter-chip', role: 'status' }, chipText,
-            el('button', { type: 'button', class: 'chip-x', id: 'filter-clear', 'aria-label': t('tasks.filter_clear'), title: t('tasks.filter_clear'), onclick: () => { setFilter(null, null, { dataset: filter.dataset }); const s = document.getElementById('filter-task'); if (s) s.focus(); } }, icon('close', 14)))
+            el('button', { type: 'button', class: 'chip-x', id: 'filter-clear', 'aria-label': t('tasks.filter_clear'), title: t('tasks.filter_clear'), onclick: () => { setFilter(null, null, { dataset: filter.dataset }); focusTasks(); } }, icon('close', 14)))
           : null,
         filter.dataset
           ? el('span', { class: 'chip filter-chip', role: 'status', id: 'filter-dataset-chip' },
             t('ds.filter_chip', { n: filter.dataset.n, part: filter.dataset.fold != null ? t('ds.fold', { n: filter.dataset.fold + 1 }) : partName(filter.dataset.part) }),
-            el('button', { type: 'button', class: 'chip-x', id: 'filter-dataset-clear', 'aria-label': t('ds.filter_clear'), title: t('ds.filter_clear'), onclick: () => { setFilter(filter.task, filter.job); const s = document.getElementById('filter-task'); if (s) s.focus(); } }, icon('close', 14)))
+            el('button', { type: 'button', class: 'chip-x', id: 'filter-dataset-clear', 'aria-label': t('ds.filter_clear'), title: t('ds.filter_clear'), onclick: () => { setFilter(filter.task, filter.job); focusTasks(); } }, icon('close', 14)))
           : null,
         filter.ids
           ? el('span', { class: 'chip filter-chip', role: 'status', id: 'filter-ids-chip' },
             filter.ids.text || t('md.eval_worst_chip', { n: filter.ids.model, count: filter.ids.list.length }),
-            el('button', { type: 'button', class: 'chip-x', id: 'filter-ids-clear', 'aria-label': t('md.eval_worst_clear'), title: t('md.eval_worst_clear'), onclick: () => { setFilter(filter.task, filter.job, { dataset: filter.dataset }); const s = document.getElementById('filter-task'); if (s) s.focus(); } }, icon('close', 14)))
+            el('button', { type: 'button', class: 'chip-x', id: 'filter-ids-clear', 'aria-label': t('md.eval_worst_clear'), title: t('md.eval_worst_clear'), onclick: () => { setFilter(filter.task, filter.job, { dataset: filter.dataset }); focusTasks(); } }, icon('close', 14)))
           : null));
     if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
   }
@@ -496,7 +505,7 @@ export function imagesPanel(page) {
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, gridTitle,
       el('div', { class: 'grid-head-actions' }, filterBox,
         el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => openNewTask() }, icon('plus', 16), t('images.add')))), excludedNote,
-      el('div', { class: 'gf-layout' }, side.panel, el('div', { class: 'gf-main' }, side.bar, grid.node, selBar))] },
+      taskTabs, el('div', { class: 'gf-layout' }, side.panel, el('div', { class: 'gf-main' }, side.bar, grid.node, selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [tasksBox] },
     { id: 'integrity', label: t('images.tab_integrity'), nodes: [integrity.node], onShow: () => integrity.showOnce() },
   ], 'gallery');

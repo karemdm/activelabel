@@ -91,6 +91,38 @@ async function panelWithTask(task, links, calls) {
 }
 
 const TASK = { id: 7, name: 'T7', images: 2, jobs: [], open: false, incomplete: false, annotated: 0 };
+
+test('#863: the gallery has a tab per task with its images, every task first; a tab filters the grid', async () => {
+  const { page } = makePage(true);
+  setMessages({ 'step.images': 'Images', 'tasks.filter_all_tasks': 'All tasks' }, 'en');
+  page.tabsView = (id, label, tabs) => {
+    const node = document.createElement('div');
+    for (const tab of tabs) node.append(...tab.nodes);
+    return { node, remembered: true, select: () => {}, setCount: () => {}, current: () => 'gallery' };
+  };
+  const panel = imagesPanel(page);
+  document.body.append(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = url.includes('/tasks') ? { tasks: [{ ...TASK, id: 7, name: 'Morning', images: 3 }, { ...TASK, id: 8, name: 'Night', images: 5 }] } : { total: 0, items: [] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const tabs = [...panel.node.querySelectorAll('.task-tab')];
+    assert.deepEqual(tabs.map((b) => [b.textContent, b.getAttribute('aria-pressed')]), [['All tasks8', 'true'], ['Morning3', 'false'], ['Night5', 'false']]);
+    tabs[2].click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(panel.node.querySelector('#filter-task-8').getAttribute('aria-pressed'), 'true');
+    assert.ok(asked.some((u) => u.includes('/images?') && u.includes('task=8')));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
 const CVAT_LINK = { tool: 'cvat', url: 'https://cvat.example/projects/3' };
 
 /** The CVAT item of the open menu of the task card. */
