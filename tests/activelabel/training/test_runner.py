@@ -19,6 +19,7 @@ from activelabel.jobs import CANCELLED, QUEUED, Progress
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.preannotate import PreannotationStore
 from activelabel.scheduler import Scheduler
+from activelabel.storage import now
 from activelabel.tasks import Task
 from activelabel.training import orphans
 from activelabel.training import runner as runner_module
@@ -63,6 +64,26 @@ def test_the_summary_takes_the_value_of_the_final_evaluation_when_it_measures_an
     assert store.get(plain)["best"]["value"] == 1.0  # the worker's epoch value, as before
     assert store.get(evaluated)["best"] == {"epoch": 2, "value": 0.7}
     assert store.results(evaluated)["val"]["accuracy"] == 0.7
+
+
+def test_the_start_of_a_run_is_after_the_environment_was_prepared(setup):
+    """#1097: the first training of a workspace installs the environment; its duration must not count it."""
+    _, state, runner = setup
+    installed = []
+    original = runner.environment.ensure
+
+    def slow_install(packages, check, step):
+        original(packages, check, step)
+        time.sleep(1.2)
+        installed.append(now())
+
+    runner.environment.ensure = slow_install
+    n = new_run(state, epochs=1)
+    runner.enqueue(1, n)
+    store = RunStore(state.store.dir(1))
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert run["started"] >= installed[0]
 
 
 def test_success(setup):

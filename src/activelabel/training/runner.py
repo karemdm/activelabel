@@ -1430,7 +1430,8 @@ class TrainingRunner(ModelExports, Predictions):
         )
         progress.check()
 
-        store.update(number, phase="preparing", message="")
+        # the duration of a training counts the training, not the install of the environment before it (#1097)
+        store.update(number, phase="preparing", message="", started=now())
         tmp = short_tmp(self.tmp_root, f"r{number}")
         with self._lock:
             self._tmp[key] = tmp
