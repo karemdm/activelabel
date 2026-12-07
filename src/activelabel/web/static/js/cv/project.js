@@ -207,7 +207,7 @@ export function initProject() {
         /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
         editedNotice(ctx.fiftyoneEdited, { id: 'head-edited', onReview: showEdited })),
       el('div', { class: 'project-head-actions' },
-        el('button', { type: 'button', class: 'btn', onclick: openEdit }, t('project.edit'))));
+        el('button', { type: 'button', class: 'btn', 'data-act': 'edit-project', onclick: openEdit }, t('project.edit'))));
   }
 
   const { gateDatasetNode, gateNode, hasImages, renderStepper, showTab, tabsView } = createStepper({ ctx, projectId, STEPS, stepper });
@@ -351,7 +351,8 @@ export function initProject() {
       confirmLabel: t('delete.confirm'),
       requireText: p.name,
     });
-    if (!ok) return;
+    /* the edit dialog closed to open this one: focus goes back to Edit, not to the page body */
+    if (!ok) { /** @type {HTMLElement | null} */ (document.querySelector('[data-act="edit-project"]'))?.focus(); return; }
     try {
       await api('DELETE', `/projects/${projectId}`, { json: { confirm_name: p.name } });
       location.href = '/';

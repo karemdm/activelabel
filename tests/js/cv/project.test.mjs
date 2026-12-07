@@ -211,6 +211,10 @@ test('#817: the header has no Delete button; Delete is in the danger zone of the
     const confirm = [...document.querySelectorAll('dialog')].find((d) => d.textContent.includes('Delete this project?'));
     assert.ok(confirm, 'the confirmation dialog opens');
     assert.ok(confirm.querySelector('input'), 'it asks to type the project name');
+    /* Cancel gives the focus back to Edit, not to the page body */
+    [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(document.activeElement, root.querySelector('[data-act="edit-project"]'));
   } finally { restore(); }
 });
 
