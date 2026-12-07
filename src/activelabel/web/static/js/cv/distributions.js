@@ -79,14 +79,17 @@ export function distributionsBlock(data) {
 export function partBalance(items, per, names) {
   if (!names.length || !items.length) return null;
   const totals = per.map((s) => Object.values((s && s.objects) || {}).reduce((a, n) => a + n, 0));
-  const shares = names.map((c) => per.map((s, i) => pct(((s && s.objects) || {})[c] || 0, totals[i])));
+  const counts = names.map((c) => per.map((s) => ((s && s.objects) || {})[c] || 0));
+  const shares = counts.map((row) => row.map((n, i) => pct(n, totals[i])));
   const max = Math.max(1, ...shares.flat());
+  /* a class that is there but rounds to 0% reads "<1%" and keeps a sliver of bar, so it does not look absent */
+  const shown = (k, i) => (counts[k][i] > 0 && shares[k][i] === 0 ? '<1' : String(shares[k][i]));
   return el('div', { class: 'dist-balance', style: `--parts:${items.length}` },
     el('div', { class: 'dist-balance-head' }, el('span', { class: 'sr-only' }, t('dist.class')),
       ...items.map((x) => el('span', null, el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), x.label))),
     ...names.map((c, k) => el('div', { class: 'dist-balance-row' },
       el('span', { class: 'bar-label', title: c }, c),
-      ...items.map((x, i) => el('span', { class: 'dist-balance-cell', title: t('dist.share_title', { class: c, part: x.label, pct: shares[k][i] }) },
-        el('span', { class: 'bar-track' }, el('span', { class: `bar-fill ds-${x.cls}`, style: `width:${Math.round((shares[k][i] / max) * 100)}%` })),
-        el('span', { class: 'bar-value' }, `${shares[k][i]}%`))))));
+      ...items.map((x, i) => el('span', { class: 'dist-balance-cell', title: t('dist.share_title', { class: c, part: x.label, pct: shown(k, i) }) },
+        el('span', { class: 'bar-track' }, el('span', { class: `bar-fill ds-${x.cls}`, style: `width:${counts[k][i] > 0 ? Math.max(3, Math.round((shares[k][i] / max) * 100)) : 0}%` })),
+        el('span', { class: 'bar-value' }, `${shown(k, i)}%`))))));
 }
