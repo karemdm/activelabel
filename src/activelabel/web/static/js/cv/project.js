@@ -195,7 +195,7 @@ export function initProject() {
         el('div', { class: 'project-title-row' },
           el('h1', null, p.name),
           el('span', { class: 'project-id' }, `#${p.id}`),
-          taskBadge(p.task),
+          taskBadge(p.task, segModeOf(p)),
           ctx.links.length ? ctx.links.map(linkBadge) : originBadge(p.origin)),
         p.description ? el('p', { class: 'muted' }, p.description) : null,
         (p.classes || []).length ? classLine(p.classes, p.task) : null,
@@ -226,6 +226,7 @@ export function initProject() {
       modeField.hidden = picker.get() !== 'segmentation';
       modeNote.hidden = !(savedMode === 'semantic' && modes.get() === 'instance');
       modeError.hidden = true;
+      picker.setMode(modes.get());
     };
     modes.node.addEventListener('segmode', syncMode);
     const chips = chipsInput('e-classes', p.classes || []);

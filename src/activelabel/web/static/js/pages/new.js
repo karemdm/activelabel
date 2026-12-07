@@ -64,8 +64,9 @@ export function initNew() {
   const modes = segModePicker('segmentation_mode', draft.segmentation_mode);
   const modeField = document.getElementById('seg-mode-field');
   document.getElementById('seg-mode-picker').replaceWith(modes.node);
-  const syncMode = () => { modeField.hidden = picker.get() !== 'segmentation'; };
+  const syncMode = () => { modeField.hidden = picker.get() !== 'segmentation'; picker.setMode(modes.get()); };
   picker.node.addEventListener('change', syncMode);
+  modes.node.addEventListener('segmode', syncMode);
   syncMode();
   if (typeof draft.name === 'string') form.elements.name.value = draft.name;
   if (typeof draft.description === 'string') form.elements.description.value = draft.description;

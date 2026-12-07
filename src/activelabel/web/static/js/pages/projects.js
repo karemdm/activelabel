@@ -5,6 +5,7 @@
  * once it comes into view, a few cards at a time, so they never hold the page back. */
 import { TASKS, taskBadge, taskName } from '../cv/names.js';
 import { QUEUE_ROWS, STEP_OF, queueRows } from '../cv/queue.js';
+import { segModeOf } from '../cv/seg_mode.js';
 import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
 import { menuButton } from '../shell/dialogs.js';
@@ -340,7 +341,7 @@ export function projectCard(p) {
           { label: t('projects.open'), onclick: go(href) },
           ...STEPS.map((s) => ({ label: t(`step.${s}`), onclick: go(`${href}#${s}`) })),
         ], 'pc-menu')),
-      taskBadge(p.task),
+      taskBadge(p.task, segModeOf(p)),
       p.description ? el('p', { class: 'project-desc' }, p.description) : null,
       el('dl', { class: 'pc-meta' },
         meta(t('project.images'), num(c.active || 0)),

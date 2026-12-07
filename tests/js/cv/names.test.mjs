@@ -93,3 +93,19 @@ test('#342: images per job may be empty or a whole number from 1 to the server l
   for (const bad of ['0', '-5', 'abc', '2.5', '100001', '99999999999999999999', '1e3']) assert.equal(jobSizeProblem(bad), true, bad);
   assert.equal(jobSizeProblem('', true), true);   // a number field holding text the browser could not read ("abc" reads as empty)
 });
+
+test('#1080: the Segmentation card describes regions by class in a semantic project, and its badge names the mode', () => {
+  setMessages({
+    'task.segmentation': 'Segmentation', 'task.segmentation.help': 'Outline of each object', 'task.segmentation.help.semantic': 'Region of each class',
+    'segmode.instance.badge': 'Objects', 'segmode.semantic.badge': 'Regions',
+  }, 'en');
+  const picker = taskPicker('s', 'segmentation');
+  const help = () => picker.node.querySelector('.task-segmentation .task-card-help').textContent;
+  assert.equal(help(), 'Outline of each object');
+  picker.setMode('semantic');
+  assert.equal(help(), 'Region of each class');
+  picker.setMode('instance');
+  assert.equal(help(), 'Outline of each object');
+  assert.match(taskBadge('segmentation', 'semantic').textContent, /Segmentation · Regions/);
+  assert.equal(taskBadge('segmentation').textContent, 'Segmentation');
+});
