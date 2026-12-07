@@ -59,6 +59,8 @@ FAKE_WORKER = textwrap.dedent(
     (out / "last.pt").write_text("weights")
     score = spec["params"].get("score", 1.0) + 0.01 * (spec["fold"] or 0)
     results = {"best_epoch": 2, "val": {"accuracy": score}, "test": None}
+    if spec["params"].get("map_source"):
+        results["map_source"] = spec["params"]["map_source"]
     print(json.dumps({"event": "done", "results": results}), flush=True)
     """
 )
