@@ -151,6 +151,8 @@ export function curationPanel(page) {
   const groupsBox = el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true });
   const GROUPS_PAGE = 8;
   let groupsShown = GROUPS_PAGE;
+  /* the file names of the images in the groups shown (#1165), read from the images list by id */
+  const groupNames = new Map();
   const limitsBox = el('div', { class: 'cur-limits-box' });
   /* the thresholds, folded beside the problems (#865): the histograms with their limits, then the other limits */
   const limitsPanel = el('details', { class: 'cur-limits', id: 'cur-limits', hidden: true },
@@ -410,16 +412,31 @@ export function curationPanel(page) {
       groups.length > shown.length
         ? el('button', { type: 'button', class: 'btn small', onclick: () => { groupsShown += GROUPS_PAGE; drawGroups(); } }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, groups.length - shown.length)) }))
         : null);
+    loadGroupNames(shown);
+  }
+
+  /* reads the names the groups shown do not have yet, then draws the groups again with them */
+  async function loadGroupNames(shown) {
+    const missing = [...new Set(shown.flatMap((g) => g.images))].filter((id) => !groupNames.has(id));
+    if (!missing.length) return;
+    missing.forEach((id) => groupNames.set(id, ''));   // asked once, even if the answer fails
+    try {
+      const found = await api('GET', `/projects/${projectId}/images?status=all&limit=500&ids=${encodeURIComponent(missing.join(','))}`);
+      for (const item of (found && found.items) || []) groupNames.set(item.id, item.name || '');
+      drawGroups();
+    } catch { /* the groups stay without names */ }
   }
 
   function groupImage(group, id, i) {
     const kept = id === group.kept;
-    const label = t('cur.group_image', { n: i + 1 });
+    const name = groupNames.get(id) || '';
+    const label = name || t('cur.group_image', { n: i + 1 });
     return el('figure', { class: `cur-group-image${kept ? ' is-kept' : ''}`, 'data-image': id },
       el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: label, loading: 'lazy', width: '120', height: '120' }),
+      name ? el('span', { class: 'cur-group-name', title: name }, name) : null,
       kept
         ? el('figcaption', { class: 'cur-kept-badge' }, t('cur.kept'))
-        : el('button', { type: 'button', class: 'btn small', 'aria-label': t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(id)) }, t('cur.keep_this')));
+        : el('button', { type: 'button', class: 'btn small', 'aria-label': name ? `${t('cur.keep_this')}: ${name}` : t('cur.keep_this_label', { n: i + 1 }), onclick: once(() => keepImage(id)) }, t('cur.keep_this')));
   }
 
   async function keepImage(id) {
