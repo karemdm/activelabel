@@ -646,3 +646,36 @@ test('#1090: a refused Start (licence not accepted) shows its reason in the bar 
     panel.node.remove();
   }
 });
+
+test('#1106: the detail of a finished run has "Save as model" and "Repeat", or the link to the model it became', async () => {
+  setMessages({ 'md.save': 'Save as model', 'tr.reproduce': 'Repeat', 'md.saved_as': 'Saved as m{n}' }, 'en');
+  const run = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], config: { model: 'frcnn', dataset: 1 }, ...extra });
+  ANSWERS['/api/projects/5/runs'] = { runs: [run(1), run(2, { model_number: 3 })] };
+  ANSWERS['/api/projects/5/runs/1'] = run(1);
+  ANSWERS['/api/projects/5/runs/2'] = run(2, { model_number: 3 });
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  try {
+    await withApi(async () => {
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      panel.node.querySelector('#run-1 [data-act="detail"]').click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const first = document.querySelector('dialog.tr-dialog');
+      assert.ok(first.querySelector('.tr-detail-actions [data-act="save"]'));
+      assert.ok(first.querySelector('.tr-detail-actions [data-act="again"]'));
+      first.close();
+      panel.node.querySelector('#run-2 [data-act="detail"]').click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const second = document.querySelector('dialog.tr-dialog');
+      assert.equal(second.querySelector('.tr-detail-actions [data-act="save"]'), null);
+      assert.match(second.querySelector('.tr-detail-actions [data-act="model"]').textContent, /Saved as m3/);
+      second.close();
+    });
+  } finally {
+    delete ANSWERS['/api/projects/5/runs/1'];
+    delete ANSWERS['/api/projects/5/runs/2'];
+    ANSWERS['/api/projects/5/runs'] = { runs: [] };
+    panel.node.remove();
+  }
+});

@@ -595,7 +595,7 @@ export function trainingPanel(page) {
     if (!run.config) { toast(t('tr.config_error'), 'error'); return; }
     await openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto' });
   }
-  function saveModel(r) {
+  function saveModel(r, onSaved = null) {
     const spec = modelOf(r.model);
     const canOnnx = !!spec && (spec.export_formats || []).includes('onnx');
     const onnx = el('input', { type: 'checkbox', id: 'md-onnx', disabled: !canOnnx });
@@ -626,6 +626,7 @@ export function trainingPanel(page) {
         toast(t(onnx.checked && !exportFailed ? 'md.saved_onnx' : 'md.saved', { n: m.number }), 'success', 4000);
         await load(true);
         ctx.panels.models.count();
+        if (onSaved) onSaved();
       } catch (err) {
         toastError(err);
         if (err.code !== 'run_no_weights') { save.disabled = false; return; }
@@ -1524,6 +1525,16 @@ export function trainingPanel(page) {
         el('dl', { class: 'tr-dl' }, ...reproducibilityRows(su.reproducibility, r.config).map(([k, v]) => row(k, v))));
     }
 
+    /* "Save as model" and "Repeat" are in the detail too, as in the cards, for whoever works from the table (#1106) */
+    function actionsBlock(r) {
+      const done = r.status === 'done';
+      if (!done && r.config_error) return null;
+      const save = !done ? null : r.model_number
+        ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => dlg.close() }, icon('star', 14), t('md.saved_as', { n: r.model_number }))
+        : el('button', { type: 'button', class: 'btn small', 'data-act': 'save', disabled: r.has_weights === false || ctx.weightless.has(r.number), onclick: () => saveModel(r, refresh) }, t('md.save'));
+      return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : repeatButton(r));
+    }
+
     function progressBlock(r) {
       if (!ACTIVE(r)) return el('div', null, r.status === 'failed' && runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, runError(r))) : null, warningsBlock(r));
       const pct = percentOf(r);
@@ -1682,7 +1693,7 @@ export function trainingPanel(page) {
           el('h2', null, t('tr.detail_title', { n: r.number })),
           badge(r),
           el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('close', 18))),
-        labels.node, progressBlock(r), alertsBlock(r), trainingsBlock(r), viewingNote(r), chartsBlock(view), resultsBlock(view), setupBlock(view), configBlock(r)));
+        labels.node, actionsBlock(r), progressBlock(r), alertsBlock(r), trainingsBlock(r), viewingNote(r), chartsBlock(view), resultsBlock(view), setupBlock(view), configBlock(r)));
       body.scrollTop = top;
       const text = phaseText(r);
       if (text !== lastLive) { lastLive = text; live.textContent = text; }
