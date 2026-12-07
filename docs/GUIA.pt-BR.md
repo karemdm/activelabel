@@ -134,7 +134,7 @@ interface chama de *Tipo*.
 
 **1. Imagens.** Três abas:
 
-- *Galeria*: a grid de imagens, com filtros por task e por job e o painel de filtros ao lado (status,
+- *Galeria*: a grid de imagens, com uma aba por task (cada uma com o número de imagens), filtro por job e o painel de filtros ao lado (status,
   classes, tamanho do objeto, objetos por imagem e a parte da versão mais recente da divisão dos dados), cada valor com o número de imagens; os filtros em uso
   aparecem como chips com ×. Numa tela estreita, o painel abre pelo botão *Filtros*. As anotações aparecem
   sobre as miniaturas na cor da classe (o botão *Anotações* as esconde), um controle deslizante muda o tamanho

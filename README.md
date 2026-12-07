@@ -105,7 +105,7 @@ project is its *type*.)
 
 ### Data
 
-1. **Images** has three tabs. *Gallery* (*Galeria*) is the grid of images, filtered by task and job and by the side filters (status,
+1. **Images** has three tabs. *Gallery* (*Galeria*) is the grid of images, with a tab per task (each with its number of images), filtered by job and by the side filters (status,
    classes, object size, objects per image, and the part of the newest data split version; each value shows how
    many images it has). The labels show over the
    thumbnails in the colour of their class (*Annotations* turns them off), a slider sets the thumbnail size, and
