@@ -334,3 +334,26 @@ test('#1092: the line under the fields gives the real shares when the split move
   assert.equal(realSumText({ folds: [18, 18, 19], test: 1 }, [2]), '');
   assert.equal(realSumText({ train: 0, val: 0, test: 0 }, [70, 20, 10]), '', 'no images: nothing to say');
 });
+
+test('#1094: the list says it is loading, then shows the empty state with "New version"; a failed read says so with a retry', async () => {
+  setMessages({ 'common.loading': 'Loading', 'ds.empty': 'No version yet', 'ds.new': 'New version', 'ovc.retry': 'Try again' }, 'en');
+  const ctx = { project: { id: 3, task: 'detection' }, jobs: [], panels: {}, watchers: [] };
+  const panel = datasetsPanel({ ctx, projectId: 3, renderStepper: () => {}, showTab: () => {} });
+  const box = () => panel.node.querySelector('.ds-list');
+  assert.match(box().textContent, /Loading/);
+  panel.show();   // drawn before the read: still loading, not "no version"
+  assert.doesNotMatch(box().textContent, /No version yet/);
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ versions: [] }) });
+  try {
+    await panel.mount();
+  } finally { globalThis.fetch = real; }
+  assert.match(box().textContent, /No version yet/);
+  assert.match(box().textContent, /New version/);
+  const failing = datasetsPanel({ ctx, projectId: 3, renderStepper: () => {}, showTab: () => {} });
+  globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => JSON.stringify({ code: 'x', detail: 'down', params: {} }) });
+  try {
+    await failing.mount();
+  } finally { globalThis.fetch = real; }
+  assert.match(failing.node.querySelector('.ds-list').textContent, /Try again/);
+});

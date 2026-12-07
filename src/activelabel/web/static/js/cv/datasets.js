@@ -10,7 +10,7 @@ import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js
 import { add, el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, lower, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { emptyState } from '../shell/widgets.js';
+import { emptyState, errorState } from '../shell/widgets.js';
 
 /** How many series colours the folds of a cross-validation take in turn (.ds-fold-0 to .ds-fold-5). */
 const FOLD_COLOURS = 6;
@@ -85,7 +85,8 @@ export function datasetsPanel(page) {
   const { ctx, projectId, renderStepper, showTab } = page;
   const node = el('section', { class: 'panel', id: 'panel-datasets', 'aria-labelledby': 'h-datasets' });
   const panel = { node, mounted: false };
-  const listBox = el('div', { class: 'ds-list' });
+  const listBox = el('div', { class: 'ds-list' }, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
+  let loaded = false;  // until the list is read the box says so, instead of showing "no version" or nothing
   let versions = [];
   const isClassification = () => ctx.project && ctx.project.task === 'classification';
   ctx.watchers.push(() => downloadFinished(projectId, ctx.jobs));
@@ -354,6 +355,7 @@ export function datasetsPanel(page) {
   };
 
   function draw() {
+    if (!loaded) return;
     const lead = leadVersion();
     newBtn.hidden = !versions.length;
     newBtn.classList.toggle('primary', lead == null);
@@ -371,10 +373,12 @@ export function datasetsPanel(page) {
       if (ctx.runCount == null && ctx.panels.training) await ctx.panels.training.count();
     } catch (err) {
       toastError(err);
+      if (!loaded) fill(listBox, errorState(err.message, el('button', { type: 'button', class: 'btn', onclick: once(load) }, t('ovc.retry'))));
       return;
     }
     ctx.datasetCount = versions.length;
     ctx.versions = versions;   // the overview lists the newest (#861)
+    loaded = true;
     draw();
     renderStepper();
   }
