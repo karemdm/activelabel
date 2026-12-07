@@ -114,7 +114,7 @@ export function annotationLayer(shapes) {
   const corner = el('div', { class: 'lb-corner' });
   for (const s of shapes) {
     const style = `--c:${s.colour}`;
-    const common = { class: `lb-shape${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke' };
+    const common = { class: `lb-shape${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke', 'data-label': s.label };
     if (s.kind === 'box') {
       drawing.appendChild(svg('rect', { ...common, x: s.bbox.x, y: s.bbox.y, width: s.bbox.w, height: s.bbox.h }));
     } else if (s.kind === 'polygon') {
@@ -122,27 +122,51 @@ export function annotationLayer(shapes) {
     } else if (s.kind === 'keypoints') {
       if (s.bbox) drawing.appendChild(svg('rect', { ...common, x: s.bbox.x, y: s.bbox.y, width: s.bbox.w, height: s.bbox.h }));
       for (const line of s.lines || []) {
-        drawing.appendChild(svg('line', { class: `lb-line${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke', x1: line.from.x, y1: line.from.y, x2: line.to.x, y2: line.to.y }));
+        drawing.appendChild(svg('line', { class: `lb-line${s.pre ? ' is-pre' : ''}`, style, 'vector-effect': 'non-scaling-stroke', 'data-label': s.label, x1: line.from.x, y1: line.from.y, x2: line.to.x, y2: line.to.y }));
       }
-      s.points.forEach((p) => layer.appendChild(el('span', { class: `lb-dot${p.v === 1 ? ' is-hidden' : ''}${s.pre ? ' is-pre' : ''}`, title: p.name || null, style: `${style};left:${p.x}%;top:${p.y}%` })));
+      s.points.forEach((p) => layer.appendChild(el('span', { class: `lb-dot${p.v === 1 ? ' is-hidden' : ''}${s.pre ? ' is-pre' : ''}`, 'data-label': s.label, title: p.name || null, style: `${style};left:${p.x}%;top:${p.y}%` })));
     }
     const at = anchorOf(s);
-    if (at) layer.appendChild(el('span', { class: `lb-chip${s.pre ? ' is-pre' : ''}${at.y < 8 ? ' is-low' : ''}${at.x > 70 ? ' is-right' : ''}`, style: `${style};left:${at.x}%;top:${at.y}%` }, chipText(s)));
-    else if (s.kind === 'class') corner.appendChild(el('span', { class: `lb-chip static${s.pre ? ' is-pre' : ''}`, style }, chipText(s)));
+    if (at) layer.appendChild(el('span', { class: `lb-chip${s.pre ? ' is-pre' : ''}${at.y < 8 ? ' is-low' : ''}${at.x > 70 ? ' is-right' : ''}`, 'data-label': s.label, style: `${style};left:${at.x}%;top:${at.y}%` }, chipText(s)));
+    else if (s.kind === 'class') corner.appendChild(el('span', { class: `lb-chip static${s.pre ? ' is-pre' : ''}`, 'data-label': s.label, style }, chipText(s)));
   }
   if (corner.childNodes.length) layer.appendChild(corner);
   return layer;
 }
 
-/** The text list of the annotations (also for a screen reader): a colour swatch, the class, how many; a note
- *  for the pre-annotations (dashed on the image) among them. */
-export function legendList(shapes) {
+/**
+ * Shows or hides the shapes, dots and names of one class on the layer in `host` (#864).
+ * @param {HTMLElement} host The layer over the image.
+ * @param {string} name The class.
+ * @param {boolean} on Shown or hidden.
+ */
+export function showClass(host, name, on) {
+  host.querySelectorAll('[data-label]').forEach((node) => {
+    if (node.getAttribute('data-label') === name) node.classList.toggle('is-cls-off', !on);
+  });
+}
+
+/**
+ * The text list of the annotations (also for a screen reader): a colour swatch, the class, how many; a note for the
+ * pre-annotations (dashed on the image) among them. Given the layer, each class has a checkbox that shows or hides
+ * its objects on the image (#864).
+ * @param {*[]} shapes The shapes of the image.
+ * @param {HTMLElement|null} [host] The layer over the image, when the classes can be hidden.
+ * @returns {HTMLElement} The list.
+ */
+export function legendList(shapes, host = null) {
   const entries = legendOf(shapes);
-  return el('ul', { class: 'lb-legend' }, ...entries.map((e) => el('li', null,
-    el('span', { class: 'lb-swatch', style: `--c:${e.colour}`, 'aria-hidden': 'true' }),
-    el('span', { class: 'lb-legend-name' }, e.name),
-    el('span', { class: 'muted' }, `× ${e.count}`),
-    e.pre ? el('span', { class: 'tag tag-pre' }, t('lightbox.annot_pre', { n: e.pre })) : null)));
+  return el('ul', { class: 'lb-legend' }, ...entries.map((e, i) => {
+    const swatch = el('span', { class: 'lb-swatch', style: `--c:${e.colour}`, 'aria-hidden': 'true' });
+    const name = el('span', { class: 'lb-legend-name' }, e.name);
+    const count = el('span', { class: 'muted' }, `× ${e.count}`);
+    const pre = e.pre ? el('span', { class: 'tag tag-pre' }, t('lightbox.annot_pre', { n: e.pre })) : null;
+    if (!host) return el('li', null, swatch, name, count, pre);
+    const id = `lb-cls-${i}`;
+    return el('li', null,
+      el('input', { type: 'checkbox', id, checked: true, onchange: (ev) => showClass(host, e.name, ev.target.checked) }),
+      el('label', { for: id, class: 'lb-legend-label' }, swatch, name, count), pre);
+  }));
 }
 
 /** The attribute values of each object (#702): "cat 1" then `name: value` pairs, a default value muted. Null when no
@@ -212,7 +236,7 @@ export function mountAnnotations(projectId, imageId, host, panel) {
     fill(host, annotationLayer(shapes));
     fill(panel,
       el('div', { class: 'lb-annots-head' }, el('h3', null, t('lightbox.annots')), toggleButton(host)),
-      legendList(shapes),
+      legendList(shapes, host),
       attributeList(shapes),
       shapes.some((s) => s.pre) ? el('p', { class: 'muted small lb-pre-key' }, t('lightbox.annot_pre_key')) : null);
   }).catch((err) => {

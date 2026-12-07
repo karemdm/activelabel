@@ -391,6 +391,21 @@ test('#339: the lightbox reads the labels of each image it shows, once, and draw
   } finally { globalThis.fetch = real; }
 });
 
+test('#864: the image window opens with the focus on the next image and has one primary action at most', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [] }) });
+  try {
+    openLightbox(3, images(2), 0, { edit: () => {}, similar: () => {}, changed: () => {} });
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(document.activeElement, box.querySelector('[data-nav="next"]'));
+    assert.equal(box.querySelectorAll('.btn.primary').length, 1);
+    box.close();
+    openLightbox(3, images(1), 0);
+    assert.equal(document.activeElement, box.querySelector('.lightbox-head .icon-btn'));   // one image: Close
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
 test('#339: the lightbox says the position among all the images and the Task of the image', () => {
   assert.deepEqual(lightboxPosition(60, 8, 60, 105), { n: 69, total: 105 });   // the second page, the ninth image
   assert.deepEqual(lightboxPosition(0, 2, 5), { n: 3, total: 5 });              // no total given: the images it holds

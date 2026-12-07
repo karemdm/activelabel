@@ -559,8 +559,11 @@ and a panel that opens over the page (the queue, the search) close it.
      in chunks with a progress bar and *Cancel*; result: added, duplicates, rejected with reasons;
      annotation files found in the upload lead to step 2; in a classification project, images in class folders
      get a preview of the classes and *Use folder names as classes* (see [IMPORT.md](IMPORT.md)). Paged grid of thumbnails;
-     a click opens the image window, which draws the image's annotations over it
-     (read-only: class colours from the project's class list, legend, *Show annotations*, pre-annotations dashed with their
+     a click opens the image window (almost the whole screen: the image on `--bg-media` with the arrows on its
+     edges, a 320 px side panel that scrolls, under the image below 760 px; the focus starts on the next image),
+     which draws the image's annotations over it
+     (read-only: class colours from the project's class list, legend with a checkbox per class that hides its
+     objects, *Show annotations*, pre-annotations dashed with their
      score; one `GET .../labels` per image opened, docs/ANNOTATION.md); it also says the position ("9 of 105") and the Task of the image,
      and *Exclude from the dataset* / *Include again* (the exclude and restore calls) in Images and Curation.
    - **Annotations**: the tab *Summary* shows tiles (images annotated, annotations, classes with
