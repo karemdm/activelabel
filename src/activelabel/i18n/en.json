@@ -1494,7 +1494,7 @@
   "tr.licence_confirm": "I have read the {name} licence and accept it for this workspace",
   "tr.licence_accept": "Accept the licence",
   "tr.licence_accepted": "The {name} licence was accepted: the {family} models can be chosen now.",
-  "tr.note.ultralytics": "Licensed AGPL-3.0, accepted for this workspace. Ultralytics keeps an EMA of the weights and clips the gradients by itself.",
+  "tr.note.ultralytics": "Licensed AGPL-3.0. Ultralytics keeps an EMA of the weights and clips the gradients by itself.",
   "tr.family_unavailable": "Not available: {list}.",
   "tr.arch": "Architecture",
   "tr.arch.ultralytics": "Generation",

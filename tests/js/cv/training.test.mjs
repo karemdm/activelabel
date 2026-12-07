@@ -621,3 +621,28 @@ test('#986: an instance project opens with the instance models and a Tipo; the s
   globalThis.fetch = real;
   ANSWERS['/api/training/catalog'] = saved;
 });
+
+test('#1090: a refused Start (licence not accepted) shows its reason in the bar with the buttons, in view', async () => {
+  setMessages({ 'tr.start_run': 'Start' }, 'en');
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  const real = globalThis.fetch;
+  try {
+    await withApi(async () => {
+      panel.startWith(1);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ code: 'licence_not_accepted', detail: 'The AGPL-3.0 licence must be accepted.', params: {} }) });
+    const form = document.querySelector('dialog[open] form');
+    form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const error = form.querySelector('.form-actions > .tr-form-error');
+    assert.ok(error, 'the message sits in the bar of the buttons');
+    assert.equal(error.hidden, false);
+    assert.match(error.textContent, /licence/i);
+  } finally {
+    globalThis.fetch = real;
+    document.querySelector('dialog[open]') && document.querySelector('dialog[open]').close();
+    panel.node.remove();
+  }
+});
