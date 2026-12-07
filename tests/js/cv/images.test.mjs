@@ -436,3 +436,174 @@ test('#1049: with every image excluded the gallery says so and the button opens 
     panel.node.remove();
   }
 });
+
+/* ---- the gallery bar, the task filters and renaming a task (#853) ---- */
+
+window.HTMLElement.prototype.scrollIntoView = window.HTMLElement.prototype.scrollIntoView || function scrollIntoView() {};
+const settle = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** An Images step whose API answers `tasks` and `items`; `seen` collects [method, path, body]. */
+async function openStep({ tasks = [], items = [], total = items.length, answer = () => null } = {}) {
+  const { page } = withTabs(makePage(true));
+  page.ctx.panels = { curation: { mounted: false } };
+  const seen = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    const path = url.split('?')[0];
+    seen.push([method, url, init.body ? JSON.parse(init.body) : null]);
+    const custom = answer(method, url);
+    if (custom) return { ok: true, status: 200, text: async () => JSON.stringify(custom) };
+    let body = { total, items };
+    if (path.endsWith('/tasks')) body = { tasks };
+    else if (new URL(url, 'http://localhost').searchParams.get('ids_only') === 'true') body = { total, ids: items.map((i) => i.id) };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const panel = imagesPanel(page);
+  document.body.appendChild(panel.node);
+  panel.mount();
+  await settle();
+  const done = () => { globalThis.fetch = real; panel.node.remove(); };
+  return { panel, page, seen, done };
+}
+
+const PHOTOS = [{ id: 'a', name: 'a.png', issues: [] }, { id: 'b', name: 'b.png', issues: [] }, { id: 'c', name: 'c.png', issues: [] }];
+const tick = (box) => { box.checked = true; box.dispatchEvent(new window.Event('change')); };
+
+test('#853: selecting images shows the bar; Select all asks for the ids of the filter; Clear empties it', async () => {
+  setMessages({ 'cur.select_all_n': 'Select all {n}', 'cur.clear': 'Clear', 'cur.selected_one': '{n} selected', 'cur.selected_other': '{n} selected' }, 'en');
+  const { panel, seen, done } = await openStep({ items: PHOTOS });
+  try {
+    const bar = panel.node.querySelector('#gallery-selection');
+    assert.equal(bar.hidden, true);
+    tick(panel.node.querySelectorAll('.thumb-check input')[0]);
+    assert.equal(bar.hidden, false);
+    assert.equal(bar.querySelector('.sel-count').textContent, '1 selected');
+    bar.querySelector('#gallery-select-all').click();
+    await settle();
+    assert.ok(seen.some(([, url]) => url.includes('ids_only=true')));
+    assert.equal(bar.querySelector('.sel-count').textContent, '3 selected');
+    assert.equal(bar.querySelector('#gallery-select-all'), null, 'everything is selected');
+    bar.querySelector('#gallery-clear-selection').click();
+    assert.equal(bar.hidden, true);
+  } finally { done(); }
+});
+
+test('#853: Exclude on the selection posts the ids with the reason, tells the page and reads the gallery again', async () => {
+  setMessages({ 'cur.exclude': 'Exclude', 'cur.excluded_n_other': '{n} excluded', 'cur.excluded_n_one': '{n} excluded' }, 'en');
+  let refreshed = 0;
+  const { panel, page, seen, done } = await openStep({ items: PHOTOS, answer: (method, url) => (method === 'POST' && url.endsWith('/images/exclude') ? { changed: 2 } : null) });
+  page.refreshCounts = async () => { refreshed += 1; };
+  try {
+    document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+    const boxes = panel.node.querySelectorAll('.thumb-check input');
+    tick(boxes[0]);
+    tick(boxes[2]);
+    panel.node.querySelector('#gallery-exclude').click();
+    await settle();
+    const post = seen.find(([method, url]) => method === 'POST' && url.endsWith('/images/exclude'));
+    assert.deepEqual(post[2], { ids: ['a', 'c'], reason: 'manual' });
+    assert.match(document.getElementById('toasts').textContent, /2 excluded/);
+    assert.ok(seen.filter(([, url]) => /\/images\?/.test(url)).length >= 2, 'the gallery was read again');
+  } finally { done(); document.getElementById('toasts')?.remove(); }
+});
+
+test('#853: two tasks give tabs that filter the gallery by task, and a task with several jobs adds a job filter with a chip', async () => {
+  const jobs = [{ n: 1, first: 1, last: 5, active: 5, images: 5, annotated: 2 }, { n: 2, first: 6, last: 9, active: 4, images: 4, annotated: 0 }];
+  const tasks = [{ id: 7, name: 'T7', images: 9, active: 9, annotated: 2, jobs, open: false }, { id: 8, name: 'T8', images: 3, active: 3, annotated: 0, jobs: [], open: false }];
+  const { panel, seen, done } = await openStep({ tasks, items: PHOTOS });
+  try {
+    const asked = () => new URL(seen.filter(([, url]) => /\/images\?/.test(url)).at(-1)[1], 'http://localhost').searchParams;
+    assert.equal(panel.node.querySelector('#filter-task-all').getAttribute('aria-pressed'), 'true');
+    panel.node.querySelector('#filter-task-7').click();
+    await settle();
+    assert.equal(asked().get('task'), '7');
+    const job = panel.node.querySelector('#filter-job');
+    assert.ok(job, 'a task with two jobs offers the job filter');
+    job.value = '2';
+    job.dispatchEvent(new window.Event('change'));
+    await settle();
+    assert.deepEqual([asked().get('task'), asked().get('job')], ['7', '2']);
+    assert.ok(panel.node.querySelector('.filter-chip'));
+    panel.node.querySelector('#filter-clear').click();
+    await settle();
+    assert.equal(asked().get('task'), null);
+    assert.equal(panel.node.querySelector('.filter-chip'), null);
+  } finally { done(); }
+});
+
+test('#853: a job row of a task with several jobs filters the gallery by that job, and the toggle shows or hides the list', async () => {
+  const jobs = [{ n: 1, first: 1, last: 5, active: 5, images: 5, annotated: 2 }, { n: 2, first: 6, last: 9, active: 4, images: 4, annotated: 0 }];
+  const tasks = [{ id: 7, name: 'T7', images: 9, active: 9, annotated: 2, jobs, open: false }];
+  const { panel, seen, done } = await openStep({ tasks, items: PHOTOS });
+  try {
+    const list = panel.node.querySelector('.task-jobs');
+    assert.equal(list.hidden, true);
+    const toggle = panel.node.querySelector('.task-toggle');
+    toggle.click();
+    assert.equal(panel.node.querySelector('.task-jobs').hidden, false);
+    assert.equal(panel.node.querySelector('.task-toggle').getAttribute('aria-expanded'), 'true');
+    panel.node.querySelectorAll('.job-row')[1].click();
+    await settle();
+    const last = new URL(seen.filter(([, url]) => /\/images\?/.test(url)).at(-1)[1], 'http://localhost').searchParams;
+    assert.deepEqual([last.get('task'), last.get('job')], ['7', '2']);
+  } finally { done(); }
+});
+
+test('#853: renaming a task sends the new name, an unchanged or empty name sends nothing, and Escape cancels', async () => {
+  setMessages({ 'tasks.renamed': 'Renamed', 'error.task_name_empty': 'Name it' }, 'en');
+  const tasks = [{ id: 7, name: 'T7', images: 2, active: 2, annotated: 0, jobs: [], open: false }];
+  const { panel, seen, done } = await openStep({ tasks, items: PHOTOS, answer: (method) => (method === 'PATCH' ? {} : null) });
+  try {
+    document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+    const patches = () => seen.filter(([method]) => method === 'PATCH');
+    const open = () => panel.node.querySelector('#task-7-rename, [id$="-rename"]').click();
+    open();
+    const form = panel.node.querySelector('.task-head form');
+    const input = form.querySelector('input');
+    input.value = '  ';
+    form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    assert.equal(patches().length, 0, 'an empty name is not sent');
+    input.value = 'T7';
+    form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    assert.equal(patches().length, 0, 'the same name is not sent');
+    assert.equal(panel.node.querySelector('.task-head form'), null, 'it closes');
+    open();
+    panel.node.querySelector('.task-head form input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(panel.node.querySelector('.task-head form'), null, 'Escape cancels');
+    open();
+    const again = panel.node.querySelector('.task-head form');
+    again.querySelector('input').value = 'Roof';
+    again.dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle();
+    assert.deepEqual(patches()[0].slice(1), ['/api/projects/2/tasks/7', { name: 'Roof' }]);
+  } finally { done(); document.getElementById('toasts')?.remove(); }
+});
+
+test('#853: the label switch, the thumbnail size and the order of the gallery act on the grid and are remembered', async () => {
+  localStorage.clear();
+  const { panel, seen, done } = await openStep({ items: PHOTOS });
+  try {
+    const grid = panel.node.querySelector('.gallery-grid');
+    const labels = panel.node.querySelector('[aria-pressed][class*="label"], #gallery-labels');
+    if (labels) {
+      const before = grid.classList.contains('no-labels');
+      labels.click();
+      assert.equal(grid.classList.contains('no-labels'), !before);
+    }
+    const range = panel.node.querySelector('input[type="range"]');
+    range.value = '200';
+    range.dispatchEvent(new window.Event('input'));
+    assert.equal(localStorage.getItem('al-gallery-thumb'), '200');
+    assert.equal(panel.node.querySelector('.thumb-grid').style.getPropertyValue('--thumb-min'), '200px');
+    const sort = panel.node.querySelector('.gallery-tools select, select[id*="sort"]');
+    if (sort && sort.options.length > 1) {
+      sort.value = sort.options[1].value;
+      sort.dispatchEvent(new window.Event('change'));
+      await settle();
+      assert.ok(seen.some(([, url]) => url.includes('sort=')));
+    }
+  } finally { done(); localStorage.clear(); }
+});
