@@ -437,6 +437,11 @@ test('#867: a model card says its kind in a chip and its metric value in mono', 
     assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v').textContent, '0.612');
     assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /^mAP50-95 0\.612/);
     assert.ok(!panel.node.querySelector('#model-2 .tr-meta').textContent.includes('Public'), 'the kind is said once, in the chip');
+    /* #1166: every head starts with the name; the compare box (trained only) and Current sit together at the end */
+    assert.deepEqual([1, 2, 3].map((n) => panel.node.querySelector(`#model-${n} .tr-run-head`).firstElementChild.tagName), ['H3', 'H3', 'H3']);
+    assert.ok(panel.node.querySelector('#model-1 .md-head-end .cmp-check'));
+    assert.equal(panel.node.querySelector('#model-2 .md-head-end .cmp-check'), null);
+    assert.ok(panel.node.querySelector('#model-2 .md-head-end [data-act="current"]'));
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
