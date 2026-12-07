@@ -1237,7 +1237,7 @@ dialog .jobs.scroll-box { max-height: 60vh; }
 .grid-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; }
 .task-filter { margin: 0; }
 /* the tabs of the tasks above the gallery (#863): every task first, each with its number of images */
-.task-tabs { display: flex; gap: var(--space-1); overflow-x: auto; margin: 0 0 var(--space-3); border-bottom: 1px solid var(--border-default); }
+.task-tabs { display: flex; gap: var(--space-1); overflow-x: auto; overflow-y: hidden; margin: 0 0 var(--space-3); border-bottom: 1px solid var(--border-default); }
 .task-tabs[hidden] { display: none; }
 .task-tab { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; min-height: var(--control-h); padding: var(--space-2) var(--space-3); margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-secondary); font: inherit; white-space: nowrap; cursor: pointer; }
 .task-tab:hover { color: var(--text-primary); }
@@ -1695,6 +1695,8 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .tr-table th, .tr-table td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: right; white-space: nowrap; }
 .tr-table th[scope="row"], .tr-table thead th:first-child { text-align: left; }
+/* a laptop with the side menu open: the model name wraps, so the whole run table fits without scrolling */
+@media (max-width: 1280px) { .tr-table td.dt-secondary:not(.num) { white-space: normal; } .tr-table .rt-name { min-width: 7rem; } }
 .tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .tr-confusion td, .tr-confusion th { text-align: center; }
 .tr-confusion th[scope="row"] { text-align: left; }
@@ -1943,7 +1945,8 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 /* phones and small tablets: every target is at least 44x44 px (#334), not only 44 px high. Kept last so it
    wins over the fixed sizes above; the look on a desktop does not change. */
 @media (max-width: 760px) {
-  .icon-btn, .icon-btn.small, .tr-del, .ds-del, .lb-nav, .pager .btn, .lang-switch a { min-width: 44px; min-height: 44px; }
+  .icon-btn, .icon-btn.small, .tr-del, .ds-del, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
+  .task-tab, .pl-search input, .rt-search { min-height: 44px; }
   .icon-btn, .icon-btn.small, .tr-del { width: 44px; height: 44px; }
   .lang-switch a { justify-content: center; }
   .brand, .crumbs a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
