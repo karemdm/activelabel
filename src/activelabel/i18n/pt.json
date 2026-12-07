@@ -1198,6 +1198,8 @@
   "ds.kfold_sum_one": "{n} fold divide {train}% · teste {test}%",
   "ds.kfold_sum_other": "{n} folds dividem {train}% · teste {test}%",
   "ds.kfold_sum_nok": "Os folds dividem {train}% · teste {test}%",
+  "ds.sum_real_split": "Pedido {asked}%: as imagens ficaram divididas em {real}% (grupos e classes raras as movem).",
+  "ds.sum_real_kfold": "Teste pedido {asked}%: ficou {real}% (as classes raras precisam de uma imagem em cada parte).",
   "ds.shares_rounded": "Valores arredondados",
   "ds.background_switch": "Incluir imagens sem anotação (fundo)",
   "ds.background_help": "Imagens sem objetos, usadas como exemplos negativos.",

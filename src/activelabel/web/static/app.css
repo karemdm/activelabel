@@ -1347,6 +1347,7 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-sum { margin: 0.3rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ds-sum.ok { color: var(--success-text); }
 .ds-sum.bad { color: var(--danger-text); }
+.ds-sum.warn { color: var(--warning-text); }
 .ds-help { margin: 0.3rem 0 0; font-size: var(--text-sm); }
 .ds-adv summary { cursor: pointer; font-weight: 600; }
 .ds-adv summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }

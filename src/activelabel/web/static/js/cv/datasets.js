@@ -60,6 +60,20 @@ export function realSplitText(version) {
   if (!(counts.length > 1 && counts.some((n) => n > 0))) return '';
   return `${sharesOf(counts).join('/')} %${sharesRounded(counts) ? ` · ${t('ds.shares_rounded')}` : ''}`;
 }
+/** The line under the fields once the preview shows a split that is not the one asked for (#1092): groups of images
+ *  and rare classes can move more than two points. Empty when the split matches what was asked.
+ *  @param {{train?: number, val?: number, test?: number, folds?: number[]}} sizes The parts of the preview, as counts.
+ *  @param {number[]} asked The shares asked: `[train, val, test]`, or `[test]` for K-fold.
+ *  @returns {string} The text to show instead of the asked shares, or ''. */
+export function realSumText(sizes, asked) {
+  const kfold = asked.length === 1;
+  if (kfold !== Array.isArray(sizes.folds)) return '';   // the preview does not describe the mode asked for
+  const real = kfold
+    ? sharesOf([...sizes.folds, Number(sizes.test) || 0]).slice(-1)
+    : sharesOf([Number(sizes.train) || 0, Number(sizes.val) || 0, Number(sizes.test) || 0]);
+  if (!asked.every(Number.isFinite) || !real.some((n) => n > 0) || real.every((n, i) => Math.abs(n - asked[i]) <= 2)) return '';
+  return kfold ? t('ds.sum_real_kfold', { asked: asked[0], real: real[0] }) : t('ds.sum_real_split', { asked: asked.join('/'), real: real.join('/') });
+}
 /** What keeps images together (#609): only videos and near duplicates, the images of one Task, or one group of the
  *  similarity map. */
 export const GROUP_MODES = ['none', 'task', 'cluster'];
@@ -607,6 +621,8 @@ export function datasetsPanel(page) {
       const sizes = normSizes(d);
       const items = partItems(sizes, d.options);
       if (limitK(d.max_kfold) && st.mode === 'kfold') { changed(); return; }   // the preview again, with the K allowed
+      const realSum = realSumText(sizes, st.mode === 'split' ? [int(train), int(val), int(test)] : [int(ktestInput)]);
+      if (realSum) { sumText.className = 'ds-sum warn'; sumText.textContent = realSum; }   // the real shares, not the asked ones, under the fields
       videoOpts.hidden = !(Array.isArray(d.videos) && d.videos.length);
       noMap(!(d.map_groups > 0));
       const blocked = (d.empty_parts || []).filter((p) => p === 'train' || p === 'val');

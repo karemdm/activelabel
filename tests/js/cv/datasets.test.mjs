@@ -13,7 +13,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
-const { datasetsPanel, GROUP_MODES, driftReason, staleCount, sharesOf, sharesRounded, wholeNumber, kfoldSumText, realSplitText, MAX_SEED, MAX_NOTE } = await import('../../../src/activelabel/web/static/js/cv/datasets.js');
+const { datasetsPanel, GROUP_MODES, driftReason, staleCount, sharesOf, sharesRounded, wholeNumber, kfoldSumText, realSplitText, realSumText, MAX_SEED, MAX_NOTE } = await import('../../../src/activelabel/web/static/js/cv/datasets.js');
 
 setMessages({ 'step.datasets': 'Data split' }, 'en');
 
@@ -323,4 +323,14 @@ test('#867: a version card has its parts in series colours and a closed class ba
   /* folds take the series colours in turn: the seventh fold is back on the first colour */
   const segs = [...panel.node.querySelectorAll('#ds-v2 .ds-bar .ds-seg')].map((s) => s.classList[1]);
   assert.deepEqual(segs, ['ds-fold-0', 'ds-fold-1', 'ds-fold-2', 'ds-fold-3', 'ds-fold-4', 'ds-fold-5', 'ds-fold-0', 'ds-test']);
+});
+
+test('#1092: the line under the fields gives the real shares when the split moved from what was asked', () => {
+  setMessages({ 'ds.sum_real_split': 'Asked {asked}%: got {real}%.', 'ds.sum_real_kfold': 'Test asked {asked}%: got {real}%.' }, 'en');
+  assert.equal(realSumText({ train: 62, val: 29, test: 9 }, [70, 20, 10]), 'Asked 70/20/10%: got 62/29/9%.');
+  assert.equal(realSumText({ train: 70, val: 20, test: 10 }, [70, 20, 10]), '', 'what was asked: nothing to add');
+  assert.equal(realSumText({ train: 69, val: 20, test: 11 }, [70, 20, 10]), '', 'within two points');
+  assert.equal(realSumText({ folds: [13, 12, 15], test: 16 }, [10]), 'Test asked 10%: got 29%.');
+  assert.equal(realSumText({ folds: [18, 18, 19], test: 1 }, [2]), '');
+  assert.equal(realSumText({ train: 0, val: 0, test: 0 }, [70, 20, 10]), '', 'no images: nothing to say');
 });
