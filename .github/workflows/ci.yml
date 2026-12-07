@@ -219,9 +219,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
+          cache: npm   # keyed on package-lock.json
       - name: Install the Node tools
-        # no package-lock.json in the repository yet: npm install, with the exact versions pinned in package.json
-        run: npm install --no-audit --no-fund
+        # exactly what package-lock.json says (npm ci fails when it and package.json disagree), so the
+        # transitive packages do not change between runs
+        run: npm ci --no-audit --no-fund
       - name: Type check (tsc on the files marked @ts-check)
         run: npm run typecheck
       - name: Unit tests (node:test + jsdom)
