@@ -10,10 +10,12 @@ import { num, t, tr } from './i18n.js';
  * screen reader reads it and it stays until the field changes; the same pattern in every form.
  * @param {HTMLElement} field The input (or textarea) the message belongs to.
  * @param {string} id The id of the message node.
+ * @param {Element} [anchor] The element the message goes after (the field itself by default; the box around it for
+ *   a field that sits inside one, like the chips input).
  * @returns {{show: function(string): void, clear: function(): void}} `show` marks the field and focuses it;
  *   `clear` removes the mark and the message (it also runs when the field changes).
  */
-export function fieldError(field, id) {
+export function fieldError(field, id, anchor = field) {
   const note = el('p', { class: 'field-error', id, role: 'alert', hidden: true });
   const described = field.getAttribute('aria-describedby');
   const clear = () => {
@@ -25,7 +27,7 @@ export function fieldError(field, id) {
   field.addEventListener('input', clear);
   return {
     show: (message) => {
-      if (!note.parentNode) field.insertAdjacentElement('afterend', note);   // the field may not be in the page yet when this is built
+      if (!note.parentNode) anchor.insertAdjacentElement('afterend', note);   // the field may not be in the page yet when this is built
       field.setAttribute('aria-invalid', 'true');
       field.setAttribute('aria-describedby', described ? `${described} ${id}` : id);
       note.textContent = message;
