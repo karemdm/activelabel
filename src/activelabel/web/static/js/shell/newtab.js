@@ -8,11 +8,15 @@ import { t } from './i18n.js';
 import { toast } from './toast.js';
 
 /** Opens a blank tab that says `waiting` (call it from the click handler itself, before any `await`).
- *  Returns the tab, or null when the browser did not give one. */
+ *  Returns the tab, or null when the browser did not give one: then the person is told at once that the address
+ *  will come as a link on this page, so a blocked window is no surprise two minutes later. */
 export function reserveTab(waiting = '') {
   let tab = null;
   try { tab = window.open('', '_blank'); } catch (err) { tab = null; }
-  if (!tab) return null;
+  if (!tab) {
+    toast(t('cur.fo_blocked'), 'info', 8000);
+    return null;
+  }
   try {
     tab.opener = null;  // the tab must not reach back into ActiveLabel
     tab.document.title = waiting || 'FiftyOne';
