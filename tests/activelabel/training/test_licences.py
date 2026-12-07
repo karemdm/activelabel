@@ -79,3 +79,16 @@ def test_status_lists_every_licence(tmp_path):
     date = store.accept("ultralytics")
     [after] = store.status()
     assert after["accepted"] is True and after["accepted_at"] == date
+
+
+def test_revoking_takes_the_acceptance_back_and_keeps_the_other_settings(tmp_path):
+    store = LicenceStore(tmp_path)
+    assert store.revoke("ultralytics") is False  # nothing to take back
+    store.accept("ultralytics")
+    assert store.revoke("ultralytics") is True
+    assert not store.is_accepted("ultralytics") and store.accepted_at("ultralytics") is None
+    with pytest.raises(LicenceNotAccepted):
+        store.require(LICENCES.values())
+    with pytest.raises(KeyError):
+        store.revoke("unknown")
+    assert store.accept("ultralytics")  # it can be accepted again, with a new date

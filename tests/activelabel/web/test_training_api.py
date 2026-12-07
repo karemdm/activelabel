@@ -379,6 +379,13 @@ def test_licences_are_listed_and_accepted_with_a_date(tmp_path):
     again = client.post("/api/training/licences/ultralytics/accept", json={"accept": True}).json()
     assert again["accepted_at"] == accepted["accepted_at"]  # the first date stays
     assert (state.settings.workspace / "settings.json").exists()
+    revoked = client.delete(
+        "/api/training/licences/ultralytics"
+    ).json()  # #1101: the Settings page can take it back
+    assert revoked["accepted"] is False and revoked["accepted_at"] is None
+    assert client.get("/api/training/licences").json()["licences"] == [revoked]
+    gone = client.delete("/api/training/licences/nothing")
+    assert gone.status_code == 404 and gone.json()["code"] == "licence_not_found"
 
 
 def test_yolo_run_is_refused_until_the_licence_is_accepted(tmp_path):
