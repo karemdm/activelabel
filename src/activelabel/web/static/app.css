@@ -1550,7 +1550,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 @media (max-width: 600px) { .tr-cmp-rows { max-height: none; overflow-y: visible; } .tr-cmp-arch { flex-basis: 100%; } }
 .tr-form-error { margin: var(--space-2) 0 0; padding: 0.6rem 0.8rem; border: 1px solid var(--danger-text); border-radius: var(--radius-sm); background: var(--danger-soft); color: var(--danger-text); font-weight: 600; overflow-wrap: anywhere; }
 .form-actions > .tr-count-foot { flex: 1 0 100%; margin: 0; }
-.form-actions > .tr-blocked { flex: 1 0 100%; margin: 0; }
+.form-actions > .tr-blocked, .form-actions > .tr-form-error { flex: 1 0 100%; margin: 0; }   /* #1090: the refusal of Start sits above the buttons, in view */
 .dialog-body .form-actions > .danger-outline:first-child { margin-right: auto; }   /* #635: why Start is off, above the buttons that stay in view */
 
 .tr-detail-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }

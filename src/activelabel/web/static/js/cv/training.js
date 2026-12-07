@@ -1333,8 +1333,7 @@ export function trainingPanel(page) {
           el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
           el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
       el('div', { class: 'tr-adv-wrap' }, advBox),
-      formError,
-      el('div', { class: 'form-actions' }, countFoot, blockedWhy, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), create));
+      el('div', { class: 'form-actions' }, countFoot, formError, blockedWhy, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), create));
     add(advBox, paramsBox, moreBox);
     const dlg = el('dialog', { class: 'dialog wide tr-dialog', 'aria-label': t('tr.new_title') }, form);
 
@@ -1352,7 +1351,6 @@ export function trainingPanel(page) {
         formError.textContent = err.message || String(err);
         formError.hidden = false;
         create.disabled = false;
-        formError.scrollIntoView({ block: 'nearest' });
       }
     });
     dlg.addEventListener('close', () => { dropPlan(); dlg.remove(); returnFocus(trigger, opener, node.querySelector('.ds-empty-actions .btn')); });
