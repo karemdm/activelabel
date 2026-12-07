@@ -1,0 +1,143 @@
+"""Packages import only from their own layer or the layers below.
+
+Layers, lowest first: ``core``; ``labels``; ``workspace``, ``jobs``, ``images`` and ``annotations``; the
+domain packages (``datasets``, ``curation``, ``preannotate``, ``training``, ``sync``, ``fiftyone_bridge``,
+``annotate``, ``importing``, ``exporting``, ``active_learning``); ``web``; ``cli``. A module never imports a
+layer above its own, with the exceptions listed in ``UPWARD``, which may only shrink.
+
+The check reads the imports with ``ast`` (including the ones inside functions), so it holds while modules move
+into packages: ``MODULE_PACKAGE`` names the package each top-level module belongs to once the reorganisation
+into packages is done, and a package that already exists maps to itself.
+"""
+
+import ast
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parents[2] / "src" / "activelabel"
+
+#: The layer of every package, as a number: a module may import its own layer and the ones below.
+LAYERS: dict[str, int] = {
+    "core": 0,
+    "i18n": 0,
+    "labels": 1,
+    "workspace": 2,
+    "jobs": 2,
+    "images": 2,
+    "annotations": 2,
+    "datasets": 3,
+    "curation": 3,
+    "preannotate": 3,
+    "training": 3,
+    "sync": 3,
+    "fiftyone_bridge": 3,
+    "annotate": 3,
+    "importing": 3,
+    "exporting": 3,
+    "active_learning": 3,
+    "web": 4,
+    "cli": 5,
+}
+
+#: Top-level module (or package) -> the package it belongs to; unlisted names are packages themselves.
+MODULE_PACKAGE: dict[str, str] = {
+    "errors": "core",
+    "constants": "core",
+    "config": "core",
+    "optional": "core",
+    "server_log": "core",
+    "textcheck": "core",
+    "storage": "core",
+    "workspace_lock": "core",
+    "labels": "labels",
+    "keypoints": "labels",
+    "attributes": "labels",
+    "tasks": "labels",
+    "projects": "workspace",
+    "tasks_store": "workspace",
+    "backups": "workspace",
+    "migrations": "workspace",
+    "integrity": "workspace",
+    "renames": "workspace",
+    "diagnostics": "workspace",
+    "jobs": "jobs",
+    "scheduler": "jobs",
+    "datasets": "datasets",
+    "preannotate": "preannotate",
+    "preannotate_options": "preannotate",
+    "box_masks": "preannotate",
+    "fiftyone_names": "fiftyone_bridge",
+    "fiftyone_bridge": "fiftyone_bridge",
+    "fiftyone_plugin": "fiftyone_bridge",
+}
+
+#: Imports that go up a layer today: (package of the importer, file name, package imported). Each one is a
+#: known debt; the list may only shrink, so fix the import and remove its line in the same change.
+UPWARD: set[tuple[str, str, str]] = {
+    ("workspace", "integrity.py", "datasets"),
+    ("workspace", "renames.py", "preannotate"),
+    ("workspace", "renames.py", "training"),
+    ("workspace", "diagnostics.py", "training"),
+    ("annotations", "duplicates.py", "annotate"),
+    ("annotations", "edit.py", "sync"),
+    ("images", "filters.py", "curation"),
+}
+
+
+def _package(dotted: str) -> str | None:
+    """The package a dotted module name under ``activelabel`` belongs to (``None`` for the package root)."""
+    parts = dotted.split(".")[1:]
+    return MODULE_PACKAGE.get(parts[0], parts[0]) if parts else None
+
+
+def _imported(tree: ast.AST) -> set[str]:
+    """The packages of ``activelabel`` that a module imports, anywhere in its code."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "activelabel":
+            if node.module == "activelabel":
+                names = (
+                    a.name
+                    for a in node.names
+                    if (SOURCE / a.name).is_dir() or (SOURCE / f"{a.name}.py").is_file()
+                )
+                found.update(filter(None, (_package(f"activelabel.{name}") for name in names)))
+            else:
+                found.add(_package(node.module) or "")
+        elif isinstance(node, ast.Import):
+            found.update(_package(a.name) or "" for a in node.names if a.name.split(".")[0] == "activelabel")
+    found.discard("")
+    return found
+
+
+def _edges() -> set[tuple[str, str, str]]:
+    """Every (importer package, file name, imported package) that crosses packages."""
+    edges: set[tuple[str, str, str]] = set()
+    for path in sorted(SOURCE.rglob("*.py")):
+        relative = path.relative_to(SOURCE)
+        if len(relative.parts) == 1 and relative.stem in ("__init__", "__main__"):
+            continue
+        owner = MODULE_PACKAGE.get(
+            relative.parts[0].removesuffix(".py"), relative.parts[0].removesuffix(".py")
+        )
+        for target in _imported(ast.parse(path.read_text(encoding="utf-8"))):
+            if target != owner:
+                edges.add((owner, path.name, target))
+    return edges
+
+
+def test_every_package_has_a_layer():
+    known = set(LAYERS)
+    owners = {name for owner, _, target in _edges() for name in (owner, target)}
+    assert not sorted(owners - known), f"add the package to LAYERS: {sorted(owners - known)}"
+
+
+def test_no_import_goes_up_a_layer():
+    up = {(o, f, t) for o, f, t in _edges() if LAYERS[t] > LAYERS[o]}
+    new = sorted(up - UPWARD)
+    assert not new, f"a package imports a layer above its own (see the layers in this file): {new}"
+
+
+def test_upward_list_has_no_stale_entries():
+    up = {(o, f, t) for o, f, t in _edges() if LAYERS[t] > LAYERS[o]}
+    stale = sorted(UPWARD - up)
+    assert not stale, f"fixed or moved: remove from UPWARD: {stale}"
