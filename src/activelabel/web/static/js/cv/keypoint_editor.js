@@ -171,7 +171,7 @@ export function keypointEditor(projectId, imageId, host, panel, { onClose = () =
     fill(panel,
       el('div', { class: 'lb-annots-head' }, el('h3', null, t('kpedit.title')),
         el('button', { type: 'button', class: 'btn primary small', 'data-action': 'kp-done', onclick: () => onClose() }, t('kpedit.done'))),
-      el('p', { class: 'muted small' }, t('kpedit.hint')),
+      objects.length ? el('p', { class: 'muted small' }, t('kpedit.hint')) : null,
       objects.length
         ? el('div', { class: 'kpe-objects' }, ...objects.map(({ at, label }) => {
           const n = (seen.get(label.label) || 0) + 1;
@@ -186,7 +186,7 @@ export function keypointEditor(projectId, imageId, host, panel, { onClose = () =
               return el('div', { class: 'kpe-row' }, el('label', { for: id }, pointName(names, pi)), select);
             }));
         }))
-        : el('p', { class: 'muted' }, t('kpedit.none')),
+        : el('p', { class: 'muted', 'data-empty': 'kpedit' }, t('kpedit.none')),
       el('div', { class: 'kpe-actions' }, undoBtn));
   }
 

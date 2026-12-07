@@ -648,7 +648,7 @@
   "kpedit.v1": "Hidden",
   "kpedit.v0": "Not labeled",
   "kpedit.point_n": "Point {n}",
-  "kpedit.none": "This image has no objects with points.",
+  "kpedit.none": "This image has no objects with points. Here you can only move the points of objects that already exist: create them in CVAT, or import annotations in the Annotations step.",
   "kpedit.changed": "The points of this image changed elsewhere: the current version was loaded.",
   "kpedit.not_found": "This image is not in the project.",
   "quick.started": "Opening the image in FiftyOne. Edit it and come back to this tab: the changes reach the project by themselves, with Undo.",

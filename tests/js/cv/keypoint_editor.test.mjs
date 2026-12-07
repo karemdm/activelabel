@@ -173,6 +173,8 @@ test('#807: an image without points says so; stopping the editor gives the layer
     const { host, panel, editor } = mount();
     await tick(); await tick();
     assert.match(panel.textContent, /No points/);
+    assert.doesNotMatch(panel.textContent, /Drag a point/);   // nothing to drag: no hint to (#1100)
+    assert.ok(panel.querySelector('[data-empty="kpedit"]'));
     editor.abort();
     assert.equal(host.classList.contains('is-editing'), false);
   } finally { server.restore(); }
