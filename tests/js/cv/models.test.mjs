@@ -466,6 +466,7 @@ test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA bu
       assert.ok(fine.querySelector(`[data-act="${act}"]`), act);
     }
     assert.match(blocked.textContent, /Cannot predict here/);
+    assert.equal(blocked.querySelector('[data-act="current"]').disabled, true, 'a model that cannot predict cannot lead');
     assert.doesNotMatch(fine.textContent, /Cannot predict here/);
   } finally {
     globalThis.fetch = real;

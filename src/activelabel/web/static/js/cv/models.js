@@ -173,7 +173,7 @@ export function modelsPanel(page) {
         el('span', { class: 'tr-model' }, archName(m)),
         m.current
           ? el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'))
-          : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', onclick: () => change(m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current'))),
+          : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', disabled: m.can_predict === false, title: m.can_predict === false ? t('md.cannot_predict') : null, onclick: () => change(m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current'))),
       isOwn(m) ? ownMeta(m) : isPublic(m)
         ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
         : el('p', { class: 'muted tr-meta' }, [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)].join(' · ')),
