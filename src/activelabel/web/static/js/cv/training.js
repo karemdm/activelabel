@@ -27,8 +27,9 @@ import { emptyState } from '../shell/widgets.js';
  *  language: "0,1,0,2" where the comma is the decimal sign (two commas, digits around them). */
 export const listWithoutSeparator = (text) => decimalSign() === ',' && /^\s*-?\d*,\d+,\d/.test(text);
 
-/** Two values as a list of the interface language: "0,1; 0,2" or "0.1, 0.2". */
-export const listExample = () => [0.1, 0.2].map((v) => String(v).replace('.', decimalSign())).join(listSeparator());
+/** Two values as a list of the interface language: "0,1; 0,2" or "0.1, 0.2"; whole numbers ("8; 16") for a setting
+ *  that takes only those. */
+export const listExample = (whole = false) => (whole ? [8, 16] : [0.1, 0.2]).map((v) => String(v).replace('.', decimalSign())).join(listSeparator());
 
 /** What a way of starting does with this model (#653): the general sentence, then only what is true of it. The
  *  proposal network is in the two-stage R-CNN models only; Ultralytics freezes its first layers for transfer and
@@ -875,7 +876,7 @@ export function trainingPanel(page) {
       for (const tok of tokens) {
         const n = parseNumber(tok);
         /* "0,1,0,2" in Portuguese: several values without the list separator (#653) */
-        if (!Number.isFinite(n)) return { error: listWithoutSeparator(tok) ? t('tr.err_list_sep', { v: tok, example: listExample() }) : t('tr.err_number', { v: tok }) };
+        if (!Number.isFinite(n)) return { error: listWithoutSeparator(tok) ? t('tr.err_list_sep', { v: tok, example: listExample(spec.kind === 'int') }) : t('tr.err_number', { v: tok }) };
         if (spec.kind === 'int' && !Number.isInteger(n)) return { error: t('tr.err_int', { v: tok }) };
         if ((spec.min != null && n < spec.min) || (spec.max != null && n > spec.max)) return { error: t('tr.err_range', { min: plain(spec.min), max: plain(spec.max) }) };
         if (spec.multiple && n % spec.multiple) return { error: t('tr.err_multiple', { v: tok, n: plain(spec.multiple) }) };   // the same rule as the server (#635)
@@ -899,7 +900,7 @@ export function trainingPanel(page) {
       errEls[name] = err;
       const hint = spec.help ? el('p', { class: 'hint', id: `${id}-hint` }, tr(`tr.ph.${name}`, spec.help)) : null;
       const listHelp = grid && (spec.kind === 'int' || spec.kind === 'float')
-        ? el('p', { class: 'hint', id: `${id}-list-help` }, t('tr.grid_field_help', { example: listExample() })) : null;   // the separator of the list (#1110)
+        ? el('p', { class: 'hint', id: `${id}-list-help` }, t('tr.grid_field_help', { example: listExample(spec.kind === 'int') })) : null;   // the separator of the list (#1110)
       const describedby = `${hint ? `${id}-hint ` : ''}${listHelp ? `${id}-list-help ` : ''}${id}-err`;
       let control;
       if (spec.kind === 'bool') {

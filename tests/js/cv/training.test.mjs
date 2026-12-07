@@ -296,9 +296,11 @@ test('listWithoutSeparator and listExample follow the decimal sign of the langua
   assert.equal(listWithoutSeparator('0,1'), false);
   assert.equal(listWithoutSeparator('0,1; 0,2'), false);
   assert.equal(listExample(), '0,1; 0,2');
+  assert.equal(listExample(true), '8; 16');
   setMessages({}, 'en');
   assert.equal(listWithoutSeparator('0,1,0,2'), false);
   assert.equal(listExample(), '0.1, 0.2');
+  assert.equal(listExample(true), '8, 16');
 });
 
 test('effectiveBatch says the batch of each optimizer step only when batches are accumulated (#319)', () => {
