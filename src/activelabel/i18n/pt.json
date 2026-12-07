@@ -1324,6 +1324,7 @@
   "tr.mode_single_help": "Um treino com os valores abaixo.",
   "tr.mode_grid_help": "Vários valores separados por ponto e vírgula, com vírgula decimal (0,01; 0,001): cada combinação é um treino.",
   "tr.grid_need": "Informe dois ou mais valores em pelo menos um parâmetro.",
+  "tr.grid_field_help": "Em grid, separe os valores com ponto e vírgula, por exemplo {example}.",
   "tr.select_metric": "Métrica do melhor epoch",
   "tr.select_metric_help": "Escolhe o melhor epoch (e o melhor treino).",
   "tr.params": "Hiperparâmetros",

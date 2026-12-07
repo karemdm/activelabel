@@ -679,3 +679,30 @@ test('#1106: the detail of a finished run has "Save as model" and "Repeat", or t
     panel.node.remove();
   }
 });
+
+test('#1110: in a grid the number fields say how to separate the values, and "two values" is under the field', async () => {
+  setMessages({ 'tr.grid_need': 'Give two values.', 'tr.grid_field_help': 'Separate with commas, e.g. {example}.' }, 'en');
+  const saved = ANSWERS['/api/training/catalog'];
+  const lr = { name: 'lr', kind: 'float', default: 0.01, min: 0, max: 1, help: 'Rate' };
+  ANSWERS['/api/training/catalog'] = { models: [{ ...model('frcnn', 'torchvision'), params: [SPEC, lr] }], common: [], metrics: {} };
+  const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+  document.body.appendChild(panel.node);
+  try {
+    await withApi(async () => {
+      panel.startWith(1);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(document.getElementById('tr-p-lr-list-help'), null, 'a single run takes one value');
+      const grid = document.getElementById('tr-mode-grid');
+      grid.checked = true;
+      grid.dispatchEvent(new window.Event('change', { bubbles: true }));
+      assert.match(document.getElementById('tr-p-lr-list-help').textContent, /Separate with commas, e\.g\. 0\.1, 0\.2\./);
+      assert.match(document.getElementById('tr-p-lr').getAttribute('aria-describedby'), /tr-p-lr-list-help/);
+      assert.equal(document.getElementById('tr-p-epochs-err').textContent, 'Give two values.', 'the message is under the first number field');
+      assert.equal(document.getElementById('tr-p-epochs').getAttribute('aria-invalid'), 'true');
+      document.querySelector('dialog[open]').close();
+    });
+  } finally {
+    ANSWERS['/api/training/catalog'] = saved;
+    panel.node.remove();
+  }
+});

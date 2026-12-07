@@ -898,7 +898,9 @@ export function trainingPanel(page) {
       const err = el('p', { class: 'tr-err', id: `${id}-err` });
       errEls[name] = err;
       const hint = spec.help ? el('p', { class: 'hint', id: `${id}-hint` }, tr(`tr.ph.${name}`, spec.help)) : null;
-      const describedby = `${hint ? `${id}-hint ` : ''}${id}-err`;
+      const listHelp = grid && (spec.kind === 'int' || spec.kind === 'float')
+        ? el('p', { class: 'hint', id: `${id}-list-help` }, t('tr.grid_field_help', { example: listExample() })) : null;   // the separator of the list (#1110)
+      const describedby = `${hint ? `${id}-hint ` : ''}${listHelp ? `${id}-list-help ` : ''}${id}-err`;
       let control;
       if (spec.kind === 'bool') {
         control = el('label', { for: id, class: 'ds-check tr-switch' },
@@ -925,7 +927,7 @@ export function trainingPanel(page) {
         placeholder: grid ? `${plain(spec.default)}${listSeparator()}…` : null, 'aria-describedby': describedby,
       });
       input.addEventListener('input', () => { st.vals[name] = input.value; changed(); });
-      return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), input, hint, err);
+      return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), input, hint, listHelp, err);
     }
 
     /* Augmentation techniques of the model's kind of task. A preset level fills the list; ticking a technique
@@ -1232,7 +1234,17 @@ export function trainingPanel(page) {
       let blocked = bad > 0;
       if (grid && !bad) {
         const level = levelOf(total, limits);
-        if (factors.every((f) => f.name === 'fold')) { summary.textContent = t('tr.grid_need'); summary.classList.add('bad'); blocked = true; }
+        if (factors.every((f) => f.name === 'fold')) {
+          summary.textContent = t('tr.grid_need');
+          summary.classList.add('bad');
+          blocked = true;
+          const first = active.find((spec) => spec.kind === 'int' || spec.kind === 'float');   // the message sits at a field that takes a list (#1110)
+          if (first && errEls[first.name]) {
+            errEls[first.name].textContent = t('tr.grid_need');
+            const field = document.getElementById(`tr-p-${first.name}`);
+            if (field) field.setAttribute('aria-invalid', 'true');
+          }
+        }
         else if (level === 'over') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${tn('tr.trainings_max', limits.max)}`; summary.classList.add('bad'); blocked = true; }
         else if (level === 'warn') { summary.textContent = `${countText(factors, (n) => lower(paramName(n)))} · ${tn('tr.near_limit', limits.max)}`; summary.classList.add('warn'); }
         else { summary.textContent = countText(factors, (n) => lower(paramName(n))); summary.classList.add('ok'); }
