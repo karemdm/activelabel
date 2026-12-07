@@ -19,14 +19,14 @@ setMessages({
 }, 'en');
 
 /** A page object with the parts the activity strip reads, and a fresh strip. */
-function makePage(jobs = []) {
+function makePage(jobs = [], extra = {}) {
   const jobsBox = document.createElement('section');
   document.body.appendChild(jobsBox);
   const ctx = {
-    jobs, jobStatus: new Map(), panels: {}, watchers: [], syncDismissed: new Set(), openWhenDone: new Map(),
+    jobs, jobStatus: new Map(), panels: {}, watchers: [], syncDismissed: new Set(), openWhenDone: new Map(), syncTool: {}, syncNotify: new Set(),
   };
   const page = {
-    ctx, jobsBox, projectId: 9, planIsEmpty: () => true, refreshProject: async () => true, showMissing: () => {}, showTab: () => {},
+    ctx, jobsBox, projectId: 9, planIsEmpty: () => true, refreshProject: async () => true, showMissing: () => {}, showTab: () => {}, ...extra,
   };
   return { page, ctx, jobsBox, acts: createActivities(page) };
 }
@@ -151,5 +151,166 @@ test('#861: a job that starts and ends between two reads is seen at the next rea
     assert.equal(reads, 1);   // no read once the strip is gone
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+/* ---- the card, the history and the texts of a finished job (#853) ---- */
+
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+
+const RUNNING = { id: 'r1', kind: 'analyze', status: 'running', done: 2, total: 8, message: 'Measuring images', created: '2026-01-02T00:00:00' };
+const DONE = { id: 'd1', kind: 'analyze', status: 'done', result: { measured: 5, issues: { blurry: 2, dark: 1 } }, created: '2026-01-01T00:00:00' };
+
+/** The pill opened: the card with its head and one row per job. */
+function openCard(jobs, extra = {}) {
+  localStorage.clear();
+  const made = makePage(jobs, extra);
+  made.acts.renderJobs();
+  made.jobsBox.querySelector('[data-jobs="open"]').click();
+  return made;
+}
+
+test('opening the pill shows the card with the progress, the message and a way to stop what runs', () => {
+  const { jobsBox } = openCard([RUNNING, DONE]);
+  assert.ok(jobsBox.querySelector('[data-jobs="min"]'));
+  const row = jobsBox.querySelector('li[data-job="r1"]');
+  assert.match(row.textContent, /2 \/ 8/);
+  assert.ok(row.querySelector('.job-msg'));
+  assert.ok(row.querySelector('button.btn.small'), 'Stop');
+  assert.ok(jobsBox.querySelector('li[data-job="d1"]'), 'the latest finished one is there too');
+  jobsBox.remove();
+});
+
+test('Stop posts the cancel of the job and reads the jobs again', async () => {
+  const { jobsBox } = openCard([RUNNING]);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    asked.push(`${init.method || 'GET'} ${url}`);
+    return { ok: true, status: 200, text: async () => JSON.stringify([]) };
+  };
+  try {
+    jobsBox.querySelector('li[data-job="r1"] button.btn.small').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  } finally { globalThis.fetch = real; }
+  assert.deepEqual(asked, ['POST /api/jobs/r1/cancel', 'GET /api/projects/9/jobs']);
+  jobsBox.remove();
+});
+
+test('minimizing and closing the card are remembered for this project in this browser', () => {
+  const { jobsBox, acts } = openCard([DONE]);
+  jobsBox.querySelector('[data-jobs="min"]').click();
+  assert.ok(jobsBox.querySelector('[data-jobs="open"]'), 'back to the pill');
+  assert.equal(JSON.parse(localStorage.getItem('al.jobs.9')).min, true);
+  jobsBox.querySelector('[data-jobs="open"]').click();
+  jobsBox.querySelector('[data-jobs="close"]').click();
+  assert.equal(jobsBox.hidden, true);
+  assert.deepEqual(JSON.parse(localStorage.getItem('al.jobs.9')).closed, ['d1']);
+  acts.renderJobs();
+  assert.equal(jobsBox.hidden, true, 'a closed activity stays closed');
+  jobsBox.remove();
+});
+
+test('a failure stays on the pill with a dismiss button until it is opened; a success fades', () => {
+  localStorage.clear();
+  const failed = makePage([{ id: 'f1', kind: 'analyze', status: 'failed', error: 'x', created: '2026-01-01T00:00:00' }]);
+  failed.acts.renderJobs();
+  assert.ok(failed.jobsBox.querySelector('.jobs-pill.is-failed:not(.fades)'));
+  failed.jobsBox.querySelector('[data-jobs="dismiss"]').click();
+  assert.equal(failed.jobsBox.hidden, true);
+  failed.jobsBox.remove();
+  localStorage.clear();
+  const ok = makePage([DONE]);
+  ok.acts.renderJobs();
+  assert.ok(ok.jobsBox.querySelector('.jobs-pill.is-done.fades'));
+  assert.equal(ok.jobsBox.querySelector('[data-jobs="dismiss"]'), null);
+  ok.jobsBox.remove();
+});
+
+test('the history lists the finished jobs, clears them and closes', async () => {
+  const jobs = [DONE, { ...DONE, id: 'd2', created: '2026-01-03T00:00:00' }, { id: 'e1', kind: 'analyze', status: 'failed', error: 'boom', created: '2026-01-04T00:00:00' }];
+  const { jobsBox } = openCard(jobs);
+  jobsBox.querySelector('.jobs-head .btn.small').click();   // "History (n)"
+  const dlg = document.querySelector('dialog[open]');
+  assert.equal(dlg.querySelectorAll('li.job').length, 3);
+  assert.match(dlg.textContent, /boom/);
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    asked.push(`${init.method || 'GET'} ${url}`);
+    return { ok: true, status: 200, text: async () => JSON.stringify([]) };
+  };
+  try {
+    dlg.querySelector('.btn.danger-outline').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  } finally { globalThis.fetch = real; }
+  assert.deepEqual(asked, ['DELETE /api/projects/9/jobs', 'GET /api/projects/9/jobs']);
+  assert.equal(document.querySelector('dialog[open]'), null);
+  jobsBox.remove();
+});
+
+test('a finished job names where to see its result, and a FiftyOne view or an export gets its own link', () => {
+  const jobs = [
+    { id: 'a', kind: 'curation_analyze', status: 'done', created: '2026-01-01T00:00:00' },
+    { id: 'b', kind: 'open_fiftyone', status: 'done', result: { url: 'http://localhost:5151' }, created: '2026-01-02T00:00:00' },
+    { id: 'c', kind: 'dataset_export', status: 'done', params: { number: 3 }, result: { images: 4, format: 'coco' }, created: '2026-01-03T00:00:00' },
+  ];
+  const calls = [];
+  const { jobsBox } = openCard(jobs, { showTab: (step, scroll) => calls.push([step, scroll]) });
+  jobsBox.querySelector('.jobs-head .btn.small').click();
+  const dlg = document.querySelector('dialog[open]');
+  assert.ok(dlg.querySelector('li[data-job="b"] a[href="http://localhost:5151"]'), 'the App address');
+  assert.ok(dlg.querySelector('li[data-job="c"] a[download]'), 'the export download');
+  assert.equal(dlg.querySelector('li[data-job="b"] button'), null, 'a FiftyOne job has no "see result"');
+  dlg.querySelector('li[data-job="a"] button').click();
+  assert.deepEqual(calls, [['curation', true]]);
+  assert.equal(document.querySelector('dialog[open]'), null, 'the history closes');
+  jobsBox.remove();
+});
+
+test('the line a finished job leaves says what changed, by kind', () => {
+  const texts = (job) => {
+    const { jobsBox } = openCard([{ ...job, created: '2026-01-01T00:00:00' }, { id: 'old', kind: 'analyze', status: 'done', created: '2025-01-01T00:00:00' }]);
+    const text = jobsBox.querySelector('li[data-job="' + job.id + '"] .job-msg');
+    const out = text ? text.textContent : '';
+    jobsBox.remove();
+    return out;
+  };
+  assert.match(texts(DONE), /jobs\.result_analyze/);
+  assert.match(texts({ id: 'n', kind: 'analyze', status: 'done', result: { measured: 0, issues: {} } }), /result_analyze_none/);
+  assert.match(texts({ id: 'i', kind: 'import_folder', status: 'done', result: { added: 3 } }), /images\.added/);
+  assert.match(texts({ id: 's', kind: 'annotate_send', status: 'done', result: { session: { tool: 'cvat', images: [1, 2] } } }), /result_annotate_send/);
+  assert.match(texts({ id: 'p', kind: 'sync_plan', status: 'done', result: { plan_id: 'x', pull: [1], push: [], conflicts: [] } }), /result_sync_plan/);
+  assert.match(texts({ id: 'q', kind: 'sync_plan', status: 'done', result: { plan_id: 'x' } }), /result_sync_plan_none/);
+  assert.match(texts({ id: 'a2', kind: 'sync_apply', status: 'done', result: { pulled: 2, pushed: 1, conflicts_left: 1 } }), /result_sync_apply/);
+  assert.match(texts({ id: 'pl', kind: 'annotate_pull', status: 'done', result: { diff: { images_changed: 4 } } }), /result_annotate_pull/);
+  assert.equal(texts({ id: 'x', kind: 'other', status: 'done', result: {} }), '');
+});
+
+test('a failed read of the jobs is said once; a 404 means the project is gone', async () => {
+  if (!document.getElementById('toasts')) document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
+  const toasts = () => document.getElementById('toasts').children.length;
+  const real = globalThis.fetch;
+  const answering = (status) => async () => ({ ok: false, status, text: async () => JSON.stringify({ code: 'x', detail: 'down', params: {} }) });
+  const gone = [];
+  const made = makePage([], { showMissing: () => gone.push(true) });
+  try {
+    globalThis.fetch = answering(404);
+    await made.acts.pollJobs();
+    made.acts.stopPolling();
+    assert.deepEqual(gone, [true], 'the project page says it is gone');
+    const before = toasts();
+    globalThis.fetch = answering(500);
+    await made.acts.pollJobs();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    made.acts.stopPolling();
+    assert.equal(made.ctx.pollFailing, true);
+    assert.equal(toasts(), before + 1, 'said once, not at every retry');
+  } finally {
+    made.acts.stopPolling();
+    globalThis.fetch = real;
+    made.jobsBox.remove();
   }
 });
