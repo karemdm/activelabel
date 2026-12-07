@@ -287,6 +287,16 @@ def test_mode_must_match_the_number_of_models():
     assert error.value.code == "grid_needs_lists"
 
 
+def test_a_grid_over_the_seed_is_refused():
+    """#982: the best of several seeds is an optimistic metric, so ``seed`` is not a grid dimension."""
+    for grid in ({"seed": [1, 2, 3]}, {"lr": [0.1, 0.01], "seed": [1]}):
+        with pytest.raises(ConfigError) as error:
+            validate(_cfg(mode="grid", grid=grid), "classification")
+        assert error.value.code == "grid_seed_not_allowed"
+    fixed = validate(_cfg(mode="grid", params={"seed": 5}, grid={"lr": [0.1, 0.01]}), "classification")
+    assert fixed.params["seed"] == 5
+
+
 def test_models_count_against_the_limit_with_the_lists_and_the_folds():
     grid = {"lr": [0.1, 0.01], "batch_size": [4, 8, 16, 32]}
     ok = validate(_models("resnet18", "resnet34", "resnet50", grid=grid, fold="all"), "classification", 2)

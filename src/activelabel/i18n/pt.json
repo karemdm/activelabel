@@ -2298,6 +2298,7 @@
   "error.grid_list_empty": "A lista da grid de '{name}' está vazia.",
   "error.grid_list_repeats": "A lista da grid de '{name}' repete um valor.",
   "error.grid_needs_lists": "O modo grid precisa de pelo menos uma lista de valores ou dois modelos.",
+  "error.grid_seed_not_allowed": "A seed não pode ser uma lista na grid: ficar com a seed mais sortuda dá uma métrica otimista. Para ver o efeito da seed, repita o treino com várias seeds (modo réplicas).",
   "error.grid_too_big": "A grid (com os folds, se houver) geraria {total} treinos; o máximo é {max}.",
   "error.mapping_empty": "Relacione pelo menos uma categoria do modelo a uma classe do projeto.",
   "error.open_vocabulary_no_classes": "Adicione primeiro as classes do projeto: o modelo procura por elas.",
