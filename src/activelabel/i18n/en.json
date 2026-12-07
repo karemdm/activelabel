@@ -2817,6 +2817,8 @@
   "error.evaluation_needs_test_part": "This model learned from every fold: it can be evaluated only on a test part, and this version has none. Create a version with a test part.",
   "error.no_dataset_version": "Create a data split first (step 4): it holds the test part.",
   "error.evaluation_task_unsupported": "A {task} model cannot be evaluated in FiftyOne here yet.",
+  "error.model_family_unsupported": "Models of the Ultralytics family cannot pre-annotate or be evaluated here yet.",
+  "md.cannot_predict": "Models of the Ultralytics family cannot pre-annotate or be evaluated here yet.",
   "error.evaluation_needs_shapely": "Evaluating polygons needs the shapely package. Add it with: {install}",
   "error.evaluation_model_unusable": "This model cannot be evaluated on this project.",
   "kp.title": "Keypoints",

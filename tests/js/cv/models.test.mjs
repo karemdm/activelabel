@@ -442,3 +442,33 @@ test('#867: a model card says its kind in a chip and its metric value in mono', 
     panel.node.remove();
   }
 });
+
+test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA button and says why', async () => {
+  setMessages({ 'md.preannotate': 'Pre-annotate', 'md.cannot_predict': 'Cannot predict here' }, 'en');
+  const ctx = { project: { id: 7, task: 'detection', classes: ['car'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
+  const panel = modelsPanel({ ctx, projectId: 7, renderStepper: () => {}, showTab: () => {} });
+  const trained = (number, canPredict) => ({ number, model: 'yolo26n', task_kind: 'detection', metric: 'map50_95', classes: ['car'], results: {}, can_predict: canPredict });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    let body = { models: [] };
+    if (String(url).endsWith('/models')) body = { models: [trained(1, false), trained(2, true)], current: 2 };
+    else if (/evaluation/.test(String(url))) body = { active: null };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const blocked = panel.node.querySelector('#model-1');
+    const fine = panel.node.querySelector('#model-2');
+    for (const act of ['preannotate', 'evaluate']) {
+      assert.equal(blocked.querySelector(`[data-act="${act}"]`), null, act);
+      assert.ok(fine.querySelector(`[data-act="${act}"]`), act);
+    }
+    assert.match(blocked.textContent, /Cannot predict here/);
+    assert.doesNotMatch(fine.textContent, /Cannot predict here/);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

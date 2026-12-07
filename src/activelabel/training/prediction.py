@@ -313,7 +313,12 @@ class Predictions(ProcessRunner):
         if public is None and model is None:
             raise RunnerError(f"Unknown model '{card['model']}'.")
         kind = public.task_kind if public else model.task_kind  # type: ignore[union-attr]
-        if model is not None and (model.family == "ultralytics" or kind not in preannotate.KINDS):
+        if model is not None and model.family == "ultralytics":
+            raise RunnerError(
+                "Models of the Ultralytics family cannot pre-annotate or be evaluated here yet.",
+                "model_family_unsupported",
+            )
+        if model is not None and kind not in preannotate.KINDS:
             raise RunnerError(f"Pre-annotation with {kind} models {COMES_LATER}.")
         project = self._project(project_id)
         if not preannotate.fits(kind, project.task):

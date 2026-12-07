@@ -10,6 +10,7 @@ from activelabel.training.models import (
     ModelNotFound,
     ModelStore,
     export_formats,
+    predicts_here,
     suggested_thresholds,
 )
 from activelabel.training.own_models import new_card
@@ -307,6 +308,23 @@ def test_the_first_model_of_a_project_becomes_the_current_one_even_an_own_model(
     store = ModelStore(tmp_path / "project")
     assert store.add_own(own_card_of(), None)["current"] is True
     assert store.add_own(own_card_of(), None)["current"] is False and store.current() == 1
+
+
+def test_a_model_of_the_ultralytics_family_is_marked_as_unable_to_predict(tmp_path):
+    """#1105: the cards say whether the model can pre-annotate and be evaluated; a YOLO one never leads."""
+    store = ModelStore(tmp_path / "project")
+    own = store.add_own(own_card_of(), None)
+    assert own["can_predict"] is True
+    yolo = store.path(2)
+    yolo.mkdir(parents=True)
+    (yolo / "model.json").write_text(json.dumps({"number": 2, "model": "yolo26n"}), encoding="utf-8")
+    resnet = store.path(3)
+    resnet.mkdir(parents=True)
+    (resnet / "model.json").write_text(json.dumps({"number": 3, "model": "resnet18"}), encoding="utf-8")
+    assert [c["can_predict"] for c in store.list()] == [True, False, True]
+    assert predicts_here({"model": "yolo26n"}) is False and predicts_here(
+        {"model": "yolo26n", "source": "own"}
+    )
 
 
 def test_own_path_gives_the_file_or_the_folder_of_an_own_model(tmp_path):

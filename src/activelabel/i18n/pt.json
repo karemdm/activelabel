@@ -2817,6 +2817,8 @@
   "error.evaluation_needs_test_part": "Este modelo aprendeu com todos os folds: só dá para avaliá-lo numa parte de teste, e esta versão não tem. Crie uma versão com teste.",
   "error.no_dataset_version": "Crie antes uma divisão dos dados (passo 4): é ela que tem a parte de teste.",
   "error.evaluation_task_unsupported": "Um modelo de {task} ainda não pode ser avaliado no FiftyOne aqui.",
+  "error.model_family_unsupported": "Modelos da família Ultralytics ainda não pré-anotam nem são avaliados aqui.",
+  "md.cannot_predict": "Modelos da família Ultralytics ainda não pré-anotam nem são avaliados aqui.",
   "error.evaluation_needs_shapely": "Avaliar polígonos precisa do pacote shapely. Adicione com: {install}",
   "error.evaluation_model_unusable": "Este modelo não pode ser avaliado neste projeto.",
   "kp.title": "Pontos-chave",

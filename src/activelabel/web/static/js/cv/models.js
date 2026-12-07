@@ -179,6 +179,7 @@ export function modelsPanel(page) {
         : el('p', { class: 'muted tr-meta' }, [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)].join(' · ')),
       isOwn(m) ? checkLine(m) : null,
       isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
+      m.can_predict === false ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${t('md.cannot_predict')}`) : null,
       (isPublic(m) || isOwn(m)) && Object.keys(m.mapping || {}).length
         ? el('details', { class: 'md-mapping' }, el('summary', null, tn('md.classes_n', new Set(Object.values(m.mapping || {})).size)),
           el('p', null, el('span', { class: 'muted' }, `${t('md.mapping')}: `),
@@ -196,9 +197,9 @@ export function modelsPanel(page) {
         el('button', { type: 'button', class: 'icon-btn', 'data-act': 'note', 'aria-label': t('md.edit_note_aria', { n: m.number }), title: t('md.edit_note'), onclick: () => editNote(m) }, icon('edit', 16))),
       el('div', { class: 'tr-actions' },
         /* the current model leads on to pre-annotation: its button is the screen's one primary (#336) */
-        busy(m) || m.blocker ? null : el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { showTab('annotations'); ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
-        busy(m) || m.blocker ? null : evaluateControl(m, evals),
-        busy(m) || m.blocker ? null : ttaControl(m, evals),
+        busy(m) || m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { showTab('annotations'); ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
+        busy(m) || m.blocker || m.can_predict === false ? null : evaluateControl(m, evals),
+        busy(m) || m.blocker || m.can_predict === false ? null : ttaControl(m, evals),
         ...(isOwn(m) ? ownActions(m) : []),
         isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
         isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
