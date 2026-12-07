@@ -205,7 +205,7 @@ test('#862: the events of a project, newest first, from the list and the reads o
   const p = { id: 7, name: 'Bees', created: '2026-01-01T00:00:00' };
   assert.deepEqual(projectEvents(p).map((e) => [e.text, e.href]), [['Project created', '/projects/7']]);
   const events = projectEvents(p, {
-    datasets: { versions: [{ number: 1, created: '2026-01-05T00:00:00' }] },
+    datasets: { versions: [{ version: 1, created: '2026-01-05T00:00:00' }] },  // the API names it version
     runs: { runs: [
       { number: 1, status: 'done', created: '2026-01-06T00:00:00', finished: '2026-01-07T00:00:00' },
       { number: 2, status: 'failed', created: '2026-01-08T00:00:00' },

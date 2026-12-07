@@ -85,7 +85,7 @@ export function projectEvents(p, { datasets = null, runs = null } = {}) {
   const events = [];
   if (p.created) events.push(event('created', p.created, 'neutral', 'plus', t('projects.ev_created'), ''));
   for (const v of (datasets && datasets.versions) || []) {
-    if (v.created) events.push(event('dataset', v.created, 'neutral', 'copy', t('projects.ev_dataset', { n: runName(v.number) }), 'datasets'));
+    if (v.created) events.push(event('dataset', v.created, 'neutral', 'copy', t('projects.ev_dataset', { n: runName(v.version) }), 'datasets'));
   }
   const ENDED = { done: ['ok', 'check', 'projects.ev_run_done'], failed: ['bad', 'error', 'projects.ev_run_failed'], cancelled: ['neutral', 'close', 'projects.ev_run_cancelled'] };
   for (const r of (runs && runs.runs) || []) {
