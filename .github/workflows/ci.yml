@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# the token only reads the repository (no job pushes, comments or publishes)
+permissions:
+  contents: read
+
 # a newer push to the same pull request cancels the run that is still going (main always finishes)
 concurrency:
   group: ci-${{ github.ref }}
@@ -24,6 +28,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ["3.12"]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30  # a stuck pip would otherwise run for six hours
     env:
       TMPDIR: ${{ github.workspace }}/pasta temporária ção
     defaults:
@@ -83,6 +88,7 @@ jobs:
     # FiftyOne's bundled database does not run on every runner image: use a MongoDB service
     name: FiftyOne tests (ubuntu-latest, Python 3.12)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       mongo:
         image: mongo:7
@@ -108,6 +114,7 @@ jobs:
     # shows a data file (page, text, script) that the build leaves out
     name: package (wheel in a clean environment)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -149,6 +156,7 @@ jobs:
     # (PINNED_VERSIONS, #160); this job installs the same ones, read from that module.
     name: training workers (torch CPU)
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     env:
       YOLO_AUTOINSTALL: "false"  # Ultralytics must not pip install anything by itself
     defaults:
