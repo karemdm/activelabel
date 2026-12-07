@@ -1778,8 +1778,27 @@ class TrainingRunner(ModelExports, Predictions):
             )
         if state["results"] is not None:
             write_json(run_dir / "results.json", state["results"])
+            self._final_value(target, state["results"], spec["metric"])
         if not (run_dir / "results.json").exists():
             raise RunnerError("The training process ended without results.")
+
+    @staticmethod
+    def _final_value(target: _Target, results: dict[str, Any], metric: str) -> None:
+        """Make the value of the training's best epoch the one the final evaluation measured (#1107).
+
+        A worker that scores its epochs one way and evaluates the best weights another way (YOLO: Ultralytics'
+        validation per epoch, the shared COCO evaluation at the end, ``map_source`` ``"coco"``) would show two
+        numbers for the same weights: the list of trainings from the epochs, the results, the comparison and
+        the model from the evaluation. The summary of the training takes the evaluation's.
+
+        Args:
+            target: where the training writes its status.
+            results: the results of the worker.
+            metric: name of the selection metric.
+        """
+        value = (results.get("val") or {}).get(metric)
+        if results.get("map_source") == "coco" and isinstance(value, (int, float)):
+            target.update(best={"epoch": results.get("best_epoch"), "value": value})
 
     def _handle(
         self,

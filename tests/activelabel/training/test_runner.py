@@ -49,6 +49,22 @@ def new_run(state, **params):
     return RunStore(state.store.dir(1)).create(config)["number"]
 
 
+def test_the_summary_takes_the_value_of_the_final_evaluation_when_it_measures_another_way(setup):
+    """#1107: epochs scored one way (1.0 here) and the best weights evaluated another (0.7): one number."""
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    plain, evaluated = (
+        new_run(state, epochs=2, score=0.7),
+        new_run(state, epochs=2, score=0.7, map_source="coco"),
+    )
+    for n in (plain, evaluated):
+        runner.enqueue(1, n)
+        assert wait_for(finished(store, n))["status"] == "done"
+    assert store.get(plain)["best"]["value"] == 1.0  # the worker's epoch value, as before
+    assert store.get(evaluated)["best"] == {"epoch": 2, "value": 0.7}
+    assert store.results(evaluated)["val"]["accuracy"] == 0.7
+
+
 def test_success(setup):
     _, state, runner = setup
     n = new_run(state, epochs=2)
