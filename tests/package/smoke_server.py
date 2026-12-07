@@ -12,6 +12,7 @@ import json
 import os
 import posixpath
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,50 @@ def check_modules(get: Callable[[str], tuple[int, bytes, str]], entry: str = MAI
     return failures
 
 
+def start_server(port: str, workspace: str) -> subprocess.Popen:
+    """Start the installed server on a workspace, in a process group of its own.
+
+    On Windows the Python of a virtual environment is a launcher that starts the real interpreter as its
+    child. The group lets :func:`stop_server` send Ctrl+Break, which the server (uvicorn) answers by stopping
+    cleanly.
+
+    Args:
+        port: Port to listen on.
+        workspace: The workspace folder.
+
+    Returns:
+        The server process (the launcher on Windows).
+    """
+    env = {**os.environ, "ACTIVELABEL_WORKSPACE": workspace}
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    command = [sys.executable, "-m", "activelabel.cli", "serve", "--port", port]
+    return subprocess.Popen(command, env=env, creationflags=flags)
+
+
+def stop_server(server: subprocess.Popen, timeout: float = 20.0) -> None:
+    """Stop the server the way a person does, and wait until it has really ended.
+
+    ``terminate()`` on Windows kills only the launcher: the real server, its child, is killed a moment later
+    and still holds ``logs/activelabel.log``, so the workspace cannot be removed right away (#1173).
+    Ctrl+Break (SIGTERM on other systems) lets the server close its files and the launcher wait for it.
+
+    Args:
+        server: The process :func:`start_server` returned.
+        timeout: Seconds to wait for a clean stop before the process is killed.
+    """
+    if server.poll() is not None:
+        return
+    if sys.platform == "win32":
+        server.send_signal(signal.CTRL_BREAK_EVENT)
+    else:
+        server.terminate()
+    try:
+        server.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait(timeout=timeout)
+
+
 def wait_until_up(base: str, server: subprocess.Popen) -> None:
     """Wait for the home page; fail early when the server process ends.
 
@@ -123,11 +168,10 @@ def main() -> int:
     print(f"package at {installed}")
     if "site-packages" not in installed.parts:
         raise SystemExit("this is not the installed package (is it an editable install?)")
-    # On Windows a child of the server can still hold logs/activelabel.log after the server exits; the
-    # pages were already checked, so a folder the runner cannot remove must not fail the test.
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as workspace:
-        env = {**os.environ, "ACTIVELABEL_WORKSPACE": workspace}
-        server = subprocess.Popen([sys.executable, "-m", "activelabel.cli", "serve", "--port", port], env=env)
+    with (
+        tempfile.TemporaryDirectory() as workspace
+    ):  # removing it fails while the server holds its log (#1173)
+        server = start_server(port, workspace)
         try:
             wait_until_up(base, server)
             status, body, _ = fetch(base + "/api/projects", {"name": "Smoke", "task": "classification"})
@@ -141,8 +185,7 @@ def main() -> int:
                     failures.append(path)
             return 1 if failures else 0
         finally:
-            server.terminate()
-            server.wait(timeout=20)
+            stop_server(server)
 
 
 if __name__ == "__main__":
