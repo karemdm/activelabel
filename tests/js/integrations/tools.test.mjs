@@ -14,7 +14,7 @@ const { toolName, statusText, jobMessage, statusLabel, isHttp, serverName, image
 setMessages({
   'annotate.tool.cvat': 'CVAT', 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.tool_removed': 'a discontinued tool',
   'job.status.running': 'Running', 'annotate.status.open': 'Open', 'jobmsg.reading': 'Reading {tool}',
-  'jobmsg.Saving': 'Saving…', 'project.imported_from': 'Imported from {tool}', 'project.origin_removed': 'Imported',
+  'jobmsg.Saving': 'Saving…', 'jobmsg.train_env_create': 'Creating the training environment', 'md.installing': 'Installing {pkg}…', 'project.imported_from': 'Imported from {tool}', 'project.origin_removed': 'Imported',
   'project.linked_to': 'Linked to {tool}', 'project.link_removed': 'Linked to a discontinued tool',
 }, 'en');
 
@@ -90,4 +90,10 @@ test('a test that fails after the address was saved still refreshes the page wit
   assert.match(dlg.querySelector('#tool-result').className, /bad/);
   dlg.remove();
   delete globalThis.fetch;
+});
+
+test('#1096: the steps of the training environment read as text, with the packages named', () => {
+  assert.equal(jobMessage({ message: 'train_env_create' }), 'Creating the training environment');
+  assert.equal(jobMessage({ message: 'train_env_install:ultralytics,pillow,numpy' }), 'Installing ultralytics, pillow, numpy…');
+  assert.equal(jobMessage({ message: 'train_env_install:torch' }), 'Installing torch…');
 });
