@@ -940,7 +940,7 @@ def test_the_start_help_says_only_what_is_true_of_the_model():
     assert "startHelpText(m, st.start)" in training
     assert "if (/R-CNN/.test(m.arch || m.label || '')) parts.push(t('tr.start_transfer_rcnn'));" in training
     assert "if (yolo) parts.push(t('tr.start_finetune_yolo'));" in training
-    assert "t('tr.err_list_sep', { v: tok, example: listExample() })" in training
+    assert "t('tr.err_list_sep', { v: tok, example: listExample(spec.kind === 'int') })" in training
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         general = texts["tr.start_transfer_help"] + texts["tr.start_finetune_help"]
