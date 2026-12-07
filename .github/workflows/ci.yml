@@ -242,3 +242,31 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  audit:
+    # Not required (continue-on-error): it lists known vulnerabilities of the installed Python packages and of the
+    # Node tools, so they show in the summary of the run without stopping a merge. pip-audit has no severity
+    # filter: it fails on any known vulnerability; npm audit fails from high severity. Every Node package is a
+    # development tool (tests and type check), so the audit covers them all, not only the production ones.
+    name: audit (dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: '**/pyproject.toml'
+      - name: Python packages of the installed environment
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]" pip-audit
+          python -m pip_audit --skip-editable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - name: Node packages (from package-lock.json)
+        run: npm audit --audit-level=high
