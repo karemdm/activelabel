@@ -14,6 +14,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 ### Changed
 - Curation, *Select all (N)* (#855): the ids of the whole filter come in one request (`ids_only` on the image
   list) instead of one request per page, and an answer that arrives after the filter changed is dropped.
+- Components page (#869): `docs/design/instrument/index.html` draws every component with the app's own
+  widgets and stylesheets, light and dark side by side, and a test keeps its classes in step with `app.css`.
 - Saving labels (#1009): a big project saves a label several times faster, with the same file: the labels are
   copied and written field by field instead of generically, and the JSON is encoded in one go.
 - Image list (#1009): a page of a big project no longer builds every image record again, and the facts of the

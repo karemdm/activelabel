@@ -358,3 +358,28 @@ def test_every_token_is_documented_in_the_visual_system():
     assert len(names) > 150
     missing = [n for n in names if f"`--{n}`" not in section]
     assert missing == [], "document these tokens in docs/DESIGN.md, Visual system"
+
+
+def test_the_components_page_draws_with_the_app_code_and_its_classes_exist():
+    """docs/design/instrument/index.html shows the components with the app's own CSS and widgets (#869).
+
+    It loads tokens.css and app.css, imports the modules it calls, and every class it writes is a rule of
+    app.css.
+    """
+    page_path = STATIC.parents[3] / "docs" / "design" / "instrument" / "index.html"
+    page = page_path.read_text(encoding="utf-8")
+    links = re.findall(r'(?:href=|from )["\'](\.\./[^"\']+)["\']', page)
+    assert any(link.endswith("static/tokens.css") for link in links)
+    assert any(link.endswith("static/app.css") for link in links)
+    for link in links:
+        assert (page_path.parent / link).resolve().is_file(), link
+    own = set(re.findall(r"\.(cp-[a-z-]+)", page))  # the layout of the page itself
+    written = set()
+    for value in re.findall(r"class(?:=|: )[\"'`]([^\"'`]+)[\"'`]", page):
+        written.update(
+            name
+            for name in value.replace("${", " ").split()
+            if re.fullmatch(r"[a-z][a-z0-9_-]*[a-z0-9]", name)
+        )
+    missing = sorted(name for name in written - own if not re.search(rf"\.{re.escape(name)}(?![\w-])", CSS))
+    assert not missing, missing

@@ -1,63 +1,107 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Proposta visual — ActiveLabel</title>
-<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="ui.css">
-<script src="shell.js"></script>
+<title>Components · ActiveLabel</title>
+<!-- The app's own stylesheets: this page shows the components as the app draws them, in both themes. -->
+<link rel="stylesheet" href="../../../src/activelabel/web/static/tokens.css">
+<link rel="stylesheet" href="../../../src/activelabel/web/static/app.css">
 <style>
-  .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-4); }
-  .lk { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; transition: box-shadow var(--dur-base), border-color var(--dur-base); }
-  .lk:hover { box-shadow: var(--shadow-md); border-color: var(--accent); }
-  .lk b { display: flex; align-items: center; gap: 8px; font-size: var(--text-lg); }
-  .lk b svg:last-child { margin-left: auto; color: var(--text-tertiary); }
-  .lk span { color: var(--text-secondary); font-size: var(--text-sm); }
-  .sw-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
-  .swatch { border-radius: var(--radius-md); border: 1px solid var(--border-subtle); overflow: hidden; font-size: var(--text-xs); }
-  .swatch div { height: 48px; }
-  .swatch p { margin: 0; padding: 6px 8px; font-family: var(--font-mono); color: var(--text-secondary); }
-  .demo { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .type-scale p { margin: 0 0 6px; }
+  /* Page layout only: every colour, size and font is a role of tokens.css. */
+  body { margin: 0; }
+  .cp-head { padding: var(--space-6) var(--space-6) var(--space-2); }
+  .cp-head h1 { margin: 0 0 var(--space-2); }
+  .cp-head p { margin: 0; max-width: 72rem; }
+  .cp-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr)); }
+  .cp-theme { padding: var(--space-6); background: var(--bg-canvas); color: var(--text-primary); display: grid; gap: var(--space-6); align-content: start; }
+  .cp-theme[data-scheme="light"] { color-scheme: light; }
+  .cp-theme[data-scheme="dark"] { color-scheme: dark; }
+  .cp-theme > h2 { margin: 0; font-size: var(--text-lg); }
+  .cp-block { display: grid; gap: var(--space-3); }
+  .cp-block > h3 { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); font-weight: var(--weight-semibold); }
+  .cp-row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 </style>
 </head>
-<body data-nav="" data-crumbs="Proposta visual|Índice">
-<main class="page">
-  <div class="ph"><div><h1>ActiveLabel — proposta visual “Instrument”</h1>
-    <p>Mockups estáticos. Use o botão de tema na barra superior (ou <span class="mono">?theme=dark</span>) para ver o modo escuro.</p></div></div>
-
-  <section class="links">
-    <a class="card lk" href="projects.html"><b><i data-i="folder"></i>Projetos<i data-i="arrowR"></i></b><span>Home: resumo do workspace, cards com capa e progresso dos 6 passos, jobs e atividade.</span></a>
-    <a class="card lk" href="project.html"><b><i data-i="grid"></i>Visão geral do projeto<i data-i="arrowR"></i></b><span>Pipeline Dados → Modelo, saúde dos dados, treino em andamento, próximo passo.</span></a>
-    <a class="card lk" href="gallery.html"><b><i data-i="image"></i>Galeria<i data-i="arrowR"></i></b><span>Filtros laterais, chips ativos, caixas nas miniaturas, tamanho, seleção em lote.</span></a>
-    <a class="card lk" href="curation.html"><b><i data-i="sparkle"></i>Curadoria<i data-i="arrowR"></i></b><span>Resultado primeiro: contagem por problema, grupos para decidir, mapa ao lado.</span></a>
-    <a class="card lk" href="training.html"><b><i data-i="chart"></i>Treinamento<i data-i="arrowR"></i></b><span>Tabela de runs ordenável e curvas comparadas com crosshair e tooltip.</span></a>
-  </section>
-
-  <section class="card"><div class="card-h"><h2>Cores principais</h2></div><div class="card-b sw-row">
-    <div class="swatch"><div style="background:var(--bg-canvas)"></div><p>bg-canvas</p></div>
-    <div class="swatch"><div style="background:var(--bg-surface)"></div><p>bg-surface</p></div>
-    <div class="swatch"><div style="background:var(--shell-bg)"></div><p>shell-bg</p></div>
-    <div class="swatch"><div style="background:var(--accent)"></div><p>accent (Iris)</p></div>
-    <div class="swatch"><div style="background:var(--accent-soft)"></div><p>accent-soft</p></div>
-    <div class="swatch"><div style="background:var(--success)"></div><p>success</p></div>
-    <div class="swatch"><div style="background:var(--warning)"></div><p>warning</p></div>
-    <div class="swatch"><div style="background:var(--danger)"></div><p>danger</p></div>
-    <div class="swatch"><div style="background:var(--lime-400)"></div><p>signal (em execução)</p></div>
-  </div>
-  <div class="card-b sw-row" style="padding-top:0">
-    <div class="swatch"><div style="background:var(--series-1)"></div><p>series-1</p></div><div class="swatch"><div style="background:var(--series-2)"></div><p>series-2</p></div>
-    <div class="swatch"><div style="background:var(--series-3)"></div><p>series-3</p></div><div class="swatch"><div style="background:var(--series-4)"></div><p>series-4</p></div>
-    <div class="swatch"><div style="background:var(--series-5)"></div><p>series-5</p></div><div class="swatch"><div style="background:var(--series-6)"></div><p>series-6</p></div>
-    <div class="swatch"><div style="background:var(--series-7)"></div><p>series-7</p></div><div class="swatch"><div style="background:var(--series-8)"></div><p>series-8</p></div>
-  </div></section>
-
-  <section class="card"><div class="card-h"><h2>Componentes</h2></div><div class="card-b" style="display:grid;gap:16px">
-    <div class="demo"><button class="btn primary"><i data-i="plus"></i>Primário</button><button class="btn">Secundário</button><button class="btn ghost">Ghost</button><button class="btn danger">Excluir</button><button class="btn" disabled>Desabilitado</button><button class="btn sm">Pequeno</button><button class="btn icon" aria-label="Mais"><i data-i="more"></i></button></div>
-    <div class="demo"><input class="input" placeholder="Input 34 px"><select class="select"><option>Select 34 px</option></select><label class="opt" style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="check" checked>Checkbox</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" class="switch" checked>Switch</label><div class="seg" role="group"><button aria-pressed="true">Dia</button><button aria-pressed="false">Semana</button></div></div>
-    <div class="demo"><span class="badge ok"><span class="dot"></span>Concluído</span><span class="badge info run"><span class="dot"></span>Treinando</span><span class="badge warn">Desfocada</span><span class="badge err"><span class="dot"></span>Falhou</span><span class="badge">Rascunho</span><span class="type det">Detecção</span><span class="type seg">Segmentação</span><span class="type cls">Classificação</span><span class="type pose">Pose</span></div>
-    <div class="type-scale"><p style="font:600 32px/1.1 var(--font-mono);letter-spacing:-.03em">0,612</p><p style="font:600 24px/1.2 var(--font-display)">Título de página 24</p><p style="font:600 16px var(--font-sans)">Título de card 16</p><p>Corpo 14 — texto de interface e descrições.</p><p class="faint" style="font-size:12px">Meta 12 — datas, contagens, legendas.</p></div>
-    <div class="empty"><div class="ic"><i data-i="image" class="lg"></i></div><b style="color:var(--text-primary)">Nenhuma imagem ainda</b><span>Arraste imagens ou uma pasta para criar a primeira task.</span><button class="btn primary"><i data-i="upload"></i>Adicionar imagens</button></div>
-  </div></section>
+<body>
+<header class="cp-head">
+  <h1>Components</h1>
+  <p class="muted">Every component of the app, drawn by its own code (<code>static/js/shell/widgets.js</code> and
+    <code>dom.js</code>) with its own stylesheets, light on the left and dark on the right. Serve the repository root
+    to open it (for example <code>python -m http.server</code>, then <code>/docs/design/instrument/</code>): the
+    modules do not load from a file. The rules of each component are in <code>docs/DESIGN.md</code>, Visual system.</p>
+</header>
+<main class="cp-themes">
+  <section class="cp-theme" data-scheme="light" aria-label="Light theme"><h2>Light</h2></section>
+  <section class="cp-theme" data-scheme="dark" aria-label="Dark theme"><h2>Dark</h2></section>
 </main>
+<script type="module">
+  import { el, icon } from '../../../src/activelabel/web/static/js/shell/dom.js';
+  import { setMessages } from '../../../src/activelabel/web/static/js/shell/i18n.js';
+  import { blockedState, dropZone, emptyState, errorState, nextStep, progressBar, statusBadge } from '../../../src/activelabel/web/static/js/shell/widgets.js';
+
+  setMessages({ 'next.label': 'Next:', 'next.go': 'Go to {step}', 'common.progress': 'Progress', 'common.close': 'Close' }, 'en');
+
+  const block = (title, ...kids) => el('div', { class: 'cp-block' }, el('h3', null, title), ...kids);
+  const row = (...kids) => el('div', { class: 'cp-row' }, ...kids);
+  const btn = (cls, text, o = {}) => {
+    const { icon: name, ...attrs } = o;
+    return el('button', { type: 'button', class: cls ? `btn ${cls}` : 'btn', ...attrs }, ...(name ? [icon(name, 16)] : []), text);
+  };
+
+  function seg(scheme) {
+    const opt = (value, label, checked) => {
+      const input = el('input', { type: 'radio', name: `cp-seg-${scheme}`, id: `cp-seg-${scheme}-${value}`, value, class: 'sr-only', checked });
+      return el('label', { for: input.id, class: 'seg-opt' }, input, label);
+    };
+    return el('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Split' }, opt('ratio', 'Ratio', true), opt('kfold', 'K-fold', false));
+  }
+
+  function tile(label, value, attention) {
+    return el('div', { class: attention ? 'stat-tile is-attention' : 'stat-tile' }, el('dd', null, value), el('dt', null, label));
+  }
+
+  function toast(kind, text) {
+    return el('div', { class: `toast toast-${kind}`, role: 'status' }, icon(kind === 'error' ? 'error' : kind === 'success' ? 'check' : 'info'),
+      el('div', { class: 'toast-text' }, text), el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close' }, icon('close', 16)));
+  }
+
+  function sections(scheme) {
+    const id = (name) => `cp-${scheme}-${name}`;
+    return [
+      block('Buttons: one primary per area, 34 px high',
+        row(btn('primary', 'Train', { icon: 'plus' }), btn('', 'Secondary'), btn('small', 'Small'), btn('big', 'Big'), btn('', 'Disabled', { disabled: true })),
+        row(btn('danger', 'Delete'), btn('danger-outline', 'Delete project'), btn('quiet-danger', 'Remove'),
+          el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'More' }, icon('more', 18)))),
+      block('Fields',
+        el('div', { class: 'field' }, el('label', { for: id('name') }, 'Name'), el('input', { type: 'text', id: id('name'), value: 'Street scenes' })),
+        el('div', { class: 'field' }, el('label', { for: id('task') }, 'Annotation type'),
+          el('select', { id: id('task') }, el('option', null, 'Detection'), el('option', null, 'Segmentation'))),
+        row(el('label', { class: 'ds-check' }, el('input', { type: 'checkbox', checked: true }), 'Checkbox'),
+          el('label', { class: 'ds-check' }, el('input', { type: 'radio', name: `cp-radio-${scheme}`, checked: true }), 'Radio'))),
+      block('Segmented choice and tabs', row(seg(scheme)),
+        row(el('div', { class: 'tabs', role: 'tablist' },
+          el('button', { type: 'button', class: 'tab active', role: 'tab', 'aria-selected': 'true' }, 'Problems'),
+          el('button', { type: 'button', class: 'tab', role: 'tab', 'aria-selected': 'false' }, 'Distribution')))),
+      block('Status: colour with a label, never colour alone',
+        row(statusBadge('done', 'Done'), statusBadge('warn', 'Waiting'), statusBadge('failed', 'Failed'), statusBadge('queued', 'Queued'),
+          el('span', { class: 'badge' }, 'Draft')),
+        row(el('span', { class: 'tag' }, 'Blurry'), el('span', { class: 'tag tag-near_duplicate' }, 'Near duplicate'),
+          el('span', { class: 'tag tag-excluded' }, 'Excluded'), el('span', { class: 'chip static' }, 'car'), el('span', { class: 'chip static' }, 'person'))),
+      block('Numbers', el('dl', { class: 'stat-tiles' }, tile('Images', '1,240'), tile('Annotated', '86%'), tile('Without labels', '12', true))),
+      block('Progress', progressBar(62, 100, 'Annotated'), el('div', { class: 'progress thin' }, el('div', { class: 'progress-fill', style: 'width:35%' }))),
+      block('Note', el('div', { class: 'callout' }, icon('info', 20), el('div', null, el('p', null, 'A callout explains what a step does, next to the step.')))),
+      block('States',
+        emptyState('images', { title: 'No images yet', text: 'Add images or a folder to create the first task.', level: 4 }, btn('primary', 'Add images', { icon: 'upload' })),
+        emptyState('info', { text: 'Nothing to review in this filter.', compact: true }),
+        errorState({ title: 'The list did not load', text: 'The server did not answer. Try again in a moment.' }, btn('', 'Try again')),
+        blockedState({ title: 'Training', text: 'Training needs a dataset version: create one in Dataset split.', level: 4 }, btn('primary', 'Go to Dataset split')),
+        dropZone({ iconName: 'upload', title: 'Drop images or a folder here', help: 'JPG, PNG, BMP or WEBP.' }, () => {}, btn('', 'Choose files')),
+        nextStep('Curation', () => {})),
+      block('Toasts', toast('success', 'Saved.'), toast('info', 'The map is being computed.'), toast('error', 'The upload failed.')),
+    ];
+  }
+
+  for (const theme of document.querySelectorAll('.cp-theme')) theme.append(...sections(theme.dataset.scheme));
+</script>
 </body>
 </html>
