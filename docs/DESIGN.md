@@ -291,15 +291,18 @@ and a panel that opens over the page (the queue, the search) close it.
      While the grid shows the near duplicates, the duplicate groups (`duplicate_groups`) list their thumbnails, the
      image kept first with its reason (`keep_reasons`) and *Manter esta* on the others (`POST /curation/keep`). Below, the step
      tabs (`tabsView`, remembered per project): *Problems* (chips, grid), *Similarity map*, *Uniqueness* (and the
-     video clips), *Distribution* (histograms with their limits, annotation distribution) and *Text search*.
+     video clips), *Distribution* (annotation distribution) and *Text search*. Beside the problems (#865, `.cur-side`,
+     sticky; above them under 1100 px, the map hidden on a phone) sit the compact similarity map, which marks the
+     images of the chosen filter (`markedIds`, drawn last and larger by `drawMap`) with *Open map* to its tab, and the
+     folded *Thresholds* panel (`details#cur-limits`).
      The actions are at the top of the step: *Analyze images* (job), *Reset analysis*,
-     *Open in FiftyOne*, *Bring exclusions from FiftyOne* (the last two, and *Other thresholds*, only after the analysis); then chips with
+     *Open in FiftyOne*, *Bring exclusions from FiftyOne* (the last two, and the *Thresholds* panel, only after the analysis); then chips with
      counts per issue (one radio group: one Tab stop, arrow keys move between them; filter the
      grid; a chip whose count is 0 is disabled; *Only with issues* shows the flagged images first), histograms with an axis legend,
      each with the limits of its metric under it (brightness, contrast, sharpness) and a dashed line of them on the chart,
      thumbnails with issue tags and checkboxes, a compact selection row (*Select all (N)*, *Select suggested (N)*,
      *Exclude selected*, *Restore selected*, *Delete permanently* with confirmation; *Select suggested*
-     needs the analysis); *Excluded* tab; the other thresholds (*Other thresholds*, collapsed; one *Apply thresholds* button for all; changing them re-flags
+     needs the analysis); *Excluded* tab; the thresholds (*Thresholds*, folded: the histograms with their limits, then the others; one *Apply thresholds* button for all; changing them re-flags
      without measuring again; contradictory limits such as dark above bright are refused). *Reset analysis* forgets measures, flags and duplicate groups; *Open in
      FiftyOne* opens the saved view of the current filter. The issues are: blurry, dark, bright, low
      contrast, small, odd aspect ratio, grayscale, near duplicate. (Corrupt files are rejected at

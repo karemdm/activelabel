@@ -42,7 +42,9 @@ the release notes, generated from the merged pull requests and grouped by label 
   filters the grid (pressed again, it shows every image). With the near duplicates, each duplicate group shows which
   image stays and why, and *Manter esta* keeps another one. The image list takes several flags at once
   (`issue=dark,bright`). Below them, tabs split the step: *Problemas* (the
-  filters and the images), *Mapa de semelhança*, *Unicidade*, *Distribuição* and *Busca por texto*.
+  filters and the images), *Mapa de semelhança*, *Unicidade*, *Distribuição* and *Busca por texto*. Beside the
+  problems, a compact similarity map marks the images of the chosen filter, and the thresholds (the histograms with
+  their limits, then the others) fold into a *Limites* panel instead of the *Outros limites* button.
 - New project (#986): a segmentation project chooses its mode on the form with the same two cards as
   Editar, *Cada objeto separado* by default, and the mode goes with the creation; another type sends none.
 - The new-run dialog follows the segmentation mode (#986): a semantic project offers only the semantic

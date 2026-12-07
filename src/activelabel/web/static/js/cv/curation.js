@@ -4,7 +4,7 @@ import { distributionsBlock } from './distributions.js';
 import { imageGrid, openLightbox } from './grid.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { ISSUES, issueName } from './names.js';
-import { NO_GROUP, similarityBlock } from './similarity.js';
+import { NO_GROUP, mapCanvas, markedPoints, similarityBlock } from './similarity.js';
 import { textSearchBlock } from './text_search.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
@@ -115,6 +115,19 @@ export function keepReason(summary, code, locale) {
   return texts[String(locale).slice(0, 2)] || texts.en || code;
 }
 
+/**
+ * The images the compact map marks (#865): those of the problem chosen in the step.
+ *
+ * @param {object|null} summary The curation summary (`issue_ids`: `{code: [ids]}`).
+ * @param {string} issue The chosen filter: '' for none, '*' for any problem, else one code or several joined by commas.
+ * @returns {Set<string>} The ids to mark.
+ */
+export function markedIds(summary, issue) {
+  const lists = (summary && summary.issue_ids) || {};
+  const codes = issue === '*' ? Object.keys(lists) : issue ? issue.split(',') : [];
+  return new Set(codes.flatMap((code) => lists[code] || []));
+}
+
 export function curationPanel(page) {
   const { ctx, jobStarted, kindActive, projectId, refreshProject, renderStepper, tabsView } = page;
   const node = el('section', { class: 'panel', id: 'panel-curation', hidden: true, 'aria-labelledby': 'h-curation' });
@@ -126,7 +139,6 @@ export function curationPanel(page) {
   let textFilter = null;  // the grid shows a text search or the images of one zero-shot class (#624)
   let mapKey = '';  // the map and its model: the text search depends on them
   let view = 'active';
-  let limitsOpen = false;
   let firstLoad = true;
   const ANY = '*';  // the quick filter "only with issues": the server filter issue=any
   const noticeBox = el('div', { class: 'cur-notice' });
@@ -135,11 +147,15 @@ export function curationPanel(page) {
   const groupsBox = el('section', { class: 'cur-groups', 'aria-labelledby': 'h-cur-groups', hidden: true });
   const GROUPS_PAGE = 8;
   let groupsShown = GROUPS_PAGE;
-  const histBox = el('div', { class: 'cur-limits-box' });
+  const limitsBox = el('div', { class: 'cur-limits-box' });
+  /* the thresholds, folded beside the problems (#865): the histograms with their limits, then the other limits */
+  const limitsPanel = el('details', { class: 'cur-limits', id: 'cur-limits', hidden: true },
+    el('summary', null, t('cur.limits')), limitsBox);
+  const sideCanvas = mapCanvas();
+  const sideMap = el('div', { class: 'cur-side-body' });
   let limitsSig = '';  // what the limits form was drawn from: it is drawn again only when that changes, so typing is kept
   let suggestedCount = null;
   const distBox = el('div', { class: 'dist-box' });
-  const advBox = el('div', { class: 'advanced', id: 'cur-limits', hidden: true });  // the limits that have no histogram
   const actionsBar = el('div', { class: 'cur-actions' });
   const nextBox = el('div', { class: 'cur-next' });   // the way on to step 4 once the images are measured (#336)
   let lastSelected = false;   // whether the toolbar had a selection when the actions were drawn
@@ -172,6 +188,7 @@ export function curationPanel(page) {
       uniq.setMap(ready);
       if (`${ready}|${model || ''}` !== mapKey) { mapKey = `${ready}|${model || ''}`; txt.load(); }
       if (n !== noise) { noise = n; if (!noise && noGroup) { noGroup = false; grid.reload(); } drawNoGroup(); }
+      queueMicrotask(drawSide);   // the block calls this while it is built, before `sim` exists
     },
   });
 
@@ -292,9 +309,9 @@ export function curationPanel(page) {
     drawTabs();
     drawToolbar();
     drawNoGroup();
-    histBox.hidden = !analyzed();
+    limitsPanel.hidden = !(analyzed() && summary.thresholds);
     chipsBox.hidden = !analyzed() || view !== 'active';
-    advBox.hidden = !limitsOpen;
+    drawSide();
   }
 
   function drawNotice() {
@@ -313,13 +330,9 @@ export function curationPanel(page) {
     const lead = analyzed() && view === 'active' && !grid.selected.size && suggestedCount > 0
       ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(excludeSuggested) }, t('cur.exclude_suggested', { n: num(suggestedCount) }))
       : null;
-    const limitsBtn = analyzed() && summary.thresholds ? el('button', {
-      type: 'button', class: 'btn', 'aria-expanded': String(limitsOpen), 'aria-controls': 'cur-limits',
-      onclick: (e) => { limitsOpen = !limitsOpen; advBox.hidden = !limitsOpen; e.currentTarget.setAttribute('aria-expanded', String(limitsOpen)); },
-    }, t('cur.limits')) : null;
     /* before the analysis only what works without it is offered (#340) */
     redraw(actionsBar,
-      lead, analyzed() ? analyzeBtn(true) : null, openFoBtn, analyzed() ? pullFoBtn : null, limitsBtn,
+      lead, analyzed() ? analyzeBtn(true) : null, openFoBtn, analyzed() ? pullFoBtn : null,
       analyzed() ? menuButton('more', t('cur.more'), () => [{ label: t('cur.reset'), onclick: resetAnalysis }], 'cur-reset') : null);
     fill(nextBox, analyzed() ? nextStep(t('step.datasets'), () => page.showTab('datasets', true)) : null);
   }
@@ -363,7 +376,7 @@ export function curationPanel(page) {
         onclick: () => {
           if (view !== 'active') { view = 'active'; draw(); }
           if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
-            issue = ''; similar = null; leaveText(); drawSimilar(); uniq.filterBelow(pressed ? null : LOW_UNIQUENESS); drawChips(); drawTiles(); drawGroups();
+            issue = ''; similar = null; leaveText(); drawSimilar(); uniq.filterBelow(pressed ? null : LOW_UNIQUENESS); drawChips(); drawTiles(); drawGroups(); drawSide();
           } else {
             choose(pressed ? '' : x.issue);
           }
@@ -416,7 +429,7 @@ export function curationPanel(page) {
   }
 
   function choose(key) {
-    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); drawTiles(); drawGroups(); grid.reload();
+    issue = key; similar = null; leaveText(); drawSimilar(); drawChips(); drawTiles(); drawGroups(); drawSide(); grid.reload();
     const chosen = chipsBox.querySelector(`[data-issue="${key}"]`);
     if (chosen && chipsBox.contains(document.activeElement)) chosen.focus();
   }
@@ -462,8 +475,9 @@ export function curationPanel(page) {
       el('input', { id, name: k, type: 'number', inputmode: 'decimal', step: 'any', value: String(v) }));
   };
 
-  /** The histograms, each with the limits of its metric under it (a line on the chart marks them), the other
-   *  limits behind the Limits button, and one Apply button (#340). Drawn again only when the data changed. */
+  /** The histograms, each with the limits of its metric under it (a line on the chart marks them), then the other
+   *  limits, and one Apply button (#340), all in the folded Thresholds panel (#865). Drawn again only when the data
+   *  changed. */
   function drawLimits() {
     const h = (summary && summary.histograms) || {};
     const th = (summary && summary.thresholds) || {};
@@ -471,21 +485,20 @@ export function curationPanel(page) {
     const sig = JSON.stringify([h, th]);
     if (sig === limitsSig) return;
     limitsSig = sig;
-    if (!shown.length && !Object.keys(th).length) { fill(histBox); return; }
+    if (!shown.length && !Object.keys(th).length) { fill(limitsBox); return; }
     const inFigures = new Set(shown.flatMap((m) => HIST_LIMITS[m]));
     const figure = (m) => {
       const node = histogram(m, h[m], th);
       HIST_LIMITS[m].filter((k) => k in th).forEach((k) => node.appendChild(limitField(k, th[k])));
       return node;
     };
-    fill(advBox, el('div', { class: 'th-grid' }, ...Object.entries(th).filter(([k]) => !inFigures.has(k)).map(([k, v]) => limitField(k, v))));
-    advBox.hidden = !limitsOpen;
+    const others = Object.entries(th).filter(([k]) => !inFigures.has(k));
     const formError = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
     const apply = el('button', { type: 'submit', class: 'btn', disabled: true }, t('cur.thresholds_apply'));
     const form = el('form', { class: 'th-form', novalidate: true },
       el('div', { class: 'hists' }, ...shown.map(figure)),
       shown.length ? el('p', { class: 'muted hist-legend' }, t('cur.hist_legend')) : null,
-      advBox, formError,
+      others.length ? el('div', { class: 'th-grid' }, ...others.map(([k, v]) => limitField(k, v))) : null, formError,
       el('div', { class: 'form-actions' }, apply, el('span', { class: 'muted' }, t('cur.thresholds_help'))));
     form.addEventListener('input', () => { apply.disabled = false; });
     const fail = (message) => { formError.textContent = message; formError.hidden = false; };
@@ -498,7 +511,7 @@ export function curationPanel(page) {
         const value = input.value.trim();
         if (value === '' || !Number.isFinite(Number(value))) {  /* Number('') is 0: an emptied field must not become a threshold */
           input.setAttribute('aria-invalid', 'true');
-          if (!inFigures.has(input.name)) { limitsOpen = true; advBox.hidden = false; }
+          limitsPanel.open = true;
           input.focus();
           fail(t('cur.threshold_number', { name: tr(`threshold.${input.name}`, input.name) }));
           return;
@@ -510,6 +523,7 @@ export function curationPanel(page) {
         const [low, high] = pair;
         form.querySelector(`[name="${low}"]`).setAttribute('aria-invalid', 'true');
         form.querySelector(`[name="${high}"]`).setAttribute('aria-invalid', 'true');
+        limitsPanel.open = true;
         form.querySelector(`[name="${low}"]`).focus();
         fail(t('cur.threshold_order', { low: tr(`threshold.${low}`, low), high: tr(`threshold.${high}`, high) }));
         return;
@@ -522,7 +536,22 @@ export function curationPanel(page) {
         fail(err.message);  /* the server explains a refused value (out of range) next to the fields */
       }
     });
-    fill(histBox, form);
+    fill(limitsBox, form);
+  }
+
+  /** The compact similarity map beside the problems (#865): the images of the chosen problem stand out on it. */
+  function drawSide() {
+    if (!sim.ready()) {
+      fill(sideMap, el('p', { class: 'muted cur-side-empty' }, t('cur.side_map_empty')));
+      return;
+    }
+    const marked = similar || textFilter || view !== 'active' ? null : markedIds(summary, issue);
+    const points = sim.points();
+    const n = markedPoints(points, marked).length;
+    sideCanvas.show(points, marked);
+    fill(sideMap, sideCanvas, el('p', { class: 'cur-side-legend' },
+      n ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null,
+      n ? tn('cur.side_map_marked', n) : t('cur.side_map_legend')));
   }
 
   function drawNoGroup() {
@@ -672,11 +701,17 @@ export function curationPanel(page) {
   /* one subject per tab under the tiles (#865): the problems and their images first, the map before the
      uniqueness that needs it */
   const sections = tabsView('curation', t('cur.sections'), [
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-main' },
-      tabs, similarBox, txt.filterLine, chipsBox, uniq.controls, mapBox, groupsBox, toolbar, grid.node)] },
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-split' },
+      el('div', { class: 'cur-main' }, tabs, similarBox, txt.filterLine, chipsBox, uniq.controls, mapBox, groupsBox, toolbar, grid.node),
+      el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
+        el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
+          el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
+            el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => sections.select('map') }, t('cur.side_map_open'))),
+          sideMap),
+        limitsPanel))] },
     { id: 'map', label: t('cur.tab.map'), nodes: [sim.node] },
     { id: 'uniqueness', label: t('cur.tab.uniqueness'), nodes: [uniq.node, videoClips.node] },
-    { id: 'distribution', label: t('cur.tab.distribution'), nodes: [histBox, distBox] },
+    { id: 'distribution', label: t('cur.tab.distribution'), nodes: [distBox] },
     { id: 'search', label: t('cur.tab.search'), nodes: [txt.node] },
   ], 'problems');
   add(node,

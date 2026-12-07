@@ -170,10 +170,25 @@ export function mapSample(points, most = MAP_DRAWN) {
   return { xy: picked.map((i) => xy[i]), group: picked.map((i) => group[i]) };
 }
 
+/**
+ * The places of the marked images on the map (#865): the images of the filter chosen in the Curation step.
+ * @param {{ids?: string[], xy?: number[][]}|null} points The points of the map.
+ * @param {Set<string>|null} marked The ids to mark.
+ * @returns {number[][]} The points of the marked images that are on the map.
+ */
+export function markedPoints(points, marked) {
+  if (!marked || !marked.size) return [];
+  const xy = (points && points.xy) || [];
+  return ((points && points.ids) || []).flatMap((id, i) => (marked.has(id) && xy[i] ? [xy[i]] : []));
+}
+
+/** Whether two sets of marked ids hold the same ids (a missing set is an empty one). */
+const sameMarks = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && (!a || [...a].every((id) => b.has(id)));
+
 /** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), coloured by group, drawn
- *  group by group (one colour change each). The canvas takes the size of its box, so it stays sharp on dense
- *  screens; nothing is drawn without a 2-D context. */
-export function drawMap(canvas, points) {
+ *  group by group (one colour change each), then the `marked` images on top, larger and dark with a light ring.
+ *  The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a 2-D context. */
+export function drawMap(canvas, points, marked = null) {
   const { xy, group: groups } = mapSample(points);
   const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
   const side = Math.max(1, Math.round((canvas.clientWidth || MAP_SIZE) * ratio));
@@ -200,17 +215,31 @@ export function drawMap(canvas, points) {
       ctx.fill();
     }
   }
+  const picked = markedPoints(points, marked);
+  if (!picked.length) return;
+  const big = Math.max(r * 1.6, (3 * side) / MAP_SIZE);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = resolvedColour('var(--text-primary)', canvas);
+  ctx.strokeStyle = resolvedColour('var(--bg-surface)', canvas);
+  ctx.lineWidth = Math.max(1, side / MAP_SIZE);
+  ctx.beginPath();
+  for (const dot of picked) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + big, y); ctx.arc(x, y, big, 0, 2 * Math.PI); }
+  ctx.fill();
+  ctx.stroke();
 }
 
-/** The canvas of the map. `canvas.show(points)` draws a map; the canvas redraws itself when its box changes size
- *  or the theme changes. Built once per block: its observers are registered once, however often the block redraws. */
+/** The canvas of the map. `canvas.show(points, marked)` draws a map, with the `marked` ids on top; the canvas
+ *  redraws itself when its box changes size or the theme changes. Built once per block: its observers are
+ *  registered once, however often the block redraws. */
 export function mapCanvas() {
   const canvas = el('canvas', { class: 'sim-canvas', role: 'img' });
   let shown = null;
-  const redraw = () => { if (canvas.isConnected && shown) drawMap(canvas, shown); };
-  canvas.show = (points) => {
-    const same = points === shown;
+  let marks = null;
+  const redraw = () => { if (canvas.isConnected && shown) drawMap(canvas, shown, marks); };
+  canvas.show = (points, marked = null) => {
+    const same = points === shown && sameMarks(marked, marks);
     shown = points;
+    marks = marked;
     const total = ((points && points.xy) || []).length;
     canvas.setAttribute('aria-label', total > MAP_DRAWN
       ? tn('sim.map_label_sample', total, { shown: num(MAP_DRAWN) })
@@ -224,7 +253,8 @@ export function mapCanvas() {
 }
 
 /** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise, model})` tells the
- *  step whether a map exists, how many images have no group and which model made it. Returns {node, load}. */
+ *  step whether a map exists, how many images have no group and which model made it. Returns {node, load, ready,
+ *  points}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step (#865). */
 export function similarityBlock(page) {
   const { projectId, ctx, jobStarted, onMap } = page;
   const node = el('section', { class: 'sim', 'aria-labelledby': 'h-sim' });
@@ -425,5 +455,5 @@ export function similarityBlock(page) {
 
   draw();
   /* the map has embeddings: "Show similar" can use them (#613) */
-  return { node, load, ready: hasMap };
+  return { node, load, ready: hasMap, points: mapPoints };
 }
