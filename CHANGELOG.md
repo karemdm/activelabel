@@ -11,6 +11,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-07
+
 ### Changed
 - Image window (#864): the keys 0 (fit), + and - zoom the image, the buttons name their keys, and the counter
   "N of M" is in the mono font.
