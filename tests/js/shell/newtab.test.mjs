@@ -13,7 +13,7 @@ window.document.querySelectorAll = (selector) => {
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { dropTab, reserveTab, showInTab } = await import('../../../src/activelabel/web/static/js/shell/newtab.js');
 
-setMessages({ 'cur.fo_popup': 'Blocked. Open it here:', 'common.close': 'Close' }, 'en');
+setMessages({ 'cur.fo_popup': 'Blocked. Open it here:', 'cur.fo_blocked': 'The tab was blocked: the link comes here.', 'common.close': 'Close' }, 'en');
 
 /** A stand-in for a tab the browser opened. */
 const fakeTab = () => ({ closed: false, opener: 'page', location: { href: 'about:blank' }, document: { title: '', body: { textContent: '' } }, close() { this.closed = true; } });
@@ -28,9 +28,12 @@ test('a tab is opened at once, cut from the page and says it is waiting', () => 
   assert.equal(tab.document.body.textContent, 'Waiting');
 });
 
-test('a browser that blocks the tab gives none, and dropping nothing or a closed tab is harmless', () => {
+test('a browser that blocks the tab gives none, says so at once (#1102), and dropping nothing or a closed tab is harmless', () => {
   window.open = () => null;
+  const before = toasts().length;
   assert.equal(reserveTab('Waiting'), null);
+  assert.equal(toasts().length, before + 1);
+  assert.match(toasts().at(-1).textContent, /link comes here/);
   window.open = () => { throw new Error('blocked'); };
   assert.equal(reserveTab('Waiting'), null);
   dropTab(null);
