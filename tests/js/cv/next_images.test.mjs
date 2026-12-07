@@ -172,3 +172,16 @@ test('#1109: the help of the share of images without detections says they fill t
   assert.doesNotMatch(made.node.textContent, /never ranked/);
   made.node.remove();
 });
+
+test('#1098: the intro and the run line agree with the number of images without annotations', async () => {
+  for (const [pool, words] of [[1, '1 image without annotations;'], [6, '6 images without annotations;']]) {
+    const made = block();
+    await withApi({ '/active-learning': { ...OVERVIEW, pool } }, () => made.load());
+    assert.ok(made.node.textContent.includes(words), words);
+    made.node.remove();
+  }
+  const made = block();
+  await withApi({ '/active-learning': { ...OVERVIEW, pool: 1, runs: [{ ...RUN, scored: 1 }] } }, () => made.load());
+  assert.ok(made.node.textContent.includes('of the 1 image without annotations'));
+  made.node.remove();
+});

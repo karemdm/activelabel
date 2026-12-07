@@ -206,7 +206,7 @@ export function createActivities(page) {
     const r = job.result || {};
     if (job.kind === 'analyze' && 'measured' in r) {
       const flagged = Object.values(r.issues || {}).reduce((a, n) => a + (Number(n) || 0), 0);
-      return t(r.measured ? 'jobs.result_analyze' : 'jobs.result_analyze_none', { measured: num(r.measured), flagged: num(flagged) });
+      return (r.measured ? tn('jobs.result_analyze', r.measured, { flagged: num(flagged) }) : t('jobs.result_analyze_none', { flagged: num(flagged) }));
     }
     if (job.kind === 'import_folder' && 'added' in r) return tn('images.added', r.added);
     if (job.kind === 'annotate_send' && r.session && typeof r.session === 'object') {

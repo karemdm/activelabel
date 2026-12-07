@@ -18,7 +18,7 @@ export const running = (s) => !!s && (s.status === 'queued' || s.status === 'run
 export function statusText(state) {
   if (state.status === 'queued') return t('md.eval_queued');
   if (state.status !== 'running') return '';
-  if (state.phase === 'predicting' && state.total) return t('md.eval_predicting', { done: num(state.done || 0), total: num(state.total) });
+  if (state.phase === 'predicting' && state.total) return tn('md.eval_predicting', state.total, { done: num(state.done || 0) });
   if (state.phase === 'fiftyone') return t('md.eval_fiftyone');
   if (state.message && state.message.startsWith('train_env_install:')) return t('md.installing', { pkg: state.message.split(':')[1] });
   return t('md.eval_environment');

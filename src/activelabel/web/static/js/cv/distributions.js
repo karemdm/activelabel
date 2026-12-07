@@ -61,7 +61,7 @@ export function distributionsBlock(data) {
   const sizes = (data.box_area || []).map((b) => ({ label: tr(`dist.area.${b.key}`, b.key), value: b.objects }));
   return el('section', { class: 'dist', 'aria-labelledby': 'h-dist' },
     el('h3', { id: 'h-dist' }, t('dist.title')),
-    el('p', { class: 'muted' }, t('dist.summary', { annotated: num(data.annotated), total: num(data.images), without: num(data.without_annotations) })),
+    el('p', { class: 'muted' }, tn('dist.summary', data.images, { annotated: num(data.annotated), without: num(data.without_annotations) })),
     el('div', { class: 'dist-grid' },
       el('div', null, classBox, more),
       classification ? null : chart(t('dist.per_image'), perImage, t('dist.per_image_note')),

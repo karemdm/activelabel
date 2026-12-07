@@ -17,7 +17,7 @@ setMessages({
   'md.eval_cancel': 'Cancel',
   'md.eval_queued': 'Queued',
   'md.eval_environment': 'Preparing',
-  'md.eval_predicting': 'Evaluating {done} of {total}',
+  'md.eval_predicting_other': 'Evaluating {done} of {n}',
   'md.eval_fiftyone': 'Computing in FiftyOne',
   'md.installing': 'Installing {pkg}',
   'md.eval_started': 'Started',

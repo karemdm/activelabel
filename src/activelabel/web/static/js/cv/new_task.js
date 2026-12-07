@@ -71,7 +71,7 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
       progressBox.hidden = false;
       fill(progressBox,
         el('div', { class: 'upload-line' },
-          el('strong', null, t('images.uploading', { done: num(sent), total: num(files.length) })),
+          el('strong', null, tn('images.uploading', files.length, { done: num(sent) })),
           el('button', { type: 'button', class: 'btn small', id: 'upload-cancel', onclick: () => controller.abort() }, t('common.cancel'))),
         progressBar(sent, files.length, t('images.upload_progress')));
     };
@@ -118,7 +118,7 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
     staged = badName ? files : null;
     drawStaged();
     setStage(created ? 'done' : 'form'); // nothing was created: back to the form, the report says why
-    if (cancelled) toast(t('images.cancelled', { done: num(sent) }), 'info');
+    if (cancelled) toast(tn('images.cancelled', sent), 'info');
     if (badName) {
       showNameError(failure.message);
       nameInput.focus();
