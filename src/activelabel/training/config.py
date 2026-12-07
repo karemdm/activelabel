@@ -492,9 +492,16 @@ def _check_grid(models: list[ModelSpec], config: RunConfig) -> dict[str, list[An
         The checked lists, without the settings no model's library has (``ModelSpec.without``).
 
     Raises:
-        ConfigError: a name both fixed and a list, an empty list, a repeated value or a value not valid for
+        ConfigError: ``grid_seed_not_allowed`` for a list of seeds (the best of them would be an optimistic
+            metric), a name both fixed and a list, an empty list, a repeated value or a value not valid for
             one of the models.
     """
+    if "seed" in config.grid:
+        raise ConfigError(
+            "grid_seed_not_allowed",
+            "The seed cannot be a grid list: keeping the luckiest seed gives an optimistic metric. "
+            "Repeat the training with several seeds instead.",
+        )
     grid: dict[str, list[Any]] = {}
     for name, values in config.grid.items():
         owners = [m for m in models if name not in m.without]

@@ -503,6 +503,12 @@ def test_the_plan_counts_a_selection_over_the_limit_and_says_why(tmp_path):
     assert plan["epochs"] is None and plan["download_mb"] is None
 
 
+def test_the_plan_refuses_a_grid_over_the_seed(tmp_path):
+    client, _ = _setup(tmp_path)
+    plan = client.post(PLAN, json={**YOLO_GRID, "grid": {"lr": [0.1, 0.01], "seed": [1, 2]}}).json()
+    assert plan["error"]["code"] == "grid_seed_not_allowed" and not plan["valid"]
+
+
 def test_the_plan_of_a_single_run_and_of_a_wrong_selection(tmp_path):
     client, _ = _setup(tmp_path)
     plan = client.post(

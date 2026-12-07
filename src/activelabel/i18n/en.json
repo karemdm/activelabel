@@ -2298,6 +2298,7 @@
   "error.grid_list_empty": "The grid list of '{name}' is empty.",
   "error.grid_list_repeats": "The grid list of '{name}' repeats a value.",
   "error.grid_needs_lists": "Grid mode needs at least one list of values or two models.",
+  "error.grid_seed_not_allowed": "The seed cannot be a grid list: keeping the luckiest seed gives an optimistic metric. To see the effect of the seed, repeat the training with several seeds (replicas mode).",
   "error.grid_too_big": "The grid (with the folds, if any) would make {total} trainings; at most {max} are allowed.",
   "error.mapping_empty": "Map at least one of the model's categories to a class of the project.",
   "error.open_vocabulary_no_classes": "Add the project's classes first: the model looks for them.",
