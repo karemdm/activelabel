@@ -540,7 +540,12 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     }
   }
   draw();
-  if (!lightbox.open) lightbox.showModal();
+  if (!lightbox.open) {
+    lightbox.showModal();
+    /* the focus starts on a control (the next image, or Close), so the arrow keys and Esc work at once (#864) */
+    const first = /** @type {HTMLElement} */ (lightbox.querySelector('[data-nav="next"]:not(:disabled)') || lightbox.querySelector('.lightbox-head .icon-btn'));
+    if (first) first.focus();
+  }
   lightbox.onclose = () => {
     if (reading) reading.abort();
     if (pointsSaved && changed) changed();

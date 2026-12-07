@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const {
-  classColour, containedRect, shapesOf, anchorOf, legendOf, chipText, annotationLayer, legendList, placeLayer,
+  classColour, containedRect, shapesOf, anchorOf, legendOf, chipText, annotationLayer, legendList, showClass, placeLayer,
   mountAnnotations, showAnnotations, rememberShow, attributeList,
 } = await import('../../../src/activelabel/web/static/js/cv/viewer_labels.js');
 
@@ -74,6 +74,22 @@ test('#339: the legend counts per class, most frequent first, and counts the pre
   const list = legendList(shapes);
   assert.match(list.textContent, /cat\s*× 2\s*1 pre-annotated/);
   assert.equal(list.querySelectorAll('li').length, 2);
+});
+
+test('#864: given the layer, each class of the list has a checkbox that hides its objects on the image', () => {
+  const shapes = shapesOf([{ label: 'dog', bbox: [0, 0, 0.1, 0.1] }, { label: 'cat', bbox: [0.2, 0, 0.1, 0.1] }, { label: 'cat', bbox: [0.4, 0, 0.1, 0.1] }], CLASSES);
+  const host = document.createElement('div');
+  host.append(annotationLayer(shapes));
+  const list = legendList(shapes, host);
+  const boxes = [...list.querySelectorAll('input[type="checkbox"]')];
+  assert.deepEqual(boxes.map((b) => [b.checked, list.querySelector(`label[for="${b.id}"]`).textContent]), [[true, 'cat× 2'], [true, 'dog× 1']]);
+  boxes[0].checked = false;
+  boxes[0].dispatchEvent(new window.Event('change'));
+  const off = [...host.querySelectorAll('.is-cls-off')].map((n) => n.getAttribute('data-label'));
+  assert.ok(off.length >= 2 && off.every((name) => name === 'cat'));   // both boxes and their names
+  showClass(host, 'cat', true);
+  assert.equal(host.querySelectorAll('.is-cls-off').length, 0);
+  assert.equal(legendList(shapes).querySelector('input'), null);   // no layer: a plain list
 });
 
 test('#339: the layer draws boxes, polygons and keypoints, dashed when pre-annotated, with named chips', () => {

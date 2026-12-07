@@ -12,6 +12,9 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Changed
+- Image window (#864): it takes almost the whole screen, with the image on the media colour, large arrows on
+  its edges and a side panel of 320 px (under the image on a phone); each class of *Annotations* has a checkbox
+  that shows or hides its objects; the focus starts on the next image (or Close).
 - Gallery (#863): a side panel filters the images by status (annotated, not annotated, with a curation
   issue), class, object size and objects per image, each value with the number of images the server counts;
   the filters in use show as chips with ×, with the number of results. On a phone the panel opens from a
