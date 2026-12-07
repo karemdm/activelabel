@@ -15,7 +15,7 @@ const {
 } = await import('../../../src/activelabel/web/static/js/cv/viewer_labels.js');
 
 setMessages({
-  'lightbox.annots': 'Annotations', 'lightbox.annot_show': 'Show annotations', 'lightbox.annot_none': 'No annotations on this image.',
+  'lightbox.annots': 'Annotations', 'lightbox.annot_show': 'Show annotations', 'lightbox.annot_hide': 'Hide annotations', 'lightbox.annot_pref': 'For every image', 'lightbox.annot_none': 'No annotations on this image.',
   'lightbox.attributes': 'Attributes', 'lightbox.attr_default': 'Default value', 'attr.yes': 'yes', 'attr.no': 'no',
   'lightbox.annot_error': 'Could not load.', 'lightbox.annot_pre': '{n} pre-annotated', 'lightbox.annot_pre_key': 'Dashed means pre-annotation.',
 }, 'en');
@@ -137,12 +137,14 @@ test('#339: opening an image makes one request and fills the layer and the panel
   assert.match(panel.textContent, /Annotations/);
   assert.match(panel.textContent, /cat\s*× 1/);
   const button = panel.querySelector('[data-action="toggle-annotations"]');
-  assert.equal(button.getAttribute('aria-pressed'), 'true');
+  assert.equal(button.textContent, 'Hide annotations');   // the name says what a click does (#1099)
+  assert.equal(button.title, 'For every image');
   button.click();
-  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.equal(button.textContent, 'Show annotations');
   assert.ok(host.classList.contains('is-off'));
   assert.equal(showAnnotations(), false);
   button.click();
+  assert.equal(button.textContent, 'Hide annotations');
   assert.equal(host.classList.contains('is-off'), false);
   assert.equal(panel.querySelector('.lb-pre-key'), null);   // no pre-annotation: no key
 });

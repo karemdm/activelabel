@@ -190,8 +190,10 @@ export function followImage(photo, host, size) {
 
 const toggleButton = (host) => {
   let on = showAnnotations();
-  const apply = () => { host.classList.toggle('is-off', !on); button.setAttribute('aria-pressed', String(on)); button.classList.toggle('active', on); };
-  const button = el('button', { type: 'button', class: 'chip-btn', 'data-action': 'toggle-annotations', onclick: () => { on = !on; rememberShow(on); apply(); } }, t('lightbox.annot_show'));
+  /* the name says what a click does (a toggle with a fixed name does not tell its state); the choice is kept for every
+     image and project in this browser, and the tooltip says so */
+  const apply = () => { host.classList.toggle('is-off', !on); button.textContent = t(on ? 'lightbox.annot_hide' : 'lightbox.annot_show'); };
+  const button = el('button', { type: 'button', class: 'chip-btn', 'data-action': 'toggle-annotations', title: t('lightbox.annot_pref'), onclick: () => { on = !on; rememberShow(on); apply(); } });
   apply();
   return button;
 };
