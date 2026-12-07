@@ -71,6 +71,20 @@ def export_formats(card: dict[str, Any]) -> list[str]:
     return list(spec.export_formats)
 
 
+def predicts_here(card: dict[str, Any]) -> bool:
+    """Whether a saved model can make predictions here, for pre-annotation and evaluation.
+
+    Args:
+        card: the model's card (``model.json``).
+
+    Returns:
+        False for a model of the Ultralytics family (its predictions are not supported yet); True for the rest
+        (a public or own model has its own checks; an unknown model is reported when it is used).
+    """
+    spec = get_model(str(card.get("model") or ""))
+    return card.get("source") in ("public", "own") or spec is None or spec.family != "ultralytics"
+
+
 def _finite(value: Any) -> bool:
     """Whether a value read from a JSON file is a finite number (not a bool).
 
@@ -297,7 +311,8 @@ class ModelStore:
             }
             (run_dir / WEIGHTS).replace(folder / WEIGHTS)
             write_json(folder / "model.json", card)
-            self._first_is_current(number)
+            if predicts_here(card):
+                self._first_is_current(number)
         (run_dir / "last.pt").unlink(missing_ok=True)
         return self.get(number)
 
@@ -443,13 +458,19 @@ class ModelStore:
             number: number of the model.
 
         Returns:
-            The card, with ``current`` telling whether it is the current model and ``export_formats``.
+            The card, with ``current`` telling whether it is the current model, ``export_formats`` and
+            ``can_predict`` (see :func:`predicts_here`).
 
         Raises:
             ModelNotFound: unknown number.
         """
         card = dict(read_json(self._require(number) / "model.json"))
-        return {**card, "current": self.current() == number, "export_formats": export_formats(card)}
+        return {
+            **card,
+            "current": self.current() == number,
+            "export_formats": export_formats(card),
+            "can_predict": predicts_here(card),
+        }
 
     def results(self, number: int) -> dict[str, Any]:
         """``results.json`` of a model (the run's results when it was saved).
@@ -469,14 +490,21 @@ class ModelStore:
         """Cards of every model, newest first.
 
         Returns:
-            One card per model, each with ``current`` and ``export_formats``.
+            One card per model, each with ``current``, ``export_formats`` and ``can_predict``.
         """
         current = self.current()
         out = []
         for n in reversed(self._numbers()):
             card = read_json(self.path(n) / "model.json")
             if card:
-                out.append({**card, "current": current == n, "export_formats": export_formats(card)})
+                out.append(
+                    {
+                        **card,
+                        "current": current == n,
+                        "export_formats": export_formats(card),
+                        "can_predict": predicts_here(card),
+                    }
+                )
         return out
 
     def update(self, number: int, **fields: Any) -> dict[str, Any]:

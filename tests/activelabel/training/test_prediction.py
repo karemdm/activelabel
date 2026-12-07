@@ -555,6 +555,17 @@ def test_predictor_refuses_a_model_that_does_not_fit_the_project(pre):
         runner.predictor(1, 1)
 
 
+def test_predictor_refuses_an_ultralytics_model_with_its_own_code(pre):
+    """#1105: the refusal says the family cannot predict here (not "comes later" for another function)."""
+    client, state, runner, _ = pre
+    card_file = ModelStore(state.store.dir(1)).path(1) / "model.json"
+    card = json.loads(card_file.read_text(encoding="utf-8"))
+    card_file.write_text(json.dumps({**card, "model": "yolo26n"}), encoding="utf-8")
+    with pytest.raises(RunnerError) as error:
+        runner.predictor(1, 1)
+    assert error.value.code == "model_family_unsupported"
+
+
 def test_the_prediction_spec_is_what_the_worker_reads(pre):
     client, state, runner, _ = pre
     predictor = runner.predictor(1, 1)
