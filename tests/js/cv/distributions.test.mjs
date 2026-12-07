@@ -67,3 +67,14 @@ test('the class balance of the parts is the share of each class in each part', (
   assert.equal(partBalance(items, per, []), null);
   assert.deepEqual(texts(partBalance(items, [{}, {}], ['a']), '.bar-value'), ['0%', '0%']);
 });
+
+test('#1104: a rare class that rounds to 0% reads "<1%" with a sliver of bar; a class that is absent stays 0%', () => {
+  const items = [{ label: 'Train', n: 8, cls: 'train' }, { label: 'Val', n: 2, cls: 'val' }];
+  const per = [{ objects: { common: 400, rare: 1 } }, { objects: { common: 100 } }];
+  const chart = partBalance(items, per, ['common', 'rare']);
+  assert.deepEqual(texts(chart, '.bar-value'), ['100%', '100%', '<1%', '0%']);
+  const fills = [...chart.querySelectorAll('.bar-fill')].map((f) => f.style.width);
+  assert.equal(fills[2], '3%');   // there, so not empty
+  assert.equal(fills[3], '0%');   // absent
+  assert.equal(chart.querySelectorAll('.dist-balance-cell')[2].title, 'rare <1% of Train');
+});
