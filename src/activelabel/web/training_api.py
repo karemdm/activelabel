@@ -36,7 +36,7 @@ from activelabel.training.config import (
     double_compensations,
     validate,
 )
-from activelabel.training.environment import TrainingEnvironment
+from activelabel.training.environment import TrainingEnvError, TrainingEnvironment
 from activelabel.training.licences import (
     LICENCES,
     Licence,
@@ -293,9 +293,20 @@ def _create(state: AppState, project: Project, config: RunConfig, device: str = 
 
     Returns:
         The new run, queued.
+
+    Raises:
+        ApiError: the configuration is not right, or the training environment would be in a folder too long
+            for Windows (``path_too_long``).
     """
     store = _store(state, project.id)
-    run = store.create(_checked(state, project, config), device)
+    checked = _checked(state, project, config)
+    try:
+        TrainingEnvironment(
+            state.settings.workspace
+        ).check_path()  # a folder Windows would refuse: no run to fail
+    except TrainingEnvError as error:
+        raise ApiError(400, error.code, str(error), **error.params) from None
+    run = store.create(checked, device)
     start_run(state, project.id, run["number"])
     return _summary(store, store.get(run["number"]))
 

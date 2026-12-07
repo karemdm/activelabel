@@ -46,6 +46,19 @@ def _own_profile(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
         monkeypatch.setenv(name, str(profile / name.lower()))
 
 
+@pytest.fixture(autouse=True)
+def _any_workspace_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let a run be created under the long temporary folders of a Windows machine.
+
+    Creating a run refuses a training environment folder over the Windows limit (``check_path``, #1091); the
+    tests' workspaces are deep in the temporary folder. A test of the refusal puts the real check back.
+
+    Args:
+        monkeypatch: Sets the check off for this test only.
+    """
+    monkeypatch.setattr("activelabel.training.environment.TrainingEnvironment.check_path", lambda self: None)
+
+
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Stop the run when FiftyOne could reach a database that is not the tests' own.
 

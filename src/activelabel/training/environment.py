@@ -617,6 +617,15 @@ class TrainingEnvironment:
             max=MAX_PATH_LENGTH,
         )
 
+    def check_path(self) -> None:
+        """Refuse a missing environment whose folder is too long for Windows, before any run is made.
+
+        Raises:
+            TrainingEnvError: with code ``path_too_long`` (what :meth:`create` would raise later).
+        """
+        if IS_WINDOWS and len(str(self.path)) > MAX_PATH_LENGTH and not self.exists():
+            raise self._too_long()
+
     def _long_path_in_log(self) -> bool:
         """Whether the install log ends with Windows refusing a path as too long.
 
