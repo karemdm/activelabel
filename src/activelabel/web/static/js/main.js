@@ -1,3 +1,4 @@
+// @ts-check
 /* activelabel web interface: native ES modules, vanilla JS, no dependencies. Talks to the JSON API under /api.
  * This entry sets the texts, names the error params that need the task, tool and status names, and starts
  * the page the server rendered (body[data-page]). */

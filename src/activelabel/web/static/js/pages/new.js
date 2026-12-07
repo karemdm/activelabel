@@ -1,3 +1,4 @@
+// @ts-check
 /* The new-project form. */
 import { parseNames } from '../cv/keypoints.js';
 import { taskPicker } from '../cv/names.js';
@@ -6,6 +7,8 @@ import { api } from '../shell/api.js';
 import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { chipsInput, fieldError } from '../shell/widgets.js';
+
+/** @typedef {HTMLFormElement & {elements: HTMLFormControlsCollection & {name: HTMLInputElement, description: HTMLTextAreaElement, keypoint_names: HTMLTextAreaElement}}} NewForm */
 
 const DRAFT_KEY = 'activelabel.new-project-draft';
 
@@ -34,7 +37,7 @@ function tabStorage() {
 }
 
 export function initNew() {
-  const form = document.getElementById('new-form');
+  const form = /** @type {NewForm} */ (document.getElementById('new-form'));
   const storage = tabStorage();
   const draft = readDraft(storage) || {};
   const picker = taskPicker('task', 'detection');
@@ -66,7 +69,7 @@ export function initNew() {
   syncMode();
   if (typeof draft.name === 'string') form.elements.name.value = draft.name;
   if (typeof draft.description === 'string') form.elements.description.value = draft.description;
-  const btn = document.getElementById('create-btn');
+  const btn = /** @type {HTMLButtonElement} */ (document.getElementById('create-btn'));
   let created = false;
   /* the language links reload the page: keep what was typed until the project is created */
   window.addEventListener('pagehide', () => {

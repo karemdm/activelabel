@@ -1,3 +1,4 @@
+// @ts-check
 /* Images edited in the FiftyOne App and not in the project yet (#700): the count the server gives with the
  * sessions (GET /annotate, `edited_count`), kept in `ctx.fiftyoneEdited`, and the line that shows it in the
  * project header and in the FiftyOne tab. The server answers from a cheap fingerprint of the session images, so

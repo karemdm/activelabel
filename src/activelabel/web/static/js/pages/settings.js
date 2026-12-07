@@ -1,3 +1,4 @@
+// @ts-check
 /* The settings page (#867): language and theme, the installed parts (FiftyOne and the training environment,
  * GET /api/features) and the workspace tools: the diagnostics package (GET /api/diagnostics, #849) and the
  * integrity check of every project, one after the other (GET /api/projects/<id>/integrity, #847). The check only

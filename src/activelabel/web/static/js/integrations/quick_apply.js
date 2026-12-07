@@ -1,3 +1,4 @@
+// @ts-check
 /* Edits of one image made in the FiftyOne App come back by themselves (#807). "Edit in FiftyOne" in the lightbox
  * opens one image in the App; when the person comes back to this window with that image edited, the edits are read
  * and applied at once (the same `pull?apply=auto` as the App's "Enviar ao ActiveLabel"), and a message says what

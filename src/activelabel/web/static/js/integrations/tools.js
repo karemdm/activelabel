@@ -1,3 +1,4 @@
+// @ts-check
 /* The annotation tools (CVAT, FiftyOne): names, statuses, job progress messages, badges, the login setup
  * dialog and the CVAT audit. */
 import { api, errorParams } from '../shell/api.js';
@@ -36,6 +37,7 @@ export const toolName = (tool) => (TOOLS.includes(tool) ? tr(`annotate.tool.${to
 export const statusText = (status) => tr(`job.status.${status}`, status);
 
 /* progress messages the server writes in English; the ones that carry a tool name are matched by shape */
+/** @type {Array<[RegExp, string]>} */
 export const JOB_MESSAGE_SHAPES = [
   [/^Listing (.+) data$/, 'jobmsg.listing'],
   [/^Reading annotations from (\w+)$/, 'jobmsg.reading_annotations_from'],
@@ -145,7 +147,7 @@ export function openToolSetup(tool, entry, onChange) {
   };
   const store = async () => {
     const body = values();
-    if (!body.url) { const err = new Error(t('annotate.url_required')); err.urlField = true; throw err; }
+    if (!body.url) { const err = /** @type {Error & {urlField?: boolean}} */ (new Error(t('annotate.url_required'))); err.urlField = true; throw err; }
     const saved = await api('PUT', `/annotation-tools/${tool}`, { json: body });
     /* the secret is in the keyring now: the empty field says so instead of looking lost */
     secretInput.value = '';

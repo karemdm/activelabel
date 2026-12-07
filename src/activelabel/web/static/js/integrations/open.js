@@ -1,3 +1,4 @@
+// @ts-check
 /* Opening the project in CVAT and in FiftyOne to look at and edit the annotations there (#602): what can be
  * opened, or why not, and the rows of the Annotations tabs (the project header has none). The edits come back
  * through the CVAT comparison and the FiftyOne edit sessions, as before. */
