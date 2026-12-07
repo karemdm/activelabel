@@ -441,7 +441,16 @@ test('#864: the image window zooms with its buttons, and the arrow keys still mo
     button('fit').click();
     assert.equal(box.querySelector('.lb-zoom').style.transform, '');
     button('+').click();
-    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    const key = (k) => box.dispatchEvent(new window.KeyboardEvent('keydown', { key: k }));
+    key('0');
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');   // 0 fits the image
+    key('+');
+    assert.match(box.querySelector('.lb-zoom').style.transform, /scale\(1\.5\)/);
+    key('-');
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');
+    assert.equal(button('+').getAttribute('aria-keyshortcuts'), '+');
+    key('+');
+    key('ArrowRight');
     assert.equal(box.querySelector('h2').textContent.replace(/\u200b/g, ''), 'img1.png');
     assert.equal(box.querySelector('.lb-zoom').style.transform, '');   // the next image opens whole
     box.close();

@@ -432,6 +432,7 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   let reading = null;  // the request for the labels of the image shown (or its point editor): one per image opened
   let editingPoints = points && editing;   // the point editor stays on from one image to the next
   let pointsSaved = false;
+  let zoom = null;   // the zoom of the image shown (none while its points are edited): the buttons and the keys use it
   const atStart = () => i === 0 && (!fetchPage || start === 0);
   const atEnd = () => i >= items.length - 1 && (!fetchPage || start + items.length >= count);
   /** Moves one image; past the end of the page it reads the neighbour page of the same filter (#851). */
@@ -479,11 +480,11 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
     /* zoom and pan (#864): the image and its annotations move together; the point editor keeps the whole image */
     const zoomBox = el('div', { class: 'lb-zoom' }, photo, host);
     const view = el('div', { class: 'lb-view' }, zoomBox);
-    let zoom = null;
-    const zoomButton = (label, text, action, disabled) => el('button', { type: 'button', class: 'btn', 'aria-label': t(label), 'data-zoom': text, disabled, onclick: () => zoom && action(zoom) }, text);
-    const zoomOut = zoomButton('lightbox.zoom_out', '−', (z) => z.zoomBy(1 / ZOOM_STEP), true);
-    const zoomIn = zoomButton('lightbox.zoom_in', '+', (z) => z.zoomBy(ZOOM_STEP), false);
-    const zoomFit = el('button', { type: 'button', class: 'btn', 'data-zoom': 'fit', disabled: true, onclick: () => zoom && zoom.fit() }, t('lightbox.zoom_fit'));
+    zoom = null;
+    const zoomButton = (label, text, keys, action, disabled) => el('button', { type: 'button', class: 'btn', 'aria-label': t(label), title: `${t(label)} (${keys})`, 'aria-keyshortcuts': keys, 'data-zoom': text, disabled, onclick: () => zoom && action(zoom) }, text);
+    const zoomOut = zoomButton('lightbox.zoom_out', '−', '-', (z) => z.zoomBy(1 / ZOOM_STEP), true);
+    const zoomIn = zoomButton('lightbox.zoom_in', '+', '+', (z) => z.zoomBy(ZOOM_STEP), false);
+    const zoomFit = el('button', { type: 'button', class: 'btn', 'data-zoom': 'fit', title: `${t('lightbox.zoom_fit')} (0)`, 'aria-keyshortcuts': '0', disabled: true, onclick: () => zoom && zoom.fit() }, t('lightbox.zoom_fit'));
     fill(lightbox,
       el('div', { class: 'lightbox-body' },
         el('div', { class: 'lightbox-stage' },
@@ -589,5 +590,10 @@ export function openLightbox(projectId, pageItems, index, { edit = null, similar
   lightbox.onkeydown = (e) => {
     if (e.key === 'ArrowLeft' && !atStart()) go(-1);
     if (e.key === 'ArrowRight' && !atEnd()) go(1);
+    /* 0 fits the image, + and - zoom around the centre (#864); a field keeps its keys */
+    const from = /** @type {Element} */ (e.target);
+    const typing = from && typeof from.closest === 'function' && from.closest('input, textarea, select, [contenteditable="true"]');
+    const zoomKey = { 0: () => zoom.fit(), '+': () => zoom.zoomBy(ZOOM_STEP), '=': () => zoom.zoomBy(ZOOM_STEP), '-': () => zoom.zoomBy(1 / ZOOM_STEP) }[e.key];
+    if (zoom && zoomKey && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); zoomKey(); }
   };
 }
