@@ -140,6 +140,29 @@ test('#667: the sort, the uniqueness filter and the group go to the server, in e
   assert.equal(q.has('sort'), false);
 });
 
+test('#863: the side filters and the facets go to the server, and the facets reach onLoad', async () => {
+  let seen = null;
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ total: 1, items: images(1), facets: { annotated: { yes: 1, no: 0 } } }) };
+  };
+  try {
+    const query = () => ({ annotated: 'no', classes: ['car', 'bus'], size: ['tiny'], objectsMin: 0, objectsMax: 0, facets: true });
+    await imageGrid({ projectId: 7, query, onLoad: (total, facets) => { seen = { total, facets }; } }).reload();
+  } finally {
+    globalThis.fetch = real;
+  }
+  const q = new URL(asked[0], 'http://localhost').searchParams;
+  assert.deepEqual([q.get('annotated'), q.get('classes'), q.get('size'), q.get('objects_min'), q.get('objects_max'), q.get('facets')],
+    ['no', 'car,bus', 'tiny', '0', '0', 'true']);   // zero objects is a value, not "no filter"
+  assert.deepEqual(seen, { total: 1, facets: { annotated: { yes: 1, no: 0 } } });
+  const plain = await withImages(1, async () => { await imageGrid({ projectId: 7, query: () => ({ classes: [], size: [] }) }).reload(); });
+  const none = new URL(plain[0], 'http://localhost').searchParams;
+  assert.deepEqual(['annotated', 'classes', 'size', 'objects_min', 'objects_max', 'facets'].filter((k) => none.has(k)), []);
+});
+
 test('#667: the value shows on the card only when the grid is sorted or filtered by it, and always in the lightbox', async () => {
   const scored = async (query) => {
     let grid;

@@ -545,7 +545,10 @@ and a panel that opens over the page (the queue, the search) close it.
    *Next images*) and *Bring in* (*Pre-annotate*, *Import*, *CVAT*, *FiftyOne*), which wrap instead of
    scrolling (one group per row, tabs as pills, under 560 px), see [PREANNOTATE.md](PREANNOTATE.md), [ACTIVE_LEARNING.md](ACTIVE_LEARNING.md),
    [SYNC.md](SYNC.md) and [ANNOTATION.md](ANNOTATION.md)). The first three:
-   - **Images**: tabs *Gallery* and *Tasks and jobs*; drop zone for files, folders and .zip; upload
+   - **Images**: tabs *Gallery* and *Tasks and jobs*; the gallery has a side filter panel (status, classes
+     with their colour, object size, objects per image, each value with its facet count from `GET /images`;
+     groups combine with AND, values inside a group with OR) and a bar with the chips in use; under 760 px
+     the panel opens from a *Filters* button above the grid; drop zone for files, folders and .zip; upload
      in chunks with a progress bar and *Cancel*; result: added, duplicates, rejected with reasons;
      annotation files found in the upload lead to step 2; in a classification project, images in class folders
      get a preview of the classes and *Use folder names as classes* (see [IMPORT.md](IMPORT.md)). Paged grid of thumbnails;

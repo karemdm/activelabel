@@ -134,7 +134,9 @@ interface chama de *Tipo*.
 
 **1. Imagens.** Três abas:
 
-- *Galeria*: a grid de imagens, com filtros por task e por job. *Adicionar imagens* abre o mesmo diálogo de
+- *Galeria*: a grid de imagens, com filtros por task e por job e o painel de filtros ao lado (status,
+  classes, tamanho do objeto, objetos por imagem), cada valor com o número de imagens; os filtros em uso
+  aparecem como chips com ×. Numa tela estreita, o painel abre pelo botão *Filtros*. *Adicionar imagens* abre o mesmo diálogo de
   *Nova task* da aba *Tasks e jobs*.
 - *Galeria*, visualizador: ao clicar numa imagem, a janela desenha as anotações sobre ela (só leitura; a edição
   continua no CVAT e no FiftyOne): caixas, polígonos, pontos-chave e, em classificação, a classe no canto, cada uma
