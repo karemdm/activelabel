@@ -12,6 +12,8 @@ the release notes, generated from the merged pull requests and grouped by label 
 ## Unreleased
 
 ### Changed
+- Curation, *Select all (N)* (#855): the ids of the whole filter come in one request (`ids_only` on the image
+  list) instead of one request per page, and an answer that arrives after the filter changed is dropped.
 - Saving labels (#1009): a big project saves a label several times faster, with the same file: the labels are
   copied and written field by field instead of generically, and the JSON is encoded in one go.
 - Image list (#1009): a page of a big project no longer builds every image record again, and the facts of the

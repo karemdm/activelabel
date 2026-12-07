@@ -624,7 +624,10 @@ export function curationPanel(page) {
   }
 
   async function selectAll() {
-    try { grid.setSelected(await grid.allIds()); } catch (err) { toastError(err); }
+    try {
+      const ids = await grid.allIds();
+      if (ids) grid.setSelected(ids);   // null: the filter changed meanwhile, its selection is dropped
+    } catch (err) { toastError(err); }
   }
   const suggestedIds = (data) => (Array.isArray(data) ? data : (data && data.ids) || []);
   async function selectSuggested() {

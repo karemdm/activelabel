@@ -242,6 +242,7 @@ def list_images(
     objects_max: int | None = Query(None, ge=0),
     size: str = "",
     facets: bool = False,
+    ids_only: bool = False,
     offset: int = Query(0, ge=0),
     limit: int = Query(60, ge=1, le=MAX_PAGE),
     state: AppState = STATE,
@@ -290,12 +291,15 @@ def list_images(
             a box of any of them.
         facets: Also answer ``facets``: images per value of each of these four filters, among the images
             the other filters keep.
+        ids_only: Answer only ``{total, ids}``: the ids of every image the filters keep, in their order, with
+            no page (``offset`` and ``limit`` are left aside). "Select all" of a filter asks this once (#855).
         offset: Items to skip.
         limit: Items to return.
         state: The shared state of the application.
 
     Returns:
-        ``{total, items}`` (plus ``facets`` when asked, see :func:`activelabel.images.filters.facets`): how
+        ``{total, ids}`` with ``ids_only``, else ``{total, items}`` (plus ``facets`` when asked, see
+        :func:`activelabel.images.filters.facets`): how
         many images match and the requested page; an item has ``uniqueness`` when
         it was scored, ``distance`` with ``similar_to``, ``text_score`` with ``text_query``, ``zero_shot``
         (``{label, confidence}``: the class suggested without training, apart from the labels) when the
@@ -392,6 +396,8 @@ def list_images(
     elif sort:
         sign = -1 if sort == "uniqueness_desc" else 1
         records = sorted(records, key=lambda r: (r.id not in scores, sign * scores.get(r.id, 0.0)))
+    if ids_only:  # every id of the filter in one answer, a few bytes each (#855)
+        return {"total": len(records), "ids": [r.id for r in records]}
     counts = {k: len(v) for k, v in annotations.images.items()} if annotations else {}
     classified = annotations is not None and annotations.task == Task.CLASSIFICATION
     measured = annotations is not None and annotations.task == Task.REGRESSION
