@@ -172,6 +172,8 @@ def _pairs() -> list[tuple[str, str, float]]:
         ("text-disabled", "bg-sunken", 3.0),  # #840: a disabled control stays legible
         ("text-disabled", "bg-surface", 3.0),
         ("danger", "bg-surface", 4.5),  # the error line under a field (pages/new.js)
+        ("shell-text", "shell-bg", 4.5),  # the side menu
+        ("shell-text-muted", "shell-bg", 4.5),  # its group titles and step counts
     ]
     for status in STATUS:
         pairs += [

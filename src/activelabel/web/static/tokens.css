@@ -158,7 +158,7 @@
   --shell-bg: light-dark(var(--gray-925), #08090d);
   --shell-border: rgba(255, 255, 255, 0.06);
   --shell-text: #c9cdd8;
-  --shell-text-muted: light-dark(#7d8497, #6f768a);
+  --shell-text-muted: light-dark(#7d8497, #767d91);
   --shell-hover: light-dark(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.05));
   --shell-active: light-dark(rgba(124, 128, 251, 0.18), rgba(124, 128, 251, 0.2));
   --shell-active-text: var(--gray-0);
