@@ -648,7 +648,7 @@
   "kpedit.v1": "Oculto",
   "kpedit.v0": "Sem ponto",
   "kpedit.point_n": "Ponto {n}",
-  "kpedit.none": "Esta imagem não tem objetos com pontos.",
+  "kpedit.none": "Esta imagem não tem objetos com pontos. Aqui só se movem os pontos de objetos que já existem: crie-os no CVAT ou importe as anotações na etapa Anotações.",
   "kpedit.changed": "Os pontos desta imagem mudaram em outro lugar: a versão atual foi carregada.",
   "kpedit.not_found": "Esta imagem não está no projeto.",
   "quick.started": "Abrindo a imagem no FiftyOne. Edite e volte para esta aba: as mudanças entram no projeto sozinhas, com Desfazer.",
