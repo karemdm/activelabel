@@ -14,10 +14,11 @@ import re
 from pathlib import Path
 
 import pytest
+from frontend import css_source
 
 STATIC = Path(__file__).resolve().parents[3] / "src" / "activelabel" / "web" / "static"
 TOKENS_CSS = (STATIC / "tokens.css").read_text(encoding="utf-8")
-CSS = (STATIC / "app.css").read_text(encoding="utf-8")
+CSS = css_source()
 DECLARATION = re.compile(r"--([\w-]+):\s*([^;]+);")
 TOKENS = dict(DECLARATION.findall(re.sub(r"/\*.*?\*/", "", TOKENS_CSS, flags=re.S)))
 THEMES = (0, 1)  # index into (light, dark)

@@ -61,7 +61,6 @@
   /* ---------- type ---------- */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text",
     system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
 
   --text-2xs: 11px;  /* axis legend */
@@ -71,16 +70,13 @@
   --text-lg: 16px;   /* card title */
   --text-xl: 20px;   /* section title */
   --text-2xl: 24px;  /* page title */
-  --text-3xl: 32px;  /* hero number */
   --leading-tight: 1.2;
   --leading-normal: 1.5;
-  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600; --weight-bold: 700;
-  --tracking-tight: -0.015em;
-  --tracking-eyebrow: 0.06em;
+  --weight-regular: 400; --weight-medium: 500; --weight-semibold: 600;
 
   /* ---------- space (base 4) ---------- */
-  --space-0: 0; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px; --space-16: 64px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
 
   /* ---------- radius ---------- */
   --radius-xs: 4px;   /* badge, checkbox */
@@ -103,7 +99,6 @@
 
   /* ---------- motion ---------- */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-fast: 120ms; --dur-base: 180ms; --dur-slow: 280ms;
 
   /* ---------- z ---------- */
@@ -119,7 +114,6 @@
   --bg-surface-2: light-dark(var(--gray-25), var(--gray-850));    /* table head, inset area */
   --bg-sunken: light-dark(var(--gray-100), #0f1117);              /* bar track, well, disabled control */
   --bg-hover: light-dark(rgba(20, 23, 30, 0.045), rgba(255, 255, 255, 0.05));
-  --bg-active: light-dark(rgba(20, 23, 30, 0.08), rgba(255, 255, 255, 0.09));
   --bg-overlay: light-dark(rgba(11, 12, 17, 0.48), rgba(0, 0, 0, 0.6));
   --bg-media: light-dark(#e9ebf0, #1a1d25);                       /* neutral behind images */
 
@@ -137,7 +131,6 @@
   --accent: light-dark(var(--iris-600), var(--iris-500));
   --accent-hover: light-dark(var(--iris-700), var(--iris-600));   /* white text keeps AA on it */
   --accent-soft: light-dark(var(--iris-50), rgba(124, 128, 251, 0.14));
-  --accent-soft-2: light-dark(var(--iris-100), rgba(124, 128, 251, 0.24));
   --accent-text: light-dark(var(--iris-700), var(--iris-300));
   --accent-ring: light-dark(rgba(71, 68, 217, 0.32), rgba(124, 128, 251, 0.45));
 
@@ -150,9 +143,6 @@
   --danger: light-dark(var(--red-600), var(--red-400));
   --danger-text: light-dark(#b3202d, #ff8d92);
   --danger-soft: light-dark(var(--red-50), rgba(255, 107, 114, 0.12));
-  --info: var(--accent);
-  --info-text: var(--accent-text);
-  --info-soft: var(--accent-soft);
 
   /* the shell: dark "ink" in both themes */
   --shell-bg: light-dark(var(--gray-925), #08090d);
@@ -162,6 +152,11 @@
   --shell-hover: light-dark(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.05));
   --shell-active: light-dark(rgba(124, 128, 251, 0.18), rgba(124, 128, 251, 0.2));
   --shell-active-text: var(--gray-0);
+  --shell-on-active: var(--gray-0);   /* brand and hovered links, on the dark shell */
+  --shell-accent: var(--iris-300);   /* marks, focus rings and the current step on the dark shell */
+  --shell-accent-solid: var(--iris-500);   /* the filled number of a finished step */
+  --shell-busy: var(--lime-400);   /* something is running: the queue dot, the pulse of a step */
+  --shell-attention: var(--amber-400);   /* a step that needs a look */
 
   /* layered shadows, subtle in light; in dark the borders separate and shadows are deeper */
   --shadow-xs: 0 1px 2px light-dark(rgba(16, 18, 24, 0.06), rgba(0, 0, 0, 0.4));
@@ -171,7 +166,6 @@
     0 2px 4px light-dark(rgba(16, 18, 24, 0.04), transparent);
   --shadow-lg: 0 16px 40px -8px light-dark(rgba(16, 18, 24, 0.18), rgba(0, 0, 0, 0.7)),
     0 4px 10px light-dark(rgba(16, 18, 24, 0.06), transparent);
-  --shadow-focus: 0 0 0 3px var(--accent-ring);
 
   /* chart series (the order of the categorical palette, own steps in dark) */
   --series-1: light-dark(var(--cat-1), #338ced);

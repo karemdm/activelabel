@@ -8,10 +8,10 @@ import json
 import re
 from pathlib import Path
 
-from frontend import js_source
+from frontend import css_source, js_source
 
 STATIC = Path(__file__).resolve().parents[3] / "src" / "activelabel" / "web" / "static"
-CSS = (STATIC / "app.css").read_text(encoding="utf-8")
+CSS = css_source()
 TOKENS = (STATIC / "tokens.css").read_text(encoding="utf-8")
 JS = js_source()
 DESIGN = (STATIC.parents[3] / "docs" / "DESIGN.md").read_text(encoding="utf-8")
@@ -20,6 +20,17 @@ DESIGN = (STATIC.parents[3] / "docs" / "DESIGN.md").read_text(encoding="utf-8")
 def test_the_page_loads_the_tokens_before_the_rules():
     base = (STATIC.parent / "templates" / "base.html").read_text(encoding="utf-8")
     assert base.index("/static/tokens.css?v=") < base.index("/static/app.css?v=")
+
+
+def test_every_style_file_is_linked_between_the_tokens_and_app_css():
+    """The cascade is the order of the links: tokens.css, css/*.css in order of the areas, then app.css."""
+    base = (STATIC.parent / "templates" / "base.html").read_text(encoding="utf-8")
+    linked = re.findall(r'href="/static/(css/[a-z-]+\.css)\?v=', base)
+    assert sorted(linked) == sorted(
+        path.relative_to(STATIC).as_posix() for path in (STATIC / "css").glob("*.css")
+    )
+    assert base.index("/static/tokens.css?v=") < base.index(f"/static/{linked[0]}?v=")
+    assert base.index(f"/static/{linked[-1]}?v=") < base.index("/static/app.css?v=")
 
 
 def test_one_accent_and_the_task_colour_is_the_identity_of_a_project():
@@ -97,7 +108,7 @@ def test_step_markers_carry_the_state_in_the_shape():
     """Done is a filled check, to do an outlined number, attention an amber "!", busy a pulsing dot; the
     current step is the highlighted row of the sidebar."""
     assert re.search(r"^\.step-num \{[^}]*background: transparent", CSS, re.M)
-    assert re.search(r"^\.step\.is-done \.step-num \{[^}]*background: var\(--iris-500\)", CSS, re.M)
+    assert re.search(r"^\.step\.is-done \.step-num \{[^}]*background: var\(--shell-accent-solid\)", CSS, re.M)
     assert re.search(r"^\.step\.current \{[^}]*background: var\(--shell-active\)", CSS, re.M)
     assert re.search(r"^\.step-pulse \{[^}]*animation: step-pulse", CSS, re.M)
     assert "state === 'done' ? icon('check', 12) : state === 'attention' ? '!'" in JS

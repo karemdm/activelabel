@@ -1,0 +1,57 @@
+/* Small screens: rules that adjust the components above on a phone or a narrow window.
+   The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
+/* ---- small screens ---- */
+@media (max-width: 760px) {
+  .lightbox { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .lightbox-body { grid-template-columns: 1fr; grid-template-rows: auto auto; overflow: auto; }
+  .lightbox-side { overflow: visible; border-left: 0; border-top: 1px solid var(--border-default); }
+  .lb-frame img { max-height: 60vh; }
+  .lb-frame img:not(.img-missing) { height: auto; }
+  /* the image takes the whole width; the two arrows go under it (#339) */
+  .lightbox-stage { flex-wrap: wrap; justify-content: space-between; padding: var(--space-2); }
+  .lightbox-stage .lb-nav { position: static; transform: none; height: auto; }
+  .lb-zoom-bar { position: static; transform: none; box-shadow: none; background: none; }
+  .lb-legend li { min-height: 44px; }
+  .lightbox-stage .lb-frame { order: -1; flex: 1 0 100%; justify-content: center; }
+  .topbar-inner { gap: var(--space-2); }
+  .thumb-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .bars li { grid-template-columns: 90px 1fr 3rem; }
+  .toolbar { top: var(--topbar-h); flex-wrap: nowrap; overflow-x: auto; }
+  .toolbar > * { flex: none; white-space: nowrap; }
+  .cur-select-hint { display: none; }
+  .btn, .chip-btn, .tab, .icon-btn, select, .lang-switch a { min-height: 44px; }
+  .btn.small { min-height: 44px; }
+  .toast .icon-btn { min-height: 0; }
+  .cur-actions .btn { flex: 1 1 40%; padding-left: var(--space-2); padding-right: var(--space-2); }
+  .cur-actions .cur-reset { flex-basis: 100%; margin-left: 0; }
+  .hists { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .hist { padding: 0.4rem; }
+  .hist figcaption .muted, .hist-legend { display: none; }
+  .hist-axis { font-size: var(--text-xs); }
+  .hist-axis span:nth-child(2) { display: none; }
+}
+@media (max-width: 480px) {
+  h1 { font-size: 22px; }
+  .page { padding-left: var(--space-3); padding-right: var(--space-3); }
+  .jobs-bar { right: var(--space-2); left: var(--space-2); bottom: var(--space-2); width: auto; }
+  .toasts { right: var(--space-2); bottom: calc(var(--space-2) + var(--jobs-h, 0px)); width: calc(100vw - 2 * var(--space-2)); }
+  .jobs-pill { flex: 1 1 auto; width: 100%; justify-content: center; }
+  .panel { padding: 0.9rem; }
+  .project-head-actions { width: 100%; }
+  .diff-table th, .diff-table td { padding: 0.35rem 0.3rem; }
+  .diff-table thead th { font-size: var(--text-xs); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } .step-pulse, .jobs-pill.fades { animation: none; } }
+
+.jobs-bar[hidden] { display: none; }
+
+.pager { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
+.pager-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.pager .btn.current { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
+.pager-size { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); }
+.pager-size select { width: auto; }
+dialog .jobs.scroll-box { max-height: 60vh; }
+.small { font-size: var(--text-xs); }
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.choices { list-style: none; padding: 0; margin: var(--space-4) 0; display: grid; gap: var(--space-3); }
+.choices li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
