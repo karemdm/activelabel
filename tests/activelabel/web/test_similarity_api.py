@@ -4,7 +4,8 @@ import fiftyone as fo
 import pytest
 from api_client import make_client, upload
 from sample_images import make_image
-from training_fakes import FAKE_EMBED, FakeEnv, wait_for
+from training_fakes import FAKE_EMBED, FakeEnv
+from training_fakes import wait_for as poll
 
 from activelabel import fiftyone_bridge
 from activelabel.curation import clustering_job, similarity_fiftyone, similarity_job
@@ -13,6 +14,22 @@ from activelabel.web import similarity_api
 
 URL = "/api/projects/1/curation/similarity"
 FINISHED = ("done", "failed", "cancelled")
+#: Seconds a queued job may take to reach a state: generous, because the suite also runs in parallel
+#: (pytest-xdist) on a loaded machine; the state is polled, so a fast job does not wait for it.
+DEADLINE = 240
+
+
+def wait_for(predicate, timeout=DEADLINE):
+    """Poll ``predicate`` until it is truthy, for up to ``timeout`` seconds (``DEADLINE`` by default).
+
+    Args:
+        predicate: called every few milliseconds.
+        timeout: the longest wait, in seconds.
+
+    Returns:
+        The first truthy value of ``predicate``.
+    """
+    return poll(predicate, timeout)
 
 
 @pytest.fixture
@@ -79,7 +96,7 @@ def test_the_map_reaches_the_interface_and_fiftyone(client, monkeypatch):
     add_images(test_client, tmp_path)
     test_client.post(URL)
     try:
-        done = wait_for(finished(test_client), timeout=120)
+        done = wait_for(finished(test_client))
         assert done["status"] == "done" and done["fiftyone_error"] == "", done
         assert sum(g["size"] for g in done["groups"]) == 6 and done["outdated"] is False
         dataset = fo.load_dataset(name)
@@ -99,7 +116,7 @@ CLUSTERING = f"{URL}/clustering"
 def wait_map(test_client):
     """Compute the map with the fake worker and wait for it."""
     assert test_client.post(URL, json={}).status_code == 200
-    assert wait_for(finished(test_client), timeout=60)["status"] == "done"
+    assert wait_for(finished(test_client))["status"] == "done"
 
 
 def regrouped(test_client):

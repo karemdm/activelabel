@@ -85,7 +85,7 @@ def test_main_runs_pytest_on_the_selection(monkeypatch):
     monkeypatch.delenv("ACTIVELABEL_HOOK_FULL", raising=False)
     monkeypatch.setattr(changed_tests.subprocess, "call", lambda command, cwd: calls.append(command) or 0)
     assert changed_tests.main(["tests/rules/test_layout.py"]) == 0
-    assert calls == [changed_tests.PYTEST + sorted(changed_tests.PYTHON_RULES)]
+    assert calls == [changed_tests.PYTEST + sorted(changed_tests.PYTHON_RULES)]  # a few files: serial
 
 
 def test_the_environment_variable_runs_the_whole_suite(monkeypatch):
@@ -93,7 +93,17 @@ def test_the_environment_variable_runs_the_whole_suite(monkeypatch):
     monkeypatch.setenv("ACTIVELABEL_HOOK_FULL", "1")
     monkeypatch.setattr(changed_tests.subprocess, "call", lambda command, cwd: calls.append(command) or 0)
     assert changed_tests.main(["README.md"]) == 0
-    assert calls == [changed_tests.PYTEST]
+    assert calls == [changed_tests.PYTEST + changed_tests.PARALLEL]
+
+
+def test_a_big_selection_runs_in_parallel_only_with_xdist(monkeypatch):
+    many = [f"tests/t/test_{k}.py" for k in range(changed_tests.SERIAL_FILES + 1)]
+    few = many[: changed_tests.SERIAL_FILES]
+    assert changed_tests.pytest_command(many) == changed_tests.PYTEST + changed_tests.PARALLEL + many
+    assert changed_tests.pytest_command(few) == changed_tests.PYTEST + few
+    monkeypatch.setattr(changed_tests.importlib.util, "find_spec", lambda name: None)
+    assert changed_tests.pytest_command(many) == changed_tests.PYTEST + many
+    assert changed_tests.pytest_command(None) == changed_tests.PYTEST
 
 
 def test_the_runner_is_this_python():
