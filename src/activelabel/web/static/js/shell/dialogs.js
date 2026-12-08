@@ -225,6 +225,17 @@ export function choiceDialog({ title, text, choices }) {
   });
 }
 
+/**
+ * Asks a yes/no question in a modal dialog; Cancel has the focus, so Enter never confirms by accident.
+ * @param {object} options The question.
+ * @param {string} options.title The heading.
+ * @param {string} options.text The explanation.
+ * @param {string} options.confirmLabel The text of the confirming button.
+ * @param {boolean} [options.danger] Whether the confirming button is the red one (default true).
+ * @param {string|null} [options.requireText] A text the person must type before confirming (for a deletion).
+ * @param {string|null} [options.cancelLabel] The text of the cancelling button.
+ * @returns {Promise<boolean>} True when confirmed, false when cancelled or closed.
+ */
 export function confirmDialog({ title, text, confirmLabel, danger = true, requireText = null, cancelLabel = null }) {
   return new Promise((resolve) => {
     const input = requireText

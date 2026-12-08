@@ -3,14 +3,21 @@
  * page starts; the exported LOCALE, I18N, nf and nf1 are live bindings, so importers always read the current
  * values. No module may call t() or read LOCALE when it is first imported (the texts are not set yet). */
 
+/** The interface language (`pt-BR`, `en`...); a live binding, set by `setMessages`. */
 export let LOCALE = 'en';
+/** The texts of the interface by key; a live binding, set by `setMessages`. */
 export let I18N = {};
+/** A number in the language, with at most the default decimals. */
 export let nf = new Intl.NumberFormat(LOCALE);
+/** A number with at most one decimal. */
 export let nf1 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+/** A number with exactly two decimals. */
 export let nf2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** A number with at most three decimals. */
 export let nf3 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 });
 /** Three decimals always (0,410 and 0,612 in one column), for the results of the training runs. */
 export let nf3fixed = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+/** A number with at most four decimals. */
 export let nf4 = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4 });
 /** A metric value (mAP, accuracy, F1, loss...): always three decimals, so 0,400 and 0,274 line up wherever it is shown.
  *  @param {number} value The value.
@@ -32,8 +39,20 @@ export function setMessages(messages, locale) {
   nfExact = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 20, useGrouping: false });
 }
 
+/**
+ * Fills the `{name}` placeholders of a text.
+ * @param {string} text The text with placeholders.
+ * @param {Record<string, *>} [vars] The values by name; a placeholder without a value stays as it is.
+ * @returns {string} The text.
+ */
 export const fmt = (text, vars) =>
   String(text).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : m));
+/**
+ * The text of a key in the interface language (the key itself when it has no text).
+ * @param {string} key The key.
+ * @param {Record<string, *>} [vars] The values of its placeholders.
+ * @returns {string} The text.
+ */
 export const t = (key, vars) => fmt(key in I18N ? I18N[key] : key, vars);
 /** Translation with a fallback text when the key is unknown (server-provided names). */
 export const tr = (key, fallback, vars) => (key in I18N ? fmt(I18N[key], vars) : fallback);
@@ -43,11 +62,26 @@ export const tn = (key, n, vars) => {
   const suffix = n === 1 ? '_one' : '_other';
   return fmt(I18N[key + suffix] || key + suffix, { n: nf.format(n), ...vars });
 };
+/**
+ * A number in the language (0 for anything that is not a number).
+ * @param {*} n The value.
+ * @returns {string} The text.
+ */
 export const num = (n) => nf.format(Number(n) || 0);
+/**
+ * A date as people read it (medium style).
+ * @param {string} iso The date as the server writes it.
+ * @returns {string} The text, or '' when the date cannot be read.
+ */
 export const fmtDate = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(LOCALE, { dateStyle: 'medium' });
 };
+/**
+ * A date and time as people read them (medium date, short time).
+ * @param {string} iso The moment as the server writes it.
+ * @returns {string} The text, or '' when it cannot be read.
+ */
 export const fmtDateTime = (iso) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
@@ -75,6 +109,11 @@ export const splitNumbers = (text, integers = false) =>
   String(text).split(decimalSign() === ',' && !integers ? /;|,\s+/ : /[,;]/).map((s) => s.trim()).filter(Boolean);
 /** The separator the interface language writes between the items of a list of numbers. */
 export const listSeparator = () => (decimalSign() === ',' ? '; ' : ', ');
+/**
+ * A size in bytes as B, KB or MB.
+ * @param {number} n The bytes.
+ * @returns {string} The text.
+ */
 export const fmtBytes = (n) => {
   if (n < 1024) return `${num(n)} B`;
   if (n < 1024 * 1024) return `${nf1.format(n / 1024)} KB`;
