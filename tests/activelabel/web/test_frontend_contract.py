@@ -74,7 +74,7 @@ def test_a_missing_comparison_is_the_only_stale_one(tmp_path):
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "classification"})
     assert client.post("/api/projects/1/sync/cvat/unknown/apply", json={}).status_code == 404
-    assert "err.status === 404) st.error = 'stale'" in JS
+    assert "err.status === 404) fm.st.error = 'stale'" in JS
     assert "err.status === 409) st.error = 'stale'" not in JS
 
 
@@ -86,7 +86,7 @@ def test_destructive_dialogs_start_on_cancel():
 
 
 def test_steps_are_history_entries_and_errors_have_no_prefix():
-    assert "history[ctx.shown ? 'pushState' : 'replaceState']" in JS
+    assert "history[fm.ctx.shown ? 'pushState' : 'replaceState']" in JS
     assert "toast(String(err && err.message ? err.message : err), 'error', 10000)" in JS
     assert "t('common.error')} ${err" not in JS
 
@@ -148,10 +148,9 @@ def test_a_stale_version_is_flagged_on_its_card_and_in_the_training_dialog():
     training dialog warns too, and the warning does not disable the start button."""
     api = DATASETS_SOURCE
     assert '"stale"' in api and "changed_images" in api and "changed_images" in JS
-    card = JS[
-        JS.index("function versionCard") : JS.index("function draw()", JS.index("function versionCard"))
-    ]
-    assert "staleCount(v)" in card and "ds-new-from" in card and "openNew(null, v)" in card
+    start = JS.index("function versionCard")
+    card = JS[start : JS.index("\nfunction ", start + 20)]
+    assert "staleCount(v)" in card and "ds-new-from" in card and "fm.openNew(null, v)" in card
     assert "drawStale(fm)" in JS and "tr-dataset-stale" in JS
     assert ".ds-stale" in CSS
     for lang in ("pt", "en"):
@@ -208,7 +207,7 @@ def test_the_training_settings_are_closed_with_a_line_for_what_is_not_the_defaul
 def test_empty_lists_carry_their_action_and_models_do_not_need_images():
     """Empty data splits, runs and models put the action in the empty state; step 6 is not gated by images."""
     assert JS.count("emptyState(") >= 4  # the helper and its three users
-    assert "step !== 'models' && !hasImages()" in JS
+    assert "step !== 'models' && !hasImages(fm)" in JS
 
 
 def test_model_cards_and_the_public_mapping_stay_short_and_lead_to_pre_annotation():
@@ -303,7 +302,7 @@ def test_the_split_screen_uses_the_protections_the_api_offers():
         assert name in api, name
         assert name in JS, name
     start = JS.index("function versionCard")
-    card = JS[start : JS.index("function draw()", start)]
+    card = JS[start : JS.index("\nfunction ", start + 20)]
     assert "trainBlockReason" in card
     assert "disabled: !!v.incomplete || !!noTrain" in card
 
@@ -374,8 +373,8 @@ def test_the_new_task_dialog_says_cancel_until_something_was_done():
 
 
 def test_the_viewer_shows_the_class_of_a_classification_image():
-    box = JS[JS.index("function openLightbox") :]
-    assert "t('lightbox.classes')" in box[:8000] and "img.classes" in box[:8000]
+    box = (STATIC / "js" / "cv" / "lightbox.js").read_text(encoding="utf-8")
+    assert "t('lightbox.classes')" in box and "img.classes" in box
 
 
 def test_the_sync_result_rows_are_counts_the_engine_sends_and_have_texts():
@@ -483,8 +482,10 @@ def test_a_session_button_refused_with_404_or_409_reloads_the_sessions():
 
 def test_the_open_icon_of_a_task_and_of_a_job_is_an_accessible_menu():
     """Both open a menu (FiftyOne edit session, CVAT), not only FiftyOne: aria, keyboard and Escape."""
-    start = JS.index("function menuButton(")
-    helper = JS[start : JS.index("return wrap;", start)]  # the whole function, whatever its indent
+    start = JS.index("export function menuButton(")
+    helper = JS[
+        start : JS.index("\nexport ", start + 10)
+    ]  # the function and the ones it calls, up to the next export
     for needle in (
         "'aria-haspopup': 'menu'",
         "'aria-expanded'",
@@ -575,7 +576,7 @@ def test_task_card_tells_about_excluded_images():
 def test_the_cvat_scope_selector_counts_active_images_and_the_review_names_where_its_count_is():
     """#413: the selector counts active images; the review header says whose count it shows."""
     assert "`${x.name} (${num(x.active)})`" in JS and "`${x.name} (${num(x.images)})`" not in JS
-    assert "tn('sync.remote_images', Number(remote.images) || 0, { tool: name })" in JS
+    assert "tn('sync.remote_images', Number(fm.remote.images) || 0, { tool: fm.name })" in JS
     for lang in ("pt", "en"):
         messages = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         assert "{tool}" in messages["sync.remote_images_other"] and "sync.remote_images_one" in messages
@@ -760,7 +761,7 @@ def test_the_training_dialog_asks_for_the_family_before_the_model():
     assert JS.index("for: 'tr-family'") < JS.index("picker.archField,") < JS.index("picker.variantField,")
     assert "disabled: !!reason" in JS and "t('tr.family_licence'" in JS and "tr.family_none" not in JS
     assert ".filter((f) => fm.models.some((m) => m.family === f))" in JS
-    assert "models.filter((m) => m.family === st.family)" in JS
+    assert "models.filter((m) => m.family === fm.st.family)" in JS
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         for key in (
@@ -916,7 +917,7 @@ def test_the_public_model_mapping_needs_no_ctrl_to_clear():
     assert "multiple: true" not in models_js
     assert "t('md.mapping_remove', { category: c, cls })" in models_js
     assert "class: 'tr-select md-map-add' })" in models_js  # no onchange: Add does it
-    assert "onclick: () => setCategories(cls, [], id)" in models_js
+    assert "onclick: () => setCategories(fm, cls, [], id)" in models_js
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         assert "Ctrl" not in texts["md.mapping_help"]
@@ -937,7 +938,8 @@ def test_the_edit_dialog_says_the_new_name_reaches_cvat():
     project_js = (SRC / "web" / "static" / "js" / "cv" / "project.js").read_text(encoding="utf-8")
     assert "el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat'))" in project_js
     assert (
-        "'aria-describedby': fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null" in project_js
+        "'aria-describedby': fx.fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null"
+        in project_js
     )
     for lang in ("pt", "en"):
         assert _messages(lang)["project.rename_cvat"].endswith(".")

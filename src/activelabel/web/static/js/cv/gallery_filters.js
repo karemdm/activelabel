@@ -184,74 +184,81 @@ function group(id, title, inUse, clear, options) {
  *   setFacets: (facets: *, total: number) => void, clear: () => void, redraw: () => void}} The filters.
  */
 export function galleryFilters(o) {
-  let f = noFilters();
-  let facets = null;
-  let total = null;
-  const panel = el('aside', { class: 'gf-panel card', id: 'gallery-filters', 'aria-label': t('gal.filters') });
-  const toggle = el('button', { type: 'button', class: 'btn gf-toggle', id: 'gallery-filters-toggle', 'aria-controls': 'gallery-filters', 'aria-expanded': 'false' });
-  const chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
-  const count = el('span', { class: 'gf-results muted', role: 'status' });
-  const clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
-  const bar = el('div', { class: 'gf-bar' }, toggle, chips, count, clearAll, o.tools || null);
-  const counted = (groupName, key) => (facets && facets[groupName] && key in facets[groupName] ? facets[groupName][key] : null);
-  const change = (next) => { f = next; draw(); o.onChange(); };
+  const fm = { o };
+  fm.drawFn = () => draw(fm);
 
-  toggle.addEventListener('click', () => {
-    const open = toggle.getAttribute('aria-expanded') !== 'true';
-    toggle.setAttribute('aria-expanded', String(open));
-    panel.classList.toggle('is-open', open);
-  });
-  clearAll.addEventListener('click', () => {
-    change(noFilters());
-    const first = document.getElementById('gf-annotated-yes');   // the button goes away: focus the panel, or its button
-    if (first && first.offsetParent) first.focus(); else toggle.focus();
-  });
-
-  function draw() {
-    const task = o.task();
-    const classes = o.classes() || [];
-    const boxes = BOX_TASKS.includes(task);
-    const groups = [
-      group('gf-h-status', t('gal.status'), f.annotated.length > 0 || f.issue, () => change({ ...f, annotated: [], issue: false }), [
-        ...['yes', 'no'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted('annotated', v), onchange: (on) => change(toggled(f, 'annotated', v, on)) })),
-        option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: f.issue, label: t('gal.issue'), count: null, onchange: (on) => change({ ...f, issue: on }) }),
-      ]),
-      task !== 'regression' && classes.length
-        ? group('gf-h-classes', t('gal.classes'), f.classes.length > 0, () => change({ ...f, classes: [] }),
-          classes.map((c, i) => option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: f.classes.includes(c), label: c, colour: classColour(classes, c), count: counted('classes', c), onchange: (on) => change(toggled(f, 'classes', c, on)) })))
-        : null,
-      boxes
-        ? group('gf-h-size', t('gal.size'), f.size.length > 0, () => change({ ...f, size: [] }),
-          SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted('size', v), onchange: (on) => change(toggled(f, 'size', v, on)) })))
-        : null,
-      boxes
-        ? group('gf-h-objects', t('gal.objects'), f.objects != null, () => change({ ...f, objects: null }), [
-          option({ type: 'radio', name: 'gf-objects', id: 'gf-objects-any', checked: f.objects == null, label: t('gal.objects_any'), count: null, onchange: () => change({ ...f, objects: null }) }),
-          ...OBJECT_BUCKETS.map((b) => option({ type: 'radio', name: 'gf-objects', id: `gf-objects-${b.key.replace('+', 'p')}`, checked: f.objects === b.key, label: t(OBJECTS_LABEL[b.key]), count: counted('objects', b.key), onchange: () => change({ ...f, objects: b.key }) })),
-        ])
-        : null,
-      o.split && o.split.version() ? splitGroup(o.split) : null,
-    ];
-    const focused = document.activeElement && panel.contains(document.activeElement) ? document.activeElement.id : null;
-    fill(panel, ...groups);
-    if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
-    const inUse = activeChips(f);
-    fill(toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);
-    fill(chips, ...inUse.map((c) => el('li', null, el('span', { class: 'chip filter-chip' }, c.label,
-      el('button', { type: 'button', class: 'chip-x', 'aria-label': t('gal.remove', { name: c.label }), title: t('gal.remove', { name: c.label }), onclick: () => change(withoutValue(f, c.group, c.value)) }, icon('close', 14))))));
-    chips.hidden = !inUse.length;
-    clearAll.hidden = inUse.length < 2;
-    count.textContent = total == null || !inUse.length ? '' : tn('gal.results', total, { n: num(total) });   // the grid says the total of all
-  }
-
-  draw();
+  galleryFiltersStage1(fm);
   return {
-    panel,
-    bar,
-    query: () => filterQuery(f),
-    active: () => activeChips(f).length > 0,
-    setFacets: (next, n) => { facets = next || null; total = n; draw(); },
-    clear: () => { f = noFilters(); draw(); },
-    redraw: draw,
+    panel: fm.panel,
+    bar: fm.bar,
+    query: () => filterQuery(fm.f),
+    active: () => activeChips(fm.f).length > 0,
+    setFacets: (next, n) => { fm.facets = next || null; fm.total = n; draw(fm); },
+    clear: () => { fm.f = noFilters(); draw(fm); },
+    redraw: fm.drawFn,
   };
+}
+
+function galleryFiltersStage1(fm) {
+  fm.f = noFilters();
+  fm.facets = null;
+  fm.total = null;
+  fm.panel = el('aside', { class: 'gf-panel card', id: 'gallery-filters', 'aria-label': t('gal.filters') });
+  fm.toggle = el('button', { type: 'button', class: 'btn gf-toggle', id: 'gallery-filters-toggle', 'aria-controls': 'gallery-filters', 'aria-expanded': 'false' });
+  fm.chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
+  fm.count = el('span', { class: 'gf-results muted', role: 'status' });
+  fm.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
+  fm.bar = el('div', { class: 'gf-bar' }, fm.toggle, fm.chips, fm.count, fm.clearAll, fm.o.tools || null);
+  fm.toggle.addEventListener('click', () => {
+    const open = fm.toggle.getAttribute('aria-expanded') !== 'true';
+    fm.toggle.setAttribute('aria-expanded', String(open));
+    fm.panel.classList.toggle('is-open', open);
+  });
+  fm.clearAll.addEventListener('click', () => {
+    change(fm, noFilters());
+    const first = document.getElementById('gf-annotated-yes');   // the button goes away: focus the panel, or its button
+    if (first && first.offsetParent) first.focus(); else fm.toggle.focus();
+  });
+  draw(fm);
+}
+
+function counted(fm, groupName, key) {
+  return (fm.facets && fm.facets[groupName] && key in fm.facets[groupName] ? fm.facets[groupName][key] : null);
+}
+function change(fm, next) { fm.f = next; draw(fm); fm.o.onChange(); }
+function draw(fm) {
+  const task = fm.o.task();
+  const classes = fm.o.classes() || [];
+  const boxes = BOX_TASKS.includes(task);
+  const groups = [
+    group('gf-h-status', t('gal.status'), fm.f.annotated.length > 0 || fm.f.issue, () => change(fm, { ...fm.f, annotated: [], issue: false }), [
+      ...['yes', 'no'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: fm.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(fm, 'annotated', v), onchange: (on) => change(fm, toggled(fm.f, 'annotated', v, on)) })),
+      option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: fm.f.issue, label: t('gal.issue'), count: null, onchange: (on) => change(fm, { ...fm.f, issue: on }) }),
+    ]),
+    task !== 'regression' && classes.length
+      ? group('gf-h-classes', t('gal.classes'), fm.f.classes.length > 0, () => change(fm, { ...fm.f, classes: [] }),
+        classes.map((c, i) => option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: fm.f.classes.includes(c), label: c, colour: classColour(classes, c), count: counted(fm, 'classes', c), onchange: (on) => change(fm, toggled(fm.f, 'classes', c, on)) })))
+      : null,
+    boxes
+      ? group('gf-h-size', t('gal.size'), fm.f.size.length > 0, () => change(fm, { ...fm.f, size: [] }),
+        SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: fm.f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted(fm, 'size', v), onchange: (on) => change(fm, toggled(fm.f, 'size', v, on)) })))
+      : null,
+    boxes
+      ? group('gf-h-objects', t('gal.objects'), fm.f.objects != null, () => change(fm, { ...fm.f, objects: null }), [
+        option({ type: 'radio', name: 'gf-objects', id: 'gf-objects-any', checked: fm.f.objects == null, label: t('gal.objects_any'), count: null, onchange: () => change(fm, { ...fm.f, objects: null }) }),
+        ...OBJECT_BUCKETS.map((b) => option({ type: 'radio', name: 'gf-objects', id: `gf-objects-${b.key.replace('+', 'p')}`, checked: fm.f.objects === b.key, label: t(OBJECTS_LABEL[b.key]), count: counted(fm, 'objects', b.key), onchange: () => change(fm, { ...fm.f, objects: b.key }) })),
+      ])
+      : null,
+    fm.o.split && fm.o.split.version() ? splitGroup(fm.o.split) : null,
+  ];
+  const focused = document.activeElement && fm.panel.contains(document.activeElement) ? document.activeElement.id : null;
+  fill(fm.panel, ...groups);
+  if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
+  const inUse = activeChips(fm.f);
+  fill(fm.toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);
+  fill(fm.chips, ...inUse.map((c) => el('li', null, el('span', { class: 'chip filter-chip' }, c.label,
+    el('button', { type: 'button', class: 'chip-x', 'aria-label': t('gal.remove', { name: c.label }), title: t('gal.remove', { name: c.label }), onclick: () => change(fm, withoutValue(fm.f, c.group, c.value)) }, icon('close', 14))))));
+  fm.chips.hidden = !inUse.length;
+  fm.clearAll.hidden = inUse.length < 2;
+  fm.count.textContent = fm.total == null || !inUse.length ? '' : tn('gal.results', fm.total, { n: num(fm.total) });   // the grid says the total of all
 }

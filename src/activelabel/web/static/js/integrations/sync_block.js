@@ -123,227 +123,249 @@ function diffBlock(sb, title, n, diff) {
   return el('details', { class: 'sync-diff', open: true }, el('summary', null, title), sb.fm.diffView(sb.fm.projectId, diff));
 }
 function planCard(sb, job) {
-  const plan = job.result;
-  const tool = plan.tool || sb.fm.syncJobTool(job);
-  const name = toolName(tool);
-  const remote = plan.remote || {};
-  const conflicts = plan.conflicts || [];
-  const only = plan.remote_only || {};
-  const pid = plan.plan_id;
-  if (!sb.states.has(pid)) sb.states.set(pid, { res: {}, def: null, error: null, del: false });
-  const st = sb.states.get(pid);
-  const tCreate = plan.tasks_create || [];
-  const tNew = plan.tasks_new || [];
-  const tDelete = plan.tasks_delete || [];
-  const tGone = plan.tasks_removed_remote || []; /* tasks deleted in the tool: their images are removed here (#695) */
+  const fm = { sb, job };
+  fm.taskTextFn = (x) => taskText(x);
+  fm.renameTextFn = (x) => renameText(x);
+  fm.ncTextFn = ncText;
+  fm.discardFn = () => discard(fm);
+
+  planCardStage1(fm);
+  planCardStage2(fm);
+  planCardStage3(fm);
+  return fm.card;
+}
+
+function planCardStage1(fm) {
+  fm.plan = fm.job.result;
+  fm.tool = fm.plan.tool || fm.sb.fm.syncJobTool(fm.job);
+  fm.name = toolName(fm.tool);
+  fm.remote = fm.plan.remote || {};
+  fm.conflicts = fm.plan.conflicts || [];
+  fm.only = fm.plan.remote_only || {};
+  fm.pid = fm.plan.plan_id;
+  if (!fm.sb.states.has(fm.pid)) fm.sb.states.set(fm.pid, { res: {}, def: null, error: null, del: false });
+  fm.st = fm.sb.states.get(fm.pid);
+  fm.tCreate = fm.plan.tasks_create || [];
+  fm.tNew = fm.plan.tasks_new || [];
+  fm.tDelete = fm.plan.tasks_delete || [];
+  fm.tGone = fm.plan.tasks_removed_remote || []; /* tasks deleted in the tool: their images are removed here (#695) */
   /* names (#587): the tasks renamed on one side go to the other; classes renamed in the tool come here; the
      project's own name follows the same rule when the plan carries it */
-  const renames = plan.tasks_rename || [];
-  const tRenamePush = renames.filter((x) => x.direction === 'push');
-  const tRenamePull = renames.filter((x) => x.direction === 'pull');
-  const cRename = plan.renamed_classes || [];
-  const pRename = plan.project_rename || null;
+  fm.renames = fm.plan.tasks_rename || [];
+  fm.tRenamePush = fm.renames.filter((x) => x.direction === 'push');
+  fm.tRenamePull = fm.renames.filter((x) => x.direction === 'pull');
+  fm.cRename = fm.plan.renamed_classes || [];
+  fm.pRename = fm.plan.project_rename || null;
   /* images that change only because a class was renamed are not in the detailed comparison below */
-  const classOnly = cRename.length ? Number(plan.pull || 0) - Number((plan.diff_pull || {}).images_changed || 0) : 0;
-  const renameConflicts = [...(plan.project_rename_conflict ? [plan.project_rename_conflict] : []), ...(plan.tasks_rename_conflicts || [])];
+  fm.classOnly = fm.cRename.length ? Number(fm.plan.pull || 0) - Number((fm.plan.diff_pull || {}).images_changed || 0) : 0;
+  fm.renameConflicts = [...(fm.plan.project_rename_conflict ? [fm.plan.project_rename_conflict] : []), ...(fm.plan.tasks_rename_conflicts || [])];
   /* shapes the tool has that the project cannot hold (ellipses, rotated boxes read as their box...): they stay there (#519) */
-  const notConverted = Object.entries(plan.not_converted || {}).filter(([, n]) => Number(n) > 0);
-  const ncTotal = notConverted.reduce((s, [, n]) => s + Number(n), 0);
-  const ncText = ([kind, n]) => t('sync.not_converted_item', { kind: tr(`sync.shape.${kind}`, kind), n: num(n) });
-  const nothing = sb.fm.planIsEmpty(plan);
-  const radios = [];
+  fm.notConverted = Object.entries(fm.plan.not_converted || {}).filter(([, n]) => Number(n) > 0);
+  fm.ncTotal = fm.notConverted.reduce((s, [, n]) => s + Number(n), 0);
+  fm.nothing = fm.sb.fm.planIsEmpty(fm.plan);
+  fm.radios = [];
+  fm.deleteBox = el('label', { class: 'dir-check' },
+    el('input', { type: 'checkbox', id: 'sync-delete-tasks', onchange: (e) => { fm.st.del = e.target.checked; } }),
+    el('span', null, t('sync.delete_in_tool', { tool: fm.name })),
+    el('small', { class: 'muted' }, t('sync.delete_in_tool_help', { tool: fm.name })));
+  fm.deleteBox.querySelector('input').checked = !!fm.st.del;
+  fm.dirs = el('div', { class: 'sync-dirs' },
+    dir(t('sync.push', { tool: fm.name }), [
+      line(t('sync.row_tasks_create'), fm.tCreate.length, sub(fm.tCreate, fm.taskTextFn)),
+      line(t('sync.row_tasks_delete'), fm.tDelete.length, el('div', null, sub(fm.tDelete, (x) => x.name || `#${x.task}`), fm.deleteBox)),
+      fm.pRename && fm.pRename.direction === 'push' ? line(t('sync.row_project_rename'), 1, sub([fm.pRename], fm.renameTextFn)) : null,
+      line(t('sync.row_tasks_rename'), fm.tRenamePush.length, sub(fm.tRenamePush, fm.renameTextFn)),
+      line(t('sync.row_add'), fm.plan.add),
+      line(t('sync.row_new_annot'), fm.plan.labels_new, el('p', { class: 'muted dir-sub' }, tn('sync.n_images', Number(fm.plan.images_new) || 0))),
+      line(t('sync.row_annot'), fm.plan.push),
+      line(t('sync.row_remove'), fm.plan.remove_remote),
+      line(t('sync.row_restore'), fm.plan.restore_remote)]),
+    dir(t('sync.pull', { tool: fm.name }), [
+      line(t('sync.row_tasks_new'), fm.tNew.length, sub(fm.tNew, fm.taskTextFn)),
+      fm.pRename && fm.pRename.direction === 'pull' ? line(t('sync.row_project_rename'), 1, sub([fm.pRename], fm.renameTextFn)) : null,
+      line(t('sync.row_tasks_rename'), fm.tRenamePull.length, sub(fm.tRenamePull, fm.renameTextFn)),
+      line(t('sync.row_classes_rename'), fm.cRename.length, sub(fm.cRename, fm.renameTextFn)),
+      line(t('sync.row_not_converted', { tool: fm.name }), fm.ncTotal, sub(fm.notConverted, fm.ncTextFn)),
+      line(t('sync.row_annot'), fm.plan.pull, fm.classOnly > 0 ? el('p', { class: 'muted dir-sub' }, tn('sync.pull_class_only', fm.classOnly)) : null),
+      line(t('sync.row_remove'), fm.plan.remove_local,
+        sub(fm.tGone, (x) => t('sync.removed_task_item', { name: x.name, n: tn('sync.n_images', Number(x.images) || 0) }))),
+      line(t('sync.row_restore'), fm.plan.restore_local)]));
+  fm.apply = el('button', { type: 'button', class: 'btn primary big', id: 'sync-apply' }, t('sync.apply'));
+  fm.hint = el('p', { class: 'muted sync-hint', 'aria-live': 'polite' });
+  fm.errorBox = el('div', { class: 'sync-error', role: 'alert' });
+  fm.items = fm.conflicts.map((c) => ({ id: c.image_id, name: c.name }));
+}
 
-  const sub = (items, text) => (items.length
-    ? el('ul', { class: 'plain dir-sub' },
-        ...items.slice(0, 8).map((x) => el('li', null, text(x))),
-        items.length > 8 ? el('li', { class: 'muted' }, t('sync.only_more', { n: num(items.length - 8) })) : null)
-    : null);
-  const line = (label, n, extra) => (n
-    ? el('li', { class: 'dir-line' },
-        el('div', { class: 'dir-row' }, el('span', null, label), el('strong', null, num(n))),
-        extra || null)
-    : null);
-  const renameText = (x) => t('sync.rename_item', { old: x.old || x.from, new: x.new || x.to });
-  const taskText = (x) => [x.name, tn('sync.n_images', Number(x.images) || 0), x.job_size ? t('sync.per_job', { n: num(x.job_size) }) : null].filter(Boolean).join(' · ');
-  const deleteBox = el('label', { class: 'dir-check' },
-    el('input', { type: 'checkbox', id: 'sync-delete-tasks', onchange: (e) => { st.del = e.target.checked; } }),
-    el('span', null, t('sync.delete_in_tool', { tool: name })),
-    el('small', { class: 'muted' }, t('sync.delete_in_tool_help', { tool: name })));
-  deleteBox.querySelector('input').checked = !!st.del;
-  const dir = (title, lines) => {
-    const shown = lines.filter(Boolean);
-    return el('section', { class: 'sync-dir' },
-      el('h4', null, title),
-      shown.length ? el('ul', { class: 'plain dir-list' }, ...shown) : el('p', { class: 'muted' }, t('sync.dir_empty')));
-  };
-  const dirs = el('div', { class: 'sync-dirs' },
-    dir(t('sync.push', { tool: name }), [
-      line(t('sync.row_tasks_create'), tCreate.length, sub(tCreate, taskText)),
-      line(t('sync.row_tasks_delete'), tDelete.length, el('div', null, sub(tDelete, (x) => x.name || `#${x.task}`), deleteBox)),
-      pRename && pRename.direction === 'push' ? line(t('sync.row_project_rename'), 1, sub([pRename], renameText)) : null,
-      line(t('sync.row_tasks_rename'), tRenamePush.length, sub(tRenamePush, renameText)),
-      line(t('sync.row_add'), plan.add),
-      line(t('sync.row_new_annot'), plan.labels_new, el('p', { class: 'muted dir-sub' }, tn('sync.n_images', Number(plan.images_new) || 0))),
-      line(t('sync.row_annot'), plan.push),
-      line(t('sync.row_remove'), plan.remove_remote),
-      line(t('sync.row_restore'), plan.restore_remote)]),
-    dir(t('sync.pull', { tool: name }), [
-      line(t('sync.row_tasks_new'), tNew.length, sub(tNew, taskText)),
-      pRename && pRename.direction === 'pull' ? line(t('sync.row_project_rename'), 1, sub([pRename], renameText)) : null,
-      line(t('sync.row_tasks_rename'), tRenamePull.length, sub(tRenamePull, renameText)),
-      line(t('sync.row_classes_rename'), cRename.length, sub(cRename, renameText)),
-      line(t('sync.row_not_converted', { tool: name }), ncTotal, sub(notConverted, ncText)),
-      line(t('sync.row_annot'), plan.pull, classOnly > 0 ? el('p', { class: 'muted dir-sub' }, tn('sync.pull_class_only', classOnly)) : null),
-      line(t('sync.row_remove'), plan.remove_local,
-        sub(tGone, (x) => t('sync.removed_task_item', { name: x.name, n: tn('sync.n_images', Number(x.images) || 0) }))),
-      line(t('sync.row_restore'), plan.restore_local)]));
-
-  const apply = el('button', { type: 'button', class: 'btn primary big', id: 'sync-apply' }, t('sync.apply'));
-  const hint = el('p', { class: 'muted sync-hint', 'aria-live': 'polite' });
-  const errorBox = el('div', { class: 'sync-error', role: 'alert' });
-  const missing = () => conflicts.filter((c) => !st.res[c.image_id] && !st.def).length;
-  const update = () => {
-    const m = missing();
-    apply.disabled = m > 0 || apply.dataset.busy === '1';
-    hint.textContent = m > 0 ? tn('sync.choose_left', m) : '';
-    for (const r of radios) {
-      const v = st.res[r.id] || st.def;
-      r.local.checked = v === 'local';
-      r.remote.checked = v === 'remote';
-    }
-    fill(errorBox, ...(st.error === 'stale'
-      ? [el('p', { class: 'report-line' }, icon('warning'), t('sync.stale')),
-         el('button', { type: 'button', class: 'btn', onclick: async () => {
-           sb.fm.ctx.syncDismissed.add(pid);
-           const sc = plan.scope || {};
-           const again = sc.scope && sc.scope !== 'project' ? { scope: sc.scope, task: sc.task, job: sc.job } : {};
-           if (plan.direction) again.direction = plan.direction;
-           try { await sb.fm.startSync(tool, again); } catch (err) { toastError(err); }
-           draw(sb, true);
-         } }, t('sync.again'))]
-      : []));
-  };
-  const setAll = (v) => { st.def = v; for (const c of conflicts) st.res[c.image_id] = v; update(); };
-
-  const items = conflicts.map((c) => ({ id: c.image_id, name: c.name }));
-  const rows = conflicts.map((c, i) => {
+function planCardStage2(fm) {
+  fm.rows = fm.conflicts.map((c, i) => {
     const gid = `sync-c-${i}`;
     const seg = (val, label) => {
       const input = el('input', { type: 'radio', name: gid, id: `${gid}-${val}`, value: val, class: 'sr-only' });
-      input.addEventListener('change', () => { st.res[c.image_id] = val; update(); });
+      input.addEventListener('change', () => { fm.st.res[c.image_id] = val; update(fm); });
       return { input, label: el('label', { for: `${gid}-${val}`, class: 'seg-opt' }, input, label) };
     };
     const l = seg('local', t('sync.keep_local'));
-    const r = seg('remote', t('sync.keep_remote', { tool: name }));
-    radios.push({ id: c.image_id, local: l.input, remote: r.input });
+    const r = seg('remote', t('sync.keep_remote', { tool: fm.name }));
+    fm.radios.push({ id: c.image_id, local: l.input, remote: r.input });
     return el('li', { class: 'conflict' },
-      el('button', { type: 'button', class: 'conflict-thumb', 'aria-label': c.name, onclick: () => sb.fm.openLightbox(sb.fm.projectId, items, i) },
-        el('img', { src: `/api/projects/${sb.fm.projectId}/images/${encodeURIComponent(c.image_id)}/thumb`, alt: '', loading: 'lazy' })),
+      el('button', { type: 'button', class: 'conflict-thumb', 'aria-label': c.name, onclick: () => fm.sb.fm.openLightbox(fm.sb.fm.projectId, fm.items, i) },
+        el('img', { src: `/api/projects/${fm.sb.fm.projectId}/images/${encodeURIComponent(c.image_id)}/thumb`, alt: '', loading: 'lazy' })),
       el('div', { class: 'conflict-main' },
         el('strong', { class: 'conflict-name', title: c.name }, c.name),
-        el('p', { class: 'conflict-kind' }, t(`sync.kind_${c.kind in { removed_local: 1, removed_remote: 1 } ? c.kind : 'labels'}`, { tool: name })),
+        el('p', { class: 'conflict-kind' }, t(`sync.kind_${c.kind in { removed_local: 1, removed_remote: 1 } ? c.kind : 'labels'}`, { tool: fm.name })),
         /* the same classes and counts on both sides: what differs is where the objects are (#684) */
         !(c.kind in { removed_local: 1, removed_remote: 1 }) && perClassText(c.local) === perClassText(c.remote)
           ? el('p', { class: 'muted conflict-why' }, t('sync.kind_geometry')) : null,
         el('div', { class: 'conflict-sides' },
           el('p', null, el('span', { class: 'side-tag' }, t('sync.side_local')), perClassText(c.local)),
-          el('p', null, el('span', { class: 'side-tag' }, name), perClassText(c.remote)))),
+          el('p', null, el('span', { class: 'side-tag' }, fm.name), perClassText(c.remote)))),
       el('div', { class: 'seg', role: 'radiogroup', 'aria-label': c.name }, l.label, r.label));
   });
-
-  const conflictBox = conflicts.length
+  fm.conflictBox = fm.conflicts.length
     ? el('div', { class: 'sync-conflicts' },
         el('div', { class: 'conflicts-head' },
-          el('h4', null, `${t('sync.conflicts')} (${num(conflicts.length)})`),
+          el('h4', null, `${t('sync.conflicts')} (${num(fm.conflicts.length)})`),
           el('div', { class: 'conflicts-all' },
-            el('button', { type: 'button', class: 'btn small', onclick: () => setAll('local') }, t('sync.all_local')),
-            el('button', { type: 'button', class: 'btn small', onclick: () => setAll('remote') }, t('sync.all_remote', { tool: name })))),
+            el('button', { type: 'button', class: 'btn small', onclick: () => setAll(fm, 'local') }, t('sync.all_local')),
+            el('button', { type: 'button', class: 'btn small', onclick: () => setAll(fm, 'remote') }, t('sync.all_remote', { tool: fm.name })))),
         el('p', { class: 'muted' }, t('sync.conflicts_help')),
-        el('ul', { class: 'plain conflict-list' }, ...rows))
+        el('ul', { class: 'plain conflict-list' }, ...fm.rows))
     : null;
-
-  const onlyNames = (only.examples || []).map((x) => (typeof x === 'string' ? x : (x && x.name) || ''));
-  const onlyBox = only.count
+  fm.onlyNames = (fm.only.examples || []).map((x) => (typeof x === 'string' ? x : (x && x.name) || ''));
+  fm.onlyBox = fm.only.count
     ? el('details', { class: 'sync-diff' },
-        el('summary', null, `${t('sync.only', { tool: name })}: ${num(only.count)}`),
-        el('p', { class: 'muted' }, t('sync.only_help', { tool: name })),
-        onlyNames.length ? el('ul', { class: 'plain only-list' }, ...onlyNames.map((n) => el('li', null, n))) : null,
-        only.count > onlyNames.length ? el('p', { class: 'muted' }, t('sync.only_more', { n: num(only.count - onlyNames.length) })) : null)
+        el('summary', null, `${t('sync.only', { tool: fm.name })}: ${num(fm.only.count)}`),
+        el('p', { class: 'muted' }, t('sync.only_help', { tool: fm.name })),
+        fm.onlyNames.length ? el('ul', { class: 'plain only-list' }, ...fm.onlyNames.map((n) => el('li', null, n))) : null,
+        fm.only.count > fm.onlyNames.length ? el('p', { class: 'muted' }, t('sync.only_more', { n: num(fm.only.count - fm.onlyNames.length) })) : null)
     : null;
+}
 
+function planCardStage3(fm) {
   /* "the tool wins": what exists only in this project is left alone */
-  const here = plan.only_here || {};
-  const hereTasks = here.tasks || [];
-  const hereImages = Number(here.images) || 0;
-  const hereBox = hereTasks.length || hereImages
+  fm.here = fm.plan.only_here || {};
+  fm.hereTasks = fm.here.tasks || [];
+  fm.hereImages = Number(fm.here.images) || 0;
+  fm.hereBox = fm.hereTasks.length || fm.hereImages
     ? el('details', { class: 'sync-diff' },
         el('summary', null, t('sync.only_here')),
-        el('p', { class: 'muted' }, t('sync.only_here_help', { tool: name })),
+        el('p', { class: 'muted' }, t('sync.only_here_help', { tool: fm.name })),
         el('ul', { class: 'plain only-list' },
-          hereImages ? el('li', null, tn('sync.n_images', hereImages)) : null,
-          ...hereTasks.map((x) => el('li', null, taskText(x)))))
+          fm.hereImages ? el('li', null, tn('sync.n_images', fm.hereImages)) : null,
+          ...fm.hereTasks.map((x) => el('li', null, taskText(x)))))
     : null;
-  const direction = plan.direction || 'both';
-
-  apply.addEventListener('click', async () => {
-    apply.dataset.busy = '1';
-    apply.disabled = true;
-    st.error = null;
+  fm.direction = fm.plan.direction || 'both';
+  fm.apply.addEventListener('click', async () => {
+    fm.apply.dataset.busy = '1';
+    fm.apply.disabled = true;
+    fm.st.error = null;
     try {
-      const job2 = await api('POST', `/projects/${sb.fm.projectId}/sync/${tool}/${encodeURIComponent(pid)}/apply`, { json: { resolutions: st.res, default: st.def, delete_tasks: !!(st.del && tDelete.length) } });
-      sb.fm.ctx.syncDismissed.add(pid);
-      if (job2 && job2.id) sb.fm.ctx.syncTool[job2.id] = tool;
+      const job2 = await api('POST', `/projects/${fm.sb.fm.projectId}/sync/${fm.tool}/${encodeURIComponent(fm.pid)}/apply`, { json: { resolutions: fm.st.res, default: fm.st.def, delete_tasks: !!(fm.st.del && fm.tDelete.length) } });
+      fm.sb.fm.ctx.syncDismissed.add(fm.pid);
+      if (job2 && job2.id) fm.sb.fm.ctx.syncTool[job2.id] = fm.tool;
       toast(t('sync.apply_started'), 'info', 3000);
-      await sb.fm.jobStarted(job2);
-      draw(sb, true);
+      await fm.sb.fm.jobStarted(job2);
+      draw(fm.sb, true);
     } catch (err) {
-      apply.dataset.busy = '0';
-      if (err.status === 404) st.error = 'stale'; else toastError(err);  // 404: the comparison is gone; 409 only means a job is running
-      update();
+      fm.apply.dataset.busy = '0';
+      if (err.status === 404) fm.st.error = 'stale'; else toastError(err);  // 404: the comparison is gone; 409 only means a job is running
+      update(fm);
     }
   });
-
-  /* the comparison is deleted on the server too: another tab cannot apply it afterwards */
-  const discard = async () => {
-    try {
-      await api('DELETE', `/projects/${sb.fm.projectId}/sync/${tool}/${encodeURIComponent(pid)}`);
-    } catch (err) {
-      if (err.status !== 404) { toastError(err); return; }  // 404: it is gone already
-    }
-    sb.fm.ctx.syncDismissed.add(pid);
-    draw(sb, true);
-  };
-
-  const card = el('div', { class: 'card sync-plan', id: 'sync-plan', 'data-plan': pid },
+  fm.card = el('div', { class: 'card sync-plan', id: 'sync-plan', 'data-plan': fm.pid },
     el('div', { class: 'session-head' },
-      el('span', { class: 'session-tool' }, icon(TOOLS.includes(tool) ? tool : 'info', 22), el('strong', null, t('sync.preview_title', { tool: name }))),
+      el('span', { class: 'session-tool' }, icon(TOOLS.includes(fm.tool) ? fm.tool : 'info', 22), el('strong', null, t('sync.preview_title', { tool: fm.name }))),
       el('span', { class: 'sbadge sbadge-pulled' }, t('sync.review'))),
     el('p', { class: 'session-meta' },
-      isHttp(remote.url) ? el('a', { href: remote.url, target: '_blank', rel: 'noopener' }, remote.name || name, ' ', icon('external', 14)) : el('span', null, remote.name || name),
-      remote.images != null && !plan.create ? el('span', { class: 'sep', 'aria-hidden': 'true' }, '·') : null,
-      remote.images != null && !plan.create ? el('span', null, tn('sync.remote_images', Number(remote.images) || 0, { tool: name })) : null,
+      isHttp(fm.remote.url) ? el('a', { href: fm.remote.url, target: '_blank', rel: 'noopener' }, fm.remote.name || fm.name, ' ', icon('external', 14)) : el('span', null, fm.remote.name || fm.name),
+      fm.remote.images != null && !fm.plan.create ? el('span', { class: 'sep', 'aria-hidden': 'true' }, '·') : null,
+      fm.remote.images != null && !fm.plan.create ? el('span', null, tn('sync.remote_images', Number(fm.remote.images) || 0, { tool: fm.name })) : null,
       el('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
-      el('strong', { class: 'sync-scope' }, scopeText(sb, plan.scope)),
+      el('strong', { class: 'sync-scope' }, scopeText(fm.sb, fm.plan.scope)),
       el('span', { class: 'sep', 'aria-hidden': 'true' }, '·'),
-      el('span', { class: 'sync-direction' }, t(`sync.dir_${direction}`, { tool: name }))),
-    dirs,
-    nothing ? el('p', { class: 'report-line ok' }, icon('check'), t('sync.in_sync')) : null,
-    renameConflicts.length
-      ? el('div', { class: 'report-line' }, icon('info'), el('div', null, t('sync.rename_conflicts', { tool: name }),
-          sub(renameConflicts, (x) => t('sync.rename_conflict_item', { here: x.local, there: x.remote, tool: name }))))
+      el('span', { class: 'sync-direction' }, t(`sync.dir_${fm.direction}`, { tool: fm.name }))),
+    fm.dirs,
+    fm.nothing ? el('p', { class: 'report-line ok' }, icon('check'), t('sync.in_sync')) : null,
+    fm.renameConflicts.length
+      ? el('div', { class: 'report-line' }, icon('info'), el('div', null, t('sync.rename_conflicts', { tool: fm.name }),
+          sub(fm.renameConflicts, (x) => t('sync.rename_conflict_item', { here: x.local, there: x.remote, tool: fm.name }))))
       : null,
-    diffBlock(sb, t('sync.diff_pull', { tool: name }), plan.pull, plan.diff_pull),
-    diffBlock(sb, t('sync.diff_push', { tool: name }), plan.push, plan.diff_push),
-    hereBox,
-    onlyBox,
-    conflictBox,
-    errorBox,
+    diffBlock(fm.sb, t('sync.diff_pull', { tool: fm.name }), fm.plan.pull, fm.plan.diff_pull),
+    diffBlock(fm.sb, t('sync.diff_push', { tool: fm.name }), fm.plan.push, fm.plan.diff_push),
+    fm.hereBox,
+    fm.onlyBox,
+    fm.conflictBox,
+    fm.errorBox,
     el('div', { class: 'session-actions' },
-      nothing ? null : apply,
-      el('button', { type: 'button', class: 'btn', onclick: discard }, nothing ? t('common.close') : t('sync.discard')),
-      hint));
-  update();
-  return card;
+      fm.nothing ? null : fm.apply,
+      el('button', { type: 'button', class: 'btn', onclick: fm.discardFn }, fm.nothing ? t('common.close') : t('sync.discard')),
+      fm.hint));
+  update(fm);
+}
+
+function ncText([kind, n]) {
+  return t('sync.not_converted_item', { kind: tr(`sync.shape.${kind}`, kind), n: num(n) });
+}
+function sub(items, text) {
+  return (items.length
+  ? el('ul', { class: 'plain dir-sub' },
+      ...items.slice(0, 8).map((x) => el('li', null, text(x))),
+      items.length > 8 ? el('li', { class: 'muted' }, t('sync.only_more', { n: num(items.length - 8) })) : null)
+  : null);
+}
+function line(label, n, extra) {
+  return (n
+  ? el('li', { class: 'dir-line' },
+      el('div', { class: 'dir-row' }, el('span', null, label), el('strong', null, num(n))),
+      extra || null)
+  : null);
+}
+function renameText(x) {
+  return t('sync.rename_item', { old: x.old || x.from, new: x.new || x.to });
+}
+function taskText(x) {
+  return [x.name, tn('sync.n_images', Number(x.images) || 0), x.job_size ? t('sync.per_job', { n: num(x.job_size) }) : null].filter(Boolean).join(' · ');
+}
+function dir(title, lines) {
+  const shown = lines.filter(Boolean);
+  return el('section', { class: 'sync-dir' },
+    el('h4', null, title),
+    shown.length ? el('ul', { class: 'plain dir-list' }, ...shown) : el('p', { class: 'muted' }, t('sync.dir_empty')));
+}
+function missing(fm) {
+  return fm.conflicts.filter((c) => !fm.st.res[c.image_id] && !fm.st.def).length;
+}
+function update(fm) {
+  const m = missing(fm);
+  fm.apply.disabled = m > 0 || fm.apply.dataset.busy === '1';
+  fm.hint.textContent = m > 0 ? tn('sync.choose_left', m) : '';
+  for (const r of fm.radios) {
+    const v = fm.st.res[r.id] || fm.st.def;
+    r.local.checked = v === 'local';
+    r.remote.checked = v === 'remote';
+  }
+  fill(fm.errorBox, ...(fm.st.error === 'stale'
+    ? [el('p', { class: 'report-line' }, icon('warning'), t('sync.stale')),
+       el('button', { type: 'button', class: 'btn', onclick: async () => {
+         fm.sb.fm.ctx.syncDismissed.add(fm.pid);
+         const sc = fm.plan.scope || {};
+         const again = sc.scope && sc.scope !== 'project' ? { scope: sc.scope, task: sc.task, job: sc.job } : {};
+         if (fm.plan.direction) again.direction = fm.plan.direction;
+         try { await fm.sb.fm.startSync(fm.tool, again); } catch (err) { toastError(err); }
+         draw(fm.sb, true);
+       } }, t('sync.again'))]
+    : []));
+}
+function setAll(fm, v) { fm.st.def = v; for (const c of fm.conflicts) fm.st.res[c.image_id] = v; update(fm); }
+/* the comparison is deleted on the server too: another tab cannot apply it afterwards */
+async function discard(fm) {
+  try {
+    await api('DELETE', `/projects/${fm.sb.fm.projectId}/sync/${fm.tool}/${encodeURIComponent(fm.pid)}`);
+  } catch (err) {
+    if (err.status !== 404) { toastError(err); return; }  // 404: it is gone already
+  }
+  fm.sb.fm.ctx.syncDismissed.add(fm.pid);
+  draw(fm.sb, true);
 }
 /* a failed comparison or apply: say why in the interface language and what to do next */
 function failedCard(sb, job) {

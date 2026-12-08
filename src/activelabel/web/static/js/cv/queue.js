@@ -131,101 +131,115 @@ export function queueTable(rows, onCancel, now = Date.now()) {
  *   panel and a way to stop reading the queue, or nothing without the button.
  */
 export function initQueue() {
-  const button = document.getElementById('queue-toggle');
-  if (!button) return undefined;
-  const count = el('span', { class: 'queue-count', hidden: true });
-  button.appendChild(count);
-  const list = el('div', { class: 'queue-list', 'aria-live': 'polite' });
-  const panel = el('div', { class: 'queue-panel card', id: 'queue-panel', role: 'dialog', 'aria-labelledby': 'queue-title', hidden: true },
+  const fm = {  };
+  fm.cancelFn = (row) => cancel(fm, row);
+  fm.readFn = () => read(fm);
+  fm.toggleFn = () => toggle(fm);
+  fm.openFn = () => open(fm);
+  fm.closeFn = (focusButton) => close(fm, focusButton);
+  fm.button = document.getElementById('queue-toggle');
+  if (!fm.button) return undefined;
+  initQueueStage1(fm);
+  return { open: fm.openFn, close: fm.closeFn, stop: () => fm.poller.stop() };
+}
+
+function initQueueStage1(fm) {
+  fm.count = el('span', { class: 'queue-count', hidden: true });
+  fm.button.appendChild(fm.count);
+  fm.list = el('div', { class: 'queue-list', 'aria-live': 'polite' });
+  fm.panel = el('div', { class: 'queue-panel card', id: 'queue-panel', role: 'dialog', 'aria-labelledby': 'queue-title', hidden: true },
     el('div', { class: 'queue-head' },
       el('h2', { id: 'queue-title' }, t('queue.title')),
-      el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => close(true) }, icon('close', 18))),
+      el('button', { type: 'button', class: 'icon-btn', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => close(fm, true) }, icon('close', 18))),
     el('p', { class: 'muted small' }, t('queue.help')),
-    list);
-  button.setAttribute('aria-controls', 'queue-panel');
-  document.body.appendChild(panel);  // out of the sidebar, which slides away on a phone
-  let rows = [];
-  let shown = null;     // the rows the list shows (it is drawn again only when they change)
-  let lastError = '';   // a failing read is said once, not at every poll
-  let failed = false;   // the last read failed: the list says so instead of "nothing running"
-
-  function draw() {
-    const n = rows.length;
-    count.hidden = !n;
-    button.classList.toggle('is-running', rows.some((r) => r.status === 'running'));
-    count.textContent = num(n);
-    button.setAttribute('aria-label', n ? tn('queue.button_n', n) : t('queue.title'));
-    const sig = JSON.stringify([rows, failed]);
-    if (panel.hidden || sig === shown) return;
-    shown = sig;
-    /* the keyboard stays on the same button of the same job */
-    const focused = document.activeElement && list.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
-    const job = focused && focused.closest('[data-job]') ? /** @type {HTMLElement} */ (focused.closest('[data-job]')).dataset.job : null;
-    fill(list, failed
-      ? el('p', { class: 'muted queue-empty queue-failed' }, icon('warning', 16), t('queue.failed'))
-      : n
-        ? queueTable(rows, cancel)
-        : el('p', { class: 'muted queue-empty' }, icon('check', 16), t('queue.empty')));
-    if (focused) {
-      const again = (job && list.querySelector(`[data-job="${CSS.escape(job)}"] [data-act="cancel"]`)) || panel.querySelector('.icon-btn');
-      again.focus();
-    }
-  }
-  async function read() {
-    try {
-      rows = await loadQueue();
-      lastError = '';
-      failed = false;
-    } catch (err) {
-      failed = true;
-      if (!panel.hidden && err.message !== lastError) toastError(err);
-      lastError = err.message;
-    }
-    draw();
-    lastRows = rows;
-    document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows } }));
-  }
+    fm.list);
+  fm.button.setAttribute('aria-controls', 'queue-panel');
+  document.body.appendChild(fm.panel); // out of the sidebar, which slides away on a phone
+  fm.rows = [];
+  fm.shown = null; // the rows the list shows (it is drawn again only when they change)
+  fm.lastError = ''; // a failing read is said once, not at every poll
+  fm.failed = false; // the last read failed: the list says so instead of "nothing running"
   /* slower while the panel is closed; the helper waits while the tab is hidden and reads once on return */
-  const poller = poll(read, { every: () => (panel.hidden ? 15000 : 3000), tries: Infinity });
-  const refresh = () => poller.start();
-  async function cancel(row) {
-    const ok = await confirmDialog({ title: t('queue.cancel_title'), text: t('queue.cancel_text', { what: tr(`job.kind.${row.kind}`, row.kind), project: row.project_name }), confirmLabel: t('queue.cancel_confirm'), cancelLabel: t('queue.keep') });
-    if (!ok) return;
-    try { await api('POST', row.cancel); } catch (err) { toastError(err); }
-    refresh();
-  }
-  function open() {
-    panel.hidden = false;
-    shown = null;
-    button.setAttribute('aria-expanded', 'true');
-    document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'queue' } }));
-    draw();
-    refresh();
-    panel.querySelector('.icon-btn').focus();
-  }
-  function close(focusButton) {
-    if (panel.hidden) return;
-    panel.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
-    if (focusButton) focusBackTo(button).focus();
-  }
-  const toggle = () => (panel.hidden ? open() : close(true));
-  button.addEventListener('click', toggle);
+  fm.poller = poll(fm.readFn, { every: () => (fm.panel.hidden ? 15000 : 3000), tries: Infinity });
+  fm.button.addEventListener('click', fm.toggleFn);
   document.addEventListener('keydown', (e) => {
     /* by the key's place (KeyQ): Option+Q on a Mac types another character */
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyQ') {
       if (document.querySelector('dialog[open]')) return;   // a window is open on top: it keeps the keyboard
       e.preventDefault();
-      toggle();
+      toggle(fm);
     }
-    else if (e.key === 'Escape' && !panel.hidden && !document.querySelector('dialog[open]')) close(true);
+    else if (e.key === 'Escape' && !fm.panel.hidden && !document.querySelector('dialog[open]')) close(fm, true);
   });
   document.addEventListener('click', (e) => {
     /* a click in a window (Cancel of the confirmation closes it at once) or on a node a redraw removed is not outside */
     const target = /** @type {Element} */ (e.target);
-    const inside = !target.isConnected || target.closest('dialog') || panel.contains(target) || button.contains(target);
-    if (!panel.hidden && !inside && !document.querySelector('dialog[open]')) close(false);
+    const inside = !target.isConnected || target.closest('dialog') || fm.panel.contains(target) || fm.button.contains(target);
+    if (!fm.panel.hidden && !inside && !document.querySelector('dialog[open]')) close(fm, false);
   });
-  refresh();
-  return { open, close, stop: () => poller.stop() };
+  refresh(fm);
+}
+
+function draw(fm) {
+  const n = fm.rows.length;
+  fm.count.hidden = !n;
+  fm.button.classList.toggle('is-running', fm.rows.some((r) => r.status === 'running'));
+  fm.count.textContent = num(n);
+  fm.button.setAttribute('aria-label', n ? tn('queue.button_n', n) : t('queue.title'));
+  const sig = JSON.stringify([fm.rows, fm.failed]);
+  if (fm.panel.hidden || sig === fm.shown) return;
+  fm.shown = sig;
+  /* the keyboard stays on the same button of the same job */
+  const focused = document.activeElement && fm.list.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
+  const job = focused && focused.closest('[data-job]') ? /** @type {HTMLElement} */ (focused.closest('[data-job]')).dataset.job : null;
+  fill(fm.list, fm.failed
+    ? el('p', { class: 'muted queue-empty queue-failed' }, icon('warning', 16), t('queue.failed'))
+    : n
+      ? queueTable(fm.rows, fm.cancelFn)
+      : el('p', { class: 'muted queue-empty' }, icon('check', 16), t('queue.empty')));
+  if (focused) {
+    const again = (job && fm.list.querySelector(`[data-job="${CSS.escape(job)}"] [data-act="cancel"]`)) || fm.panel.querySelector('.icon-btn');
+    again.focus();
+  }
+}
+async function read(fm) {
+  try {
+    fm.rows = await loadQueue();
+    fm.lastError = '';
+    fm.failed = false;
+  } catch (err) {
+    fm.failed = true;
+    if (!fm.panel.hidden && err.message !== fm.lastError) toastError(err);
+    fm.lastError = err.message;
+  }
+  draw(fm);
+  lastRows = fm.rows;
+  document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows } }));
+}
+function refresh(fm) {
+  return fm.poller.start();
+}
+async function cancel(fm, row) {
+  const ok = await confirmDialog({ title: t('queue.cancel_title'), text: t('queue.cancel_text', { what: tr(`job.kind.${row.kind}`, row.kind), project: row.project_name }), confirmLabel: t('queue.cancel_confirm'), cancelLabel: t('queue.keep') });
+  if (!ok) return;
+  try { await api('POST', row.cancel); } catch (err) { toastError(err); }
+  refresh(fm);
+}
+function open(fm) {
+  fm.panel.hidden = false;
+  fm.shown = null;
+  fm.button.setAttribute('aria-expanded', 'true');
+  document.dispatchEvent(new CustomEvent(PANEL_OPEN, { detail: { panel: 'queue' } }));
+  draw(fm);
+  refresh(fm);
+  fm.panel.querySelector('.icon-btn').focus();
+}
+function close(fm, focusButton) {
+  if (fm.panel.hidden) return;
+  fm.panel.hidden = true;
+  fm.button.setAttribute('aria-expanded', 'false');
+  if (focusButton) focusBackTo(fm.button).focus();
+}
+function toggle(fm) {
+  return (fm.panel.hidden ? open(fm) : close(fm, true));
 }

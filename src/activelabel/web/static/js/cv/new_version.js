@@ -12,6 +12,8 @@ import { lower, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { barLabel, cleanWarnings, isClassification, legend, normSizes, partItems, partsBar, pctOf, sharedAlert, sharedVideos, statFor, totalOf, trainBlockReason, videoInfos, videoText, warnText } from './version_card.js';
 
+const SHOWN = 8;
+
 /**
  * Opens the dialog that makes a new dataset version.
  * @param {object} fm The state of the Data split step (`projectId`, `ctx`, `versions`, `load`...).
@@ -313,80 +315,87 @@ function limitK(nv, maxK) {
   return true;
 }
 function renderPreview(nv, d) {
-  const sizes = normSizes(d);
-  const items = partItems(sizes, d.options);
-  if (limitK(nv, d.max_kfold) && nv.st.mode === 'kfold') { changed(nv); return; }   // the preview again, with the K allowed
-  const realSum = realSumText(sizes, nv.st.mode === 'split' ? [int(nv, nv.train), int(nv, nv.val), int(nv, nv.test)] : [int(nv, nv.ktestInput)]);
-  if (realSum) { nv.sumText.className = 'ds-sum warn'; nv.sumText.textContent = realSum; }   // the real shares, not the asked ones, under the fields
-  nv.videoOpts.hidden = !(Array.isArray(d.videos) && d.videos.length);
-  noMap(nv, !(d.map_groups > 0));
-  const blocked = (d.empty_parts || []).filter((p) => p === 'train' || p === 'val');
-  nv.st.blocked = blocked.length > 0;
-  const reason = trainBlockReason(sizes);
-  const emptyNote = blocked.length
+  const fm = { nv, d };
+  fm.sizes = normSizes(fm.d);
+  fm.items = partItems(fm.sizes, fm.d.options);
+  if (limitK(fm.nv, fm.d.max_kfold) && fm.nv.st.mode === 'kfold') { changed(fm.nv); return; } // the preview again, with the K allowed
+  renderPreviewStage1(fm);
+}
+
+function renderPreviewStage1(fm) {
+  fm.realSum = realSumText(fm.sizes, fm.nv.st.mode === 'split' ? [int(fm.nv, fm.nv.train), int(fm.nv, fm.nv.val), int(fm.nv, fm.nv.test)] : [int(fm.nv, fm.nv.ktestInput)]);
+  if (fm.realSum) { fm.nv.sumText.className = 'ds-sum warn'; fm.nv.sumText.textContent = fm.realSum; } // the real shares, not the asked ones, under the fields
+  fm.nv.videoOpts.hidden = !(Array.isArray(fm.d.videos) && fm.d.videos.length);
+  noMap(fm.nv, !(fm.d.map_groups > 0));
+  fm.blocked = (fm.d.empty_parts || []).filter((p) => p === 'train' || p === 'val');
+  fm.nv.st.blocked = fm.blocked.length > 0;
+  fm.reason = trainBlockReason(fm.sizes);
+  fm.emptyNote = fm.blocked.length
     ? el('li', { class: 'report-line ds-warn ds-blocked', role: 'alert' }, icon('warning'),
       el('div', null,
-        el('p', null, t('ds.empty_blocked', { parts: blocked.map((p) => lower(partName(p))).join(t('ds.and')) })),
-        el('label', { for: nv.allowBox.id, class: 'ds-check' }, nv.allowBox, el('span', null, t('ds.allow_empty')))))
-    : reason ? el('li', { class: 'report-line ds-warn ds-blocked' }, icon('warning'), reason) : null;
-  const total = totalOf(items);
-  const stats = d.stats || {};
-  const per = items.map((x) => statFor(stats, x));
-  const bgTotal = per.reduce((a, s) => a + (Number(s.background) || 0), 0);
-  const names = [];
-  per.forEach((s) => Object.keys(s.objects || {}).forEach((c) => { if (!names.includes(c)) names.push(c); }));
-  const head = el('tr', null, el('th', { scope: 'col' }, ''), ...items.map((x) => el('th', { scope: 'col' }, x.label)));
-  const row = (label, cells, cl = '') => el('tr', { class: cl }, el('th', { scope: 'row' }, label), ...cells.map((c) => el('td', null, num(c))));
-  /* a class row: the count, the share of the class in each part, and a marked 0 in a part that has images */
-  const classRow = (c, cells, zero) => {
-    const sum = cells.reduce((a, n) => a + n, 0);
-    return el('tr', { class: zero ? 'ds-rare' : '' }, el('th', { scope: 'row' }, c),
-      ...cells.map((n, i) => (n === 0 && items[i].n > 0
-        ? el('td', { class: 'ds-zero', title: t('ds.zero_help', { class: c, part: items[i].label }) }, icon('warning', 12), el('strong', null, '0'), el('span', { class: 'sr-only' }, ` ${t('ds.zero_sr')}`))
-        : el('td', { title: sum ? t('ds.class_share', { pct: pctOf(n, sum) }) : null }, num(n), el('small', { class: 'ds-share' }, sum ? `${pctOf(n, sum)}%` : '')))));
-  };
+        el('p', null, t('ds.empty_blocked', { parts: fm.blocked.map((p) => lower(partName(p))).join(t('ds.and')) })),
+        el('label', { for: fm.nv.allowBox.id, class: 'ds-check' }, fm.nv.allowBox, el('span', null, t('ds.allow_empty')))))
+    : fm.reason ? el('li', { class: 'report-line ds-warn ds-blocked' }, icon('warning'), fm.reason) : null;
+  fm.total = totalOf(fm.items);
+  fm.stats = fm.d.stats || {};
+  fm.per = fm.items.map((x) => statFor(fm.stats, x));
+  fm.bgTotal = fm.per.reduce((a, s) => a + (Number(s.background) || 0), 0);
+  fm.names = [];
+  fm.per.forEach((s) => Object.keys(s.objects || {}).forEach((c) => { if (!fm.names.includes(c)) fm.names.push(c); }));
+  fm.head = el('tr', null, el('th', { scope: 'col' }, ''), ...fm.items.map((x) => el('th', { scope: 'col' }, x.label)));
   /* the rarest classes first (those missing from a part before the others): they are the ones at risk */
-  const ranked = names.map((c) => {
-    const cells = per.map((s) => (s.objects || {})[c] || 0);
-    const zero = cells.some((n, i) => n === 0 && items[i].n > 0);
+  fm.ranked = fm.names.map((c) => {
+    const cells = fm.per.map((s) => (s.objects || {})[c] || 0);
+    const zero = cells.some((n, i) => n === 0 && fm.items[i].n > 0);
     return { c, cells, zero, sum: cells.reduce((a, n) => a + n, 0) };
   }).sort((a, b) => (Number(b.zero) - Number(a.zero)) || (a.sum - b.sum) || a.c.localeCompare(b.c));
-  const classList = ranked.map((r) => r.c);
-  const classRows = ranked.map((r) => classRow(r.c, r.cells, r.zero));
-  const SHOWN = 8;
-  let all = false;
-  const body = el('tbody');
-  const balanceBox = el('div', { class: 'ds-balance' });
-  const more = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', onclick: () => { all = !all; paint(); } });
-  function paint() {
-    fill(body,
-      row(bgTotal > 0 ? t('ds.images_with_bg') : t('ds.images'), items.map((x, i) => (per[i].images != null ? per[i].images : x.n)), 'strong'),
-      bgTotal > 0 ? row(t('ds.background'), per.map((s) => s.background || 0)) : null,
-      classRows.length ? el('tr', { class: 'sub' }, el('th', { scope: 'colgroup', colspan: String(items.length + 1) }, nv.cls ? t('ds.images_per_class') : t('ds.objects_per_class'))) : null,
-      ...(all ? classRows : classRows.slice(0, SHOWN)));
-    const shown = (all ? classRows : classRows.slice(0, SHOWN)).length;
-    const chart = partBalance(items, per, classList.slice(0, shown));
-    fill(balanceBox, chart ? el('h4', { class: 'section-title' }, t('dist.balance_title')) : null, chart ? el('p', { class: 'muted ds-help' }, t('dist.balance_help')) : null, chart);
-    more.hidden = classRows.length <= SHOWN;
-    more.textContent = all ? t('ds.show_less') : t('ds.show_all', { n: num(classRows.length) });
-    more.setAttribute('aria-expanded', String(all));
-  }
-  paint();
-  const warns = cleanWarnings(d.warnings, items).filter((w) => !(w.code === 'part_empty' && blocked.includes(w.part)))  // said above, with the choice
+  fm.classList = fm.ranked.map((r) => r.c);
+  fm.classRows = fm.ranked.map((r) => classRow(fm, r.c, r.cells, r.zero));
+  fm.all = false;
+  fm.body = el('tbody');
+  fm.balanceBox = el('div', { class: 'ds-balance' });
+  fm.more = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', onclick: () => { fm.all = !fm.all; paint(fm); } });
+  paint(fm);
+  fm.warns = cleanWarnings(fm.d.warnings, fm.items).filter((w) => !(w.code === 'part_empty' && fm.blocked.includes(w.part)))  // said above, with the choice
     .filter((w) => w.code !== 'video_parts_shared' && w.code !== 'split_leaks')   // said by the leak report
-    .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, items)));
-  const infos = videoInfos(d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(nv.fm, w, d.videos)));
-  fill(nv.previewBox,
-    el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', total)}`)),
-    partsBar(items, barLabel(items)),
-    legend(items),
-    el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table' }, el('thead', null, head), body)),
-    more,
-    balanceBox,
-    sharedAlert(sharedVideos(d.warnings)),
-    leakPanel(d.leaks, nv.fm.projectId),
-    warns.length || emptyNote ? el('ul', { class: 'ds-warns', 'aria-label': t('ds.warnings') }, emptyNote, ...warns) : el('p', { class: 'report-line ds-ok' }, icon('check'), t('ds.no_warnings')),
-    infos.length ? el('ul', { class: 'ds-warns ds-infos' }, ...infos) : null);
+    .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, fm.items)));
+  fm.infos = videoInfos(fm.d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(fm.nv.fm, w, fm.d.videos)));
+  fill(fm.nv.previewBox,
+    el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', fm.total)}`)),
+    partsBar(fm.items, barLabel(fm.items)),
+    legend(fm.items),
+    el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table' }, el('thead', null, fm.head), fm.body)),
+    fm.more,
+    fm.balanceBox,
+    sharedAlert(sharedVideos(fm.d.warnings)),
+    leakPanel(fm.d.leaks, fm.nv.fm.projectId),
+    fm.warns.length || fm.emptyNote ? el('ul', { class: 'ds-warns', 'aria-label': t('ds.warnings') }, fm.emptyNote, ...fm.warns) : el('p', { class: 'report-line ds-ok' }, icon('check'), t('ds.no_warnings')),
+    fm.infos.length ? el('ul', { class: 'ds-warns ds-infos' }, ...fm.infos) : null);
+}
+
+function row(label, cells, cl = '') {
+  return el('tr', { class: cl }, el('th', { scope: 'row' }, label), ...cells.map((c) => el('td', null, num(c))));
+}
+/* a class row: the count, the share of the class in each part, and a marked 0 in a part that has images */
+function classRow(fm, c, cells, zero) {
+  const sum = cells.reduce((a, n) => a + n, 0);
+  return el('tr', { class: zero ? 'ds-rare' : '' }, el('th', { scope: 'row' }, c),
+    ...cells.map((n, i) => (n === 0 && fm.items[i].n > 0
+      ? el('td', { class: 'ds-zero', title: t('ds.zero_help', { class: c, part: fm.items[i].label }) }, icon('warning', 12), el('strong', null, '0'), el('span', { class: 'sr-only' }, ` ${t('ds.zero_sr')}`))
+      : el('td', { title: sum ? t('ds.class_share', { pct: pctOf(n, sum) }) : null }, num(n), el('small', { class: 'ds-share' }, sum ? `${pctOf(n, sum)}%` : '')))));
+}
+function paint(fm) {
+  fill(fm.body,
+    row(fm.bgTotal > 0 ? t('ds.images_with_bg') : t('ds.images'), fm.items.map((x, i) => (fm.per[i].images != null ? fm.per[i].images : x.n)), 'strong'),
+    fm.bgTotal > 0 ? row(t('ds.background'), fm.per.map((s) => s.background || 0)) : null,
+    fm.classRows.length ? el('tr', { class: 'sub' }, el('th', { scope: 'colgroup', colspan: String(fm.items.length + 1) }, fm.nv.cls ? t('ds.images_per_class') : t('ds.objects_per_class'))) : null,
+    ...(fm.all ? fm.classRows : fm.classRows.slice(0, SHOWN)));
+  const shown = (fm.all ? fm.classRows : fm.classRows.slice(0, SHOWN)).length;
+  const chart = partBalance(fm.items, fm.per, fm.classList.slice(0, shown));
+  fill(fm.balanceBox, chart ? el('h4', { class: 'section-title' }, t('dist.balance_title')) : null, chart ? el('p', { class: 'muted ds-help' }, t('dist.balance_help')) : null, chart);
+  fm.more.hidden = fm.classRows.length <= SHOWN;
+  fm.more.textContent = fm.all ? t('ds.show_less') : t('ds.show_all', { n: num(fm.classRows.length) });
+  fm.more.setAttribute('aria-expanded', String(fm.all));
 }
 async function runPreview(nv) {
   const opts = options(nv);

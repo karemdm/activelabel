@@ -45,90 +45,105 @@ export function findClash(map) {
  * Returns {node, mapping(), clash(), reset(categories, initial)}.
  */
 export function mappingEditor({ categories, projectClasses, initial, onChange = () => {}, idPrefix = 'md-map' }) {
-  const st = { categories: categories || [], map: byClass(initial), open: false };
-  const node = el('div', { class: 'md-map' });
-  let rows = null;
-  let line = null;
-  const linked = () => projectClasses.filter((cls) => (st.map[cls] || []).length).length;
-  const summary = () => t('md.mapping_summary', { n: num(linked()), total: num(projectClasses.length) });
-  const owner = (category) => Object.keys(st.map).find((cls) => st.map[cls].includes(category)) || null;
-  function setCategories(cls, list, focusId) {
-    st.map[cls] = list;
-    drawRows();
-    onChange();
-    const again = document.getElementById(focusId);
-    if (again) again.focus();
-  }
-  function option(c) {
-    const other = owner(c);
-    return el('option', { value: c, disabled: !!other }, other ? t('md.mapping_used', { category: c, cls: other }) : c);
-  }
-  /* the list of a row with many categories: the matches of the search, the first free one chosen */
-  function fillMatches(adder, query, mine) {
-    const found = matchCategories(st.categories, query, mine);
-    const more = found.length - SHOWN;
-    fill(adder, el('option', { value: '' }, t(found.length ? 'md.mapping_add' : 'md.mapping_no_match')),
-      ...found.slice(0, SHOWN).map(option),
-      more > 0 ? el('option', { value: '', disabled: true }, t('md.mapping_more', { n: num(more) })) : null);
-    const first = query.trim() ? found.slice(0, SHOWN).find((c) => !owner(c)) : null;
-    adder.value = first || '';
-  }
-  function searchField(adder, id, cls, mine, add) {
-    return el('input', { type: 'search', id: `${id}-q`, class: 'md-map-search', placeholder: t('md.mapping_search'),
-      'aria-label': tn('md.mapping_search_label', st.categories.length, { cls }), autocomplete: 'off',
-      oninput: (e) => fillMatches(adder, e.target.value, mine),
-      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
-  }
-  function mapRow(cls, k) {
-    const id = `${idPrefix}-${k}`;
-    const mine = st.map[cls] || [];
-    const many = st.categories.length > MANY;
-    const adder = el('select', { id, class: 'tr-select md-map-add' });
-    if (many) fillMatches(adder, '', mine);
-    else fill(adder, el('option', { value: '' }, t('md.mapping_add')), ...st.categories.filter((c) => !mine.includes(c)).map(option));
-    const back = many ? `${id}-q` : id;   // where the focus goes back after a change
-    const add = () => { if (adder.value) setCategories(cls, [...mine, adder.value], back); else (many ? document.getElementById(back) : adder).focus(); };
-    const search = many ? searchField(adder, id, cls, mine, add) : null;
-    const chips = mine.length
-      ? el('ul', { class: 'chips md-map-chips', 'aria-label': t('md.mapping_of', { cls }) }, ...mine.map((c) => el('li', { class: 'chip' }, c,
-        el('button', { type: 'button', class: 'chip-x', 'aria-label': t('md.mapping_remove', { category: c, cls }), onclick: () => setCategories(cls, mine.filter((x) => x !== c), id) }, icon('close', 12)))))
-      : el('p', { class: 'muted md-map-none' }, t('md.mapping_unused'));
-    const clear = mine.length
-      ? el('button', { type: 'button', class: 'btn small md-map-clear', 'aria-label': t('md.mapping_clear_label', { cls }), onclick: () => setCategories(cls, [], id) }, t('md.mapping_clear'))
-      : null;
-    const addBtn = el('button', { type: 'button', class: 'btn small md-map-addbtn', 'aria-label': t('md.mapping_add_label', { cls }),
-      onclick: add }, t('md.mapping_add_button'));
-    return el('div', { class: 'md-map-row' }, el('label', { for: back }, cls),
-      el('div', { class: 'md-map-cell' }, el('div', { class: 'md-map-chipline' }, chips, clear), search, el('div', { class: 'md-map-tools' }, adder, addBtn)));
-  }
-  function drawRows() {
-    fill(rows, ...projectClasses.map(mapRow));
-    line.textContent = summary();
-  }
-  function draw() {
-    line = el('span', null, summary());
-    rows = el('div', { class: 'md-map-rows' });
-    drawRows();
-    const box = el('details', { class: 'md-map', open: st.open || !linked() },
-      el('summary', null, line, el('span', { class: 'md-map-review' }, t('md.mapping_review'))), rows);
-    box.addEventListener('toggle', () => { st.open = box.open; });
-    fill(node, el('p', { class: 'hint' }, t('md.mapping_help')), box);
-  }
-  draw();
+  const fm = { categories, projectClasses, initial, onChange, idPrefix };
+  fm.optionFn = (c) => option(fm, c);
+  fm.mapRowFn = (cls, k) => mapRow(fm, cls, k);
+
+  mappingEditorStage1(fm);
   return {
-    node,
+    node: fm.node,
     /** {category: class} of every chip. */
     mapping() {
       const out = {};
-      for (const [cls, froms] of Object.entries(st.map)) for (const from of froms) out[from] = cls;
+      for (const [cls, froms] of Object.entries(fm.st.map)) for (const from of froms) out[from] = cls;
       return out;
     },
-    clash: () => findClash(st.map),
+    clash: () => findClash(fm.st.map),
     /** Show other categories (another model), with their own starting mapping. */
     reset(newCategories, newInitial) {
-      st.categories = newCategories || [];
-      st.map = byClass(newInitial);
-      draw();
+      fm.st.categories = newCategories || [];
+      fm.st.map = byClass(newInitial);
+      draw(fm);
     },
   };
+}
+
+function mappingEditorStage1(fm) {
+  fm.st = { categories: fm.categories || [], map: byClass(fm.initial), open: false };
+  fm.node = el('div', { class: 'md-map' });
+  fm.rows = null;
+  fm.line = null;
+  draw(fm);
+}
+
+function linked(fm) {
+  return fm.projectClasses.filter((cls) => (fm.st.map[cls] || []).length).length;
+}
+function summary(fm) {
+  return t('md.mapping_summary', { n: num(linked(fm)), total: num(fm.projectClasses.length) });
+}
+function owner(fm, category) {
+  return Object.keys(fm.st.map).find((cls) => fm.st.map[cls].includes(category)) || null;
+}
+function setCategories(fm, cls, list, focusId) {
+  fm.st.map[cls] = list;
+  drawRows(fm);
+  fm.onChange();
+  const again = document.getElementById(focusId);
+  if (again) again.focus();
+}
+function option(fm, c) {
+  const other = owner(fm, c);
+  return el('option', { value: c, disabled: !!other }, other ? t('md.mapping_used', { category: c, cls: other }) : c);
+}
+/* the list of a row with many categories: the matches of the search, the first free one chosen */
+function fillMatches(fm, adder, query, mine) {
+  const found = matchCategories(fm.st.categories, query, mine);
+  const more = found.length - SHOWN;
+  fill(adder, el('option', { value: '' }, t(found.length ? 'md.mapping_add' : 'md.mapping_no_match')),
+    ...found.slice(0, SHOWN).map(fm.optionFn),
+    more > 0 ? el('option', { value: '', disabled: true }, t('md.mapping_more', { n: num(more) })) : null);
+  const first = query.trim() ? found.slice(0, SHOWN).find((c) => !owner(fm, c)) : null;
+  adder.value = first || '';
+}
+function searchField(fm, adder, id, cls, mine, add) {
+  return el('input', { type: 'search', id: `${id}-q`, class: 'md-map-search', placeholder: t('md.mapping_search'),
+    'aria-label': tn('md.mapping_search_label', fm.st.categories.length, { cls }), autocomplete: 'off',
+    oninput: (e) => fillMatches(fm, adder, e.target.value, mine),
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } } });
+}
+function mapRow(fm, cls, k) {
+  const id = `${fm.idPrefix}-${k}`;
+  const mine = fm.st.map[cls] || [];
+  const many = fm.st.categories.length > MANY;
+  const adder = el('select', { id, class: 'tr-select md-map-add' });
+  if (many) fillMatches(fm, adder, '', mine);
+  else fill(adder, el('option', { value: '' }, t('md.mapping_add')), ...fm.st.categories.filter((c) => !mine.includes(c)).map(fm.optionFn));
+  const back = many ? `${id}-q` : id;   // where the focus goes back after a change
+  const add = () => { if (adder.value) setCategories(fm, cls, [...mine, adder.value], back); else (many ? document.getElementById(back) : adder).focus(); };
+  const search = many ? searchField(fm, adder, id, cls, mine, add) : null;
+  const chips = mine.length
+    ? el('ul', { class: 'chips md-map-chips', 'aria-label': t('md.mapping_of', { cls }) }, ...mine.map((c) => el('li', { class: 'chip' }, c,
+      el('button', { type: 'button', class: 'chip-x', 'aria-label': t('md.mapping_remove', { category: c, cls }), onclick: () => setCategories(fm, cls, mine.filter((x) => x !== c), id) }, icon('close', 12)))))
+    : el('p', { class: 'muted md-map-none' }, t('md.mapping_unused'));
+  const clear = mine.length
+    ? el('button', { type: 'button', class: 'btn small md-map-clear', 'aria-label': t('md.mapping_clear_label', { cls }), onclick: () => setCategories(fm, cls, [], id) }, t('md.mapping_clear'))
+    : null;
+  const addBtn = el('button', { type: 'button', class: 'btn small md-map-addbtn', 'aria-label': t('md.mapping_add_label', { cls }),
+    onclick: add }, t('md.mapping_add_button'));
+  return el('div', { class: 'md-map-row' }, el('label', { for: back }, cls),
+    el('div', { class: 'md-map-cell' }, el('div', { class: 'md-map-chipline' }, chips, clear), search, el('div', { class: 'md-map-tools' }, adder, addBtn)));
+}
+function drawRows(fm) {
+  fill(fm.rows, ...fm.projectClasses.map(fm.mapRowFn));
+  fm.line.textContent = summary(fm);
+}
+function draw(fm) {
+  fm.line = el('span', null, summary(fm));
+  fm.rows = el('div', { class: 'md-map-rows' });
+  drawRows(fm);
+  const box = el('details', { class: 'md-map', open: fm.st.open || !linked(fm) },
+    el('summary', null, fm.line, el('span', { class: 'md-map-review' }, t('md.mapping_review'))), fm.rows);
+  box.addEventListener('toggle', () => { fm.st.open = box.open; });
+  fill(fm.node, el('p', { class: 'hint' }, t('md.mapping_help')), box);
 }

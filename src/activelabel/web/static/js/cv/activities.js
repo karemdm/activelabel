@@ -59,7 +59,8 @@ function stage1(fm) {
      each read of the queue (the sidebar's own loop, every 15 s while its panel is closed) reads the project's jobs
      once when this loop is idle, so the strip and the overview's activity card see it within one cycle (#861) */
   fm.shown = false;
-  document.addEventListener(QUEUE_ROWS, () => onQueueRead(fm));
+  fm.onQueueRead = () => onQueueRead(fm);   // one function, so the page can stop listening when it is left
+  document.addEventListener(QUEUE_ROWS, fm.onQueueRead);
 }
 
 /* the toasts stack above the strip, never over it (#868): its height, with a gap, while it shows */
@@ -316,7 +317,7 @@ function pollJobs(fm) {
 }
 function onQueueRead(fm) {
   fm.shown = fm.shown || fm.jobsBox.isConnected;
-  if (fm.shown && !fm.jobsBox.isConnected) { document.removeEventListener(QUEUE_ROWS, () => onQueueRead(fm)); return; }   // the page was left
+  if (fm.shown && !fm.jobsBox.isConnected) { document.removeEventListener(QUEUE_ROWS, fm.onQueueRead); return; }   // the page was left
   if (!fm.poller.running) pollJobs(fm);
 }
 async function jobStarted(fm, job) {

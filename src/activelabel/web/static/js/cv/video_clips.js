@@ -91,189 +91,191 @@ export function parseDistance(text) {
 /** The video block. `page` gives {projectId, ctx, jobStarted, onChange, openImages}; `onChange()` is called after frames
  *  were excluded or restored, `openImages(ids, text)` shows those frames in the gallery. Returns {node, load}. */
 export function videoClipsBlock(page) {
-  const { projectId, ctx, jobStarted, onChange, openImages } = page;
-  const node = el('section', { class: 'vclips', 'aria-labelledby': 'h-vclips', hidden: true });
-  const timelines = new Map();  // video id -> the timeline answer, once loaded
-  const opened = new Set();     // videos whose timeline is open (kept when the block is drawn again)
-  const listed = new Set();     // videos whose list of clips with objects is open (kept the same way)
-  let distance = null;
-  let distanceText = '';
-  let distanceError = false;
-  let videos = [];
+  const fm = { page };
+  fm.cardFn = (video) => card(fm, video);
+  fm.loadFn = () => load(fm);
 
-  const base = `/projects/${projectId}/curation/video`;
-  const query = () => (distance == null ? '' : `?distance=${encodeURIComponent(distance)}`);
+  videoClipsBlockStage1(fm);
+  return { node: fm.node, load: fm.loadFn };
+}
 
-  async function load() {
-    let data;
-    try {
-      data = await api('GET', `${base}${query()}`);
-    } catch (err) {
-      if (err.status !== 404) toastError(err);
-      return;
-    }
-    videos = (data && data.videos) || [];
-    timelines.clear();
-    draw();
+function videoClipsBlockStage1(fm) {
+  fm.projectId = fm.page.projectId;
+  fm.ctx = fm.page.ctx;
+  fm.jobStarted = fm.page.jobStarted;
+  fm.onChange = fm.page.onChange;
+  fm.openImages = fm.page.openImages;
+  fm.node = el('section', { class: 'vclips', 'aria-labelledby': 'h-vclips', hidden: true });
+  fm.timelines = new Map(); // video id -> the timeline answer, once loaded
+  fm.opened = new Set(); // videos whose timeline is open (kept when the block is drawn again)
+  fm.listed = new Set(); // videos whose list of clips with objects is open (kept the same way)
+  fm.distance = null;
+  fm.distanceText = '';
+  fm.distanceError = false;
+  fm.videos = [];
+  fm.base = `/projects/${fm.projectId}/curation/video`;
+}
+
+function query(fm) {
+  return (fm.distance == null ? '' : `?distance=${encodeURIComponent(fm.distance)}`);
+}
+async function load(fm) {
+  let data;
+  try {
+    data = await api('GET', `${fm.base}${query(fm)}`);
+  } catch (err) {
+    if (err.status !== 404) toastError(err);
+    return;
   }
-
-  /** Brings back the frames an earlier version excluded by thinning, after a count and a confirmation. */
-  async function restore(video, clip) {
-    const body = { clip, distance };
-    try {
-      const plan = await api('POST', `${base}/${video.id}/restore`, { json: { ...body, apply: false } });
-      if (!plan.count) { toast(t('vclip.nothing_to_restore'), 'info', 4000); return; }
-      const ok = await confirmDialog({
-        title: t('vclip.restore_title'),
-        text: tn('vclip.restore_text', plan.count),
-        confirmLabel: t('vclip.restore'),
-      });
-      if (!ok) return;
-      const done = await api('POST', `${base}/${video.id}/restore`, { json: { ...body, apply: true } });
-      toast(tn('vclip.restored_n', done.changed), 'success', 5000);
-      if (onChange) onChange();
-      await load();
-    } catch (err) { toastError(err); }
-  }
-
-  async function showTimeline(video, box) {
-    if (!timelines.has(video.id)) {
-      try {
-        timelines.set(video.id, await api('GET', `${base}/${video.id}${query()}`));
-      } catch (err) { toastError(err); return; }
-    }
-    const groups = byClip(buckets(timelines.get(video.id).frames));
-    fill(box, el('div', { class: 'vstrip', role: 'img', 'aria-label': t('vclip.strip_label', { name: video.name }) },
-      ...groups.map((g) => el('span', { class: 'vstrip-clip', title: t('vclip.clip_n', { n: g.clip + 1 }) },
-        ...g.cells.map((c) => el('span', {
-          class: `vcell${c.excluded === c.count ? ' is-excluded' : ''}${c.issues ? ' has-issue' : ''}${c.uniqueness == null ? ' no-score' : ''}`,
-          style: c.uniqueness == null ? null : `--u:${Math.max(0, Math.min(1, c.uniqueness))}`,
-          title: cellTitle(c),
-        }))))),
-    el('p', { class: 'hint' }, t('vclip.strip_help')));
-  }
-
-  function controls(video) {
-    if (!video.excluded) return null;
-    return el('div', { class: 'vclip-controls' },
-      el('button', { type: 'button', class: 'btn', onclick: once(() => restore(video, null)) }, t('vclip.restore_all')));
-  }
-
-  function clipRow(video, clip) {
-    return el('tr', null,
-      el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
-      el('th', { scope: 'row' }, t('vclip.clip_n', { n: clip.index + 1 })),
-      el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
-      el('td', null, num(clip.active), clip.excluded ? el('span', { class: 'muted' }, ` / ${num(clip.count)}`) : null),
-      el('td', null, num(clip.near_duplicates)),
-      el('td', null, clip.uniqueness == null ? '—' : nf2.format(clip.uniqueness)),
-      el('td', null, el('div', { class: 'vclip-actions' },
-        clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => restore(video, clip.index)) }, t('vclip.restore_clip')) : null)));
-  }
-
-  async function openVideos(view) {
-    if (sayFiftyoneMissing()) return;
-    const tab = ctx ? reserveTab(t('cur.fo_waiting')) : null;
-    try {
-      const job = await api('POST', `${base}/fiftyone`, { json: { view } });
-      if (job && job.id && ctx) ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
-      toast(t('cur.fo_starting'), 'info', 4000);
-      if (jobStarted) await jobStarted(job);
-    } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
-  }
-
-  function objectRow(video, clip) {
-    return el('tr', null,
-      el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
-      el('th', { scope: 'row' }, clip.label),
-      el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
-      el('td', null, num(clip.count)),
-      el('td', null, num(clip.objects), clip.preannotations ? el('span', { class: 'muted' }, ` · ${tn('vclip.pre_n', clip.preannotations)}`) : null),
-      el('td', null, el('div', { class: 'vclip-actions' },
-        el('button', { type: 'button', class: 'btn small', 'data-act': 'vclip-gallery', onclick: () => openImages(clip.ids, objectChip(video, clip)) }, t('vclip.open_gallery')),
-        fiftyoneButton(el('button', {
-          type: 'button', class: 'btn small', title: t('vclip.fo_class_title', { label: clip.label }), onclick: once(() => openVideos(classView(clip.label))),
-        }, t('vclip.fo_class'))))));
-  }
-
-  function objectsPart(video) {
-    const objects = video.objects || [];
-    return el('details', {
-      class: 'vclip-details vclip-objects',
-      open: listed.has(video.id),
-      ontoggle: (e) => { if (e.target.open) listed.add(video.id); else listed.delete(video.id); },
-    },
-      el('summary', null, t('vclip.objects_title', { n: num(objects.length) })),
-      el('p', { class: 'hint' }, objects.length ? t('vclip.objects_help') : t('vclip.objects_none')),
-      objects.length ? el('div', { class: 'table-wrap' },
-        el('table', { class: 'vclip-table' },
-          el('thead', null, el('tr', null,
-            el('th', null, ''), el('th', null, t('vclip.col_class')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_count')),
-            el('th', null, t('vclip.col_objects')), el('th', null, ''))),
-          el('tbody', null, ...objects.map((c) => objectRow(video, c))))) : null);
-  }
-
-  function card(video) {
-    const box = el('div', { class: 'vclip-timeline' });
-    const details = el('details', {
-      class: 'vclip-details',
-      open: opened.has(video.id),
-      ontoggle: (e) => {
-        if (e.target.open) { opened.add(video.id); showTimeline(video, box); } else opened.delete(video.id);
-      },
-    }, el('summary', null, t('vclip.timeline')), box);
-    const basis = t(`vclip.basis.${video.basis}`);
-    return el('article', { class: 'vclip-card' },
-      el('h4', null, video.name),
-      el('p', { class: 'muted vclip-stats' },
-        t('vclip.stats', {
-          frames: num(video.frames), active: num(video.active), excluded: num(video.excluded), clips: num(video.clips.length),
-          dups: num(video.near_duplicates), uniq: video.uniqueness == null ? '—' : nf2.format(video.uniqueness),
-        }),
-        video.fps ? ` · ${t('vclip.fps', { fps: nf1.format(video.fps) })}` : '', ` · ${basis}`),
-      video.basis === 'none' ? el('p', { class: 'sim-note' }, t('vclip.no_signal')) : null,
-      controls(video),
-      details,
-      el('div', { class: 'table-wrap' },
-        el('table', { class: 'vclip-table' },
-          el('thead', null, el('tr', null,
-            el('th', null, ''), el('th', null, t('vclip.col_clip')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_active')),
-            el('th', null, t('vclip.col_dups')), el('th', null, t('vclip.col_uniq')), el('th', null, ''))),
-          el('tbody', null, ...video.clips.map((c) => clipRow(video, c))))),
-      objectsPart(video));
-  }
-
-  function applyDistance(text) {
-    distanceText = text;
-    const value = parseDistance(text);
-    distanceError = Number.isNaN(value);
-    if (distanceError) { draw(); return; }
-    distance = value;
-    load();
-  }
-
-  function draw() {
-    node.hidden = videos.length === 0;
-    if (node.hidden) { fill(node); return; }
-    const input = el('input', {
-      id: 'vclip-distance', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: distanceText,
-      placeholder: t('vclip.distance_default'), 'aria-invalid': distanceError ? 'true' : null, 'aria-describedby': 'vclip-distance-help',
+  fm.videos = (data && data.videos) || [];
+  fm.timelines.clear();
+  draw(fm);
+}
+/** Brings back the frames an earlier version excluded by thinning, after a count and a confirmation. */
+async function restore(fm, video, clip) {
+  const body = { clip, distance: fm.distance };
+  try {
+    const plan = await api('POST', `${fm.base}/${video.id}/restore`, { json: { ...body, apply: false } });
+    if (!plan.count) { toast(t('vclip.nothing_to_restore'), 'info', 4000); return; }
+    const ok = await confirmDialog({
+      title: t('vclip.restore_title'),
+      text: tn('vclip.restore_text', plan.count),
+      confirmLabel: t('vclip.restore'),
     });
-    fill(node,
-      el('h3', { id: 'h-vclips' }, t('vclip.title')),
-      el('p', { class: 'muted' }, t('vclip.intro')),
-      el('div', { class: 'vclip-controls' },
-        fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openVideos(FRAMES_VIEW)) }, t('vclip.fo_frames'))),
-        fiftyoneButton(el('button', {
-          type: 'button', class: 'btn', disabled: !videos.some((v) => (v.objects || []).length), onclick: once(() => openVideos(OBJECTS_VIEW)),
-        }, t('vclip.fo_clips')))),
-      el('form', { class: 'vclip-distance', novalidate: true, onsubmit: (e) => { e.preventDefault(); applyDistance(input.value); } },
-        el('label', { for: 'vclip-distance' }, t('vclip.distance_label')), input,
-        el('button', { type: 'submit', class: 'btn' }, t('vclip.distance_apply'))),
-      el('p', { class: distanceError ? 'tr-form-error' : 'hint', id: 'vclip-distance-help', role: distanceError ? 'alert' : null },
-        distanceError ? t('vclip.distance_invalid') : t('vclip.distance_help')),
-      ...videos.map(card));
+    if (!ok) return;
+    const done = await api('POST', `${fm.base}/${video.id}/restore`, { json: { ...body, apply: true } });
+    toast(tn('vclip.restored_n', done.changed), 'success', 5000);
+    if (fm.onChange) fm.onChange();
+    await load(fm);
+  } catch (err) { toastError(err); }
+}
+async function showTimeline(fm, video, box) {
+  if (!fm.timelines.has(video.id)) {
+    try {
+      fm.timelines.set(video.id, await api('GET', `${fm.base}/${video.id}${query(fm)}`));
+    } catch (err) { toastError(err); return; }
   }
-
-  return { node, load };
+  const groups = byClip(buckets(fm.timelines.get(video.id).frames));
+  fill(box, el('div', { class: 'vstrip', role: 'img', 'aria-label': t('vclip.strip_label', { name: video.name }) },
+    ...groups.map((g) => el('span', { class: 'vstrip-clip', title: t('vclip.clip_n', { n: g.clip + 1 }) },
+      ...g.cells.map((c) => el('span', {
+        class: `vcell${c.excluded === c.count ? ' is-excluded' : ''}${c.issues ? ' has-issue' : ''}${c.uniqueness == null ? ' no-score' : ''}`,
+        style: c.uniqueness == null ? null : `--u:${Math.max(0, Math.min(1, c.uniqueness))}`,
+        title: cellTitle(c),
+      }))))),
+  el('p', { class: 'hint' }, t('vclip.strip_help')));
+}
+function controls(fm, video) {
+  if (!video.excluded) return null;
+  return el('div', { class: 'vclip-controls' },
+    el('button', { type: 'button', class: 'btn', onclick: once(() => restore(fm, video, null)) }, t('vclip.restore_all')));
+}
+function clipRow(fm, video, clip) {
+  return el('tr', null,
+    el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${fm.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
+    el('th', { scope: 'row' }, t('vclip.clip_n', { n: clip.index + 1 })),
+    el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
+    el('td', null, num(clip.active), clip.excluded ? el('span', { class: 'muted' }, ` / ${num(clip.count)}`) : null),
+    el('td', null, num(clip.near_duplicates)),
+    el('td', null, clip.uniqueness == null ? '—' : nf2.format(clip.uniqueness)),
+    el('td', null, el('div', { class: 'vclip-actions' },
+      clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => restore(fm, video, clip.index)) }, t('vclip.restore_clip')) : null)));
+}
+async function openVideos(fm, view) {
+  if (sayFiftyoneMissing()) return;
+  const tab = fm.ctx ? reserveTab(t('cur.fo_waiting')) : null;
+  try {
+    const job = await api('POST', `${fm.base}/fiftyone`, { json: { view } });
+    if (job && job.id && fm.ctx) fm.ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
+    toast(t('cur.fo_starting'), 'info', 4000);
+    if (fm.jobStarted) await fm.jobStarted(job);
+  } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
+}
+function objectRow(fm, video, clip) {
+  return el('tr', null,
+    el('td', null, el('img', { class: 'vclip-thumb', src: `/api/projects/${fm.projectId}/images/${clip.image}/thumb`, alt: '', loading: 'lazy', width: '64', height: '64' })),
+    el('th', { scope: 'row' }, clip.label),
+    el('td', null, frameRange(clip), clip.start != null ? ` · ${clock(clip.start)}` : ''),
+    el('td', null, num(clip.count)),
+    el('td', null, num(clip.objects), clip.preannotations ? el('span', { class: 'muted' }, ` · ${tn('vclip.pre_n', clip.preannotations)}`) : null),
+    el('td', null, el('div', { class: 'vclip-actions' },
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'vclip-gallery', onclick: () => fm.openImages(clip.ids, objectChip(video, clip)) }, t('vclip.open_gallery')),
+      fiftyoneButton(el('button', {
+        type: 'button', class: 'btn small', title: t('vclip.fo_class_title', { label: clip.label }), onclick: once(() => openVideos(fm, classView(clip.label))),
+      }, t('vclip.fo_class'))))));
+}
+function objectsPart(fm, video) {
+  const objects = video.objects || [];
+  return el('details', {
+    class: 'vclip-details vclip-objects',
+    open: fm.listed.has(video.id),
+    ontoggle: (e) => { if (e.target.open) fm.listed.add(video.id); else fm.listed.delete(video.id); },
+  },
+    el('summary', null, t('vclip.objects_title', { n: num(objects.length) })),
+    el('p', { class: 'hint' }, objects.length ? t('vclip.objects_help') : t('vclip.objects_none')),
+    objects.length ? el('div', { class: 'table-wrap' },
+      el('table', { class: 'vclip-table' },
+        el('thead', null, el('tr', null,
+          el('th', null, ''), el('th', null, t('vclip.col_class')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_count')),
+          el('th', null, t('vclip.col_objects')), el('th', null, ''))),
+        el('tbody', null, ...objects.map((c) => objectRow(fm, video, c))))) : null);
+}
+function card(fm, video) {
+  const box = el('div', { class: 'vclip-timeline' });
+  const details = el('details', {
+    class: 'vclip-details',
+    open: fm.opened.has(video.id),
+    ontoggle: (e) => {
+      if (e.target.open) { fm.opened.add(video.id); showTimeline(fm, video, box); } else fm.opened.delete(video.id);
+    },
+  }, el('summary', null, t('vclip.timeline')), box);
+  const basis = t(`vclip.basis.${video.basis}`);
+  return el('article', { class: 'vclip-card' },
+    el('h4', null, video.name),
+    el('p', { class: 'muted vclip-stats' },
+      t('vclip.stats', {
+        frames: num(video.frames), active: num(video.active), excluded: num(video.excluded), clips: num(video.clips.length),
+        dups: num(video.near_duplicates), uniq: video.uniqueness == null ? '—' : nf2.format(video.uniqueness),
+      }),
+      video.fps ? ` · ${t('vclip.fps', { fps: nf1.format(video.fps) })}` : '', ` · ${basis}`),
+    video.basis === 'none' ? el('p', { class: 'sim-note' }, t('vclip.no_signal')) : null,
+    controls(fm, video),
+    details,
+    el('div', { class: 'table-wrap' },
+      el('table', { class: 'vclip-table' },
+        el('thead', null, el('tr', null,
+          el('th', null, ''), el('th', null, t('vclip.col_clip')), el('th', null, t('vclip.col_frames')), el('th', null, t('vclip.col_active')),
+          el('th', null, t('vclip.col_dups')), el('th', null, t('vclip.col_uniq')), el('th', null, ''))),
+        el('tbody', null, ...video.clips.map((c) => clipRow(fm, video, c))))),
+    objectsPart(fm, video));
+}
+function applyDistance(fm, text) {
+  fm.distanceText = text;
+  const value = parseDistance(text);
+  fm.distanceError = Number.isNaN(value);
+  if (fm.distanceError) { draw(fm); return; }
+  fm.distance = value;
+  load(fm);
+}
+function draw(fm) {
+  fm.node.hidden = fm.videos.length === 0;
+  if (fm.node.hidden) { fill(fm.node); return; }
+  const input = el('input', {
+    id: 'vclip-distance', type: 'text', inputmode: 'decimal', autocomplete: 'off', value: fm.distanceText,
+    placeholder: t('vclip.distance_default'), 'aria-invalid': fm.distanceError ? 'true' : null, 'aria-describedby': 'vclip-distance-help',
+  });
+  fill(fm.node,
+    el('h3', { id: 'h-vclips' }, t('vclip.title')),
+    el('p', { class: 'muted' }, t('vclip.intro')),
+    el('div', { class: 'vclip-controls' },
+      fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openVideos(fm, FRAMES_VIEW)) }, t('vclip.fo_frames'))),
+      fiftyoneButton(el('button', {
+        type: 'button', class: 'btn', disabled: !fm.videos.some((v) => (v.objects || []).length), onclick: once(() => openVideos(fm, OBJECTS_VIEW)),
+      }, t('vclip.fo_clips')))),
+    el('form', { class: 'vclip-distance', novalidate: true, onsubmit: (e) => { e.preventDefault(); applyDistance(fm, input.value); } },
+      el('label', { for: 'vclip-distance' }, t('vclip.distance_label')), input,
+      el('button', { type: 'submit', class: 'btn' }, t('vclip.distance_apply'))),
+    el('p', { class: fm.distanceError ? 'tr-form-error' : 'hint', id: 'vclip-distance-help', role: fm.distanceError ? 'alert' : null },
+      fm.distanceError ? t('vclip.distance_invalid') : t('vclip.distance_help')),
+    ...fm.videos.map(fm.cardFn));
 }

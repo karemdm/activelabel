@@ -86,51 +86,58 @@ export function confusionTable(confusion, kind = 'detection') {
 
 /** The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws. */
 export function evaluationStore(projectId, onChange) {
-  const states = new Map();
-  const tta = new Set();  // the models whose next evaluation uses test-time augmentation
-  let activeModel = null;
-  const url = (n, tail = '') => `/projects/${projectId}/models/${n}/evaluation${tail}`;
+  const fm = { projectId, onChange };
+  fm.loadOneFn = (n) => loadOne(fm, n);
 
-  /* every answer says which model is being evaluated now */
-  function keep(n, s) {
-    states.set(n, s || {});
-    activeModel = s && s.active != null ? s.active : null;
-  }
-
-  async function loadOne(n) {
-    try {
-      keep(n, await api('GET', url(n)));
-    } catch (err) { if (err.status !== 404) toastError(err); }
-  }
-
+  evaluationStoreStage1(fm);
   return {
-    get: (n) => states.get(n) || {},
+    get: (n) => fm.states.get(n) || {},
     /** The model being evaluated now (any), or null. */
-    active: () => activeModel,
+    active: () => fm.activeModel,
     /** What the cards show, to know when to draw them again. */
-    signature: () => JSON.stringify([...states]) + String(activeModel),
+    signature: () => JSON.stringify([...fm.states]) + String(fm.activeModel),
     /** Whether an evaluation is queued or running (the page keeps polling). */
-    busy: () => [...states.values()].some(running),
+    busy: () => [...fm.states.values()].some(running),
     /** Reads the states of models not read yet and of the running ones. */
     async sync(numbers) {
-      for (const n of [...states.keys()]) if (!numbers.includes(n)) states.delete(n);
-      await Promise.all(numbers.filter((n) => !states.has(n) || running(states.get(n))).map(loadOne));
+      for (const n of [...fm.states.keys()]) if (!numbers.includes(n)) fm.states.delete(n);
+      await Promise.all(numbers.filter((n) => !fm.states.has(n) || running(fm.states.get(n))).map(fm.loadOneFn));
     },
     /** Whether the next evaluation of model `n` uses test-time augmentation (off until chosen). */
-    tta: (n) => tta.has(n),
-    setTta(n, on) { if (on) tta.add(n); else tta.delete(n); },
+    tta: (n) => fm.tta.has(n),
+    setTta(n, on) { if (on) fm.tta.add(n); else fm.tta.delete(n); },
     async start(n) {
       try {
-        keep(n, await api('POST', url(n), { json: tta.has(n) ? { device: 'auto', tta: true } : { device: 'auto' } }));
+        keep(fm, n, await api('POST', url(fm, n), { json: fm.tta.has(n) ? { device: 'auto', tta: true } : { device: 'auto' } }));
         toast(t('md.eval_started'), 'info', 4000);
-      } catch (err) { toastError(err); await loadOne(n); }
-      onChange();
+      } catch (err) { toastError(err); await loadOne(fm, n); }
+      fm.onChange();
     },
     async cancel(n) {
-      try { keep(n, await api('POST', url(n, '/cancel'))); } catch (err) { toastError(err); }
-      onChange();
+      try { keep(fm, n, await api('POST', url(fm, n, '/cancel'))); } catch (err) { toastError(err); }
+      fm.onChange();
     },
   };
+}
+
+function evaluationStoreStage1(fm) {
+  fm.states = new Map();
+  fm.tta = new Set(); // the models whose next evaluation uses test-time augmentation
+  fm.activeModel = null;
+}
+
+function url(fm, n, tail = '') {
+  return `/projects/${fm.projectId}/models/${n}/evaluation${tail}`;
+}
+/* every answer says which model is being evaluated now */
+function keep(fm, n, s) {
+  fm.states.set(n, s || {});
+  fm.activeModel = s && s.active != null ? s.active : null;
+}
+async function loadOne(fm, n) {
+  try {
+    keep(fm, n, await api('GET', url(fm, n)));
+  } catch (err) { if (err.status !== 404) toastError(err); }
 }
 
 /** The "Evaluate" button of a model card, or its progress and Cancel while it runs. */

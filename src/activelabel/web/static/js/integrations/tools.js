@@ -94,46 +94,58 @@ export const imagesOf = (s) => (Array.isArray(s.images) ? s.images.length : Numb
 
 /** Read-only dialog with the tasks of the CVAT server, per project and the loose ones grouped by name. */
 export function openCvatAudit() {
-  const body = el('div', { class: 'audit-body', 'aria-live': 'polite' }, el('p', { class: 'muted' }, t('audit.loading')));
-  const dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('audit.title') },
+  const fm = {  };
+  fm.showFn = (data) => show(fm, data);
+
+  openCvatAuditStage1(fm);
+}
+
+function openCvatAuditStage1(fm) {
+  fm.body = el('div', { class: 'audit-body', 'aria-live': 'polite' }, el('p', { class: 'muted' }, t('audit.loading')));
+  fm.dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('audit.title') },
     el('div', { class: 'dialog-body' },
       el('h2', null, t('audit.title')),
       el('p', { class: 'muted' }, t('audit.intro')),
-      body,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.close')))));
-  const taskList = (tasks) => el('ul', { class: 'plain audit-tasks' }, ...tasks.map((x) => el('li', null,
-    isHttp(x.url) ? el('a', { href: x.url, target: '_blank', rel: 'noopener' }, x.name || `#${x.id}`) : el('span', null, x.name),
-    el('span', { class: 'muted small' }, tn('annotate.images_n', x.size)))));
-  const group = (summary, tasks) => el('details', { class: 'audit-group' },
-    el('summary', null, ...summary, el('span', { class: 'count' }, tn('audit.tasks_n', tasks.length))),
-    tasks.length ? taskList(tasks) : el('p', { class: 'muted small' }, t('audit.no_tasks')));
-  function show(data) {
-    const inProjects = data.projects.reduce((a, p) => a + p.tasks.length, 0);
-    const loose = data.loose.reduce((a, g) => a + g.tasks.length, 0);
-    fill(body,
-      ...(data.missing || []).map((what) => el('p', { class: 'report-line warn' }, icon('warning'), t('audit.missing', { what: tr(`audit.missing_${what}`, what) }))),   // an old CVAT lacks one of the lists
-      el('p', { class: 'audit-summary' }, [
-        tn('audit.summary_projects', data.projects.length),
-        tn('audit.summary_inprojects', inProjects),
-        tn('audit.summary_loose', loose),
-      ].join(' · ')),
-      el('h3', null, t('audit.projects')),
-      data.projects.length
-        ? el('div', { class: 'audit-groups' }, ...data.projects.map((p) => group([
-            el('span', { class: 'audit-name' }, p.name || `#${p.id}`),
-            p.linked_to ? el('span', { class: 'badge' }, icon('check', 14), t('audit.linked', { name: p.linked_to.name })) : null,
-          ], p.tasks)))
-        : el('p', { class: 'muted' }, t('audit.no_projects')),
-      el('h3', null, t('audit.loose')),
-      el('p', { class: 'muted small' }, t('audit.loose_help')),
-      data.loose.length
-        ? el('div', { class: 'audit-groups' }, ...data.loose.map((g) => group([el('code', null, g.pattern)], g.tasks)))
-        : el('p', { class: 'report-line ok' }, icon('check'), t('audit.no_loose')));
-  }
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.appendChild(dlg);
-  openModal(dlg);
-  api('GET', '/cvat/audit').then(show, (err) => fill(body, el('p', { class: 'test-result bad' }, icon('error'), err.message)));
+      fm.body,
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => fm.dlg.close() }, t('common.close')))));
+  fm.dlg.addEventListener('close', () => fm.dlg.remove());
+  document.body.appendChild(fm.dlg);
+  openModal(fm.dlg);
+  api('GET', '/cvat/audit').then(fm.showFn, (err) => fill(fm.body, el('p', { class: 'test-result bad' }, icon('error'), err.message)));
+}
+
+function taskList(tasks) {
+  return el('ul', { class: 'plain audit-tasks' }, ...tasks.map((x) => el('li', null,
+  isHttp(x.url) ? el('a', { href: x.url, target: '_blank', rel: 'noopener' }, x.name || `#${x.id}`) : el('span', null, x.name),
+  el('span', { class: 'muted small' }, tn('annotate.images_n', x.size)))));
+}
+function group(summary, tasks) {
+  return el('details', { class: 'audit-group' },
+  el('summary', null, ...summary, el('span', { class: 'count' }, tn('audit.tasks_n', tasks.length))),
+  tasks.length ? taskList(tasks) : el('p', { class: 'muted small' }, t('audit.no_tasks')));
+}
+function show(fm, data) {
+  const inProjects = data.projects.reduce((a, p) => a + p.tasks.length, 0);
+  const loose = data.loose.reduce((a, g) => a + g.tasks.length, 0);
+  fill(fm.body,
+    ...(data.missing || []).map((what) => el('p', { class: 'report-line warn' }, icon('warning'), t('audit.missing', { what: tr(`audit.missing_${what}`, what) }))),   // an old CVAT lacks one of the lists
+    el('p', { class: 'audit-summary' }, [
+      tn('audit.summary_projects', data.projects.length),
+      tn('audit.summary_inprojects', inProjects),
+      tn('audit.summary_loose', loose),
+    ].join(' · ')),
+    el('h3', null, t('audit.projects')),
+    data.projects.length
+      ? el('div', { class: 'audit-groups' }, ...data.projects.map((p) => group([
+          el('span', { class: 'audit-name' }, p.name || `#${p.id}`),
+          p.linked_to ? el('span', { class: 'badge' }, icon('check', 14), t('audit.linked', { name: p.linked_to.name })) : null,
+        ], p.tasks)))
+      : el('p', { class: 'muted' }, t('audit.no_projects')),
+    el('h3', null, t('audit.loose')),
+    el('p', { class: 'muted small' }, t('audit.loose_help')),
+    data.loose.length
+      ? el('div', { class: 'audit-groups' }, ...data.loose.map((g) => group([el('code', null, g.pattern)], g.tasks)))
+      : el('p', { class: 'report-line ok' }, icon('check'), t('audit.no_loose')));
 }
 
 /** Dialog to set up, test or forget a tool login. `entry` is the tool entry (or {}); `onChange` runs after a save or forget. */

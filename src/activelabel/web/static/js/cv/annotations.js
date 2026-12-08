@@ -377,26 +377,33 @@ function attributeBars(fm, counts) {
       classBars(fm, Object.entries(values).map(([value, count]) => ({ name: valueLabel(value), count })), name))));
 }
 function classBars(fm, classes, title = t('ann.classes_title'), colourOf = null) {
-  const max = Math.max(1, ...classes.map((c) => c.count || 0));
-  let all = false;
-  let query = '';
-  const list = el('ul', { class: 'bars' });
-  const more = el('button', { type: 'button', class: 'btn small', onclick: () => { all = !all; draw(); } });
-  const search = el('input', { type: 'search', class: 'bars-search', placeholder: t('ann.classes_search'), 'aria-label': t('ann.classes_search'), oninput: (e) => { query = e.target.value.trim().toLowerCase(); draw(); } });
-  search.hidden = classes.length <= BARS_SEARCH_FROM;
-  function draw() {
-    const found = query ? classes.filter((c) => c.name.toLowerCase().includes(query)) : classes;
-    const shown = query || all ? found : found.slice(0, BARS_SHOWN);
-    fill(list, ...shown.map((c) =>
-      el('li', null,
-        el('span', { class: 'bar-label', title: c.name }, c.name),
-        el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round(((c.count || 0) / max) * 100)}%${colourOf ? `;background:${colourOf(c.name)}` : ''}` })),
-        el('span', { class: 'bar-value' }, num(c.count || 0)))),
-      found.length ? null : el('li', { class: 'muted' }, t('ann.no_classes')));
-    more.hidden = !!query || classes.length <= BARS_SHOWN;
-    more.textContent = all ? t('ann.show_less') : t('ann.show_all', { n: num(classes.length) });
-  }
-  draw();
-  return el('div', { class: 'class-bars' }, el('div', { class: 'row-between' }, el('h4', null, title), search), list, more);
+  const fx = { fm, classes, title, colourOf };
+
+  classBarsStage1(fx);
+  return el('div', { class: 'class-bars' }, el('div', { class: 'row-between' }, el('h4', null, fx.title), fx.search), fx.list, fx.more);
+}
+
+function classBarsStage1(fx) {
+  fx.max = Math.max(1, ...fx.classes.map((c) => c.count || 0));
+  fx.all = false;
+  fx.query = '';
+  fx.list = el('ul', { class: 'bars' });
+  fx.more = el('button', { type: 'button', class: 'btn small', onclick: () => { fx.all = !fx.all; draw(fx); } });
+  fx.search = el('input', { type: 'search', class: 'bars-search', placeholder: t('ann.classes_search'), 'aria-label': t('ann.classes_search'), oninput: (e) => { fx.query = e.target.value.trim().toLowerCase(); draw(fx); } });
+  fx.search.hidden = fx.classes.length <= BARS_SEARCH_FROM;
+  draw(fx);
+}
+
+function draw(fx) {
+  const found = fx.query ? fx.classes.filter((c) => c.name.toLowerCase().includes(fx.query)) : fx.classes;
+  const shown = fx.query || fx.all ? found : found.slice(0, BARS_SHOWN);
+  fill(fx.list, ...shown.map((c) =>
+    el('li', null,
+      el('span', { class: 'bar-label', title: c.name }, c.name),
+      el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round(((c.count || 0) / fx.max) * 100)}%${fx.colourOf ? `;background:${fx.colourOf(c.name)}` : ''}` })),
+      el('span', { class: 'bar-value' }, num(c.count || 0)))),
+    found.length ? null : el('li', { class: 'muted' }, t('ann.no_classes')));
+  fx.more.hidden = !!fx.query || fx.classes.length <= BARS_SHOWN;
+  fx.more.textContent = fx.all ? t('ann.show_less') : t('ann.show_all', { n: num(fx.classes.length) });
 }
 function placeTabs(fm) { if (isRegression(fm)) fm.annTabs.hide('cvat'); }

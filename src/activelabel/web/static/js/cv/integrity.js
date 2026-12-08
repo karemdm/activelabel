@@ -71,77 +71,84 @@ export function versionsText(params) {
  * @param {function} [onRemoved] Called after images were removed (the gallery and counts redraw).
  */
 export function integrityCard(page, onRemoved = () => {}) {
-  const { ctx, jobStarted, kindActive, projectId } = page;
-  const base = `/projects/${projectId}/integrity`;
-  const result = el('div', { class: 'integrity-result', 'aria-live': 'polite' });
-  const button = el('button', { type: 'button', class: 'btn primary', onclick: () => run() }, icon('refresh', 16), t('integrity.check'));
-  const thumbsBtn = el('button', { type: 'button', class: 'btn', onclick: () => rebuildThumbnails() }, t('integrity.thumbs'));
-  let first = null;  // the check made when the tab is first shown
-  let rebuilding = false;
+  const fm = { page, onRemoved };
+  fm.runFn = () => run(fm);
 
-  /** "Remove records without file", shown only when the report has some. */
-  const removeButton = (count) => el('button', { type: 'button', class: 'btn danger', onclick: () => removeMissing(count) }, icon('trash', 16), t('integrity.remove'));
+  integrityCardStage1(fm);
+  return { node: fm.node, run: fm.runFn, showOnce: () => { fm.first = fm.first || run(fm); return fm.first; } };
+}
 
-  async function run() {
-    button.disabled = true;
-    fill(result, el('p', { class: 'muted' }, t('integrity.checking')));
-    try {
-      const report = await api('GET', base);
-      fill(result, ...reportNodes(report),
-        report.missing_files.length ? el('p', null, removeButton(report.missing_files.length)) : null);
-    } catch (err) {
-      fill(result);
-      toastError(err);
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  async function removeMissing(count) {
-    const ok = await confirmDialog({ title: t('integrity.remove_title'), text: tn('integrity.remove_text', count), confirmLabel: t('integrity.remove') });
-    if (!ok) return;
-    const send = (extra) => api('POST', `${base}/remove-missing`, { json: { confirm: true, ...extra } });
-    try {
-      let r;
-      try {
-        r = await send({});
-      } catch (err) {
-        if (err.code !== 'missing_used_by_versions') throw err;
-        const again = await confirmDialog({ title: t('integrity.remove_versions_title'), text: versionsText(err.params), confirmLabel: t('integrity.remove_versions_confirm') });
-        if (!again) return;
-        r = await send({ delete_versions: true });
-      }
-      toast(tn('integrity.removed', Number(r && r.deleted) || 0), 'success', 5000);
-      onRemoved(r);
-    } catch (err) {
-      toastError(err);
-    }
-    await run();
-  }
-
-  async function rebuildThumbnails() {
-    const ok = await confirmDialog({ title: t('integrity.thumbs_title'), text: t('integrity.thumbs_text'), confirmLabel: t('integrity.thumbs'), danger: false });
-    if (!ok) return;
-    try {
-      await jobStarted(await api('POST', `${base}/thumbnails`));
-      toast(t('integrity.thumbs_started'), 'info', 3000);
-    } catch (err) {
-      toastError(err);
-    }
-  }
-
+function integrityCardStage1(fm) {
+  fm.ctx = fm.page.ctx;
+  fm.jobStarted = fm.page.jobStarted;
+  fm.kindActive = fm.page.kindActive;
+  fm.projectId = fm.page.projectId;
+  fm.base = `/projects/${fm.projectId}/integrity`;
+  fm.result = el('div', { class: 'integrity-result', 'aria-live': 'polite' });
+  fm.button = el('button', { type: 'button', class: 'btn primary', onclick: () => run(fm) }, icon('refresh', 16), t('integrity.check'));
+  fm.thumbsBtn = el('button', { type: 'button', class: 'btn', onclick: () => rebuildThumbnails(fm) }, t('integrity.thumbs'));
+  fm.first = null; // the check made when the tab is first shown
+  fm.rebuilding = false;
   /* the thumbnails job: its button waits while it runs, and the report is read again when it ends */
-  ctx.watchers.push(() => {
-    const active = kindActive('rebuild_thumbnails');
-    thumbsBtn.disabled = active;
-    if (rebuilding && !active) run();
-    rebuilding = active;
+  fm.ctx.watchers.push(() => {
+    const active = fm.kindActive('rebuild_thumbnails');
+    fm.thumbsBtn.disabled = active;
+    if (fm.rebuilding && !active) run(fm);
+    fm.rebuilding = active;
   });
-
-  const node = el('div', { class: 'integrity' },
+  fm.node = el('div', { class: 'integrity' },
     el('h3', { class: 'section-title' }, t('integrity.title')),
     el('p', { class: 'muted' }, t('integrity.help')),
-    el('p', { class: 'integrity-actions' }, button, thumbsBtn),
-    result);
-  return { node, run, showOnce: () => { first = first || run(); return first; } };
+    el('p', { class: 'integrity-actions' }, fm.button, fm.thumbsBtn),
+    fm.result);
+}
+
+/** "Remove records without file", shown only when the report has some. */
+function removeButton(fm, count) {
+  return el('button', { type: 'button', class: 'btn danger', onclick: () => removeMissing(fm, count) }, icon('trash', 16), t('integrity.remove'));
+}
+async function run(fm) {
+  fm.button.disabled = true;
+  fill(fm.result, el('p', { class: 'muted' }, t('integrity.checking')));
+  try {
+    const report = await api('GET', fm.base);
+    fill(fm.result, ...reportNodes(report),
+      report.missing_files.length ? el('p', null, removeButton(fm, report.missing_files.length)) : null);
+  } catch (err) {
+    fill(fm.result);
+    toastError(err);
+  } finally {
+    fm.button.disabled = false;
+  }
+}
+async function removeMissing(fm, count) {
+  const ok = await confirmDialog({ title: t('integrity.remove_title'), text: tn('integrity.remove_text', count), confirmLabel: t('integrity.remove') });
+  if (!ok) return;
+  const send = (extra) => api('POST', `${fm.base}/remove-missing`, { json: { confirm: true, ...extra } });
+  try {
+    let r;
+    try {
+      r = await send({});
+    } catch (err) {
+      if (err.code !== 'missing_used_by_versions') throw err;
+      const again = await confirmDialog({ title: t('integrity.remove_versions_title'), text: versionsText(err.params), confirmLabel: t('integrity.remove_versions_confirm') });
+      if (!again) return;
+      r = await send({ delete_versions: true });
+    }
+    toast(tn('integrity.removed', Number(r && r.deleted) || 0), 'success', 5000);
+    fm.onRemoved(r);
+  } catch (err) {
+    toastError(err);
+  }
+  await run(fm);
+}
+async function rebuildThumbnails(fm) {
+  const ok = await confirmDialog({ title: t('integrity.thumbs_title'), text: t('integrity.thumbs_text'), confirmLabel: t('integrity.thumbs'), danger: false });
+  if (!ok) return;
+  try {
+    await fm.jobStarted(await api('POST', `${fm.base}/thumbnails`));
+    toast(t('integrity.thumbs_started'), 'info', 3000);
+  } catch (err) {
+    toastError(err);
+  }
 }

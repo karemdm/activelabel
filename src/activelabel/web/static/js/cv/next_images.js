@@ -49,220 +49,223 @@ export function choiceText(entry) {
 
 /** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate()}. Returns {node, load}. */
 export function nextImagesBlock(page, ways) {
-  const { ctx, projectId, jobStarted } = page;
-  const node = el('div', { class: 'al' });
-  const live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  let data = null;
-  let result = null;
-  let busy = false;
-  const form = { run: null, strategy: '', diversity: 'kcenter', count: '', emptyShare: 0 };
+  const fm = { page, ways };
+  fm.suggestFn = () => suggest(fm);
+  fm.openInImagesFn = () => openInImages(fm);
+  fm.sendToFiftyoneFn = () => sendToFiftyone(fm);
+  fm.reviewFn = () => review(fm);
+  fm.loadFn = () => load(fm);
 
-  const runOf = () => (data.runs || []).find((r) => r.number === form.run) || null;
-  const hasObjects = () => OBJECT_KINDS.includes((runOf() || {}).kind);
-  const canFiftyone = () => !fiftyoneMissing() && !!ctx.project && !['keypoints', 'regression'].includes(ctx.project.task);
+  nextImagesBlockStage1(fm);
+  return { node: fm.node, load: fm.loadFn };
+}
 
-  async function load() {
-    try {
-      data = await api('GET', `/projects/${projectId}/active-learning`);
-    } catch (err) {
-      if (err.status !== 404) toastError(err);
-      return;
-    }
-    if (form.run != null && !runOf()) form.run = null;
-    if (form.run == null && data.runs.length && !form.touched) form.run = data.runs[0].number;
-    const run = runOf();
-    if (run && !run.strategies.includes(form.strategy)) form.strategy = run.strategies[0] || '';
-    if (!data.embeddings) form.diversity = 'none';
-    else if (form.diversity === 'none' && !form.touched) form.diversity = 'kcenter';
-    if (!form.count) form.count = String(data.default_count);
-    draw();
+function nextImagesBlockStage1(fm) {
+  fm.ctx = fm.page.ctx;
+  fm.projectId = fm.page.projectId;
+  fm.jobStarted = fm.page.jobStarted;
+  fm.node = el('div', { class: 'al' });
+  fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
+  fm.data = null;
+  fm.result = null;
+  fm.busy = false;
+  fm.form = { run: null, strategy: '', diversity: 'kcenter', count: '', emptyShare: 0 };
+  draw(fm);
+}
+
+function runOf(fm) {
+  return (fm.data.runs || []).find((r) => r.number === fm.form.run) || null;
+}
+function hasObjects(fm) {
+  return OBJECT_KINDS.includes((runOf(fm) || {}).kind);
+}
+function canFiftyone(fm) {
+  return !fiftyoneMissing() && !!fm.ctx.project && !['keypoints', 'regression'].includes(fm.ctx.project.task);
+}
+async function load(fm) {
+  try {
+    fm.data = await api('GET', `/projects/${fm.projectId}/active-learning`);
+  } catch (err) {
+    if (err.status !== 404) toastError(err);
+    return;
   }
-
-  /** What keeps the suggestion from running, or null. */
-  function blocker() {
-    if (!data.pool) return t('al.all_done');
-    if (form.run == null && !data.embeddings) return t('al.needs_something');
-    if (form.run == null && form.diversity === 'none') return t('al.needs_diversity');
-    if (parseCount(form.count, data.max_count) == null) return t('al.count_invalid', { most: num(data.max_count) });
-    return null;
-  }
-
-  async function suggest() {
-    busy = true;
-    draw();
-    try {
-      const share = hasObjects() ? { empty_share: form.emptyShare } : {};
-      result = await api('POST', `/projects/${projectId}/active-learning/suggest`, { json: {
-        run: form.run, strategy: form.strategy, diversity: form.diversity, count: parseCount(form.count, data.max_count), ...share,
-      } });
-      result.choice = { run: form.run, strategy: result.strategy, diversity: form.diversity, ...(result.empty_share > 0 ? { empty_share: result.empty_share } : {}) };
-      live.textContent = tn('al.result', result.items.length, { pool: num(result.pool) });
-    } catch (err) {
-      toastError(err);
-    }
-    busy = false;
-    draw();
-  }
-
-  /** Keeps the batch as a round (the same batch twice is one round) and gives it back. */
-  async function startRound() {
-    const answer = await api('POST', `/projects/${projectId}/active-learning/rounds`, { json: {
-      images: result.items.map((x) => x.id), ...result.choice,
+  if (fm.form.run != null && !runOf(fm)) fm.form.run = null;
+  if (fm.form.run == null && fm.data.runs.length && !fm.form.touched) fm.form.run = fm.data.runs[0].number;
+  const run = runOf(fm);
+  if (run && !run.strategies.includes(fm.form.strategy)) fm.form.strategy = run.strategies[0] || '';
+  if (!fm.data.embeddings) fm.form.diversity = 'none';
+  else if (fm.form.diversity === 'none' && !fm.form.touched) fm.form.diversity = 'kcenter';
+  if (!fm.form.count) fm.form.count = String(fm.data.default_count);
+  draw(fm);
+}
+/** What keeps the suggestion from running, or null. */
+function blocker(fm) {
+  if (!fm.data.pool) return t('al.all_done');
+  if (fm.form.run == null && !fm.data.embeddings) return t('al.needs_something');
+  if (fm.form.run == null && fm.form.diversity === 'none') return t('al.needs_diversity');
+  if (parseCount(fm.form.count, fm.data.max_count) == null) return t('al.count_invalid', { most: num(fm.data.max_count) });
+  return null;
+}
+async function suggest(fm) {
+  fm.busy = true;
+  draw(fm);
+  try {
+    const share = hasObjects(fm) ? { empty_share: fm.form.emptyShare } : {};
+    fm.result = await api('POST', `/projects/${fm.projectId}/active-learning/suggest`, { json: {
+      run: fm.form.run, strategy: fm.form.strategy, diversity: fm.form.diversity, count: parseCount(fm.form.count, fm.data.max_count), ...share,
     } });
-    if (answer.new) toast(t('al.round_started', { n: answer.round.number }), 'success', 4000);
-    load();
-    return answer.round;
+    fm.result.choice = { run: fm.form.run, strategy: fm.result.strategy, diversity: fm.form.diversity, ...(fm.result.empty_share > 0 ? { empty_share: fm.result.empty_share } : {}) };
+    fm.live.textContent = tn('al.result', fm.result.items.length, { pool: num(fm.result.pool) });
+  } catch (err) {
+    toastError(err);
   }
-
-  async function openInImages() {
-    try {
-      const round = await startRound();
-      ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
-    } catch (err) { toastError(err); }
-  }
-
-  async function sendToFiftyone() {
-    if (sayFiftyoneMissing()) return;
-    const tab = reserveTab(t('cur.fo_waiting'));
-    try {
-      const round = await startRound();
-      const started = await api('POST', `/projects/${projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids: round.images } });
-      if (started && started.id) ctx.openWhenDone.set(started.id, tab); else dropTab(tab);
-      toast(t('al.fo_started'), 'info', 4000);
-      await jobStarted(started);
-    } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
-  }
-
-  async function openRound(entry) {
-    try {
-      const round = await api('GET', `/projects/${projectId}/active-learning/rounds/${entry.number}`);
-      ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
-    } catch (err) { toastError(err); }
-  }
-
-  async function review() {
-    try {
-      /* the least confident ones first, as many as a batch (their ids go in the address of the gallery) */
-      const items = ((await api('GET', `/projects/${projectId}/active-learning/review`)).items || []).slice(0, data.max_count);
-      if (!items.length) { toast(t('al.review_none'), 'info', 3000); load(); return; }
-      ways.openImages(items.map((x) => x.id), tn('al.chip_review', items.length));
-    } catch (err) { toastError(err); }
-  }
-
-  function field(id, label, control, hint) {
-    return el('div', { class: 'field' }, el('label', { for: id }, label), control, hint ? el('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
-  }
-
-  function formNode() {
-    const run = runOf();
-    const runSel = el('select', { id: 'al-run', class: 'tr-select', onchange: (e) => {
-      form.touched = true;
-      form.run = e.target.value === '' ? null : Number(e.target.value);
-      const r = runOf();
-      form.strategy = r ? r.strategies[0] || '' : '';
-      result = null;
-      draw();
-    } },
-    ...data.runs.map((r) => el('option', { value: String(r.number), selected: r.number === form.run }, runText(r))),
-    el('option', { value: '', selected: form.run == null }, t('al.run_none')));
-    const runHint = !data.runs.length ? t('al.no_runs') : run ? tn('al.run_scored', data.pool, { scored: num(run.scored) }) : t('al.run_none_help');
-    const strategySel = run && run.strategies.length
-      ? el('select', { id: 'al-strategy', class: 'tr-select', 'aria-describedby': 'al-strategy-hint', onchange: (e) => { form.strategy = e.target.value; result = null; draw(); } },
-        ...run.strategies.map((s) => el('option', { value: s, selected: s === form.strategy }, tr(`al.strategy.${s}`, s))))
-      : null;
-    const methodSel = el('select', { id: 'al-diversity', class: 'tr-select', 'aria-describedby': 'al-diversity-hint', onchange: (e) => { form.touched = true; form.diversity = e.target.value; result = null; draw(); } },
-      ...data.methods.map((m) => el('option', { value: m, selected: m === form.diversity, disabled: m !== 'none' ? !data.embeddings : form.run == null }, tr(`al.method.${m}`, m))));
-    const emptySel = hasObjects()
-      ? el('select', { id: 'al-empty', class: 'tr-select', 'aria-describedby': 'al-empty-hint', onchange: (e) => { form.emptyShare = Number(e.target.value); result = null; draw(); } },
-        ...EMPTY_SHARES.map((s) => el('option', { value: String(s), selected: s === form.emptyShare },
-          s ? t('al.empty_share_pct', { pct: num(Math.round(s * 100)) }) : t('al.empty_share_none'))))
-      : null;
-    const countInput = el('input', { id: 'al-count', type: 'number', min: '1', max: String(data.max_count), step: '1', value: form.count,
-      'aria-invalid': parseCount(form.count, data.max_count) == null ? 'true' : null,
-      onchange: (e) => { form.count = e.target.value; draw(); } });
-    const stop = blocker();
-    return el('div', null,
-      el('div', { class: 'pre-form al-form' },
-        field('al-run', t('al.run'), runSel, runHint),
-        strategySel ? field('al-strategy', t('al.strategy'), strategySel, tr(`al.strategy_help.${form.strategy}`, '')) : null,
-        field('al-diversity', t('al.diversity'), methodSel, data.embeddings ? tr(`al.method_help.${form.diversity}`, '') : t('al.needs_map')),
-        emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
-        field('al-count', t('al.count'), countInput, null)),
-      !data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: ways.preannotate }, t('al.go_preannotate'))) : null,
-      el('div', { class: 'pre-actions' },
-        el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: suggest }, icon('star', 16), t('al.suggest')),
-        stop ? el('span', { class: 'hint', id: 'al-stop' }, stop) : null));
-  }
-
-  function resultNode() {
-    if (!result) return null;
-    const items = result.items.map((x) => ({ id: x.id, name: x.name }));
-    return el('div', { class: 'al-result' },
-      el('p', { class: 'report-line ok' }, icon('check'), tn(result.kind ? 'al.result' : 'al.result_diversity', result.items.length, { pool: num(result.pool) })),
-      result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(result.empty || 0) })) : null,
-      el('div', { class: 'cur-actions' },
-        el('button', { type: 'button', class: 'btn primary', id: 'al-open', onclick: openInImages }, t('al.open_images')),
-        canFiftyone() ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: sendToFiftyone }, t('al.open_fiftyone')) : null),
-      el('p', { class: 'hint' }, t('al.round_hint')),
-      el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...result.items.map((x, i) => el('li', { class: 'thumb', 'data-id': x.id },
-        el('button', { type: 'button', class: 'thumb-btn', title: x.name, onclick: () => openLightbox(projectId, items, i) },
-          el('img', { src: `/api/projects/${projectId}/images/${x.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
-        el('div', { class: 'thumb-meta' },
-          el('span', { class: 'thumb-name', title: x.name }, `${i + 1}. ${x.name}`),
-          typeof x.uncertainty === 'number' ? el('span', { class: 'al-score', title: t('al.uncertainty_help') }, t('al.uncertainty', { v: nf2.format(x.uncertainty) })) : null)))));
-  }
-
-  function reviewNode() {
-    return el('section', { class: 'pre-section', 'aria-labelledby': 'al-review-h' },
-      el('h3', { id: 'al-review-h' }, t('al.review_title')),
-      data.review
-        ? el('div', { class: 'cur-actions' },
-          el('span', null, tn('al.review_text', data.review)),
-          el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: review }, t('al.review_open')))
-        : el('p', { class: 'muted' }, t('al.review_none')));
-  }
-
-  function metricText(metric, value) {
-    return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${fmtMetric(value)}` : '—';
-  }
-
-  function roundsNode() {
-    const list = data.rounds || [];
-    if (!list.length) return el('section', { class: 'pre-section' }, el('h3', null, t('al.rounds_title')), el('p', { class: 'muted' }, t('al.rounds_none')));
-    return el('section', { class: 'pre-section', 'aria-labelledby': 'al-rounds-h' },
-      el('h3', { id: 'al-rounds-h' }, t('al.rounds_title')),
-      el('p', { class: 'muted' }, t('al.rounds_intro')),
-      el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table pre-table al-table' },
-        el('thead', null, el('tr', null, ...['#', t('al.col_when'), t('al.col_choice'), t('al.col_model'), t('al.col_annotated'), t('al.col_after'), ''].map((h) => el('th', { scope: 'col' }, h)))),
-        el('tbody', null, ...list.map((r) => {
-          const delta = gain(r);
-          return el('tr', null,
-            el('th', { scope: 'row' }, String(r.number)),
-            el('td', null, fmtDateTime(r.created)),
-            el('td', null, choiceText(r)),
-            el('td', null, r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—'),
-            el('td', null, `${num(r.annotated)} / ${num(r.size)}`),
-            el('td', null, r.after
-              ? el('span', null, `m${r.after.number} · ${metricText(r.after.metric, r.after.value)}`,
-                delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null)
-              : el('span', { class: 'muted' }, t('al.after_none'))),
-            el('td', null, el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(r) }, t('al.round_open'))));
-        })))));
-  }
-
-  function draw() {
-    if (!data) { fill(node, el('p', { class: 'muted' }, t('common.loading'))); return; }
-    fill(node,
-      el('section', { class: 'pre-section', 'aria-labelledby': 'al-h' },
-        el('h3', { id: 'al-h' }, t('al.title')),
-        el('p', { class: 'muted' }, tn('al.intro', data.pool, { done: num(data.annotated) })),
-        formNode(),
-        resultNode()),
-      reviewNode(),
-      roundsNode(),
-      live);
-  }
-
-  draw();
-  return { node, load };
+  fm.busy = false;
+  draw(fm);
+}
+/** Keeps the batch as a round (the same batch twice is one round) and gives it back. */
+async function startRound(fm) {
+  const answer = await api('POST', `/projects/${fm.projectId}/active-learning/rounds`, { json: {
+    images: fm.result.items.map((x) => x.id), ...fm.result.choice,
+  } });
+  if (answer.new) toast(t('al.round_started', { n: answer.round.number }), 'success', 4000);
+  load(fm);
+  return answer.round;
+}
+async function openInImages(fm) {
+  try {
+    const round = await startRound(fm);
+    fm.ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
+  } catch (err) { toastError(err); }
+}
+async function sendToFiftyone(fm) {
+  if (sayFiftyoneMissing()) return;
+  const tab = reserveTab(t('cur.fo_waiting'));
+  try {
+    const round = await startRound(fm);
+    const started = await api('POST', `/projects/${fm.projectId}/annotate`, { json: { tool: 'fiftyone', scope: 'selected', ids: round.images } });
+    if (started && started.id) fm.ctx.openWhenDone.set(started.id, tab); else dropTab(tab);
+    toast(t('al.fo_started'), 'info', 4000);
+    await fm.jobStarted(started);
+  } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
+}
+async function openRound(fm, entry) {
+  try {
+    const round = await api('GET', `/projects/${fm.projectId}/active-learning/rounds/${entry.number}`);
+    fm.ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
+  } catch (err) { toastError(err); }
+}
+async function review(fm) {
+  try {
+    /* the least confident ones first, as many as a batch (their ids go in the address of the gallery) */
+    const items = ((await api('GET', `/projects/${fm.projectId}/active-learning/review`)).items || []).slice(0, fm.data.max_count);
+    if (!items.length) { toast(t('al.review_none'), 'info', 3000); load(fm); return; }
+    fm.ways.openImages(items.map((x) => x.id), tn('al.chip_review', items.length));
+  } catch (err) { toastError(err); }
+}
+function field(id, label, control, hint) {
+  return el('div', { class: 'field' }, el('label', { for: id }, label), control, hint ? el('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
+}
+function formNode(fm) {
+  const run = runOf(fm);
+  const runSel = el('select', { id: 'al-run', class: 'tr-select', onchange: (e) => {
+    fm.form.touched = true;
+    fm.form.run = e.target.value === '' ? null : Number(e.target.value);
+    const r = runOf(fm);
+    fm.form.strategy = r ? r.strategies[0] || '' : '';
+    fm.result = null;
+    draw(fm);
+  } },
+  ...fm.data.runs.map((r) => el('option', { value: String(r.number), selected: r.number === fm.form.run }, runText(r))),
+  el('option', { value: '', selected: fm.form.run == null }, t('al.run_none')));
+  const runHint = !fm.data.runs.length ? t('al.no_runs') : run ? tn('al.run_scored', fm.data.pool, { scored: num(run.scored) }) : t('al.run_none_help');
+  const strategySel = run && run.strategies.length
+    ? el('select', { id: 'al-strategy', class: 'tr-select', 'aria-describedby': 'al-strategy-hint', onchange: (e) => { fm.form.strategy = e.target.value; fm.result = null; draw(fm); } },
+      ...run.strategies.map((s) => el('option', { value: s, selected: s === fm.form.strategy }, tr(`al.strategy.${s}`, s))))
+    : null;
+  const methodSel = el('select', { id: 'al-diversity', class: 'tr-select', 'aria-describedby': 'al-diversity-hint', onchange: (e) => { fm.form.touched = true; fm.form.diversity = e.target.value; fm.result = null; draw(fm); } },
+    ...fm.data.methods.map((m) => el('option', { value: m, selected: m === fm.form.diversity, disabled: m !== 'none' ? !fm.data.embeddings : fm.form.run == null }, tr(`al.method.${m}`, m))));
+  const emptySel = hasObjects(fm)
+    ? el('select', { id: 'al-empty', class: 'tr-select', 'aria-describedby': 'al-empty-hint', onchange: (e) => { fm.form.emptyShare = Number(e.target.value); fm.result = null; draw(fm); } },
+      ...EMPTY_SHARES.map((s) => el('option', { value: String(s), selected: s === fm.form.emptyShare },
+        s ? t('al.empty_share_pct', { pct: num(Math.round(s * 100)) }) : t('al.empty_share_none'))))
+    : null;
+  const countInput = el('input', { id: 'al-count', type: 'number', min: '1', max: String(fm.data.max_count), step: '1', value: fm.form.count,
+    'aria-invalid': parseCount(fm.form.count, fm.data.max_count) == null ? 'true' : null,
+    onchange: (e) => { fm.form.count = e.target.value; draw(fm); } });
+  const stop = blocker(fm);
+  return el('div', null,
+    el('div', { class: 'pre-form al-form' },
+      field('al-run', t('al.run'), runSel, runHint),
+      strategySel ? field('al-strategy', t('al.strategy'), strategySel, tr(`al.strategy_help.${fm.form.strategy}`, '')) : null,
+      field('al-diversity', t('al.diversity'), methodSel, fm.data.embeddings ? tr(`al.method_help.${fm.form.diversity}`, '') : t('al.needs_map')),
+      emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
+      field('al-count', t('al.count'), countInput, null)),
+    !fm.data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: fm.ways.preannotate }, t('al.go_preannotate'))) : null,
+    el('div', { class: 'pre-actions' },
+      el('button', { type: 'button', class: 'btn primary', id: 'al-suggest', disabled: fm.busy || !!stop, 'aria-describedby': stop ? 'al-stop' : null, onclick: fm.suggestFn }, icon('star', 16), t('al.suggest')),
+      stop ? el('span', { class: 'hint', id: 'al-stop' }, stop) : null));
+}
+function resultNode(fm) {
+  if (!fm.result) return null;
+  const items = fm.result.items.map((x) => ({ id: x.id, name: x.name }));
+  return el('div', { class: 'al-result' },
+    el('p', { class: 'report-line ok' }, icon('check'), tn(fm.result.kind ? 'al.result' : 'al.result_diversity', fm.result.items.length, { pool: num(fm.result.pool) })),
+    fm.result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(fm.result.empty || 0) })) : null,
+    el('div', { class: 'cur-actions' },
+      el('button', { type: 'button', class: 'btn primary', id: 'al-open', onclick: fm.openInImagesFn }, t('al.open_images')),
+      canFiftyone(fm) ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: fm.sendToFiftyoneFn }, t('al.open_fiftyone')) : null),
+    el('p', { class: 'hint' }, t('al.round_hint')),
+    el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...fm.result.items.map((x, i) => el('li', { class: 'thumb', 'data-id': x.id },
+      el('button', { type: 'button', class: 'thumb-btn', title: x.name, onclick: () => openLightbox(fm.projectId, items, i) },
+        el('img', { src: `/api/projects/${fm.projectId}/images/${x.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' })),
+      el('div', { class: 'thumb-meta' },
+        el('span', { class: 'thumb-name', title: x.name }, `${i + 1}. ${x.name}`),
+        typeof x.uncertainty === 'number' ? el('span', { class: 'al-score', title: t('al.uncertainty_help') }, t('al.uncertainty', { v: nf2.format(x.uncertainty) })) : null)))));
+}
+function reviewNode(fm) {
+  return el('section', { class: 'pre-section', 'aria-labelledby': 'al-review-h' },
+    el('h3', { id: 'al-review-h' }, t('al.review_title')),
+    fm.data.review
+      ? el('div', { class: 'cur-actions' },
+        el('span', null, tn('al.review_text', fm.data.review)),
+        el('button', { type: 'button', class: 'btn', id: 'al-review', onclick: fm.reviewFn }, t('al.review_open')))
+      : el('p', { class: 'muted' }, t('al.review_none')));
+}
+function metricText(metric, value) {
+  return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${fmtMetric(value)}` : '—';
+}
+function roundsNode(fm) {
+  const list = fm.data.rounds || [];
+  if (!list.length) return el('section', { class: 'pre-section' }, el('h3', null, t('al.rounds_title')), el('p', { class: 'muted' }, t('al.rounds_none')));
+  return el('section', { class: 'pre-section', 'aria-labelledby': 'al-rounds-h' },
+    el('h3', { id: 'al-rounds-h' }, t('al.rounds_title')),
+    el('p', { class: 'muted' }, t('al.rounds_intro')),
+    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table pre-table al-table' },
+      el('thead', null, el('tr', null, ...['#', t('al.col_when'), t('al.col_choice'), t('al.col_model'), t('al.col_annotated'), t('al.col_after'), ''].map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', null, ...list.map((r) => {
+        const delta = gain(r);
+        return el('tr', null,
+          el('th', { scope: 'row' }, String(r.number)),
+          el('td', null, fmtDateTime(r.created)),
+          el('td', null, choiceText(r)),
+          el('td', null, r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—'),
+          el('td', null, `${num(r.annotated)} / ${num(r.size)}`),
+          el('td', null, r.after
+            ? el('span', null, `m${r.after.number} · ${metricText(r.after.metric, r.after.value)}`,
+              delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null)
+            : el('span', { class: 'muted' }, t('al.after_none'))),
+          el('td', null, el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open'))));
+      })))));
+}
+function draw(fm) {
+  if (!fm.data) { fill(fm.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
+  fill(fm.node,
+    el('section', { class: 'pre-section', 'aria-labelledby': 'al-h' },
+      el('h3', { id: 'al-h' }, t('al.title')),
+      el('p', { class: 'muted' }, tn('al.intro', fm.data.pool, { done: num(fm.data.annotated) })),
+      formNode(fm),
+      resultNode(fm)),
+    reviewNode(fm),
+    roundsNode(fm),
+    fm.live);
 }
