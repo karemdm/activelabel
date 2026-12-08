@@ -4,6 +4,7 @@ from api_client import make_client
 from make_video import make_video
 
 from activelabel import fiftyone_bridge
+from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.curation import similarity, uniqueness
 from activelabel.curation.video_clips import THIN_REASON
@@ -76,56 +77,63 @@ def test_timeline_has_a_row_per_frame(tmp_path):
     assert client.get(f"{BASE}/nothing").json()["code"] == "video_not_found"
 
 
-def test_thin_without_apply_only_counts(tmp_path):
+def exclude_as_thinned(state, ids):
+    """Frames left out by the thinning of an earlier version: excluded with the reason ``video_thin``."""
+    assert state.manifest(1).set_status(ids, EXCLUDED, THIN_REASON) == len(ids)
+
+
+def test_thinning_is_gone_from_the_api(tmp_path):
     client, state, info, ids = video_project(tmp_path)
     add_scenes(state, ids)
-    answer = client.post(f"{BASE}/{info['id']}/thin", json={"every": 2, "clip": 1}).json()
-    assert answer == {"keep": 2, "drop": 2, "changed": 0}
+    assert client.post(f"{BASE}/{info['id']}/thin", json={"every": 2, "apply": True}).status_code in (
+        404,
+        405,
+    )
     assert len(state.manifest(1).active()) == 12
 
 
-def test_thin_a_clip_excludes_the_rest_and_restore_brings_it_back(tmp_path):
+def test_frames_excluded_by_an_earlier_thinning_stay_restorable(tmp_path):
     client, state, info, ids = video_project(tmp_path)
     add_scenes(state, ids)
-    url = f"{BASE}/{info['id']}/thin"
-    answer = client.post(url, json={"every": 2, "clip": 0, "apply": True}).json()
-    assert answer == {"keep": 2, "drop": 2, "changed": 2}
-    gone = {r.id: r for r in state.manifest(1).excluded()}
-    assert set(gone) == {ids[1], ids[3]} and {r.excluded_reason for r in gone.values()} == {THIN_REASON}
+    exclude_as_thinned(state, [ids[1], ids[3]])
+    url = f"{BASE}/{info['id']}/restore"
+    assert client.post(url, json={"clip": 0}).json() == {
+        "count": 2,
+        "changed": 0,
+    }  # a preview changes nothing
     clips = client.get(BASE).json()["videos"][0]["clips"]
     assert [(c["active"], c["excluded"]) for c in clips] == [(2, 2), (4, 0), (4, 0)]
-    assert client.post(url, json={"restore": True, "clip": 1, "apply": True}).json()["changed"] == 0
-    back = client.post(url, json={"restore": True, "apply": True}).json()
-    assert back == {"keep": 2, "drop": 0, "changed": 2}
+    assert client.post(url, json={"clip": 1, "apply": True}).json() == {"count": 0, "changed": 0}
+    back = client.post(url, json={"apply": True}).json()
+    assert back == {"count": 2, "changed": 2}
     assert len(state.manifest(1).active()) == 12
+
+
+def test_the_excluded_tab_restores_a_video_thin_frame_too(tmp_path):
+    client, state, info, ids = video_project(tmp_path)
+    add_scenes(state, ids)
+    exclude_as_thinned(state, [ids[2]])
+    assert {r.excluded_reason for r in state.manifest(1).excluded()} == {THIN_REASON}
+    assert client.post("/api/projects/1/images/restore", json={"ids": [ids[2]]}).json()["changed"] == 1
+    assert state.manifest(1).excluded() == []
 
 
 def test_restore_leaves_frames_excluded_for_other_reasons(tmp_path):
     client, state, info, ids = video_project(tmp_path)
     add_scenes(state, ids)
     client.post("/api/projects/1/images/exclude", json={"ids": [ids[0]], "reason": "blurry"})
-    answer = client.post(f"{BASE}/{info['id']}/thin", json={"restore": True, "apply": True}).json()
+    answer = client.post(f"{BASE}/{info['id']}/restore", json={"apply": True}).json()
     assert answer["changed"] == 0
     assert [r.id for r in state.manifest(1).excluded()] == [ids[0]]
 
 
-def test_thin_by_uniqueness_keeps_the_most_unique_of_each_block(tmp_path):
+def test_restore_refuses_unknown_clip_and_bad_values(tmp_path):
     client, state, info, ids = video_project(tmp_path)
     add_scenes(state, ids)
-    scores = {i: (1.0 if n % 4 == 1 else 0.1) for n, i in enumerate(ids)}
-    uniqueness.UniquenessStore(state.store.dir(1)).update(scores=scores)
-    client.post(f"{BASE}/{info['id']}/thin", json={"every": 4, "pick": "unique", "apply": True})
-    assert sorted(r.id for r in state.manifest(1).active()) == sorted([ids[1], ids[5], ids[9]])
-
-
-def test_thin_refuses_unknown_clip_and_bad_values(tmp_path):
-    client, state, info, ids = video_project(tmp_path)
-    add_scenes(state, ids)
-    url = f"{BASE}/{info['id']}/thin"
+    url = f"{BASE}/{info['id']}/restore"
     assert client.post(url, json={"clip": 9}).json()["code"] == "video_clip_not_found"
-    assert client.post(url, json={"every": 0}).status_code == 422
-    assert client.post(url, json={"pick": "random"}).status_code == 422
-    assert client.post(f"{BASE}/nothing/thin", json={}).status_code == 404
+    assert client.post(url, json={"distance": 0}).status_code == 422
+    assert client.post(f"{BASE}/nothing/restore", json={}).status_code == 404
 
 
 def test_without_embeddings_the_video_still_has_clips(tmp_path):

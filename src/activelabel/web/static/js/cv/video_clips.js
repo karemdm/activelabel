@@ -1,8 +1,7 @@
 // @ts-check
 /* Video frames in the Curation step (#628): per video, its clips (runs of similar consecutive frames) with a timeline
- * strip coloured by uniqueness, per-video statistics, and a one-step "keep one frame in every N" that excludes the
- * rest of a clip (or of every clip) and can be undone; the clips with objects of each class, to review in the gallery or
- * in FiftyOne's video views. The block shows nothing for a project without video frames. */
+ * strip coloured by uniqueness, per-video statistics, the restore of the frames an earlier version excluded by
+ * thinning; the clips with objects of each class, to review in the gallery or in FiftyOne's video views. The block shows nothing for a project without video frames. */
 import { api } from '../shell/api.js';
 import { confirmDialog, once } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -12,7 +11,6 @@ import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 
 export const MAX_CELLS = 400;   // cells of a timeline strip: longer videos are shown in buckets of frames
-export const PICKS = ['step', 'unique'];
 /* saved views of the FiftyOne video dataset (curation/video_fiftyone.py) */
 export const FRAMES_VIEW = 'video - frames';
 export const OBJECTS_VIEW = 'video - clips with objects';
@@ -95,7 +93,6 @@ export function parseDistance(text) {
 export function videoClipsBlock(page) {
   const { projectId, ctx, jobStarted, onChange, openImages } = page;
   const node = el('section', { class: 'vclips', 'aria-labelledby': 'h-vclips', hidden: true });
-  const settings = new Map();   // video id -> {every, pick}
   const timelines = new Map();  // video id -> the timeline answer, once loaded
   const opened = new Set();     // videos whose timeline is open (kept when the block is drawn again)
   const listed = new Set();     // videos whose list of clips with objects is open (kept the same way)
@@ -106,10 +103,6 @@ export function videoClipsBlock(page) {
 
   const base = `/projects/${projectId}/curation/video`;
   const query = () => (distance == null ? '' : `?distance=${encodeURIComponent(distance)}`);
-  const setting = (id) => {
-    if (!settings.has(id)) settings.set(id, { every: 2, pick: 'step' });
-    return settings.get(id);
-  };
 
   async function load() {
     let data;
@@ -124,24 +117,20 @@ export function videoClipsBlock(page) {
     draw();
   }
 
-  async function thin(video, clip, restore) {
-    const s = setting(video.id);
-    const body = { every: s.every, pick: s.pick, clip, restore, distance };
+  /** Brings back the frames an earlier version excluded by thinning, after a count and a confirmation. */
+  async function restore(video, clip) {
+    const body = { clip, distance };
     try {
-      const plan = await api('POST', `${base}/${video.id}/thin`, { json: { ...body, apply: false } });
-      const n = restore ? plan.keep : plan.drop;
-      if (!n) { toast(t(restore ? 'vclip.nothing_to_restore' : 'vclip.nothing_to_drop'), 'info', 4000); return; }
+      const plan = await api('POST', `${base}/${video.id}/restore`, { json: { ...body, apply: false } });
+      if (!plan.count) { toast(t('vclip.nothing_to_restore'), 'info', 4000); return; }
       const ok = await confirmDialog({
-        title: t(restore ? 'vclip.restore_title' : 'vclip.thin_title'),
-        text: restore
-          ? tn('vclip.restore_text', n)
-          : t('vclip.thin_text', { drop: num(plan.drop), keep: num(plan.keep), every: num(s.every) }),
-        confirmLabel: t(restore ? 'vclip.restore' : 'vclip.thin_confirm'),
-        danger: !restore,
+        title: t('vclip.restore_title'),
+        text: tn('vclip.restore_text', plan.count),
+        confirmLabel: t('vclip.restore'),
       });
       if (!ok) return;
-      const done = await api('POST', `${base}/${video.id}/thin`, { json: { ...body, apply: true } });
-      toast(tn(restore ? 'vclip.restored_n' : 'vclip.thinned_n', done.changed), 'success', 5000);
+      const done = await api('POST', `${base}/${video.id}/restore`, { json: { ...body, apply: true } });
+      toast(tn('vclip.restored_n', done.changed), 'success', 5000);
       if (onChange) onChange();
       await load();
     } catch (err) { toastError(err); }
@@ -165,17 +154,9 @@ export function videoClipsBlock(page) {
   }
 
   function controls(video) {
-    const s = setting(video.id);
-    const every = el('input', {
-      id: `vclip-every-${video.id}`, type: 'number', min: '1', max: '10000', step: '1', value: String(s.every), class: 'vclip-every',
-      oninput: (e) => { s.every = Math.max(1, Math.floor(Number(e.target.value)) || 1); },
-    });
-    const pick = el('select', { class: 'tr-select', 'aria-label': t('vclip.pick_label'), onchange: (e) => { s.pick = e.target.value; } },
-      ...PICKS.map((p) => el('option', { value: p, selected: p === s.pick }, t(`vclip.pick.${p}`))));
+    if (!video.excluded) return null;
     return el('div', { class: 'vclip-controls' },
-      el('label', { for: every.id }, t('vclip.every_label')), every, pick,
-      el('button', { type: 'button', class: 'btn', onclick: once(() => thin(video, null, false)) }, t('vclip.thin_all')),
-      el('button', { type: 'button', class: 'btn', onclick: once(() => thin(video, null, true)) }, t('vclip.restore_all')));
+      el('button', { type: 'button', class: 'btn', onclick: once(() => restore(video, null)) }, t('vclip.restore_all')));
   }
 
   function clipRow(video, clip) {
@@ -187,8 +168,7 @@ export function videoClipsBlock(page) {
       el('td', null, num(clip.near_duplicates)),
       el('td', null, clip.uniqueness == null ? '—' : nf2.format(clip.uniqueness)),
       el('td', null, el('div', { class: 'vclip-actions' },
-        el('button', { type: 'button', class: 'btn small', disabled: clip.active < 2, onclick: once(() => thin(video, clip.index, false)) }, t('vclip.thin_clip')),
-        clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => thin(video, clip.index, true)) }, t('vclip.restore_clip')) : null)));
+        clip.excluded ? el('button', { type: 'button', class: 'btn small', onclick: once(() => restore(video, clip.index)) }, t('vclip.restore_clip')) : null)));
   }
 
   async function openVideos(view) {
