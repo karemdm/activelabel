@@ -99,11 +99,19 @@ export function diffView(projectId, diff) {
 }
 
 export function initProject() {
-  const root = document.getElementById('project-root');
-  const projectId = (window.AL || {}).projectId;
+  const fm = {  };
+
+  stage1(fm);
+  stage2(fm);
+  stage3(fm);
+}
+
+function stage1(fm) {
+  fm.root = document.getElementById('project-root');
+  fm.projectId = (window.AL || {}).projectId;
   /** @type {import('../shell/types').Ctx} */
-  const ctx = {
-    id: projectId,
+  fm.ctx = {
+    id: fm.projectId,
     project: null,
     tab: OVERVIEW,
     jobs: [],
@@ -139,298 +147,308 @@ export function initProject() {
     quickEditJobs: new Set(),
     syncNotify: new Set(),
   };
+}
 
+function stage2(fm) {
   // ---- header, stepper, panels skeleton
-  const headerBox = el('header', { class: 'project-head card' });
+  fm.headerBox = el('header', { class: 'project-head card' });
   /* the steps live in the sidebar (#860); a page without it (a test) keeps them above the panels */
-  const sideSlot = document.getElementById('side-project');
-  const stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
-  const panelsBox = el('div', { class: 'panels' });
+  fm.sideSlot = document.getElementById('side-project');
+  fm.stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
+  fm.panelsBox = el('div', { class: 'panels' });
   /* until the project is read no step is known: the panels stay hidden (not stacked) and this line is shown (#1103) */
-  const loadingLine = el('p', { class: 'muted', role: 'status' }, t('common.loading'));
-  const jobsBox = el('section', { class: 'jobs-bar', 'aria-label': t('jobs.title') });
-
-  /** The Annotations step on the session that holds the edits made in the FiftyOne App. */
-  function showEdited() {
-    const session = editedSession(ctx.fiftyoneEdited);
-    showTab('annotations', true);
-    setTimeout(() => ctx.panels.annotations.reveal(session ? session.id : null), 80);
-  }
-
-  async function refreshProject() {
-    try {
-      ctx.project = await api('GET', `/projects/${projectId}`);
-    } catch (err) {
-      loadingLine.remove();
-      if (err.status === 404) { showMissing(); return false; }
-      toastError(err);
-      return false;
-    }
-    loadingLine.remove();
-    document.title = `${ctx.project.name} · ${t('app.name')}`;
-    await loadLinks();
-    renderHeader();
-    showTab(ctx.tab);  // also opens a gated step once images arrive
-    return true;
-  }
-
-  /** Reads the project again and redraws the step summaries, without reopening a step (a step bar click can call it). */
-  async function refreshCounts() {
-    try {
-      ctx.project = await api('GET', `/projects/${projectId}`);
-    } catch (err) { return; }
-    renderStepper();
-    renderHeader();  // its Open in FiftyOne button depends on the image count
-  }
-
-  function showMissing() {
-    ctx.stopPolling();
-    ctx.gone = true;
-    if (sideSlot) fill(sideSlot);
-    fill(root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
-      el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
-  }
-
-  function renderHeader() {
-    const p = ctx.project;
-    /* the page takes the colour of the task type of the project (app.css: data-task, #621) */
-    document.documentElement.dataset.task = p.task;
-    fill(headerBox,
-      el('div', { class: 'project-head-main' },
-        el('div', { class: 'project-title-row' },
-          el('h1', null, p.name),
-          el('span', { class: 'project-id' }, `#${p.id}`),
-          taskBadge(p.task, segModeOf(p)),
-          ctx.links.length ? ctx.links.map(linkBadge) : originBadge(p.origin)),
-        p.description ? el('p', { class: 'muted' }, p.description) : null,
-        (p.classes || []).length ? classLine(p.classes, p.task) : null,
-        /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
-        editedNotice(ctx.fiftyoneEdited, { id: 'head-edited', onReview: showEdited })),
-      el('div', { class: 'project-head-actions' },
-        el('button', { type: 'button', class: 'btn', 'data-act': 'edit-project', onclick: openEdit }, t('project.edit'))));
-  }
-
-  const { gateDatasetNode, gateNode, hasImages, renderStepper, showTab, tabsView } = createStepper({ ctx, projectId, STEPS, stepper });
-
-  // ---- edit & delete
-  function openEdit() {
-    const p = ctx.project;
-    const nameInput = el('input', { id: 'e-name', type: 'text', value: p.name, maxlength: '100', required: true,
-      'aria-describedby': ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null });
-    const nameError = fieldError(nameInput, 'e-name-error');
-    const descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, p.description || '');
-    const picker = taskPicker('e-task', p.task);
-    /* a segmentation project chooses between objects apart and regions by class (#986): the server refuses semantic
-       while instance models exist (409) and warns about overlapping objects when going back to instance */
-    const savedMode = segModeOf(p);
-    const modes = segModePicker('e-segmode', savedMode || 'instance');
-    const modeNote = el('p', { class: 'hint seg-mode-note', id: 'e-segmode-note', hidden: true }, t('error.segmentation_mode_overlap'));
-    const modeError = el('p', { class: 'field-error', id: 'e-segmode-error', role: 'alert', hidden: true });
-    const modeField = el('fieldset', { class: 'field', id: 'e-segmode-field' }, el('legend', null, t('segmode.field')), modes.node, modeNote, modeError);
-    const syncMode = () => {
-      modeField.hidden = picker.get() !== 'segmentation';
-      modeNote.hidden = !(savedMode === 'semantic' && modes.get() === 'instance');
-      modeError.hidden = true;
-      picker.setMode(modes.get());
-    };
-    modes.node.addEventListener('segmode', syncMode);
-    const chips = chipsInput('e-classes', p.classes || []);
-    /* a keypoints project also names its points and says which ones mirror each other (#315) */
-    const kp = keypointEditor({ names: p.keypoint_names || [], flip_pairs: p.keypoint_flip_pairs ?? null, skeleton: p.keypoint_skeleton || [] });
-    /* label attributes (#702): every type but regression, whose values have none */
-    const attrs = attributeEditor(p.attributes || [], () => chips.get());
-    /* a regression project names its classes targets (#619); the label follows the type chosen here */
-    const classesLabel = el('label', { for: 'e-classes' }, '');
-    const wording = () => {
-      const targets = picker.get() === 'regression';
-      classesLabel.textContent = t(targets ? 'field.targets' : 'field.classes');
-      const input = chips.node.querySelector('input');
-      if (input) input.placeholder = t(targets ? 'targets.placeholder' : 'classes.placeholder');
-      kp.node.hidden = picker.get() !== 'keypoints';
-      attrs.node.hidden = targets;
-    };
-    picker.node.addEventListener('change', wording);
-    picker.node.addEventListener('change', syncMode);
-    wording();
-    syncMode();
-    const save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
-    const dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('project.edit') },
-      el('form', { class: 'dialog-body form', method: 'dialog' },
-        el('h2', null, t('project.edit')),
-        el('div', { class: 'form-cols' },
-          el('div', null,
-            /* a project linked to CVAT: the new name goes there on the next comparison, like a task name (#587) */
-            el('div', { class: 'field' }, el('label', { for: 'e-name' }, t('field.name')), nameInput,
-              ctx.links.some((l) => l.tool === 'cvat') ? el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat')) : null),
-            el('div', { class: 'field' }, el('label', { for: 'e-desc' }, t('field.description')), descInput),
-            el('div', { class: 'field' }, classesLabel, chips.node)),
-          el('div', null, el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node), modeField)),
-        kp.node,
-        attrs.node,
-        /* deleting is out of the header, where a tap can reach it by mistake: it lives here, with its own confirmation */
-        el('section', { class: 'danger-zone', 'aria-labelledby': 'e-danger' },
-          el('h3', { id: 'e-danger' }, t('project.danger_title')),
-          el('p', { class: 'hint' }, t('project.danger_text')),
-          el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-project', onclick: () => { dlg.close(); openDelete(); } }, t('project.delete'))),
-        el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(dlg) }, t('common.cancel')), save)));
-    dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
-    dlg.querySelector('form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameError.show(t('new.name_required')); return; }
-      save.disabled = true;
-      const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get(),
-        ...(picker.get() === 'keypoints' ? kp.get() : {}), ...(picker.get() === 'regression' ? {} : attrs.get()),
-        ...(picker.get() === 'segmentation' ? { segmentation_mode: modes.get() } : {}) };
-      try {
-        /* the server may ask for decisions (task change, classes still in use); ask them one by one */
-        let updated = null;
-        const decisions = {};
-        for (let round = 0; round < 3 && !updated; round += 1) {
-          try {
-            updated = await api('PATCH', `/projects/${projectId}`, { json: { ...body, ...decisions } });
-          } catch (err) {
-            const d = err.detail;
-            if (err.status !== 409 || !d || !d.code) throw err;
-            if (d.code === 'task_change_annotations') {
-              const choice = await choiceDialog({
-                title: t('taskchange.title'),
-                text: tn('taskchange.text', d.images, { from: taskName(d.from_task), to: taskName(d.to_task), labels: num(d.labels) }),
-                choices: [
-                  ...(d.options.includes('convert') ? [{ value: 'convert', primary: true, label: t('taskchange.convert', { to: taskName(d.to_task) }), help: t(`taskchange.convert_help.${d.to_task}`) }] : []),
-                  { value: 'discard', danger: true, label: t('taskchange.discard'), help: t('taskchange.discard_help') },
-                ],
-              });
-              if (!choice) { save.disabled = false; return; }
-              decisions.annotations = choice;
-            } else if (d.code === 'classes_in_use') {
-              const list = (d.classes || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
-              const ok = await confirmDialog({
-                title: t('classes.in_use_title'),
-                text: t('classes.in_use_text', { list }),
-                confirmLabel: t('classes.in_use_remove'),
-              });
-              if (!ok) { save.disabled = false; return; }
-              decisions.classes_action = 'remove_annotations';
-            } else {
-              throw err;
-            }
-          }
-        }
-        if (!updated) { save.disabled = false; return; }
-        ctx.project = { ...ctx.project, ...updated };
-        dlg.close();
-        toast(t('project.saved'), 'success', 3000);
-        (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
-        await refreshProject();
-        Object.values(ctx.panels).forEach((panel) => panel.refresh && panel.refresh());
-      } catch (err) {
-        save.disabled = false;
-        if (err && err.code === 'segmentation_mode_has_instance_models') {
-          modeError.textContent = err.message;
-          modeError.hidden = false;
-          const chosen = modes.node.querySelector('input:checked');
-          if (chosen) /** @type {HTMLElement} */ (chosen).focus();
-          return;
-        }
-        if (err && err.code === 'project_name_taken') nameError.show(err.message);
-        toastError(err);
-      }
-    });
-    dlg.addEventListener('close', () => dlg.remove());
-    document.body.appendChild(dlg);
-    /* Esc, X or Back with something changed ask first (#852); the classes, points, attributes and mode are not fields */
-    openModal(dlg, { dirty: fieldsChanged(dlg, () => [chips.get(), kp.get(), attrs.get(), modes.get()]) });
-    nameInput.focus();
-  }
-
-  async function openDelete() {
-    const p = ctx.project;
-    const ok = await confirmDialog({
-      title: t('delete.title'),
-      text: t('delete.text', { name: p.name }),
-      confirmLabel: t('delete.confirm'),
-      requireText: p.name,
-    });
-    /* the edit dialog closed to open this one: focus goes back to Edit, not to the page body */
-    if (!ok) { /** @type {HTMLElement | null} */ (document.querySelector('[data-act="edit-project"]'))?.focus(); return; }
-    try {
-      await api('DELETE', `/projects/${projectId}`, { json: { confirm_name: p.name } });
-      location.href = '/';
-    } catch (err) {
-      toastError(err);
-    }
-  }
-
-  // ---- what the steps share
-  /* whether a comparison found nothing to review: nothing to bring, send, rename or decide */
-  /* a plan with only renames (a task, a class or the project renamed on one side) is not empty: Apply sends
-     or takes the names (#587) */
-  const planIsEmpty = (plan) => {
-    const n = (x) => (Array.isArray(x) ? x.length : x && typeof x === 'object' ? 1 : Number(x) || 0);
-    return !['pull', 'push', 'add', 'conflicts', 'remove_remote', 'remove_local', 'restore_remote', 'restore_local',
-      'tasks_create', 'tasks_new', 'tasks_delete', 'tasks_rename', 'renamed_classes', 'project_rename'].some((k) => n(plan[k]));
-  };
-
+  fm.loadingLine = el('p', { class: 'muted', role: 'status' }, t('common.loading'));
+  fm.jobsBox = el('section', { class: 'jobs-bar', 'aria-label': t('jobs.title') });
+  const destructured1 = createStepper({ ctx: fm.ctx, projectId: fm.projectId, STEPS, stepper: fm.stepper });
+  fm.gateDatasetNode = destructured1.gateDatasetNode;
+  fm.gateNode = destructured1.gateNode;
+  fm.hasImages = destructured1.hasImages;
+  fm.renderStepper = destructured1.renderStepper;
+  fm.showTab = destructured1.showTab;
+  fm.tabsView = destructured1.tabsView;
   /* The page object, built here and only here: the activity strip and the sync read it when they are made and
      add their helpers to it; then each step takes it whole. */
-  const page = {
-    projectId, ctx, jobsBox, refreshProject, refreshCounts, renderStepper, showMissing, showTab, tabsView,
-    hasImages, planIsEmpty, diffView, openLightbox, issueName,
+  fm.page = {
+    projectId: fm.projectId, ctx: fm.ctx, jobsBox: fm.jobsBox, refreshProject: () => refreshProject(fm), refreshCounts: () => refreshCounts(fm), renderStepper: fm.renderStepper, showMissing: () => showMissing(fm), showTab: fm.showTab, tabsView: fm.tabsView,
+    hasImages: fm.hasImages, planIsEmpty: planIsEmpty, diffView, openLightbox, issueName,
   };
-  const { pollJobs, renderJobs, ...activities } = createActivities(page);
-  ctx.stopPolling = activities.stopPolling;
-  Object.assign(page, activities);
-  const { loadLinks, ...sync } = createSync(page);
-  Object.assign(page, sync);
-
+  const destructured2 = createActivities(fm.page);
+  fm.pollJobs = destructured2.pollJobs;
+  fm.renderJobs = destructured2.renderJobs;
+  fm.activities = { ...destructured2 };
+  delete fm.activities.pollJobs;
+  delete fm.activities.renderJobs;
+  fm.ctx.stopPolling = fm.activities.stopPolling;
+  Object.assign(fm.page, fm.activities);
+  const destructured3 = createSync(fm.page);
+  fm.loadLinks = destructured3.loadLinks;
+  fm.sync = { ...destructured3 };
+  delete fm.sync.loadLinks;
+  Object.assign(fm.page, fm.sync);
   // ---- assemble
-  ctx.panels = { [OVERVIEW]: overviewPanel(page), images: imagesPanel(page), annotations: annotationsPanel(page), curation: curationPanel(page), datasets: datasetsPanel(page), training: trainingPanel(page), models: modelsPanel(page) };
-  Object.values(ctx.panels).forEach((panel) => { panel.node.hidden = true; });
-  add(panelsBox, loadingLine, gateNode, gateDatasetNode, ctx.panels[OVERVIEW].node, ...STEPS.map((s) => ctx.panels[s].node));
-  if (sideSlot) fill(sideSlot, stepper);
-  fill(root, headerBox, el('div', { class: 'project-body' }, sideSlot ? null : stepper, panelsBox), jobsBox);
-  renderJobs();
-  const [startStep] = hashParts();  // read before anything rewrites the address
+  fm.ctx.panels = { [OVERVIEW]: overviewPanel(fm.page), images: imagesPanel(fm.page), annotations: annotationsPanel(fm.page), curation: curationPanel(fm.page), datasets: datasetsPanel(fm.page), training: trainingPanel(fm.page), models: modelsPanel(fm.page) };
+  Object.values(fm.ctx.panels).forEach((panel) => { panel.node.hidden = true; });
+  add(fm.panelsBox, fm.loadingLine, fm.gateNode, fm.gateDatasetNode, fm.ctx.panels[OVERVIEW].node, ...STEPS.map((s) => fm.ctx.panels[s].node));
+  if (fm.sideSlot) fill(fm.sideSlot, fm.stepper);
+  fill(fm.root, fm.headerBox, el('div', { class: 'project-body' }, fm.sideSlot ? null : fm.stepper, fm.panelsBox), fm.jobsBox);
+  fm.renderJobs();
+  const destructured4 = hashParts();
+  fm.startStep = destructured4[0]; // read before anything rewrites the address
+}
+
+function stage3(fm) {
   /* no step in the address (or #overview) opens the overview (#861); the links to a step (#images...) still work */
-  ctx.tab = STEPS.includes(startStep) ? startStep : OVERVIEW;
+  fm.ctx.tab = STEPS.includes(fm.startStep) ? fm.startStep : OVERVIEW;
   /* FiftyOne may not be installed (#218): its buttons say so once the server answered (#658) */
-  ctx.editedWatchers.push(() => { if (ctx.project) renderHeader(); });
-  refreshEdited(page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
-  watchEdited(page);   // and again each time the person comes back from the App
-  watchQuickEdits(page, { after: async () => {   // one image edited from the lightbox comes back by itself (#807)
-    await refreshProject();
-    await refreshEdited(page).catch(() => { /* the count is a hint */ });
-    Object.values(ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
+  fm.ctx.editedWatchers.push(() => { if (fm.ctx.project) renderHeader(fm); });
+  refreshEdited(fm.page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
+  watchEdited(fm.page); // and again each time the person comes back from the App
+  watchQuickEdits(fm.page, { after: async () => {   // one image edited from the lightbox comes back by itself (#807)
+    await refreshProject(fm);
+    await refreshEdited(fm.page).catch(() => { /* the count is a hint */ });
+    Object.values(fm.ctx.panels).forEach((panel) => panel.mounted && panel.refresh && panel.refresh());
   } });
-  loadFeatures();   // the buttons registered with fiftyoneButton are marked when it answers
-  refreshProject().then((ok) => {
+  loadFeatures(); // the buttons registered with fiftyoneButton are marked when it answers
+  refreshProject(fm).then((ok) => {
     if (!ok) return;
-    pollJobs();
-    ctx.panels.datasets.count().then(() => { if (ctx.tab === 'training') showTab('training'); });
-    ctx.panels.training.count();
-    ctx.panels.models.count();
+    fm.pollJobs();
+    fm.ctx.panels.datasets.count().then(() => { if (fm.ctx.tab === 'training') fm.showTab('training'); });
+    fm.ctx.panels.training.count();
+    fm.ctx.panels.models.count();
   });
   /* back on this tab after a while: the project may have been deleted elsewhere (nothing polls while idle) */
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !ctx.gone) refreshProject(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !fm.ctx.gone) refreshProject(fm); });
   /* leaving (a link, the language switch, closing the tab) in the middle of an upload, with an import report still
      waiting for a decision, or with a form dialog changed (#852), loses it: ask first */
   window.addEventListener('beforeunload', (e) => {
-    if (ctx.busy.size || dirtyDialogOpen() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
+    if (fm.ctx.busy.size || dirtyDialogOpen() || document.querySelector('.report-card .options [data-action]:not([data-action="other"])')) { e.preventDefault(); e.returnValue = ''; }
   });
   /* a link to another step of this page (#annotations...) changes the step without reloading */
   window.addEventListener('hashchange', async () => {
     const [step, tab] = hashParts();
     if (!(STEPS.includes(step) || step === OVERVIEW)) return;
-    const tabs = ctx.subtabs[step];
+    const tabs = fm.ctx.subtabs[step];
     /* the same step: only its tab may change (a link "#images/tasks", Back or Forward); an unknown tab is ignored */
-    if (step === ctx.tab) {
+    if (step === fm.ctx.tab) {
       if (tabs && tab && tab !== tabs.current()) tabs.select(tab);
       return;
     }
     /* a window of the step left must not stay on top of the new one; a form with changes asks first, and
        "Keep editing" stays on this step (#852) */
-    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${ctx.tab}${ctx.subtabs[ctx.tab] ? `/${ctx.subtabs[ctx.tab].current()}` : ''}`); return; }
+    if (!(await closeOpenDialogs())) { history.replaceState(null, '', `#${fm.ctx.tab}${fm.ctx.subtabs[fm.ctx.tab] ? `/${fm.ctx.subtabs[fm.ctx.tab].current()}` : ''}`); return; }
     if (tabs && tab) tabs.select(tab);
-    showTab(step);
+    fm.showTab(step);
   });
+}
+
+/** The Annotations step on the session that holds the edits made in the FiftyOne App. */
+function showEdited(fm) {
+  const session = editedSession(fm.ctx.fiftyoneEdited);
+  fm.showTab('annotations', true);
+  setTimeout(() => fm.ctx.panels.annotations.reveal(session ? session.id : null), 80);
+}
+async function refreshProject(fm) {
+  try {
+    fm.ctx.project = await api('GET', `/projects/${fm.projectId}`);
+  } catch (err) {
+    fm.loadingLine.remove();
+    if (err.status === 404) { showMissing(fm); return false; }
+    toastError(err);
+    return false;
+  }
+  fm.loadingLine.remove();
+  document.title = `${fm.ctx.project.name} · ${t('app.name')}`;
+  await fm.loadLinks();
+  renderHeader(fm);
+  fm.showTab(fm.ctx.tab);  // also opens a gated step once images arrive
+  return true;
+}
+/** Reads the project again and redraws the step summaries, without reopening a step (a step bar click can call it). */
+async function refreshCounts(fm) {
+  try {
+    fm.ctx.project = await api('GET', `/projects/${fm.projectId}`);
+  } catch (err) { return; }
+  fm.renderStepper();
+  renderHeader(fm);  // its Open in FiftyOne button depends on the image count
+}
+function showMissing(fm) {
+  fm.ctx.stopPolling();
+  fm.ctx.gone = true;
+  if (fm.sideSlot) fill(fm.sideSlot);
+  fill(fm.root, emptyState('warning', { title: t('project.gone_title'), text: t('project.gone_text'), level: 1, card: true },
+    el('a', { class: 'btn primary', href: '/' }, t('notfound.back'))));
+}
+function renderHeader(fm) {
+  const p = fm.ctx.project;
+  /* the page takes the colour of the task type of the project (app.css: data-task, #621) */
+  document.documentElement.dataset.task = p.task;
+  fill(fm.headerBox,
+    el('div', { class: 'project-head-main' },
+      el('div', { class: 'project-title-row' },
+        el('h1', null, p.name),
+        el('span', { class: 'project-id' }, `#${p.id}`),
+        taskBadge(p.task, segModeOf(p)),
+        fm.ctx.links.length ? fm.ctx.links.map(linkBadge) : originBadge(p.origin)),
+      p.description ? el('p', { class: 'muted' }, p.description) : null,
+      (p.classes || []).length ? classLine(p.classes, p.task) : null,
+      /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
+      editedNotice(fm.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(fm) })),
+    el('div', { class: 'project-head-actions' },
+      el('button', { type: 'button', class: 'btn', 'data-act': 'edit-project', onclick: () => openEdit(fm) }, t('project.edit'))));
+}
+// ---- edit & delete
+function openEdit(fm) {
+  const p = fm.ctx.project;
+  const nameInput = el('input', { id: 'e-name', type: 'text', value: p.name, maxlength: '100', required: true,
+    'aria-describedby': fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null });
+  const nameError = fieldError(nameInput, 'e-name-error');
+  const descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, p.description || '');
+  const picker = taskPicker('e-task', p.task);
+  /* a segmentation project chooses between objects apart and regions by class (#986): the server refuses semantic
+     while instance models exist (409) and warns about overlapping objects when going back to instance */
+  const savedMode = segModeOf(p);
+  const modes = segModePicker('e-segmode', savedMode || 'instance');
+  const modeNote = el('p', { class: 'hint seg-mode-note', id: 'e-segmode-note', hidden: true }, t('error.segmentation_mode_overlap'));
+  const modeError = el('p', { class: 'field-error', id: 'e-segmode-error', role: 'alert', hidden: true });
+  const modeField = el('fieldset', { class: 'field', id: 'e-segmode-field' }, el('legend', null, t('segmode.field')), modes.node, modeNote, modeError);
+  const syncMode = () => {
+    modeField.hidden = picker.get() !== 'segmentation';
+    modeNote.hidden = !(savedMode === 'semantic' && modes.get() === 'instance');
+    modeError.hidden = true;
+    picker.setMode(modes.get());
+  };
+  modes.node.addEventListener('segmode', syncMode);
+  const chips = chipsInput('e-classes', p.classes || []);
+  /* a keypoints project also names its points and says which ones mirror each other (#315) */
+  const kp = keypointEditor({ names: p.keypoint_names || [], flip_pairs: p.keypoint_flip_pairs ?? null, skeleton: p.keypoint_skeleton || [] });
+  /* label attributes (#702): every type but regression, whose values have none */
+  const attrs = attributeEditor(p.attributes || [], () => chips.get());
+  /* a regression project names its classes targets (#619); the label follows the type chosen here */
+  const classesLabel = el('label', { for: 'e-classes' }, '');
+  const wording = () => {
+    const targets = picker.get() === 'regression';
+    classesLabel.textContent = t(targets ? 'field.targets' : 'field.classes');
+    const input = chips.node.querySelector('input');
+    if (input) input.placeholder = t(targets ? 'targets.placeholder' : 'classes.placeholder');
+    kp.node.hidden = picker.get() !== 'keypoints';
+    attrs.node.hidden = targets;
+  };
+  picker.node.addEventListener('change', wording);
+  picker.node.addEventListener('change', syncMode);
+  wording();
+  syncMode();
+  const save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
+  const dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('project.edit') },
+    el('form', { class: 'dialog-body form', method: 'dialog' },
+      el('h2', null, t('project.edit')),
+      el('div', { class: 'form-cols' },
+        el('div', null,
+          /* a project linked to CVAT: the new name goes there on the next comparison, like a task name (#587) */
+          el('div', { class: 'field' }, el('label', { for: 'e-name' }, t('field.name')), nameInput,
+            fm.ctx.links.some((l) => l.tool === 'cvat') ? el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat')) : null),
+          el('div', { class: 'field' }, el('label', { for: 'e-desc' }, t('field.description')), descInput),
+          el('div', { class: 'field' }, classesLabel, chips.node)),
+        el('div', null, el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node), modeField)),
+      kp.node,
+      attrs.node,
+      /* deleting is out of the header, where a tap can reach it by mistake: it lives here, with its own confirmation */
+      el('section', { class: 'danger-zone', 'aria-labelledby': 'e-danger' },
+        el('h3', { id: 'e-danger' }, t('project.danger_title')),
+        el('p', { class: 'hint' }, t('project.danger_text')),
+        el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-project', onclick: () => { dlg.close(); openDelete(fm); } }, t('project.delete'))),
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(dlg) }, t('common.cancel')), save)));
+  dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
+  dlg.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameError.show(t('new.name_required')); return; }
+    save.disabled = true;
+    const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get(),
+      ...(picker.get() === 'keypoints' ? kp.get() : {}), ...(picker.get() === 'regression' ? {} : attrs.get()),
+      ...(picker.get() === 'segmentation' ? { segmentation_mode: modes.get() } : {}) };
+    try {
+      /* the server may ask for decisions (task change, classes still in use); ask them one by one */
+      let updated = null;
+      const decisions = {};
+      for (let round = 0; round < 3 && !updated; round += 1) {
+        try {
+          updated = await api('PATCH', `/projects/${fm.projectId}`, { json: { ...body, ...decisions } });
+        } catch (err) {
+          const d = err.detail;
+          if (err.status !== 409 || !d || !d.code) throw err;
+          if (d.code === 'task_change_annotations') {
+            const choice = await choiceDialog({
+              title: t('taskchange.title'),
+              text: tn('taskchange.text', d.images, { from: taskName(d.from_task), to: taskName(d.to_task), labels: num(d.labels) }),
+              choices: [
+                ...(d.options.includes('convert') ? [{ value: 'convert', primary: true, label: t('taskchange.convert', { to: taskName(d.to_task) }), help: t(`taskchange.convert_help.${d.to_task}`) }] : []),
+                { value: 'discard', danger: true, label: t('taskchange.discard'), help: t('taskchange.discard_help') },
+              ],
+            });
+            if (!choice) { save.disabled = false; return; }
+            decisions.annotations = choice;
+          } else if (d.code === 'classes_in_use') {
+            const list = (d.classes || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
+            const ok = await confirmDialog({
+              title: t('classes.in_use_title'),
+              text: t('classes.in_use_text', { list }),
+              confirmLabel: t('classes.in_use_remove'),
+            });
+            if (!ok) { save.disabled = false; return; }
+            decisions.classes_action = 'remove_annotations';
+          } else {
+            throw err;
+          }
+        }
+      }
+      if (!updated) { save.disabled = false; return; }
+      fm.ctx.project = { ...fm.ctx.project, ...updated };
+      dlg.close();
+      toast(t('project.saved'), 'success', 3000);
+      (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
+      await refreshProject(fm);
+      Object.values(fm.ctx.panels).forEach((panel) => panel.refresh && panel.refresh());
+    } catch (err) {
+      save.disabled = false;
+      if (err && err.code === 'segmentation_mode_has_instance_models') {
+        modeError.textContent = err.message;
+        modeError.hidden = false;
+        const chosen = modes.node.querySelector('input:checked');
+        if (chosen) /** @type {HTMLElement} */ (chosen).focus();
+        return;
+      }
+      if (err && err.code === 'project_name_taken') nameError.show(err.message);
+      toastError(err);
+    }
+  });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.appendChild(dlg);
+  /* Esc, X or Back with something changed ask first (#852); the classes, points, attributes and mode are not fields */
+  openModal(dlg, { dirty: fieldsChanged(dlg, () => [chips.get(), kp.get(), attrs.get(), modes.get()]) });
+  nameInput.focus();
+}
+async function openDelete(fm) {
+  const p = fm.ctx.project;
+  const ok = await confirmDialog({
+    title: t('delete.title'),
+    text: t('delete.text', { name: p.name }),
+    confirmLabel: t('delete.confirm'),
+    requireText: p.name,
+  });
+  /* the edit dialog closed to open this one: focus goes back to Edit, not to the page body */
+  if (!ok) { /** @type {HTMLElement | null} */ (document.querySelector('[data-act="edit-project"]'))?.focus(); return; }
+  try {
+    await api('DELETE', `/projects/${fm.projectId}`, { json: { confirm_name: p.name } });
+    location.href = '/';
+  } catch (err) {
+    toastError(err);
+  }
+}
+// ---- what the steps share
+/* whether a comparison found nothing to review: nothing to bring, send, rename or decide */
+/* a plan with only renames (a task, a class or the project renamed on one side) is not empty: Apply sends
+   or takes the names (#587) */
+function planIsEmpty(plan) {
+  const n = (x) => (Array.isArray(x) ? x.length : x && typeof x === 'object' ? 1 : Number(x) || 0);
+  return !['pull', 'push', 'add', 'conflicts', 'remove_remote', 'remove_local', 'restore_remote', 'restore_local',
+    'tasks_create', 'tasks_new', 'tasks_delete', 'tasks_rename', 'renamed_classes', 'project_rename'].some((k) => n(plan[k]));
 }

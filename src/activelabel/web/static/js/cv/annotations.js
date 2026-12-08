@@ -16,382 +16,387 @@ import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { blockedState, dropZone, nextStep, problemRow } from '../shell/widgets.js';
 
+const BARS_SHOWN = 8;
+const BARS_SEARCH_FROM = 12;
+
 export function annotationsPanel(page) {
-  const { ctx, projectId, refreshProject, tabsView } = page;
-  /* numbers per image: CVAT has no place for them, so a regression project has no CVAT tab (#619); the project is read after the panels are built */
-  const isRegression = () => !!ctx.project && ctx.project.task === 'regression';
-  const node = el('section', { class: 'panel', id: 'panel-annotations', hidden: true, 'aria-labelledby': 'h-annotations' });
-  const panel = { node, mounted: false };
-  const fileInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'ann-input', tabindex: '-1' });
-  const reportBox = el('div', { class: 'ann-report', 'aria-live': 'polite' });
-  const gtBox = el('section', { class: 'annot-section gt-box', 'aria-label': t('ann.current') });
-  const backupsBox = el('section', { class: 'annot-section backups-box', 'aria-label': t('ann.backups_title') });
-  let busy = false;
-  const annotate = annotateBlock(page);
+  const fm = { page };
 
+  stage1(fm);
+  stage2(fm);
+  return fm.panel;
+}
+
+function stage1(fm) {
+  fm.ctx = fm.page.ctx;
+  fm.projectId = fm.page.projectId;
+  fm.refreshProject = fm.page.refreshProject;
+  fm.tabsView = fm.page.tabsView;
+  fm.node = el('section', { class: 'panel', id: 'panel-annotations', hidden: true, 'aria-labelledby': 'h-annotations' });
+  fm.panel = { node: fm.node, mounted: false };
+  fm.fileInput = el('input', { type: 'file', multiple: true, class: 'sr-only', id: 'ann-input', tabindex: '-1' });
+  fm.reportBox = el('div', { class: 'ann-report', 'aria-live': 'polite' });
+  fm.gtBox = el('section', { class: 'annot-section gt-box', 'aria-label': t('ann.current') });
+  fm.backupsBox = el('section', { class: 'annot-section backups-box', 'aria-label': t('ann.backups_title') });
+  fm.busy = false;
+  fm.annotate = annotateBlock(fm.page);
   // video tasks: files made for a video are matched to the frames of the chosen task
-  let videoTasks = [];
-  let chosenTask = '';
-  const taskBox = el('div', { class: 'field ann-task', hidden: true });
-  function drawTask() {
-    taskBox.hidden = !videoTasks.length;
-    if (!videoTasks.length) return;
-    if (!videoTasks.some((x) => String(x.id) === chosenTask)) chosenTask = videoTasks.length === 1 ? String(videoTasks[0].id) : '';
-    fill(taskBox,
-      el('label', { for: 'ann-task' }, t('ann.for_task')),
-      el('select', { id: 'ann-task', onchange: (e) => { chosenTask = e.target.value; } },
-        el('option', { value: '', selected: chosenTask === '' }, t('ann.task_images')),
-        ...videoTasks.map((x) => el('option', { value: String(x.id), selected: String(x.id) === chosenTask }, x.name))));
-  }
-  async function loadVideoTasks() {
-    try {
-      videoTasks = ((await api('GET', `/projects/${projectId}/tasks`)).tasks || []).filter((x) => x.source && x.source.video);
-    } catch (err) { videoTasks = []; }
-    drawTask();
-  }
-
-  const drop = dropZone({ id: 'ann-drop', iconName: 'upload', title: t('ann.drop_title'), help: t('ann.drop_help') },
-    (dt) => upload([...dt.files]),
-    el('button', { type: 'button', class: 'btn primary', onclick: () => fileInput.click() }, t('ann.choose')));
-  fileInput.addEventListener('change', () => { upload([...fileInput.files]); fileInput.value = ''; });
-
-  async function upload(files) {
-    if (!files.length || busy) return;
-    busy = true;
-    fill(reportBox, el('p', { class: 'muted' }, t('ann.checking')));
-    const form = new FormData();
-    files.forEach((f) => form.append('files', f, f.webkitRelativePath || f.name));
-    if (chosenTask) form.append('task', chosenTask);
-    try {
-      const report = await api('POST', `/projects/${projectId}/annotations`, { body: form });
-      keepLast(report);
-      renderValidation(report);
-    } catch (err) {
-      fill(reportBox);
-      drop.hidden = false;
-      toastError(err);
-    } finally {
-      busy = false;
-    }
-  }
-
+  fm.videoTasks = [];
+  fm.chosenTask = '';
+  fm.taskBox = el('div', { class: 'field ann-task', hidden: true });
+  fm.drop = dropZone({ id: 'ann-drop', iconName: 'upload', title: t('ann.drop_title'), help: t('ann.drop_help') },
+    (dt) => upload(fm, [...dt.files]),
+    el('button', { type: 'button', class: 'btn primary', onclick: () => fm.fileInput.click() }, t('ann.choose')));
+  fm.fileInput.addEventListener('change', () => { upload(fm, [...fm.fileInput.files]); fm.fileInput.value = ''; });
   /* A report whose files cannot be imported ("nothing matched") keeps no files on the server, so the server has
      nothing to give back after a reload: this browser keeps it until other files are checked (#651). */
-  const lastKey = `al-ann-report-${projectId}`;
-  function keepLast(report) {
-    try {
-      if (report && !report.can_import) sessionStorage.setItem(lastKey, JSON.stringify(report));
-      else sessionStorage.removeItem(lastKey);
-    } catch (err) { /* storage off: the report is simply not kept */ }
-  }
-  function lastKept() {
-    try { return JSON.parse(sessionStorage.getItem(lastKey) || 'null'); } catch (err) { return null; }
-  }
-
-  /* the report of a check not yet applied or discarded comes back after a reload of the page */
-  async function loadPending(force = false) {
-    if (busy || (!force && reportBox.childNodes.length)) return;
-    let report = null;
-    try {
-      ({ report } = await api('GET', `/projects/${projectId}/annotations/pending`));
-    } catch (err) { /* no report to show */ }
-    report = report || lastKept();
-    if (report && !busy && (force || !reportBox.childNodes.length)) renderValidation(report);
-  }
-
-  /* one number of the import report as a stat tile (#867) */
-  const factTile = (label, value) => el('div', { class: 'stat-tile' }, el('dd', null, num(value || 0)), el('dt', null, label));
-
-  function renderValidation(report) {
-    drop.hidden = true;  // the report takes its place; "choose other files" is in the report
-    const found = report.inferred_task;
-    const proj = ctx.project.task;
-    const counts = report.counts || {};
-    const hasExisting = ((ctx.project.counts || {}).annotated || 0) > 0;
-    let mode = 'merge';
-
-    let taskLine;
-    if (!found) taskLine = t('ann.task_none');
-    else if (found === proj) taskLine = t('ann.task_same', { task: taskName(found) });
-    else taskLine = t('ann.task_diff', { found: taskName(found), project: taskName(proj) });
-
-    const perClass = counts.labels_per_class || {};
-    /* a class the file names but never uses (a COCO category list, say) is not listed with a 0 (#651) */
-    const named = report.classes_found || [];
-    const classes = named.filter((c) => (perClass[c] || 0) > 0);
-    const unused = named.length - classes.length;
-    const fresh = new Set(report.classes_new || []);
-
-    const optionMeta = {
-      import: { label: t('option.import'), help: t('option.import.help'), primary: true },
-      change_task_and_import: { label: t('option.change_task_and_import', { task: taskName(found) }), help: t('option.change_task_and_import.help', { task: taskName(found) }) },
-      convert_and_import: { label: t('option.convert_and_import', { task: taskName(proj) }), help: t('option.convert_and_import.help', { task: taskName(proj) }) },
-      discard: { label: t('option.discard'), help: t('option.discard.help') },
-    };
-    const options = (report.options || []).filter((o) => optionMeta[o]);
-    const needsMode = (o) => o !== 'discard' && hasExisting;
-    const nothing = !(counts.labels_total > 0);  // nothing the project could use: the way on is another file
-    const other = el('button', { type: 'button', class: `btn${nothing ? ' primary' : ' small'}`, 'data-action': 'other', onclick: () => fileInput.click() }, t('ann.choose_other'));
-
-    /* "Complete" leaves the annotated images as they are: say how many, and how many annotations stay out */
-    const skip = report.completion || {};
-    const skipNote = el('div', { class: 'hint', 'data-role': 'completion-skipped' },
-      el('p', null, tn('ann.completion_images', skip.images_skipped || 0)),
-      el('p', null, tn('ann.completion_labels', skip.labels_skipped || 0)));
-    skipNote.hidden = !(skip.images_skipped > 0);
-    /* "Add objects": how many objects of the file enter and how many are left out as already there */
-    const add = report.addition || {};
-    const addNote = el('div', { class: 'hint', 'data-role': 'addition-counts' },
-      el('p', null, tn('ann.addition_objects', add.objects_added || 0)),
-      el('p', null, tn('ann.addition_skipped', add.objects_skipped || 0)));
-    const showNotes = (m) => { skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); addNote.hidden = m !== 'add'; };
-    addNote.hidden = true;
-    const modeBox = el('fieldset', { class: 'mode-box' },
-      el('legend', null, t('ann.mode_title')),
-      ...['merge', 'add', 'replace'].map((m) =>
-        el('label', { class: 'radio-row' },
-          el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; showNotes(m); } }),
-          el('span', null, el('strong', null, t(`ann.mode_${m}`)), el('span', { class: 'muted' }, ` — ${t(`ann.mode_${m}.help`)}`)))),
-      skipNote, addNote);
-
-    const optionList = el('ul', { class: 'options' },
-      nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,
-      ...options.map((o) => {
-        const meta = optionMeta[o];
-        return el('li', null,
-          el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(report, o, needsMode(o) ? mode : 'replace', e.currentTarget) }, meta.label),
-          el('span', { class: 'muted' }, meta.help));
-      }));
-
-    fill(reportBox,
-      el('div', { class: 'card report-card' },
-        el('div', { class: 'row-between' }, el('h3', null, t('ann.report_title')), nothing ? null : other),
-        el('p', { class: 'task-line' }, el('span', { class: 'badge' }, tr(`format.${report.format}`, report.format || '?')), ' ', taskLine),
-        nothing ? null : el('dl', { class: 'stat-tiles' },
-          factTile(t('ann.matched'), counts.images_matched),
-          factTile(t('ann.unlabeled'), counts.images_without_labels),
-          factTile(t('ann.labels'), counts.labels_total)),
-        /* the problems below already say it when a problem row covers the unmatched entries */
-        report.unmatched && report.unmatched.count && !(report.problems || []).some((p) => p.code === 'unmatched_entries' || p.code === 'no_images_matched')
-          ? el('p', { class: 'muted' }, tn('ann.unmatched', report.unmatched.count))
-          : null,
-        nothing ? null : el('h4', null, t('ann.classes_found')),
-        nothing ? null : classes.length
-          ? el('ul', { class: 'chips static' }, ...classes.map((c) => el('li', { class: `chip static${fresh.has(c) ? ' is-new' : ''}` },
-              el('span', null, c),
-              el('span', { class: 'count' }, num(perClass[c] || 0)),
-              fresh.has(c) ? el('span', { class: 'new-mark' }, t('ann.new')) : null)))
-          : el('p', { class: 'muted' }, t('ann.no_classes')),
-        nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
-        el('h4', null, t('ann.problems')),
-        (report.problems || []).length
-          ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow))
-          : el('p', { class: 'report-line ok' }, icon('check'), t('ann.no_problems')),
-        el('h4', null, t('ann.what_now')),
-        options.some(needsMode) ? modeBox : null,
-        optionList));
-  }
-
-  async function apply(report, action, mode, button) {
-    const all = reportBox.querySelectorAll('button');
-    all.forEach((b) => { b.disabled = true; });
-    try {
-      if (action === 'discard') {
-        await api('DELETE', `/projects/${projectId}/annotations/${report.token}`);
-        keepLast(null);
-        fill(reportBox, el('p', { class: 'report-line ok' }, icon('check'), t('ann.discarded')));
-        drop.hidden = false;
-        return;
-      }
-      const summary = await api('POST', `/projects/${projectId}/annotations/${report.token}/apply`, { json: { action, mode } });
-      renderSummary(summary || {}, report);
-      drop.hidden = false;
-      await refreshProject();
-      loadGt();
-    } catch (err) {
-      all.forEach((b) => { b.disabled = false; });
-      toastError(err);
-    }
-    if (button) button.blur();
-  }
-
-  function renderSummary(s, report) {
-    /* what the person needs to know, in plain words; zero counts of optional facts are left out */
-    const always = ['images_imported', 'labels_imported'];
-    const optional = ['images_kept', 'converted', 'classes_added', 'problems'];
-    const count = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
-    const lines = [...always, ...optional]
-      .filter((k) => k in s && (always.includes(k) || count(s[k]) > 0))
-      .map((k) => factTile(t(`summary.${k}`), count(s[k])));
-    fill(reportBox, el('div', { class: 'card report-card' },
-      el('p', { class: 'report-line ok' }, icon('check'), el('strong', null, t('ann.applied'))),
-      lines.length ? el('dl', { class: 'stat-tiles' }, ...lines) : null,
-      /* the ids of the file are not the positions of the project's classes: say which class each id became */
-      (s.class_map || []).length ? el('div', { class: 'class-map' },
-        el('p', { class: 'muted' }, t('summary.class_map')),
-        el('ul', { class: 'plain' }, ...s.class_map.map((row) => el('li', null, `${row.id} → ${row.class}`)))) : null,
-      /* the problems of the check stay in view: the summary counts them and points here */
-      (report.problems || []).length ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow)) : null));
-  }
-
-  /* the safety copies of the annotations: a closed list under the summary, each with Restore */
-  async function loadBackups() {
-    let items = [];
-    try {
-      items = ((await api('GET', `/projects/${projectId}/annotations/backups`)) || {}).items || [];
-    } catch (err) {
-      if (err.status !== 404) toastError(err);
-    }
-    if (!items.length) { fill(backupsBox); return; }
-    const restore = async (copy, button) => {
-      const when = fmtDateTime(copy.created);
-      const ok = await confirmDialog({ title: t('ann.backup_restore_title'), text: t('ann.backup_restore_text', { when }), confirmLabel: t('ann.backup_restore'), danger: false });
-      if (!ok) return;
-      button.disabled = true;
-      try {
-        await api('POST', `/projects/${projectId}/annotations/backups/${encodeURIComponent(copy.name)}/restore`);
-        toast(t('ann.backup_restored', { when }), 'success');
-        refreshProject();
-        loadGt();
-      } catch (err) {
-        button.disabled = false;
-        toastError(err);
-      }
-    };
-    const row = (copy) => el('li', { class: 'backup-row' },
-      el('span', { class: 'backup-when', title: copy.created }, fmtDateTime(copy.created)),
-      el('span', { class: 'muted' }, copy.reason ? t(`ann.backup_reason_${copy.reason}`) : t('ann.backup_reason_unknown')),
-      el('span', { class: 'muted' }, copy.valid ? `${tn('ann.backup_images', copy.images)}, ${tn('ann.backup_labels', copy.labels)}` : t('ann.backup_unreadable')),
-      copy.valid ? el('button', { type: 'button', class: 'btn small', onclick: (e) => restore(copy, e.currentTarget) }, t('ann.backup_restore')) : null);
-    fill(backupsBox, el('details', { class: 'backups' },
-      el('summary', null, tn('ann.backups_summary', items.length)),
-      el('p', { class: 'muted' }, t('ann.backups_help')),
-      el('ul', { class: 'plain backup-list' }, ...items.map(row))));
-  }
-
-  async function loadGt() {
-    loadBackups();
-    /** @type {any} */
-    let data;
-    try {
-      data = await api('GET', `/projects/${projectId}/annotations`);
-    } catch (err) {
-      fill(gtBox);
-      if (err.status !== 404) toastError(err);
-      return;
-    }
-    data = data || {};
-    const classes = Object.entries(data.labels_per_class || {}).map(([name, count]) => ({ name, count }));
-    const labels = data.labels_total || 0;
-    const images = data.images_annotated || 0;
-    const emptyImages = data.images_empty || 0;   // reviewed with no objects
-    const waitingReview = data.images_preannotated || 0;   // pre-annotations are counted apart until reviewed
-    /* pre-annotations waiting for review are the step's next action (#336): the one primary button, and the tile opens it too */
-    const review = () => annTabs.select('preannotate', true);
-    const waitingNote = waitingReview ? el('div', { class: 'review-line' },
-      el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
-      el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
-    if (!images && !labels && !emptyImages) {
-      /* the blocked state (#868): importing files leads (the one primary, unless reviews wait), the other ways follow */
-      const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => annTabs.select(tab, true) }, t(`ann.way_${key}`));
-      fill(gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
-        way('files', 'files', !waitingNote), isRegression() ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
-      return;
-    }
-    const tile = (label, value, extra = '', open = null) => el('div', { class: `stat-tile${extra}${open ? ' is-link' : ''}` },
-      el('dd', null, open ? el('button', { type: 'button', class: 'stat-link', 'aria-label': t('ann.tile_review_open', { n: num(value) }), onclick: open }, num(value)) : num(value)),
-      el('dt', null, label));
-    fill(gtBox,
-      el('h3', null, t('ann.current')),
-      el('dl', { class: 'stat-tiles' },
-        tile(t('ann.tile_images'), images), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
-        waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
-      waitingNote,
-      classes.length ? classBars(classes, t('ann.classes_title'), (name) => classColour(ctx.project.classes, name)) : el('span'),
-      attributeBars(data.attribute_counts || {}),
-      waitingReview ? null : nextStep(t('step.curation'), () => page.showTab('curation', true)));
-  }
-
-  /* how many labels have each value of each label attribute (#702), with the class bars' look */
-  function attributeBars(counts) {
-    const used = Object.entries(counts).filter(([, values]) => Object.keys(values).length);
-    if (!used.length) return null;
-    return el('div', { class: 'ann-attrs', id: 'ann-attr-counts' }, el('h4', null, t('ann.attributes')),
-      ...used.map(([name, values]) => el('div', { class: 'ann-attr' },
-        classBars(Object.entries(values).map(([value, count]) => ({ name: valueLabel(value), count })), name))));
-  }
-
+  fm.lastKey = `al-ann-report-${fm.projectId}`;
   /* the classes with their counts: the biggest few, a search and "see all" when there are many; `colourOf` gives a
    * bar the colour of its class, as in the gallery and the viewer (attribute values keep the accent) */
-  const BARS_SHOWN = 8;
-  const BARS_SEARCH_FROM = 12;
-  function classBars(classes, title = t('ann.classes_title'), colourOf = null) {
-    const max = Math.max(1, ...classes.map((c) => c.count || 0));
-    let all = false;
-    let query = '';
-    const list = el('ul', { class: 'bars' });
-    const more = el('button', { type: 'button', class: 'btn small', onclick: () => { all = !all; draw(); } });
-    const search = el('input', { type: 'search', class: 'bars-search', placeholder: t('ann.classes_search'), 'aria-label': t('ann.classes_search'), oninput: (e) => { query = e.target.value.trim().toLowerCase(); draw(); } });
-    search.hidden = classes.length <= BARS_SEARCH_FROM;
-    function draw() {
-      const found = query ? classes.filter((c) => c.name.toLowerCase().includes(query)) : classes;
-      const shown = query || all ? found : found.slice(0, BARS_SHOWN);
-      fill(list, ...shown.map((c) =>
-        el('li', null,
-          el('span', { class: 'bar-label', title: c.name }, c.name),
-          el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round(((c.count || 0) / max) * 100)}%${colourOf ? `;background:${colourOf(c.name)}` : ''}` })),
-          el('span', { class: 'bar-value' }, num(c.count || 0)))),
-        found.length ? null : el('li', { class: 'muted' }, t('ann.no_classes')));
-      more.hidden = !!query || classes.length <= BARS_SHOWN;
-      more.textContent = all ? t('ann.show_less') : t('ann.show_all', { n: num(classes.length) });
-    }
-    draw();
-    return el('div', { class: 'class-bars' }, el('div', { class: 'row-between' }, el('h4', null, title), search), list, more);
-  }
-
-  const pre = preannotateBlock(page, {
-    reviewCvat: (taskId) => { annTabs.select('cvat'); annotate.focusCvatTask(taskId); },
-    reviewFiftyone: () => { annTabs.select('fiftyone'); annotate.focusScope('preannotated'); },
-    reviewImages: (taskId) => { ctx.panels.images.showTask(taskId); page.showTab('images', true); },   // suggested values (#712)
-    changed: () => { loadGt(); refreshProject(); },
+  fm.pre = preannotateBlock(fm.page, {
+    reviewCvat: (taskId) => { fm.annTabs.select('cvat'); fm.annotate.focusCvatTask(taskId); },
+    reviewFiftyone: () => { fm.annTabs.select('fiftyone'); fm.annotate.focusScope('preannotated'); },
+    reviewImages: (taskId) => { fm.ctx.panels.images.showTask(taskId); fm.page.showTab('images', true); },   // suggested values (#712)
+    changed: () => { loadGt(fm); fm.refreshProject(); },
   });
   /* masks from boxes (#626): a segmentation project only; its masks are pre-annotations, reviewed above */
-  const masks = boxMasksBlock(page, { changed: () => { loadGt(); refreshProject(); pre.load(); } });
-  const next = nextImagesBlock(page, {
-    openImages: (ids, text) => { ctx.panels.images.showIds(ids, null, text); page.showTab('images', true); },
-    preannotate: () => annTabs.select('preannotate', true),
+  fm.masks = boxMasksBlock(fm.page, { changed: () => { loadGt(fm); fm.refreshProject(); fm.pre.load(); } });
+  fm.next = nextImagesBlock(fm.page, {
+    openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
+    preannotate: () => fm.annTabs.select('preannotate', true),
   });
+}
+
+function stage2(fm) {
   /* two groups (#867): what the project has (summary, next images) and the ways to bring annotations in */
-  const annTabs = tabsView('annotations', t('step.annotations'), [
-    { id: 'summary', group: 'see', label: t('ann.tab_summary'), nodes: [gtBox, backupsBox] },
-    { id: 'next', group: 'see', label: t('al.tab'), nodes: [next.node], onShow: () => next.load() },
-    { id: 'preannotate', group: 'bring', label: t('pre.tab'), nodes: [pre.node, masks.node], onShow: () => { pre.load(); masks.load(); } },
+  fm.annTabs = fm.tabsView('annotations', t('step.annotations'), [
+    { id: 'summary', group: 'see', label: t('ann.tab_summary'), nodes: [fm.gtBox, fm.backupsBox] },
+    { id: 'next', group: 'see', label: t('al.tab'), nodes: [fm.next.node], onShow: () => fm.next.load() },
+    { id: 'preannotate', group: 'bring', label: t('pre.tab'), nodes: [fm.pre.node, fm.masks.node], onShow: () => { fm.pre.load(); fm.masks.load(); } },
     { id: 'files', group: 'bring', label: t('ann.tab_import'), nodes: [el('section', { class: 'annot-section load-files', 'aria-labelledby': 'h-load' },
       el('h3', { id: 'h-load' }, t('ann.load_title')),
       el('p', { class: 'muted' }, t('ann.load_intro')),
-      taskBox, drop, fileInput, reportBox)] },
-    { id: 'cvat', group: 'bring', label: toolName('cvat'), nodes: [annotate.cvatSection] },
-    { id: 'fiftyone', group: 'bring', label: toolName('fiftyone'), nodes: [annotate.fiftyoneSection] },
+      fm.taskBox, fm.drop, fm.fileInput, fm.reportBox)] },
+    { id: 'cvat', group: 'bring', label: toolName('cvat'), nodes: [fm.annotate.cvatSection] },
+    { id: 'fiftyone', group: 'bring', label: toolName('fiftyone'), nodes: [fm.annotate.fiftyoneSection] },
   ], 'summary', [['see', t('ann.group_see')], ['bring', t('ann.group_bring')]]);
-  add(node,
+  add(fm.node,
     el('h2', { id: 'h-annotations' }, t('step.annotations')),
-    annTabs.node);
-  const placeTabs = () => { if (isRegression()) annTabs.hide('cvat'); };
-  panel.mount = () => {
-    placeTabs();
-    const reading = Promise.allSettled([loadGt(), loadVideoTasks(), loadPending()]);
-    const loaded = annotate.mount();
+    fm.annTabs.node);
+  fm.panel.mount = () => {
+    placeTabs(fm);
+    const reading = Promise.allSettled([loadGt(fm), loadVideoTasks(fm), loadPending(fm)]);
+    const loaded = fm.annotate.mount();
     /* the link of the FiftyOne button "Enviar ao ActiveLabel" (#703): ?review=<session> opens that session's card */
     const review = new URLSearchParams(window.location.search).get('review');
-    if (review) loaded.then(() => panel.reveal(review));
+    if (review) loaded.then(() => fm.panel.reveal(review));
     return Promise.allSettled([reading, loaded]);   // a skeleton shows until the step has read its data (#1103)
   };
-  panel.refresh = () => { placeTabs(); loadGt(); loadVideoTasks(); annotate.refresh(); };
-  panel.show = annotate.show;
+  fm.panel.refresh = () => { placeTabs(fm); loadGt(fm); loadVideoTasks(fm); fm.annotate.refresh(); };
+  fm.panel.show = fm.annotate.show;
   /* from step 1, after a zip with annotation files: open "Load files" on the report the server kept for them */
-  panel.openFiles = () => { annTabs.select('files', true); loadPending(true); };
+  fm.panel.openFiles = () => { fm.annTabs.select('files', true); loadPending(fm, true); };
   /* a finished activity opens the tab it belongs to, then its card */
-  panel.preannotateWith = (number) => { pre.choose(number); annTabs.select('preannotate'); };
-  panel.reveal = (sessionId) => { annTabs.select(sessionId === 'sync' ? 'cvat' : 'fiftyone'); annotate.reveal(sessionId); };
-  return panel;
+  fm.panel.preannotateWith = (number) => { fm.pre.choose(number); fm.annTabs.select('preannotate'); };
+  fm.panel.reveal = (sessionId) => { fm.annTabs.select(sessionId === 'sync' ? 'cvat' : 'fiftyone'); fm.annotate.reveal(sessionId); };
 }
+
+/* numbers per image: CVAT has no place for them, so a regression project has no CVAT tab (#619); the project is read after the panels are built */
+function isRegression(fm) {
+  return !!fm.ctx.project && fm.ctx.project.task === 'regression';
+}
+function drawTask(fm) {
+  fm.taskBox.hidden = !fm.videoTasks.length;
+  if (!fm.videoTasks.length) return;
+  if (!fm.videoTasks.some((x) => String(x.id) === fm.chosenTask)) fm.chosenTask = fm.videoTasks.length === 1 ? String(fm.videoTasks[0].id) : '';
+  fill(fm.taskBox,
+    el('label', { for: 'ann-task' }, t('ann.for_task')),
+    el('select', { id: 'ann-task', onchange: (e) => { fm.chosenTask = e.target.value; } },
+      el('option', { value: '', selected: fm.chosenTask === '' }, t('ann.task_images')),
+      ...fm.videoTasks.map((x) => el('option', { value: String(x.id), selected: String(x.id) === fm.chosenTask }, x.name))));
+}
+async function loadVideoTasks(fm) {
+  try {
+    fm.videoTasks = ((await api('GET', `/projects/${fm.projectId}/tasks`)).tasks || []).filter((x) => x.source && x.source.video);
+  } catch (err) { fm.videoTasks = []; }
+  drawTask(fm);
+}
+async function upload(fm, files) {
+  if (!files.length || fm.busy) return;
+  fm.busy = true;
+  fill(fm.reportBox, el('p', { class: 'muted' }, t('ann.checking')));
+  const form = new FormData();
+  files.forEach((f) => form.append('files', f, f.webkitRelativePath || f.name));
+  if (fm.chosenTask) form.append('task', fm.chosenTask);
+  try {
+    const report = await api('POST', `/projects/${fm.projectId}/annotations`, { body: form });
+    keepLast(fm, report);
+    renderValidation(fm, report);
+  } catch (err) {
+    fill(fm.reportBox);
+    fm.drop.hidden = false;
+    toastError(err);
+  } finally {
+    fm.busy = false;
+  }
+}
+function keepLast(fm, report) {
+  try {
+    if (report && !report.can_import) sessionStorage.setItem(fm.lastKey, JSON.stringify(report));
+    else sessionStorage.removeItem(fm.lastKey);
+  } catch (err) { /* storage off: the report is simply not kept */ }
+}
+function lastKept(fm) {
+  try { return JSON.parse(sessionStorage.getItem(fm.lastKey) || 'null'); } catch (err) { return null; }
+}
+/* the report of a check not yet applied or discarded comes back after a reload of the page */
+async function loadPending(fm, force = false) {
+  if (fm.busy || (!force && fm.reportBox.childNodes.length)) return;
+  let report = null;
+  try {
+    ({ report } = await api('GET', `/projects/${fm.projectId}/annotations/pending`));
+  } catch (err) { /* no report to show */ }
+  report = report || lastKept(fm);
+  if (report && !fm.busy && (force || !fm.reportBox.childNodes.length)) renderValidation(fm, report);
+}
+/* one number of the import report as a stat tile (#867) */
+function factTile(label, value) {
+  return el('div', { class: 'stat-tile' }, el('dd', null, num(value || 0)), el('dt', null, label));
+}
+function renderValidation(fm, report) {
+  fm.drop.hidden = true;  // the report takes its place; "choose other files" is in the report
+  const found = report.inferred_task;
+  const proj = fm.ctx.project.task;
+  const counts = report.counts || {};
+  const hasExisting = ((fm.ctx.project.counts || {}).annotated || 0) > 0;
+  let mode = 'merge';
+
+  let taskLine;
+  if (!found) taskLine = t('ann.task_none');
+  else if (found === proj) taskLine = t('ann.task_same', { task: taskName(found) });
+  else taskLine = t('ann.task_diff', { found: taskName(found), project: taskName(proj) });
+
+  const perClass = counts.labels_per_class || {};
+  /* a class the file names but never uses (a COCO category list, say) is not listed with a 0 (#651) */
+  const named = report.classes_found || [];
+  const classes = named.filter((c) => (perClass[c] || 0) > 0);
+  const unused = named.length - classes.length;
+  const fresh = new Set(report.classes_new || []);
+
+  const optionMeta = {
+    import: { label: t('option.import'), help: t('option.import.help'), primary: true },
+    change_task_and_import: { label: t('option.change_task_and_import', { task: taskName(found) }), help: t('option.change_task_and_import.help', { task: taskName(found) }) },
+    convert_and_import: { label: t('option.convert_and_import', { task: taskName(proj) }), help: t('option.convert_and_import.help', { task: taskName(proj) }) },
+    discard: { label: t('option.discard'), help: t('option.discard.help') },
+  };
+  const options = (report.options || []).filter((o) => optionMeta[o]);
+  const needsMode = (o) => o !== 'discard' && hasExisting;
+  const nothing = !(counts.labels_total > 0);  // nothing the project could use: the way on is another file
+  const other = el('button', { type: 'button', class: `btn${nothing ? ' primary' : ' small'}`, 'data-action': 'other', onclick: () => fm.fileInput.click() }, t('ann.choose_other'));
+
+  /* "Complete" leaves the annotated images as they are: say how many, and how many annotations stay out */
+  const skip = report.completion || {};
+  const skipNote = el('div', { class: 'hint', 'data-role': 'completion-skipped' },
+    el('p', null, tn('ann.completion_images', skip.images_skipped || 0)),
+    el('p', null, tn('ann.completion_labels', skip.labels_skipped || 0)));
+  skipNote.hidden = !(skip.images_skipped > 0);
+  /* "Add objects": how many objects of the file enter and how many are left out as already there */
+  const add = report.addition || {};
+  const addNote = el('div', { class: 'hint', 'data-role': 'addition-counts' },
+    el('p', null, tn('ann.addition_objects', add.objects_added || 0)),
+    el('p', null, tn('ann.addition_skipped', add.objects_skipped || 0)));
+  const showNotes = (m) => { skipNote.hidden = m !== 'merge' || !(skip.images_skipped > 0); addNote.hidden = m !== 'add'; };
+  addNote.hidden = true;
+  const modeBox = el('fieldset', { class: 'mode-box' },
+    el('legend', null, t('ann.mode_title')),
+    ...['merge', 'add', 'replace'].map((m) =>
+      el('label', { class: 'radio-row' },
+        el('input', { type: 'radio', name: 'ann-mode', value: m, checked: m === mode, onchange: () => { mode = m; showNotes(m); } }),
+        el('span', null, el('strong', null, t(`ann.mode_${m}`)), el('span', { class: 'muted' }, ` — ${t(`ann.mode_${m}.help`)}`)))),
+    skipNote, addNote);
+
+  const optionList = el('ul', { class: 'options' },
+    nothing ? el('li', null, other, el('span', { class: 'muted' }, t('ann.nothing_usable'))) : null,
+    ...options.map((o) => {
+      const meta = optionMeta[o];
+      return el('li', null,
+        el('button', { type: 'button', class: `btn ${meta.primary ? 'primary' : o === 'discard' ? 'danger-outline' : ''}`, 'data-action': o, onclick: (e) => apply(fm, report, o, needsMode(o) ? mode : 'replace', e.currentTarget) }, meta.label),
+        el('span', { class: 'muted' }, meta.help));
+    }));
+
+  fill(fm.reportBox,
+    el('div', { class: 'card report-card' },
+      el('div', { class: 'row-between' }, el('h3', null, t('ann.report_title')), nothing ? null : other),
+      el('p', { class: 'task-line' }, el('span', { class: 'badge' }, tr(`format.${report.format}`, report.format || '?')), ' ', taskLine),
+      nothing ? null : el('dl', { class: 'stat-tiles' },
+        factTile(t('ann.matched'), counts.images_matched),
+        factTile(t('ann.unlabeled'), counts.images_without_labels),
+        factTile(t('ann.labels'), counts.labels_total)),
+      /* the problems below already say it when a problem row covers the unmatched entries */
+      report.unmatched && report.unmatched.count && !(report.problems || []).some((p) => p.code === 'unmatched_entries' || p.code === 'no_images_matched')
+        ? el('p', { class: 'muted' }, tn('ann.unmatched', report.unmatched.count))
+        : null,
+      nothing ? null : el('h4', null, t('ann.classes_found')),
+      nothing ? null : classes.length
+        ? el('ul', { class: 'chips static' }, ...classes.map((c) => el('li', { class: `chip static${fresh.has(c) ? ' is-new' : ''}` },
+            el('span', null, c),
+            el('span', { class: 'count' }, num(perClass[c] || 0)),
+            fresh.has(c) ? el('span', { class: 'new-mark' }, t('ann.new')) : null)))
+        : el('p', { class: 'muted' }, t('ann.no_classes')),
+      nothing || !unused ? null : el('p', { class: 'hint' }, tn('ann.classes_unused', unused)),
+      el('h4', null, t('ann.problems')),
+      (report.problems || []).length
+        ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow))
+        : el('p', { class: 'report-line ok' }, icon('check'), t('ann.no_problems')),
+      el('h4', null, t('ann.what_now')),
+      options.some(needsMode) ? modeBox : null,
+      optionList));
+}
+async function apply(fm, report, action, mode, button) {
+  const all = fm.reportBox.querySelectorAll('button');
+  all.forEach((b) => { b.disabled = true; });
+  try {
+    if (action === 'discard') {
+      await api('DELETE', `/projects/${fm.projectId}/annotations/${report.token}`);
+      keepLast(fm, null);
+      fill(fm.reportBox, el('p', { class: 'report-line ok' }, icon('check'), t('ann.discarded')));
+      fm.drop.hidden = false;
+      return;
+    }
+    const summary = await api('POST', `/projects/${fm.projectId}/annotations/${report.token}/apply`, { json: { action, mode } });
+    renderSummary(fm, summary || {}, report);
+    fm.drop.hidden = false;
+    await fm.refreshProject();
+    loadGt(fm);
+  } catch (err) {
+    all.forEach((b) => { b.disabled = false; });
+    toastError(err);
+  }
+  if (button) button.blur();
+}
+function renderSummary(fm, s, report) {
+  /* what the person needs to know, in plain words; zero counts of optional facts are left out */
+  const always = ['images_imported', 'labels_imported'];
+  const optional = ['images_kept', 'converted', 'classes_added', 'problems'];
+  const count = (v) => (Array.isArray(v) ? v.length : Number(v) || 0);
+  const lines = [...always, ...optional]
+    .filter((k) => k in s && (always.includes(k) || count(s[k]) > 0))
+    .map((k) => factTile(t(`summary.${k}`), count(s[k])));
+  fill(fm.reportBox, el('div', { class: 'card report-card' },
+    el('p', { class: 'report-line ok' }, icon('check'), el('strong', null, t('ann.applied'))),
+    lines.length ? el('dl', { class: 'stat-tiles' }, ...lines) : null,
+    /* the ids of the file are not the positions of the project's classes: say which class each id became */
+    (s.class_map || []).length ? el('div', { class: 'class-map' },
+      el('p', { class: 'muted' }, t('summary.class_map')),
+      el('ul', { class: 'plain' }, ...s.class_map.map((row) => el('li', null, `${row.id} → ${row.class}`)))) : null,
+    /* the problems of the check stay in view: the summary counts them and points here */
+    (report.problems || []).length ? el('ul', { class: 'plain problems' }, ...report.problems.map(problemRow)) : null));
+}
+/* the safety copies of the annotations: a closed list under the summary, each with Restore */
+async function loadBackups(fm) {
+  let items = [];
+  try {
+    items = ((await api('GET', `/projects/${fm.projectId}/annotations/backups`)) || {}).items || [];
+  } catch (err) {
+    if (err.status !== 404) toastError(err);
+  }
+  if (!items.length) { fill(fm.backupsBox); return; }
+  const restore = async (copy, button) => {
+    const when = fmtDateTime(copy.created);
+    const ok = await confirmDialog({ title: t('ann.backup_restore_title'), text: t('ann.backup_restore_text', { when }), confirmLabel: t('ann.backup_restore'), danger: false });
+    if (!ok) return;
+    button.disabled = true;
+    try {
+      await api('POST', `/projects/${fm.projectId}/annotations/backups/${encodeURIComponent(copy.name)}/restore`);
+      toast(t('ann.backup_restored', { when }), 'success');
+      fm.refreshProject();
+      loadGt(fm);
+    } catch (err) {
+      button.disabled = false;
+      toastError(err);
+    }
+  };
+  const row = (copy) => el('li', { class: 'backup-row' },
+    el('span', { class: 'backup-when', title: copy.created }, fmtDateTime(copy.created)),
+    el('span', { class: 'muted' }, copy.reason ? t(`ann.backup_reason_${copy.reason}`) : t('ann.backup_reason_unknown')),
+    el('span', { class: 'muted' }, copy.valid ? `${tn('ann.backup_images', copy.images)}, ${tn('ann.backup_labels', copy.labels)}` : t('ann.backup_unreadable')),
+    copy.valid ? el('button', { type: 'button', class: 'btn small', onclick: (e) => restore(copy, e.currentTarget) }, t('ann.backup_restore')) : null);
+  fill(fm.backupsBox, el('details', { class: 'backups' },
+    el('summary', null, tn('ann.backups_summary', items.length)),
+    el('p', { class: 'muted' }, t('ann.backups_help')),
+    el('ul', { class: 'plain backup-list' }, ...items.map(row))));
+}
+async function loadGt(fm) {
+  loadBackups(fm);
+  /** @type {any} */
+  let data;
+  try {
+    data = await api('GET', `/projects/${fm.projectId}/annotations`);
+  } catch (err) {
+    fill(fm.gtBox);
+    if (err.status !== 404) toastError(err);
+    return;
+  }
+  data = data || {};
+  const classes = Object.entries(data.labels_per_class || {}).map(([name, count]) => ({ name, count }));
+  const labels = data.labels_total || 0;
+  const images = data.images_annotated || 0;
+  const emptyImages = data.images_empty || 0;   // reviewed with no objects
+  const waitingReview = data.images_preannotated || 0;   // pre-annotations are counted apart until reviewed
+  /* pre-annotations waiting for review are the step's next action (#336): the one primary button, and the tile opens it too */
+  const review = () => fm.annTabs.select('preannotate', true);
+  const waitingNote = waitingReview ? el('div', { class: 'review-line' },
+    el('p', { class: 'report-line' }, icon('info'), tn('ann.to_review', waitingReview)),
+    el('button', { type: 'button', class: 'btn primary', 'data-act': 'review', onclick: review }, tn('ann.review_n', waitingReview))) : null;
+  if (!images && !labels && !emptyImages) {
+    /* the blocked state (#868): importing files leads (the one primary, unless reviews wait), the other ways follow */
+    const way = (tab, key, lead = false) => el('button', { type: 'button', class: lead ? 'btn primary' : 'btn', 'data-way': tab, onclick: () => fm.annTabs.select(tab, true) }, t(`ann.way_${key}`));
+    fill(fm.gtBox, waitingNote, blockedState({ title: t('ann.current'), level: 3, text: t('ann.current_none') },
+      way('files', 'files', !waitingNote), isRegression(fm) ? null : way('cvat', 'cvat'), way('fiftyone', 'fiftyone'), way('preannotate', 'model')));
+    return;
+  }
+  const tile = (label, value, extra = '', open = null) => el('div', { class: `stat-tile${extra}${open ? ' is-link' : ''}` },
+    el('dd', null, open ? el('button', { type: 'button', class: 'stat-link', 'aria-label': t('ann.tile_review_open', { n: num(value) }), onclick: open }, num(value)) : num(value)),
+    el('dt', null, label));
+  fill(fm.gtBox,
+    el('h3', null, t('ann.current')),
+    el('dl', { class: 'stat-tiles' },
+      tile(t('ann.tile_images'), images), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
+      waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
+    waitingNote,
+    classes.length ? classBars(fm, classes, t('ann.classes_title'), (name) => classColour(fm.ctx.project.classes, name)) : el('span'),
+    attributeBars(fm, data.attribute_counts || {}),
+    waitingReview ? null : nextStep(t('step.curation'), () => fm.page.showTab('curation', true)));
+}
+/* how many labels have each value of each label attribute (#702), with the class bars' look */
+function attributeBars(fm, counts) {
+  const used = Object.entries(counts).filter(([, values]) => Object.keys(values).length);
+  if (!used.length) return null;
+  return el('div', { class: 'ann-attrs', id: 'ann-attr-counts' }, el('h4', null, t('ann.attributes')),
+    ...used.map(([name, values]) => el('div', { class: 'ann-attr' },
+      classBars(fm, Object.entries(values).map(([value, count]) => ({ name: valueLabel(value), count })), name))));
+}
+function classBars(fm, classes, title = t('ann.classes_title'), colourOf = null) {
+  const max = Math.max(1, ...classes.map((c) => c.count || 0));
+  let all = false;
+  let query = '';
+  const list = el('ul', { class: 'bars' });
+  const more = el('button', { type: 'button', class: 'btn small', onclick: () => { all = !all; draw(); } });
+  const search = el('input', { type: 'search', class: 'bars-search', placeholder: t('ann.classes_search'), 'aria-label': t('ann.classes_search'), oninput: (e) => { query = e.target.value.trim().toLowerCase(); draw(); } });
+  search.hidden = classes.length <= BARS_SEARCH_FROM;
+  function draw() {
+    const found = query ? classes.filter((c) => c.name.toLowerCase().includes(query)) : classes;
+    const shown = query || all ? found : found.slice(0, BARS_SHOWN);
+    fill(list, ...shown.map((c) =>
+      el('li', null,
+        el('span', { class: 'bar-label', title: c.name }, c.name),
+        el('span', { class: 'bar-track' }, el('span', { class: 'bar-fill', style: `width:${Math.round(((c.count || 0) / max) * 100)}%${colourOf ? `;background:${colourOf(c.name)}` : ''}` })),
+        el('span', { class: 'bar-value' }, num(c.count || 0)))),
+      found.length ? null : el('li', { class: 'muted' }, t('ann.no_classes')));
+    more.hidden = !!query || classes.length <= BARS_SHOWN;
+    more.textContent = all ? t('ann.show_less') : t('ann.show_all', { n: num(classes.length) });
+  }
+  draw();
+  return el('div', { class: 'class-bars' }, el('div', { class: 'row-between' }, el('h4', null, title), search), list, more);
+}
+function placeTabs(fm) { if (isRegression(fm)) fm.annTabs.hide('cvat'); }

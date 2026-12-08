@@ -93,7 +93,7 @@ def test_steps_are_history_entries_and_errors_have_no_prefix():
 
 def test_a_project_deleted_elsewhere_is_reported():
     """The jobs poll answers 404 for a deleted project: the page says so instead of staying silent."""
-    assert re.search(r"err\.status === 404\) \{ showMissing\(\)", JS)
+    assert re.search(r"err\.status === 404\) \{ fm\.showMissing\(\)", JS)
     assert "project.gone_title" in JS
 
 
@@ -341,9 +341,9 @@ def test_every_select_has_the_field_look():
 
 def test_the_public_model_button_is_hidden_when_the_type_has_no_public_model():
     """The models step asks the catalogue once and drops "add a public model" when it is empty."""
-    models = JS[JS.index("let publicAvailable") :]
-    assert "public-catalog" in models[:600]
-    assert "publicBtn.hidden = publicAvailable === false" in models
+    models = JS[JS.index("fm.publicAvailable = null") :]
+    assert "public-catalog" in models
+    assert "fm.publicBtn.hidden = fm.publicAvailable === false" in models
     assert "md.empty_no_public" in models
 
 
@@ -361,7 +361,7 @@ def test_changing_only_the_step_in_the_address_closes_the_open_windows():
         r"^( *)[^\n]*addEventListener\('hashchange', async \(\) => \{.*?\n\1\}\);", JS, re.S | re.M
     )
     assert handler and "if (!(await closeOpenDialogs()))" in handler.group(0)
-    assert "history.replaceState(null, '', `#${ctx.tab}" in handler.group(0)
+    assert "history.replaceState(null, '', `#${fm.ctx.tab}" in handler.group(0)
     assert "dispatchEvent(new Event('cancel', { cancelable: true }))" in JS
 
 
@@ -395,9 +395,9 @@ def test_editing_a_setup_field_clears_the_old_test_message():
 
 def test_the_import_page_has_one_setup_button_per_tool():
     """The error card under the source cards no longer repeats the card's own Configurar button (#465)."""
-    card = re.search(r"^( *)function drawMain\(\) \{.*?\n\1\}\n", JS, re.S | re.M).group(0)
-    assert "setup(state.tool)" not in card
-    assert "onclick: () => setup(tool)" in JS
+    card = re.search(r"^( *)function drawMain\(fm\) \{.*?\n\1\}\n", JS, re.S | re.M).group(0)
+    assert "setup(fm, state.tool)" not in card
+    assert "onclick: () => setup(fm, tool)" in JS
 
 
 def test_the_tasks_tab_can_refresh_the_cvat_states_and_shows_stage_and_assignee_in_the_row():
@@ -432,7 +432,7 @@ def test_the_safety_copy_list_reads_the_fields_the_api_sends(tmp_path):
     save_annotations(folder, AnnotationSet(Task.DETECTION, [], {}, {}))
     make_backup(folder, "classes")
     (item,) = client.get("/api/projects/1/annotations/backups").json()["items"]
-    body = re.search(r"^( *)async function loadBackups\(\) \{.*?\n\1\}\n", JS, re.S | re.M)
+    body = re.search(r"^( *)async function loadBackups\(fm\) \{.*?\n\1\}\n", JS, re.S | re.M)
     assert body is not None
     code = body.group(0)
     assert "/annotations/backups`" in code and "encodeURIComponent(copy.name)}/restore`" in code
@@ -475,10 +475,10 @@ def test_a_long_file_name_wraps_inside_the_activity_card():
 
 def test_a_session_button_refused_with_404_or_409_reloads_the_sessions():
     """Another tab may have applied, discarded or closed the session: the card must show the real state."""
-    assert "await reloadIfChanged(err)" in JS
-    start = JS.index("async function reloadIfChanged(err)")
-    helper = JS[start : JS.index("function drawSessions()", start)]
-    assert "404" in helper and "409" in helper and "loadSessions()" in helper
+    assert "await reloadIfChanged(fm, err)" in JS
+    start = JS.index("async function reloadIfChanged(fm, err)")
+    helper = JS[start : JS.index("function drawSessions(", start)]
+    assert "404" in helper and "409" in helper and "loadSessions(fm)" in helper
 
 
 def test_the_open_icon_of_a_task_and_of_a_job_is_an_accessible_menu():
@@ -616,8 +616,8 @@ def test_tasks_counts_are_reloaded_when_the_images_step_is_shown_again():
 
 def test_step_summaries_are_read_again_with_the_task_list():
     """Back on Images after another tab deleted a task, the project counts are read too (#464)."""
-    assert re.search(r"async function refreshCounts\(\) \{.*?renderStepper\(\);", JS, re.S)
-    body = re.search(r"^( *)async function refreshCounts\(\) \{(.*?)\n\1\}", JS, re.S | re.M).group(2)
+    assert re.search(r"async function refreshCounts\(fm\) \{.*?renderStepper\(\);", JS, re.S)
+    body = re.search(r"^( *)async function refreshCounts\(fm\) \{(.*?)\n\1\}", JS, re.S | re.M).group(2)
     assert "showTab" not in body
 
 
@@ -643,11 +643,11 @@ def test_sync_review_boxes_wrap_a_long_unbroken_name():
 def test_an_old_sync_result_is_not_shown_again_and_the_ready_toast_skips_its_own_step():
     """Done syncs found on the first poll are dismissed; no "plan ready" toast on Annotations (#466)."""
     assert re.search(
-        r"if \(!ctx\.jobsSeen\) \{.*?j\.kind === 'sync_apply' && j\.status === 'done'.*?syncDismissed\.add",
+        r"if \(!fm\.ctx\.jobsSeen\) \{.*?'sync_apply' && j\.status === 'done'.*?syncDismissed\.add",
         JS,
         re.S,
     )
-    assert "if (job.kind === 'sync_plan' && ctx.tab === 'annotations') continue;" in JS
+    assert "if (job.kind === 'sync_plan' && fm.ctx.tab === 'annotations') continue;" in JS
 
 
 def test_see_all_classes_shows_only_when_a_class_is_hidden_and_stays_next_to_them():
@@ -669,7 +669,7 @@ def test_on_a_phone_the_review_table_fits_and_the_scrolling_tabs_show_their_edge
 def test_the_fiftyone_scope_defaults_to_all_or_the_last_choice_and_every_class_shows_its_count():
     """#425: no silent "only the unannotated" default; the report counts a class with no annotations."""
     assert "return 'unlabeled'" not in re.search(
-        r"^( *)function defaultScope\(\) \{.*?\n\1\}", JS, re.S | re.M
+        r"^( *)function defaultScope\(fm\) \{.*?\n\1\}", JS, re.S | re.M
     ).group(0)
     assert "al-scope-" in JS
     assert "perClass[c] != null ?" not in JS
@@ -717,7 +717,7 @@ def test_the_texts_for_non_technical_people_say_what_happens_and_use_one_name_pe
 
 def test_a_failed_activity_pill_has_a_dismiss_button():
     """A failure stays on the pill until opened; a × closes it without opening the card (lead decision)."""
-    body = JS[JS.index("function renderJobs()") :]
+    body = JS[JS.index("function renderJobs(") :]
     body = body[: body.index("function fillHistory(")]  # the next function, whatever the indent
     assert "state === 'failed' && !fades" in body and "'data-jobs': 'dismiss'" in body
     assert "onclick: close }, icon('close', 14))" in body
@@ -796,7 +796,7 @@ def test_the_pre_annotate_tab_offers_the_device():
     """#553: the same device list as the training dialog, sent as ``device``."""
     assert (
         "id: 'pre-device'" in JS
-        and "scope: form.scope, device: form.device, options: sentOptions(model)" in JS
+        and "scope: fm.form.scope, device: fm.form.device, options: sentOptions(fm, model)" in JS
     )
     assert JS.count("export const deviceName") == 1 and "    const deviceName" not in JS  # one shared namer
     for lang in ("pt", "en"):
@@ -846,7 +846,7 @@ def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
     assert "class: 'pre-settings'" in JS and "t('pre.set_default')" in JS and "t('pre.set_changed')" in JS
     assert "model.options || []" in JS and "o.level === 'basic'" in JS and "t('pre.params_more')" in JS
     assert "MANY_CLASSES = 12" in JS and "LIST_LIMIT = 100" in JS and "t('pre.classes_invert')" in JS
-    assert "json.classes = s.classes" in JS and "repeatRun(r)" in JS and "SETTINGS_KEY" in JS
+    assert "json.classes = s.classes" in JS and "repeatRun(fm, r)" in JS and "SETTINGS_KEY" in JS
     assert "id: 'pre-threshold'" not in JS  # the confidence moved into the settings
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -925,7 +925,7 @@ def test_the_public_model_mapping_needs_no_ctrl_to_clear():
 def test_a_plan_with_only_renames_can_be_applied():
     """#587: a comparison that only renames (a task, a class, the project) is not "in sync": Apply shows."""
     project_js = (SRC / "web" / "static" / "js" / "cv" / "project.js").read_text(encoding="utf-8")
-    block = project_js[project_js.index("const planIsEmpty") :][:600]
+    block = project_js[project_js.index("function planIsEmpty(") :][:600]
     for key in ("'tasks_rename'", "'renamed_classes'", "'project_rename'"):
         assert key in block, key
 
@@ -934,7 +934,9 @@ def test_the_edit_dialog_says_the_new_name_reaches_cvat():
     """#587 (renaming is not blocked): a linked project says the name goes on the next comparison."""
     project_js = (SRC / "web" / "static" / "js" / "cv" / "project.js").read_text(encoding="utf-8")
     assert "el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat'))" in project_js
-    assert "'aria-describedby': ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null" in project_js
+    assert (
+        "'aria-describedby': fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null" in project_js
+    )
     for lang in ("pt", "en"):
         assert _messages(lang)["project.rename_cvat"].endswith(".")
 
@@ -967,8 +969,8 @@ def test_open_in_cvat_and_fiftyone_live_in_their_tabs_not_in_the_header():
     assert "headerCvatButton" not in project_js and "headerFiftyoneButton" not in project_js
     for gone in ("export function headerCvatButton", "export function headerFiftyoneButton"):
         assert gone not in open_js, gone
-    assert "fill(cvatOpenBox, cvatOpenRow(" in external_js
-    assert "fill(foOpenBox, fiftyoneOpenRow(page," in external_js
+    assert "fill(fm.cvatOpenBox, cvatOpenRow(" in external_js
+    assert "fill(fm.foOpenBox, fiftyoneOpenRow(fm.page," in external_js
 
 
 def test_the_import_report_uses_the_whole_width_and_its_summary_lines_up():
