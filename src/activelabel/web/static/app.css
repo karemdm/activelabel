@@ -144,8 +144,6 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
   .crumbs li + li::before { content: none; }
 }
 .topbar-tools { display: flex; align-items: center; gap: var(--space-2); }
-/* a button that is not available yet but still says why when pressed (a title is never seen on touch, #602) */
-.btn.is-unavailable { opacity: 0.6; cursor: help; }
 /* the installed parts (#658): two cards side by side, a command in a box with Copy */
 .feature-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
 .feature-card h3 { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; }
@@ -243,6 +241,8 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
   line-height: var(--leading-tight); cursor: pointer; text-decoration: none; box-shadow: var(--shadow-xs);
   transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
+/* a button that is not available yet but still says why when pressed (a title is never seen on touch, #602) */
+.btn.is-unavailable { opacity: 0.6; cursor: help; }
 .btn:hover:not(:disabled) { background: var(--bg-surface-2); border-color: var(--border-strong); }
 .btn:active:not(:disabled) { transform: translateY(0.5px); }
 .btn:disabled, .btn.primary:disabled, .btn.danger:disabled, a.btn[aria-disabled="true"] { background: var(--bg-sunken); color: var(--text-disabled); border-color: var(--border-subtle); box-shadow: none; cursor: not-allowed; }
@@ -654,8 +654,6 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .cur-notice { margin: var(--space-2) 0; }
 .cur-notice p { margin: 0; }
 .cur-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0 var(--space-3); }
-.btn.quiet-danger { color: var(--danger-text); background: transparent; border-color: transparent; }
-.btn.quiet-danger:hover { background: var(--danger-soft); }
 .cur-reset { margin-left: auto; }
 .hists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
 .hist { margin: 0; padding: 0.6rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-sunken); }
@@ -1977,7 +1975,6 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
     radial-gradient(farthest-side at 0 50%, var(--scroll-edge), transparent) left / 0.9rem 100% no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, var(--scroll-edge), transparent) right / 0.9rem 100% no-repeat scroll;
 }
-.step-tab { background: transparent; }
 @media (max-width: 760px) {
   /* wide tables keep their first column (metric, class, image) in view while the rest scrolls */
   .tr-table-wrap th:first-child, .ds-table-wrap th:first-child, .table-wrap th:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-surface); box-shadow: 1px 0 0 var(--border-default); }
