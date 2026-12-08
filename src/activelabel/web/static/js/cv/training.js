@@ -18,6 +18,7 @@ import { segModeOf, trainKinds } from './seg_mode.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
+import { copyText } from '../shell/features.js';
 import { I18N, LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, fmtMetric, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -1448,17 +1449,6 @@ export function trainingPanel(page) {
     }
     return lines.join('\n');
   }
-  async function copyText(text) {
-    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* falls back below */ }
-    const area = el('textarea', { class: 'sr-only', 'aria-hidden': 'true', tabindex: '-1' }, text);
-    document.body.appendChild(area);
-    area.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-    area.remove();
-    return ok;
-  }
-
   // ---------------------------------------------------------------- run detail
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
   function openDetail(number, section = '') {
