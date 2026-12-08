@@ -32,7 +32,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.textcheck import has_control_characters
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 AttributeValue = str | float | bool
 TYPES = ("text", "number", "bool", "choice")

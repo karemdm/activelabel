@@ -1,5 +1,5 @@
-from activelabel.labels import Label, validate_labels
-from activelabel.tasks import Task
+from activelabel.labels.model import Label, validate_labels
+from activelabel.labels.tasks import Task
 
 BOX = [0.1, 0.1, 0.3, 0.3]
 

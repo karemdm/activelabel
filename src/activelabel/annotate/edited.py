@@ -20,7 +20,7 @@ from typing import Any
 from activelabel import fiftyone_bridge
 from activelabel.annotate import sessions
 from activelabel.core.optional import FIFTYONE
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 
 log = logging.getLogger(__name__)
 #: Sessions whose images may hold edits not in the project: still open, pulled but not applied, or applied

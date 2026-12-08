@@ -2,8 +2,8 @@ from curation_images import build
 
 from activelabel.curation.distributions import distributions
 from activelabel.images.manifest import EXCLUDED
-from activelabel.labels import AnnotationSet, Label
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 
 
 def box(name, w, h):

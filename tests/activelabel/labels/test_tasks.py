@@ -1,6 +1,6 @@
 import pytest
 
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 
 
 def test_values_are_what_the_api_and_the_files_use():

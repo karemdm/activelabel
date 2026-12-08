@@ -15,12 +15,12 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.attributes import AttributeSpec, check_attributes, specs_of
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import DamagedFile, _retry, known_fields, now, read_json, write_json
 from activelabel.core.textcheck import has_control_characters
-from activelabel.keypoints import check_schema
-from activelabel.tasks import Task
+from activelabel.labels.attributes import AttributeSpec, check_attributes, specs_of
+from activelabel.labels.keypoints import check_schema
+from activelabel.labels.tasks import Task
 
 MAX_NAME = 100
 MAX_DESCRIPTION = 2000
@@ -51,8 +51,8 @@ class Project:
         keypoint_flip_pairs: ``[left, right]`` point indexes that swap places when an image is mirrored; None
             when the pairs were never defined, an empty list when no point has a twin.
         keypoint_skeleton: ``[a, b]`` point indexes joined by a line (the viewer draws them).
-        attributes: the label attributes (#702), as :func:`activelabel.attributes.check_attributes` gives them
-            (empty: none).
+        attributes: the label attributes (#702), as :func:`activelabel.labels.attributes.check_attributes`
+            gives them (empty: none).
         segmentation_mode: ``instance`` or ``semantic`` for a segmentation project (``None`` in a file made
             before it existed: see :meth:`effective_segmentation_mode`), always ``None`` for another task.
         created: ISO time (UTC).
@@ -86,7 +86,7 @@ class Project:
         """The label attributes of the project.
 
         Returns:
-            One :class:`activelabel.attributes.AttributeSpec` per attribute, in their order.
+            One :class:`activelabel.labels.attributes.AttributeSpec` per attribute, in their order.
         """
         return specs_of(self.attributes)
 
@@ -105,7 +105,7 @@ class Project:
         """The keypoint names, left/right pairs and skeleton, as the API and the dataset versions carry them.
 
         Returns:
-            ``{"names", "flip_pairs", "skeleton"}`` (see :mod:`activelabel.keypoints`).
+            ``{"names", "flip_pairs", "skeleton"}`` (see :mod:`activelabel.labels.keypoints`).
         """
         return {
             "names": list(self.keypoint_names),
@@ -418,10 +418,10 @@ class ProjectStore:
             description: free text.
             task: the task, or its value (``detection``...).
             classes: the class names, in order.
-            keypoint_names: the point names of a pose (see :mod:`activelabel.keypoints`).
+            keypoint_names: the point names of a pose (see :mod:`activelabel.labels.keypoints`).
             keypoint_flip_pairs: the left/right point pairs, or None when not defined.
             keypoint_skeleton: the lines of the skeleton, as pairs of point indexes.
-            attributes: the label attributes (see :mod:`activelabel.attributes`).
+            attributes: the label attributes (see :mod:`activelabel.labels.attributes`).
             segmentation_mode: ``instance`` or ``semantic`` (segmentation only; ``instance`` when absent).
 
         Returns:

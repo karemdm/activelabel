@@ -9,8 +9,8 @@ from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import evaluation_fiftyone as ef
 from activelabel.curation import fiftyone_runs
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 BOX = [0.1, 0.1, 0.4, 0.4]
 FAR = [0.6, 0.6, 0.3, 0.3]

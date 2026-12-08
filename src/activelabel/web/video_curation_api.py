@@ -19,7 +19,7 @@ from activelabel.curation.uniqueness import UniquenessStore
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore
 from activelabel.jobs import Progress
-from activelabel.labels import load_annotations
+from activelabel.labels.model import load_annotations
 from activelabel.projects import Project
 from activelabel.web.errors import ApiError, need_fiftyone
 from activelabel.web.state import AppState, get_state

@@ -1,6 +1,6 @@
 from activelabel.annotations.duplicates import add_labels, same_object
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 SQUARE = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]]
 

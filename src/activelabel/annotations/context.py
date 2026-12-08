@@ -8,10 +8,10 @@ from typing import Any
 
 from activelabel.annotations.models import PROBLEMS, ParseResult, Problem
 from activelabel.annotations.target import VideoTarget
-from activelabel.attributes import infer_specs, merge_specs
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels import Label, Point, clamp01
+from activelabel.labels.attributes import infer_specs, merge_specs
+from activelabel.labels.model import Label, Point, clamp01
 
 MAX_UNMATCHED_EXAMPLES = 20
 EPS = 1e-6
@@ -209,7 +209,7 @@ class ParseContext:
         """Remember label attributes a file declares (an attribute declared again only gains classes).
 
         Args:
-            specs: checked attributes (see :func:`activelabel.attributes.check_attribute`).
+            specs: checked attributes (see :func:`activelabel.labels.attributes.check_attribute`).
         """
         try:
             self.attributes = merge_specs(self.attributes, specs)

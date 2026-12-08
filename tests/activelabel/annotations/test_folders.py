@@ -1,8 +1,8 @@
 from ann_helpers import make_manifest
 
 from activelabel.annotations import folder_classes, parse, split_folders
-from activelabel.labels import task_of
-from activelabel.tasks import Task
+from activelabel.labels.model import task_of
+from activelabel.labels.tasks import Task
 
 
 def test_folder_tree(tmp_path):

@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from make_video import make_video
 from sample_images import make_image
 
-from activelabel.labels import Label, load_annotations
+from activelabel.labels.model import Label, load_annotations
 from activelabel.tasks_store import TaskStore
 from activelabel.web.state import AppState
 

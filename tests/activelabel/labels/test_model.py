@@ -4,8 +4,8 @@ from unittest import mock
 
 import pytest
 
-from activelabel import labels
-from activelabel.labels import (
+from activelabel.labels import model as labels
+from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_path,
@@ -17,7 +17,7 @@ from activelabel.labels import (
     save_annotations,
     task_of,
 )
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 
 
 def test_task_of():

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 from activelabel.training import own_models
 from activelabel.training.own_models import OwnModelError
 

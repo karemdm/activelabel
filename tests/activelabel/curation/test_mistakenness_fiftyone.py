@@ -5,8 +5,8 @@ import pytest
 
 from activelabel import fiftyone_bridge
 from activelabel.curation import mistakenness_fiftyone as mf
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 pytestmark = pytest.mark.integration
 

@@ -1,7 +1,7 @@
 """The keypoint schema of a project: point names, left/right pairs and the skeleton (#315).
 
-A pose label is a list of points by index (:data:`activelabel.labels.Keypoint`); this module is what gives the
-indexes a meaning:
+A pose label is a list of points by index (:data:`activelabel.labels.model.Keypoint`); this module is what
+gives the indexes a meaning:
 
 * **names**: one name per point, in the order of the points (``nose``, ``left_eye``...);
 * **flip pairs**: ``[left, right]`` point indexes that swap places when the image is mirrored (``None`` when

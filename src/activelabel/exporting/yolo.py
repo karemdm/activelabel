@@ -12,9 +12,9 @@ from typing import Any
 import yaml
 
 from activelabel.annotations.context import bbox_of_points
-from activelabel.keypoints import flip_idx, schema_for
-from activelabel.labels import Label, clamp01
-from activelabel.tasks import Task
+from activelabel.labels.keypoints import flip_idx, schema_for
+from activelabel.labels.model import Label, clamp01
+from activelabel.labels.tasks import Task
 from activelabel.training.workers.rings import merge_rings
 
 
@@ -97,7 +97,8 @@ def data_yaml(
             several folders.
         classes: class names, in class number order.
         keypoints: points per object (pose); 0 for the other tasks.
-        schema: the keypoint names, flip pairs and skeleton of the project (see :mod:`activelabel.keypoints`).
+        schema: the keypoint names, flip pairs and skeleton of the project (see
+            :mod:`activelabel.labels.keypoints`).
 
     Returns:
         The YAML text, with the dataset folder ``.`` (the folder of the file); a pose file also has the

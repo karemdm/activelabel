@@ -34,9 +34,9 @@ from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
-from activelabel.labels import Label, load_annotations
+from activelabel.labels.model import Label, load_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
-from activelabel.tasks import Task
 from activelabel.training.config import RunConfig
 from activelabel.training.models import ModelStore
 from activelabel.training.runner import TrainingRunner

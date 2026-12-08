@@ -7,7 +7,7 @@ from collections.abc import Iterable
 
 from activelabel.annotations.context import bbox_of_points
 from activelabel.annotations.models import MAX_EXAMPLES, PROBLEMS, ParseResult, Problem, ValidationReport
-from activelabel.labels import (
+from activelabel.labels.model import (
     KEYPOINTS_COUNT_MISMATCH,
     NO_GEOMETRY,
     REPEATED_TARGET,
@@ -16,8 +16,8 @@ from activelabel.labels import (
     task_of,
     validate_labels,
 )
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
-from activelabel.tasks import Task
 
 IMPORT = "import"
 CHANGE_TASK = "change_task_and_import"

@@ -8,8 +8,14 @@ from sample_images import make_image
 
 from activelabel.annotate import registry, sessions
 from activelabel.annotate.base import Sent, ToolError
-from activelabel.labels import AnnotationSet, Label, annotations_lock, load_annotations, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import (
+    AnnotationSet,
+    Label,
+    annotations_lock,
+    load_annotations,
+    save_annotations,
+)
+from activelabel.labels.tasks import Task
 from activelabel.web import annotate_api
 
 

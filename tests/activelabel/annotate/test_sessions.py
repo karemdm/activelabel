@@ -3,8 +3,8 @@ from ann_helpers import make_project
 
 from activelabel.annotate import sessions
 from activelabel.core.errors import CodedError
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.tasks_store import TaskStore
 
 

@@ -32,12 +32,12 @@ from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.images.video import VideoStore, probe
 from activelabel.importing.common import RemoteNotFound, read_origin
 from activelabel.jobs import Cancelled, Progress
-from activelabel.labels import Label, annotations_lock, load_annotations, save_annotations
+from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
+from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.projects import Project, ProjectStore
 from activelabel.renames import rename_classes
 from activelabel.sync import links
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject, RemoteTask
-from activelabel.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.tasks_store import STALE_UPLOAD_SECONDS, ImageTask, TaskStore
 from activelabel.tasks_store import jobs as task_jobs
 

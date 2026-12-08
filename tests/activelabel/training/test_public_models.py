@@ -7,9 +7,9 @@ from api_client import upload
 from sample_images import make_image
 from training_fakes import tmp_dirs, wait_for
 
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import PreannotationStore
-from activelabel.tasks import Task
 from activelabel.training import public_models
 from activelabel.training.catalog import get_model
 from activelabel.training.imagenet_categories import IMAGENET_CATEGORIES

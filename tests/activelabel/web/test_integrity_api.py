@@ -5,8 +5,8 @@ import time
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 
 
 def test_integrity_lists_missing_files_broken_versions_and_stray_annotations(tmp_path):

@@ -1,4 +1,4 @@
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteJob
 
 

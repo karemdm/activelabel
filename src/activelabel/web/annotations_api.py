@@ -9,13 +9,13 @@ from fastapi import APIRouter, Form, UploadFile
 from pydantic import BaseModel
 
 from activelabel import annotations as ann
-from activelabel.attributes import as_text, effective_values
 from activelabel.core.errors import CodedError
-from activelabel.labels import (
+from activelabel.labels.attributes import as_text, effective_values
+from activelabel.labels.model import (
     load_annotations,
 )
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import image_state
-from activelabel.tasks import Task
 from activelabel.web.api_common import STATE, UPLOADS
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState

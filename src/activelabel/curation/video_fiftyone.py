@@ -25,7 +25,7 @@ from activelabel.core.optional import F, fo
 from activelabel.curation import video_clips
 from activelabel.images.manifest import ImageRecord
 from activelabel.images.video import VideoInfo, VideoStore
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 VIDEO_SUFFIX = "-videos"
 VIEW_PREFIX = "video - "

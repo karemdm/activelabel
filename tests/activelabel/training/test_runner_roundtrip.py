@@ -23,8 +23,8 @@ from sample_images import make_image
 from activelabel import preannotate
 from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import Manifest
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.training.catalog import get_model
 from activelabel.training.config import RunConfig
 from activelabel.training.runner import build_spec

@@ -14,17 +14,17 @@ from sample_images import make_image
 from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate import sessions
 from activelabel.annotate.fo_labels import fingerprint, labels_from_fo
-from activelabel.attributes import AttributeSpec, check_attributes
 from activelabel.core.storage import write_json
 from activelabel.curation import video_fiftyone
 from activelabel.fiftyone_bridge import resolve_view
 from activelabel.fiftyone_names import recorded_name
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import set_tags
-from activelabel.labels import AnnotationSet, Label
+from activelabel.labels.attributes import AttributeSpec, check_attributes
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 
 pytestmark = pytest.mark.integration

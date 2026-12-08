@@ -13,8 +13,8 @@ from activelabel import jobs, preannotate
 from activelabel.active_learning import signals
 from activelabel.annotate.sessions import select_images
 from activelabel.datasets import DatasetOptions, plan_split
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.training import runs
 from activelabel.training.config import RunConfig

@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections import Counter
 
 from activelabel.annotations.validation import to_detection
-from activelabel.labels import AnnotationSet, Label
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 
 OBJECT_TASKS = (Task.DETECTION, Task.SEGMENTATION, Task.KEYPOINTS)
 CONVERSIONS: frozenset[tuple[Task, Task]] = frozenset(

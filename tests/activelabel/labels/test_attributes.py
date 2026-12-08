@@ -1,9 +1,9 @@
 import pytest
 
-from activelabel import attributes as attrs
-from activelabel.attributes import AttributeSpec
 from activelabel.core.errors import CodedError
-from activelabel.labels import Label
+from activelabel.labels import attributes as attrs
+from activelabel.labels.attributes import AttributeSpec
+from activelabel.labels.model import Label
 
 
 def specs():

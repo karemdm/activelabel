@@ -9,12 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotate.base import Pulled
-from activelabel.attributes import clean_values
 from activelabel.backups import make_backup
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import image_tags as clean_tags
 from activelabel.images.tags import load_tags, set_tags
-from activelabel.labels import (
+from activelabel.labels.attributes import clean_values
+from activelabel.labels.model import (
     REPEATED_TARGET,
     AnnotationSet,
     Label,
@@ -25,10 +25,10 @@ from activelabel.labels import (
     same_value,
     save_annotations,
 )
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import is_preannotation
 from activelabel.projects import Project, ProjectStore
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 
 SAME_CLASS_IOU = 0.5  # same class and this much overlap: the same object
 OTHER_CLASS_IOU = 0.7  # another class at the same place: the class was changed
@@ -295,8 +295,8 @@ def clean_indexed(
 ) -> tuple[list[tuple[int, Label]], dict[str, int]]:
     """Labels that fit the project: class names match the class list ignoring case, usable geometry.
 
-    The attribute values of each label are cleaned too (:func:`activelabel.attributes.clean_values`): values
-    of
+    The attribute values of each label are cleaned too (:func:`activelabel.labels.attributes.clean_values`):
+    values of
     attributes the project does not define for the class, of the wrong type or equal to the default are left
     out, so a tool that fills in every default does not count as an edit.
 
@@ -309,7 +309,7 @@ def clean_indexed(
     Returns:
         The usable labels, each with its position in ``labels``, and counts of what was dropped:
         ``multiple_classes``, ``repeated_target`` (regression: a second value of one target) and the codes of
-        :func:`activelabel.labels.geometry_problem` (``no_geometry``, ``box_invalid``,
+        :func:`activelabel.labels.model.geometry_problem` (``no_geometry``, ``box_invalid``,
         ``polygon_too_few_points``, ``keypoints_count_mismatch``).
     """
     known = {c.lower(): c for c in project.classes}

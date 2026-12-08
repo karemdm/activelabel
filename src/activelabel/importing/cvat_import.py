@@ -8,7 +8,7 @@ labels. The temporary dataset and folder are always removed. The password is onl
 FiftyOne as an argument; it is never logged, stored or put in a message.
 
 The attributes of the CVAT labels become the label attributes of the new project (#702, see
-:func:`activelabel.attributes.from_cvat_labels`) and the values of the imported labels are kept when
+:func:`activelabel.labels.attributes.from_cvat_labels`) and the values of the imported labels are kept when
 they fit them.
 """
 
@@ -28,7 +28,6 @@ import requests
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.annotate.fo_labels import labels_from_fo
 from activelabel.annotations.models import Problem
-from activelabel.attributes import clean_label, from_cvat_labels, specs_of
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import fo, fouc, require_fiftyone
 from activelabel.core.storage import write_json
@@ -37,14 +36,15 @@ from activelabel.images.manifest import Manifest
 from activelabel.importing import common
 from activelabel.importing.common import MAX_ITEMS, Origin, RemoteNotFound
 from activelabel.jobs import Progress
-from activelabel.keypoints import check_schema, cvat_schema, infer_pairs
-from activelabel.labels import Label, load_annotations
+from activelabel.labels.attributes import clean_label, from_cvat_labels, specs_of
+from activelabel.labels.keypoints import check_schema, cvat_schema, infer_pairs
+from activelabel.labels.model import Label, load_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project, ProjectStore, clean_classes
 from activelabel.sync import engine as sync_engine
 from activelabel.sync import links
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
-from activelabel.tasks import Task
 
 TIMEOUT = 30
 PAGE = 100
@@ -534,7 +534,9 @@ def _keypoint_fields(settings: ToolSettings, rid: str) -> dict[str, Any]:
 
 
 def _cvat_attributes(settings: ToolSettings, params: dict[str, Any]) -> list[dict[str, Any]]:
-    """The label attributes of a CVAT project or task (see :func:`activelabel.attributes.from_cvat_labels`).
+    """The label attributes of a CVAT project or task.
+
+    Built by :func:`activelabel.labels.attributes.from_cvat_labels`.
 
     Failing to read them never stops the import: the labels come without attribute values.
 

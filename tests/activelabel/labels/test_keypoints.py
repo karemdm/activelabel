@@ -2,8 +2,8 @@
 
 import pytest
 
-from activelabel import keypoints as kp
 from activelabel.core.errors import CodedError
+from activelabel.labels import keypoints as kp
 
 
 def _code(fn, *args):

@@ -5,9 +5,9 @@ from sample_images import make_image
 from activelabel import preannotate
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
-from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 
 

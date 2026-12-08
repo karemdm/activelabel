@@ -22,7 +22,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.images.tags import load_tags
-from activelabel.labels import (
+from activelabel.labels.model import (
     BOX_INVALID,
     KEYPOINTS_COUNT_MISMATCH,
     MULTIPLE_CLASSES,
@@ -34,9 +34,9 @@ from activelabel.labels import (
     load_annotations,
     save_annotations,
 )
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project, ProjectStore
 from activelabel.sync import links
-from activelabel.tasks import Task
 
 OUTSIDE_IMAGE = "outside_image"
 SHAPE_INVALID = "shape_invalid"

@@ -32,8 +32,8 @@ from activelabel.datasets import PARTS, DatasetStore
 from activelabel.exporting.coco import coco_document
 from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 FORMATS = ("yolo", "coco")
 #: Folder of the workspace where the zips of the exports are written (emptied when the server starts).

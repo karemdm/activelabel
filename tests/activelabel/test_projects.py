@@ -3,6 +3,7 @@ import json
 import pytest
 
 from activelabel.core.errors import CodedError
+from activelabel.labels.tasks import Task
 from activelabel.projects import (
     Project,
     ProjectNotFound,
@@ -12,7 +13,6 @@ from activelabel.projects import (
     check_segmentation_mode,
     clean_classes,
 )
-from activelabel.tasks import Task
 
 
 def test_ids_are_sequential_and_never_reused(tmp_path):

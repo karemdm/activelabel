@@ -77,7 +77,13 @@ from typing import Any, NamedTuple
 
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.annotations.geometry import enclosing_box
-from activelabel.attributes import (
+from activelabel.images.manifest import ImageRecord
+from activelabel.images.video import VIDEO_EXTENSIONS
+from activelabel.importing import common
+from activelabel.importing.common import RemoteNotFound
+from activelabel.importing.cvat_import import _Http
+from activelabel.jobs import check_cancelled, pause
+from activelabel.labels.attributes import (
     AttributeSpec,
     AttributeValue,
     as_text,
@@ -86,17 +92,11 @@ from activelabel.attributes import (
     for_class,
     is_attribute_name,
 )
-from activelabel.images.manifest import ImageRecord
-from activelabel.images.video import VIDEO_EXTENSIONS
-from activelabel.importing import common
-from activelabel.importing.common import RemoteNotFound
-from activelabel.importing.cvat_import import _Http
-from activelabel.jobs import check_cancelled, pause
-from activelabel.labels import MISSING_CORNER, Label, clamp01
+from activelabel.labels.model import MISSING_CORNER, Label, clamp01
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
 from activelabel.sync import links
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteJob, RemoteTask
-from activelabel.tasks import Task
 
 log = logging.getLogger(__name__)
 
@@ -363,7 +363,7 @@ def attribute_names(rows: list[dict[str, Any]]) -> dict[int, str]:
 
     Returns:
         ``{attribute spec id: name}`` for the attributes of top-level labels, without :data:`VISIBILITY` and
-        the names a project attribute cannot have (:func:`activelabel.attributes.is_attribute_name`).
+        the names a project attribute cannot have (:func:`activelabel.labels.attributes.is_attribute_name`).
     """
     return {
         int(a["id"]): str(a["name"])

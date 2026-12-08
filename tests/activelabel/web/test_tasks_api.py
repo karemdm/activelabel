@@ -12,9 +12,9 @@ from activelabel.annotate.base import ToolError
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
 from activelabel.importing.common import RemoteNotFound
-from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.sync import links, registry
-from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.web import tasks_api
 

@@ -25,7 +25,7 @@ from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.labels import is_preannotation, load_annotations
+from activelabel.labels.model import is_preannotation, load_annotations
 from activelabel.preannotate import PreannotationStore, image_state
 
 SHORTLIST = 3  # candidates kept by uncertainty for each image to pick, before diversity chooses among them

@@ -11,9 +11,9 @@ from activelabel.images.ingest import ingest_files, thumbnail
 from activelabel.images.manifest import Manifest
 from activelabel.integrity import check_project, missing_file_ids, rebuild_thumbnails
 from activelabel.jobs import Job, Progress
-from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import ProjectStore
-from activelabel.tasks import Task
 
 
 def _snapshot(folder):

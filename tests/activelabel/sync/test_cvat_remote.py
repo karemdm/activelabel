@@ -15,15 +15,15 @@ import pytest
 import requests
 
 from activelabel.annotate.base import ToolError, ToolSettings
-from activelabel.attributes import AttributeSpec
 from activelabel.images.manifest import ImageRecord
 from activelabel.importing import cvat_import
 from activelabel.jobs import JobManager, Progress
-from activelabel.labels import Label
+from activelabel.labels.attributes import AttributeSpec
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
 from activelabel.sync import cvat_remote, links
 from activelabel.sync.cvat_remote import CvatRemote, _meta_frames
-from activelabel.tasks import Task
 
 REAL_SLEEP = cvat_remote._sleep  # the fixture replaces it; the cancel tests need the real wait
 SETTINGS = ToolSettings("cvat", "https://cvat.test/", "ana", "s3cret-pw")

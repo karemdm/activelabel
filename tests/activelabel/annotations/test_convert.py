@@ -1,9 +1,9 @@
 from activelabel.annotations import conversion_possible, convert_annotations
 from activelabel.annotations.models import ParseResult
 from activelabel.annotations.validation import validate
-from activelabel.labels import AnnotationSet, Label
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
-from activelabel.tasks import Task
 
 POLY = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.4]]
 

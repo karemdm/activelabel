@@ -6,8 +6,8 @@ import time
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 
 
 def setup(tmp_path, task="segmentation", with_labels=True):

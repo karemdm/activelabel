@@ -18,7 +18,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import DamagedFile, read_json
-from activelabel.labels import AnnotationSet, annotations_lock, annotations_path, save_annotations
+from activelabel.labels.model import AnnotationSet, annotations_lock, annotations_path, save_annotations
 from activelabel.projects import ProjectStore
 
 REASONS = ("classes", "task", "apply", "sync", "rename", "replace", "add", "restore")
@@ -33,7 +33,7 @@ NAME = re.compile(
 def make_backup(project_dir: Path, reason: str = "") -> str:
     """Copy ``annotations.json`` to a new safety copy and delete the oldest ones (see :func:`prune_backups`).
 
-    Call it while holding :func:`activelabel.labels.annotations_lock`, before the file is changed.
+    Call it while holding :func:`activelabel.labels.model.annotations_lock`, before the file is changed.
 
     Args:
         project_dir: the project folder.

@@ -20,8 +20,8 @@ from typing import Any
 import yaml
 
 from activelabel.annotations.context import ParseContext, bbox_of_points, stem_parts
-from activelabel.keypoints import default_names, pairs_from_flip_idx
-from activelabel.labels import Label
+from activelabel.labels.keypoints import default_names, pairs_from_flip_idx
+from activelabel.labels.model import Label
 
 NAME_FILES = {"classes.txt", "obj.names", "names.txt", "labels.txt"}
 

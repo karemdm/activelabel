@@ -23,10 +23,10 @@ from activelabel.datasets import (
     value_bins,
 )
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
+from activelabel.labels.tasks import Task as _Task
 from activelabel.projects import ProjectStore
-from activelabel.tasks import Task
-from activelabel.tasks import Task as _Task
 from activelabel.tasks_store import TaskStore
 
 

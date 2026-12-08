@@ -8,9 +8,9 @@ from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.images.manifest import Manifest
-from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import PreannotationStore
-from activelabel.tasks import Task
 
 # eight images, in the order of the project:
 #   0 and 2: annotated by a person (2 has no objects); 1: only a pre-annotation; 3..7: nothing

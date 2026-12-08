@@ -17,8 +17,8 @@ from activelabel.images.filters import (
     size_of,
     split_list,
 )
-from activelabel.labels import AnnotationSet, Label
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 
 
 def box(name, side):

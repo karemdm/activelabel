@@ -7,7 +7,7 @@ import pytest
 
 from activelabel import fiftyone_bridge
 from activelabel.annotate import edited, sessions
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 
 
 @pytest.fixture(autouse=True)

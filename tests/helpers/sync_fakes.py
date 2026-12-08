@@ -15,7 +15,7 @@ from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs import Job, Progress
-from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.projects import Project, ProjectStore
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteJob, RemoteTask
 

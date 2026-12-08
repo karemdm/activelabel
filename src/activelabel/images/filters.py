@@ -24,8 +24,8 @@ from dataclasses import dataclass, field
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.distributions import AREA_BUCKETS, COUNT_BUCKETS
-from activelabel.labels import AnnotationSet, Label
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 
 ANNOTATED = ("yes", "no")
 SIZES = tuple(key for key, _ in AREA_BUCKETS)

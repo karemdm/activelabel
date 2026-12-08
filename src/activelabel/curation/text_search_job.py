@@ -33,10 +33,10 @@ from activelabel.curation import embedding_models, similarity, text_search, text
 from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
-from activelabel.labels import load_annotations
+from activelabel.labels.model import load_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
 from activelabel.scheduler import CPU
-from activelabel.tasks import Task
 from activelabel.training.environment import TrainingEnvironment, remove_tree
 from activelabel.training.runner import TrainingRunner
 

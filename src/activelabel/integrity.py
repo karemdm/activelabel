@@ -24,14 +24,14 @@ from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.images.ingest import thumbnail
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Progress
-from activelabel.labels import (
+from activelabel.labels.model import (
     KEYPOINTS_COUNT_MISMATCH,
     AnnotationSet,
     geometry_problem,
     load_annotations_readonly,
 )
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
-from activelabel.tasks import Task
 
 
 @dataclass

@@ -119,7 +119,12 @@ def move_files(pairs: list[tuple[str, str]], docs: dict[str, str]) -> None:
             old_folder / f"test_{old_parts[-1]}.py",
             *sorted(old_folder.glob(f"test_{old_parts[-1]}_*.py")),
         ]
-        for test in (path for path in found if path.is_file()):
+        siblings = {path.stem for path in (SOURCE.joinpath(*old_parts[:-1])).glob("*.py")}
+        for test in (
+            path
+            for path in found
+            if path.is_file() and path.stem.removeprefix("test_") not in siblings - {old_parts[-1]}
+        ):
             _ensure_package(new_folder, TESTS, docs)
             name = test.name.replace(f"test_{old_parts[-1]}", f"test_{new_parts[-1]}", 1)
             _move(test, new_folder / name)

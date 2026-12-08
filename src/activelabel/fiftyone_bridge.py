@@ -26,9 +26,9 @@ that the same way.
 The project's label attributes (#702) are fields of each label (``ground_truth.detections.color``...),
 declared
 with their type and offered in the App's edit panel by the label schema (a checkbox, a dropdown or a text
-box). A label keeps only the values that differ from the default (see :mod:`activelabel.attributes`), so an
-empty field in the App means the default. The App has no attributes per class: every attribute is offered for
-every class, and a pull keeps only those of the label's class.
+box). A label keeps only the values that differ from the default (see :mod:`activelabel.labels.attributes`),
+so an empty field in the App means the default. The App has no attributes per class: every attribute is
+offered for every class, and a pull keeps only those of the label's class.
 """
 
 from __future__ import annotations
@@ -47,7 +47,6 @@ from typing import Any
 from activelabel import fiftyone_plugin
 from activelabel.annotate import sessions
 from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
-from activelabel.attributes import AttributeSpec, clean_label
 from activelabel.core.optional import ActiveFields, F, SidebarGroupDocument, fo, to_slug
 from activelabel.curation import video_fiftyone
 from activelabel.curation.fiftyone_workspace import save_workspace
@@ -56,11 +55,12 @@ from activelabel.fiftyone_names import record_name, recorded_name
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import image_tags, load_tags
 from activelabel.images.video import VideoStore
-from activelabel.labels import AnnotationSet, Label, image_values
+from activelabel.labels.attributes import AttributeSpec, clean_label
+from activelabel.labels.model import AnnotationSet, Label, image_values
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import is_preannotation
 from activelabel.projects import Project
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 from activelabel.tasks_store import ImageTask, TaskStore, jobs
 
 GROUND_TRUTH = "ground_truth"

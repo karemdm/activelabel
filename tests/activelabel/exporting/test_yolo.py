@@ -5,8 +5,8 @@ from ann_helpers import make_manifest, write
 
 from activelabel.annotations import parse
 from activelabel.exporting.yolo import data_yaml, label_lines
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 CLASSES = ["cat", "dog"]
 

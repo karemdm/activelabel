@@ -11,11 +11,11 @@ from pydantic import BaseModel
 
 from activelabel import fiftyone_bridge
 from activelabel.annotations.edit import image_labels, save_image_labels
-from activelabel.attributes import clean_label
 from activelabel.core.errors import CodedError
 from activelabel.fiftyone_names import recorded_name
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.attributes import clean_label
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 
@@ -30,7 +30,7 @@ class LabelIn(BaseModel):
 
     ``track``, ``score``, ``model``, ``tags`` and ``attributes`` are sent back as GET gave them, so a tracked
     object keeps its identity, an untouched pre-annotation stays one and a label keeps its attribute values
-    (#702; cleaned with the project's attributes, see :func:`activelabel.attributes.clean_label`).
+    (#702; cleaned with the project's attributes, see :func:`activelabel.labels.attributes.clean_label`).
     """
 
     label: str

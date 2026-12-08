@@ -7,7 +7,7 @@ from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.storage import write_json
 from activelabel.curation import video_fiftyone as vf
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 pytestmark = pytest.mark.integration
 FIELDS = ("ground_truth", "predictions")

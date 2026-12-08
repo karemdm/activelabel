@@ -3,8 +3,8 @@
 import pytest
 
 from activelabel.exporting.coco import coco_document
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 CLASSES = ["cat", "dog"]
 
