@@ -26,7 +26,7 @@ classifiers = [
 dependencies = [
     "fastapi>=0.115",
     # opentelemetry-api 1.46 changed get_logger, which FastAPI calls on every request
-    "opentelemetry-api<1.46",
+    "opentelemetry-api<1.47",
     "uvicorn>=0.30",
     "jinja2>=3.1",
     "python-multipart>=0.0.9",
@@ -52,9 +52,9 @@ fiftyone = [
     # tested with FiftyOne 1.22; without the lower bound pip may pick a much older release
     "fiftyone>=1.22,<2",
     # graphql-core 3.3 removed an API that the GraphQL library used by the FiftyOne App imports
-    "graphql-core<3.3",
+    "graphql-core<3.4",
     # importlib-metadata 8+ raises KeyError where FiftyOne's eta package expects None (Python < 3.12)
-    "importlib-metadata<8",
+    "importlib-metadata<11",
     # FiftyOne compares polygons (the evaluation of a segmentation model) with it
     "shapely>=2",
 ]
