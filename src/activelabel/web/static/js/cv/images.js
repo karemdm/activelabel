@@ -7,16 +7,22 @@ import { THUMB_SIZE, thumbLabels } from './thumb_labels.js';
 import { integrityCard } from './integrity.js';
 import { nextTaskNumber, partName } from './names.js';
 import { newTaskDialog } from './new_task.js';
+import { taskCard } from './task_card.js';
 import { taskOpening } from './task_open.js';
 import { dropEntries } from './upload_report.js';
-import { toolName } from '../integrations/tools.js';
 import { api, errorParams } from '../shell/api.js';
-import { confirmDialog, menuButton, once } from '../shell/dialogs.js';
+import { confirmDialog, once } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, nf1, num, t, tn, tr } from '../shell/i18n.js';
+import { num, t, tn } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { dropZone, progressBar } from '../shell/widgets.js';
+import { dropZone } from '../shell/widgets.js';
 
+/**
+ * The Images step: the gallery with its filters, the tasks and jobs, and the integrity check.
+ * @param {object} page What the project page gives each step (`ctx`, `projectId`, `refreshProject`, `tabsView`, ...).
+ * @returns {object} The panel: its `node` (the section of the step), `mounted`, and the functions the page calls
+ *   (`mount`, `refresh`, `show`, `showDataset`, `showTask`, `showIds`, `forgetDataset`).
+ */
 export function imagesPanel(page) {
   const { ctx, hasImages, jobStarted, projectId, refreshCounts, refreshProject, showTab, tabsView } = page;
   const node = el('section', { class: 'panel', id: 'panel-images', 'aria-labelledby': 'h-images' });
@@ -38,10 +44,10 @@ export function imagesPanel(page) {
   let tasks = [];
   /** @type {{task: *, job: *, dataset: *, ids?: *}} */
   let filter = { task: null, job: null, dataset: null, ids: null }; // dataset: {n, part|fold} set from step 4; ids: {list, model, text} the worst images of a model (step 6), or a list named by `text` (next images, #149)
-  let renaming = null; // id of the task being renamed
-  let renameDraft = null; // text typed so far (kept if the cards are redrawn)
+  /* what the task cards share: the id of the task being renamed, the text typed so far (kept if the cards are redrawn) and
+     the selector to focus once the cards are drawn */
+  const view = { renaming: null, renameDraft: null, focusAfter: null };
   const expanded = new Set();
-  let focusAfter = null; // selector to focus once the cards are drawn
 
   /* every image of the project is excluded: the gallery says so and sends the person to the Excluded tab */
   const excludedCount = () => ((ctx.project || {}).counts || {}).excluded || 0;
@@ -201,7 +207,7 @@ export function imagesPanel(page) {
     const current = taskById(filter.task);
     if (!current) filter = { task: null, job: null, dataset: filter.dataset, ids: filter.ids };
     else if (filter.job != null && !current.jobs.some((j) => j.n === filter.job)) filter.job = null;
-    if (!tasks.some((x) => x.id === renaming)) renaming = null;
+    if (!tasks.some((x) => x.id === view.renaming)) view.renaming = null;
     newTask.setNamePlaceholder(t('tasks.name_placeholder', { id: nextTaskNumber(tasks) }));
     drawTasks();
     drawFilter();
@@ -267,130 +273,16 @@ export function imagesPanel(page) {
     if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
   }
 
-  function taskCard(task) {
-    const cid = `task-${task.id}`;
-    const src = task.source && task.source.video ? task.source : null;
-    const isRenaming = renaming === task.id;
-    const filtered = filter.task === task.id;
-    const manyJobs = task.jobs.length > 1;
-    const open = manyJobs && expanded.has(task.id);
-    const thinBar = (done, total, label) => { const b = progressBar(done, total, label); b.classList.add('thin'); return b; };
-
-    let title;
-    if (isRenaming) {
-      const input = el('input', { type: 'text', id: `${cid}-name`, value: renameDraft == null ? task.name : renameDraft, 'aria-label': t('tasks.rename_label', { name: task.name }), autocomplete: 'off', maxlength: '100' });
-      input.addEventListener('input', () => { renameDraft = input.value; });
-      const cancel = () => { renaming = null; renameDraft = null; focusAfter = `#${cid}-rename`; drawTasks(); };
-      const form = el('form', { class: 'task-rename', novalidate: true,
-        onsubmit: async (e) => {
-          e.preventDefault();
-          const name = input.value.trim();
-          if (!name) { toastError(new Error(t('error.task_name_empty'))); input.focus(); return; }
-          if (name === task.name) { cancel(); return; }
-          try {
-            await api('PATCH', `/projects/${projectId}/tasks/${task.id}`, { json: { name } });
-            toast(t('tasks.renamed'), 'success', 3000);
-            renaming = null;
-            renameDraft = null;
-            focusAfter = `#${cid}-rename`;
-            await loadTasks();
-          } catch (err) { toastError(err); if (!(await reloadIfChanged(err))) input.focus(); }
-        } },
-      input,
-      el('button', { type: 'submit', class: 'btn small primary' }, t('common.save')),
-      el('button', { type: 'button', class: 'btn small', onclick: cancel }, t('common.cancel')));
-      input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
-      title = form;
-      focusAfter = `#${cid}-name`;
-    } else {
-      title = el('h4', { class: 'task-name' },
-        el('button', { type: 'button', class: 'task-title', title: t('tasks.see_images_task', { name: task.name }), 'aria-pressed': filtered ? 'true' : 'false', onclick: () => taskSelectSync(task.id, null) },
-          src ? el('span', { class: 'task-video-icon', title: t('video.mode_video') }, icon('video', 16)) : null, task.name));
-    }
-
-    /* the open icon of a task or of one of its jobs: a menu with the tools it can be opened in */
-    const openMenu = (job) => menuButton('external',
-      job ? t('tasks.open_menu_job', { n: job, name: task.name }) : t('tasks.open_menu', { name: task.name }),
-      () => openItems(task, job));
-    const iconButton = (name, label, extra, onclick, id) => el('button', { type: 'button', class: `icon-btn small${extra ? ` ${extra}` : ''}`, id, 'aria-label': label, title: label, onclick }, icon(name, 16));
-    let everyText = null;
-    if (src && src.step) {
-      everyText = src.fps
-        ? t('video.meta_every_seconds', { s: nf1.format(Math.round((src.step / src.fps) * 100) / 100) })
-        : tn('video.meta_every_frames', src.step);
-    } else if (src && src.every_seconds) {
-      everyText = t('video.meta_every_seconds', { s: nf1.format(src.every_seconds) });
-    }
-    const meta = [
-      tn('tasks.meta_images', task.active),
-      task.images > task.active ? tn('tasks.meta_excluded', task.images - task.active) : null,
-      everyText,
-      task.job_size ? t('tasks.meta_job_size', { n: num(task.job_size) }) : null,
-      tn('tasks.meta_jobs', task.jobs.length),
-    ].filter(Boolean).join(' · ');
-    const progressText = t('tasks.progress', { done: num(task.annotated), total: num(task.active) });
-
-    const jobsList = manyJobs
-      ? el('ul', { class: 'plain task-jobs', id: `${cid}-jobs`, hidden: !open },
-        ...task.jobs.map((j) => {
-          const on = filtered && filter.job === j.n;
-          /* state of the job in the linked CVAT project (new, in progress, completed, rejected) */
-          const rj = task.remote && (task.remote.jobs || []).find((x) => x.n === j.n);
-          const state = rj && rj.state ? String(rj.state).replace(/\s+/g, '_') : '';
-          const badge = state
-            ? el('span', { class: `job-state state-${state}` }, tr(`tasks.job_state.${state}`, rj.state))
-            : null;
-          /* who works on it and at which stage, as text under the row */
-          const who = [rj && rj.stage ? tr(`tasks.job_stage.${rj.stage}`, rj.stage) : null,
-            rj && rj.assignee ? t('tasks.job_assignee', { name: rj.assignee }) : null].filter(Boolean).join(' · ');
-          return el('li', { class: 'job-li' },
-            el('button', { type: 'button', class: `job-row${on ? ' is-filtered' : ''}${badge ? ' has-state' : ''}`, 'aria-pressed': on ? 'true' : 'false',
-              'aria-label': t('tasks.see_images_job', { n: j.n, name: task.name }), onclick: () => taskSelectSync(task.id, j.n) },
-            el('span', { class: 'job-name' }, t('tasks.job_name', { n: j.n })),
-            el('span', { class: 'job-range muted' }, `${num(j.first)}–${num(j.last)}`),
-            thinBar(j.annotated, j.active, t('tasks.progress', { done: num(j.annotated), total: num(j.active) })),
-            el('span', { class: 'job-count' }, `${num(j.annotated)}/${num(j.active)}`),
-            badge,
-            j.images > j.active ? el('span', { class: 'job-excluded muted' }, tn('tasks.job_excluded', j.images - j.active)) : null,
-            who ? el('span', { class: 'job-who muted small' }, who) : null),
-            openMenu(j.n));
-        }))
-      : null;
-
-    return el('li', { class: `task-item card${filtered ? ' is-filtered' : ''}`, id: cid, 'aria-label': task.name },
-      el('div', { class: 'task-head' },
-        title,
-        isRenaming ? null : el('div', { class: 'task-actions' },
-          openMenu(null),
-          iconButton('edit', `${t('tasks.rename')}: ${task.name}`, '', () => { renaming = task.id; renameDraft = null; drawTasks(); }, `${cid}-rename`),
-          iconButton('trash', `${t('tasks.delete')}: ${task.name}`, 'danger', () => deleteTask(task)),
-          manyJobs
-            ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `${cid}-jobs`,
-              'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
-              onclick: () => {
-                if (expanded.has(task.id)) expanded.delete(task.id); else expanded.add(task.id);
-                focusAfter = `#${cid} .task-toggle`;
-                drawTasks();
-              } }, icon('chevron', 16))
-            : null)),
-      el('p', { class: 'task-meta muted' }, meta),
-      /* the last edit session of the task: tool, when, and how it ended (#526) */
-      task.last_session ? el('p', { class: 'task-last-session muted small' }, t('tasks.last_session', {
-        tool: toolName(task.last_session.tool), when: fmtDateTime(task.last_session.at),
-        status: tr(`annotate.status.${task.last_session.status}`, task.last_session.status).toLowerCase() })) : null,
-      /* an upload cut off midway: the app closed the task, some images may be missing (#434) */
-      task.incomplete ? el('p', { class: 'task-incomplete', title: t('tasks.incomplete_help') }, icon('error', 14), t('tasks.incomplete')) : null,
-      el('div', { class: 'task-progress' },
-        thinBar(task.annotated, task.active, progressText),
-        el('span', { class: 'task-progress-text' }, progressText)),
-      jobsList);
-  }
-
   const taskSelectSync = (task, job) => setFilter(task, job, { reveal: true });
+  /* what a task card needs of the step */
+  const cardEnv = {
+    projectId, view, expanded, openItems, filter: () => filter, select: taskSelectSync, redraw: drawTasks, reload: loadTasks,
+    remove: (task) => deleteTask(task), changed: (err) => reloadIfChanged(err),
+  };
 
   /** The Update button: reads the tasks again, CVAT job states included, and keeps the focus on it. */
   async function refreshTasks() {
-    focusAfter = '#tasks-refresh';
+    view.focusAfter = '#tasks-refresh';
     await loadTasks(true);
     toast(t('tasks.refreshed'), 'success', 2500);   // a visible answer even when nothing changed
   }
@@ -405,16 +297,16 @@ export function imagesPanel(page) {
         el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => openNewTask() }, icon('plus', 16), t('tasks.new_title'))) : null);
     let body;
     if (tasks.length) {
-      body = el('ul', { class: 'plain task-list' }, ...tasks.map(taskCard));
+      body = el('ul', { class: 'plain task-list' }, ...tasks.map((x) => taskCard(x, cardEnv)));
     } else {
       body = dropZone({ iconName: 'images', title: t('tasks.none'), className: 'empty-tasks' },
         dropEntries((entries) => openNewTask(entries)),
         el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => openNewTask() }, icon('plus', 16), t('tasks.new_title')));
     }
     fill(tasksBox, head, body);
-    if (focusAfter) {
-      const f = tasksBox.querySelector(focusAfter);
-      focusAfter = null;
+    if (view.focusAfter) {
+      const f = tasksBox.querySelector(view.focusAfter);
+      view.focusAfter = null;
       if (f) f.focus();
     }
   }
@@ -449,8 +341,8 @@ export function imagesPanel(page) {
   /** A 404/409 means the task changed elsewhere (another tab): show the real state instead of a dead card. */
   async function reloadIfChanged(err) {
     if (err.status !== 404 && err.status !== 409) return false;
-    renaming = null;
-    renameDraft = null;
+    view.renaming = null;
+    view.renameDraft = null;
     await refreshProject();
     await loadTasks();
     grid.reload();

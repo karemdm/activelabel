@@ -492,8 +492,8 @@ def test_the_open_icon_of_a_task_and_of_a_job_is_an_accessible_menu():
         "'Home'",
     ):
         assert needle in helper, needle
-    assert "menuButton(" in JS[JS.index("function taskCard(") :]
-    card = JS[JS.index("function taskCard(") : JS.index("function drawTasks()")]
+    card = (STATIC / "js" / "cv" / "task_card.js").read_text(encoding="utf-8")
+    assert "menuButton(" in card
     assert card.count("openMenu(") >= 2  # the task and each job row
     assert "scope: 'task'" in JS and "tasks.cvat_not_synced" in JS and "tasks.fo_no_keypoints" in JS
     assert ".menu-wrap" in CSS and '.menu [aria-disabled="true"]' in CSS
@@ -726,7 +726,7 @@ def test_a_failed_activity_pill_has_a_dismiss_button():
 
 def test_a_task_cut_off_midway_says_so_on_its_card():
     """The task view sends ``incomplete`` (#434); the card shows it with an explanation in both languages."""
-    card = JS[JS.index("function taskCard(") : JS.index("function drawTasks()")]
+    card = (STATIC / "js" / "cv" / "task_card.js").read_text(encoding="utf-8")
     assert "task.incomplete ? el('p', { class: 'task-incomplete'" in card
     assert ".task-incomplete" in CSS
     for lang in ("pt", "en"):
