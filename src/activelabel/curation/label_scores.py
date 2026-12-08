@@ -66,7 +66,7 @@ def hardness(logits: Array) -> Array:
     return entropy(softmax(logits))
 
 
-def class_mistakenness(agrees: Array, certainty: Array) -> Array:
+def class_mistakenness(agrees: Array | bool, certainty: Array | float) -> Array:
     """Mistakenness of a class from the prediction's certainty (FiftyOne Brain's rule).
 
     Args:

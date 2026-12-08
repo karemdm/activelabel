@@ -180,6 +180,57 @@ def _greedy(order: Array, allowed: Array, ious: Array, used: Array, iou: float) 
     return pairs
 
 
+def match_image(
+    scores: Array,
+    labels: Array,
+    gt_labels: Array,
+    ious: Array,
+    threshold: float,
+    iou: float = CURVE_IOU,
+) -> dict[int, int]:
+    """The detection of each object of one image: ``{detection: object}``.
+
+    Only detections with a confidence of at least ``threshold`` count. They are paired with objects at
+    ``iou`` or more, the most confident first: with an object of the same class when one is free, then with an
+    object of another class (a class swap).
+
+    Args:
+        scores: Confidence of each detection.
+        labels: 0-based class of each detection.
+        gt_labels: 0-based class of each object.
+        ious: ``(detections, objects)`` IoU matrix, every class against every class.
+        threshold: Lowest confidence of a detection.
+        iou: Lowest IoU of a pair.
+
+    Returns:
+        The index of the object each paired detection has.
+    """
+    scores, labels = np.asarray(scores, dtype=np.float64), np.asarray(labels, dtype=np.int64)
+    gt_labels = np.asarray(gt_labels, dtype=np.int64)
+    ious = np.asarray(ious, dtype=np.float64).reshape(len(labels), len(gt_labels))
+    order = _confident_order(scores, threshold)
+    used = np.zeros(len(gt_labels), dtype=bool)
+    same = labels[:, None] == gt_labels[None, :]
+    pairs = _greedy(order, same, ious, used, iou)
+    left = np.array([i for i in order if int(i) not in pairs], dtype=np.int64)
+    pairs.update(_greedy(left, np.ones_like(same), ious, used, iou))
+    return pairs
+
+
+def _confident_order(scores: Array, threshold: float) -> Array:
+    """The detections of at least ``threshold`` confidence, the most confident first.
+
+    Args:
+        scores: Confidence of each detection.
+        threshold: Lowest confidence of a detection.
+
+    Returns:
+        Their indices.
+    """
+    confident = np.where(np.asarray(scores) >= threshold)[0]
+    return confident[np.argsort(-np.asarray(scores, dtype=np.float64)[confident], kind="stable")]
+
+
 def image_pairs(
     scores: Array,
     labels: Array,
@@ -190,10 +241,8 @@ def image_pairs(
 ) -> list[tuple[int, int]]:
     """``(real class, predicted class)`` of every detection and object of one image; -1 is the background.
 
-    Only detections with a confidence of at least ``threshold`` count. They are paired with objects at
-    ``iou`` or more, the most confident first: with an object of the same class when one is free, then with an
-    object of another class. An unpaired detection gives ``(-1, class)`` (found where there is nothing), an
-    unpaired object ``(class, -1)`` (missed).
+    The pairs are those of :func:`match_image`. A detection left alone gives ``(-1, class)`` (found where
+    there is nothing), an object left alone ``(class, -1)`` (missed).
 
     Args:
         scores: Confidence of each detection.
@@ -206,19 +255,11 @@ def image_pairs(
     Returns:
         One ``(real, predicted)`` pair per paired detection, unpaired detection and unpaired object.
     """
-    scores, labels = np.asarray(scores, dtype=np.float64), np.asarray(labels, dtype=np.int64)
-    gt_labels = np.asarray(gt_labels, dtype=np.int64)
-    ious = np.asarray(ious, dtype=np.float64).reshape(len(labels), len(gt_labels))
-    confident = np.where(scores >= threshold)[0]
-    order = confident[np.argsort(-scores[confident], kind="stable")]
-    used = np.zeros(len(gt_labels), dtype=bool)
-    same = labels[:, None] == gt_labels[None, :]
-    pairs = _greedy(order, same, ious, used, iou)
-    left = np.array([i for i in order if int(i) not in pairs], dtype=np.int64)
-    pairs.update(_greedy(left, np.ones_like(same), ious, used, iou))
+    labels, gt_labels = np.asarray(labels, dtype=np.int64), np.asarray(gt_labels, dtype=np.int64)
+    pairs = match_image(scores, labels, gt_labels, ious, threshold, iou)
     out = [(int(gt_labels[j]), int(labels[i])) for i, j in pairs.items()]
-    out += [(-1, int(labels[i])) for i in order if int(i) not in pairs]
-    out += [(int(gt_labels[j]), -1) for j in np.where(~used)[0]]
+    out += [(-1, int(labels[i])) for i in _confident_order(scores, threshold) if int(i) not in pairs]
+    out += [(int(gt_labels[j]), -1) for j in sorted(set(range(len(gt_labels))) - set(pairs.values()))]
     return out
 
 
