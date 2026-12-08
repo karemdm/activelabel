@@ -2,7 +2,8 @@
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
 import { galleryFilters } from './gallery_filters.js';
-import { imageGrid, openLightbox } from './grid.js';
+import { imageGrid } from './grid.js';
+import { openLightbox } from './lightbox.js';
 import { THUMB_SIZE, thumbLabels } from './thumb_labels.js';
 import { integrityCard } from './integrity.js';
 import { nextTaskNumber, partName } from './names.js';

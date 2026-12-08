@@ -3,7 +3,7 @@
  * images to annotate (the most uncertain for a model, from a pre-annotation run, spread over the similarity map),
  * opens them in Images or in FiftyOne as a new round, orders the review of pre-annotations by confidence, and shows
  * the rounds with the model saved after each (docs/ACTIVE_LEARNING.md). */
-import { openLightbox } from './grid.js';
+import { openLightbox } from './lightbox.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../shell/features.js';

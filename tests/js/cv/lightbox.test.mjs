@@ -1,0 +1,289 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { openLightbox, lightboxPosition } = await import('../../../src/activelabel/web/static/js/cv/lightbox.js');
+
+setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
+  'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations', 'grid.value_invalid': '{target} needs a number.' }, 'en');
+
+const images = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, name: `img${i}.png`, issues: i === 0 ? ['dark'] : [] }));
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/* ---- the image window: zoom keys in a field, the class list and the counter (#853) ---- */
+
+/** Opens the window on `count` images whose labels answer has two classes; resolves with the dialog. */
+async function openWithClasses(count = 3, start = 0) {
+  const labels = [
+    { label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3] },
+    { label: 'dog', bbox: [0.5, 0.5, 0.3, 0.3] },
+  ];
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels, classes: ['cat', 'dog'], revision: 'r', tags: [] }) });
+  setMessages({ 'lightbox.annots': 'Annotations', 'lightbox.position': '{n} of {total}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next', 'lightbox.zoom_in': 'Zoom in', 'lightbox.zoom_out': 'Zoom out', 'lightbox.zoom_fit': 'Fit' }, 'en');
+  openLightbox(3, images(count), start);
+  const box = document.querySelector('dialog.lightbox');
+  await tick(); await tick();
+  return box;
+}
+
+test('the lightbox shows one image and moves with its buttons', () => {
+  openLightbox(3, images(2), 0);
+  const box = document.querySelector('dialog.lightbox');
+  assert.ok(box.hasAttribute('open'));
+  assert.equal(box.querySelector('h2').textContent, 'img0.png');
+  assert.equal(box.querySelector('img').getAttribute('src'), '/api/projects/3/images/i0/file');
+  assert.equal(box.querySelector('[data-nav="prev"]').disabled, true);
+  box.querySelector('[data-nav="next"]').click();
+  assert.equal(box.querySelector('h2').textContent, 'img1.png');
+  assert.equal(box.querySelector('[data-nav="next"]').disabled, true);
+  box.close();
+});
+
+test('#706: the lightbox offers "Edit in FiftyOne" for the image shown, not for an excluded one', () => {
+  openLightbox(3, images(2), 0);
+  const box = document.querySelector('dialog.lightbox');
+  assert.equal(box.querySelector('[data-action="edit-fo"]'), null);  // no edit given: nothing offered
+  box.close();
+  const edited = [];
+  const items = images(2);
+  items[1].status = 'excluded';
+  openLightbox(3, items, 0, { edit: (img) => edited.push(img.id) });
+  const button = box.querySelector('[data-action="edit-fo"]');
+  assert.ok(button && button.classList.contains('primary'));
+  button.click();
+  assert.deepEqual(edited, ['i0']);
+  assert.equal(box.hasAttribute('open'), false);  // the lightbox closes: the App opens in a new tab
+  openLightbox(3, items, 1, { edit: (img) => edited.push(img.id) });
+  assert.equal(box.querySelector('[data-action="edit-fo"]'), null);
+  box.close();
+});
+
+test('#339: the lightbox reads the labels of each image it shows, once, and draws them over the image', async () => {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.4, 0.4] }], classes: ['cat'], revision: 'r', tags: [] }) };
+  };
+  setMessages({ 'lightbox.annots': 'Annotations', 'lightbox.annot_show': 'Show annotations' }, 'en');
+  try {
+    openLightbox(3, images(2), 0);
+    const box = document.querySelector('dialog.lightbox');
+    await tick(); await tick();
+    assert.deepEqual(asked, ['/api/projects/3/images/i0/labels']);
+    assert.ok(box.querySelector('.lb-frame img') && box.querySelector('.lb-host rect'));
+    box.querySelector('[data-nav="next"]').click();
+    await tick(); await tick();
+    assert.deepEqual(asked, ['/api/projects/3/images/i0/labels', '/api/projects/3/images/i1/labels']);
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#864: the image window opens with the focus on the next image and has one primary action at most', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [] }) });
+  try {
+    openLightbox(3, images(2), 0, { edit: () => {}, similar: () => {}, changed: () => {} });
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(document.activeElement, box.querySelector('[data-nav="next"]'));
+    assert.equal(box.querySelectorAll('.btn.primary').length, 1);
+    box.close();
+    openLightbox(3, images(1), 0);
+    assert.equal(document.activeElement, box.querySelector('.lightbox-head .icon-btn'));   // one image: Close
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#864: the image window zooms with its buttons, and the arrow keys still move to the next image', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [] }) });
+  try {
+    openLightbox(3, images(2), 0);
+    const box = document.querySelector('dialog.lightbox');
+    const view = box.querySelector('.lb-view');
+    Object.defineProperty(view, 'clientWidth', { value: 400 });
+    Object.defineProperty(view, 'clientHeight', { value: 200 });
+    const button = (z) => box.querySelector(`.lb-zoom-bar [data-zoom="${z}"]`);
+    assert.ok(button('−').disabled && button('fit').disabled && !button('+').disabled);
+    button('+').click();
+    assert.match(box.querySelector('.lb-zoom').style.transform, /scale\(1\.5\)/);
+    assert.ok(!button('−').disabled && !button('fit').disabled);
+    button('fit').click();
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');
+    button('+').click();
+    const key = (k) => box.dispatchEvent(new window.KeyboardEvent('keydown', { key: k }));
+    key('0');
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');   // 0 fits the image
+    key('+');
+    assert.match(box.querySelector('.lb-zoom').style.transform, /scale\(1\.5\)/);
+    key('-');
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');
+    assert.equal(button('+').getAttribute('aria-keyshortcuts'), '+');
+    key('+');
+    key('ArrowRight');
+    assert.equal(box.querySelector('h2').textContent.replace(/\u200b/g, ''), 'img1.png');
+    assert.equal(box.querySelector('.lb-zoom').style.transform, '');   // the next image opens whole
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#853: the zoom keys do nothing in a field or with Ctrl, Alt or Meta, and 0 and + work without them', async () => {
+  const real = globalThis.fetch;
+  try {
+    const box = await openWithClasses();
+    const transform = () => box.querySelector('.lb-zoom').style.transform;
+    const field = document.createElement('input');
+    box.append(field);
+    const press = (target, key, extra = {}) => target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
+    press(field, '+');
+    assert.equal(transform(), '', 'a field keeps its keys');
+    for (const extra of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+      press(box, '+', extra);
+      assert.equal(transform(), '', `no zoom with ${Object.keys(extra)[0]}`);
+    }
+    press(box, '=');
+    assert.match(transform(), /scale\(1\.5\)/, '= is + without Shift');
+    press(box, '+');
+    assert.match(transform(), /scale\(2\.25\)/);
+    press(box, '0');
+    assert.equal(transform(), '');
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#853: a class checkbox in the list hides and shows that class on the image, not the others', async () => {
+  const real = globalThis.fetch;
+  try {
+    const box = await openWithClasses();
+    const boxes = [...box.querySelectorAll('.lb-legend input[type="checkbox"]')];
+    assert.equal(boxes.length, 2);
+    assert.ok(boxes.every((b) => b.checked));
+    const cat = () => box.querySelector('.lb-host [data-label="cat"]');
+    const dog = () => box.querySelector('.lb-host [data-label="dog"]');
+    boxes[0].checked = false;
+    boxes[0].dispatchEvent(new window.Event('change'));
+    assert.ok(cat().classList.contains('is-cls-off'));
+    assert.equal(dog().classList.contains('is-cls-off'), false);
+    boxes[0].checked = true;
+    boxes[0].dispatchEvent(new window.Event('change'));
+    assert.equal(cat().classList.contains('is-cls-off'), false);
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#853: the counter follows the arrows, and the buttons stop at the first and the last image', async () => {
+  const real = globalThis.fetch;
+  try {
+    const box = await openWithClasses(3, 0);
+    const counter = () => box.querySelector('.lb-position').textContent;
+    const prev = () => box.querySelector('[data-nav="prev"]');
+    const next = () => box.querySelector('[data-nav="next"]');
+    assert.equal(counter(), '1 of 3');
+    assert.equal(prev().disabled, true);
+    next().click();
+    await tick(); await tick();
+    assert.equal(counter(), '2 of 3');
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await tick(); await tick();
+    assert.equal(counter(), '3 of 3');
+    assert.equal(next().disabled, true);
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    assert.equal(counter(), '3 of 3', 'the last image has no next');
+    box.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    await tick(); await tick();
+    assert.equal(counter(), '2 of 3');
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#339: the lightbox says the position among all the images and the Task of the image', () => {
+  assert.deepEqual(lightboxPosition(60, 8, 60, 105), { n: 69, total: 105 });   // the second page, the ninth image
+  assert.deepEqual(lightboxPosition(0, 2, 5), { n: 3, total: 5 });              // no total given: the images it holds
+  setMessages({ 'lightbox.position': '{n} of {total}', 'lightbox.task': 'Task' }, 'en');
+  const items = images(2).map((x) => ({ ...x, task: { id: 4, name: 'Streets' } }));
+  openLightbox(3, items, 1, { offset: 60, total: 105 });
+  const box = document.querySelector('dialog.lightbox');
+  assert.equal(box.querySelector('.lb-position').textContent, '62 of 105');
+  assert.match(box.querySelector('.lb-task').textContent, /Task: Streets/);
+  box.close();
+  openLightbox(3, images(2), 0);
+  assert.equal(box.querySelector('.lb-position').textContent, '1 of 2');
+  assert.equal(box.querySelector('.lb-task'), null);
+  box.close();
+});
+
+test('#339: Exclude and Include in the lightbox use the exclude and restore calls, then tell the panel', async () => {
+  setMessages({ 'lightbox.exclude': 'Exclude', 'lightbox.include': 'Include again' }, 'en');
+  const calls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/labels')) calls.push([url, init && init.body]);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ changed: 1, labels: [], classes: [], revision: 'r', tags: [] }) };
+  };
+  let told = 0;
+  try {
+    openLightbox(3, images(2), 0);
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(box.querySelector('[data-action="exclusion"]'), null);   // only where the panel can follow the change
+    box.close();
+    openLightbox(3, images(2), 0, { changed: () => { told += 1; } });
+    const button = () => box.querySelector('[data-action="exclusion"]');
+    assert.equal(button().textContent, 'Exclude');
+    button().click();
+    await tick(); await tick();
+    assert.deepEqual(calls[0], ['/api/projects/3/images/exclude', JSON.stringify({ ids: ['i0'], reason: 'manual' })]);
+    assert.equal(button().textContent, 'Include again');
+    button().click();
+    await tick(); await tick();
+    assert.deepEqual(calls[1], ['/api/projects/3/images/restore', JSON.stringify({ ids: ['i0'] })]);
+    assert.equal(button().textContent, 'Exclude');
+    assert.equal(told, 2);
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
+
+test('#807: a keypoints project gets "Edit points" in the lightbox; it turns the point editor on, and Done turns it off', async () => {
+  // a module of its own: a test above took the shared lightbox out of the page
+  const { openLightbox } = await import('../../../src/activelabel/web/static/js/cv/lightbox.js?points');
+  document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // the one of the module above
+  setMessages({ 'lightbox.edit_points': 'Edit points', 'kpedit.done': 'Done', 'kpedit.undo': 'Undo' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({
+    labels: [{ label: 'person', keypoints: [[0.2, 0.2, 2]] }], classes: ['person'], revision: 'r', keypoints: { names: ['head'], skeleton: [] }, tags: [] }) });
+  try {
+    const items = images(2);
+    items[1].status = 'excluded';
+    openLightbox(3, items, 0, { points: true });
+    const box = document.querySelector('dialog.lightbox');
+    assert.equal(box.querySelector('[data-action="edit-fo"]'), null);
+    box.querySelector('[data-action="edit-points"]').click();
+    await tick(); await tick();
+    assert.equal(box.querySelector('[data-action="edit-points"]'), null);   // on: the button gives way to the editor
+    assert.ok(box.querySelector('.lb-host').classList.contains('is-editing'));
+    assert.equal(box.querySelectorAll('.kpe-handle').length, 1);
+    box.querySelector('[data-action="kp-done"]').click();
+    await tick(); await tick();
+    assert.ok(box.querySelector('[data-action="edit-points"]'));
+    assert.equal(box.querySelector('.lb-host').classList.contains('is-editing'), false);
+    box.close();
+    openLightbox(3, items, 1, { points: true, editing: true });   // an excluded image is not edited
+    assert.equal(box.querySelector('[data-action="edit-points"]'), null);
+    assert.equal(box.querySelector('.lb-host').classList.contains('is-editing'), false);
+    box.close();
+    openLightbox(3, items, 0, { points: true, editing: true });   // the link from the FiftyOne App: on at once
+    await tick(); await tick();
+    assert.equal(box.querySelectorAll('.kpe-handle').length, 1);
+    box.close();
+  } finally { globalThis.fetch = real; }
+});
