@@ -109,6 +109,11 @@ def test_image_pairs_by_hand():
     )
 
 
+def test_match_image_gives_the_object_of_each_paired_detection():
+    assert curves.match_image(SCORES_324, LABELS, GT, IOUS, threshold=0.5) == {0: 0, 1: 2}
+    assert curves.match_image([0.9], [0], [], np.zeros((1, 0)), threshold=0.0) == {}
+
+
 def test_a_pair_needs_the_iou():
     assert sorted(curves.image_pairs([0.9], [0], [0], [[0.49]], threshold=0.5)) == [(-1, 0), (0, -1)]
     assert curves.image_pairs([0.9], [0], [0], [[0.5]], threshold=0.5) == [(0, 0)]
