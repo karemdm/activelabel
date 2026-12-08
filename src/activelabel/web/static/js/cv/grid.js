@@ -44,7 +44,7 @@ export const shown = (value) => nf4.format(value);
 
 /** Accepts (`accept` true) or rejects the value a model suggested for one target of one image (#712): `img.values` and
  *  `img.suggested` are updated when the server agrees. Returns whether it did. */
-export async function reviewValue(projectId, img, target, accept) {
+async function reviewValue(projectId, img, target, accept) {
   const suggestion = (img.suggested || {})[target];
   if (!suggestion) return false;
   try {
@@ -130,7 +130,7 @@ function valueCell(projectId, img, target, saved) {
 }
 
 /** The values of a regression image on its card, one editable cell per target (nothing for other project types). */
-export const valueLine = (projectId, img, targets, saved) => (targets && targets.length
+const valueLine = (projectId, img, targets, saved) => (targets && targets.length
   ? el('span', { class: 'thumb-values' }, ...targets.map((target) => valueCell(projectId, img, target, saved)))
   : null);
 

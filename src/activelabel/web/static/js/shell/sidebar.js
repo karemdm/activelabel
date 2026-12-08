@@ -7,7 +7,7 @@ import { el } from './dom.js';
 import { t } from './i18n.js';
 
 /** The width up to which the sidebar is a drawer (as in app.css). */
-export const DRAWER_QUERY = '(max-width: 960px)';
+const DRAWER_QUERY = '(max-width: 960px)';
 
 /** The key in localStorage that keeps the sidebar folded ('collapsed') or not (read early by base.html). */
 export const COLLAPSE_KEY = 'al-sidebar';
@@ -16,7 +16,7 @@ export const COLLAPSE_KEY = 'al-sidebar';
 export const PANEL_OPEN = 'shell:panel-open';
 
 /** Whether the sidebar is a drawer now (a narrow screen). */
-export const isDrawer = () => Boolean(window.matchMedia && window.matchMedia(DRAWER_QUERY).matches);
+const isDrawer = () => Boolean(window.matchMedia && window.matchMedia(DRAWER_QUERY).matches);
 
 /**
  * Where the keyboard goes back to when a panel opened from the sidebar closes: the button that opened it, or

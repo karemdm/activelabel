@@ -71,7 +71,7 @@ export const LOW_UNIQUENESS = 0.3;
  * is the server filter (several flags separated by commas), `uniqueness` the "below" filter of the uniqueness,
  * neither for a count the grid cannot filter by (the label check).
  */
-export const TILES = [
+const TILES = [
   { key: 'exact_duplicates', icon: 'copy', tone: 'danger', issue: 'near_duplicate', unit: 'cur.tile_copies' },
   { key: 'near_duplicate', icon: 'images', tone: 'warning', issue: 'near_duplicate' },
   { key: 'blurry', icon: 'warning', tone: 'warning', issue: 'blurry' },

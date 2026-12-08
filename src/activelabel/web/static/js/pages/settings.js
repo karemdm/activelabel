@@ -14,7 +14,7 @@ import { toastError } from '../shell/toast.js';
 import { statusBadge } from '../shell/widgets.js';
 
 /** The languages of the interface, each named in itself. */
-export const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
+const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
 
 /** A row of options in one box (radio buttons styled as a segmented control). */
 function segmented(name, labelId, options, current, onPick) {
@@ -26,7 +26,7 @@ function segmented(name, labelId, options, current, onPick) {
 }
 
 /** The language and theme section. */
-export function lookSection() {
+function lookSection() {
   const lang = document.documentElement.lang || 'en';
   const goLanguage = (code) => { location.href = `${location.pathname}?lang=${code}${location.hash}`; };
   return el('section', { class: 'card settings-section', id: 'look', 'aria-labelledby': 'look-title' },
@@ -42,7 +42,7 @@ export function lookSection() {
 }
 
 /** The installed parts section; its cards are read when the page opens. */
-export function partsSection() {
+function partsSection() {
   const body = el('div', { class: 'feature-cards', 'aria-live': 'polite' });
   drawFeatures(body).catch(toastError);
   return el('section', { class: 'settings-section', id: 'parts', 'aria-labelledby': 'parts-title' },
@@ -167,7 +167,7 @@ export function integrityCard() {
 }
 
 /** The workspace section: the diagnostics package and the integrity check of every project. */
-export function workspaceSection() {
+function workspaceSection() {
   return el('section', { class: 'settings-section', id: 'workspace', 'aria-labelledby': 'workspace-title' },
     el('h2', { id: 'workspace-title' }, t('settings.workspace_title')),
     el('p', { class: 'muted' }, t('settings.workspace_help')),

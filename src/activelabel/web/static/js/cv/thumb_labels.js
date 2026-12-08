@@ -40,7 +40,7 @@ export function labelsOn() {
  * Remembers whether the labels are drawn on the thumbnails.
  * @param {boolean} on On or off.
  */
-export function rememberLabels(on) {
+function rememberLabels(on) {
   try { localStorage.setItem(PREF_KEY, on ? 'on' : 'off'); } catch (err) { /* not remembered */ }
 }
 

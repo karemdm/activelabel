@@ -4,7 +4,7 @@
  * App (Embeddings panel). */
 import { api } from '../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
-import { el, esc, fill, icon } from '../shell/dom.js';
+import { el, fill, icon } from '../shell/dom.js';
 import { num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { confirmDialog, openModal, returnFocus } from '../shell/dialogs.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
@@ -14,8 +14,8 @@ import { deviceName } from './names.js';
 
 export const GROUP_COLOURS = 8;   // --group-1..8 in tokens.css; more groups reuse the colours
 export const NO_GROUP = -1;       // the images HDBSCAN leaves without a group (noise)
-export const MAX_GROUPS = 50;     // most groups a person may ask for (the server refuses more)
-export const MIN_GROUP_SIZE = 2;  // smallest "smallest group" for HDBSCAN
+const MAX_GROUPS = 50;     // most groups a person may ask for (the server refuses more)
+const MIN_GROUP_SIZE = 2;  // smallest "smallest group" for HDBSCAN
 export const MAP_DRAWN = 20000;   // most dots the map draws; a bigger map draws an even sample of its images (#902)
 
 /** The colour token of a group (numbered from 0); the images without a group have a neutral one. */

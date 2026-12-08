@@ -9,7 +9,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 
-export const OWN_ACCEPT = '.pt,.pth,.ckpt,.safetensors,.onnx,.zip';
+const OWN_ACCEPT = '.pt,.pth,.ckpt,.safetensors,.onnx,.zip';
 const CHECKPOINT_FAMILIES = ['torchvision', 'timm', 'smp'];
 const RESIZES = ['stretch', 'letterbox', 'center_crop'];
 const ACTIVE = ['queued', 'running'];
@@ -37,7 +37,7 @@ export const parseCategories = (text) => String(text || '').split(/\r?\n/).map((
 
 /** The mapping kept for new categories: the pairs whose category is still there, and a class of the same name
  *  (ignoring case) for each new category. */
-export function keepOrMatch(mapping, categories, projectClasses) {
+function keepOrMatch(mapping, categories, projectClasses) {
   const out = Object.fromEntries(Object.entries(mapping || {}).filter(([c]) => categories.includes(c)));
   for (const c of categories) {
     const same = projectClasses.find((cls) => cls.toLowerCase() === c.toLowerCase());

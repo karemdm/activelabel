@@ -45,7 +45,7 @@ export const statusText = (status) => tr(`job.status.${status}`, status);
 
 /* progress messages the server writes in English; the ones that carry a tool name are matched by shape */
 /** @type {Array<[RegExp, string]>} */
-export const JOB_MESSAGE_SHAPES = [
+const JOB_MESSAGE_SHAPES = [
   [/^Listing (.+) data$/, 'jobmsg.listing'],
   [/^Reading annotations from (\w+)$/, 'jobmsg.reading_annotations_from'],
   [/^Reading (\w+)$/, 'jobmsg.reading'],
