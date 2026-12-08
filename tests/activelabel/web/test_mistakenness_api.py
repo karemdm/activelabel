@@ -2,7 +2,6 @@ import pytest
 from training_fakes import saved_model_project, wait_for
 
 from activelabel.core import optional
-from activelabel.curation import mistakenness_job
 from activelabel.labels.model import load_annotations, save_annotations
 
 URL = "/api/projects/1/curation/mistakenness"
@@ -11,13 +10,9 @@ FINISHED = ("done", "failed", "cancelled")
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """A project with 8 labelled images and a saved model m1 (fake workers; FiftyOne replaced)."""
+    """A project with 8 labelled images and a saved model m1 (fake workers; FiftyOne off)."""
     test_client, state, runner = saved_model_project(tmp_path)
-    scores = lambda dataset, task, predictions, logits, classes: {  # noqa: E731
-        i: {"mistakenness": 0.5, "missing": 0, "spurious": 0, "hardness": 0.25} for i in predictions
-    }
-    monkeypatch.setattr(mistakenness_job.mistakenness_fiftyone, "score", scores)
-    monkeypatch.setattr(mistakenness_job.fiftyone_bridge, "sync_dataset", lambda *args: "dataset")
+    monkeypatch.setattr(optional, "FIFTYONE", False)  # the check does not need it
     yield test_client, state
     runner.shutdown()
 
@@ -59,10 +54,11 @@ def test_a_device_this_computer_does_not_have_is_refused(client):
     assert test_client.get(URL).json() == {}
 
 
-def test_without_fiftyone_the_check_is_not_offered(client, monkeypatch):
+def test_the_check_does_not_need_fiftyone(client):
     test_client, _ = client
-    monkeypatch.setattr(optional, "FIFTYONE", False)
-    assert code(test_client.post(URL, json={"model": 1}), 501) == "fiftyone_not_installed"
+    assert test_client.post(URL, json={"model": 1}).status_code == 200
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and done["fiftyone_error"] == ""
 
 
 def test_a_model_that_does_not_exist_is_a_404(client):

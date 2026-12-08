@@ -7,22 +7,23 @@ from training_fakes import saved_model_project, tmp_dirs, wait_for
 
 from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
-from activelabel.curation import fiftyone_runs, mistakenness_job
+from activelabel.curation import fiftyone_runs, label_check_view, mistakenness_job
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.training.models import ModelNotFound, ModelStore
 
 FINISHED = ("done", "failed", "cancelled")
 
 
-class FakeScore:
-    """Replaces ``mistakenness_fiftyone.score``: remembers its arguments, scores the predicted images."""
+class Spy:
+    """Wraps ``label_check.score``: remembers its arguments and gives the real rows."""
 
-    def __init__(self):
+    def __init__(self, real):
+        self.real = real
         self.calls = []
 
-    def __call__(self, dataset, task, predictions, logits, classes):
-        self.calls.append((dataset, task, predictions, logits, classes))
-        return {i: {"mistakenness": 0.5, "missing": 0, "spurious": 0, "hardness": 0.25} for i in predictions}
+    def __call__(self, *args):
+        self.calls.append(args)
+        return self.real(*args)
 
 
 @pytest.fixture
@@ -35,11 +36,11 @@ def project(tmp_path):
 
 @pytest.fixture
 def setup(project, monkeypatch):
-    """The same project with FiftyOne replaced: the dataset is a string and the scoring a recorder."""
+    """The same project with FiftyOne off and the scoring watched."""
     client, state, runner = project
-    score = FakeScore()
-    monkeypatch.setattr(mistakenness_job.mistakenness_fiftyone, "score", score)
-    monkeypatch.setattr(mistakenness_job.fiftyone_bridge, "sync_dataset", lambda *args: "dataset")
+    score = Spy(mistakenness_job.label_check.score)
+    monkeypatch.setattr(mistakenness_job.label_check, "score", score)
+    monkeypatch.setattr(mistakenness_job.optional, "FIFTYONE", False)
     return client, state, runner, score
 
 
@@ -83,14 +84,11 @@ def test_the_check_predicts_then_scores_the_labelled_images(setup):
     assert done["status"] == "done", done.get("error")
     assert len(done["scores"]) == 8 and done["checked"] == 8
     assert done["phase"] == "" and done["unreadable"] == []
-    assert next(iter(done["scores"].values())) == {
-        "mistakenness": 0.5,
-        "missing": 0,
-        "spurious": 0,
-        "hardness": 0.25,
-    }
-    ((dataset, task, predictions, logits, classes),) = score.calls
-    assert dataset == "dataset" and task.value == "classification" and classes == ["a", "b"]
+    row = next(iter(done["scores"].values()))
+    assert set(row) == {"mistakenness", "missing", "spurious", "hardness", "issue", "suggested"}
+    assert 0 <= row["mistakenness"] <= 1 and row["hardness"] is not None and done["fiftyone_error"] == ""
+    ((task, truth, predictions, logits, classes),) = score.calls
+    assert task.value == "classification" and classes == ["a", "b"] and len(truth) == 8
     assert len(predictions) == 8 and set(logits) == set(predictions)  # a classification asks for the logits
     labelled = [v for v in predictions.values() if v]
     assert len(labelled) == 7 and all([lab.label for lab in v] == ["a"] for v in labelled)  # none for image 1
@@ -225,26 +223,29 @@ def database_down(*args, **kwargs):
     raise RuntimeError("database down")
 
 
-def test_a_failure_recording_the_run_is_only_logged(setup, monkeypatch):
+def test_a_failure_showing_the_check_in_fiftyone_keeps_the_scores(setup, monkeypatch):
     client, state, runner, score = setup
-    monkeypatch.setattr(mistakenness_job.fiftyone_runs, "record", database_down)
+    monkeypatch.setattr(mistakenness_job.optional, "FIFTYONE", True)
+    monkeypatch.setattr(label_check_view.optional, "FIFTYONE", True)
+    monkeypatch.setattr(label_check_view.fiftyone_bridge, "sync_dataset", database_down)
     start(state, runner)
     done = wait_for(finished(state))
     assert done["status"] == "done" and len(done["scores"]) == 8
+    assert "database down" in done["fiftyone_error"]
 
 
 @pytest.mark.integration
-def test_the_predictions_are_compared_in_fiftyone(project, monkeypatch):
+def test_the_check_is_shown_in_fiftyone(project, monkeypatch):
     client, state, runner = project
     name = f"test-mistakenness-{uuid.uuid4().hex[:8]}"
     monkeypatch.setattr(fiftyone_bridge, "dataset_name", lambda project_dir, pid: name)
     start(state, runner)
     try:
         done = wait_for(finished(state), timeout=180)
-        assert done["status"] == "done", done
+        assert done["status"] == "done" and done["fiftyone_error"] == "", done
         assert len(done["scores"]) == 8 and all(s["hardness"] is not None for s in done["scores"].values())
         dataset = fo.load_dataset(name)
-        assert dataset.has_sample_field("hardness")
+        assert dataset.has_sample_field("hardness") and dataset.has_sample_field("label_issue")
         config = dataset.get_run_info(fiftyone_runs.RUN_KEYS["mistakenness"]).config.serialize()
         assert config["images"] == 8 and "hardness" in config["fields"]
     finally:
@@ -262,5 +263,5 @@ def test_a_mapped_classification_model_is_compared_by_its_labels_only(setup, mon
     done = wait_for(finished(state))
     assert done["status"] == "done", done.get("error")
     assert asked == [{"logits": False}]
-    ((_dataset, _task, _predictions, logits, classes),) = score.calls
+    ((_task, _truth, _predictions, logits, classes),) = score.calls
     assert logits is None and classes == ["a"]
