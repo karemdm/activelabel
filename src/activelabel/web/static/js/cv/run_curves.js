@@ -7,7 +7,7 @@ import { el, icon } from '../shell/dom.js';
 import { t, tn } from '../shell/i18n.js';
 
 /** The colours of the compared runs, in the order they were chosen (`--series-1`, `--series-3`, `--series-7`). */
-export const CURVE_SLOTS = ['r1', 'r2', 'r3'];
+const CURVE_SLOTS = ['r1', 'r2', 'r3'];
 
 /**
  * The colour of each of the first three chosen runs.

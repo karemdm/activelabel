@@ -56,7 +56,7 @@ export const fiftyoneReason = (project) => {
 
 /** Prepares the project's FiftyOne dataset (its labels and label schema) and opens the App in a new tab when
  *  the job ends. `page` is the project page (projectId, ctx, jobStarted). */
-export async function openInFiftyOne(page) {
+async function openInFiftyOne(page) {
   const tab = reserveTab(t('cur.fo_waiting'));  // at the click: a tab opened when the job ends would be blocked
   try {
     const job = await api('POST', `/projects/${page.projectId}/fiftyone`, { json: {} });

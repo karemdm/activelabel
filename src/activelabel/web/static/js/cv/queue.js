@@ -80,7 +80,7 @@ export function clockText(seconds) {
  * @param {number} now The time now, in ms.
  * @returns {HTMLElement} The cell's content.
  */
-export function timeCell(row, now = Date.now()) {
+function timeCell(row, now = Date.now()) {
   if (row.status === 'running') {
     const since = Date.parse(row.started || '');
     return el('span', { class: 'queue-time' },

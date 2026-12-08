@@ -9,9 +9,9 @@ import { el, fill } from '../shell/dom.js';
 import { num, nf1, t, tr } from '../shell/i18n.js';
 
 /** Most options a radio group shows; a longer list (or a long name) is a select. */
-export const MAX_RADIOS = 8;
+const MAX_RADIOS = 8;
 /** Longest variant name a radio group shows ("Ti/14 336" fits; longer names go in a select). */
-export const MAX_RADIO_TEXT = 9;
+const MAX_RADIO_TEXT = 9;
 
 /** The architectures of a family, in catalogue order. `models` are the catalogue's; returns their names. */
 export const archsOf = (models, family) => [...new Set(models.filter((m) => m.family === family).map((m) => m.arch || m.label))];
@@ -20,7 +20,7 @@ export const archsOf = (models, family) => [...new Set(models.filter((m) => m.fa
 export const variantsOf = (models, family, arch) => models.filter((m) => m.family === family && (m.arch || m.label) === arch);
 
 /** The name of a model inside its architecture: its variant, or nothing when the architecture has only it. */
-export const variantName = (m) => m.variant || '';
+const variantName = (m) => m.variant || '';
 
 /** Whether the variants of an architecture fit a radio group (few, with short names). */
 export const asRadios = (list) => list.length > 1 && list.length <= MAX_RADIOS && list.every((m) => m.variant && m.variant.length <= MAX_RADIO_TEXT);
@@ -59,7 +59,7 @@ export const modelName = (m) => (m.arch ? [m.arch, m.variant].filter(Boolean).jo
 
 /** Parameters (in millions) from which a model is "very large" for a computer without a GPU (#668): ViT-L, the
  *  largest RegNets and EfficientNets. */
-export const LARGE_ON_CPU_M = 100;
+const LARGE_ON_CPU_M = 100;
 
 /** Whether `m` is very large for training on the CPU. */
 export const largeForCpu = (m) => m.params_m != null && m.params_m >= LARGE_ON_CPU_M;

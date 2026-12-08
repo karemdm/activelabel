@@ -6,10 +6,11 @@
  * model also predicts on the mirror image of every image (about twice as long), and the result says so. */
 import { api } from '../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
-import { el, fill, icon } from '../shell/dom.js';
+import { el, icon } from '../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf3, num, t, tn } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
+import { confusionGrid } from './confusion_grid.js';
 import { partName } from './names.js';
 
 export const running = (s) => !!s && (s.status === 'queued' || s.status === 'running');
@@ -77,19 +78,10 @@ export function confusionTable(confusion, kind = 'detection') {
   if (confusion.missing) names.push(t('md.eval_none'));
   const matrix = confusion.matrix || [];
   if (!names.length || !matrix.length) return null;
-  const rowSum = matrix.map((row) => row.reduce((a, b) => a + b, 0));
-  const cell = (i, j) => {
-    const v = (matrix[i] || [])[j] || 0;
-    const share = rowSum[i] ? v / rowSum[i] : 0;
-    return el('td', { class: `tr-cell${i === j ? ' diag' : ''}${v === 0 ? ' zero' : ''}`, style: v ? `--share:${Math.round(share * 55)}%` : null, title: `${names[i]} → ${names[j]}: ${v}` }, v ? num(v) : '·');
-  };
   return el('div', { class: 'tr-block md-eval-matrix' },
     el('h4', null, t('tr.confusion')),
     el('p', { class: 'muted tr-note' }, t('tr.confusion_help'), confusion.missing ? ` ${t(kind === 'classification' ? 'md.eval_none_help_class' : 'md.eval_none_help')}` : ''),
-    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-confusion' },
-      el('caption', { class: 'sr-only' }, t('tr.confusion')),
-      el('thead', null, el('tr', null, el('th', { scope: 'col', class: 'corner' }, t('tr.actual_vs_pred')), ...names.map((n) => el('th', { scope: 'col', title: n }, n)))),
-      el('tbody', null, ...names.map((n, i) => el('tr', null, el('th', { scope: 'row', title: n }, n), ...names.map((_, j) => cell(i, j))))))));
+    confusionGrid(names, matrix, names.map((_, i) => i)));
 }
 
 /** The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws. */

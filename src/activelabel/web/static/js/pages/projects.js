@@ -16,7 +16,7 @@ import { toastError } from '../shell/toast.js';
 import { emptyState, errorState, progressBar, statusBadge } from '../shell/widgets.js';
 
 /** How many cards read their details at the same time. */
-export const DETAIL_READS = 3;
+const DETAIL_READS = 3;
 
 export async function initProjects() {
   const root = document.getElementById('projects-root');
@@ -68,7 +68,7 @@ export async function initProjects() {
   followQueue(jobs);
 }
 /** How many lines the recent activity shows. */
-export const ACTIVITY_LIMIT = 8;
+const ACTIVITY_LIMIT = 8;
 
 /**
  * What happened in a project, newest first: its creation and, once its details were read, its data versions
@@ -167,7 +167,7 @@ export const SORT_KEY = 'al-projects-sort';
 export const VIEW_KEY = 'al-projects-view';
 /** The orders of the list (the first is the default) and its two views. */
 export const SORTS = ['updated', 'name', 'images', 'created'];
-export const VIEWS = ['grid', 'list'];
+const VIEWS = ['grid', 'list'];
 
 /** A choice kept in sessionStorage, or the first of `allowed` when none (or an unknown one) is kept. */
 function remembered(key, allowed) {

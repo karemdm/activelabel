@@ -16,7 +16,7 @@ import { errorState } from '../shell/widgets.js';
 
 /** The steps of the overview in their two groups: the data (1-3) and the model made from it (4-6). */
 /** @type {Array<[string, string[]]>} */
-export const OVERVIEW_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
+const OVERVIEW_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
 
 /**
  * The step to go on with: the first one that is not done, or '' when every step is done.

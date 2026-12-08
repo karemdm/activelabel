@@ -47,13 +47,13 @@ export async function copyText(text) {
 }
 
 /** A command in a box with a Copy button. */
-export const commandBox = (command) => el('div', { class: 'cmd-box' },
+const commandBox = (command) => el('div', { class: 'cmd-box' },
   el('code', null, command),
   el('button', { type: 'button', class: 'btn small', onclick: async () => toast(t((await copyText(command)) ? 'features.copied' : 'features.copy_failed'), 'info', 2500) },
     icon('copy', 14), t('features.copy')));
 
 /** Where the settings page shows the installed parts. */
-export const SETTINGS_PARTS = '/settings#parts';
+const SETTINGS_PARTS = '/settings#parts';
 
 /** Why a FiftyOne button is not available, with the command and a way to the installed parts (#658). */
 export const fiftyoneMissingNote = () => el('div', { class: 'fo-missing', id: 'fo-missing' },

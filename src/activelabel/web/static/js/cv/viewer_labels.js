@@ -7,7 +7,7 @@ import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 import { labelValues, valueText } from './attributes.js';
 
-export const CLASS_COLOURS = 10;   // --cls-1..10 in tokens.css; a project with more classes reuses the colours
+const CLASS_COLOURS = 10;   // --cls-1..10 in tokens.css; a project with more classes reuses the colours
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PREF_KEY = 'al-lightbox-annotations';
 

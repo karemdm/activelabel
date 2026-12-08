@@ -22,7 +22,7 @@ export function exportFormats(task) {
 export const exportUrl = (projectId, version, jobId) => `/api/projects/${projectId}/datasets/${version}/export/${jobId}`;
 
 /** Starts the browser download of the zip of a finished export job. */
-export function downloadExport(projectId, job) {
+function downloadExport(projectId, job) {
   const link = el('a', { href: exportUrl(projectId, job.params.number, job.id), download: '' });
   document.body.appendChild(link);
   link.click();

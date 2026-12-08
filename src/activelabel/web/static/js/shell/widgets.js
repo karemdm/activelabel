@@ -39,7 +39,7 @@ export function fieldError(field, id, anchor = field) {
 }
 
 /** Longest class name the server accepts (characters). */
-export const MAX_CLASS_NAME = 100;
+const MAX_CLASS_NAME = 100;
 
 /** Chips input: type a name and press Enter (or comma); click x to remove. */
 export function chipsInput(id, initial) {

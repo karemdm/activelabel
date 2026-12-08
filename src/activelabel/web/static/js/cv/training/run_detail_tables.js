@@ -1,6 +1,7 @@
 // @ts-check
 /* The Training step, the tables of a run's detail: its results by part (numbers, curves, confusion matrix, per class)
  * and its configuration as YAML. They only build nodes and text from the data of a run. */
+import { confusionGrid } from '../confusion_grid.js';
 import { regressionBlock } from '../regression_results.js';
 import { sizeBlock } from '../size_results.js';
 import { curvesBlock, objectConfusion } from '../training_curves.js';
@@ -18,18 +19,10 @@ export function confusionTable(matrix, classes) {
   const LIMIT = 40;
   const total = keep.length;
   if (total > LIMIT) keep = keep.sort((a, b) => rowSum[b] + colSum[b] - rowSum[a] - colSum[a]).slice(0, LIMIT).sort((a, b) => a - b);
-  const cell = (i, j) => {
-    const v = (matrix[i] || [])[j] || 0;
-    const share = rowSum[i] ? v / rowSum[i] : 0;
-    return el('td', { class: `tr-cell${i === j ? ' diag' : ''}${v === 0 ? ' zero' : ''}`, style: v ? `--share:${Math.round(share * 55)}%` : null, title: `${classes[i]} → ${classes[j]}: ${v}` }, v ? num(v) : '·');
-  };
   return el('div', { class: 'tr-block' },
     el('h4', null, t('tr.confusion')),
     el('p', { class: 'muted tr-note' }, t('tr.confusion_help'), total > LIMIT ? ` ${t('tr.shown_of', { n: LIMIT, total: num(total) })}` : ''),
-    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-confusion' },
-      el('caption', { class: 'sr-only' }, t('tr.confusion')),
-      el('thead', null, el('tr', null, el('th', { scope: 'col', class: 'corner' }, t('tr.actual_vs_pred')), ...keep.map((j) => el('th', { scope: 'col', title: classes[j] }, classes[j])))),
-      el('tbody', null, ...keep.map((i) => el('tr', null, el('th', { scope: 'row', title: classes[i] }, classes[i]), ...keep.map((j) => cell(i, j))))))),
+    confusionGrid(classes, matrix, keep),
     n > keep.length && total <= LIMIT ? el('p', { class: 'muted tr-note' }, tn('tr.hidden_classes', n - keep.length)) : null);
 }
 

@@ -12,7 +12,7 @@ import { num, t, tn } from '../shell/i18n.js';
 export const SIZES = ['tiny', 'small', 'medium', 'large'];
 
 /** The buckets of objects per image (``COUNT_BUCKETS``): one is picked at a time, as a range. */
-export const OBJECT_BUCKETS = [
+const OBJECT_BUCKETS = [
   { key: '0', min: 0, max: 0 },
   { key: '1', min: 1, max: 1 },
   { key: '2-3', min: 2, max: 3 },

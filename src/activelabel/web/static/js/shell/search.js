@@ -49,7 +49,7 @@ export function searchItems(projects, query, { projectId = '', steps = [], taskL
  * Opens a result: a step of the page on screen only changes the address after #, anything else loads its page.
  * @param {string} href The address of the result.
  */
-export function goTo(href) {
+function goTo(href) {
   const [path, hash] = href.split('#');
   if (hash && path === location.pathname) location.hash = hash;
   else location.assign(href);

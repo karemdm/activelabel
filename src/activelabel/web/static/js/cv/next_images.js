@@ -34,9 +34,9 @@ export function gain(entry) {
 }
 
 /** Kinds of model whose runs list candidate objects: an image can have none. */
-export const OBJECT_KINDS = ['detection', 'keypoints', 'instance'];
+const OBJECT_KINDS = ['detection', 'keypoints', 'instance'];
 /** Shares of the batch that can be reserved for images without detections. */
-export const EMPTY_SHARES = [0, 0.1, 0.2, 0.3];
+const EMPTY_SHARES = [0, 0.1, 0.2, 0.3];
 
 /** How a round chose its images, in words: "Entropy · k-center" or "Diversity only · clusters"
  *  (plus "10 % without detections" when a share was reserved for them). */

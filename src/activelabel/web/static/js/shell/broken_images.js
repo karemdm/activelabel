@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { errorMessage } from './api.js';
 
 /** The image routes whose failure gets a placeholder: `/api/projects/<id>/images/<image id>/thumb|file`. */
-export const IMAGE_ROUTE = /^\/api\/projects\/\d+\/images\/[^/]+\/(thumb|file)$/;
+const IMAGE_ROUTE = /^\/api\/projects\/\d+\/images\/[^/]+\/(thumb|file)$/;
 
 /** True when `node` is an <img> loading one of the project's image routes. */
 export function isProjectImage(node) {
