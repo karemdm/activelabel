@@ -47,6 +47,10 @@ export function setTheme(choice) {
   paint();
 }
 
+/**
+ * Connects the theme button of the top bar and paints the theme chosen (or the system one).
+ * @returns {void}
+ */
 export function initTheme() {
   const button = document.getElementById('theme-toggle');
   if (button) button.addEventListener('click', () => setTheme(shown() === 'dark' ? 'light' : 'dark'));

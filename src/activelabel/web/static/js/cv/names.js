@@ -3,14 +3,23 @@
 import { el, fill, icon } from '../shell/dom.js';
 import { t, tn, tr } from '../shell/i18n.js';
 
+/** The task types of a project, in the order the screens list them. */
 export const TASKS = ['classification', 'detection', 'segmentation', 'keypoints', 'regression'];
 
+/** The curation issues an image can have, in the order the screens list them. */
 export const ISSUES = ['blurry', 'dark', 'bright', 'low_contrast', 'small', 'odd_aspect', 'grayscale', 'near_duplicate', 'file_missing', 'file_changed'];
 
+/** The images sent in one request when files are uploaded. */
 export const CHUNK = 25;
 
+/** The names (lower case) of the files a folder drop leaves out: the ones the system makes itself. */
 export const SKIP_FILES = new Set(['.ds_store', 'thumbs.db']);
 
+/**
+ * The name of a task type in the interface language.
+ * @param {string} task The task type.
+ * @returns {string} The name (`?` when none).
+ */
 export const taskName = (task) => tr(`task.${task}`, task || '?');
 
 /** The number of series colours the folds of a k-fold split cycle through (`fold-0` to `fold-5` in the CSS). */
@@ -26,6 +35,11 @@ export const metricName = (m) => tr(`tr.metric.${m}`, tr(`tr.col.${m}`, String(m
  *  @returns {string} The name to show. */
 export const startName = (s) => tr(`tr.start_${s}`, s);
 
+/**
+ * The name of a curation issue in the interface language.
+ * @param {string} issue The issue code.
+ * @returns {string} The name.
+ */
 export const issueName = (issue) => tr(`issue.${issue}`, issue);
 
 /* one image's tag (singular: "Blurry" / "Borrada") */
@@ -44,12 +58,22 @@ export const jobSizeProblem = (raw, badInput = false) => {
   return text !== '' && !(/^[1-9]\d*$/.test(text) && Number(text) <= JOB_SIZE_MAX);
 };
 
+/**
+ * The number in the automatic name of the next task.
+ * @param {{name?: string}[]} tasks The tasks of the project.
+ * @returns {number} One more than the highest "Task N" among their names.
+ */
 export const nextTaskNumber = (tasks) =>
   tasks.reduce((highest, x) => {
     const match = /^task (\d+)$/i.exec(x.name || '');
     return match ? Math.max(highest, Number(match[1])) : highest;
   }, 0) + 1;
 
+/**
+ * The name of a part of a data split in the interface language.
+ * @param {string} p The part: `train`, `val` or `test`.
+ * @returns {string} The name (the part itself for another one).
+ */
 export const partName = (p) => (p === 'train' ? t('ds.part_train') : p === 'val' ? t('ds.part_val') : p === 'test' ? t('ds.part_test') : String(p || ''));
 
 /** An image name that may break after "_", "-", "." and "/" (a `<wbr>` there), so a long name wraps between its

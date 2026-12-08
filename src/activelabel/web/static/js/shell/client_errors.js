@@ -3,6 +3,7 @@
  * package tells what failed in the browser too. At most MAX_REPORTS per page, each different error once;
  * a report that cannot be sent is dropped (never a toast, never a second error). */
 
+/** The most error reports one page sends (the rest of a burst is dropped). */
 export const MAX_REPORTS = 10;
 const LIMITS = { message: 2000, source: 500, stack: 8000, page: 500 };
 

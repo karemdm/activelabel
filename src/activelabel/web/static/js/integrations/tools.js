@@ -24,16 +24,23 @@ export const linkBadge = (link) => {
     icon(known ? link.tool : 'info', 14), label);
 };
 
+/** The tools a project can be linked to. */
 export const TOOLS = ['fiftyone', 'cvat'];
 
 /* tools that run edit sessions; a session of another one (an old workspace may hold one) can only be closed */
 export const SESSION_TOOLS = ['fiftyone'];
 
+/** The address the form of a tool proposes (by tool); a tool without one asks for it. */
 export const DEFAULT_URLS = { cvat: 'https://app.cvat.ai' };
 
 /* a tool this version no longer has (an old workspace may still mention one) is named generically */
 export const toolName = (tool) => (TOOLS.includes(tool) ? tr(`annotate.tool.${tool}`, tool) : t('annotate.tool_removed'));
 
+/**
+ * The text of the state of a job.
+ * @param {string} status The state the server reports.
+ * @returns {string} The text (the state itself when unknown).
+ */
 export const statusText = (status) => tr(`job.status.${status}`, status);
 
 /* progress messages the server writes in English; the ones that carry a tool name are matched by shape */
@@ -59,8 +66,18 @@ export const jobMessage = (job) => {
   return tr(`jobmsg.${m}`, m);
 };
 
+/**
+ * The text of the state of an edit session.
+ * @param {string} st The state the server reports.
+ * @returns {string} The text (`?` when none).
+ */
 export const statusLabel = (st) => tr(`annotate.status.${st}`, st || '?');
 
+/**
+ * Whether an address is an http or https one that can be linked.
+ * @param {string} u The address.
+ * @returns {boolean} True when it is safe to link.
+ */
 export const isHttp = (u) => safeHref(u) !== null;
 
 /** The host of a server address (the address itself when it cannot be read). */
@@ -68,6 +85,11 @@ export const serverName = (url) => {
   try { return new URL(url).host; } catch (e) { return String(url); }
 };
 
+/**
+ * The number of images of a session or a task.
+ * @param {{images?: *}} s What lists them (an array, or their count).
+ * @returns {number} The count.
+ */
 export const imagesOf = (s) => (Array.isArray(s.images) ? s.images.length : Number(s.images) || 0);
 
 /** Read-only dialog with the tasks of the CVAT server, per project and the loose ones grouped by name. */
@@ -118,6 +140,13 @@ export function openCvatAudit() {
 /** Whether an error is about the address typed (it is then shown under the field, not in a toast, #634). */
 export const isUrlError = (err) => !!err && (err.urlField === true || ['url_invalid', 'url_has_credentials', 'url_required', 'cvat_url_invalid'].includes(err.code));
 
+/**
+ * Opens the dialog that saves the address and the credentials of a tool.
+ * @param {string} tool The tool (`cvat` or `fiftyone`).
+ * @param {object|undefined} entry What is saved for the tool now.
+ * @param {() => void} onChange Called after the setup was saved or removed.
+ * @returns {void}
+ */
 export function openToolSetup(tool, entry, onChange) {
   entry = entry || {};
   const secretLabel = tool === 'cvat' ? t('annotate.field_password') : t('annotate.field_token');

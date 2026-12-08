@@ -1,9 +1,21 @@
 // @ts-check
 /* Building and redrawing DOM nodes without HTML parsing of server text, and the icon set. */
 
+/**
+ * Escapes the characters that matter in HTML.
+ * @param {*} s The value (turned into text first).
+ * @returns {string} The escaped text.
+ */
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/**
+ * Appends children to a node: nodes as they are, arrays flattened, null/undefined/false skipped, anything else as text.
+ * @template {Node} N
+ * @param {N} node The parent.
+ * @param {Array<*>} kids The children.
+ * @returns {N} The parent, for chaining.
+ */
 export function append(node, kids) {
   for (const k of kids) {
     if (k == null || k === false) continue;
@@ -63,6 +75,7 @@ export const fill = (node, ...nodes) => {
 /** Adds children to a node, skipping null/undefined/false like el() does. */
 export const add = (node, ...nodes) => append(node, nodes);
 
+/** The SVG paths of the icon set, by name (drawn by `icon`, 24 by 24 grid, stroke only). */
 export const ICONS = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   star: '<path d="m12 4 2.5 5 5.5.8-4 3.9.9 5.5L12 16.6l-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>',
@@ -97,6 +110,12 @@ export const ICONS = {
   more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
 };
 
+/**
+ * An icon of the set as a decorative span (`aria-hidden`).
+ * @param {string} name The icon name, a key of `ICONS`.
+ * @param {number} [size] The width and height in pixels (default 18).
+ * @returns {HTMLElement} The span.
+ */
 export const icon = (name, size = 18) =>
   el('span', {
     class: `icon icon-${name}`,

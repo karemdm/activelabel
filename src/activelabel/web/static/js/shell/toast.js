@@ -18,6 +18,13 @@ export function toastBox() {
   return box;
 }
 
+/**
+ * Shows a message for a while; the same message is shown once, and inside an open dialog it appears in the dialog.
+ * @param {string|Node} message The text (or a node).
+ * @param {string} [kind] The look of the toast: info, success, warning or error (default 'info').
+ * @param {number} [ms] How long it stays, in milliseconds; 0 keeps it (default 7000).
+ * @returns {void}
+ */
 export function toast(message, kind = 'info', ms = 7000) {
   const box = toastBox();
   if (!box) return;

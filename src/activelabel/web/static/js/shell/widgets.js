@@ -121,6 +121,11 @@ export function chipsInput(id, initial) {
 /* Class chips; long lists show the first ones and a button for the rest. */
 const CLASSES_SHOWN = 12;
 
+/**
+ * The classes of a project as chips; a long list shows the first ones and a button for the rest.
+ * @param {string[]} classes The class names.
+ * @returns {HTMLElement} The paragraph.
+ */
 export function classList(classes) {
   const chip = (c) => el('span', { class: 'chip static' }, c);
   const box = el('p', { class: 'class-list' }, el('span', { class: 'muted' }, `${t('field.classes')} (${num(classes.length)}): `),
@@ -144,6 +149,12 @@ export function classList(classes) {
 /* a regression project calls its classes targets (#619) */
 const classesTitle = (task) => t(task === 'regression' ? 'field.targets' : 'field.classes');
 
+/**
+ * The classes on one line of the page header: the first ones that fit, and "see all" for the rest.
+ * @param {string[]} classes The class names.
+ * @param {string} task The project task (a regression project calls them targets).
+ * @returns {HTMLElement} The line.
+ */
 export function classLine(classes, task) {
   const title = classesTitle(task);
   const chip = (c) => el('span', { class: 'chip static' }, c);
@@ -176,6 +187,13 @@ export function classLine(classes, task) {
     chips, btn);
 }
 
+/**
+ * A progress bar for `done` of `total` (0% when the total is 0).
+ * @param {number} done The part done.
+ * @param {number} total The whole.
+ * @param {string} [label] The accessible name (default: the generic progress text).
+ * @returns {HTMLElement} The bar.
+ */
 export function progressBar(done, total, label) {
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   const bar = el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct), 'aria-label': label || t('common.progress') },
