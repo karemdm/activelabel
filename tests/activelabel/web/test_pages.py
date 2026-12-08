@@ -45,7 +45,7 @@ def test_pages_render_in_both_languages(client, path, lang):
     assert response.status_code == 200
     assert f'<html lang="{lang}">' in response.text
     assert pages.translate("nav.projects", lang) in response.text
-    data = re.search(r"window\.I18N = (\{.*?\}); window\.VL", response.text, re.S)
+    data = re.search(r"window\.I18N = (\{.*?\}); window\.AL", response.text, re.S)
     assert data and json.loads(data.group(1)) == messages(lang)
 
 
@@ -176,7 +176,7 @@ def test_the_top_bar_searches_and_the_sidebar_folds(client):
     assert 'id="side-collapse" aria-controls="sidebar" aria-expanded="true"' in side
     assert "Recolher menu" in side
     head = home[: home.index("<body")]
-    assert "localStorage.getItem('vl-sidebar') === 'collapsed'" in head
+    assert "localStorage.getItem('al-sidebar') === 'collapsed'" in head
     assert 'id="search-toggle" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"' in home
     assert "Ctrl K" in home
 

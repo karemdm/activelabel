@@ -95,12 +95,12 @@ test('the page has language and theme, the installed parts and the workspace too
   dark.checked = true;
   dark.dispatchEvent(new window.Event('change'));
   assert.equal(document.documentElement.dataset.theme, 'dark');
-  assert.equal(localStorage.getItem('vl-theme'), 'dark');
+  assert.equal(localStorage.getItem('al-theme'), 'dark');
   const system = root.querySelector('#set-theme-system');
   system.checked = true;
   system.dispatchEvent(new window.Event('change'));
   assert.equal(document.documentElement.dataset.theme, undefined, 'the system theme saves nothing');
-  assert.equal(localStorage.getItem('vl-theme'), null);
+  assert.equal(localStorage.getItem('al-theme'), null);
 });
 
 test('#1101: the licences section lists each licence with its acceptance date, and revoking asks first, then deletes and reloads', async () => {

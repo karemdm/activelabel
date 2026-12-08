@@ -100,7 +100,7 @@ export function diffView(projectId, diff) {
 
 export function initProject() {
   const root = document.getElementById('project-root');
-  const projectId = (window.VL || {}).projectId;
+  const projectId = (window.AL || {}).projectId;
   /** @type {import('../shell/types').Ctx} */
   const ctx = {
     id: projectId,

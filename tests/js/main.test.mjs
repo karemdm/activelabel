@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body data-page="none"></body></html>', { url: 'http://localhost/' });
 window.I18N = { 'task.detection': 'Detection', 'annotate.tool.cvat': 'CVAT', 'annotate.status.open': 'Open' };
-window.VL = { locale: 'en' };
+window.AL = { locale: 'en' };
 for (const [name, value] of Object.entries({
   window, document: window.document, Node: window.Node, localStorage: window.localStorage,
 })) {

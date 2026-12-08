@@ -56,7 +56,7 @@ const HELPERS = {
  */
 export async function loadApp(lang, overrides = {}) {
   dom.window.I18N = {};
-  dom.window.VL = { locale: lang };
+  dom.window.AL = { locale: lang };
   await import(pathToFileURL(path.join(JS, 'main.js')).href);
   const { setMessages } = await import(pathToFileURL(path.join(JS, 'shell', 'i18n.js')).href);
   const texts = { ...messages(lang), ...overrides };
