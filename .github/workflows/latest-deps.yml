@@ -1,0 +1,81 @@
+# Weekly run of the whole test suite with the NEWEST versions of the dependencies (no constraints file), to learn
+# about a breaking release before a person installs it (#894). The normal CI installs the versions of
+# requirements-constraints.txt. When this run fails it opens an issue (or comments on the one still open), and
+# says which packages differ from the tested versions. It is not triggered by push or pull_request.
+name: latest-deps
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    name: tests with the newest dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: write
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    env:
+      FIFTYONE_DATABASE_URI: mongodb://localhost:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the version comes from the git tags
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install without the constraints file
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Packages that differ from the tested versions
+        if: always()
+        run: |
+          python - <<'PY' | tee "$RUNNER_TEMP/changed.md" >> "$GITHUB_STEP_SUMMARY"
+          import re
+          import subprocess
+          import sys
+
+          def norm(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+          tested = dict(
+              line.split("==") for line in open("requirements-constraints.txt", encoding="utf-8").read().splitlines()
+              if line and not line.startswith("#")
+          )
+          now = subprocess.run(
+              [sys.executable, "-m", "pip", "list", "--format=freeze", "--exclude-editable"],
+              capture_output=True, text=True, check=True,
+          ).stdout.splitlines()
+          installed = dict((norm(a), b) for a, b in (line.split("==") for line in now))
+          changed = [f"- {name}: {tested[name]} -> {installed[name]}" for name in sorted(tested) if name in installed and installed[name] != tested[name]]
+          print("Packages whose version differs from requirements-constraints.txt:")
+          print("\n".join(changed) if changed else "- none")
+          PY
+      - name: Types
+        run: python -m mypy
+      - name: Tests (all, FiftyOne included)
+        run: python -m pytest -q
+      - name: Open an issue when the run failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="The weekly run with the newest dependencies failed"
+          body="$(printf 'Run: %s\n\n%s\n\nRun the tests with the same install (`pip install -e ".[dev]"` without the constraints file) to see the failure; then either fix the code or add an upper bound in pyproject.toml for the release that broke it.' "$RUN_URL" "$(cat "$RUNNER_TEMP/changed.md" 2>/dev/null)")"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
