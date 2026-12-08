@@ -4,10 +4,10 @@
 import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
-import { metricName, startName } from './names.js';
+import { openLicence } from './licence.js';
 import { modelName } from './model_picker.js';
+import { metricName, startName } from './names.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
-import { openLicence } from './training.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
