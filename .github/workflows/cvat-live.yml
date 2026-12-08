@@ -33,10 +33,10 @@ jobs:
         cvat_version: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.cvat_version)) || fromJSON('["v2.84.0", "v2.60.0"]') }}
     steps:
       - name: Check out ActiveLabel
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check out CVAT ${{ matrix.cvat_version }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: cvat-ai/cvat
           ref: ${{ matrix.cvat_version }}
@@ -70,7 +70,7 @@ jobs:
           echo "CVAT_LIVE_PASSWORD=$PW" >> "$GITHUB_ENV"
           docker exec -e DJANGO_SUPERUSER_PASSWORD="$PW" cvat_server bash -c 'python3 ~/manage.py createsuperuser --noinput --username ci --email ci@example.invalid'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
