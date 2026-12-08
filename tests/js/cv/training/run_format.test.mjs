@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const format = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
+const { paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, datasetText, fmtDuration, durationOf, deviceOf, phaseText, percentOf } = format;
+
+const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+setMessages(en, 'en');
+
+test('fmtDuration: seconds, minutes with seconds, hours with minutes', () => {
+  assert.equal(fmtDuration(-5), '0s');
+  assert.equal(fmtDuration(42_000), '42s');
+  assert.equal(fmtDuration(125_000), '2m 05s');
+  assert.equal(fmtDuration(3_725_000), '1h 02m');
+});
+
+test('durationOf: empty before the start and while the environment is prepared; else from start to finish', () => {
+  assert.equal(durationOf({}), '');
+  assert.equal(durationOf({ started: '2026-01-01T00:00:00Z', phase: 'environment' }), '');
+  assert.equal(durationOf({ started: '2026-01-01T00:00:00Z', finished: '2026-01-01T00:01:30Z' }), '1m 30s');
+});
+
+test('deviceOf: the GPU name, Apple GPU or CPU, nothing when unknown', () => {
+  assert.equal(deviceOf({ device: { cuda: true, device_name: 'RTX' } }), 'RTX');
+  assert.equal(deviceOf({ device: { cuda: true } }), 'GPU');
+  assert.equal(deviceOf({ device: { mps: true } }), 'Apple GPU');
+  assert.equal(deviceOf({ device: { torch: true } }), 'CPU');
+  assert.equal(deviceOf({}), '');
+});
+
+test('phaseText and percentOf: queue place, epoch of a running run, a child of a grid, and the final states', () => {
+  assert.equal(phaseText({ status: 'queued', queue_position: 2 }), en['tr.st_queued_n'].replace('{n}', '2'));
+  assert.equal(phaseText({ status: 'queued' }), en['tr.st_queued']);
+  assert.equal(phaseText({ status: 'done' }), en['tr.st_done']);
+  assert.equal(phaseText({ status: 'running', phase: 'preparing' }), en['tr.ph_preparing']);
+  assert.equal(phaseText({ status: 'running', epoch: 3, epochs: 10 }), en['tr.ph_epoch'].replace('{e}', '3').replace('{n}', '10'));
+  const grid = { status: 'running', current: 'b', children: [{ id: 'a' }, { id: 'b' }], trainings: 2, epoch: 1, epochs: 4 };
+  assert.match(phaseText(grid), / · /);
+  assert.equal(percentOf({ status: 'done' }), null);
+  assert.equal(percentOf({ status: 'running', phase: 'training', epoch: 2, epochs: 4, step: 5, steps: 10 }), 38);
+  assert.equal(percentOf({ ...grid, phase: 'training', step: 0 }), 63);
+});
+
+test('names and values: parameters, choices, numbers, folds and datasets', () => {
+  assert.equal(paramName('weight_decay'), en['tr.p.weight_decay'] || 'weight decay');
+  assert.equal(choiceName('zzz'), 'zzz');
+  assert.equal(fmtVal('adam'), 'adam');
+  assert.equal(fmtScore('n/a'), 'n/a');
+  assert.equal(fmtScore(0.5), '0.500');
+  assert.equal(plain('0.0001'), '0.0001');
+  assert.equal(paramText(true), choiceName('on'));
+  assert.equal(foldCount({ options: { kfold: 5 } }), 5);
+  assert.equal(foldCount({ folds: [1, 2, 3] }), 3);
+  assert.equal(foldCount({ sizes: { folds: [1, 2] } }), 2);
+  assert.equal(foldCount({}), 0);
+  assert.equal(datasetText({}), '');
+  assert.equal(datasetText({ dataset: 3, fold: 1 }), `${en['tr.dataset_short'].replace('{n}', '3')} · ${en['ds.fold'].replace('{n}', '2')}`);
+  assert.equal(datasetText({ dataset: 3, fold: 'all' }).endsWith(en['tr.fold_all']), true);
+});

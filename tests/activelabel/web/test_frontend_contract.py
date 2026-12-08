@@ -892,7 +892,11 @@ def test_the_delete_dialogs_use_the_same_verb_in_portuguese():
 
 def test_the_grid_fields_read_the_decimal_comma_and_show_numbers_in_the_language():
     """#546: the grid reads the decimal comma and hyperparameters are shown with the language's sign."""
-    training = (STATIC / "js" / "cv" / "training.js").read_text(encoding="utf-8")
+    cv = STATIC / "js" / "cv"
+    training = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in [cv / "training.js", *sorted((cv / "training").glob("*.js"))]
+    )
     assert "splitNumbers(text, spec.kind === 'int')" in training and "parseNumber(tok)" in training
     assert "const plain = (v) => nfExact.format" in training
     assert "scheduleClash(reads)" in training
