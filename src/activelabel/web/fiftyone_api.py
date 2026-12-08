@@ -16,11 +16,11 @@ from activelabel.jobs import Progress
 from activelabel.labels.model import (
     load_annotations,
 )
-from activelabel.projects import Project
-from activelabel.tasks_store import TaskNotFound, TaskStore
 from activelabel.web.api_common import STATE
 from activelabel.web.errors import ApiError, need_fiftyone
 from activelabel.web.state import AppState
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
 
 router = APIRouter(prefix="/api")
 

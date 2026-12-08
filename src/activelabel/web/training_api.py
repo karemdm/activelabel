@@ -17,7 +17,6 @@ from activelabel.core.textcheck import message_of
 from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.i18n import pick_language
 from activelabel.jobs import DONE
-from activelabel.projects import SEGMENTATION_MODES, Project
 from activelabel.training import augmentations, devices, plan
 from activelabel.training.catalog import (
     COMMON_PARAMS,
@@ -53,6 +52,7 @@ from activelabel.training.runs_csv import metrics_csv, run_row, runs_csv
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.pages import LANG_COOKIE
 from activelabel.web.state import AppState, get_state
+from activelabel.workspace.projects import SEGMENTATION_MODES, Project
 
 LOG = logging.getLogger(__name__)
 CONFIG_MESSAGES = {

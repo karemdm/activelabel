@@ -20,7 +20,12 @@ from activelabel.labels.model import load_annotations
 from activelabel.preannotate import annotated_ids
 from activelabel.sync import links
 from activelabel.sync.registry import get_remote
-from activelabel.tasks_store import (
+from activelabel.web.annotations_api import keep_uploaded_annotations
+from activelabel.web.datasets_api import versions_using_images
+from activelabel.web.errors import ApiError, bad_request
+from activelabel.web.images_api import delete_image_files, ingest_uploads
+from activelabel.web.state import AppState, get_state
+from activelabel.workspace.tasks_store import (
     STALE_UPLOAD_SECONDS,
     ImageTask,
     TaskNotFound,
@@ -30,11 +35,6 @@ from activelabel.tasks_store import (
     clean_name,
     jobs,
 )
-from activelabel.web.annotations_api import keep_uploaded_annotations
-from activelabel.web.datasets_api import versions_using_images
-from activelabel.web.errors import ApiError, bad_request
-from activelabel.web.images_api import delete_image_files, ingest_uploads
-from activelabel.web.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)

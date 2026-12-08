@@ -27,10 +27,10 @@ from activelabel.images.video import (
 )
 from activelabel.jobs import Job, Progress
 from activelabel.scheduler import CPU
-from activelabel.tasks_store import TaskStore, check_job_size, clean_name
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 from activelabel.web.tasks_api import _view
+from activelabel.workspace.tasks_store import TaskStore, check_job_size, clean_name
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")

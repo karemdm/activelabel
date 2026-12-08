@@ -14,11 +14,11 @@ from activelabel import box_masks
 from activelabel.core.errors import CodedError
 from activelabel.images.video import MAX_TASK_FRAMES
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
 from activelabel.training import devices
 from activelabel.training.environment import TrainingEnvironment
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
+from activelabel.workspace.projects import Project
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)

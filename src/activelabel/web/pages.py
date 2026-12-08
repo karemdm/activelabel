@@ -15,8 +15,8 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from activelabel.i18n import DEFAULT, SUPPORTED, messages, pick_language, translate
-from activelabel.projects import ProjectNotFound
 from activelabel.web.errors import plain_http_error
+from activelabel.workspace.projects import ProjectNotFound
 
 WEB_DIR = Path(__file__).parent
 STATIC_DIR = WEB_DIR / "static"

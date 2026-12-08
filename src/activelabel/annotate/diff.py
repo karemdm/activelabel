@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotate.base import Pulled
-from activelabel.backups import make_backup
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import image_tags as clean_tags
 from activelabel.images.tags import load_tags, set_tags
@@ -27,8 +26,9 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import is_preannotation
-from activelabel.projects import Project, ProjectStore
 from activelabel.sync.links import label_hash
+from activelabel.workspace.backups import make_backup
+from activelabel.workspace.projects import Project, ProjectStore
 
 SAME_CLASS_IOU = 0.5  # same class and this much overlap: the same object
 OTHER_CLASS_IOU = 0.7  # another class at the same place: the class was changed
@@ -631,8 +631,8 @@ def apply(
         manifest: the images of the project; ids that are not in it are ignored.
         image_ids: the images of the session.
         new_labels: labels brought back from the tool, by image id.
-        reason: why the backup is made (see :data:`activelabel.backups.REASONS`): ``apply`` for a FiftyOne
-            session, ``sync`` for a CVAT synchronisation.
+        reason: why the backup is made (see :data:`activelabel.workspace.backups.REASONS`): ``apply`` for a
+            FiftyOne session, ``sync`` for a CVAT synchronisation.
         last_session: the edit session applied (``{tool, session, at}``), recorded in the annotations'
             ``source`` as ``last_session`` next to the original import information; None records nothing.
         image_tags: the image tags brought back from the tool, by image id: they become the tags of those

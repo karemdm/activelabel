@@ -53,8 +53,8 @@ def test_a_failed_job_writes_its_traceback_to_the_log_of_the_workspace(logged: P
 
 
 def test_info_messages_of_activelabel_are_written(logged: Path) -> None:
-    logging.getLogger("activelabel.migrations").info("workspace migrated")
-    assert "INFO activelabel.migrations: workspace migrated" in logged.read_text(encoding="utf-8")
+    logging.getLogger("activelabel.workspace.migrations").info("workspace migrated")
+    assert "INFO activelabel.workspace.migrations: workspace migrated" in logged.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(

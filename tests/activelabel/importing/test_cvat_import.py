@@ -22,9 +22,9 @@ from activelabel.jobs import Cancelled, Job, Progress
 from activelabel.labels.attributes import from_cvat_labels
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import ProjectStore
 from activelabel.sync import engine, links, registry
-from activelabel.tasks_store import TaskStore, jobs
+from activelabel.workspace.projects import ProjectStore
+from activelabel.workspace.tasks_store import TaskStore, jobs
 
 BASE = "http://cvat.local"
 SETTINGS = ToolSettings("cvat", BASE, "user", "pw-secret")

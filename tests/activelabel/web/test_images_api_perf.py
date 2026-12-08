@@ -21,7 +21,7 @@ from activelabel.images import manifest as manifest_module
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.tasks_store import ImageTask
+from activelabel.workspace.tasks_store import ImageTask
 
 IMAGES = 50_000
 PAGE = 240

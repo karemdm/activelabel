@@ -59,9 +59,9 @@ from activelabel.labels.attributes import AttributeSpec, clean_label
 from activelabel.labels.model import AnnotationSet, Label, image_values
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import is_preannotation
-from activelabel.projects import Project
 from activelabel.sync.links import label_hash
-from activelabel.tasks_store import ImageTask, TaskStore, jobs
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import ImageTask, TaskStore, jobs
 
 GROUND_TRUTH = "ground_truth"
 #: The field of the pre-annotations (labels with a score), next to ``ground_truth`` (#701).

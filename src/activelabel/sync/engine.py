@@ -25,7 +25,6 @@ from typing import Any
 
 from activelabel.annotate import diff as diffing
 from activelabel.annotate.base import ToolError, ToolSettings
-from activelabel.backups import make_backup
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
@@ -34,12 +33,13 @@ from activelabel.importing.common import RemoteNotFound, read_origin
 from activelabel.jobs import Cancelled, Progress
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
-from activelabel.projects import Project, ProjectStore
-from activelabel.renames import rename_classes
 from activelabel.sync import links
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject, RemoteTask
-from activelabel.tasks_store import STALE_UPLOAD_SECONDS, ImageTask, TaskStore
-from activelabel.tasks_store import jobs as task_jobs
+from activelabel.workspace.backups import make_backup
+from activelabel.workspace.projects import Project, ProjectStore
+from activelabel.workspace.renames import rename_classes
+from activelabel.workspace.tasks_store import STALE_UPLOAD_SECONDS, ImageTask, TaskStore
+from activelabel.workspace.tasks_store import jobs as task_jobs
 
 log = logging.getLogger(__name__)
 
@@ -327,7 +327,7 @@ def _rename_classes(store: ProjectStore, project_id: int, renames: list[dict[str
     """Rename classes of the project, of every label of its ground truth (after a backup) and of its models.
 
     The saved models, training runs and pre-annotation runs follow the new name (see
-    :mod:`activelabel.renames`).
+    :mod:`activelabel.workspace.renames`).
 
     Args:
         store: The projects.

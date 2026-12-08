@@ -9,12 +9,12 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from activelabel.datasets import DatasetStore
-from activelabel.integrity import check_project, missing_file_ids, rebuild_thumbnails
 from activelabel.web.api_common import STATE
 from activelabel.web.datasets_api import versions_using_images
 from activelabel.web.errors import ApiError
 from activelabel.web.images_api import delete_image_files
 from activelabel.web.state import AppState
+from activelabel.workspace.integrity import check_project, missing_file_ids, rebuild_thumbnails
 
 router = APIRouter(prefix="/api")
 
@@ -35,7 +35,7 @@ def project_integrity(project_id: int, state: AppState = STATE) -> dict[str, Any
         state: The shared state of the application.
 
     Returns:
-        The report of :func:`activelabel.integrity.check_project` as a dict.
+        The report of :func:`activelabel.workspace.integrity.check_project` as a dict.
     """
     state.manifest(project_id)  # 404 for an unknown project
     return check_project(state.store.dir(project_id)).as_dict()

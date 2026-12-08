@@ -2,10 +2,10 @@
 
 from activelabel.core.storage import write_json
 from activelabel.preannotate import PreannotationStore
-from activelabel.renames import case_renames, rename_classes
 from activelabel.training.config import RunConfig
 from activelabel.training.models import ModelStore
 from activelabel.training.runs import RunStore
+from activelabel.workspace.renames import case_renames, rename_classes
 
 
 def _model(project_dir, number, card):

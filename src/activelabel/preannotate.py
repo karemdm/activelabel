@@ -44,8 +44,8 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskStore
 
 SCOPES = ("unlabeled", "unreviewed")
 #: Kinds of task a model can pre-annotate now (segmentation masks become polygons: see ``mask_labels``;

@@ -1,4 +1,4 @@
-"""Tests of the integrity check of a project (``activelabel.integrity``)."""
+"""Tests of the integrity check of a project (``activelabel.workspace.integrity``)."""
 
 import io
 import threading
@@ -9,11 +9,11 @@ from sample_images import make_image
 from activelabel.datasets import DatasetStore, parse_options, plan_split
 from activelabel.images.ingest import ingest_files, thumbnail
 from activelabel.images.manifest import Manifest
-from activelabel.integrity import check_project, missing_file_ids, rebuild_thumbnails
 from activelabel.jobs import Job, Progress
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import ProjectStore
+from activelabel.workspace.integrity import check_project, missing_file_ids, rebuild_thumbnails
+from activelabel.workspace.projects import ProjectStore
 
 
 def _snapshot(folder):

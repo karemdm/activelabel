@@ -14,7 +14,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.sync import engine, links
-from activelabel.tasks_store import ImageTask, TaskStore
+from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 CAT = [box("cat")]
 CAT2 = [box("cat", 0.5, 0.5)]

@@ -21,9 +21,9 @@ from activelabel.jobs import JobManager, Progress
 from activelabel.labels.attributes import AttributeSpec
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
 from activelabel.sync import cvat_remote, links
 from activelabel.sync.cvat_remote import CvatRemote, _meta_frames
+from activelabel.workspace.projects import Project
 
 REAL_SLEEP = cvat_remote._sleep  # the fixture replaces it; the cancel tests need the real wait
 SETTINGS = ToolSettings("cvat", "https://cvat.test/", "ana", "s3cret-pw")

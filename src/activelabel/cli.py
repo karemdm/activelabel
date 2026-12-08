@@ -13,13 +13,13 @@ from collections.abc import Sequence
 
 import uvicorn
 
-from activelabel import migrations
 from activelabel.core import workspace_lock
 from activelabel.core.config import Settings
 from activelabel.core.constants import SERVER_URL_ENV
 from activelabel.i18n import translate
 from activelabel.web.access import needs_token, new_token
 from activelabel.web.app import create_app
+from activelabel.workspace import migrations
 
 
 def _open_when_listening(url: str, host: str, port: int, timeout: float = 120.0) -> None:

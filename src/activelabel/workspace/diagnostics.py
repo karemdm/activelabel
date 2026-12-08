@@ -2,8 +2,8 @@
 
 It holds the server log (:mod:`activelabel.core.server_log`), the versions and installed parts,
 ``format.json``, ``queue.json``, the jobs of this run of the server, the integrity check of every project
-(:func:`activelabel.integrity.check_project`), the ``ACTIVELABEL_*`` and ``FIFTYONE_*`` variables, and from
-the training environment its ``install.log``, ``env.json``, ``pip freeze`` and device data.
+(:func:`activelabel.workspace.integrity.check_project`), the ``ACTIVELABEL_*`` and ``FIFTYONE_*`` variables,
+and from the training environment its ``install.log``, ``env.json``, ``pip freeze`` and device data.
 
 The keyring is never read and ``tools.json`` is left out. Every text goes through :func:`scrub` before it is
 written: the user's home folder becomes ``~``, the user and password of an address become ``***``, and so
@@ -29,9 +29,9 @@ from typing import Any
 
 from activelabel import __version__
 from activelabel.core.server_log import LOG_DIR
-from activelabel.integrity import check_project
-from activelabel.migrations import WORKSPACE_FILE
 from activelabel.training.environment import TrainingEnvironment, capture
+from activelabel.workspace.integrity import check_project
+from activelabel.workspace.migrations import WORKSPACE_FILE
 
 MASK = "***"
 #: Parts of a name whose value is a secret.

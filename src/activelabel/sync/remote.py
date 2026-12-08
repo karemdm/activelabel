@@ -10,7 +10,7 @@ from activelabel.annotate.base import ToolSettings
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
+from activelabel.workspace.projects import Project
 
 
 @dataclass

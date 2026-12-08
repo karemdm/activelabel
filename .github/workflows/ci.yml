@@ -72,7 +72,7 @@ jobs:
         if: matrix.os == 'windows-latest' && github.event_name == 'pull_request'
         run: >-
           python -m pytest -q -m "not integration"
-          tests/rules tests/activelabel/test_*.py tests/activelabel/core tests/activelabel/labels tests/activelabel/images tests/activelabel/importing
+          tests/rules tests/activelabel/test_*.py tests/activelabel/core tests/activelabel/labels tests/activelabel/workspace tests/activelabel/images tests/activelabel/importing
           tests/activelabel/exporting tests/activelabel/training/test_environment.py
           tests/activelabel/training/workers/test_own_model.py
       - name: Coverage report

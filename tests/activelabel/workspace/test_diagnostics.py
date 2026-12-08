@@ -12,9 +12,15 @@ from typing import Any
 
 import pytest
 
-from activelabel import diagnostics
-from activelabel.diagnostics import DiagnosticsInput, build, environment_variables, is_secret_name, scrub
 from activelabel.training.environment import TrainingEnvironment
+from activelabel.workspace import diagnostics
+from activelabel.workspace.diagnostics import (
+    DiagnosticsInput,
+    build,
+    environment_variables,
+    is_secret_name,
+    scrub,
+)
 
 HOME = Path("/home/someone") if Path("/").anchor == "/" else Path("C:/Users/someone")
 SECRETS = ("hunter2", "s3cr3t-token-value", "abcdef123456", "pass-of-url", "keyring-value")

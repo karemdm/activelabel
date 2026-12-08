@@ -7,7 +7,7 @@ from make_video import make_video
 from sample_images import make_image
 
 from activelabel.labels.model import load_annotations
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.tasks_store import TaskStore
 
 # video of 60 frames at 64x48; the tasks below take frames 10, 20, 30, 40, 50
 MOT = "11,3,6.4,4.8,32,24,1,1,1\n21,3,12.8,4.8,32,24,1,1,1\n31,4,0,0,32,24,1,1,1\n6,9,0,0,32,24,1,1,1\n"

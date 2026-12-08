@@ -3,7 +3,7 @@ from activelabel.annotations.models import ParseResult
 from activelabel.annotations.validation import validate
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
+from activelabel.workspace.projects import Project
 
 POLY = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.4]]
 

@@ -35,8 +35,8 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project, ProjectStore
 from activelabel.sync import links
+from activelabel.workspace.projects import Project, ProjectStore
 
 OUTSIDE_IMAGE = "outside_image"
 SHAPE_INVALID = "shape_invalid"
@@ -99,8 +99,8 @@ def image_labels(project: Project, project_dir: Any, image_id: str) -> dict[str,
 
     Returns:
         ``{labels, classes, keypoints, attributes, revision, tags}`` (``keypoints``: names, flip pairs and
-        skeleton of the project, see :meth:`activelabel.projects.Project.keypoint_schema`; ``attributes``: the
-        project's label attributes, #702; ``tags``: the image's own tags).
+        skeleton of the project, see :meth:`activelabel.workspace.projects.Project.keypoint_schema`;
+        ``attributes``: the project's label attributes, #702; ``tags``: the image's own tags).
     """
     annotations = load_annotations(project_dir)
     labels = annotations.images.get(image_id, []) if annotations else []
@@ -302,7 +302,7 @@ def save_image_labels(
             the current one), ``labels_invalid`` (a label does not pass the checks: ``count``, the first
             ``index`` counted from 1 and its ``problem``, and up to 20 ``problems``), ``classes_new`` (a class
             is not in the project and ``add_classes`` is False: ``classes``, ``count``), or a code of
-            :func:`activelabel.projects.check_classes` for a class list the project cannot hold.
+            :func:`activelabel.workspace.projects.check_classes` for a class list the project cannot hold.
     """
     project_dir = store.dir(project_id)
     with annotations_lock(project_dir):

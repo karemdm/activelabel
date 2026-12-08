@@ -6,10 +6,10 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from activelabel import backups
 from activelabel.core.errors import CodedError
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
+from activelabel.workspace import backups
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)

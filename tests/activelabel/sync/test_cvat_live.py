@@ -34,10 +34,10 @@ from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project, ProjectStore
 from activelabel.sync import engine, links
 from activelabel.sync.cvat_remote import CvatRemote
-from activelabel.tasks_store import ImageTask
+from activelabel.workspace.projects import Project, ProjectStore
+from activelabel.workspace.tasks_store import ImageTask
 
 URL = os.environ.get("ACTIVELABEL_CVAT_LIVE_URL", "").rstrip("/")
 USER = os.environ.get("ACTIVELABEL_CVAT_LIVE_USER", "")

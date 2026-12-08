@@ -17,7 +17,7 @@ from activelabel.labels.model import (
     validate_labels,
 )
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
+from activelabel.workspace.projects import Project
 
 IMPORT = "import"
 CHANGE_TASK = "change_task_and_import"

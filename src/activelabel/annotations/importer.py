@@ -20,7 +20,6 @@ from activelabel.annotations.validation import (
     validate,
     without_shapes,
 )
-from activelabel.backups import make_backup
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE, Manifest
@@ -36,7 +35,8 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project, ProjectStore, check_classes
+from activelabel.workspace.backups import make_backup
+from activelabel.workspace.projects import Project, ProjectStore, check_classes
 
 ACTIONS = (IMPORT, CHANGE_TASK, CONVERT, DISCARD)
 #: ``merge`` is the old API name of "complete" (images without labels are filled); ``add``: "Add objects"
@@ -226,13 +226,13 @@ def apply(
         token: staging token from :func:`activelabel.annotations.staging.stage`.
         action: import, change_task_and_import, convert_and_import or discard.
         mode: ``replace`` swaps the labels of the active images (the labels of excluded images are kept, and
-            the old file is copied first, see :mod:`activelabel.backups`); ``merge`` (shown as "Complete")
-            adds labels only for images that have none yet: the images that already have labels keep them
-            and the labels of the files for those images are not imported; ``add`` (shown as "Add objects")
-            also fills images without labels, and appends to the annotated ones the labels of the files that
-            they do not have (see :func:`activelabel.annotations.duplicates.add_labels`), after a safety copy.
-            In both only the classes of the labels added are added to the project, and both are refused for
-            labels of another task.
+            the old file is copied first, see :mod:`activelabel.workspace.backups`); ``merge`` (shown as
+            "Complete") adds labels only for images that have none yet: the images that already have labels
+            keep them and the labels of the files for those images are not imported; ``add`` (shown as "Add
+            objects") also fills images without labels, and appends to the annotated ones the labels of the
+            files that they do not have (see :func:`activelabel.annotations.duplicates.add_labels`), after a
+            safety copy. In both only the classes of the labels added are added to the project, and both are
+            refused for labels of another task.
 
     Returns:
         Summary: action, mode, format, task, images/labels imported, kept (merge, add), ``labels_skipped``

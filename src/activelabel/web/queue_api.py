@@ -7,9 +7,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 
 from activelabel.core.storage import DamagedFile
-from activelabel.projects import ProjectNotFound
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
+from activelabel.workspace.projects import ProjectNotFound
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)

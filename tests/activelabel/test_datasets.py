@@ -26,8 +26,8 @@ from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.labels.tasks import Task as _Task
-from activelabel.projects import ProjectStore
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.projects import ProjectStore
+from activelabel.workspace.tasks_store import TaskStore
 
 
 def build(tmp_path, spec, task="detection", videos=None, tasks=None, fps=None):
