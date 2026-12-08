@@ -104,57 +104,70 @@ let closeOpenMenu = null;  // the menu that is open, closed when another one ope
  *  order) with its `reason` written under it. Enter, Space or ArrowDown open it on the first item; the arrows,
  *  Home and End move; Escape closes it and gives the focus back to the button; Tab or a click outside close it. */
 export function menuButton(iconName, label, getItems, extraClass = '') {
-  const trigger = el('button', { type: 'button', class: `icon-btn small${extraClass ? ` ${extraClass}` : ''}`, 'aria-label': label, title: label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(iconName, 16));
-  const wrap = el('span', { class: 'menu-wrap' }, trigger);
-  let menu = null;
-  const entries = () => (menu ? [...menu.querySelectorAll('[role="menuitem"]')] : []);
-  function onOutside(e) { if (menu && !wrap.contains(e.target)) close(false); }
-  function close(refocus) {
-    if (!menu) return;
-    menu.remove();
-    menu = null;
-    trigger.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', onOutside, true);
-    if (closeOpenMenu === close) closeOpenMenu = null;
-    if (refocus) trigger.focus();
-  }
-  function onKey(e) {
-    const all = entries();
-    const at = all.indexOf(document.activeElement);
-    const go = (i) => { e.preventDefault(); all[(i + all.length) % all.length].focus(); };
-    if (e.key === 'Escape') { e.preventDefault(); close(true); }
-    else if (e.key === 'Tab') close(false);
-    else if (e.key === 'ArrowDown') go(at + 1);
-    else if (e.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
-    else if (e.key === 'Home') go(0);
-    else if (e.key === 'End') go(-1);
-    else if (e.key === ' ' && document.activeElement.tagName === 'A') { e.preventDefault(); /** @type {HTMLElement} */ (document.activeElement).click(); }
-  }
-  function item(it) {
-    const body = [el('span', { class: 'menu-label' }, it.label), it.reason ? el('span', { class: 'menu-reason' }, it.reason) : null];
-    if (it.disabled || (it.href && !safeHref(it.href))) return el('span', { class: 'menu-item', role: 'menuitem', 'aria-disabled': 'true', tabindex: '-1' }, ...body);
-    if (it.href) return el('a', { class: 'menu-item', role: 'menuitem', tabindex: '-1', href: it.href, target: '_blank', rel: 'noopener', onclick: () => close(false) }, ...body);
-    return el('button', { type: 'button', class: 'menu-item', role: 'menuitem', tabindex: '-1', onclick: () => { close(true); it.onclick(); } }, ...body);
-  }
-  function open() {
-    if (closeOpenMenu) closeOpenMenu(false);
-    menu = el('div', { class: 'menu', role: 'menu', 'aria-label': label }, ...getItems().map(item));
-    menu.addEventListener('keydown', onKey);
-    wrap.appendChild(menu);
-    trigger.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', onOutside, true);
-    closeOpenMenu = close;
-    const box = menu.getBoundingClientRect();  // on a narrow screen the button may sit near the left edge: keep the menu in view
-    const shift = Math.max(8 - box.left, 0) - Math.max(box.right - (window.innerWidth - 8), 0);
-    if (shift) menu.style.transform = `translateX(${shift}px)`;
-    /* near the bottom edge the menu opens upwards when there is room above the button */
-    if (box.bottom > window.innerHeight - 8 && wrap.getBoundingClientRect().top - 4 - box.height >= 8) menu.classList.add('menu-up');
-    const first = entries().find((x) => !x.hasAttribute('aria-disabled')) || entries()[0];
-    if (first) first.focus();
-  }
-  trigger.addEventListener('click', () => (menu ? close(true) : open()));
-  trigger.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !menu) { e.preventDefault(); open(); } });
-  return wrap;
+  const fm = { iconName, label, getItems, extraClass };
+  fm.onOutsideFn = (e) => onOutside(fm, e);
+  fm.closeFn = (refocus) => close(fm, refocus);
+  fm.itemFn = (it) => item(fm, it);
+  fm.onKeyFn = (e) => onKey(fm, e);
+
+  menuButtonStage1(fm);
+  return fm.wrap;
+}
+
+function menuButtonStage1(fm) {
+  fm.trigger = el('button', { type: 'button', class: `icon-btn small${fm.extraClass ? ` ${fm.extraClass}` : ''}`, 'aria-label': fm.label, title: fm.label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(fm.iconName, 16));
+  fm.wrap = el('span', { class: 'menu-wrap' }, fm.trigger);
+  fm.menu = null;
+  fm.trigger.addEventListener('click', () => (fm.menu ? close(fm, true) : open(fm)));
+  fm.trigger.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !fm.menu) { e.preventDefault(); open(fm); } });
+}
+
+function entries(fm) {
+  return (fm.menu ? [...fm.menu.querySelectorAll('[role="menuitem"]')] : []);
+}
+function onOutside(fm, e) { if (fm.menu && !fm.wrap.contains(e.target)) close(fm, false); }
+function close(fm, refocus) {
+  if (!fm.menu) return;
+  fm.menu.remove();
+  fm.menu = null;
+  fm.trigger.setAttribute('aria-expanded', 'false');
+  document.removeEventListener('pointerdown', fm.onOutsideFn, true);
+  if (closeOpenMenu === fm.closeFn) closeOpenMenu = null;
+  if (refocus) fm.trigger.focus();
+}
+function onKey(fm, e) {
+  const all = entries(fm);
+  const at = all.indexOf(document.activeElement);
+  const go = (i) => { e.preventDefault(); all[(i + all.length) % all.length].focus(); };
+  if (e.key === 'Escape') { e.preventDefault(); close(fm, true); }
+  else if (e.key === 'Tab') close(fm, false);
+  else if (e.key === 'ArrowDown') go(at + 1);
+  else if (e.key === 'ArrowUp') go(at < 0 ? -1 : at - 1);
+  else if (e.key === 'Home') go(0);
+  else if (e.key === 'End') go(-1);
+  else if (e.key === ' ' && document.activeElement.tagName === 'A') { e.preventDefault(); /** @type {HTMLElement} */ (document.activeElement).click(); }
+}
+function item(fm, it) {
+  const body = [el('span', { class: 'menu-label' }, it.label), it.reason ? el('span', { class: 'menu-reason' }, it.reason) : null];
+  if (it.disabled || (it.href && !safeHref(it.href))) return el('span', { class: 'menu-item', role: 'menuitem', 'aria-disabled': 'true', tabindex: '-1' }, ...body);
+  if (it.href) return el('a', { class: 'menu-item', role: 'menuitem', tabindex: '-1', href: it.href, target: '_blank', rel: 'noopener', onclick: () => close(fm, false) }, ...body);
+  return el('button', { type: 'button', class: 'menu-item', role: 'menuitem', tabindex: '-1', onclick: () => { close(fm, true); it.onclick(); } }, ...body);
+}
+function open(fm) {
+  if (closeOpenMenu) closeOpenMenu(false);
+  fm.menu = el('div', { class: 'menu', role: 'menu', 'aria-label': fm.label }, ...fm.getItems().map(fm.itemFn));
+  fm.menu.addEventListener('keydown', fm.onKeyFn);
+  fm.wrap.appendChild(fm.menu);
+  fm.trigger.setAttribute('aria-expanded', 'true');
+  document.addEventListener('pointerdown', fm.onOutsideFn, true);
+  closeOpenMenu = fm.closeFn;
+  const box = fm.menu.getBoundingClientRect();  // on a narrow screen the button may sit near the left edge: keep the menu in view
+  const shift = Math.max(8 - box.left, 0) - Math.max(box.right - (window.innerWidth - 8), 0);
+  if (shift) fm.menu.style.transform = `translateX(${shift}px)`;
+  /* near the bottom edge the menu opens upwards when there is room above the button */
+  if (box.bottom > window.innerHeight - 8 && fm.wrap.getBoundingClientRect().top - 4 - box.height >= 8) fm.menu.classList.add('menu-up');
+  const first = entries(fm).find((x) => !x.hasAttribute('aria-disabled')) || entries(fm)[0];
+  if (first) first.focus();
 }
 
 /* Every dialog has the same head, its title and an X, and the same foot (the main action and Cancel, kept

@@ -84,19 +84,26 @@ export function licenceRow(lic, onRevoke) {
 
 /** The licences section: each licence that must be accepted before a package is used, and its state. */
 export function licencesSection() {
-  const list = el('ul', { class: 'plain settings-licences' });
-  async function load() {
-    const data = await api('GET', '/training/licences');
-    fill(list, ...(data.licences || []).map((lic) => licenceRow(lic, async (id) => {
-      try { await api('DELETE', `/training/licences/${encodeURIComponent(id)}`); } catch (err) { toastError(err); }
-      await load();
-    })));
-  }
-  load().catch(toastError);
+  const fm = {  };
+
+  licencesSectionStage1(fm);
   return el('section', { class: 'card settings-section', id: 'licences', 'aria-labelledby': 'licences-title' },
     el('h2', { id: 'licences-title' }, t('settings.licences_title')),
     el('p', { class: 'muted' }, t('settings.licences_help')),
-    list);
+    fm.list);
+}
+
+function licencesSectionStage1(fm) {
+  fm.list = el('ul', { class: 'plain settings-licences' });
+  load(fm).catch(toastError);
+}
+
+async function load(fm) {
+  const data = await api('GET', '/training/licences');
+  fill(fm.list, ...(data.licences || []).map((lic) => licenceRow(lic, async (id) => {
+    try { await api('DELETE', `/training/licences/${encodeURIComponent(id)}`); } catch (err) { toastError(err); }
+    await load(fm);
+  })));
 }
 
 /** How many problems an integrity report counts (images without file, versions, annotations without image and
@@ -123,47 +130,55 @@ export function integrityRow(project, report) {
 
 /** The integrity card: "Check integrity" reads every project's report, one at a time, into a table. */
 export function integrityCard() {
-  const status = el('p', { class: 'muted small', 'aria-live': 'polite' });
-  const result = el('div', { class: 'settings-integrity' });
-  const button = el('button', { type: 'button', class: 'btn primary', id: 'set-integrity-check', onclick: () => run() }, icon('refresh', 16), t('settings.integrity_check'));
-  async function run() {
-    button.disabled = true;
-    fill(result);
-    try {
-      const list = await api('GET', '/projects');
-      const projects = Array.isArray(list) ? list : (list && list.items) || [];
-      if (!projects.length) { status.textContent = t('settings.integrity_none'); return; }
-      const body = el('tbody');
-      fill(result, el('table', { class: 'settings-table' },
-        el('thead', null, el('tr', null,
-          el('th', { scope: 'col' }, t('settings.col_project')),
-          el('th', { scope: 'col' }, t('settings.col_images')),
-          el('th', { scope: 'col' }, t('settings.col_result')),
-          el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('settings.col_actions'))))),
-        body));
-      for (const [i, project] of projects.entries()) {
-        status.textContent = t('settings.integrity_checking', { done: num(i + 1), total: num(projects.length) });
-        let report = null;
-        try { report = await api('GET', `/projects/${encodeURIComponent(project.id)}/integrity`); } catch (err) { report = null; }
-        body.appendChild(integrityRow(project, report));
-      }
-      status.textContent = tn('settings.integrity_done', projects.length);
-    } catch (err) {
-      status.textContent = '';
-      toastError(err);
-    } finally {
-      button.disabled = false;
-    }
-  }
+  const fm = {  };
+  fm.runFn = () => run(fm);
+
+  integrityCardStage1(fm);
   return {
-    run,
+    run: fm.runFn,
     node: el('section', { class: 'card feature-card settings-wide', 'aria-labelledby': 'set-integrity' },
       el('div', { class: 'feature-head' }, el('h3', { id: 'set-integrity' }, icon('check', 20), t('settings.integrity_title'))),
       el('p', { class: 'muted' }, t('settings.integrity_help')),
-      el('div', { class: 'form-actions' }, button),
-      status,
-      result),
+      el('div', { class: 'form-actions' }, fm.button),
+      fm.status,
+      fm.result),
   };
+}
+
+function integrityCardStage1(fm) {
+  fm.status = el('p', { class: 'muted small', 'aria-live': 'polite' });
+  fm.result = el('div', { class: 'settings-integrity' });
+  fm.button = el('button', { type: 'button', class: 'btn primary', id: 'set-integrity-check', onclick: () => run(fm) }, icon('refresh', 16), t('settings.integrity_check'));
+}
+
+async function run(fm) {
+  fm.button.disabled = true;
+  fill(fm.result);
+  try {
+    const list = await api('GET', '/projects');
+    const projects = Array.isArray(list) ? list : (list && list.items) || [];
+    if (!projects.length) { fm.status.textContent = t('settings.integrity_none'); return; }
+    const body = el('tbody');
+    fill(fm.result, el('table', { class: 'settings-table' },
+      el('thead', null, el('tr', null,
+        el('th', { scope: 'col' }, t('settings.col_project')),
+        el('th', { scope: 'col' }, t('settings.col_images')),
+        el('th', { scope: 'col' }, t('settings.col_result')),
+        el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('settings.col_actions'))))),
+      body));
+    for (const [i, project] of projects.entries()) {
+      fm.status.textContent = t('settings.integrity_checking', { done: num(i + 1), total: num(projects.length) });
+      let report = null;
+      try { report = await api('GET', `/projects/${encodeURIComponent(project.id)}/integrity`); } catch (err) { report = null; }
+      body.appendChild(integrityRow(project, report));
+    }
+    fm.status.textContent = tn('settings.integrity_done', projects.length);
+  } catch (err) {
+    fm.status.textContent = '';
+    toastError(err);
+  } finally {
+    fm.button.disabled = false;
+  }
 }
 
 /** The workspace section: the diagnostics package and the integrity check of every project. */

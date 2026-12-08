@@ -298,80 +298,79 @@ function renderHeader(fm) {
 }
 // ---- edit & delete
 function openEdit(fm) {
-  const p = fm.ctx.project;
-  const nameInput = el('input', { id: 'e-name', type: 'text', value: p.name, maxlength: '100', required: true,
-    'aria-describedby': fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null });
-  const nameError = fieldError(nameInput, 'e-name-error');
-  const descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, p.description || '');
-  const picker = taskPicker('e-task', p.task);
+  const fx = { fm };
+  fx.syncModeFn = () => syncMode(fx);
+  fx.wordingFn = () => wording(fx);
+
+  openEditStage1(fx);
+  openEditStage2(fx);
+  openEditStage3(fx);
+}
+
+function openEditStage1(fx) {
+  fx.p = fx.fm.ctx.project;
+  fx.nameInput = el('input', { id: 'e-name', type: 'text', value: fx.p.name, maxlength: '100', required: true,
+    'aria-describedby': fx.fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null });
+  fx.nameError = fieldError(fx.nameInput, 'e-name-error');
+  fx.descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, fx.p.description || '');
+  fx.picker = taskPicker('e-task', fx.p.task);
   /* a segmentation project chooses between objects apart and regions by class (#986): the server refuses semantic
      while instance models exist (409) and warns about overlapping objects when going back to instance */
-  const savedMode = segModeOf(p);
-  const modes = segModePicker('e-segmode', savedMode || 'instance');
-  const modeNote = el('p', { class: 'hint seg-mode-note', id: 'e-segmode-note', hidden: true }, t('error.segmentation_mode_overlap'));
-  const modeError = el('p', { class: 'field-error', id: 'e-segmode-error', role: 'alert', hidden: true });
-  const modeField = el('fieldset', { class: 'field', id: 'e-segmode-field' }, el('legend', null, t('segmode.field')), modes.node, modeNote, modeError);
-  const syncMode = () => {
-    modeField.hidden = picker.get() !== 'segmentation';
-    modeNote.hidden = !(savedMode === 'semantic' && modes.get() === 'instance');
-    modeError.hidden = true;
-    picker.setMode(modes.get());
-  };
-  modes.node.addEventListener('segmode', syncMode);
-  const chips = chipsInput('e-classes', p.classes || []);
+  fx.savedMode = segModeOf(fx.p);
+  fx.modes = segModePicker('e-segmode', fx.savedMode || 'instance');
+  fx.modeNote = el('p', { class: 'hint seg-mode-note', id: 'e-segmode-note', hidden: true }, t('error.segmentation_mode_overlap'));
+  fx.modeError = el('p', { class: 'field-error', id: 'e-segmode-error', role: 'alert', hidden: true });
+  fx.modeField = el('fieldset', { class: 'field', id: 'e-segmode-field' }, el('legend', null, t('segmode.field')), fx.modes.node, fx.modeNote, fx.modeError);
+  fx.modes.node.addEventListener('segmode', fx.syncModeFn);
+  fx.chips = chipsInput('e-classes', fx.p.classes || []);
   /* a keypoints project also names its points and says which ones mirror each other (#315) */
-  const kp = keypointEditor({ names: p.keypoint_names || [], flip_pairs: p.keypoint_flip_pairs ?? null, skeleton: p.keypoint_skeleton || [] });
+  fx.kp = keypointEditor({ names: fx.p.keypoint_names || [], flip_pairs: fx.p.keypoint_flip_pairs ?? null, skeleton: fx.p.keypoint_skeleton || [] });
   /* label attributes (#702): every type but regression, whose values have none */
-  const attrs = attributeEditor(p.attributes || [], () => chips.get());
+  fx.attrs = attributeEditor(fx.p.attributes || [], () => fx.chips.get());
   /* a regression project names its classes targets (#619); the label follows the type chosen here */
-  const classesLabel = el('label', { for: 'e-classes' }, '');
-  const wording = () => {
-    const targets = picker.get() === 'regression';
-    classesLabel.textContent = t(targets ? 'field.targets' : 'field.classes');
-    const input = chips.node.querySelector('input');
-    if (input) input.placeholder = t(targets ? 'targets.placeholder' : 'classes.placeholder');
-    kp.node.hidden = picker.get() !== 'keypoints';
-    attrs.node.hidden = targets;
-  };
-  picker.node.addEventListener('change', wording);
-  picker.node.addEventListener('change', syncMode);
-  wording();
-  syncMode();
-  const save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
-  const dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('project.edit') },
+  fx.classesLabel = el('label', { for: 'e-classes' }, '');
+  fx.picker.node.addEventListener('change', fx.wordingFn);
+  fx.picker.node.addEventListener('change', fx.syncModeFn);
+  wording(fx);
+  syncMode(fx);
+  fx.save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
+  fx.dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('project.edit') },
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', null, t('project.edit')),
       el('div', { class: 'form-cols' },
         el('div', null,
           /* a project linked to CVAT: the new name goes there on the next comparison, like a task name (#587) */
-          el('div', { class: 'field' }, el('label', { for: 'e-name' }, t('field.name')), nameInput,
-            fm.ctx.links.some((l) => l.tool === 'cvat') ? el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat')) : null),
-          el('div', { class: 'field' }, el('label', { for: 'e-desc' }, t('field.description')), descInput),
-          el('div', { class: 'field' }, classesLabel, chips.node)),
-        el('div', null, el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), picker.node), modeField)),
-      kp.node,
-      attrs.node,
+          el('div', { class: 'field' }, el('label', { for: 'e-name' }, t('field.name')), fx.nameInput,
+            fx.fm.ctx.links.some((l) => l.tool === 'cvat') ? el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat')) : null),
+          el('div', { class: 'field' }, el('label', { for: 'e-desc' }, t('field.description')), fx.descInput),
+          el('div', { class: 'field' }, fx.classesLabel, fx.chips.node)),
+        el('div', null, el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), fx.picker.node), fx.modeField)),
+      fx.kp.node,
+      fx.attrs.node,
       /* deleting is out of the header, where a tap can reach it by mistake: it lives here, with its own confirmation */
       el('section', { class: 'danger-zone', 'aria-labelledby': 'e-danger' },
         el('h3', { id: 'e-danger' }, t('project.danger_title')),
         el('p', { class: 'hint' }, t('project.danger_text')),
-        el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-project', onclick: () => { dlg.close(); openDelete(fm); } }, t('project.delete'))),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(dlg) }, t('common.cancel')), save)));
-  dlg.querySelector('form').noValidate = true;  // the app's own message, in the app's language, not the browser's bubble
-  dlg.querySelector('form').addEventListener('submit', async (e) => {
+        el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-project', onclick: () => { fx.dlg.close(); openDelete(fx.fm); } }, t('project.delete'))),
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(fx.dlg) }, t('common.cancel')), fx.save)));
+  fx.dlg.querySelector('form').noValidate = true; // the app's own message, in the app's language, not the browser's bubble
+}
+
+function openEditStage2(fx) {
+  fx.dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); nameError.show(t('new.name_required')); return; }
-    save.disabled = true;
-    const body = { name: nameInput.value.trim(), description: descInput.value.trim(), task: picker.get(), classes: chips.get(),
-      ...(picker.get() === 'keypoints' ? kp.get() : {}), ...(picker.get() === 'regression' ? {} : attrs.get()),
-      ...(picker.get() === 'segmentation' ? { segmentation_mode: modes.get() } : {}) };
+    if (!fx.nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); fx.nameError.show(t('new.name_required')); return; }
+    fx.save.disabled = true;
+    const body = { name: fx.nameInput.value.trim(), description: fx.descInput.value.trim(), task: fx.picker.get(), classes: fx.chips.get(),
+      ...(fx.picker.get() === 'keypoints' ? fx.kp.get() : {}), ...(fx.picker.get() === 'regression' ? {} : fx.attrs.get()),
+      ...(fx.picker.get() === 'segmentation' ? { segmentation_mode: fx.modes.get() } : {}) };
     try {
       /* the server may ask for decisions (task change, classes still in use); ask them one by one */
       let updated = null;
       const decisions = {};
       for (let round = 0; round < 3 && !updated; round += 1) {
         try {
-          updated = await api('PATCH', `/projects/${fm.projectId}`, { json: { ...body, ...decisions } });
+          updated = await api('PATCH', `/projects/${fx.fm.projectId}`, { json: { ...body, ...decisions } });
         } catch (err) {
           const d = err.detail;
           if (err.status !== 409 || !d || !d.code) throw err;
@@ -384,7 +383,7 @@ function openEdit(fm) {
                 { value: 'discard', danger: true, label: t('taskchange.discard'), help: t('taskchange.discard_help') },
               ],
             });
-            if (!choice) { save.disabled = false; return; }
+            if (!choice) { fx.save.disabled = false; return; }
             decisions.annotations = choice;
           } else if (d.code === 'classes_in_use') {
             const list = (d.classes || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
@@ -393,38 +392,56 @@ function openEdit(fm) {
               text: t('classes.in_use_text', { list }),
               confirmLabel: t('classes.in_use_remove'),
             });
-            if (!ok) { save.disabled = false; return; }
+            if (!ok) { fx.save.disabled = false; return; }
             decisions.classes_action = 'remove_annotations';
           } else {
             throw err;
           }
         }
       }
-      if (!updated) { save.disabled = false; return; }
-      fm.ctx.project = { ...fm.ctx.project, ...updated };
-      dlg.close();
+      if (!updated) { fx.save.disabled = false; return; }
+      fx.fm.ctx.project = { ...fx.fm.ctx.project, ...updated };
+      fx.dlg.close();
       toast(t('project.saved'), 'success', 3000);
       (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
-      await refreshProject(fm);
-      Object.values(fm.ctx.panels).forEach((panel) => panel.refresh && panel.refresh());
+      await refreshProject(fx.fm);
+      Object.values(fx.fm.ctx.panels).forEach((panel) => panel.refresh && panel.refresh());
     } catch (err) {
-      save.disabled = false;
+      fx.save.disabled = false;
       if (err && err.code === 'segmentation_mode_has_instance_models') {
-        modeError.textContent = err.message;
-        modeError.hidden = false;
-        const chosen = modes.node.querySelector('input:checked');
+        fx.modeError.textContent = err.message;
+        fx.modeError.hidden = false;
+        const chosen = fx.modes.node.querySelector('input:checked');
         if (chosen) /** @type {HTMLElement} */ (chosen).focus();
         return;
       }
-      if (err && err.code === 'project_name_taken') nameError.show(err.message);
+      if (err && err.code === 'project_name_taken') fx.nameError.show(err.message);
       toastError(err);
     }
   });
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.appendChild(dlg);
+  fx.dlg.addEventListener('close', () => fx.dlg.remove());
+  document.body.appendChild(fx.dlg);
+}
+
+function openEditStage3(fx) {
   /* Esc, X or Back with something changed ask first (#852); the classes, points, attributes and mode are not fields */
-  openModal(dlg, { dirty: fieldsChanged(dlg, () => [chips.get(), kp.get(), attrs.get(), modes.get()]) });
-  nameInput.focus();
+  openModal(fx.dlg, { dirty: fieldsChanged(fx.dlg, () => [fx.chips.get(), fx.kp.get(), fx.attrs.get(), fx.modes.get()]) });
+  fx.nameInput.focus();
+}
+
+function syncMode(fx) {
+  fx.modeField.hidden = fx.picker.get() !== 'segmentation';
+  fx.modeNote.hidden = !(fx.savedMode === 'semantic' && fx.modes.get() === 'instance');
+  fx.modeError.hidden = true;
+  fx.picker.setMode(fx.modes.get());
+}
+function wording(fx) {
+  const targets = fx.picker.get() === 'regression';
+  fx.classesLabel.textContent = t(targets ? 'field.targets' : 'field.classes');
+  const input = fx.chips.node.querySelector('input');
+  if (input) input.placeholder = t(targets ? 'targets.placeholder' : 'classes.placeholder');
+  fx.kp.node.hidden = fx.picker.get() !== 'keypoints';
+  fx.attrs.node.hidden = targets;
 }
 async function openDelete(fm) {
   const p = fm.ctx.project;

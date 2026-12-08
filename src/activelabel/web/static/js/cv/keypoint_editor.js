@@ -71,136 +71,136 @@ const svg = (tag, attrs) => {
 /** Edits the points of image `imageId` in `host` (the layer over the photo) and `panel` (the side panel). `onClose()`
  *  is called by *Done*; `onSaved()` after each save. Returns `{abort}`, which stops the reading of the labels. */
 export function keypointEditor(projectId, imageId, host, panel, { onClose = () => {}, onSaved = () => {} } = {}) {
-  const controller = new AbortController();
-  const path = `/projects/${projectId}/images/${encodeURIComponent(imageId)}/labels`;
-  let data = null;          // GET's answer; `labels` and `revision` follow each save
-  const undo = [];          // the labels before each save, newest last
-  let saving = Promise.resolve();
-  let selected = null;      // `${li}:${pi}` of the point last touched (outlined)
+  const fm = { projectId, imageId, host, panel, onClose, onSaved };
 
-  /** Saves `next` (the whole list of the image); `remember` keeps the labels before it for *Undo*. */
-  function save(next, remember = true) {
-    const before = data.labels;
-    data.labels = next;
-    draw();
-    saving = saving.then(async () => {
-      try {
-        const r = await api('PUT', path, { json: { labels: forSave(next), revision: data.revision } });
-        data.revision = r.revision;
-        if (remember) undo.push(before);
-        drawPanel();
-        onSaved();
-      } catch (err) {
-        if (err.status === 409) toast(t('kpedit.changed'), 'error', 8000); else toastError(err);
-        await reload();
-      }
-    });
-    return saving;
-  }
-
-  async function reload() {
-    try {
-      const fresh = await api('GET', path, { signal: controller.signal });
-      data = fresh;
-      undo.length = 0;
-      draw();
-    } catch (err) {
-      if (!err || err.name !== 'AbortError') fill(panel, el('p', { class: 'muted' }, t('lightbox.annot_error')));
-    }
-  }
-
-  function dragHandle(handle, li, pi) {
-    handle.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      selected = `${li}:${pi}`;
-      handle.setPointerCapture(e.pointerId);
-      const rect = host.getBoundingClientRect();
-      let last = null;
-      const move = (ev) => {
-        last = pointAt(rect, ev.clientX, ev.clientY);
-        Object.assign(handle.style, { left: `${last[0] * 100}%`, top: `${last[1] * 100}%` });
-      };
-      const up = () => {
-        handle.removeEventListener('pointermove', move);
-        handle.removeEventListener('pointerup', up);
-        handle.removeEventListener('pointercancel', up);
-        if (last) save(movePoint(data.labels, li, pi, last[0], last[1]));
-        else draw();
-      };
-      handle.addEventListener('pointermove', move);
-      handle.addEventListener('pointerup', up);
-      handle.addEventListener('pointercancel', up);
-    });
-  }
-
-  function drawLayer() {
-    const names = (data.keypoints && data.keypoints.names) || [];
-    const skeleton = (data.keypoints && data.keypoints.skeleton) || [];
-    const drawing = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'lb-svg', 'aria-hidden': 'true' });
-    const layer = el('div', { class: 'lb-layer kpe-layer' }, drawing);
-    for (const { at, label } of posed(data.labels)) {
-      const colour = classColour(data.classes, label.label);
-      const pts = label.keypoints;
-      for (const [a, b] of skeleton) {
-        if (pts[a] && pts[b] && pts[a][2] > 0 && pts[b][2] > 0) {
-          drawing.appendChild(svg('line', { class: 'lb-line', style: `--c:${colour}`, 'vector-effect': 'non-scaling-stroke',
-            x1: pts[a][0] * 100, y1: pts[a][1] * 100, x2: pts[b][0] * 100, y2: pts[b][1] * 100 }));
-        }
-      }
-      pts.forEach((p, pi) => {
-        if (!(p[2] > 0)) return;
-        const handle = el('span', {
-          class: `kpe-handle${p[2] === 1 ? ' is-hidden' : ''}${selected === `${at}:${pi}` ? ' is-selected' : ''}`,
-          role: 'img', 'aria-label': `${label.label} · ${pointName(names, pi)}`, title: pointName(names, pi),
-          'data-point': `${at}:${pi}`, style: `--c:${colour};left:${p[0] * 100}%;top:${p[1] * 100}%`,
-        });
-        dragHandle(handle, at, pi);
-        layer.appendChild(handle);
-      });
-    }
-    host.classList.add('is-editing');
-    fill(host, layer);
-  }
-
-  function drawPanel() {
-    const names = (data.keypoints && data.keypoints.names) || [];
-    const objects = posed(data.labels);
-    const seen = new Map();
-    const undoBtn = el('button', { type: 'button', class: 'btn', 'data-action': 'kp-undo', disabled: !undo.length,
-      onclick: () => { if (undo.length) save(undo.pop(), false); } }, t('kpedit.undo'));
-    fill(panel,
-      el('div', { class: 'lb-annots-head' }, el('h3', null, t('kpedit.title')),
-        el('button', { type: 'button', class: 'btn primary small', 'data-action': 'kp-done', onclick: () => onClose() }, t('kpedit.done'))),
-      objects.length ? el('p', { class: 'muted small' }, t('kpedit.hint')) : null,
-      objects.length
-        ? el('div', { class: 'kpe-objects' }, ...objects.map(({ at, label }) => {
-          const n = (seen.get(label.label) || 0) + 1;
-          seen.set(label.label, n);
-          return el('fieldset', { class: 'kpe-object' },
-            el('legend', null, el('span', { class: 'lb-swatch', style: `--c:${classColour(data.classes, label.label)}`, 'aria-hidden': 'true' }), `${label.label} ${n}`),
-            ...label.keypoints.map((p, pi) => {
-              const id = `kpe-${at}-${pi}`;
-              const select = el('select', { id, 'data-point': `${at}:${pi}`,
-                onchange: () => { selected = `${at}:${pi}`; save(setVisibility(data.labels, at, pi, Number(select.value))); } },
-                ...VISIBILITY.map((v) => el('option', { value: String(v), selected: (p[2] || 0) === v }, t(`kpedit.v${v}`))));
-              return el('div', { class: 'kpe-row' }, el('label', { for: id }, pointName(names, pi)), select);
-            }));
-        }))
-        : el('p', { class: 'muted', 'data-empty': 'kpedit' }, t('kpedit.none')),
-      el('div', { class: 'kpe-actions' }, undoBtn));
-  }
-
-  function draw() {
-    if (!data) return;
-    drawLayer();
-    drawPanel();
-  }
-
-  fill(panel, el('p', { class: 'muted' }, t('common.loading')));
-  reload();
+  keypointEditorStage1(fm);
   return {
-    abort: () => { controller.abort(); host.classList.remove('is-editing'); },
+    abort: () => { fm.controller.abort(); fm.host.classList.remove('is-editing'); },
     /** Resolves when the saves asked so far are done (tests and the lightbox's *Done*). */
-    settled: () => saving,
+    settled: () => fm.saving,
   };
+}
+
+function keypointEditorStage1(fm) {
+  fm.controller = new AbortController();
+  fm.path = `/projects/${fm.projectId}/images/${encodeURIComponent(fm.imageId)}/labels`;
+  fm.data = null; // GET's answer; `labels` and `revision` follow each save
+  fm.undo = []; // the labels before each save, newest last
+  fm.saving = Promise.resolve();
+  fm.selected = null; // `${li}:${pi}` of the point last touched (outlined)
+  fill(fm.panel, el('p', { class: 'muted' }, t('common.loading')));
+  reload(fm);
+}
+
+/** Saves `next` (the whole list of the image); `remember` keeps the labels before it for *Undo*. */
+function save(fm, next, remember = true) {
+  const before = fm.data.labels;
+  fm.data.labels = next;
+  draw(fm);
+  fm.saving = fm.saving.then(async () => {
+    try {
+      const r = await api('PUT', fm.path, { json: { labels: forSave(next), revision: fm.data.revision } });
+      fm.data.revision = r.revision;
+      if (remember) fm.undo.push(before);
+      drawPanel(fm);
+      fm.onSaved();
+    } catch (err) {
+      if (err.status === 409) toast(t('kpedit.changed'), 'error', 8000); else toastError(err);
+      await reload(fm);
+    }
+  });
+  return fm.saving;
+}
+async function reload(fm) {
+  try {
+    const fresh = await api('GET', fm.path, { signal: fm.controller.signal });
+    fm.data = fresh;
+    fm.undo.length = 0;
+    draw(fm);
+  } catch (err) {
+    if (!err || err.name !== 'AbortError') fill(fm.panel, el('p', { class: 'muted' }, t('lightbox.annot_error')));
+  }
+}
+function dragHandle(fm, handle, li, pi) {
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    fm.selected = `${li}:${pi}`;
+    handle.setPointerCapture(e.pointerId);
+    const rect = fm.host.getBoundingClientRect();
+    let last = null;
+    const move = (ev) => {
+      last = pointAt(rect, ev.clientX, ev.clientY);
+      Object.assign(handle.style, { left: `${last[0] * 100}%`, top: `${last[1] * 100}%` });
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      if (last) save(fm, movePoint(fm.data.labels, li, pi, last[0], last[1]));
+      else draw(fm);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  });
+}
+function drawLayer(fm) {
+  const names = (fm.data.keypoints && fm.data.keypoints.names) || [];
+  const skeleton = (fm.data.keypoints && fm.data.keypoints.skeleton) || [];
+  const drawing = svg('svg', { viewBox: '0 0 100 100', preserveAspectRatio: 'none', class: 'lb-svg', 'aria-hidden': 'true' });
+  const layer = el('div', { class: 'lb-layer kpe-layer' }, drawing);
+  for (const { at, label } of posed(fm.data.labels)) {
+    const colour = classColour(fm.data.classes, label.label);
+    const pts = label.keypoints;
+    for (const [a, b] of skeleton) {
+      if (pts[a] && pts[b] && pts[a][2] > 0 && pts[b][2] > 0) {
+        drawing.appendChild(svg('line', { class: 'lb-line', style: `--c:${colour}`, 'vector-effect': 'non-scaling-stroke',
+          x1: pts[a][0] * 100, y1: pts[a][1] * 100, x2: pts[b][0] * 100, y2: pts[b][1] * 100 }));
+      }
+    }
+    pts.forEach((p, pi) => {
+      if (!(p[2] > 0)) return;
+      const handle = el('span', {
+        class: `kpe-handle${p[2] === 1 ? ' is-hidden' : ''}${fm.selected === `${at}:${pi}` ? ' is-selected' : ''}`,
+        role: 'img', 'aria-label': `${label.label} · ${pointName(names, pi)}`, title: pointName(names, pi),
+        'data-point': `${at}:${pi}`, style: `--c:${colour};left:${p[0] * 100}%;top:${p[1] * 100}%`,
+      });
+      dragHandle(fm, handle, at, pi);
+      layer.appendChild(handle);
+    });
+  }
+  fm.host.classList.add('is-editing');
+  fill(fm.host, layer);
+}
+function drawPanel(fm) {
+  const names = (fm.data.keypoints && fm.data.keypoints.names) || [];
+  const objects = posed(fm.data.labels);
+  const seen = new Map();
+  const undoBtn = el('button', { type: 'button', class: 'btn', 'data-action': 'kp-undo', disabled: !fm.undo.length,
+    onclick: () => { if (fm.undo.length) save(fm, fm.undo.pop(), false); } }, t('kpedit.undo'));
+  fill(fm.panel,
+    el('div', { class: 'lb-annots-head' }, el('h3', null, t('kpedit.title')),
+      el('button', { type: 'button', class: 'btn primary small', 'data-action': 'kp-done', onclick: () => fm.onClose() }, t('kpedit.done'))),
+    objects.length ? el('p', { class: 'muted small' }, t('kpedit.hint')) : null,
+    objects.length
+      ? el('div', { class: 'kpe-objects' }, ...objects.map(({ at, label }) => {
+        const n = (seen.get(label.label) || 0) + 1;
+        seen.set(label.label, n);
+        return el('fieldset', { class: 'kpe-object' },
+          el('legend', null, el('span', { class: 'lb-swatch', style: `--c:${classColour(fm.data.classes, label.label)}`, 'aria-hidden': 'true' }), `${label.label} ${n}`),
+          ...label.keypoints.map((p, pi) => {
+            const id = `kpe-${at}-${pi}`;
+            const select = el('select', { id, 'data-point': `${at}:${pi}`,
+              onchange: () => { fm.selected = `${at}:${pi}`; save(fm, setVisibility(fm.data.labels, at, pi, Number(select.value))); } },
+              ...VISIBILITY.map((v) => el('option', { value: String(v), selected: (p[2] || 0) === v }, t(`kpedit.v${v}`))));
+            return el('div', { class: 'kpe-row' }, el('label', { for: id }, pointName(names, pi)), select);
+          }));
+      }))
+      : el('p', { class: 'muted', 'data-empty': 'kpedit' }, t('kpedit.none')),
+    el('div', { class: 'kpe-actions' }, undoBtn));
+}
+function draw(fm) {
+  if (!fm.data) return;
+  drawLayer(fm);
+  drawPanel(fm);
 }

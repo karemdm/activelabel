@@ -17,63 +17,70 @@ import { t, tn } from '../shell/i18n.js';
  *   compared, `select(ids)` ticks them (a repeated run).
  */
 export function modelCompare({ models, onChange }) {
-  let primary = null;
-  const extra = new Set();
-  const count = el('p', { class: 'hint tr-cmp-count', role: 'status' });
-  const rows = el('div', { class: 'tr-cmp-rows' });
-  const clear = el('button', { type: 'button', class: 'btn small', onclick: () => { extra.clear(); draw(); onChange(ids()); } }, t('tr.compare_clear'));
-  const node = el('fieldset', { class: 'field tr-cmp', 'data-testid': 'tr-compare' },
-    el('legend', null, t('tr.compare_models')),
-    el('p', { class: 'hint' }, t('tr.cmp_help')),
-    rows, el('div', { class: 'tr-cmp-foot' }, count, clear));
+  const fm = { models, onChange };
+  fm.idsFn = () => ids(fm);
 
-  const ids = () => (primary ? [primary.id, ...[...extra]] : []);
-  const sameFamily = () => models.filter((m) => primary && m.family === primary.family && m.task_kind === primary.task_kind);
-
-  function box(m, label) {
-    const isPrimary = primary && m.id === primary.id;
-    const input = el('input', { type: 'checkbox', class: 'sr-only', value: m.id, checked: isPrimary || extra.has(m.id), disabled: isPrimary,
-      onchange: () => { if (input.checked) extra.add(m.id); else extra.delete(m.id); refresh(); onChange(ids()); } });
-    const facts = sizeFacts(m);
-    return el('label', { class: `tr-cmp-box${isPrimary ? ' primary' : ''}`, title: [modelName(m), facts, isPrimary ? t('tr.compare_chosen') : ''].filter(Boolean).join(' · ') },
-      input, el('span', null, label));
-  }
-
-  function draw() {
-    const same = sameFamily();
-    const list = same.length ? archsOf(same, primary.family) : [];
-    fill(rows, ...list.map((arch) => {
-      const variants = variantsOf(same, primary.family, arch);
-      const sized = variants.some((m) => m.variant);
-      return el('div', { class: 'tr-cmp-row' },
-        sized ? el('span', { class: 'tr-cmp-arch' }, arch) : null,
-        ...variants.map((m) => box(m, sized ? m.variant || arch : arch)));
-    }));
-    refresh();
-    node.hidden = same.length < 2;
-  }
-
-  /* the count and the "only the chosen" button, without redrawing the boxes (the keyboard focus stays on the one ticked) */
-  function refresh() {
-    const n = extra.size + 1;
-    count.textContent = tn('tr.compare', n);
-    clear.hidden = !extra.size;
-  }
-
+  modelCompareStage1(fm);
   return {
-    node,
-    ids,
+    node: fm.node,
+    ids: fm.idsFn,
     setPrimary(model) {
-      if (primary && primary.family !== model.family) extra.clear();
-      primary = model;
-      extra.delete(model.id);
-      for (const id of [...extra]) if (!sameFamily().some((m) => m.id === id)) extra.delete(id);
-      draw();
+      if (fm.primary && fm.primary.family !== model.family) fm.extra.clear();
+      fm.primary = model;
+      fm.extra.delete(model.id);
+      for (const id of [...fm.extra]) if (!sameFamily(fm).some((m) => m.id === id)) fm.extra.delete(id);
+      draw(fm);
     },
     select(list) {
-      extra.clear();
-      for (const id of list) if (primary && id !== primary.id && sameFamily().some((m) => m.id === id)) extra.add(id);
-      draw();
+      fm.extra.clear();
+      for (const id of list) if (fm.primary && id !== fm.primary.id && sameFamily(fm).some((m) => m.id === id)) fm.extra.add(id);
+      draw(fm);
     },
   };
+}
+
+function modelCompareStage1(fm) {
+  fm.primary = null;
+  fm.extra = new Set();
+  fm.count = el('p', { class: 'hint tr-cmp-count', role: 'status' });
+  fm.rows = el('div', { class: 'tr-cmp-rows' });
+  fm.clear = el('button', { type: 'button', class: 'btn small', onclick: () => { fm.extra.clear(); draw(fm); fm.onChange(ids(fm)); } }, t('tr.compare_clear'));
+  fm.node = el('fieldset', { class: 'field tr-cmp', 'data-testid': 'tr-compare' },
+    el('legend', null, t('tr.compare_models')),
+    el('p', { class: 'hint' }, t('tr.cmp_help')),
+    fm.rows, el('div', { class: 'tr-cmp-foot' }, fm.count, fm.clear));
+}
+
+function ids(fm) {
+  return (fm.primary ? [fm.primary.id, ...[...fm.extra]] : []);
+}
+function sameFamily(fm) {
+  return fm.models.filter((m) => fm.primary && m.family === fm.primary.family && m.task_kind === fm.primary.task_kind);
+}
+function box(fm, m, label) {
+  const isPrimary = fm.primary && m.id === fm.primary.id;
+  const input = el('input', { type: 'checkbox', class: 'sr-only', value: m.id, checked: isPrimary || fm.extra.has(m.id), disabled: isPrimary,
+    onchange: () => { if (input.checked) fm.extra.add(m.id); else fm.extra.delete(m.id); refresh(fm); fm.onChange(ids(fm)); } });
+  const facts = sizeFacts(m);
+  return el('label', { class: `tr-cmp-box${isPrimary ? ' primary' : ''}`, title: [modelName(m), facts, isPrimary ? t('tr.compare_chosen') : ''].filter(Boolean).join(' · ') },
+    input, el('span', null, label));
+}
+function draw(fm) {
+  const same = sameFamily(fm);
+  const list = same.length ? archsOf(same, fm.primary.family) : [];
+  fill(fm.rows, ...list.map((arch) => {
+    const variants = variantsOf(same, fm.primary.family, arch);
+    const sized = variants.some((m) => m.variant);
+    return el('div', { class: 'tr-cmp-row' },
+      sized ? el('span', { class: 'tr-cmp-arch' }, arch) : null,
+      ...variants.map((m) => box(fm, m, sized ? m.variant || arch : arch)));
+  }));
+  refresh(fm);
+  fm.node.hidden = same.length < 2;
+}
+/* the count and the "only the chosen" button, without redrawing the boxes (the keyboard focus stays on the one ticked) */
+function refresh(fm) {
+  const n = fm.extra.size + 1;
+  fm.count.textContent = tn('tr.compare', n);
+  fm.clear.hidden = !fm.extra.size;
 }

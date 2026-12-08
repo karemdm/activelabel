@@ -51,83 +51,85 @@ function rememberLabels(on) {
  * @returns {{decorate: (li: HTMLElement, img: *) => void, setOn: (on: boolean) => void, on: () => boolean}} The handles.
  */
 export function thumbLabels(o) {
-  let on = labelsOn();
-  const cache = new Map();          // image id -> shapes, read once while the gallery is open
-  const cards = new WeakMap();      // card -> image
-  const waiting = new Set();        // cards in view whose labels are not drawn yet
-  const queue = [];
-  let running = 0;
+  const fm = { o };
+  fm.inViewFn = (li) => inView(fm, li);
 
-  /**
-   * Draws the shapes over the image of a card (the names of the classes stay in the image window).
-   * @param {HTMLElement} li The card.
-   * @param {*} img The image.
-   * @param {*[]} shapes Its shapes.
-   */
-  function place(li, img, shapes) {
-    const button = li.querySelector('.thumb-btn');
-    if (!button) return;
-    const old = button.querySelector('.thumb-labels');
-    if (old) old.remove();
-    const drawn = shapes.filter((s) => s.kind !== 'class');
-    if (!drawn.length) return;
-    const box = fitBox(img.width, img.height);
-    button.appendChild(el('span', { class: 'thumb-labels', 'aria-hidden': 'true', style: `left:${box.left}%;top:${box.top}%;width:${box.width}%;height:${box.height}%` },
-      annotationLayer(drawn)));
-  }
-
-  async function draw(li) {
-    const img = cards.get(li);
-    if (!img || !li.isConnected) return;
-    let shapes = cache.get(img.id);
-    if (!shapes) {
-      try {
-        const data = await api('GET', `/projects/${o.projectId}/images/${img.id}/labels`);
-        shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes);
-      } catch (err) {
-        return;   // the thumbnail stays as it is; the image window says why when it is opened
-      }
-      cache.set(img.id, shapes);
-    }
-    if (on && li.isConnected) place(li, img, shapes);
-  }
-
-  function pump() {
-    while (running < AT_ONCE && queue.length) {
-      const li = queue.shift();
-      running += 1;
-      draw(li).finally(() => { running -= 1; pump(); });
-    }
-  }
-
-  function inView(li) {
-    if (!on) { waiting.add(li); return; }
-    queue.push(li);
-    pump();
-  }
-
-  const observer = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver((entries) => entries.forEach((e) => {
-      if (!e.isIntersecting) return;
-      observer.unobserve(e.target);
-      inView(/** @type {HTMLElement} */ (e.target));
-    }), { rootMargin: '200px' })
-    : null;
-
+  thumbLabelsStage1(fm);
   return {
     decorate: (li, img) => {
       if (!img.labels) return;
-      cards.set(li, img);
-      if (observer) observer.observe(li); else inView(li);
+      fm.cards.set(li, img);
+      if (fm.observer) fm.observer.observe(li); else inView(fm, li);
     },
     setOn: (next) => {
-      on = next;
-      rememberLabels(on);
-      if (!on) return;
-      const again = [...waiting].filter((li) => li.isConnected);
-      waiting.clear();
-      again.forEach(inView);
+      fm.on = next;
+      rememberLabels(fm.on);
+      if (!fm.on) return;
+      const again = [...fm.waiting].filter((li) => li.isConnected);
+      fm.waiting.clear();
+      again.forEach(fm.inViewFn);
     },
-    on: () => on,
+    on: () => fm.on,
   };
+}
+
+function thumbLabelsStage1(fm) {
+  fm.on = labelsOn();
+  fm.cache = new Map(); // image id -> shapes, read once while the gallery is open
+  fm.cards = new WeakMap(); // card -> image
+  fm.waiting = new Set(); // cards in view whose labels are not drawn yet
+  fm.queue = [];
+  fm.running = 0;
+  fm.observer = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      fm.observer.unobserve(e.target);
+      inView(fm, /** @type {HTMLElement} */ (e.target));
+    }), { rootMargin: '200px' })
+    : null;
+}
+
+/**
+ * Draws the shapes over the image of a card (the names of the classes stay in the image window).
+ * @param {HTMLElement} li The card.
+ * @param {*} img The image.
+ * @param {*[]} shapes Its shapes.
+ */
+function place(li, img, shapes) {
+  const button = li.querySelector('.thumb-btn');
+  if (!button) return;
+  const old = button.querySelector('.thumb-labels');
+  if (old) old.remove();
+  const drawn = shapes.filter((s) => s.kind !== 'class');
+  if (!drawn.length) return;
+  const box = fitBox(img.width, img.height);
+  button.appendChild(el('span', { class: 'thumb-labels', 'aria-hidden': 'true', style: `left:${box.left}%;top:${box.top}%;width:${box.width}%;height:${box.height}%` },
+    annotationLayer(drawn)));
+}
+async function draw(fm, li) {
+  const img = fm.cards.get(li);
+  if (!img || !li.isConnected) return;
+  let shapes = fm.cache.get(img.id);
+  if (!shapes) {
+    try {
+      const data = await api('GET', `/projects/${fm.o.projectId}/images/${img.id}/labels`);
+      shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes);
+    } catch (err) {
+      return;   // the thumbnail stays as it is; the image window says why when it is opened
+    }
+    fm.cache.set(img.id, shapes);
+  }
+  if (fm.on && li.isConnected) place(li, img, shapes);
+}
+function pump(fm) {
+  while (fm.running < AT_ONCE && fm.queue.length) {
+    const li = fm.queue.shift();
+    fm.running += 1;
+    draw(fm, li).finally(() => { fm.running -= 1; pump(fm); });
+  }
+}
+function inView(fm, li) {
+  if (!fm.on) { fm.waiting.add(li); return; }
+  fm.queue.push(li);
+  pump(fm);
 }

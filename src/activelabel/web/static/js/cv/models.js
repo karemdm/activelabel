@@ -305,67 +305,78 @@ function refocus(fm, redraw) {
   if (again) again.focus();
 }
 async function addPublic(fm, trigger) {
-  let data;
-  try { data = await api('GET', `/projects/${fm.projectId}/models/public-catalog`); } catch (err) { toastError(err); return; }
-  if (!(data.models || []).length) { toast(t('md.public_none'), 'info', 5000); return; }
-  const st = { id: data.models[0].id };
-  const modelOf = () => data.models.find((x) => x.id === st.id);
-  const openVocab = () => !!modelOf().open_vocabulary;   // looks for the classes by name: no mapping (#625)
-  const choices = el('div', { class: 'md-public-list', role: 'radiogroup', 'aria-label': t('md.public_model') });
-  const note = el('textarea', { id: 'md-public-note', rows: '2', maxlength: '500' });
-  const save = el('button', { type: 'submit', class: 'btn primary' }, t('md.public_add'));
-  const err = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
-  /* a category goes to one class only: the first one chosen for two classes is said */
-  function showClash() {
-    const c = editor.clash();
-    err.textContent = c ? t('md.mapping_duplicate', { category: c.category, classes: c.classes.join(', ') }) : '';
-    err.hidden = !c;
-    return !!c;
-  }
-  const editor = mappingEditor({ categories: modelOf().classes, projectClasses: data.project_classes, initial: modelOf().suggested, onChange: showClash });
-  function drawChoices() {
-    fill(choices, ...data.models.map((m) => {
-      const id = `md-pub-${m.id}`;
-      const input = el('input', { type: 'radio', name: 'md-pub', id, value: m.id, checked: m.id === st.id, onchange: () => { st.id = m.id; drawChoices(); editor.reset(m.classes, m.suggested); drawMapping(); showClash(); } });
-      return el('label', { class: `md-public-choice${m.id === st.id ? ' selected' : ''}`, for: id }, input,
-        el('span', { class: 'md-public-text' }, el('strong', null, m.label),
-          el('span', { class: 'muted' }, `${tr(`md.pub.${m.id}`, m.note)} · ${publicStats(m)}`)));
-    }));
-  }
-  drawChoices();
-  const mapField = el('fieldset', { class: 'field' });
-  const licence = el('p', { class: 'hint' });
-  function drawMapping() {
-    fill(mapField, el('legend', null, t('md.mapping')), openVocab() ? el('p', { class: 'hint md-open-vocab' }, tn('md.public_open_vocab', data.project_classes.length)) : editor.node);
-    licence.textContent = t(publicLicenceKey(modelOf()));
-  }
-  drawMapping();
-  const dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'md-pub-t' },
+  const fx = { fm, trigger };
+  fx.showClashFn = () => showClash(fx);
+  fx.data = undefined;
+  try { fx.data = await api('GET', `/projects/${fx.fm.projectId}/models/public-catalog`); } catch (err) { toastError(err); return; }
+  if (!(fx.data.models || []).length) { toast(t('md.public_none'), 'info', 5000); return; }
+  addPublicStage1(fx);
+}
+
+function addPublicStage1(fx) {
+  fx.st = { id: fx.data.models[0].id };
+  fx.choices = el('div', { class: 'md-public-list', role: 'radiogroup', 'aria-label': t('md.public_model') });
+  fx.note = el('textarea', { id: 'md-public-note', rows: '2', maxlength: '500' });
+  fx.save = el('button', { type: 'submit', class: 'btn primary' }, t('md.public_add'));
+  fx.err = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
+  fx.editor = mappingEditor({ categories: modelOf(fx).classes, projectClasses: fx.data.project_classes, initial: modelOf(fx).suggested, onChange: fx.showClashFn });
+  drawChoices(fx);
+  fx.mapField = el('fieldset', { class: 'field' });
+  fx.licence = el('p', { class: 'hint' });
+  drawMapping(fx);
+  fx.dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'md-pub-t' },
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', { id: 'md-pub-t' }, t('md.public_title')),
       el('p', { class: 'muted' }, t('md.public_intro')),
-      el('fieldset', { class: 'field' }, el('legend', null, t('md.public_model')), choices),
-      mapField,
-      el('div', { class: 'field' }, el('label', { for: 'md-public-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), note),
-      licence,
-      err,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.cancel')), save)));
-  dlg.querySelector('form').addEventListener('submit', async (e) => {
+      el('fieldset', { class: 'field' }, el('legend', null, t('md.public_model')), fx.choices),
+      fx.mapField,
+      el('div', { class: 'field' }, el('label', { for: 'md-public-note' }, t('md.note'), el('span', { class: 'optional' }, ` · ${t('step.optional')}`)), fx.note),
+      fx.licence,
+      fx.err,
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => fx.dlg.close() }, t('common.cancel')), fx.save)));
+  fx.dlg.querySelector('form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!openVocab() && showClash()) return;
-    const mapping = openVocab() ? {} : editor.mapping();
-    if (!openVocab() && !Object.keys(mapping).length) { err.textContent = t('md.mapping_empty'); err.hidden = false; return; }
-    save.disabled = true;
+    if (!openVocab(fx) && showClash(fx)) return;
+    const mapping = openVocab(fx) ? {} : fx.editor.mapping();
+    if (!openVocab(fx) && !Object.keys(mapping).length) { fx.err.textContent = t('md.mapping_empty'); fx.err.hidden = false; return; }
+    fx.save.disabled = true;
     try {
-      const m = await api('POST', `/projects/${fm.projectId}/models/public`, { json: { public: st.id, mapping, note: note.value } });
-      dlg.close();
+      const m = await api('POST', `/projects/${fx.fm.projectId}/models/public`, { json: { public: fx.st.id, mapping, note: fx.note.value } });
+      fx.dlg.close();
       toast(t('md.public_added', { n: m.number }), 'success', 4000);
-      await load(fm, true);
-    } catch (e2) { save.disabled = false; err.textContent = e2.message; err.hidden = false; }
+      await load(fx.fm, true);
+    } catch (e2) { fx.save.disabled = false; fx.err.textContent = e2.message; fx.err.hidden = false; }
   });
-  dlg.addEventListener('close', () => { dlg.remove(); if (trigger) trigger.focus(); });
-  document.body.appendChild(dlg);
-  openModal(dlg, { dirty: fieldsChanged(dlg, () => (openVocab() ? null : editor.mapping())) });   // asks before losing a mapping (#852)
+  fx.dlg.addEventListener('close', () => { fx.dlg.remove(); if (fx.trigger) fx.trigger.focus(); });
+  document.body.appendChild(fx.dlg);
+  openModal(fx.dlg, { dirty: fieldsChanged(fx.dlg, () => (openVocab(fx) ? null : fx.editor.mapping())) });
+}
+
+function modelOf(fx) {
+  return fx.data.models.find((x) => x.id === fx.st.id);
+}
+function openVocab(fx) {
+  return !!modelOf(fx).open_vocabulary;
+} // looks for the classes by name: no mapping (#625)
+/* a category goes to one class only: the first one chosen for two classes is said */
+function showClash(fx) {
+  const c = fx.editor.clash();
+  fx.err.textContent = c ? t('md.mapping_duplicate', { category: c.category, classes: c.classes.join(', ') }) : '';
+  fx.err.hidden = !c;
+  return !!c;
+}
+function drawChoices(fx) {
+  fill(fx.choices, ...fx.data.models.map((m) => {
+    const id = `md-pub-${m.id}`;
+    const input = el('input', { type: 'radio', name: 'md-pub', id, value: m.id, checked: m.id === fx.st.id, onchange: () => { fx.st.id = m.id; drawChoices(fx); fx.editor.reset(m.classes, m.suggested); drawMapping(fx); showClash(fx); } });
+    return el('label', { class: `md-public-choice${m.id === fx.st.id ? ' selected' : ''}`, for: id }, input,
+      el('span', { class: 'md-public-text' }, el('strong', null, m.label),
+        el('span', { class: 'muted' }, `${tr(`md.pub.${m.id}`, m.note)} · ${publicStats(m)}`)));
+  }));
+}
+function drawMapping(fx) {
+  fill(fx.mapField, el('legend', null, t('md.mapping')), openVocab(fx) ? el('p', { class: 'hint md-open-vocab' }, tn('md.public_open_vocab', fx.data.project_classes.length)) : fx.editor.node);
+  fx.licence.textContent = t(publicLicenceKey(modelOf(fx)));
 }
 function draw(fm) {
   const s = JSON.stringify(fm.models) + fm.publicAvailable + [...fm.chosen].join(',') + fm.evals.signature();

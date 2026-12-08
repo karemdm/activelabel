@@ -37,35 +37,41 @@ function chart(title, rows, note) {
  * @returns {HTMLElement|null} The block, or null when there is nothing to show (no images or no annotations).
  */
 export function distributionsBlock(data) {
-  if (!data || !data.images || !(data.annotated > 0)) return null;
-  const classification = data.task === 'classification';
-  const classes = data.classes || [];
-  let all = false;
-  const classBox = el('div');
-  const more = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', onclick: () => { all = !all; paint(); } });
-  function paint() {
-    const rows = classes.map((c) => ({
-      label: c.name,
-      value: classification ? c.images : c.objects,
-      text: classification ? num(c.images) : `${num(c.objects)} · ${num(c.images)}`,
-      title: tn('dist.class_title', c.images, { name: c.name, objects: num(c.objects) }),
-    }));
-    fill(classBox, chart(classification ? t('dist.images_per_class') : t('dist.objects_per_class'), all ? rows : rows.slice(0, SHOWN),
-      classification ? null : t('dist.classes_note')));
-    more.hidden = rows.length <= SHOWN;
-    more.textContent = all ? t('ds.show_less') : t('ds.show_all', { n: num(rows.length) });
-    more.setAttribute('aria-expanded', String(all));
-  }
-  paint();
-  const perImage = (data.objects_per_image || []).map((b) => ({ label: b.key, value: b.images }));
-  const sizes = (data.box_area || []).map((b) => ({ label: tr(`dist.area.${b.key}`, b.key), value: b.objects }));
+  const fm = { data };
+  if (!fm.data || !fm.data.images || !(fm.data.annotated > 0)) return null;
+  distributionsBlockStage1(fm);
   return el('section', { class: 'dist', 'aria-labelledby': 'h-dist' },
     el('h3', { id: 'h-dist' }, t('dist.title')),
-    el('p', { class: 'muted' }, tn('dist.summary', data.images, { annotated: num(data.annotated), without: num(data.without_annotations) })),
+    el('p', { class: 'muted' }, tn('dist.summary', fm.data.images, { annotated: num(fm.data.annotated), without: num(fm.data.without_annotations) })),
     el('div', { class: 'dist-grid' },
-      el('div', null, classBox, more),
-      classification ? null : chart(t('dist.per_image'), perImage, t('dist.per_image_note')),
-      data.box_area && data.boxes ? chart(t('dist.box_sizes'), sizes, t('dist.box_sizes_note', { boxes: num(data.boxes) })) : null));
+      el('div', null, fm.classBox, fm.more),
+      fm.classification ? null : chart(t('dist.per_image'), fm.perImage, t('dist.per_image_note')),
+      fm.data.box_area && fm.data.boxes ? chart(t('dist.box_sizes'), fm.sizes, t('dist.box_sizes_note', { boxes: num(fm.data.boxes) })) : null));
+}
+
+function distributionsBlockStage1(fm) {
+  fm.classification = fm.data.task === 'classification';
+  fm.classes = fm.data.classes || [];
+  fm.all = false;
+  fm.classBox = el('div');
+  fm.more = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', onclick: () => { fm.all = !fm.all; paint(fm); } });
+  paint(fm);
+  fm.perImage = (fm.data.objects_per_image || []).map((b) => ({ label: b.key, value: b.images }));
+  fm.sizes = (fm.data.box_area || []).map((b) => ({ label: tr(`dist.area.${b.key}`, b.key), value: b.objects }));
+}
+
+function paint(fm) {
+  const rows = fm.classes.map((c) => ({
+    label: c.name,
+    value: fm.classification ? c.images : c.objects,
+    text: fm.classification ? num(c.images) : `${num(c.objects)} · ${num(c.images)}`,
+    title: tn('dist.class_title', c.images, { name: c.name, objects: num(c.objects) }),
+  }));
+  fill(fm.classBox, chart(fm.classification ? t('dist.images_per_class') : t('dist.objects_per_class'), fm.all ? rows : rows.slice(0, SHOWN),
+    fm.classification ? null : t('dist.classes_note')));
+  fm.more.hidden = rows.length <= SHOWN;
+  fm.more.textContent = fm.all ? t('ds.show_less') : t('ds.show_all', { n: num(rows.length) });
+  fm.more.setAttribute('aria-expanded', String(fm.all));
 }
 
 /**

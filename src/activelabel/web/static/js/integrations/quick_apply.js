@@ -50,51 +50,57 @@ export async function waitJob(id, { every = 1000, sleep = (ms) => new Promise((r
  *  each time the count of edited images comes (on coming back to the window, see edited.js). `after()` is called
  *  after an apply or an undo (the step redraws its counts and images). Returns the watcher (for the tests). */
 export function watchQuickEdits(page, { after = () => {}, wait = waitJob } = {}) {
-  const { ctx, projectId } = page;
-  const busy = new Set();
+  const fm = { page, after, wait };
+  fm.watcherFn = (data) => watcher(fm, data);
+  fm.bringBackFn = (sid) => bringBack(fm, sid);
 
-  async function undo(sid, button) {
-    button.disabled = true;
-    try {
-      await api('POST', `/projects/${projectId}/annotate/${encodeURIComponent(sid)}/undo`);
-      toast(t('annotate.undone'), 'success', 6000);
-      await after();
-    } catch (err) { button.disabled = false; toastError(err); }
-  }
+  watchQuickEditsStage1(fm);
+  return { watcher: fm.watcherFn, bringBack: fm.bringBackFn };
+}
 
-  function review(sid) {
-    page.showTab('annotations', true);
-    setTimeout(() => ctx.panels.annotations.reveal(sid), 80);
-  }
+function watchQuickEditsStage1(fm) {
+  fm.ctx = fm.page.ctx;
+  fm.projectId = fm.page.projectId;
+  fm.busy = new Set();
+  fm.ctx.editedWatchers = fm.ctx.editedWatchers || [];
+  fm.ctx.editedWatchers.push(fm.watcherFn);
+}
 
-  async function bringBack(sid) {
-    busy.add(sid);
-    try {
-      const started = await api('POST', `/projects/${projectId}/annotate/${encodeURIComponent(sid)}/pull?apply=auto`);
-      const job = await wait(started.id);
-      if (job.status !== 'done') { toastError(new Error(job.error || t('quick.failed'))); return; }
-      const result = job.result || {};
-      if (result.applied) {
-        const undoBtn = el('button', { type: 'button', class: 'btn small', 'data-action': 'quick-undo', onclick: () => undo(sid, undoBtn) }, t('annotate.undo'));
-        toast(el('span', { class: 'quick-applied' }, appliedMessage(result.applied), ' ', undoBtn), 'success', 15000);
-        await after();
-      } else if (result.review && result.review !== 'nothing_changed') {
-        const go = el('button', { type: 'button', class: 'btn small', onclick: () => review(sid) }, t('quick.review'));
-        toast(el('span', null, t(result.review === 'asked' ? 'quick.review_asked' : 'quick.review_needed'), ' ', go), 'info', 15000);
-      }
-    } catch (err) {
-      if (err.status !== 409) toastError(err);   // 409: another read of this session is running (the App's button)
-    } finally {
-      busy.delete(sid);
+async function undo(fm, sid, button) {
+  button.disabled = true;
+  try {
+    await api('POST', `/projects/${fm.projectId}/annotate/${encodeURIComponent(sid)}/undo`);
+    toast(t('annotate.undone'), 'success', 6000);
+    await fm.after();
+  } catch (err) { button.disabled = false; toastError(err); }
+}
+function review(fm, sid) {
+  fm.page.showTab('annotations', true);
+  setTimeout(() => fm.ctx.panels.annotations.reveal(sid), 80);
+}
+async function bringBack(fm, sid) {
+  fm.busy.add(sid);
+  try {
+    const started = await api('POST', `/projects/${fm.projectId}/annotate/${encodeURIComponent(sid)}/pull?apply=auto`);
+    const job = await fm.wait(started.id);
+    if (job.status !== 'done') { toastError(new Error(job.error || t('quick.failed'))); return; }
+    const result = job.result || {};
+    if (result.applied) {
+      const undoBtn = el('button', { type: 'button', class: 'btn small', 'data-action': 'quick-undo', onclick: () => undo(fm, sid, undoBtn) }, t('annotate.undo'));
+      toast(el('span', { class: 'quick-applied' }, appliedMessage(result.applied), ' ', undoBtn), 'success', 15000);
+      await fm.after();
+    } else if (result.review && result.review !== 'nothing_changed') {
+      const go = el('button', { type: 'button', class: 'btn small', onclick: () => review(fm, sid) }, t('quick.review'));
+      toast(el('span', null, t(result.review === 'asked' ? 'quick.review_asked' : 'quick.review_needed'), ' ', go), 'info', 15000);
     }
+  } catch (err) {
+    if (err.status !== 409) toastError(err);   // 409: another read of this session is running (the App's button)
+  } finally {
+    fm.busy.delete(sid);
   }
-
-  const watcher = (data) => {
-    if (!ctx.quickEditJobs.size) return;
-    const ids = sessionsOfJobs(ctx.jobs, ctx.quickEditJobs);
-    dueSessions(data, ids, busy).forEach((sid) => { bringBack(sid); });
-  };
-  ctx.editedWatchers = ctx.editedWatchers || [];
-  ctx.editedWatchers.push(watcher);
-  return { watcher, bringBack };
+}
+function watcher(fm, data) {
+  if (!fm.ctx.quickEditJobs.size) return;
+  const ids = sessionsOfJobs(fm.ctx.jobs, fm.ctx.quickEditJobs);
+  dueSessions(data, ids, fm.busy).forEach((sid) => { bringBack(fm, sid); });
 }

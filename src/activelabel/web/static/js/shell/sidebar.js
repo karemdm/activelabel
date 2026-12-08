@@ -36,40 +36,50 @@ export function focusBackTo(opener) {
  * @returns {{ open: () => void, close: (focusButton?: boolean) => void } | null} The drawer, or null.
  */
 export function initSidebar() {
-  const button = document.getElementById('menu-toggle');
-  const side = document.getElementById('sidebar');
-  const scrim = document.getElementById('nav-scrim');
-  if (!button || !side || !scrim) return null;
-  const isOpen = () => document.body.classList.contains('nav-open');
-  function open() {
-    document.body.classList.add('nav-open');
-    scrim.hidden = false;
-    button.setAttribute('aria-expanded', 'true');
-    const first = side.querySelector('a, button');
-    if (first) /** @type {HTMLElement} */ (first).focus();
-  }
-  function close(focusButton = false) {
-    if (!isOpen()) return;
-    document.body.classList.remove('nav-open');
-    scrim.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
-    if (focusButton) button.focus();
-  }
-  button.addEventListener('click', () => (isOpen() ? close(true) : open()));
-  scrim.addEventListener('click', () => close(true));
+  const fm = {  };
+  fm.openFn = () => open(fm);
+  fm.closeFn = (focusButton) => close(fm, focusButton);
+  fm.button = document.getElementById('menu-toggle');
+  fm.side = document.getElementById('sidebar');
+  fm.scrim = document.getElementById('nav-scrim');
+  if (!fm.button || !fm.side || !fm.scrim) return null;
+  initSidebarStage1(fm);
+  return { open: fm.openFn, close: fm.closeFn };
+}
+
+function initSidebarStage1(fm) {
+  fm.button.addEventListener('click', () => (isOpen() ? close(fm, true) : open(fm)));
+  fm.scrim.addEventListener('click', () => close(fm, true));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen() && !document.querySelector('dialog[open]')) close(true);
+    if (e.key === 'Escape' && isOpen() && !document.querySelector('dialog[open]')) close(fm, true);
   });
   /* a step or a link chosen in the drawer closes it, so the page shows */
-  side.addEventListener('click', (e) => {
-    if (/** @type {Element} */ (e.target).closest('.step, a[href]')) close(false);
+  fm.side.addEventListener('click', (e) => {
+    if (/** @type {Element} */ (e.target).closest('.step, a[href]')) close(fm, false);
   });
   /* a panel over the page (the queue, the search) never sits on top of the drawer */
-  document.addEventListener(PANEL_OPEN, () => close(false));
+  document.addEventListener(PANEL_OPEN, () => close(fm, false));
   /* back on a wide screen the drawer state no longer applies */
-  const wide = window.matchMedia ? window.matchMedia(DRAWER_QUERY) : null;
-  if (wide && wide.addEventListener) wide.addEventListener('change', (e) => { if (!e.matches) close(false); });
-  return { open, close };
+  fm.wide = window.matchMedia ? window.matchMedia(DRAWER_QUERY) : null;
+  if (fm.wide && fm.wide.addEventListener) fm.wide.addEventListener('change', (e) => { if (!e.matches) close(fm, false); });
+}
+
+function isOpen() {
+  return document.body.classList.contains('nav-open');
+}
+function open(fm) {
+  document.body.classList.add('nav-open');
+  fm.scrim.hidden = false;
+  fm.button.setAttribute('aria-expanded', 'true');
+  const first = fm.side.querySelector('a, button');
+  if (first) /** @type {HTMLElement} */ (first).focus();
+}
+function close(fm, focusButton = false) {
+  if (!isOpen()) return;
+  document.body.classList.remove('nav-open');
+  fm.scrim.hidden = true;
+  fm.button.setAttribute('aria-expanded', 'false');
+  if (focusButton) fm.button.focus();
 }
 
 /**
@@ -79,62 +89,74 @@ export function initSidebar() {
  * @returns {{ set: (collapsed: boolean) => void, isCollapsed: () => boolean } | null} The switch, or null.
  */
 export function initCollapse() {
-  const button = document.getElementById('side-collapse');
-  const side = document.getElementById('sidebar');
-  if (!button || !side) return null;
-  const root = document.documentElement;
-  const isCollapsed = () => root.classList.contains('side-collapsed');
-  const tip = el('div', { class: 'side-tip', 'aria-hidden': 'true', hidden: true });
-  document.body.appendChild(tip);
-  let shownOn = null;
+  const fm = {  };
+  fm.hideTipFn = () => hideTip(fm);
+  fm.setFn = (collapsed) => set(fm, collapsed);
+  fm.isCollapsedFn = () => isCollapsed(fm);
+  fm.button = document.getElementById('side-collapse');
+  fm.side = document.getElementById('sidebar');
+  if (!fm.button || !fm.side) return null;
+  initCollapseStage1(fm);
+  return { set: fm.setFn, isCollapsed: fm.isCollapsedFn };
+}
 
-  function paint() {
-    button.setAttribute('aria-expanded', String(!isCollapsed()));
-    button.dataset.tip = t(isCollapsed() ? 'nav.expand' : 'nav.collapse');
+function initCollapseStage1(fm) {
+  fm.root = document.documentElement;
+  fm.tip = el('div', { class: 'side-tip', 'aria-hidden': 'true', hidden: true });
+  document.body.appendChild(fm.tip);
+  fm.shownOn = null;
+  fm.side.addEventListener('mouseover', (e) => { const n = itemOf(e); if (n && n !== fm.shownOn) showTip(fm, n); });
+  fm.side.addEventListener('focusin', (e) => { const n = itemOf(e); if (n) showTip(fm, n); });
+  fm.side.addEventListener('mouseleave', fm.hideTipFn);
+  fm.side.addEventListener('focusout', fm.hideTipFn);
+  fm.side.addEventListener('scroll', fm.hideTipFn);
+  fm.button.addEventListener('click', () => set(fm, !isCollapsed(fm)));
+  paint(fm);
+}
+
+function isCollapsed(fm) {
+  return fm.root.classList.contains('side-collapsed');
+}
+function paint(fm) {
+  fm.button.setAttribute('aria-expanded', String(!isCollapsed(fm)));
+  fm.button.dataset.tip = t(isCollapsed(fm) ? 'nav.expand' : 'nav.collapse');
+}
+function hideTip(fm) {
+  fm.tip.hidden = true;
+  /* the native tooltip comes back once ours is gone */
+  if (fm.shownOn && fm.shownOn.dataset.title) {
+    fm.shownOn.setAttribute('title', fm.shownOn.dataset.title);
+    delete fm.shownOn.dataset.title;
   }
-  function hideTip() {
-    tip.hidden = true;
-    /* the native tooltip comes back once ours is gone */
-    if (shownOn && shownOn.dataset.title) {
-      shownOn.setAttribute('title', shownOn.dataset.title);
-      delete shownOn.dataset.title;
-    }
-    shownOn = null;
+  fm.shownOn = null;
+}
+function showTip(fm, node) {
+  if (!isCollapsed(fm) || isDrawer()) return;
+  hideTip(fm);
+  const label = node.querySelector('.side-label, .side-proj-name');
+  /* a step's title carries its name and its state ("Models · No model"); a plain link names itself */
+  fm.tip.textContent = node.dataset.tip || node.getAttribute('title') || node.dataset.title || node.getAttribute('aria-label') || (label || node).textContent.trim();
+  /* one tooltip at a time: the native one would show the same name again */
+  if (node.hasAttribute('title')) {
+    node.dataset.title = node.getAttribute('title');
+    node.removeAttribute('title');
   }
-  function showTip(node) {
-    if (!isCollapsed() || isDrawer()) return;
-    hideTip();
-    const label = node.querySelector('.side-label, .side-proj-name');
-    /* a step's title carries its name and its state ("Models · No model"); a plain link names itself */
-    tip.textContent = node.dataset.tip || node.getAttribute('title') || node.dataset.title || node.getAttribute('aria-label') || (label || node).textContent.trim();
-    /* one tooltip at a time: the native one would show the same name again */
-    if (node.hasAttribute('title')) {
-      node.dataset.title = node.getAttribute('title');
-      node.removeAttribute('title');
-    }
-    shownOn = node;
-    const r = node.getBoundingClientRect();
-    tip.style.top = `${r.top + r.height / 2}px`;
-    tip.style.left = `${r.right + 8}px`;
-    tip.hidden = false;
+  fm.shownOn = node;
+  const r = node.getBoundingClientRect();
+  fm.tip.style.top = `${r.top + r.height / 2}px`;
+  fm.tip.style.left = `${r.right + 8}px`;
+  fm.tip.hidden = false;
+}
+function set(fm, collapsed) {
+  fm.root.classList.toggle('side-collapsed', collapsed);
+  try {
+    localStorage.setItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
+  } catch (e) {
+    /* storage blocked: the choice lasts for this page only */
   }
-  function set(collapsed) {
-    root.classList.toggle('side-collapsed', collapsed);
-    try {
-      localStorage.setItem(COLLAPSE_KEY, collapsed ? 'collapsed' : 'expanded');
-    } catch (e) {
-      /* storage blocked: the choice lasts for this page only */
-    }
-    hideTip();
-    paint();
-  }
-  const itemOf = (e) => (e.target.closest ? e.target.closest('.side-link, .step, .brand, .side-proj') : null);
-  side.addEventListener('mouseover', (e) => { const n = itemOf(e); if (n && n !== shownOn) showTip(n); });
-  side.addEventListener('focusin', (e) => { const n = itemOf(e); if (n) showTip(n); });
-  side.addEventListener('mouseleave', hideTip);
-  side.addEventListener('focusout', hideTip);
-  side.addEventListener('scroll', hideTip);
-  button.addEventListener('click', () => set(!isCollapsed()));
-  paint();
-  return { set, isCollapsed };
+  hideTip(fm);
+  paint(fm);
+}
+function itemOf(e) {
+  return (e.target.closest ? e.target.closest('.side-link, .step, .brand, .side-proj') : null);
 }

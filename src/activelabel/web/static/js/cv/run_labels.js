@@ -29,75 +29,79 @@ export function parseTags(text) {
  *   while the form is open, so a poll does not erase what is being typed).
  */
 export function runLabels({ run, save }) {
-  let current = run;
-  let editing = false;
-  const node = el('section', { class: 'tr-section rl', 'aria-labelledby': 'trd-labels' });
+  const fm = { run, save };
+  fm.editFn = () => edit(fm);
 
-  function view() {
-    const r = current;
-    const tags = Array.isArray(r.tags) ? r.tags : [];
-    const editBtn = el('button', { type: 'button', class: 'btn small', 'data-act': 'edit-labels', onclick: edit }, icon('edit', 14), t('rl.edit'));
-    const filled = r.name || r.note || tags.length;
-    fill(node,
-      el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title')), editBtn),
-      filled
-        ? el('dl', { class: 'tr-dl rl-dl' },
-          el('div', { class: 'tr-kv' }, el('dt', null, t('rl.name')), el('dd', { 'data-testid': 'rl-name' }, r.name || '—')),
-          el('div', { class: 'tr-kv' }, el('dt', null, t('rl.tags')), el('dd', { 'data-testid': 'rl-tags' },
-            tags.length ? el('span', { class: 'rt-tags' }, ...tags.map((tag) => el('span', { class: 'chip static' }, tag))) : '—')),
-          el('div', { class: 'tr-kv wide' }, el('dt', null, t('rl.note')), el('dd', { class: 'rl-note', 'data-testid': 'rl-note' }, r.note || '—')))
-        : el('p', { class: 'muted rl-empty' }, t('rl.empty')));
-  }
-
-  function edit() {
-    editing = true;
-    const r = current;
-    const name = el('input', { type: 'text', id: 'rl-name', maxlength: String(MAX_NAME), value: r.name || '', autocomplete: 'off' });
-    const tags = el('input', { type: 'text', id: 'rl-tags', value: (r.tags || []).join(', '), autocomplete: 'off', 'aria-describedby': 'rl-tags-help' });
-    const note = el('textarea', { id: 'rl-note', rows: '3', maxlength: String(MAX_NOTE) });
-    note.value = r.note || '';
-    const error = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
-    const saveBtn = el('button', { type: 'submit', class: 'btn primary small', 'data-act': 'save-labels' }, t('common.save'));
-    const cancel = el('button', { type: 'button', class: 'btn small', 'data-act': 'cancel-labels', onclick: () => { editing = false; view(); focusEdit(); } }, t('common.cancel'));
-    const form = el('form', { class: 'rl-form', novalidate: true },
-      el('div', { class: 'field' }, el('label', { for: 'rl-name' }, t('rl.name')), name),
-      el('div', { class: 'field' }, el('label', { for: 'rl-tags' }, t('rl.tags')), tags,
-        el('p', { id: 'rl-tags-help', class: 'muted rl-help' }, t('rl.tags_help'))),
-      el('div', { class: 'field' }, el('label', { for: 'rl-note' }, t('rl.note')), note),
-      error,
-      el('div', { class: 'rl-actions' }, cancel, saveBtn));
-    form.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      error.hidden = true;
-      saveBtn.disabled = true;
-      try {
-        current = await save({ name: name.value.trim(), tags: parseTags(tags.value), note: note.value.trim() });
-        editing = false;
-        view();
-        focusEdit();
-      } catch (err) {
-        fill(error, icon('error', 16), el('span', null, err && err.message ? err.message : String(err)));
-        error.hidden = false;
-        saveBtn.disabled = false;
-      }
-    });
-    fill(node, el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title'))), form);
-    name.focus();
-  }
-
-  function focusEdit() {
-    const btn = node.querySelector('[data-act="edit-labels"]');
-    if (btn && node.isConnected) btn.focus();
-  }
-
-  view();
+  runLabelsStage1(fm);
   return {
-    node,
+    node: fm.node,
     update(r) {
-      if (editing || !r) return;
-      const same = r.name === current.name && r.note === current.note && JSON.stringify(r.tags || []) === JSON.stringify(current.tags || []);
-      current = r;
-      if (!same) view();
+      if (fm.editing || !r) return;
+      const same = r.name === fm.current.name && r.note === fm.current.note && JSON.stringify(r.tags || []) === JSON.stringify(fm.current.tags || []);
+      fm.current = r;
+      if (!same) view(fm);
     },
   };
+}
+
+function runLabelsStage1(fm) {
+  fm.current = fm.run;
+  fm.editing = false;
+  fm.node = el('section', { class: 'tr-section rl', 'aria-labelledby': 'trd-labels' });
+  view(fm);
+}
+
+function view(fm) {
+  const r = fm.current;
+  const tags = Array.isArray(r.tags) ? r.tags : [];
+  const editBtn = el('button', { type: 'button', class: 'btn small', 'data-act': 'edit-labels', onclick: fm.editFn }, icon('edit', 14), t('rl.edit'));
+  const filled = r.name || r.note || tags.length;
+  fill(fm.node,
+    el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title')), editBtn),
+    filled
+      ? el('dl', { class: 'tr-dl rl-dl' },
+        el('div', { class: 'tr-kv' }, el('dt', null, t('rl.name')), el('dd', { 'data-testid': 'rl-name' }, r.name || '—')),
+        el('div', { class: 'tr-kv' }, el('dt', null, t('rl.tags')), el('dd', { 'data-testid': 'rl-tags' },
+          tags.length ? el('span', { class: 'rt-tags' }, ...tags.map((tag) => el('span', { class: 'chip static' }, tag))) : '—')),
+        el('div', { class: 'tr-kv wide' }, el('dt', null, t('rl.note')), el('dd', { class: 'rl-note', 'data-testid': 'rl-note' }, r.note || '—')))
+      : el('p', { class: 'muted rl-empty' }, t('rl.empty')));
+}
+function edit(fm) {
+  fm.editing = true;
+  const r = fm.current;
+  const name = el('input', { type: 'text', id: 'rl-name', maxlength: String(MAX_NAME), value: r.name || '', autocomplete: 'off' });
+  const tags = el('input', { type: 'text', id: 'rl-tags', value: (r.tags || []).join(', '), autocomplete: 'off', 'aria-describedby': 'rl-tags-help' });
+  const note = el('textarea', { id: 'rl-note', rows: '3', maxlength: String(MAX_NOTE) });
+  note.value = r.note || '';
+  const error = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
+  const saveBtn = el('button', { type: 'submit', class: 'btn primary small', 'data-act': 'save-labels' }, t('common.save'));
+  const cancel = el('button', { type: 'button', class: 'btn small', 'data-act': 'cancel-labels', onclick: () => { fm.editing = false; view(fm); focusEdit(fm); } }, t('common.cancel'));
+  const form = el('form', { class: 'rl-form', novalidate: true },
+    el('div', { class: 'field' }, el('label', { for: 'rl-name' }, t('rl.name')), name),
+    el('div', { class: 'field' }, el('label', { for: 'rl-tags' }, t('rl.tags')), tags,
+      el('p', { id: 'rl-tags-help', class: 'muted rl-help' }, t('rl.tags_help'))),
+    el('div', { class: 'field' }, el('label', { for: 'rl-note' }, t('rl.note')), note),
+    error,
+    el('div', { class: 'rl-actions' }, cancel, saveBtn));
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    error.hidden = true;
+    saveBtn.disabled = true;
+    try {
+      fm.current = await fm.save({ name: name.value.trim(), tags: parseTags(tags.value), note: note.value.trim() });
+      fm.editing = false;
+      view(fm);
+      focusEdit(fm);
+    } catch (err) {
+      fill(error, icon('error', 16), el('span', null, err && err.message ? err.message : String(err)));
+      error.hidden = false;
+      saveBtn.disabled = false;
+    }
+  });
+  fill(fm.node, el('div', { class: 'rl-head' }, el('h3', { id: 'trd-labels', class: 'section-title' }, t('rl.title'))), form);
+  name.focus();
+}
+function focusEdit(fm) {
+  const btn = fm.node.querySelector('[data-act="edit-labels"]');
+  if (btn && fm.node.isConnected) btn.focus();
 }
