@@ -3,7 +3,8 @@ from types import SimpleNamespace
 import pytest
 from api_client import make_client, upload
 from sample_images import make_image
-from training_fakes import FAKE_EMBED, FakeEnv, wait_for
+from training_fakes import FAKE_EMBED, FakeEnv
+from training_fakes import wait_for as poll
 
 from activelabel.core import optional
 from activelabel.core.errors import CodedError
@@ -12,6 +13,22 @@ from activelabel.images.manifest import Manifest
 from activelabel.training.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
+#: Seconds a queued job may take to reach a state: generous, because the suite also runs in parallel
+#: (pytest-xdist) on a loaded machine; the state is polled, so a fast job does not wait for it.
+DEADLINE = 240
+
+
+def wait_for(predicate, timeout=DEADLINE):
+    """Poll ``predicate`` until it is truthy, for up to ``timeout`` seconds (``DEADLINE`` by default).
+
+    Args:
+        predicate: called every few milliseconds.
+        timeout: the longest wait, in seconds.
+
+    Returns:
+        The first truthy value of ``predicate``.
+    """
+    return poll(predicate, timeout)
 
 
 @pytest.fixture

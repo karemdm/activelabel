@@ -35,6 +35,7 @@ dill==0.4.1
 distlib==0.4.4
 dnspython==2.9.2
 exceptiongroup==1.3.1
+execnet==2.1.2
 fastapi==0.163.2
 fiftyone==1.22.1
 fiftyone-brain==0.25.0
@@ -113,6 +114,7 @@ pypcd4==1.5.1
 pyppmd==1.3.1
 pytest==9.2.0
 pytest-cov==7.1.0
+pytest-xdist==3.8.0
 python-dateutil==2.9.0.post0
 python-discovery==1.9.6
 python-multipart==0.0.34

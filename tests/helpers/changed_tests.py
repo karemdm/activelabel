@@ -4,10 +4,12 @@ The tests mirror ``src/activelabel`` (``src/activelabel/a/b.py`` is tested by
 ``tests/activelabel/a/test_b.py`` and ``test_b_*.py``), so the files a commit touches name the tests
 to run. A change to what every test shares (``conftest.py``, ``tests/helpers``, ``tests/fixtures``,
 ``pyproject.toml``) runs the whole suite, and so does ``ACTIVELABEL_HOOK_FULL=1``.
+A big selection or the whole suite runs in parallel when pytest-xdist is installed.
 
 Usage: ``python tests/helpers/changed_tests.py FILE...`` (pre-commit passes the staged files).
 """
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -16,6 +18,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-m", "not integration"]
+#: pytest-xdist options: one worker per core, every test file whole on one worker.
+PARALLEL = ["-n", "auto", "--dist", "loadfile"]
+#: A selection of up to this many test files runs serially (starting the workers costs more than it saves).
+SERIAL_FILES = 6
 #: Files every test depends on: a change to one of them runs the whole suite.
 SHARED = ("pyproject.toml", "tests/helpers/", "tests/fixtures/")
 #: Repository rules over the Python sources (cheap); they run when any Python file changes.
@@ -68,6 +74,22 @@ def tests_for(changed: Iterable[str], root: Path = ROOT) -> list[str] | None:
     return sorted(selected)
 
 
+def pytest_command(selected: list[str] | None) -> list[str]:
+    """The pytest command line for a selection, parallel when it pays off.
+
+    Args:
+        selected: the test paths, or ``None`` for the whole suite.
+
+    Returns:
+        ``PYTEST`` plus the paths, and the xdist options when pytest-xdist is installed and the run is the
+        whole suite or has more than ``SERIAL_FILES`` paths.
+    """
+    parallel = importlib.util.find_spec("xdist") is not None and (
+        selected is None or len(selected) > SERIAL_FILES
+    )
+    return PYTEST + (PARALLEL if parallel else []) + (selected or [])
+
+
 def main(argv: list[str]) -> int:
     """Run pytest on the tests of the changed files.
 
@@ -81,7 +103,7 @@ def main(argv: list[str]) -> int:
     if selected == []:
         print("no tests cover the changed files")
         return 0
-    command = PYTEST + (selected or [])
+    command = pytest_command(selected)
     print("pytest:", "the whole suite" if selected is None else " ".join(selected))
     return subprocess.call(command, cwd=ROOT)
 

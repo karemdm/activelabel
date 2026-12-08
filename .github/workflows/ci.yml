@@ -67,7 +67,7 @@ jobs:
         run: python -m mypy
       - name: Unit tests (coverage must stay at or above 80%, see [tool.coverage] in pyproject.toml)
         if: matrix.os == 'ubuntu-latest' || github.event_name != 'pull_request'
-        run: python -m pytest -q -m "not integration" --cov --cov-report=term-missing --cov-report=xml
+        run: python -m pytest -q -n auto --dist loadfile -m "not integration" --cov --cov-report=term-missing --cov-report=xml
       - name: Platform tests (pull request on Windows)
         if: matrix.os == 'windows-latest' && github.event_name == 'pull_request'
         run: >-
