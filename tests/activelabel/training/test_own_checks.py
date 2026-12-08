@@ -13,7 +13,7 @@ from sample_images import make_image
 from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Cancelled
+from activelabel.jobs.jobs import Cancelled
 from activelabel.training import own_checks, own_models
 from activelabel.training.models import ModelNotFound, ModelStore
 from activelabel.training.processes import RunnerError

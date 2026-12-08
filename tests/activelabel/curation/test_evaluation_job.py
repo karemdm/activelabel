@@ -9,7 +9,7 @@ from training_fakes import saved_model_project, tmp_dirs, wait_for
 from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import evaluation_job, fiftyone_runs
-from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.models import ModelNotFound, ModelStore

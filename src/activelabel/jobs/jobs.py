@@ -24,7 +24,7 @@ from typing import Any
 from activelabel.core.constants import CANCELLED, DONE, FAILED, FINISHED, QUEUED, RUNNING
 from activelabel.core.storage import now
 from activelabel.core.textcheck import message_of
-from activelabel.scheduler import LIGHT, Limits, Scheduler
+from activelabel.jobs.scheduler import LIGHT, Limits, Scheduler
 
 LOG = logging.getLogger(__name__)
 
@@ -108,7 +108,7 @@ class Job:
     project_id: int
     kind: str
     status: str = QUEUED
-    device: str = LIGHT  # lane of the global queue: light, cpu, cuda:N or mps (activelabel.scheduler)
+    device: str = LIGHT  # lane of the global queue: light, cpu, cuda:N or mps (activelabel.jobs.scheduler)
     done: int = 0
     total: int = 0
     message: str = ""

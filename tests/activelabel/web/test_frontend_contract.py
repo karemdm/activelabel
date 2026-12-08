@@ -21,6 +21,9 @@ STATIC = Path(pages.STATIC_DIR)
 SRC = STATIC.parents[1]
 JS = js_source()
 CSS = (STATIC / "app.css").read_text(encoding="utf-8")
+DATASETS_SOURCE = "".join(
+    path.read_text(encoding="utf-8") for path in sorted((SRC / "datasets").glob("*.py"))
+)
 
 
 def test_the_page_does_not_patch_the_dom():
@@ -143,7 +146,7 @@ def test_a_dataset_version_leads_on_to_training_and_groups_its_warnings():
 def test_a_stale_version_is_flagged_on_its_card_and_in_the_training_dialog():
     """The API's ``stale`` counts become a warning (icon and text) with a "new version from this" action; the
     training dialog warns too, and the warning does not disable the start button."""
-    api = (SRC / "datasets.py").read_text(encoding="utf-8")
+    api = DATASETS_SOURCE
     assert '"stale"' in api and "changed_images" in api and "changed_images" in JS
     card = JS[
         JS.index("function versionCard") : JS.index("function draw()", JS.index("function versionCard"))
@@ -166,7 +169,7 @@ def test_a_stale_version_is_flagged_on_its_card_and_in_the_training_dialog():
 def test_the_split_preview_ranks_classes_by_rarity_and_marks_zero_cells():
     """Rare classes come first; a 0 in a part with images has an icon and a hidden text; each cell shows
     the class's share; a missing-class warning says whether the class could have been in every part."""
-    api = (SRC / "datasets.py").read_text(encoding="utf-8")
+    api = DATASETS_SOURCE
     assert '"available"' in api and '"avoidable"' in api
     assert "avoidable" in JS and "available" in JS and "ds-zero" in JS and "ds.zero_sr" in JS
     assert "Number(b.zero) - Number(a.zero)" in JS and "a.sum - b.sum" in JS
@@ -288,9 +291,7 @@ def test_the_steps_are_rows_of_the_sidebar_with_a_short_number():
 def test_the_split_screen_uses_the_protections_the_api_offers():
     """The names the JavaScript reads and sends exist in the API: the preview's ``empty_parts`` and
     ``max_kfold``, the ``allow_empty`` and ``confirm_runs`` flags, and the codes that ask for them."""
-    api = (SRC / "datasets.py").read_text(encoding="utf-8") + (SRC / "web" / "datasets_api.py").read_text(
-        encoding="utf-8"
-    )
+    api = DATASETS_SOURCE + (SRC / "web" / "datasets_api.py").read_text(encoding="utf-8")
     for name in (
         "empty_parts",
         "max_kfold",

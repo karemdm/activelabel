@@ -18,7 +18,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.importing import cvat_import as ci
 from activelabel.importing.common import RemoteNotFound, read_origin
-from activelabel.jobs import Cancelled, Job, Progress
+from activelabel.jobs.jobs import Cancelled, Job, Progress
 from activelabel.labels.attributes import from_cvat_labels
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task

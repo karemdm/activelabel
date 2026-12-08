@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from activelabel.jobs import Job
+from activelabel.jobs.jobs import Job
 from activelabel.web.api_common import STATE
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState

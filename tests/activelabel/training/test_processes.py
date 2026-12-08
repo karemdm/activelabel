@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from activelabel.jobs import Job, Progress
+from activelabel.jobs.jobs import Job, Progress
 from activelabel.training.catalog import get_model
 from activelabel.training.processes import (
     RunnerError,

@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw
 from sample_images import make_image
 
 from activelabel import preannotate
-from activelabel.datasets import DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task

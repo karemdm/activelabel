@@ -5,7 +5,7 @@ from sample_images import make_image
 
 import activelabel.curation.quality as quality
 from activelabel.curation.quality import _measure_record, _save_pending, hamming, measure_file, measure_images
-from activelabel.jobs import Cancelled
+from activelabel.jobs.jobs import Cancelled
 
 
 def test_cancel_keeps_measured(tmp_path, monkeypatch):

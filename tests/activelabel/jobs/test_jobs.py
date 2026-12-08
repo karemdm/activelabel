@@ -6,7 +6,7 @@ import pytest
 
 from activelabel.annotate.base import ToolError
 from activelabel.core.textcheck import message_of
-from activelabel.jobs import (
+from activelabel.jobs.jobs import (
     CANCELLED,
     DONE,
     FAILED,
@@ -20,7 +20,7 @@ from activelabel.jobs import (
     pause,
     readable_error,
 )
-from activelabel.scheduler import CPU, Limits, Scheduler
+from activelabel.jobs.scheduler import CPU, Limits, Scheduler
 
 
 def wait(job, timeout=5.0):
@@ -132,7 +132,7 @@ def test_fiftyone_database_errors_are_readable():
 
 def test_error_message_has_no_class_name_and_the_result_has_no_traceback(caplog):
     jobs = JobManager()
-    with caplog.at_level("ERROR", logger="activelabel.jobs"):
+    with caplog.at_level("ERROR", logger="activelabel.jobs.jobs"):
         job = wait(jobs.submit(1, "demo", lambda progress: int("x")))
     assert job.status == FAILED and "ValueError" not in job.error and "invalid literal" in job.error
     assert job.result == {}  # nothing technical reaches the interface

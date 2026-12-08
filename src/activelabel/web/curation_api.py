@@ -16,14 +16,14 @@ from activelabel.core.storage import cached_read, read_json
 from activelabel.curation import issues, mistakenness_job, quality, uniqueness
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.distributions import distributions
-from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.jobs import Job, Progress
+from activelabel.jobs.jobs import Job, Progress
+from activelabel.jobs.scheduler import CPU
 from activelabel.labels.model import (
     load_annotations,
     load_annotations_readonly,
 )
-from activelabel.scheduler import CPU
 from activelabel.web.api_common import STATE
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState

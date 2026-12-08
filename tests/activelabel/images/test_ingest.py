@@ -11,7 +11,7 @@ from sample_images import make_corrupt, make_image
 
 from activelabel.images.ingest import IngestReport, ingest_files, ingest_folder, ingest_frames, thumbnail
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Cancelled, Job, Progress
+from activelabel.jobs.jobs import Cancelled, Job, Progress
 
 
 def _bytes(tmp_path: Path, name: str, **kw) -> bytes:

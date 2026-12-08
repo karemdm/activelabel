@@ -10,7 +10,7 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import finished, settled, tmp_dirs, wait_for
 
-from activelabel.datasets import DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training import runner as runner_module

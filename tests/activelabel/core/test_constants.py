@@ -1,6 +1,6 @@
-from activelabel import jobs
 from activelabel.core import constants
 from activelabel.images import manifest
+from activelabel.jobs import jobs
 
 
 def test_job_states_are_the_words_the_api_uses():

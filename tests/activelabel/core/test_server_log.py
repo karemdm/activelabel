@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from activelabel.core import server_log
-from activelabel.jobs import DONE, FAILED, JobManager
+from activelabel.jobs.jobs import DONE, FAILED, JobManager
 
 
 @pytest.fixture
@@ -48,7 +48,7 @@ def test_a_failed_job_writes_its_traceback_to_the_log_of_the_workspace(logged: P
         time.sleep(0.01)
     assert job.status == FAILED
     text = logged.read_text(encoding="utf-8")
-    assert "ERROR activelabel.jobs" in text
+    assert "ERROR activelabel.jobs.jobs" in text
     assert "Traceback" in text and "ValueError: broken label file" in text
 
 

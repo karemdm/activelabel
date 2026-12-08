@@ -13,8 +13,8 @@ from training_fakes import wait_for
 
 from activelabel.core.config import Settings
 from activelabel.core.storage import write_json
-from activelabel.jobs import Job, Progress
-from activelabel.scheduler import CPU
+from activelabel.jobs.jobs import Job, Progress
+from activelabel.jobs.scheduler import CPU
 from activelabel.web import curation_api, video_api
 from activelabel.web.app import create_app
 from activelabel.web.state import AppState

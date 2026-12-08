@@ -7,7 +7,7 @@ from functools import partial
 from typing import Any
 
 from activelabel.core.storage import now
-from activelabel.scheduler import (
+from activelabel.jobs.scheduler import (
     CPU,
     LIGHT,
     Limits,

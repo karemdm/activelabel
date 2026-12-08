@@ -14,13 +14,13 @@ from sample_images import make_image
 from training_fakes import FakeEnv, finished, tmp_dirs, wait_for
 
 from activelabel.core.storage import now
-from activelabel.datasets import DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import CANCELLED, QUEUED, Progress
+from activelabel.jobs.jobs import CANCELLED, QUEUED, Progress
+from activelabel.jobs.scheduler import Scheduler
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import PreannotationStore
-from activelabel.scheduler import Scheduler
 from activelabel.training import orphans
 from activelabel.training import runner as runner_module
 from activelabel.training.augmentations import AugmentationError, preset

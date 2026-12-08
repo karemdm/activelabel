@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation import embedding_models, similarity, similarity_job, text_search, text_search_job
-from activelabel.curation.state_store import JobRunning
+from activelabel.jobs.tool_job import JobRunning
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
 

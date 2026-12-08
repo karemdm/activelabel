@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 
 MAX_SIDE = 512
 GRAYSCALE_TOLERANCE = 2.0  # mean channel difference (0..255) below which an image counts as gray

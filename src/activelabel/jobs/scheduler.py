@@ -35,7 +35,7 @@ CPU = "cpu"
 
 
 class Queued(Protocol):
-    """What the scheduler reads of a job (:class:`activelabel.jobs.Job` has it all)."""
+    """What the scheduler reads of a job (:class:`activelabel.jobs.jobs.Job` has it all)."""
 
     id: str
     project_id: int

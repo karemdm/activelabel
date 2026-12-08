@@ -15,7 +15,7 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, write_json
-from activelabel.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.jobs.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.training.config import RunConfig
 
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)

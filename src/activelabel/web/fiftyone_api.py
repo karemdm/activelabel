@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from activelabel import fiftyone_bridge
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import (
     load_annotations,
 )

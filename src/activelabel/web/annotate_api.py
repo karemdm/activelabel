@@ -20,7 +20,7 @@ from activelabel.annotate.registry import get_tool
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, read_json, write_json
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash

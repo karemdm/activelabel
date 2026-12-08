@@ -5,7 +5,7 @@ from sample_images import make_image
 
 from activelabel.curation.issues import Thresholds
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.jobs import Cancelled
+from activelabel.jobs.jobs import Cancelled
 
 LIMITS = Thresholds(min_side=40, low_contrast=3.0)  # the sample images are small and soft
 
