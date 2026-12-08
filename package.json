@@ -13,8 +13,8 @@
     "test": "npm run test:js && npm run test:e2e"
   },
   "devDependencies": {
-    "@playwright/test": "1.52.0",
-    "jsdom": "26.1.0",
-    "typescript": "5.8.3"
+    "@playwright/test": "1.65.2",
+    "jsdom": "31.0.1",
+    "typescript": "7.0.2"
   }
 }
