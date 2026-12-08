@@ -12,7 +12,7 @@ import pytest
 
 from activelabel.core import optional
 
-SRC = Path(optional.__file__).resolve().parents[1]
+SRC = Path(optional.__file__).resolve().parents[2]
 LIGHT_SCRIPT = textwrap.dedent(
     """
     import sys
@@ -20,7 +20,7 @@ LIGHT_SCRIPT = textwrap.dedent(
     sys.modules["fiftyone"] = None  # `import fiftyone` raises ImportError, as in the light install
     from fastapi.testclient import TestClient
 
-    from activelabel import optional
+    from activelabel.core import optional
     from activelabel.web.app import create_app
 
     assert not optional.FIFTYONE

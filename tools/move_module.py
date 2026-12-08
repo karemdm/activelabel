@@ -286,6 +286,32 @@ def rewrite_files(pairs: list[tuple[str, str]], markdown: bool) -> list[Path]:
     return changed
 
 
+def warn_leftovers(pairs: list[tuple[str, str]]) -> None:
+    """Print what a text rewrite cannot settle: code inside strings and paths built from ``__file__``.
+
+    Args:
+        pairs: (old, new) dotted names.
+    """
+    names = "|".join(re.escape(old.rpartition(".")[2]) for old, _ in pairs)
+    in_string = re.compile(rf"from activelabel(?:\.\w+)* import .*\b({names})\b")
+    for path in _files(markdown=False):
+        if path.suffix != ".py":
+            continue
+        text = path.read_text(encoding="utf-8")
+        relative = path.relative_to(ROOT).as_posix()
+        for number, line in enumerate(text.splitlines(), 1):
+            if line.strip().startswith(("from ", "import ")):
+                continue
+            if in_string.search(line):
+                print(f"CHECK {relative}:{number}: import inside a string: {line.strip()}")
+        moved = any(
+            f"/{new.replace('.', '/')}" in relative or f"test_{new.rpartition('.')[2]}" in relative
+            for _, new in pairs
+        )
+        if moved and re.search(r"__file__|\.parents\[", text):
+            print(f"CHECK {relative}: builds a path from __file__ or parents[]; the folder depth changed")
+
+
 def main(argv: list[str]) -> int:
     """Move the modules and rewrite the references.
 
@@ -311,6 +337,7 @@ def main(argv: list[str]) -> int:
         )
         subprocess.run([sys.executable, "-m", "ruff", "format", "-q", *files], cwd=ROOT)
     print(f"moved {len(pairs)} module(s); rewrote {len(changed)} Python file(s)")
+    warn_leftovers(pairs)
     return 0
 
 
