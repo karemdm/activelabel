@@ -6,7 +6,7 @@ import { annotationsPanel } from './annotations.js';
 import { attributeEditor } from './attributes.js';
 import { curationPanel } from './curation.js';
 import { datasetsPanel } from './datasets.js';
-import { openLightbox } from './grid.js';
+import { openLightbox } from './lightbox.js';
 import { imagesPanel } from './images.js';
 import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';

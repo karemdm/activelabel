@@ -3,7 +3,8 @@
  * the thresholds of the checks. */
 import { HIST_LIMITS, LOW_UNIQUENESS, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip } from './curation_tiles.js';
 import { distributionsBlock } from './distributions.js';
-import { imageGrid, openLightbox } from './grid.js';
+import { imageGrid } from './grid.js';
+import { openLightbox } from './lightbox.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { ISSUES, issueName } from './names.js';
 import { NO_GROUP, mapCanvas, markedPoints, similarityBlock } from './similarity.js';
