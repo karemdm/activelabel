@@ -16,8 +16,8 @@ from activelabel.images.manifest import Manifest
 from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs import Job, Progress
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
-from activelabel.projects import Project, ProjectStore
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteJob, RemoteTask
+from activelabel.workspace.projects import Project, ProjectStore
 
 SETTINGS = ToolSettings("cvat", "http://remote", "u", "pw")
 

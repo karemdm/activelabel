@@ -15,7 +15,7 @@ from activelabel.core.storage import FORMAT_VERSION
 from activelabel.curation import issues
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoInfo, extract_frames, resolve_selection
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.tasks_store import TaskStore
 
 
 def _project(client, name, task="detection", classes=("cat",)):

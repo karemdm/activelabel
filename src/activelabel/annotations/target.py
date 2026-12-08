@@ -7,7 +7,7 @@ from pathlib import Path
 
 from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.images.video import VideoStore
-from activelabel.tasks_store import ImageTask, TaskNotFound, TaskStore
+from activelabel.workspace.tasks_store import ImageTask, TaskNotFound, TaskStore
 
 DEFAULT_CLASS = "object"
 

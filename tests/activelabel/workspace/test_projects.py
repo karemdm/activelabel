@@ -4,7 +4,7 @@ import pytest
 
 from activelabel.core.errors import CodedError
 from activelabel.labels.tasks import Task
-from activelabel.projects import (
+from activelabel.workspace.projects import (
     Project,
     ProjectNotFound,
     ProjectStore,
@@ -59,7 +59,7 @@ def test_delete_succeeds_when_the_folder_cannot_be_fully_removed(tmp_path, monke
     def stuck(path, ignore_errors=False):
         assert ignore_errors  # a file in use must not fail the deletion
 
-    monkeypatch.setattr("activelabel.projects.shutil.rmtree", stuck)
+    monkeypatch.setattr("activelabel.workspace.projects.shutil.rmtree", stuck)
     store.delete(project.id)
     assert store.list() == [] and not store.dir(project.id).exists()
     (leftover,) = tmp_path.glob(".trash-*")

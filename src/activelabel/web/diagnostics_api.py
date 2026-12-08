@@ -7,17 +7,17 @@ from datetime import datetime
 from fastapi import APIRouter
 from starlette.responses import Response
 
-from activelabel.diagnostics import DiagnosticsInput, build
 from activelabel.web.api_common import STATE
 from activelabel.web.features_api import features
 from activelabel.web.state import AppState
+from activelabel.workspace.diagnostics import DiagnosticsInput, build
 
 router = APIRouter(prefix="/api")
 
 
 @router.get("/diagnostics")
 def diagnostics(state: AppState = STATE) -> Response:
-    """Make the diagnostics package of the workspace (see :mod:`activelabel.diagnostics`).
+    """Make the diagnostics package of the workspace (see :mod:`activelabel.workspace.diagnostics`).
 
     Args:
         state: The shared state of the application.

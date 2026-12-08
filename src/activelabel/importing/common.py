@@ -24,7 +24,7 @@ from activelabel.images.ingest import IngestReport
 from activelabel.jobs import Progress
 from activelabel.labels.model import AnnotationSet, Label, annotations_lock, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import MAX_DESCRIPTION, MAX_NAME, Project, ProjectStore, clean_classes
+from activelabel.workspace.projects import MAX_DESCRIPTION, MAX_NAME, Project, ProjectStore, clean_classes
 
 ORIGIN_FILE = "origin.json"
 # Order used to break ties between kinds with the same number of annotations (richest first).

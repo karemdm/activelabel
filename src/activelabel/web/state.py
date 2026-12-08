@@ -9,10 +9,10 @@ from fastapi import Request
 from activelabel.core.config import Settings
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Job, JobManager
-from activelabel.projects import Project, ProjectNotFound, ProjectStore
 from activelabel.scheduler import Limits, Scheduler
 from activelabel.training.runner import TrainingRunner
 from activelabel.web.errors import ApiError
+from activelabel.workspace.projects import Project, ProjectNotFound, ProjectStore
 
 
 class AppState:

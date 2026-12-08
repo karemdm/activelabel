@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.tasks_store import (
+from activelabel.workspace.tasks_store import (
     ImageTask,
     TaskClosed,
     TaskNotFound,

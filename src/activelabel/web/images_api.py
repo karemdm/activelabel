@@ -27,12 +27,12 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.tasks_store import TaskNotFound, TaskStore
-from activelabel.tasks_store import jobs as task_jobs
 from activelabel.web.annotations_api import keep_uploaded_annotations
 from activelabel.web.api_common import STATE, UPLOADS
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState
+from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
+from activelabel.workspace.tasks_store import jobs as task_jobs
 
 mimetypes.add_type("image/webp", ".webp")  # a system without the type would serve the original as binary
 router = APIRouter(prefix="/api")

@@ -31,7 +31,7 @@ from activelabel.labels.model import (
     load_annotations_readonly,
 )
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
+from activelabel.workspace.projects import Project
 
 
 @dataclass

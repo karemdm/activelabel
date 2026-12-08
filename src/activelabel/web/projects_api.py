@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field
 
 from activelabel import annotations as ann
 from activelabel import fiftyone_bridge
-from activelabel.backups import make_backup
 from activelabel.core.optional import FIFTYONE
 from activelabel.core.storage import DamagedFile
 from activelabel.fiftyone_names import recorded_name
@@ -27,7 +26,12 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import annotated_ids, empty_ids, image_state
-from activelabel.projects import (
+from activelabel.training.models import ModelStore
+from activelabel.web.api_common import STATE
+from activelabel.web.errors import ApiError, bad_request
+from activelabel.web.state import AppState
+from activelabel.workspace.backups import make_backup
+from activelabel.workspace.projects import (
     Project,
     ProjectNotFound,
     check_class_spelling,
@@ -35,12 +39,8 @@ from activelabel.projects import (
     check_new_project_needs,
     clean_classes,
 )
-from activelabel.renames import case_renames, rename_classes
-from activelabel.tasks_store import TaskStore
-from activelabel.training.models import ModelStore
-from activelabel.web.api_common import STATE
-from activelabel.web.errors import ApiError, bad_request
-from activelabel.web.state import AppState
+from activelabel.workspace.renames import case_renames, rename_classes
+from activelabel.workspace.tasks_store import TaskStore
 
 router = APIRouter(prefix="/api")
 

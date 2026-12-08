@@ -17,11 +17,11 @@ from activelabel.core.errors import CodedError
 from activelabel.datasets import DatasetNotFound, DatasetStore, Plan, parse_options, plan_split
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.jobs import Progress
-from activelabel.tasks_store import TaskStore
 from activelabel.training.models import ModelStore
 from activelabel.training.runs import QUEUED, RUNNING, RunStore
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
+from activelabel.workspace.tasks_store import TaskStore
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)

@@ -20,7 +20,6 @@ from activelabel.annotations import cleanup_staging
 from activelabel.core import server_log
 from activelabel.core.config import Settings
 from activelabel.exporting.version import clear_exports
-from activelabel.migrations import migrate
 from activelabel.web import (
     active_learning_api,
     annotate_api,
@@ -61,6 +60,7 @@ from activelabel.web.body_limit import MB, BodyLimit, upload_folders
 from activelabel.web.errors import install_error_handlers
 from activelabel.web.guard import LocalOnly
 from activelabel.web.state import AppState
+from activelabel.workspace.migrations import migrate
 
 STATIC_DIR = Path(__file__).parent / "static"
 

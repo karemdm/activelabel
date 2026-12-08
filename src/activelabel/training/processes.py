@@ -21,11 +21,11 @@ from typing import IO, Any
 
 from activelabel import preannotate
 from activelabel.jobs import JobManager, Progress
-from activelabel.projects import ProjectStore
 from activelabel.training import downloads, orphans
 from activelabel.training.catalog import ModelSpec
 from activelabel.training.environment import TrainingEnvironment, kill_tree, remove_tree
 from activelabel.training.runs import RunNotFound
+from activelabel.workspace.projects import ProjectStore
 
 LOG = logging.getLogger(__name__)
 WORKERS_DIR = Path(__file__).parent / "workers"

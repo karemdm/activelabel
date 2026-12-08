@@ -3,14 +3,6 @@ import re
 
 import pytest
 
-from activelabel.backups import (
-    KEEP_BACKUPS,
-    backup_path,
-    list_backups,
-    make_backup,
-    prune_backups,
-    restore_backup,
-)
 from activelabel.core.errors import CodedError
 from activelabel.labels.model import (
     AnnotationSet,
@@ -20,7 +12,15 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.projects import ProjectStore
+from activelabel.workspace.backups import (
+    KEEP_BACKUPS,
+    backup_path,
+    list_backups,
+    make_backup,
+    prune_backups,
+    restore_backup,
+)
+from activelabel.workspace.projects import ProjectStore
 
 
 @pytest.fixture

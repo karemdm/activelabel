@@ -2,8 +2,8 @@
 
 Every JSON object the workspace writes carries ``format_version`` (:data:`FORMAT_VERSION`), except the files
 in :data:`UNVERSIONED_FILES`, which the code before the field read with strict code (an unknown key broke it);
-their version is the one of the workspace (``activelabel.migrations``). Reading is tolerant: :func:`read_json`
-drops the field, so stores never see it, and a file without it is version 0.
+their version is the one of the workspace (``activelabel.workspace.migrations``). Reading is tolerant:
+:func:`read_json` drops the field, so stores never see it, and a file without it is version 0.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from typing import Any
 RETRIES = 8
 RETRY_DELAY = 0.02  # seconds, growing with each attempt (0.02 + 0.04 + ... + 0.14 = about 0.6 s in all)
 FORMAT_KEY = "format_version"
-FORMAT_VERSION = 3  # version of the stored data this code writes (see activelabel.migrations)
+FORMAT_VERSION = 3  # version of the stored data this code writes (see activelabel.workspace.migrations)
 # Read by older code as ``cls(**data)`` (project.json) or as a map whose every key is data (links.json, the
 # pulled labels of an edit session): one more key would break it, so these carry no format_version.
 UNVERSIONED_FILES = frozenset({"project.json", "links.json", "pulled.json"})

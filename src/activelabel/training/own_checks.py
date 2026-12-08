@@ -30,10 +30,10 @@ from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
-from activelabel.projects import Project
 from activelabel.training.models import ModelStore
 from activelabel.training.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
 from activelabel.training.runner import TrainingRunner, failure_fields
+from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
 KIND = "own_check"

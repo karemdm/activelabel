@@ -23,11 +23,11 @@ from activelabel.labels.model import (
     load_annotations,
     load_annotations_readonly,
 )
-from activelabel.projects import ProjectNotFound
 from activelabel.scheduler import CPU
 from activelabel.web.api_common import STATE
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState
+from activelabel.workspace.projects import ProjectNotFound
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")

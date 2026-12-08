@@ -23,9 +23,9 @@ from activelabel.images.tags import set_tags
 from activelabel.labels.attributes import AttributeSpec, check_attributes
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
 from activelabel.sync.links import label_hash
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskStore
 
 pytestmark = pytest.mark.integration
 

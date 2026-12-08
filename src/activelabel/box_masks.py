@@ -44,10 +44,10 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
-from activelabel.tasks_store import ImageTask, TaskStore
 from activelabel.training.environment import remove_tree
 from activelabel.training.runner import TrainingRunner
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 LOG = logging.getLogger(__name__)
 WORKER = "box_masks"

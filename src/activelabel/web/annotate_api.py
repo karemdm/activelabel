@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from activelabel import backups, fiftyone_bridge
+from activelabel import fiftyone_bridge
 from activelabel.annotate import credentials, edited, sessions
 from activelabel.annotate import diff as diffing
 from activelabel.annotate.base import TOOLS, Pulled, ToolError, ToolSettings
@@ -23,12 +23,13 @@ from activelabel.core.storage import now, read_json, write_json
 from activelabel.jobs import Progress
 from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
 from activelabel.sync.links import label_hash
 from activelabel.sync.registry import get_remote
-from activelabel.tasks_store import TaskNotFound, TaskStore
 from activelabel.web.errors import ApiError, bad_request, tool_failure
 from activelabel.web.state import AppState, get_state
+from activelabel.workspace import backups
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
 
 router = APIRouter(prefix="/api")
 SESSION_TOOLS = ("fiftyone",)  # the tools that open edit sessions (CVAT is reviewed through the sync)

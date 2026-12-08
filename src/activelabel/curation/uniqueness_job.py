@@ -24,9 +24,9 @@ from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels.model import load_annotations
-from activelabel.projects import Project
 from activelabel.scheduler import CPU
 from activelabel.training.runner import TrainingRunner
+from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
 KIND = "uniqueness"

@@ -4,7 +4,7 @@ from activelabel.importing import common
 from activelabel.importing.common import Origin, plan_task, unique_name
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.projects import ProjectStore
+from activelabel.workspace.projects import ProjectStore
 
 BOX = [0.1, 0.1, 0.4, 0.4]
 RING = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.6]]

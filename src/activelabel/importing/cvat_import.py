@@ -40,11 +40,11 @@ from activelabel.labels.attributes import clean_label, from_cvat_labels, specs_o
 from activelabel.labels.keypoints import check_schema, cvat_schema, infer_pairs
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project, ProjectStore, clean_classes
 from activelabel.sync import engine as sync_engine
 from activelabel.sync import links
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
+from activelabel.workspace.projects import Project, ProjectStore, clean_classes
 
 TIMEOUT = 30
 PAGE = 100

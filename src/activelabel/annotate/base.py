@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from activelabel.labels.model import Label
-from activelabel.projects import Project
+from activelabel.workspace.projects import Project
 
 TOOLS = ("fiftyone", "cvat")
 GROUND_TRUTH = "ground_truth"

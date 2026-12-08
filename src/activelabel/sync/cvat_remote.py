@@ -94,9 +94,9 @@ from activelabel.labels.attributes import (
 )
 from activelabel.labels.model import MISSING_CORNER, Label, clamp01
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
 from activelabel.sync import links
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteJob, RemoteTask
+from activelabel.workspace.projects import Project
 
 log = logging.getLogger(__name__)
 

@@ -15,8 +15,8 @@ from activelabel.annotations import cleanup_staging, load_staged
 from activelabel.annotations.staging import STAGING
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.tasks_store import TaskStore
 from activelabel.web.app import create_app
+from activelabel.workspace.tasks_store import TaskStore
 
 
 def _save_labels(state, labels):

@@ -9,7 +9,7 @@ from activelabel.annotate.base import Pulled, Sent, ToolError, ToolSettings, nee
 from activelabel.annotate.fo_labels import labels_and_notes
 from activelabel.core.optional import F
 from activelabel.labels.model import Label
-from activelabel.projects import Project
+from activelabel.workspace.projects import Project
 
 
 def view_name(session_id: str) -> str:

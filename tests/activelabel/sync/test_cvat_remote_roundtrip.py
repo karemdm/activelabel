@@ -26,10 +26,10 @@ from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import ACTIVE, EXCLUDED, Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project, ProjectStore
 from activelabel.sync import engine, links
 from activelabel.sync.cvat_remote import CvatRemote
-from activelabel.tasks_store import ImageTask, TaskStore
+from activelabel.workspace.projects import Project, ProjectStore
+from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 SETTINGS = ToolSettings("cvat", "https://cvat.test", "ana", "not-a-real-secret")
 W, H = 200, 100

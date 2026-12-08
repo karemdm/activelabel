@@ -3,8 +3,8 @@ import threading
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.projects import clean_classes
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.projects import clean_classes
+from activelabel.workspace.tasks_store import TaskStore
 
 
 def make_projects(tmp_path, count=2):

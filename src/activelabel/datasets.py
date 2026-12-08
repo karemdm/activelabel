@@ -44,8 +44,8 @@ from activelabel.labels.model import (
     validate_labels,
 )
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskStore
 
 PARTS = ("train", "val", "test")
 DEFAULT_SPLIT = {"train": 70, "val": 20, "test": 10}

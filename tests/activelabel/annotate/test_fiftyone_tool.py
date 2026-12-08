@@ -12,8 +12,8 @@ from activelabel.annotate.registry import get_tool
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
-from activelabel.projects import Project
 from activelabel.sync.links import label_hash
+from activelabel.workspace.projects import Project
 
 pytestmark = pytest.mark.integration
 

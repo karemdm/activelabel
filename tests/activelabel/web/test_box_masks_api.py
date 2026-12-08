@@ -5,8 +5,8 @@ from sample_images import make_image
 from activelabel import box_masks
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.tasks_store import TaskStore
 from activelabel.web import box_masks_api
+from activelabel.workspace.tasks_store import TaskStore
 
 URL = "/api/projects/1/box-masks"
 

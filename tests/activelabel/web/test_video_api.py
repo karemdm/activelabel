@@ -9,7 +9,7 @@ from PIL import Image
 
 import activelabel.images.video as video_module
 from activelabel.images import ingest
-from activelabel.tasks_store import TaskStore
+from activelabel.workspace.tasks_store import TaskStore
 
 
 def _setup(tmp_path, **kw):
