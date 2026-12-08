@@ -12,7 +12,7 @@ from activelabel.curation import mistakenness_job
 from activelabel.training import devices
 from activelabel.training.models import ModelNotFound
 from activelabel.training.processes import RunnerError
-from activelabel.web.errors import ApiError, bad_request, need_fiftyone
+from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
@@ -56,11 +56,9 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
     Raises:
         ApiError: 404 ``model_not_found``; 400 for a device that is not here or a model that cannot predict
             on this project; 409 ``mistakenness_running`` when one is queued or running, 409
-            ``no_labelled_images`` without labelled images; 501 ``fiftyone_not_installed`` without FiftyOne
-            (the comparison is FiftyOne Brain's).
+            ``no_labelled_images`` without labelled images.
     """
     project = state.project(project_id)
-    need_fiftyone()
     project_dir = state.store.dir(project_id)
     try:
         device = devices.check_here(body.device, state.settings.workspace)

@@ -1,12 +1,14 @@
-"""The job that looks for possible label errors with a saved model (global queue, device lane; #605, #612).
+"""The job that looks for possible label errors with a saved model (global queue, device lane; #605).
 
 Phases: ``environment`` (the model's packages in the training environment), ``predicting`` (the worker
-``predict.py`` runs the model on every active image that has labels; cancelling kills it) and
-``fiftyone`` (the predictions written next to the ground truth and FiftyOne Brain's
-``compute_mistakenness``, plus ``compute_hardness`` for a classification model, which sends its logits; see
-:mod:`activelabel.curation.mistakenness_fiftyone`). The state and the per-image results are kept in
-``mistakenness.json``: ``scores`` maps an image id to ``{"mistakenness", "missing", "spurious",
-"hardness"}``. The labels themselves are never changed.
+``predict.py`` runs the model on every active image that has labels; cancelling kills it), ``scoring`` (the
+numbers of each image, :mod:`activelabel.curation.label_check`, without FiftyOne) and ``fiftyone`` (only when
+FiftyOne is installed: the numbers written to the project's dataset for the App, see
+:mod:`activelabel.curation.label_check_view`; a failure is kept as ``fiftyone_error``). The state and the
+per-image results are kept in ``mistakenness.json``: ``scores`` maps an image id to its row (``mistakenness``,
+``missing``, ``spurious``, ``hardness`` and, since the own implementation, ``issue``, ``suggested``,
+``wrong_class`` and ``objects``; results of earlier checks have the first four only). The labels themselves
+are never changed.
 """
 
 from __future__ import annotations
@@ -17,11 +19,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel import fiftyone_bridge, preannotate, preannotate_options
+from activelabel import preannotate, preannotate_options
+from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.curation import fiftyone_runs, mistakenness_fiftyone
+from activelabel.curation import label_check, label_check_view
 from activelabel.curation.state_store import StateStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
@@ -195,7 +198,7 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
 
 
 def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: Progress) -> None:
-    """Body of the job: predict on the labelled images, then compare with the labels in FiftyOne.
+    """Body of the job: predict on the labelled images, then compare the predictions with the labels.
 
     Args:
         runner: The training runner (environment, worker processes).
@@ -231,14 +234,22 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             logits=predictor.kind == "classification" and not predictor.card.get("mapping"),
         )
         progress.check()
-        state.update(phase="fiftyone", done=len(items))
-        manifest = Manifest(project_dir)
-        dataset = fiftyone_bridge.sync_dataset(project, manifest, load_annotations(project_dir))
+        state.update(phase="scoring", done=len(items))
+        annotations = load_annotations(project_dir)
+        truth = {item["id"]: annotations.images[item["id"]] for item in items} if annotations else {}
         classes = [c if c in project.classes else None for c in predictor.card.get("classes") or []]
-        result = mistakenness_fiftyone.score(
-            dataset, project.task, events.predictions, events.logits or None, classes
+        result = label_check.score(project.task, truth, events.predictions, events.logits or None, classes)
+        if optional.FIFTYONE:
+            state.update(phase="fiftyone")
+        fiftyone_error = label_check_view.publish(
+            project,
+            Manifest(project_dir),
+            annotations,
+            events.predictions,
+            result,
+            model=data.get("model"),
+            device=data.get("device"),
         )
-        _record(dataset, data, bool(events.logits), len(result))
         state.update(
             status=DONE,
             finished=now(),
@@ -246,40 +257,13 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             scores=result,
             unreadable=events.unreadable,
             checked=len(result),
+            fiftyone_error=fiftyone_error,
         )
     except Cancelled:
         state.update(status=CANCELLED, finished=now(), phase="")
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The label check of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
-
-
-def _record(dataset: Any, data: dict[str, Any], logits: bool, images: int) -> None:
-    """Record the check as a run of the dataset (#629); a failure there is only logged.
-
-    Args:
-        dataset: The project's FiftyOne dataset.
-        data: The state of the check (``model``, ``device``).
-        logits: Whether the model sent its logits (then ``hardness`` was computed too).
-        images: How many images were checked.
-    """
-    fields = [mistakenness_fiftyone.PRED_FIELD, mistakenness_fiftyone.MISTAKENNESS]
-    fields += (
-        [mistakenness_fiftyone.HARDNESS]
-        if logits
-        else [mistakenness_fiftyone.MISSING, mistakenness_fiftyone.SPURIOUS]
-    )
-    try:
-        fiftyone_runs.record(
-            dataset,
-            "mistakenness",
-            model=data.get("model"),
-            device=data.get("device"),
-            fields=fields,
-            images=images,
-        )
-    except Exception:  # noqa: BLE001 - the results are kept without the run
-        LOG.exception("Could not record the label check as a FiftyOne run")
 
 
 def _phase_then(state: StateStore, events: _Events, event: dict[str, Any]) -> None:
