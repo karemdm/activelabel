@@ -22,8 +22,8 @@ import { initImport } from './pages/import.js';
 import { initSettings } from './pages/settings.js';
 
 watchErrors();  // unhandled errors of the page go to the server log (#849)
-const VL = window.VL || {};
-setMessages(window.I18N || {}, VL.locale || 'en');
+const AL = window.AL || {};
+setMessages(window.I18N || {}, AL.locale || 'en');
 /* error params named with the task, tool and status names (the API module cannot import them) */
 nameErrorParams({
   parts: (p) => lower(partName(p)),

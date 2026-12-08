@@ -163,8 +163,8 @@ function activityPanel() {
 }
 
 /** Where the order and the view of the list are kept for the session. */
-export const SORT_KEY = 'vl-projects-sort';
-export const VIEW_KEY = 'vl-projects-view';
+export const SORT_KEY = 'al-projects-sort';
+export const VIEW_KEY = 'al-projects-view';
 /** The orders of the list (the first is the default) and its two views. */
 export const SORTS = ['updated', 'name', 'images', 'created'];
 export const VIEWS = ['grid', 'list'];

@@ -10,7 +10,7 @@ import { t } from './i18n.js';
 export const DRAWER_QUERY = '(max-width: 960px)';
 
 /** The key in localStorage that keeps the sidebar folded ('collapsed') or not (read early by base.html). */
-export const COLLAPSE_KEY = 'vl-sidebar';
+export const COLLAPSE_KEY = 'al-sidebar';
 
 /** The event a panel sends on `document` when it opens over the page, so the drawer gets out of its way. */
 export const PANEL_OPEN = 'shell:panel-open';

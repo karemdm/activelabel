@@ -1,12 +1,12 @@
 // @ts-check
 /* The light/dark switch in the header, and the theme choice of the settings page (light, dark or the system's,
- * #867); the choice is kept in localStorage (vl-theme), and no saved choice follows the system. */
+ * #867); the choice is kept in localStorage (al-theme), and no saved choice follows the system. */
 import { fill, icon } from './dom.js';
 
 /** The theme choices of the settings page. */
 export const THEMES = ['light', 'dark', 'system'];
 
-const KEY = 'vl-theme';
+const KEY = 'al-theme';
 
 /** The theme shown now: the chosen one, or the system's. */
 function shown() {

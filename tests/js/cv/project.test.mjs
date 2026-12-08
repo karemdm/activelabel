@@ -55,7 +55,7 @@ test('a project that does not exist (404) shows the "no longer exists" card', as
   const root = document.createElement('div');
   root.id = 'project-root';
   document.body.appendChild(root);
-  window.VL = { ...(window.VL || {}), projectId: 999 };
+  window.AL = { ...(window.AL || {}), projectId: 999 };
   const real = globalThis.fetch;
   globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => JSON.stringify({ code: 'project_not_found', detail: 'x', params: {} }) });
   try {
@@ -77,7 +77,7 @@ async function openEditDialog(project, sent) {
   const root = document.createElement('div');
   root.id = 'project-root';
   document.body.appendChild(root);
-  window.VL = { ...(window.VL || {}), projectId: project.id };
+  window.AL = { ...(window.AL || {}), projectId: project.id };
   window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
   window.HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
   for (const name of ['ResizeObserver', 'IntersectionObserver']) {
@@ -314,7 +314,7 @@ test('#1103: before the project is read no step is stacked on screen: the panels
   const root = document.createElement('div');
   root.id = 'project-root';
   document.body.appendChild(root);
-  window.VL = { ...(window.VL || {}), projectId: 5 };
+  window.AL = { ...(window.AL || {}), projectId: 5 };
   const real = globalThis.fetch;
   let release = () => {};
   const released = new Promise((resolve) => { release = resolve; });

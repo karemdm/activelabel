@@ -8,11 +8,18 @@
   <script>
     (function () {
       try {
+        /* the keys of an earlier version (vl-) are read once: the value moves to the al- key */
+        ['theme', 'sidebar', 'projects-sort', 'projects-view'].forEach(function (name) {
+          var old = localStorage.getItem('vl-' + name);
+          if (old === null) return;
+          if (localStorage.getItem('al-' + name) === null) { localStorage.setItem('al-' + name, old); }
+          localStorage.removeItem('vl-' + name);
+        });
         var q = new URLSearchParams(location.search).get('theme');
-        if (q === 'light' || q === 'dark') { localStorage.setItem('vl-theme', q); }
-        var saved = localStorage.getItem('vl-theme');
+        if (q === 'light' || q === 'dark') { localStorage.setItem('al-theme', q); }
+        var saved = localStorage.getItem('al-theme');
         if (saved === 'light' || saved === 'dark') { document.documentElement.dataset.theme = saved; }
-        if (localStorage.getItem('vl-sidebar') === 'collapsed') { document.documentElement.classList.add('side-collapsed'); }
+        if (localStorage.getItem('al-sidebar') === 'collapsed') { document.documentElement.classList.add('side-collapsed'); }
       } catch (e) { /* storage blocked: follow the system theme */ }
     })();
   </script>
@@ -87,7 +94,7 @@
   </div>
   </div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
-  <script>window.I18N = {{ messages|tojson }}; window.VL = {{ vl|tojson }};</script>
+  <script>window.I18N = {{ messages|tojson }}; window.AL = {{ vl|tojson }};</script>
   <script type="importmap">{{ import_map|tojson }}</script>
   <script type="module" src="/static/js/main.js?v={{ asset_version }}"></script>
 </body>

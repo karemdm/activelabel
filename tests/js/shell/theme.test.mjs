@@ -25,9 +25,9 @@ test('the theme button switches light and dark, says which is on and remembers t
   assert.equal(root.dataset.theme, 'dark');
   assert.equal(button.getAttribute('aria-pressed'), 'true');
   assert.ok(button.querySelector('.icon-sun'));
-  assert.equal(localStorage.getItem('vl-theme'), 'dark');
+  assert.equal(localStorage.getItem('al-theme'), 'dark');
   button.click();
   assert.equal(root.dataset.theme, 'light');
-  assert.equal(localStorage.getItem('vl-theme'), 'light');
+  assert.equal(localStorage.getItem('al-theme'), 'light');
   button.remove();
 });
