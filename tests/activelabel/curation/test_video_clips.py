@@ -87,33 +87,6 @@ def test_without_any_signal_a_video_is_one_clip():
     assert len(video_clips.clips_of(frames[:1], {})[2]) == 1
 
 
-def test_thin_keeps_every_nth_and_always_the_first():
-    ids = [str(n) for n in range(10)]
-    assert video_clips.thin(ids, 3) == ["0", "3", "6", "9"]
-    assert video_clips.thin(ids, 1) == ids
-    assert video_clips.thin(ids, 100) == ["0"]
-    assert video_clips.thin([], 3) == []
-
-
-def test_thin_by_uniqueness_keeps_the_most_unique_of_each_block():
-    ids = ["a", "b", "c", "d", "e"]
-    scores = {"a": 0.1, "b": 0.9, "c": 0.2, "d": 0.5, "e": 0.5}
-    assert video_clips.thin(ids, 2, scores, "unique") == ["b", "d", "e"]
-    assert video_clips.thin(ids, 2, {}, "unique") == ["a", "c", "e"]  # no scores: by step
-
-
-def test_plan_thin_works_on_active_frames_of_the_chosen_clip_only():
-    ids, rows = scenes((6, 6))
-    frames = [frame(n) for n in ids]
-    frames[1].status = EXCLUDED
-    vectors = {f.id: rows[n] for n, f in enumerate(frames)}
-    _, _, clips = video_clips.clips_of(frames, vectors)
-    keep, drop = video_clips.plan_thin(frames, clips, {}, 2, clip=0)
-    assert keep == ["v0", "v3", "v5"] and drop == ["v2", "v4"]
-    keep_all, drop_all = video_clips.plan_thin(frames, clips, {}, 3)
-    assert keep_all == ["v0", "v4", "v6", "v9"] and len(drop_all) == 7
-
-
 def test_thinned_lists_only_the_frames_excluded_by_thinning():
     ids, rows = scenes((3, 3))
     frames = [

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from activelabel import fiftyone_bridge
-from activelabel.core.constants import ACTIVE, DATASET_STEPS, EXCLUDED, PROGRESS_STEPS
+from activelabel.core.constants import ACTIVE, DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
 from activelabel.curation import video_clips
 from activelabel.curation.similarity import SimilarityStore
@@ -29,15 +29,12 @@ STATE = Depends(get_state)
 Distance = Annotated[float | None, Query(gt=0, le=1)]
 
 
-class Thin(BaseModel):
-    """Body of POST /projects/{id}/curation/video/{video}/thin."""
+class Restore(BaseModel):
+    """Body of POST /projects/{id}/curation/video/{video}/restore."""
 
-    every: int = Field(2, ge=1, le=video_clips.MAX_EVERY)
     clip: int | None = Field(None, ge=0)
-    pick: str = Field("step", pattern="^(step|unique)$")
     distance: float | None = Field(None, gt=0, le=1)
     apply: bool = False
-    restore: bool = False
 
 
 class OpenVideos(BaseModel):
@@ -154,41 +151,34 @@ def video_timeline(
     return {"id": video_id, "name": name, "fps": fps, "frames_total": len(frames), **info}
 
 
-@router.post("/projects/{project_id}/curation/video/{video_id}/thin")
-def thin_video(project_id: int, video_id: str, body: Thin, state: AppState = STATE) -> dict[str, Any]:
-    """Thin a clip (or every clip of the video) or bring back the frames thinning left out.
+@router.post("/projects/{project_id}/curation/video/{video_id}/restore")
+def restore_video(project_id: int, video_id: str, body: Restore, state: AppState = STATE) -> dict[str, Any]:
+    """Bring back the frames that an earlier version excluded by thinning (reason ``video_thin``).
 
-    Thinning keeps one active frame in every ``every`` of each clip (the first, or the most unique of each
-    block with ``pick="unique"``) and excludes the others with the reason ``video_thin``. Without ``apply``
-    nothing changes: the counts say what would. ``restore`` brings back, instead, the frames that thinning
-    excluded (never those excluded for another reason).
+    Never touches frames excluded for another reason. Without ``apply`` nothing changes: ``count`` says how
+    many frames would come back.
 
     Args:
         project_id: Id of the project.
         video_id: Id of the video.
-        body: ``every``, ``clip`` (None: every clip), ``pick``, ``distance``, ``apply``, ``restore``.
+        body: ``clip`` (None: every clip), ``distance`` (as in the overview) and ``apply``.
         state: The shared state of the application.
 
     Returns:
-        ``{keep, drop, changed}`` (counts; ``changed`` is how many frames changed status, 0 without
+        ``{count, changed}``: the frames that can be restored, and how many changed status (0 without
         ``apply``).
 
     Raises:
         ApiError: 404 ``video_not_found``, 404 ``video_clip_not_found`` for a clip the video does not have.
     """
-    manifest = state.manifest(project_id)
     frames = _video_frames(state, project_id, video_id)
-    vectors, scores = _signals(state, project_id)
+    vectors, _ = _signals(state, project_id)
     _, _, clips = video_clips.clips_of(frames, vectors, body.distance)
     if body.clip is not None and body.clip >= len(clips):
         raise ApiError(404, "video_clip_not_found", "This clip does not exist.", clip=body.clip)
-    if body.restore:
-        back = video_clips.thinned(frames, clips, body.clip)
-        changed = manifest.set_status(back, ACTIVE) if body.apply else 0
-        return {"keep": len(back), "drop": 0, "changed": changed}
-    keep, drop = video_clips.plan_thin(frames, clips, scores, body.every, body.clip, body.pick)
-    changed = manifest.set_status(drop, EXCLUDED, video_clips.THIN_REASON) if body.apply else 0
-    return {"keep": len(keep), "drop": len(drop), "changed": changed}
+    back = video_clips.thinned(frames, clips, body.clip)
+    changed = state.manifest(project_id).set_status(back, ACTIVE) if body.apply else 0
+    return {"count": len(back), "changed": changed}
 
 
 def _open_videos_job(

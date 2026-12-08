@@ -630,10 +630,8 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .vclips { margin: var(--space-6) 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
 .vclips h3 { margin: 0 0 var(--space-2); }
 .vclip-distance, .vclip-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-2) 0; }
-.vclip-distance label, .vclip-controls label { font-weight: 600; }
+.vclip-distance label { font-weight: 600; }
 .vclip-distance input { width: 6rem; }
-.vclip-controls .vclip-every { width: 5rem; flex: none; }
-.vclip-controls .tr-select { width: auto; }
 .vclip-card { margin: var(--space-4) 0 0; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
 .vclip-card h4 { margin: 0; overflow-wrap: anywhere; }
 .vclip-stats { margin: var(--space-1) 0 var(--space-2); }

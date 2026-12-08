@@ -80,8 +80,8 @@ const VIDEO = {
   ],
 };
 
-/** Runs fn with an API that answers by URL; `plan` is what the dry run of a thin says. Returns what was asked. */
-async function withApi(fn, { overview = { videos: [VIDEO], scored: true }, plan = { keep: 3, drop: 3, changed: 0 }, done = { keep: 3, drop: 3, changed: 3 } } = {}) {
+/** Runs fn with an API that answers by URL; `plan` is what the dry run of a restore says. Returns what was asked. */
+async function withApi(fn, { overview = { videos: [VIDEO], scored: true }, plan = { count: 3, changed: 0 }, done = { count: 3, changed: 3 } } = {}) {
   document.querySelectorAll('dialog').forEach((d) => d.remove());
   const asked = [];
   const real = globalThis.fetch;
@@ -139,33 +139,41 @@ test('opening the timeline loads the frames and draws one cell per frame inside 
   assert.ok(asked.some(([, url]) => url === '/api/projects/1/curation/video/v1'));
 });
 
-test('thinning a clip asks for a preview, confirms, then applies and tells the grid', async () => {
+test('there is no thinning left: no frame count field, no thin buttons', async () => {
+  await withApi(async () => {
+    const block = videoClipsBlock({ projectId: 1 });
+    await block.load();
+    assert.equal(block.node.querySelector('.vclip-every'), null);
+    assert.equal(block.node.querySelector('select.tr-select'), null);
+    const labels = [...block.node.querySelectorAll('button')].map((b) => b.textContent);
+    assert.ok(!labels.some((x) => /^Thin/.test(x)), labels.join(', '));
+  });
+});
+
+test('restoring a video previews the frames excluded by an earlier thinning, confirms, applies and tells the grid', async () => {
   let changed = 0;
   const asked = await withApi(async () => {
     const block = videoClipsBlock({ projectId: 1, onChange: () => { changed += 1; } });
     await block.load();
-    block.node.querySelector('.vclip-every').value = '3';
-    block.node.querySelector('.vclip-every').dispatchEvent(new window.Event('input'));
-    const button = [...block.node.querySelectorAll('tbody button')].find((b) => b.textContent === 'Thin');
-    button.click();
+    [...block.node.querySelectorAll('.vclip-controls button')].find((b) => b.textContent === 'Restore the thinned ones').click();
     await tick(); await tick();
-    assert.match(document.querySelector('dialog').textContent, /Keep 1 frame in every 3: 3 frames stay and 3 are excluded/);
+    assert.match(document.querySelector('dialog').textContent, /3 frames excluded by thinning come back/);
     confirmOk().click();
     await tick(); await tick(); await tick();
   });
-  const posts = asked.filter(([m]) => m === 'POST').map(([, url, body]) => [url, body.apply, body.clip, body.every, body.restore]);
+  const posts = asked.filter(([m]) => m === 'POST').map(([, url, body]) => [url, body.apply, body.clip]);
   assert.deepEqual(posts, [
-    ['/api/projects/1/curation/video/v1/thin', false, 0, 3, false],
-    ['/api/projects/1/curation/video/v1/thin', true, 0, 3, false],
+    ['/api/projects/1/curation/video/v1/restore', false, null],
+    ['/api/projects/1/curation/video/v1/restore', true, null],
   ]);
   assert.equal(changed, 1);
 });
 
-test('cancelling the confirmation applies nothing', async () => {
+test('cancelling the confirmation restores nothing', async () => {
   const asked = await withApi(async () => {
     const block = videoClipsBlock({ projectId: 1 });
     await block.load();
-    [...block.node.querySelectorAll('.vclip-controls button')].find((b) => b.textContent === 'Thin every clip').click();
+    [...block.node.querySelectorAll('.vclip-controls button')].find((b) => b.textContent === 'Restore the thinned ones').click();
     await tick(); await tick();
     [...document.querySelectorAll('dialog button')].find((b) => b.textContent === en['common.cancel']).click();
     await tick(); await tick();
@@ -173,14 +181,14 @@ test('cancelling the confirmation applies nothing', async () => {
   assert.deepEqual(asked.filter(([m, , body]) => m === 'POST' && body.apply), []);
 });
 
-test('when there is nothing to exclude it says so without asking', async () => {
+test('when no frame was excluded by thinning it says so without asking', async () => {
   const asked = await withApi(async () => {
     const block = videoClipsBlock({ projectId: 1 });
     await block.load();
-    [...block.node.querySelectorAll('.vclip-controls button')].find((b) => b.textContent === 'Thin every clip').click();
+    [...block.node.querySelectorAll('.vclip-controls button')].find((b) => b.textContent === 'Restore the thinned ones').click();
     await tick(); await tick();
     assert.equal(document.querySelector('dialog'), null);
-  }, { plan: { keep: 6, drop: 0, changed: 0 } });
+  }, { plan: { count: 0, changed: 0 } });
   assert.equal(asked.filter(([m]) => m === 'POST').length, 1);
 });
 
@@ -197,7 +205,7 @@ test('the restore button of a clip appears only when the clip has excluded frame
     confirmOk().click();
     await tick(); await tick(); await tick();
   });
-  assert.deepEqual(asked.filter(([m]) => m === 'POST').map(([, , body]) => [body.restore, body.apply, body.clip]), [[true, false, 0], [true, true, 0]]);
+  assert.deepEqual(asked.filter(([m]) => m === 'POST').map(([, , body]) => [body.apply, body.clip]), [[false, 0], [true, 0]]);
 });
 
 test('a wrong distance is explained and not sent; a right one reloads the clips with it', async () => {

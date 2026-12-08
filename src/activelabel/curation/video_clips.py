@@ -1,15 +1,15 @@
 """Curation of video frames per video and per clip (#628).
 
 The frames of a video task are images that keep ``video``, ``frame`` and ``time`` (docs/VIDEO.md). Here they
-are put back in order, cut into **clips** (runs of consecutive frames that look alike) and thinned (keep one
-frame in every N of a clip, leave out the rest) without any new computation:
+are put back in order and cut into **clips** (runs of consecutive frames that look alike) without any new
+computation:
 
 - the clip borders come from the distance between two consecutive frames: the cosine distance of the
   similarity map's embeddings when every frame of the video has one, else the Hamming distance of the
   perceptual hashes (as a fraction of 64 bits), else the video is one clip;
 - the uniqueness scores and the issues the curation already found are shown per frame and per clip;
-- thinning only chooses which frames to leave out; the caller excludes them with the manifest, so the
-  exclude/restore behaviour (reversible, with a reason) is the one of every other image;
+- frames that an earlier version excluded by thinning (reason ``video_thin``) can still be restored here, with
+  the manifest, like any other excluded image;
 - the **clips with objects** of a class are the runs of consecutive active frames that have a label (or a
   pre-annotation) of that class, offered for review in the gallery and in FiftyOne.
 """
@@ -28,14 +28,12 @@ from activelabel.curation.issues import NEAR_DUPLICATE
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label, is_preannotation
 
-#: Why the frames left out by thinning are excluded (the restore brings back only these).
+#: The reason of the frames an earlier version excluded by thinning (the restore brings back only these).
 THIN_REASON = "video_thin"
 EMBEDDINGS, HASHES, NO_BASIS = "embeddings", "hash", "none"
 #: Default distance between consecutive frames above which a new clip starts, per basis.
 DEFAULT_DISTANCE = {EMBEDDINGS: 0.1, HASHES: 0.2, NO_BASIS: 0.0}
 HASH_BITS = 64
-PICKS = ("step", "unique")
-MAX_EVERY = 10_000
 #: Class of the clips with objects of any class (:func:`object_clips` with ``by_class=False``).
 ANY_CLASS = ""
 
@@ -145,31 +143,6 @@ def split_clips(frames: list[ImageRecord], distances: list[float], threshold: fl
         Clip(index, [f.id for f in group], group[0].frame, group[-1].frame, group[0].time)
         for index, group in enumerate(groups)
     ]
-
-
-def thin(
-    ids: list[str], every: int, scores: Mapping[str, float] | None = None, pick: str = "step"
-) -> list[str]:
-    """The frames to keep when one in every ``every`` is kept.
-
-    Args:
-        ids: the frames in order (the active ones of a clip or of a video).
-        every: keep one frame in every ``every`` (at least 1; 1 keeps all).
-        scores: uniqueness of each frame, used by ``pick="unique"``.
-        pick: ``step`` keeps the 1st, the (N+1)-th, ... frame; ``unique`` keeps, in each block of ``every``
-            frames, the most unique one (the first on a tie or without scores).
-
-    Returns:
-        The ids to keep, in order; always the first frame when there is any.
-    """
-    every = max(1, every)
-    if pick != "unique" or not scores:
-        return ids[::every]
-    kept = []
-    for start in range(0, len(ids), every):
-        block = ids[start : start + every]
-        kept.append(max(block, key=lambda i: scores.get(i, -1.0)))  # max keeps the first of equal scores
-    return kept
 
 
 def _mean(values: list[float]) -> float | None:
@@ -287,44 +260,8 @@ def clips_of(
     return basis, threshold, split_clips(frames, steps, threshold)
 
 
-def plan_thin(
-    frames: list[ImageRecord],
-    clips: list[Clip],
-    scores: Mapping[str, float],
-    every: int,
-    clip: int | None = None,
-    pick: str = "step",
-) -> tuple[list[str], list[str]]:
-    """Which active frames to keep and which to leave out when thinning a clip (or every clip).
-
-    Args:
-        frames: frames of one video (any status).
-        clips: its clips (:func:`clips_of`).
-        scores: uniqueness by image id.
-        every: keep one frame in every ``every``.
-        clip: index of the clip to thin; None thins each clip of the video on its own.
-        pick: see :func:`thin`.
-
-    Returns:
-        ``(keep, drop)``: ids of the active frames kept and left out (the frames of other clips are in
-        neither list).
-    """
-    status = {f.id: f.status for f in frames}
-    keep: list[str] = []
-    drop: list[str] = []
-    for part in clips:
-        if clip is not None and part.index != clip:
-            continue
-        active = [i for i in part.ids if status[i] == ACTIVE]
-        kept = thin(active, every, scores, pick)
-        chosen = set(kept)
-        keep += kept
-        drop += [i for i in active if i not in chosen]
-    return keep, drop
-
-
 def thinned(frames: list[ImageRecord], clips: list[Clip], clip: int | None = None) -> list[str]:
-    """Ids of the frames that thinning excluded earlier (restoring brings back only these).
+    """Ids of the frames that thinning excluded in an earlier version (restoring brings back only these).
 
     Args:
         frames: frames of one video.
