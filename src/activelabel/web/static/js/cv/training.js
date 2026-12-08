@@ -2,7 +2,7 @@
 /* Step 5, Training: the runs of the project (list, progress, charts, detail), the new-run dialog (family,
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
-import { realSplitText, staleCount } from './datasets.js';
+import { realSplitText, staleCount } from './split_math.js';
 import { lineChart } from './line_chart.js';
 import { openLicence } from './licence.js';
 import { regressionBlock } from './regression_results.js';
