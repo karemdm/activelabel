@@ -4,7 +4,6 @@
 import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
-import { openLicence } from './licence.js';
 import { modelName } from './model_picker.js';
 import { metricName, startName } from './names.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
@@ -270,7 +269,6 @@ export function modelsPanel(page) {
     const st = { id: data.models[0].id };
     const modelOf = () => data.models.find((x) => x.id === st.id);
     const openVocab = () => !!modelOf().open_vocabulary;   // looks for the classes by name: no mapping (#625)
-    const licenceOf = () => modelOf().licence || null;   // YOLO-World: the Ultralytics licence, as for training (#213)
     const choices = el('div', { class: 'md-public-list', role: 'radiogroup', 'aria-label': t('md.public_model') });
     const note = el('textarea', { id: 'md-public-note', rows: '2', maxlength: '500' });
     const save = el('button', { type: 'submit', class: 'btn primary' }, t('md.public_add'));
@@ -297,9 +295,7 @@ export function modelsPanel(page) {
     const licence = el('p', { class: 'hint' });
     function drawMapping() {
       fill(mapField, el('legend', null, t('md.mapping')), openVocab() ? el('p', { class: 'hint md-open-vocab' }, tn('md.public_open_vocab', data.project_classes.length)) : editor.node);
-      const lic = licenceOf();
-      licence.textContent = lic ? `${t('md.public_license_agpl', { name: lic.name })}${lic.accepted ? '' : ` ${t('md.public_license_ask', { name: lic.name })}`}`
-        : t(publicLicenceKey(modelOf()));
+      licence.textContent = t(publicLicenceKey(modelOf()));
     }
     drawMapping();
     const dlg = el('dialog', { class: 'dialog wide', 'aria-labelledby': 'md-pub-t' },
@@ -317,15 +313,6 @@ export function modelsPanel(page) {
       if (!openVocab() && showClash()) return;
       const mapping = openVocab() ? {} : editor.mapping();
       if (!openVocab() && !Object.keys(mapping).length) { err.textContent = t('md.mapping_empty'); err.hidden = false; return; }
-      const lic = licenceOf();
-      if (lic && !lic.accepted) {   // accepted first, then added at once
-        openLicence(lic, () => {
-          data.models.forEach((m) => { if (m.licence && m.licence.id === lic.id) m.licence.accepted = true; });
-          drawMapping();
-          dlg.querySelector('form').requestSubmit();
-        });
-        return;
-      }
       save.disabled = true;
       try {
         const m = await api('POST', `/projects/${projectId}/models/public`, { json: { public: st.id, mapping, note: note.value } });

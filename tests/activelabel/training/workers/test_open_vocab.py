@@ -4,8 +4,6 @@ Nothing is downloaded: every network is built from a small configuration, with a
 letters. The tests need torch and transformers (they are skipped without them).
 """
 
-from types import SimpleNamespace
-
 import pytest
 from PIL import Image
 from tiny_hf import tiny_grounding_dino, tiny_owl
@@ -25,7 +23,7 @@ def test_a_builder_names_an_architecture_and_a_checkpoint(ov):
         "owlv2",
         "google/owlv2-base-patch16-ensemble",
     )
-    for bad in ("owlv2", "detr:facebook/detr-resnet-50", "grounding_dino:"):
+    for bad in ("owlv2", "detr:facebook/detr-resnet-50", "grounding_dino:", "yolo_world:yolov8s-worldv2.pt"):
         with pytest.raises(ValueError, match="Unknown open-vocabulary model"):
             ov.split_builder(bad)
 
@@ -117,79 +115,3 @@ def test_open_engine_loads_the_checkpoint_of_the_builder(ov, monkeypatch):
     monkeypatch.setattr(ov, "transformers", None)
     with pytest.raises(ImportError, match="transformers is not installed"):
         ov.open_engine("owlv2:google/owlv2-base-patch16-ensemble", ["cat"], "cpu", 0.1)
-
-
-# -- YOLO-World through Ultralytics (#625 part 2) -----------------------------------------------------------
-
-
-class _FakeWorld:
-    """Ultralytics' ``YOLOWorld``: its network finds one box of the last class in the centre of the input."""
-
-    def __init__(self, weights):
-        self.weights, self.classes, self.device = weights, [], None
-        self.model = self
-
-    def set_classes(self, classes):
-        self.classes = list(classes)
-
-    def float(self):
-        return self
-
-    def eval(self):
-        return self
-
-    def to(self, device):
-        self.device = device
-        return self
-
-    def __call__(self, x):
-        out = x.new_zeros((1, 4 + len(self.classes), 2))  # one column per anchor: cx, cy, w, h, scores
-        out[0, :4, 0] = x.new_tensor([320.0, 320.0, 64.0, 128.0])
-        out[0, 3 + len(self.classes), 0] = 0.8
-        out[0, 4, 1] = 0.01  # below the floor
-        return out, None
-
-
-@pytest.fixture(scope="module")
-def world():
-    return load_worker("open_vocab")  # no transformers needed
-
-
-def test_yolo_world_looks_for_the_queries_as_its_classes(world, monkeypatch):
-    made = []
-    fake = SimpleNamespace(YOLOWorld=lambda weights: made.append(_FakeWorld(weights)) or made[-1])
-    monkeypatch.setattr(world, "ultralytics", fake)
-    assert world.split_builder("yolo_world:yolov8s-worldv2.pt") == ("yolo_world", "yolov8s-worldv2.pt")
-    engine = world.open_engine("yolo_world:yolov8s-worldv2.pt", ["cat", "traffic light"], "cpu", 0.1)
-    (net,) = made
-    assert (net.weights, net.classes, net.device) == ("yolov8s-worldv2.pt", ["cat", "traffic light"], "cpu")
-    assert not engine.native_tta  # Ultralytics' augment does nothing for YOLO-World: predict.py flips
-    found = engine.run(Image.new("RGB", (1280, 640)))  # letterbox: half size, 160 px of padding above
-    assert found["labels"] == [2] and found["scores"] == [pytest.approx(0.8)]
-    assert found["boxes"][0] == pytest.approx([576.0, 192.0, 704.0, 448.0])
-    two = world.open_engine(
-        "yolo_world:yolov8s-worldv2.pt", ["a cat", "cat", "traffic light"], "cpu", 0.1, [0, 0, 1]
-    )
-    assert two.count == 2 and two.run(Image.new("RGB", (1280, 640)))["labels"] == [2]  # the class of the text
-    with pytest.raises(ValueError, match="at least one class"):
-        world.open_engine("yolo_world:yolov8s-worldv2.pt", [], "cpu", 0.1)
-    monkeypatch.setattr(world, "ultralytics", None)
-    with pytest.raises(ImportError, match="ultralytics is not installed"):
-        world.open_engine("yolo_world:yolov8s-worldv2.pt", ["cat"], "cpu", 0.1)
-
-
-def test_a_real_yolo_world_built_from_its_configuration_runs(world, monkeypatch):
-    """Ultralytics' YOLO-World v2 S without weights; random text features stand in for CLIP (no download)."""
-    ultralytics = pytest.importorskip("ultralytics")
-    tasks = pytest.importorskip("ultralytics.nn.tasks")
-    torch = world.torch
-    monkeypatch.setattr(
-        tasks.WorldModel,
-        "get_text_pe",
-        lambda self, text, **kwargs: torch.randn(1, len(text), 512),
-    )
-    monkeypatch.setattr(world, "ultralytics", ultralytics)
-    engine = world.open_engine("yolo_world:yolov8s-worldv2.yaml", ["cat", "dog"], "cpu", 0.0)
-    found = engine.run(Image.new("RGB", (96, 64), (90, 140, 200)))
-    assert found["boxes"] and set(found["labels"]) <= {1, 2}
-    assert len(found["boxes"]) == len(found["labels"]) == len(found["scores"])

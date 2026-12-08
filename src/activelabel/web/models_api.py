@@ -18,11 +18,9 @@ from activelabel.curation import evaluation_job
 from activelabel.jobs.jobs import QUEUED, RUNNING
 from activelabel.preannotate import PreannotationStore
 from activelabel.training import own_checks, own_models
-from activelabel.training.licences import LicenceNotAccepted, LicenceStore, licences_of_packages
 from activelabel.training.models import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.processes import RunnerError
 from activelabel.training.public_models import (
-    PublicModel,
     get_public,
     public_for,
     suggest_mapping,
@@ -163,20 +161,6 @@ def _own_view(state: AppState, project_id: int, card: dict[str, Any], classes: l
     }
 
 
-def _public_licence(state: AppState, model: PublicModel) -> dict[str, Any] | None:
-    """The licence a public model needs accepted (YOLO-World: Ultralytics, AGPL-3.0, #213), with its state.
-
-    Args:
-        state: The shared state of the application.
-        model: The public model.
-
-    Returns:
-        ``{id, name, package, url, accepted, accepted_at}``, or ``None`` when it needs none.
-    """
-    needed = {licence.id for licence in licences_of_packages(model.packages)}
-    return next((e for e in LicenceStore(state.settings.workspace).status() if e["id"] in needed), None)
-
-
 @router.get("/projects/{project_id}/models/public-catalog")
 def public_catalog(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """Public pretrained models for this project's type, each with a suggested mapping to its classes.
@@ -186,15 +170,13 @@ def public_catalog(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        ``{models, project_classes}``: the public models for the project type, each with a suggested mapping
-        and the ``licence`` it needs accepted (``None`` when none, see :func:`_public_licence`).
+        ``{models, project_classes}``: the public models for the project type, each with a suggested mapping.
     """
     project = state.project(project_id)
     classes = list(project.classes)
     return {
         "models": [
-            {**m.as_dict(), "suggested": suggest_mapping(m, classes), "licence": _public_licence(state, m)}
-            for m in public_for(project.task.value)
+            {**m.as_dict(), "suggested": suggest_mapping(m, classes)} for m in public_for(project.task.value)
         ],
         "project_classes": classes,
     }
@@ -213,8 +195,7 @@ def add_public_model(project_id: int, body: PublicModelBody, state: AppState = S
         The new model.
 
     Raises:
-        ApiError: unknown model (404); another project type, a bad mapping or a licence not accepted yet
-            (400, ``licence_not_accepted`` for YOLO-World before the Ultralytics licence, #213).
+        ApiError: unknown model (404); another project type or a bad mapping (400).
     """
     project = state.project(project_id)
     model = get_public(body.public)
@@ -224,10 +205,6 @@ def add_public_model(project_id: int, body: PublicModelBody, state: AppState = S
         raise ApiError(
             400, "public_model_wrong_type", "This public model does not make the labels this project uses."
         )
-    try:
-        LicenceStore(state.settings.workspace).require(licences_of_packages(model.packages))
-    except LicenceNotAccepted as error:
-        raise bad_request(error) from None
     try:
         return ModelStore(state.store.dir(project_id)).add_public(
             body.public, body.mapping, list(project.classes), body.note

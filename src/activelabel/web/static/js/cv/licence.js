@@ -1,6 +1,5 @@
 // @ts-check
-/* The dialog of the licence of a family of models that asks for one to be accepted (Ultralytics, AGPL-3.0); the
- * Training and Models steps both open it. */
+/* The dialog of the licence of a family of models that asks for one to be accepted (Ultralytics, AGPL-3.0). */
 import { api } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, externalLink, icon } from '../shell/dom.js';
@@ -9,8 +8,7 @@ import { toast, toastError } from '../shell/toast.js';
 
 /**
  * The dialog that explains what accepting the AGPL-3.0 licence of Ultralytics means, in plain words, with the link
- * to its text and an explicit confirmation (#213). Asked for before a training with its family and before the public
- * YOLO-World models (#625).
+ * to its text and an explicit confirmation (#213). Asked for before a training with its family.
  * @param {{id: string, name: string, package: string, url: string}} licence The licence the server describes.
  * @param {(saved: object) => void} onAccepted Called with the licence as the server keeps it, once it is accepted.
  * @returns {void}

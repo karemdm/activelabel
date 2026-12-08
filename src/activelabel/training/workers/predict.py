@@ -24,7 +24,7 @@ weights, the photo letterboxed to its input. A public Mask R-CNN (instance masks
 open-vocabulary public model (#625) has ``queries`` (the
 texts to look for: the project classes as typed, or the texts written for them) and ``query_classes`` (the
 class of each text; older specs: the query itself) in its ``public`` part: ``open_vocab.py`` downloads it from
-the Hugging Face Hub (YOLO-World: through Ultralytics) and runs it as an engine whose labels are the classes
+the Hugging Face Hub and runs it as an engine whose labels are the classes
 (the texts of a class are merged back into it).
 For a model trained elsewhere (an own model, #728) the spec has ``own`` instead (see ``own_model.py``): the
 file is read safely, an ``inspected`` event (``found``, ``needs``) says what it holds, and its ``mapping``
