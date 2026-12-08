@@ -5,6 +5,11 @@
    over, the node left the page or the server keeps failing. */
 import { onConnection } from './online.js';
 
+/** Whether a job (or a run, a search, an analysis) is waiting or going: its `status` is `queued` or `running`.
+ *  @param {{status?: string}|null|undefined} job What the server reports; nothing counts as not active.
+ *  @returns {boolean} True while there is work to follow. */
+export const isActiveJob = (job) => !!job && (job.status === 'queued' || job.status === 'running');
+
 /**
  * Makes a poller around a function that reads the state once.
  *

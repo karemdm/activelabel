@@ -13,14 +13,14 @@ import { runLabels } from './run_labels.js';
 import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
 import { modelCompare } from './model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
-import { deviceName } from './names.js';
+import { deviceName, metricName, startName } from './names.js';
 import { segModeOf, trainKinds } from './seg_mode.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
 import { copyText } from '../shell/features.js';
 import { I18N, LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, fmtMetric, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
-import { poll } from '../shell/poll.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
 
@@ -152,7 +152,6 @@ export function trainingPanel(page) {
   const cmpBarBox = el('div', { class: 'cmp-bar-box' });
   const cmpBox = el('div', { class: 'cmp-box' });
   const announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
-  const ACTIVE = (r) => r.status === 'queued' || r.status === 'running';
   let runs = [];
   let catalog = null;
   let quiet = false;   // set by `load(true)`: the read does not toast its error
@@ -166,8 +165,6 @@ export function trainingPanel(page) {
     return catalog;
   }
   const modelOf = (id) => ((catalog && catalog.models) || []).find((m) => m.id === id);
-  const metricName = (m) => tr(`tr.metric.${m}`, tr(`tr.col.${m}`, String(m).replace(/_/g, ' ')));
-  const startName = (s) => tr(`tr.start_${s}`, s);
   const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
   const choiceName = (c) => tr(`tr.opt.${c}`, String(c));
   const fmtVal = (v) => (typeof v === 'number' ? fmtMetric(v) : String(v));
@@ -245,7 +242,7 @@ export function trainingPanel(page) {
     if (lastText.get(r.number) === text) return;
     const first = !lastText.has(r.number);
     lastText.set(r.number, text);
-    if (!first || ACTIVE(r)) announcer.textContent = `${t('tr.run_n', { n: r.number })}: ${text}`;
+    if (!first || isActiveJob(r)) announcer.textContent = `${t('tr.run_n', { n: r.number })}: ${text}`;
   }
 
   /* a run's failure and warnings in the interface language, by their codes; the server's own words for a run made
@@ -332,10 +329,10 @@ export function trainingPanel(page) {
           ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('star', 14), t('md.saved_as', { n: r.model_number }))
           : null,
         r.status === 'done' && !r.model_number ? saveButton : null,
-        ACTIVE(r) ? act('cancel', t('tr.cancel'), () => cancelRun(r), 'danger-outline') : null,
+        isActiveJob(r) ? act('cancel', t('tr.cancel'), () => cancelRun(r), 'danger-outline') : null,
         resumable(r) ? el('button', { type: 'button', class: 'btn small', 'data-act': 'resume', title: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: once(() => resumeRun(r)) }, t('tr.resume')) : null,
         r.config_error ? null : repeatButton(r),
-        ACTIVE(r) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('tr.delete_aria', { n: r.number }), title: t('tr.delete'), onclick: () => removeRun(r) }, icon('trash', 18))));
+        isActiveJob(r) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('tr.delete_aria', { n: r.number }), title: t('tr.delete'), onclick: () => removeRun(r) }, icon('trash', 18))));
   }
 
   // ---------------------------------------------------------------- the runs as a table, or as cards (#866)
@@ -563,15 +560,15 @@ export function trainingPanel(page) {
       loaded = true;
     } catch (err) {
       if (!quiet && !loaded) toastError(err);
-      return runs.some(ACTIVE);
+      return runs.some(isActiveJob);
     }
     ctx.runs = runs;
     ctx.runCount = runs.length;
-    ctx.runActive = runs.filter(ACTIVE).length;
+    ctx.runActive = runs.filter(isActiveJob).length;
     runs.forEach(announce);
     if (node.isConnected) draw();
     renderStepper();
-    return runs.some(ACTIVE);
+    return runs.some(isActiveJob);
   }
   const poller = poll(read, { every: 2000, tries: Infinity });
   const load = (isQuiet = false) => { quiet = isQuiet; return poller.start(); };
@@ -1539,7 +1536,7 @@ export function trainingPanel(page) {
     }
 
     function progressBlock(r) {
-      if (!ACTIVE(r)) return el('div', null, r.status === 'failed' && runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, runError(r))) : null, warningsBlock(r));
+      if (!isActiveJob(r)) return el('div', null, r.status === 'failed' && runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, runError(r))) : null, warningsBlock(r));
       const pct = percentOf(r);
       return el('div', { class: 'tr-live' },
         el('p', { class: 'tr-live-line' }, el('strong', null, phaseText(r)), r.message ? el('span', { class: 'muted' }, ` · ${r.message}`) : null),
@@ -1574,13 +1571,13 @@ export function trainingPanel(page) {
       const perCombo = kids.filter((c) => c.combo === kids[0].combo).length;
       const sized = names.includes('model') && !!res.ranking;   // models compared: their size in millions of parameters
       const rankedBy = (res.ranking && res.selection) || metric;   // several regression targets: their normalised error (#885)
-      const shown = childSel || (ACTIVE(r) ? r.current : r.best_child);
+      const shown = childSel || (isActiveJob(r) ? r.current : r.best_child);
       /* the row whose curves are shown says so with a label, not a filled button (#336); the others offer theirs */
       const viewBtn = (id, label) => (shown === id
         ? el('span', { class: 'tr-badge tr-showing', 'data-act': 'showing' }, icon('chart', 14), t('tr.showing'))
         : el('button', {
           type: 'button', class: 'btn small', 'data-act': 'show-curves', 'aria-label': t('tr.show_curves_of', { name: label }),
-          onclick: () => showChild(id === (ACTIVE(r) ? r.current : r.best_child) ? null : id) }, t('tr.show_curves')));
+          onclick: () => showChild(id === (isActiveJob(r) ? r.current : r.best_child) ? null : id) }, t('tr.show_curves')));
       const head = el('tr', null,
         el('th', { scope: 'col' }, '#'),
         ...names.map((k) => el('th', { scope: 'col' }, columnName(k))),
@@ -1632,12 +1629,12 @@ export function trainingPanel(page) {
     function viewingNote(r) {
       const kids = r.children || [];
       if (!kids.length) return null;
-      const id = childSel || (ACTIVE(r) ? r.current : r.best_child);
+      const id = childSel || (isActiveJob(r) ? r.current : r.best_child);
       const c = kids.find((x) => x.id === id);
       if (!c) return null;
-      const key = childSel ? 'tr.viewing' : ACTIVE(r) ? 'tr.viewing_current' : 'tr.viewing_best';
+      const key = childSel ? 'tr.viewing' : isActiveJob(r) ? 'tr.viewing_current' : 'tr.viewing_best';
       return el('p', { class: 'tr-viewing' }, icon('chart', 16), el('span', null, t(key, { name: childLabel(c) })),
-        childSel ? el('button', { type: 'button', class: 'btn small', onclick: () => showChild(null) }, t(ACTIVE(r) ? 'tr.view_current' : 'tr.view_best')) : null);
+        childSel ? el('button', { type: 'button', class: 'btn small', onclick: () => showChild(null) }, t(isActiveJob(r) ? 'tr.view_current' : 'tr.view_best')) : null);
     }
 
     function chartsBlock(r) {
@@ -1711,7 +1708,7 @@ export function trainingPanel(page) {
       }
       if (!dlg.isConnected) return false;
       render();
-      return ACTIVE(data);
+      return isActiveJob(data);
     }
     const poller = poll(read, { every: 2000, node: dlg });
     const refresh = () => poller.start();
@@ -1760,7 +1757,7 @@ export function trainingPanel(page) {
       runs = (await api('GET', `/projects/${projectId}/runs`)).runs || [];
       ctx.runs = runs;
       ctx.runCount = runs.length;
-      ctx.runActive = runs.filter(ACTIVE).length;
+      ctx.runActive = runs.filter(isActiveJob).length;
       renderStepper();
     } catch (err) { /* the status stays "no runs" */ }
   };

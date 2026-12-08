@@ -13,6 +13,19 @@ export const SKIP_FILES = new Set(['.ds_store', 'thumbs.db']);
 
 export const taskName = (task) => tr(`task.${task}`, task || '?');
 
+/** The number of series colours the folds of a k-fold split cycle through (`fold-0` to `fold-5` in the CSS). */
+export const FOLD_COLOURS = 6;
+
+/** The text of a training metric key, in the interface language (the key itself, spaced, when it has no text).
+ *  @param {string} m The metric key, such as `map50` or `top1`.
+ *  @returns {string} The name to show. */
+export const metricName = (m) => tr(`tr.metric.${m}`, tr(`tr.col.${m}`, String(m || '').replace(/_/g, ' ')));
+
+/** The text of the way a run starts (from scratch, pretrained, from a saved model).
+ *  @param {string} s The start key.
+ *  @returns {string} The name to show. */
+export const startName = (s) => tr(`tr.start_${s}`, s);
+
 export const issueName = (issue) => tr(`issue.${issue}`, issue);
 
 /* one image's tag (singular: "Blurry" / "Borrada") */

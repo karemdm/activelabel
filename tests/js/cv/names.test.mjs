@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const names = await import('../../../src/activelabel/web/static/js/cv/names.js');
 
-const { TASKS, ISSUES, SKIP_FILES, taskName, issueName, issueTag, partName, taskPicker, taskBadge, nextTaskNumber } = names;
+const { FOLD_COLOURS, metricName, startName, TASKS, ISSUES, SKIP_FILES, taskName, issueName, issueTag, partName, taskPicker, taskBadge, nextTaskNumber } = names;
 
 setMessages({
   'task.detection': 'Detection', 'task.detection.help': 'Boxes', 'issue.blurry': 'Blurry images', 'tag.dark': 'Dark',
@@ -108,4 +108,18 @@ test('#1080: the Segmentation card describes regions by class in a semantic proj
   assert.equal(help(), 'Outline of each object');
   assert.match(taskBadge('segmentation', 'semantic').textContent, /Segmentation · Regions/);
   assert.equal(taskBadge('segmentation').textContent, 'Segmentation');
+});
+
+test('metricName: the metric text, else the column text, else the key spaced; startName: the text, else the key', () => {
+  setMessages({ 'tr.metric.map50': 'mAP50', 'tr.col.epochs': 'Epochs', 'tr.start_scratch': 'From scratch' }, 'en');
+  assert.equal(metricName('map50'), 'mAP50');
+  assert.equal(metricName('epochs'), 'Epochs');
+  assert.equal(metricName('top_5_acc'), 'top 5 acc');
+  assert.equal(metricName(null), '');
+  assert.equal(startName('scratch'), 'From scratch');
+  assert.equal(startName('other'), 'other');
+});
+
+test('FOLD_COLOURS: the folds cycle through six series colours', () => {
+  assert.equal(FOLD_COLOURS, 6);
 });

@@ -4,6 +4,7 @@
 import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
+import { metricName, startName } from './names.js';
 import { modelName } from './model_picker.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
 import { openLicence } from './training.js';
@@ -52,8 +53,6 @@ export function modelsPanel(page) {
     worst: (ids, n) => { ctx.panels.images.showIds(ids, n); showTab('images', true); },
     openApp: (result) => openApp(page, result),
   };
-  const metricName = (m) => tr(`tr.metric.${m}`, String(m).replace(/_/g, ' '));
-  const startName = (s) => tr(`tr.start_${s}`, s);
   /* the catalogue's name first, in the one style of every screen (#668); a public or own model keeps its own */
   const archName = (m) => (isOwn(m) ? m.label : labels[m.model]) || m.label || m.model;
   const isPublic = (m) => m.source === 'public';

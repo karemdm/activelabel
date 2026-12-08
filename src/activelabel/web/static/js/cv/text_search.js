@@ -8,10 +8,9 @@ import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/feat
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
-import { poll } from '../shell/poll.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
-const ACTIVE = (s) => !!s && (s.status === 'queued' || s.status === 'running');
 export const COUNTS = [24, 48, 96, 200];           // images a search keeps in the grid
 export const MAX_TEXT = 200;                       // characters of a description or a template (the server's limit)
 export const SEARCH_VIEW = 'curation - text search';
@@ -77,10 +76,10 @@ export function textSearchBlock(page) {
     if (template == null) template = (data.zero_shot && data.zero_shot.template) || data.available.template || '';
     if (!query && data.search) query = data.search.asked || data.search.query || '';
     const search = data.search || {};
-    if (ACTIVE({ status: was }) && search.status === 'done' && search.query) setFilter({ textQuery: search.query, textCount: count });  // a new result: show it
+    if (isActiveJob({ status: was }) && search.status === 'done' && search.query) setFilter({ textQuery: search.query, textCount: count });  // a new result: show it
     else if (filter && !data.available.ready) setFilter(null);   // the map changed: nothing left to show
     draw();
-    return ACTIVE(data.search) || ACTIVE(data.zero_shot);
+    return isActiveJob(data.search) || isActiveJob(data.zero_shot);
   }
   const poller = poll(read, { every: 1500, node });
   const load = () => poller.start();
@@ -140,7 +139,7 @@ export function textSearchBlock(page) {
 
   function searchPart() {
     const search = data.search || {};
-    const active = ACTIVE(search);
+    const active = isActiveJob(search);
     const input = el('input', { id: 'ts-query', type: 'text', value: query, maxlength: String(MAX_TEXT), autocomplete: 'off', placeholder: t('ts.query_placeholder'), oninput: (e) => { query = e.target.value; } });
     const countSel = el('select', { id: 'ts-count', class: 'tr-select', onchange: (e) => {
       count = Number(e.target.value);
@@ -171,7 +170,7 @@ export function textSearchBlock(page) {
     const zs = data.zero_shot || {};
     const classes = data.available.classes || [];
     if (!classes.length) return el('div', { class: 'ts-part' }, el('h4', null, t('ts.zs_title')), el('p', { class: 'hint' }, t('ts.zs_needs_classes')));
-    const active = ACTIVE(zs);
+    const active = isActiveJob(zs);
     const input = el('input', { id: 'ts-template', type: 'text', value: template || '', maxlength: String(MAX_TEXT), autocomplete: 'off', oninput: (e) => { template = e.target.value; } });
     const status = statusText(zs, 'zs');
     const summary = zs.summary || [];

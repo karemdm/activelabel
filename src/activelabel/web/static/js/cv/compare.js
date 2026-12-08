@@ -4,13 +4,13 @@
  * row highlighted. The classes whose value is 0 (or missing) in every chosen column are folded away. */
 import { el, icon } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
-import { fmtBytes, fmtMetric, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtBytes, fmtMetric, num, t, tn } from '../shell/i18n.js';
+import { metricName } from './names.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
 /** Rows whose best value is the lowest: the loss and the error metrics (catalog.LOWER_IS_BETTER, #619). */
 export const LOWER_IS_BETTER = ['loss', 'mae', 'rmse'];
 
-const metricName = (m) => tr(`tr.metric.${m}`, tr(`tr.col.${m}`, String(m).replace(/_/g, ' ')));
 
 /** The rows of a comparison of `cols`, read through `resultsOf(col)` (an object with `val` and `test` parts).
  *  `sizeOf(col)`, when given, adds a size row. Returns `{ groups, zeroClasses }`: `groups` is a list of

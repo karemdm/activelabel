@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { poll } from '../../../src/activelabel/web/static/js/shell/poll.js';
+import { isActiveJob, poll } from '../../../src/activelabel/web/static/js/shell/poll.js';
 import { setConnected } from '../../../src/activelabel/web/static/js/shell/online.js';
 
 const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, document: globalThis.document };
@@ -184,4 +184,13 @@ test('#868: a loop waiting after failed reads reads at once when the server is b
   setConnected(true);
   await tick();
   assert.equal(n, 2);
+});
+
+test('isActiveJob: queued and running are active, anything else (and nothing) is not', () => {
+  assert.equal(isActiveJob({ status: 'queued' }), true);
+  assert.equal(isActiveJob({ status: 'running' }), true);
+  assert.equal(isActiveJob({ status: 'done' }), false);
+  assert.equal(isActiveJob({}), false);
+  assert.equal(isActiveJob(null), false);
+  assert.equal(isActiveJob(undefined), false);
 });

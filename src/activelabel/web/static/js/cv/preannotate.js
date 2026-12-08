@@ -1,12 +1,12 @@
 // @ts-check
 /* Pre-annotation, a tab of the Annotations step: run a saved or public model on the images and review the
  * result. */
-import { deviceName } from './names.js';
+import { deviceName, metricName } from './names.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
-import { poll } from '../shell/poll.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { blockedState } from '../shell/widgets.js';
 
@@ -86,8 +86,6 @@ export function preannotateBlock(page, hooks) {
   let sig = '';
   let wasActive = false;
   let seenRun = null;
-  const ACTIVE = (r) => r.status === 'queued' || r.status === 'running';
-  const metricName = (m) => tr(`tr.metric.${m}`, String(m || '').replace(/_/g, ' '));
 
   /* where the model runs (#553): the devices of the training environment, read once; the list keeps auto and CPU
      when the environment cannot be read */
@@ -113,7 +111,7 @@ export function preannotateBlock(page, hooks) {
     loadDevices();
     data = await api('GET', `/projects/${projectId}/preannotations`);
     if (seenRun == null) seenRun = ((data.runs || [])[0] || {}).number || 0;   // runs before this visit are history
-    const active = (data.runs || []).some(ACTIVE);
+    const active = (data.runs || []).some(isActiveJob);
     if (wasActive && !active) hooks.changed();
     wasActive = active;
     draw();
@@ -180,7 +178,7 @@ export function preannotateBlock(page, hooks) {
     const task = tasks.find((x) => x.id === form.task);
     const model = models.find((m) => m.number === form.model);
     const n = task ? task[form.scope] || 0 : 0;
-    const running = (data.runs || []).find(ACTIVE);
+    const running = (data.runs || []).find(isActiveJob);
     /* a saved model this version no longer knows is listed, disabled, and says why */
     const gone = (data.models || []).filter((m) => m.missing);
     const modelSel = el('select', { id: 'pre-model', class: 'tr-select', 'aria-describedby': [model && model.value != null ? 'pre-model-detail' : null, model && model.open_vocabulary ? 'pre-model-open' : null, gone.length ? 'pre-model-hint' : null].filter(Boolean).join(' ') || null, onchange: (e) => { form.model = Number(e.target.value); form.query = ''; draw(true); } },
@@ -499,7 +497,7 @@ export function preannotateBlock(page, hooks) {
     const runs = data.runs || [];
     if (!runs.length) return null;
     const status = (r) => {
-      if (ACTIVE(r)) return t(r.status === 'queued' ? 'pre.queued' : 'pre.running', { done: num(r.done || 0), total: num(r.total || 0) });
+      if (isActiveJob(r)) return t(r.status === 'queued' ? 'pre.queued' : 'pre.running', { done: num(r.done || 0), total: num(r.total || 0) });
       if (r.status === 'done') {
         const c = r.counts || {};
         if (!c.images && c.empty && r.threshold != null) return t('pre.result_none', { v: nf3.format(r.threshold) });   // the model was never that sure
@@ -530,7 +528,7 @@ export function preannotateBlock(page, hooks) {
     if (!force && s2 === sig) return;
     const typing = document.activeElement && node.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && /** @type {HTMLInputElement} */ (document.activeElement).type === 'number';
     if (!force && typing) {   // a value being typed is not replaced: only the progress line changes
-      const running = (data.runs || []).find(ACTIVE);
+      const running = (data.runs || []).find(isActiveJob);
       const line = node.querySelector('.pre-live');
       if (line && running) line.replaceWith(liveLine(running));
       return;

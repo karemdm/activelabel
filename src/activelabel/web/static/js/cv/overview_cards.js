@@ -6,15 +6,15 @@
  * ctx.jobs: the training going on (or the last one) with a mini curve of its validation metric, and the newest
  * jobs of the project. Each card leads to its step and says it briefly when it has nothing. */
 import { barList, SHOWN } from './distributions.js';
-import { issueName, ISSUES, partName } from './names.js';
+import { FOLD_COLOURS, issueName, ISSUES, partName } from './names.js';
 import { isOwn } from './own_model.js';
 import { classColour } from './viewer_labels.js';
 import { el, icon } from '../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../shell/i18n.js';
+import { isActiveJob } from '../shell/poll.js';
 import { emptyState, statusBadge } from '../shell/widgets.js';
 
 export const CARD_ROWS = 3;   // the newest versions and the models a card lists; the step has them all
-const FOLD_COLOURS = 6;       // --series colours of the folds, as in the Data split step (ds-fold-0..5)
 const percent = (part, whole) => (whole > 0 ? `${nf1.format((part / whole) * 100)}%` : '—');
 
 /**
@@ -212,7 +212,6 @@ export function modelsCard(models, counts, showTab) {
   return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map(modelRow)));
 }
 
-const RUN_ACTIVE = (r) => r.status === 'queued' || r.status === 'running';
 const SVG = 'http://www.w3.org/2000/svg';
 const SPARK = { w: 160, h: 40, pad: 3 };   // the box of the mini curve, in its own units
 
@@ -223,7 +222,7 @@ const SPARK = { w: 160, h: 40, pad: 3 };   // the box of the mini curve, in its 
  */
 export function shownRun(runs) {
   if (!runs || !runs.length) return null;
-  return runs.find(RUN_ACTIVE) || runs[0];
+  return runs.find(isActiveJob) || runs[0];
 }
 
 /** The metric of a run: the one its configuration chose, else the one of its results. */

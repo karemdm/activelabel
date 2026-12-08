@@ -9,10 +9,9 @@ import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
-import { poll } from '../shell/poll.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
-const ACTIVE = (job) => !!job && (job.status === 'queued' || job.status === 'running');
 
 /** The line that says where the last job is (empty when there is nothing to say). */
 export function statusText(job) {
@@ -52,7 +51,7 @@ export function boxMasksBlock(page, hooks) {
     try {
       data = await api('GET', `/projects/${projectId}/box-masks`);
     } catch (err) { toastError(err); return false; }
-    const active = ACTIVE(data.job);
+    const active = isActiveJob(data.job);
     if (wasActive && !active && data.job.status === 'done') hooks.changed();
     wasActive = active;
     draw();
@@ -99,7 +98,7 @@ export function boxMasksBlock(page, hooks) {
     const task = tasks.find((x) => x.id === form.task);
     const boxes = task ? task.boxes : 0;
     if (form.frames === null) form.frames = data.video_frames || 300;
-    const active = ACTIVE(data.job);
+    const active = isActiveJob(data.job);
     const taskSel = el('select', { id: 'bm-task', class: 'tr-select', disabled: active, onchange: (e) => { form.task = Number(e.target.value); draw(); } },
       ...tasks.map((x) => el('option', { value: String(x.id), selected: x.id === form.task }, `${x.name} · ${tn('bm.task_boxes', x.boxes)}`)));
     const modelSel = el('select', { id: 'bm-model', class: 'tr-select', disabled: active, onchange: (e) => { form.model = e.target.value; } },
