@@ -3,6 +3,7 @@
 import { checkClassFolders, classFoldersCard, mayHaveClassFolders } from './class_folders.js';
 import { CHUNK, JOB_SIZE_MAX, SKIP_FILES, jobSizeProblem } from './names.js';
 import { dropEntries, emptyReport, mergeReport, reportCard } from './upload_report.js';
+import { fmtClock, parseFrame } from './video_time.js';
 import { jobMessage } from '../integrations/tools.js';
 import { api, errorMessage } from '../shell/api.js';
 import { guardDialog, requestClose } from '../shell/dialogs.js';
@@ -232,21 +233,6 @@ export function newTaskDialog(page, { onTasksChanged, onClassesApplied }) {
   add(videoBox, vFile, vDrop, vUp, vSel, vRun);
   vFile.addEventListener('change', () => { pickVideo(vFile.files[0] || null); vFile.value = ''; });
 
-  const pad2 = (n) => String(n).padStart(2, '0');
-  const fmtClock = (sec) => {
-    const s = Math.max(0, Math.round(Number(sec) || 0));
-    const h = Math.floor(s / 3600);
-    return h ? `${h}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}` : `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
-  };
-  /** "120" -> frame 120; "1:30" or "01:02:03" -> frame at that time. null when invalid. */
-  function parseFrame(text, fps) {
-    const s = String(text).trim();
-    if (/^\d+$/.test(s)) return Number(s);
-    const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(s);
-    if (!m) return null;
-    const sec = Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
-    return Math.round(sec * fps);
-  }
   const vStart = el('input', { type: 'text', id: 'video-start', autocomplete: 'off', inputmode: 'text', 'aria-describedby': 'video-start-alt' });
   const vStop = el('input', { type: 'text', id: 'video-stop', autocomplete: 'off', inputmode: 'text', 'aria-describedby': 'video-stop-alt' });
   const vEvery = el('input', { type: 'number', id: 'video-every', min: '0', step: 'any', inputmode: 'decimal', value: '1' });
