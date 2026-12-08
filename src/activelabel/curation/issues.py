@@ -26,7 +26,7 @@ from activelabel.core.storage import read_json, write_json
 from activelabel.curation.quality import hamming
 from activelabel.curation.similarity import PAIR_LIMIT, SimilarityStore
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import is_preannotation, load_annotations_readonly
 
 DARK, BRIGHT, LOW_CONTRAST, BLURRY = "dark", "bright", "low_contrast", "blurry"

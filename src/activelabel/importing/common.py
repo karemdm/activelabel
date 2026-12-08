@@ -21,7 +21,7 @@ from activelabel.annotations.models import Problem
 from activelabel.annotations.validation import to_detection
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.ingest import IngestReport
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import AnnotationSet, Label, annotations_lock, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import MAX_DESCRIPTION, MAX_NAME, Project, ProjectStore, clean_classes

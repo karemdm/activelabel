@@ -82,7 +82,7 @@ from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.importing import common
 from activelabel.importing.common import RemoteNotFound
 from activelabel.importing.cvat_import import _Http
-from activelabel.jobs import check_cancelled, pause
+from activelabel.jobs.jobs import check_cancelled, pause
 from activelabel.labels.attributes import (
     AttributeSpec,
     AttributeValue,
@@ -169,7 +169,7 @@ def _sleep(seconds: float) -> None:
         seconds: How long to wait, in seconds.
 
     Raises:
-        Cancelled: the job running this wait was cancelled (:func:`activelabel.jobs.pause`).
+        Cancelled: the job running this wait was cancelled (:func:`activelabel.jobs.jobs.pause`).
     """
     pause(seconds)
 

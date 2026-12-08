@@ -1,0 +1,219 @@
+"""Where a video is cut into segments: time gaps, segment sizes and the frames of each piece."""
+
+from __future__ import annotations
+
+import math
+from bisect import bisect_left
+from pathlib import Path
+from typing import Any
+
+from activelabel.images.video import VideoStore
+
+SEGMENTS_PER_VIDEO = 10  # a split video gives at least about this many segments...
+MAX_SEGMENTS_PER_VIDEO = 20  # ...more when its classes need them (see _pieces), up to this...
+SEGMENT_MIN_FRAMES = 2  # ...of at least this many frames...
+SEGMENT_MAX_FRAMES = 30  # ...and at most this many (long videos give more segments)
+
+
+def _pieces(classes: int, smallest: float) -> int:
+    """How many segments a cut video aims at: enough for the smallest part to get one per class.
+
+    A part with share ``s`` gets about ``s`` of the segments; to hold ``classes`` classes that live in
+    different stretches of the video it needs ``classes`` segments, so ``classes / s`` in all (at least
+    ``SEGMENTS_PER_VIDEO``, at most ``MAX_SEGMENTS_PER_VIDEO``).
+
+    Args:
+        classes: number of classes in the frames of the video.
+        smallest: the smallest requested share of a part (0..1).
+
+    Returns:
+        The number of segments to aim at.
+    """
+    wanted = math.ceil(classes / smallest) if smallest > 0 else SEGMENTS_PER_VIDEO
+    return min(MAX_SEGMENTS_PER_VIDEO, max(SEGMENTS_PER_VIDEO, wanted))
+
+
+def _chunks(frames: int, pieces: int = SEGMENTS_PER_VIDEO) -> list[tuple[int, int]]:
+    """Bounds ``(start, stop)`` of the contiguous segments of a video with ``frames`` frames.
+
+    Length = ``frames / pieces`` rounded up, at least 2 and at most 30 frames (so a video gives about
+    ``pieces`` segments, more when it is long); a last piece of 1 frame joins the previous segment.
+
+    Args:
+        frames: number of frames of the video.
+        pieces: how many segments to aim at (see :func:`_pieces`).
+
+    Returns:
+        The ``(start, stop)`` frame positions of each segment (``stop`` excluded), in order.
+    """
+    length = min(SEGMENT_MAX_FRAMES, max(SEGMENT_MIN_FRAMES, -(-frames // pieces)))
+    out = [(a, min(frames, a + length)) for a in range(0, frames, length)]
+    if len(out) > 1 and out[-1][1] - out[-1][0] < SEGMENT_MIN_FRAMES:
+        out[-2:] = [(out[-2][0], frames)]
+    return out
+
+
+def _video_meta(project_dir: Path, tasks: list[Any]) -> tuple[dict[str, str], dict[str, float]]:
+    """Names and frame rates of the project's videos (``{id: name}``, ``{id: fps}``).
+
+    Args:
+        project_dir: folder of the project.
+        tasks: its tasks; a video missing from the store takes its frame rate from the task that
+            has it as ``source``.
+
+    Returns:
+        The names and the frame rates, by video id.
+    """
+    names: dict[str, str] = {}
+    fps: dict[str, float] = {}
+    try:
+        for info in VideoStore(project_dir).list():
+            names[info.id] = info.name
+            fps[info.id] = info.fps
+    except Exception:  # noqa: BLE001 - no video store: names stay empty, fps comes from the tasks
+        pass
+    for task in tasks:
+        source = task.source or {}
+        video = str(source.get("video", ""))
+        if video and source.get("fps") and video not in fps:
+            fps[video] = float(source["fps"])
+    return names, fps
+
+
+def _gap_ids(
+    frames_of: dict[str, list[str]],
+    times: dict[str, float | None],
+    protected: set[str],
+    droppable: set[str],
+    seconds: dict[str, float],
+) -> dict[str, set[str]]:
+    """Per video, the droppable frames within its gap of a protected frame (needs every frame's time).
+
+    Args:
+        frames_of: video id -> its candidate frames.
+        times: image id -> time in its video in seconds (None = unknown).
+        protected: frames that keep their neighbourhood (val/test).
+        droppable: frames that may be left out (train or the folds).
+        seconds: video id -> its safety gap in seconds (absent, 0 or less = no frame is dropped).
+
+    Returns:
+        Video id -> the frames to leave out; videos with none, or with a frame of unknown time, are absent.
+    """
+    out: dict[str, set[str]] = {}
+    for video, ids in frames_of.items():
+        if seconds.get(video, 0.0) <= 0:
+            continue
+        at: dict[str, float] = {}
+        for i in ids:
+            t = times.get(i)
+            if t is None:
+                break
+            at[i] = t
+        if len(at) < len(ids):
+            continue  # no time for some frame: nothing to measure the gap with
+        near = sorted(at[i] for i in ids if i in protected)
+        drop: set[str] = set()
+        for i in ids if near else ():
+            if i not in droppable:
+                continue
+            k = bisect_left(near, at[i])
+            closest = min(abs(at[i] - near[j]) for j in (k - 1, k) if 0 <= j < len(near))
+            if closest <= seconds[video] + 1e-9:
+                drop.add(i)
+        if drop:
+            out[video] = drop
+    return out
+
+
+def _video_gaps(
+    frames_of: dict[str, list[str]],
+    times: dict[str, float | None],
+    duplicate_of: dict[str, str],
+    seconds: float,
+) -> dict[str, float]:
+    """The safety gap of each cut video, in seconds: never less than the requested one.
+
+    The gap grows to one frame interval (the median time between consecutive frames: a sparse video
+    still loses its direct neighbours) and to the longest time between two frames of the video that the
+    curation found to be near duplicates (scenes that barely change are guarded as far as they look the
+    same), but no more than a tenth of the video's duration, so every part keeps most of its frames.
+    ``seconds`` of 0 turns the gap off.
+
+    Args:
+        frames_of: video id -> its candidate frames, in time order.
+        times: image id -> time in its video in seconds (None = unknown).
+        duplicate_of: near-duplicate links (``duplicate -> kept``) of the curation.
+        seconds: the requested gap.
+
+    Returns:
+        Video id -> its gap (0 for a video with a frame of unknown time: no frame is dropped there).
+    """
+    out: dict[str, float] = {}
+    for video, ids in frames_of.items():
+        at = [times.get(i) for i in ids]
+        if seconds <= 0 or any(t is None for t in at):
+            out[video] = 0.0 if seconds > 0 else seconds  # no time for a frame: no gap is applied
+            continue
+        known = [float(t) for t in at if t is not None]
+        steps = sorted(b - a for a, b in zip(known, known[1:], strict=False) if b > a)
+        step = steps[len(steps) // 2] if steps else 0.0
+        members = set(ids)
+        spans = [
+            abs(float(times[a] or 0.0) - float(times[b] or 0.0))
+            for a, b in duplicate_of.items()
+            if a in members and b in members
+        ]
+        cap = (known[-1] - known[0]) / SEGMENTS_PER_VIDEO if len(known) > 1 else 0.0
+        out[video] = max(seconds, min(max([step, *spans]), max(cap, seconds)))
+    return out
+
+
+def _segments(
+    video: str, ids: list[str], segment_of: dict[str, tuple[str, int]], where: dict[str, dict[str, Any]]
+) -> list[tuple[list[str], dict[str, Any]]]:
+    """Segments of a cut video as ``(frames in time order, part key)``; every frame of one is in one part.
+
+    Args:
+        video: id of the video.
+        ids: its candidate frames, in time order.
+        segment_of: image id -> ``(video, segment number)``.
+        where: image id -> key of the part it is in (``{"part": ...}``, plus ``fold`` for a fold).
+
+    Returns:
+        One entry per segment, in segment order, with the part of its first frame.
+    """
+    found: dict[int, list[str]] = {}
+    for i in ids:
+        if i in segment_of and segment_of[i][0] == video:
+            found.setdefault(segment_of[i][1], []).append(i)
+    return [(images, where[images[0]]) for _, images in sorted(found.items())]
+
+
+def _seconds(record: Any, fps: dict[str, float]) -> float | None:
+    """The time of an image in its video (seconds), or None when it cannot be known.
+
+    Args:
+        record: the image's manifest record (``time``, ``frame`` and ``video`` are used).
+        fps: video id -> frames per second.
+
+    Returns:
+        Its ``time``, else its frame divided by the video's frame rate, else None.
+    """
+    if record.time is not None:
+        return float(record.time)
+    if record.frame is not None and fps.get(record.video):
+        return record.frame / fps[record.video]
+    return None
+
+
+def _frame_no(record: Any, position: int) -> int:
+    """The frame number of an image: the one in the manifest, or its position in the video's order.
+
+    Args:
+        record: the image's manifest record.
+        position: its position among the frames of its video.
+
+    Returns:
+        The frame number.
+    """
+    return position if record.frame is None else record.frame

@@ -1,0 +1,181 @@
+"""The stored dataset versions."""
+
+import json
+
+import pytest
+from dataset_cases import balanced, build, build_with, plan, video_case
+
+from activelabel.core.storage import write_json
+from activelabel.datasets.store import DatasetStore
+from activelabel.images.manifest import Manifest
+from activelabel.labels.model import Label, load_annotations, save_annotations
+from activelabel.workspace.projects import ProjectStore
+
+
+def test_store_versions_immutable_numbering_and_incomplete(tmp_path):
+    pdir, project = build(tmp_path, balanced(30))
+    store = DatasetStore(pdir)
+    assert store.versions() == []
+    first = store.create(plan(pdir, project), " first ")
+    second = store.create(plan(pdir, project, seed=3))
+    assert (first["version"], second["version"], first["note"]) == (1, 2, "first")
+    assert [v["version"] for v in store.versions()] == [2, 1]
+    stored = json.loads((pdir / "datasets" / "v1.json").read_text(encoding="utf-8"))
+    assert stored["fingerprint"] and stored["options"]["seed"] == 42 and stored["type"] == "detection"
+    # immutability: editing the annotations later leaves the stored copy alone
+    annotations = load_annotations(pdir)
+    annotations.images["i000"] = [Label("rare", bbox=[0, 0, 1, 1])]
+    save_annotations(pdir, annotations)
+    assert store.read(1)["labels"]["i000"][0]["label"] == "a"
+    assert "labels" not in store.get(1) and sum(store.get(1)["sizes"].values()) == 30
+    # numbers are never reused, even after deleting the newest
+    store.delete(2)
+    assert store.create(plan(pdir, project))["version"] == 3
+    store.delete(1)
+    assert [v["version"] for v in store.versions()] == [3]
+    with pytest.raises(KeyError):
+        store.get(1)
+    with pytest.raises(KeyError):
+        store.delete(1)
+    # incomplete: an image of the version leaves the project
+    assert store.get(3)["incomplete"] is False
+    Manifest(pdir).delete(["i000"])
+    assert store.get(3)["incomplete"] is True and store.versions()[0]["incomplete"] is True
+
+
+def test_stale_counts_labels_changed_after_the_version(tmp_path):
+    pdir, project = build(tmp_path, {**balanced(30), "bg": []}, tasks=None)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project, background=True))
+    fresh = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0}
+    assert store.get(1)["stale"] == fresh and store.versions()[0]["stale"] == fresh
+    annotations = load_annotations(pdir)
+    annotations.images["i000"] = [Label("rare", bbox=[0, 0, 1, 1])]  # changed
+    annotations.images["i001"].append(Label("a", bbox=[0, 0, 0.5, 0.5], score=0.9))  # a prediction: ignored
+    annotations.images["bg"] = [Label("b", bbox=[0, 0, 1, 1])]  # added
+    del annotations.images["i002"]  # removed
+    save_annotations(pdir, annotations)
+    expected = {"changed_images": 1, "added": 1, "removed": 1, "excluded": 0, "restored": 0}
+    assert store.versions()[0]["stale"] == expected and store.get(1)["stale"] == expected
+    assert store.create(plan(pdir, project, background=True))["stale"] == fresh
+    assert store.get(2)["stale"] == fresh and store.get(1)["stale"] == expected
+
+
+def test_excluding_or_restoring_images_makes_a_version_stale(tmp_path):
+    """Images left out or put back after a version count; a deleted image only makes it incomplete (#636)."""
+    pdir, project = build(tmp_path, balanced(30), tasks=None)
+    manifest = Manifest(pdir)
+    manifest.set_status(["i029"], "excluded")
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, project))
+    assert store.get(1)["stale"] == {
+        "changed_images": 0,
+        "added": 0,
+        "removed": 0,
+        "excluded": 0,
+        "restored": 0,
+    }
+    manifest.set_status(["i000", "i001"], "excluded")
+    manifest.set_status(["i029"], "active")
+    manifest.delete(["i002"])
+    stale = store.versions()[0]["stale"]
+    assert (stale["excluded"], stale["restored"], stale["removed"]) == (2, 1, 0)
+    assert store.get(1)["incomplete"] is True
+    manifest.set_status(["i000", "i001"], "active")
+    assert store.get(1)["stale"]["excluded"] == 0
+
+
+def test_image_ids_parts_and_folds(tmp_path):
+    pdir, project = build(tmp_path, balanced())
+    store = DatasetStore(pdir)
+    plain = store.create(plan(pdir, project))["version"]
+    assert len(store.image_ids(plain, "val")) == 20 and len(store.image_ids(plain)) == 100
+    with pytest.raises(ValueError):
+        store.image_ids(plain, fold=0)
+    with pytest.raises(ValueError):
+        store.image_ids(plain, "other")
+    kf = store.create(plan(pdir, project, kfold=4, split={"train": 0, "val": 0, "test": 20}))["version"]
+    assert len(store.image_ids(kf, "test")) == 20
+    val, train = store.image_ids(kf, "val", 1), store.image_ids(kf, "train", 1)
+    assert len(val) == 20 and len(train) == 60 and not set(val) & set(train)
+    assert store.image_ids(kf, fold=1) == val
+    with pytest.raises(ValueError):
+        store.image_ids(kf, "train")
+    with pytest.raises(ValueError):
+        store.image_ids(kf, "val", 4)
+
+
+def test_summary_keeps_the_video_report(tmp_path):
+    pdir, project = video_case(tmp_path)
+    store = DatasetStore(pdir)
+    made = store.create(plan(pdir, project))
+    assert made["videos"][0]["split"] and store.versions()[0]["videos"] == made["videos"]
+    assert any(w["code"] == "video_split" for w in made["warnings"])
+
+
+def test_leaks_of_a_cut_video_are_reported_in_the_preview_and_the_version(tmp_path):
+    videos = dict.fromkeys(balanced(), "v1")
+    pdir, project = build(tmp_path, balanced(), videos=videos, fps=1)
+    Manifest(pdir).update({i: {"phash": "0" * 16} for i in videos})  # every frame looks the same
+    p = plan(pdir, project, gap_seconds=0.5)
+    assert any(v["split"] for v in p.videos)
+    leaks = p.preview()["leaks"]
+    assert leaks["pairs"] > 0 and leaks["checked"] == ["exact", "phash"]
+    assert all(e["video"] and e["parts"][0] != e["parts"][1] for e in leaks["examples"])
+    assert {"code": "split_leaks", "pairs": leaks["pairs"], "images": leaks["images"]} in p.warnings
+    store = DatasetStore(pdir)
+    summary = store.create(p)
+    assert summary["leaks"] == leaks and store.get(summary["version"])["leaks"] == leaks
+    whole = plan(pdir, project, videos="whole", split={"train": 100, "val": 0, "test": 0})
+    assert whole.leaks["pairs"] == 0 and not [w for w in whole.warnings if w["code"] == "split_leaks"]
+
+
+def test_a_version_made_before_the_leak_check_has_no_report(tmp_path):
+    pdir, project = build(tmp_path, balanced(20))
+    store = DatasetStore(pdir)
+    number = store.create(plan(pdir, project))["version"]
+    path = pdir / "datasets" / f"v{number}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.pop("leaks")
+    write_json(path, data)
+    assert store.get(number)["leaks"] is None
+
+
+def test_a_pose_version_freezes_the_keypoint_schema_of_the_project(tmp_path):
+    def pose():
+        return [Label("a", bbox=[0, 0, 0.5, 0.5], keypoints=[[0.1 * k, 0.2, 2] for k in range(3)])]
+
+    pdir, project = build_with(tmp_path, "keypoints", {f"p{k:02d}": pose() for k in range(14)})
+    schema = {"names": ["nose", "l", "r"], "flip_pairs": [[1, 2]], "skeleton": [[0, 1]]}
+    named = ProjectStore(pdir.parent).update(
+        project.id, keypoint_names=schema["names"], keypoint_flip_pairs=[[1, 2]], keypoint_skeleton=[[0, 1]]
+    )
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, named))
+    ProjectStore(pdir.parent).update(
+        project.id, keypoint_flip_pairs=[]
+    )  # later changes leave the version alone
+    assert store.read(1)["keypoints"] == schema
+
+
+def test_a_version_of_another_task_has_no_keypoint_schema(tmp_path):
+    pdir, project = build(tmp_path, balanced(30))
+    DatasetStore(pdir).create(plan(pdir, project))
+    assert DatasetStore(pdir).read(1)["keypoints"] is None
+
+
+def test_a_version_freezes_the_label_attributes_of_the_project(tmp_path):
+    pdir, project = build(tmp_path, balanced(30))
+    attributes = [{"name": "color", "type": "choice", "options": ["red", "blue"], "classes": ["a"]}]
+    named = ProjectStore(pdir.parent).update(project.id, attributes=attributes)
+    store = DatasetStore(pdir)
+    store.create(plan(pdir, named))
+    ProjectStore(pdir.parent).update(project.id, attributes=[])  # later changes leave the version alone
+    (frozen,) = store.read(1)["attributes"]
+    assert (frozen["name"], frozen["default"], frozen["options"]) == ("color", "red", ["red", "blue"])
+
+
+def test_a_version_of_a_project_without_attributes_has_an_empty_list(tmp_path):
+    pdir, project = build(tmp_path, balanced(30))
+    DatasetStore(pdir).create(plan(pdir, project))
+    assert DatasetStore(pdir).read(1)["attributes"] == []

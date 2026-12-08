@@ -25,8 +25,8 @@ from activelabel.images.video import (
     plan,
     resolve_selection,
 )
-from activelabel.jobs import Job, Progress
-from activelabel.scheduler import CPU
+from activelabel.jobs.jobs import Job, Progress
+from activelabel.jobs.scheduler import CPU
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 from activelabel.web.tasks_api import _view

@@ -22,9 +22,10 @@ from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation import fiftyone_runs, mistakenness_fiftyone
-from activelabel.curation.state_store import StateStore, ToolJob
+from activelabel.curation.state_store import StateStore
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, load_annotations
 from activelabel.training.runner import TrainingRunner
 from activelabel.workspace.projects import Project

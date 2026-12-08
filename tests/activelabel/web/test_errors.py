@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from activelabel.core import optional
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import DamagedFile
-from activelabel.curation.state_store import JobRunning
+from activelabel.jobs.tool_job import JobRunning
 from activelabel.web.errors import (
     ApiError,
     api_error,

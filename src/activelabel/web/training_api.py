@@ -14,9 +14,9 @@ from pydantic import BaseModel
 
 from activelabel.core.storage import now
 from activelabel.core.textcheck import message_of
-from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.i18n import pick_language
-from activelabel.jobs import DONE
+from activelabel.jobs.jobs import DONE
 from activelabel.training import augmentations, devices, plan
 from activelabel.training.catalog import (
     COMMON_PARAMS,

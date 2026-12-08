@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from activelabel.annotate import credentials
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.importing.common import RemoteNotFound
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.sync import engine, links
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject

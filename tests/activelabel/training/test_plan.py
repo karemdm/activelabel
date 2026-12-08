@@ -3,7 +3,7 @@ import json
 import pytest
 from training_fakes import finished, wait_for
 
-from activelabel.datasets import DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.training import plan as plan_module
 from activelabel.training.catalog import get_model
 from activelabel.training.config import MAX_GRID, WARN_GRID, RunConfig, validate

@@ -44,13 +44,14 @@ from typing import IO, Any
 from activelabel import __version__, preannotate
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, write_json
-from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
+from activelabel.datasets.plan import common_count
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Cancelled, Job, JobFunction, JobManager, Progress
+from activelabel.jobs.jobs import Cancelled, Job, JobFunction, JobManager, Progress
+from activelabel.jobs.scheduler import Scheduler, device_lane
 from activelabel.labels.keypoints import schema_for, sigmas_for
 from activelabel.labels.model import Label, geometry_problem
 from activelabel.labels.tasks import Task
-from activelabel.scheduler import Scheduler, device_lane
 from activelabel.training import augmentations, orphans, tiling
 from activelabel.training.catalog import TILE_PARAM_NAMES, ModelSpec, get_model, lower_is_better
 from activelabel.training.config import RunConfig
@@ -935,7 +936,7 @@ class TrainingRunner(ModelExports, Predictions):
             device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
 
         Returns:
-            The lane (:func:`activelabel.scheduler.device_lane`).
+            The lane (:func:`activelabel.jobs.scheduler.device_lane`).
         """
         if device not in ("", "auto"):
             return device

@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 from activelabel.core.errors import CodedError
 from activelabel.core.textcheck import message_of
 from activelabel.curation import evaluation_job
-from activelabel.jobs import QUEUED, RUNNING
+from activelabel.jobs.jobs import QUEUED, RUNNING
 from activelabel.preannotate import PreannotationStore
 from activelabel.training import own_checks, own_models
 from activelabel.training.licences import LicenceNotAccepted, LicenceStore, licences_of_packages

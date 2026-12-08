@@ -9,10 +9,12 @@ from sample_images import make_image
 from training_fakes import FAKE_PREDICT, FakeEnv, tmp_dirs, wait_for
 from worker_loader import load_worker
 
-from activelabel import jobs, preannotate
+from activelabel import preannotate
 from activelabel.active_learning import signals
 from activelabel.annotate.sessions import select_images
-from activelabel.datasets import DatasetOptions, plan_split
+from activelabel.datasets.options import DatasetOptions
+from activelabel.datasets.splitter import plan_split
+from activelabel.jobs import jobs
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training import runs

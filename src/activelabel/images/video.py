@@ -18,7 +18,7 @@ import cv2
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import known_fields, read_json, write_json
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 
 VIDEO_EXTENSIONS = frozenset({".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"})
 JPEG_QUALITY = 95

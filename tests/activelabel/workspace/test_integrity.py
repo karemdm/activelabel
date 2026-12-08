@@ -6,10 +6,12 @@ import threading
 import pytest
 from sample_images import make_image
 
-from activelabel.datasets import DatasetStore, parse_options, plan_split
+from activelabel.datasets.options import parse_options
+from activelabel.datasets.splitter import plan_split
+from activelabel.datasets.store import DatasetStore
 from activelabel.images.ingest import ingest_files, thumbnail
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Job, Progress
+from activelabel.jobs.jobs import Job, Progress
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.integrity import check_project, missing_file_ids, rebuild_thumbnails

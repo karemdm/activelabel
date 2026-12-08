@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from activelabel.datasets import DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.web.api_common import STATE
 from activelabel.web.datasets_api import versions_using_images
 from activelabel.web.errors import ApiError

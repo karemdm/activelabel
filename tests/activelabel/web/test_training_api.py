@@ -5,7 +5,7 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.datasets import DatasetStore
+from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training import environment

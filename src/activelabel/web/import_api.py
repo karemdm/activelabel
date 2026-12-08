@@ -13,7 +13,7 @@ from activelabel.annotate import credentials
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.importing import cvat_import
 from activelabel.importing.common import RemoteNotFound
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.sync import engine as sync_engine
 from activelabel.sync.registry import get_remote

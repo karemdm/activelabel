@@ -28,7 +28,8 @@ from typing import Any
 from activelabel.annotations.context import norm_name
 from activelabel.annotations.staging import IMAGE_SUFFIXES
 from activelabel.core.errors import CodedError
-from activelabel.datasets import PARTS, DatasetStore
+from activelabel.datasets.options import PARTS
+from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.coco import coco_document
 from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.images.manifest import ImageRecord, Manifest

@@ -18,7 +18,7 @@ from activelabel.curation.similarity import SimilarityStore
 from activelabel.curation.uniqueness import UniquenessStore
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import load_annotations
 from activelabel.web.errors import ApiError, need_fiftyone
 from activelabel.web.state import AppState, get_state

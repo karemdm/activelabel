@@ -22,8 +22,8 @@ from activelabel.core.errors import CodedError
 from activelabel.core.optional import FeatureMissing, require_fiftyone
 from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
-from activelabel.curation.state_store import JobRunning
-from activelabel.jobs import database_failure
+from activelabel.jobs.jobs import database_failure
+from activelabel.jobs.tool_job import JobRunning
 
 
 class ApiError(HTTPException):
@@ -46,7 +46,7 @@ class ApiError(HTTPException):
 def bad_request(exc: Exception) -> HTTPException:
     """HTTP 400 for a rejected input (keeps the code of a :class:`~activelabel.core.errors.CodedError`).
 
-    A job that is already queued or running (:class:`~activelabel.curation.state_store.JobRunning`) is a
+    A job that is already queued or running (:class:`~activelabel.jobs.tool_job.JobRunning`) is a
     conflict: HTTP 409.
 
     Args:
@@ -99,7 +99,7 @@ async def job_running(request: Request, exc: Exception) -> JSONResponse:
 
     Args:
         request: The request that failed (unused).
-        exc: The :class:`~activelabel.curation.state_store.JobRunning` raised.
+        exc: The :class:`~activelabel.jobs.tool_job.JobRunning` raised.
 
     Returns:
         The JSON response with the code of the job (``uniqueness_running``...).

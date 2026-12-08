@@ -20,7 +20,8 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, write_json
-from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
+from activelabel.datasets.plan import common_count
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.catalog import EXPORT_FORMATS, get_model
 from activelabel.training.own_models import FILES as OWN_FILE_NAMES
 from activelabel.training.public_models import get_public

@@ -24,9 +24,9 @@ from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.storage import now, read_json
 from activelabel.curation import embedding_models, issues, similarity, similarity_fiftyone
-from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
 from activelabel.training.environment import remove_tree
 from activelabel.training.runner import TrainingRunner

@@ -109,7 +109,8 @@ def make_workspace(root: Path) -> Path:
     workspace = root / "ws"
     (workspace / "logs").mkdir(parents=True)
     (workspace / "logs" / "activelabel.log").write_text(
-        f"ERROR activelabel.jobs: failed in {HOME / '.activelabel'}\npassword=hunter2\n", encoding="utf-8"
+        f"ERROR activelabel.jobs.jobs: failed in {HOME / '.activelabel'}\npassword=hunter2\n",
+        encoding="utf-8",
     )
     (workspace / "logs" / "activelabel.log.1").write_text("older part\n", encoding="utf-8")
     (workspace / "format.json").write_text('{"format_version": 3}', encoding="utf-8")

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from activelabel import preannotate
-from activelabel.jobs import JobManager, Progress
+from activelabel.jobs.jobs import JobManager, Progress
 from activelabel.training import downloads, orphans
 from activelabel.training.catalog import ModelSpec
 from activelabel.training.environment import TrainingEnvironment, kill_tree, remove_tree

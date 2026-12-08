@@ -30,7 +30,7 @@ from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.images.video import VideoStore, probe
 from activelabel.importing.common import RemoteNotFound, read_origin
-from activelabel.jobs import Cancelled, Progress
+from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.sync import links

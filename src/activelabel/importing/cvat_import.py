@@ -35,7 +35,7 @@ from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing import common
 from activelabel.importing.common import MAX_ITEMS, Origin, RemoteNotFound
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.attributes import clean_label, from_cvat_labels, specs_of
 from activelabel.labels.keypoints import check_schema, cvat_schema, infer_pairs
 from activelabel.labels.model import Label, load_annotations

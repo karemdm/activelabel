@@ -20,10 +20,10 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.storage import read_json
-from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.ingest import thumbnail
 from activelabel.images.manifest import Manifest
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import (
     KEYPOINTS_COUNT_MISMATCH,
     AnnotationSet,

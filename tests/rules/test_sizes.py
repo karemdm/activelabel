@@ -26,7 +26,6 @@ LONG_MODULES: set[str] = {
     "catalog.py",
     "classification.py",
     "cvat_remote.py",
-    "datasets.py",
     "detection.py",
     "engine.py",
     "environment.py",
@@ -43,7 +42,7 @@ LONG_MODULES: set[str] = {
 
 LONG_FUNCTIONS: set[str] = {
     "classification.py:train",
-    "datasets.py:plan_split",
+    "splitter.py:plan_split",
     "detection.py:train",
     "engine.py:apply_plan",
     "engine.py:make_plan",

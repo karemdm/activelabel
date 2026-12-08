@@ -12,8 +12,8 @@ import statistics
 from collections.abc import Mapping
 from typing import Any
 
-from activelabel.datasets import DatasetNotFound, DatasetStore
-from activelabel.jobs import DONE
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.jobs.jobs import DONE
 from activelabel.training.catalog import ModelSpec, get_model
 from activelabel.training.config import MAX_GRID, WARN_GRID, RunConfig, run_order
 from activelabel.training.runs import RunNotFound, RunStore

@@ -13,12 +13,12 @@ from pydantic import BaseModel, Field
 
 from activelabel.core.storage import cached_read, read_json
 from activelabel.curation import issues, similarity, text_search, uniqueness
-from activelabel.datasets import DatasetNotFound, DatasetStore
+from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images import filters
 from activelabel.images.ingest import check_folder, ingest_files, ingest_folder, thumbnail
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import forget_images
-from activelabel.jobs import Progress
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import (
     annotations_lock,
     image_values,
