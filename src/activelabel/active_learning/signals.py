@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from activelabel.storage import DamagedFile, read_json, write_json
+from activelabel.core.storage import DamagedFile, read_json, write_json
 
 FOLDER = "preannotations"
 

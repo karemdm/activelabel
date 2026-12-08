@@ -29,11 +29,11 @@ from sample_images import make_image
 from sync_fakes import progress
 
 from activelabel.annotate.base import ToolSettings
+from activelabel.core.storage import write_json
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.projects import Project, ProjectStore
-from activelabel.storage import write_json
 from activelabel.sync import engine, links
 from activelabel.sync.cvat_remote import CvatRemote
 from activelabel.tasks import Task

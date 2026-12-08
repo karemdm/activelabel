@@ -5,7 +5,7 @@ import time
 import pytest
 
 from activelabel import cli
-from activelabel.workspace_lock import acquire, holder
+from activelabel.core.workspace_lock import acquire, holder
 
 
 @pytest.fixture

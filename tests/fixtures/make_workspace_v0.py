@@ -29,9 +29,9 @@ from api_client import make_client, upload  # noqa: E402
 from sample_images import make_image  # noqa: E402
 
 from activelabel.annotate import sessions  # noqa: E402
+from activelabel.core.storage import FORMAT_KEY, write_json  # noqa: E402
 from activelabel.fiftyone_names import record_name  # noqa: E402
 from activelabel.labels import AnnotationSet, Label, save_annotations  # noqa: E402
-from activelabel.storage import FORMAT_KEY, write_json  # noqa: E402
 from activelabel.sync.links import new_link, save_link  # noqa: E402
 from activelabel.tasks import Task  # noqa: E402
 from activelabel.training.config import RunConfig  # noqa: E402

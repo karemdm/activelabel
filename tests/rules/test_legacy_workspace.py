@@ -20,8 +20,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from activelabel.core.config import Settings
+from activelabel.core.storage import FORMAT_KEY
 from activelabel.migrations import MIGRATIONS, WORKSPACE_FILE, Migration, migrate, removed_or_changed
-from activelabel.storage import FORMAT_KEY
 from activelabel.web.app import create_app
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "make_workspace_v0.py"

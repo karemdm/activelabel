@@ -1,10 +1,11 @@
 """Versions of the stored data and the migrations that run when the server starts.
 
 The data a workspace holds has a format version. JSON objects carry it in ``format_version``
-(:data:`~activelabel.storage.FORMAT_KEY`); a file without it is version 0. The files the code before the field
-read with strict code (:data:`~activelabel.storage.UNVERSIONED_FILES`), the lists (``images.json``,
-``videos.json``) and the counters have the version of the workspace, kept in ``<workspace>/format.json``
-(version 0 when that file does not exist: the formats of these files have not changed since).
+(:data:`~activelabel.core.storage.FORMAT_KEY`); a file without it is version 0. The files the code
+before the field read with strict code (:data:`~activelabel.core.storage.UNVERSIONED_FILES`), the lists
+(``images.json``, ``videos.json``) and the counters have the version of the workspace,
+kept in ``<workspace>/format.json`` (version 0 when that file does not exist: the formats of these files
+have not changed since).
 
 A :class:`Migration` takes the files it names from the version before it to its own. :func:`migrate` runs the
 ones a workspace still needs, when the server starts:
@@ -33,7 +34,14 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
-from activelabel.storage import FORMAT_KEY, FORMAT_VERSION, UNVERSIONED_FILES, DamagedFile, now, write_json
+from activelabel.core.storage import (
+    FORMAT_KEY,
+    FORMAT_VERSION,
+    UNVERSIONED_FILES,
+    DamagedFile,
+    now,
+    write_json,
+)
 
 log = logging.getLogger(__name__)
 

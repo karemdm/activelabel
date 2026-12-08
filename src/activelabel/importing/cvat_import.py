@@ -31,6 +31,7 @@ from activelabel.annotations.models import Problem
 from activelabel.attributes import clean_label, from_cvat_labels, specs_of
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import fo, fouc, require_fiftyone
+from activelabel.core.storage import write_json
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing import common
@@ -39,7 +40,6 @@ from activelabel.jobs import Progress
 from activelabel.keypoints import check_schema, cvat_schema, infer_pairs
 from activelabel.labels import Label, load_annotations
 from activelabel.projects import Project, ProjectStore, clean_classes
-from activelabel.storage import write_json
 from activelabel.sync import engine as sync_engine
 from activelabel.sync import links
 from activelabel.sync.registry import get_remote

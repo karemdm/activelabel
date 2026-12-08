@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 import shutil
-import threading
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -17,29 +16,16 @@ from typing import Any
 import cv2
 
 from activelabel.core.errors import CodedError
+from activelabel.core.locks import folder_lock_registry
+from activelabel.core.storage import known_fields, read_json, write_json
 from activelabel.jobs import Progress
-from activelabel.storage import known_fields, read_json, write_json
 
 VIDEO_EXTENSIONS = frozenset({".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"})
 JPEG_QUALITY = 95
 MAX_TASK_FRAMES = 20_000  # frames one task may take from a video
 JPEG_BYTES_PER_PIXEL = 0.6  # typical size of a quality-95 frame, to estimate the disk it needs
 
-_LOCKS: dict[Path, threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
-
-
-def _lock_for(path: Path) -> threading.RLock:
-    """One lock per file, shared by every store object that uses it.
-
-    Args:
-        path: the file to lock (resolved, so every spelling of it shares one lock).
-
-    Returns:
-        The re-entrant lock of that file.
-    """
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(path.resolve(), threading.RLock())
+_lock_for = folder_lock_registry()
 
 
 @dataclass

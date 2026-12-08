@@ -8,9 +8,9 @@ from pathlib import Path
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.core.storage import read_json, write_json
 from activelabel.fiftyone_names import record_name
 from activelabel.labels import AnnotationSet, Label, annotations_lock, load_annotations, save_annotations
-from activelabel.storage import read_json, write_json
 from activelabel.tasks import Task
 from activelabel.training.models import ModelStore
 from activelabel.web import projects_api

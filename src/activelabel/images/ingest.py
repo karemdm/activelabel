@@ -24,10 +24,10 @@ from typing import IO, Any, BinaryIO
 from PIL import Image, ImageOps
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import _retry, now
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs import Cancelled, Progress
-from activelabel.storage import _retry, now
 
 IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"})
 ANNOTATION_EXTENSIONS = frozenset({".json", ".txt", ".xml", ".yaml", ".yml", ".csv"})

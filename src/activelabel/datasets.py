@@ -15,7 +15,6 @@ import hashlib
 import json
 import math
 import random
-import threading
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterable
@@ -24,6 +23,8 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.locks import folder_lock_registry
+from activelabel.core.storage import now, read_json, write_json
 from activelabel.curation.issues import curation_path, load_duplicate_of
 from activelabel.curation.leaks import find_leaks
 from activelabel.curation.similarity import SimilarityStore
@@ -43,7 +44,6 @@ from activelabel.labels import (
     validate_labels,
 )
 from activelabel.projects import Project
-from activelabel.storage import now, read_json, write_json
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 
@@ -69,21 +69,7 @@ VALUES_PER_BIN = 10  # ...at most: a bin has at least this many values (a few im
 
 _STALE_CACHE: dict[tuple[Path, int], tuple[tuple[int, ...], dict[str, int]]] = {}
 FRESH = {"changed_images": 0, "added": 0, "removed": 0, "excluded": 0, "restored": 0}
-_LOCKS: dict[Path, threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
-
-
-def _lock_for(path: Path) -> threading.RLock:
-    """One lock per folder, shared by every store object of the same project.
-
-    Args:
-        path: the folder to lock (resolved, so every spelling of it shares one lock).
-
-    Returns:
-        The re-entrant lock of that folder.
-    """
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(path.resolve(), threading.RLock())
+_lock_for = folder_lock_registry()
 
 
 class DatasetNotFound(KeyError):

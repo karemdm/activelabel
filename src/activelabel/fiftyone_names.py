@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from activelabel.storage import read_json, write_json
+from activelabel.core.storage import read_json, write_json
 
 RECORD_FILE = "fiftyone.json"
 

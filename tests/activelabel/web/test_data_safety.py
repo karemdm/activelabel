@@ -11,10 +11,10 @@ from api_client import make_client, upload
 from make_video import make_video
 from sample_images import make_image
 
+from activelabel.core.storage import FORMAT_VERSION
 from activelabel.curation import issues
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoInfo, extract_frames, resolve_selection
-from activelabel.storage import FORMAT_VERSION
 from activelabel.tasks_store import TaskStore
 
 

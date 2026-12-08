@@ -16,10 +16,10 @@ import pytest
 from api_client import make_client
 from sample_images import make_image
 
+from activelabel.core.storage import write_json
 from activelabel.images import manifest as manifest_module
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.storage import write_json
 from activelabel.tasks import Task
 from activelabel.tasks_store import ImageTask
 

@@ -22,9 +22,9 @@ from functools import partial
 from typing import Any
 
 from activelabel.core.constants import CANCELLED, DONE, FAILED, FINISHED, QUEUED, RUNNING
+from activelabel.core.storage import now
 from activelabel.core.textcheck import message_of
 from activelabel.scheduler import LIGHT, Limits, Scheduler
-from activelabel.storage import now
 
 LOG = logging.getLogger(__name__)
 

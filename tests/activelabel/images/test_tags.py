@@ -2,8 +2,8 @@ import json
 
 import pytest
 
+from activelabel.core.storage import DamagedFile
 from activelabel.images.tags import TAGS_FILE, forget_images, image_tags, load_tags, set_tags
-from activelabel.storage import DamagedFile
 
 
 def test_image_tags_cleans_dedupes_and_drops_system_tags():

@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 
 from activelabel import migrations
+from activelabel.core.storage import DamagedFile
 from activelabel.migrations import Migration, MigrationError, migrate, removed_or_changed
-from activelabel.storage import DamagedFile
 
 TASKS = '{\n "next_id": 1,\n "tasks": [\n  {\n   "name": "a"\n  }\n ]\n}'
 PROJECT = '{\n "name": "Cats"\n}'

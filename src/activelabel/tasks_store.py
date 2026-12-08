@@ -8,7 +8,6 @@ order and its ``job_size``. Named ``tasks_store`` to avoid confusion with :mod:`
 from __future__ import annotations
 
 import re
-import threading
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
@@ -17,30 +16,17 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.locks import folder_lock_registry
+from activelabel.core.storage import cached_read, known_fields, now, read_json, write_json
 from activelabel.core.textcheck import has_control_characters
 from activelabel.images.manifest import Manifest
-from activelabel.storage import cached_read, known_fields, now, read_json, write_json
 
 MAX_NAME = 100
 MAX_JOB_SIZE = 100_000
 STALE_UPLOAD_SECONDS = 1800  # an open task with no new chunk for this long was cut off
 _DEFAULT_NAME = re.compile(r"task (\d+)", re.IGNORECASE)
 
-_LOCKS: dict[Path, threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
-
-
-def _lock_for(path: Path) -> threading.RLock:
-    """One lock per file, shared by every store object of the same project.
-
-    Args:
-        path: the ``tasks.json`` of the project.
-
-    Returns:
-        The same lock for the same file every time.
-    """
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(path.resolve(), threading.RLock())
+_lock_for = folder_lock_registry()
 
 
 class TaskNotFound(KeyError):
@@ -150,7 +136,7 @@ def _task(item: dict[str, Any]) -> ImageTask:
     """A task from an item of ``tasks.json`` as parsed, with its own copies of the list and dict.
 
     Args:
-        item: one task of the parsed file (shared by :func:`activelabel.storage.cached_read`: left unchanged).
+        item: one task of the parsed file (shared by :func:`activelabel.core.storage.cached_read`: unchanged).
 
     Returns:
         A new task the caller may change freely.

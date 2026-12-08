@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
-from activelabel.storage import now, read_json, write_json
+from activelabel.core.storage import now, read_json, write_json
 from activelabel.training.catalog import ModelSpec
 
 SETTINGS_FILE = "settings.json"

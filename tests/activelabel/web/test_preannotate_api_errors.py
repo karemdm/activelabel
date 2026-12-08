@@ -1,6 +1,6 @@
 from api_client import make_client
 
-from activelabel.storage import write_json
+from activelabel.core.storage import write_json
 from activelabel.training.models import ModelStore
 
 

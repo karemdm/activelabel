@@ -238,7 +238,7 @@ def test_thumbnail_retries_when_windows_holds_the_file(manifest, tmp_path, monke
         real_replace(src, dst)
 
     monkeypatch.setattr("activelabel.images.ingest.os.replace", flaky)
-    monkeypatch.setattr("activelabel.storage.RETRY_DELAY", 0)
+    monkeypatch.setattr("activelabel.core.storage.RETRY_DELAY", 0)
     assert thumbnail(manifest, record).exists() and len(failures) == 2
 
 
@@ -252,7 +252,7 @@ def test_thumbnail_keeps_existing_file_when_replace_stays_blocked(manifest, tmp_
         raise PermissionError("in use")
 
     monkeypatch.setattr("activelabel.images.ingest.os.replace", blocked)
-    monkeypatch.setattr("activelabel.storage.RETRY_DELAY", 0)
+    monkeypatch.setattr("activelabel.core.storage.RETRY_DELAY", 0)
     assert thumbnail(manifest, record) == target
     assert target.read_bytes() == b"other request" and not list(target.parent.glob("*.part"))
 

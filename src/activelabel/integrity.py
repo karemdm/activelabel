@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.storage import read_json
 from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.images.ingest import thumbnail
 from activelabel.images.manifest import Manifest
@@ -30,7 +31,6 @@ from activelabel.labels import (
     load_annotations_readonly,
 )
 from activelabel.projects import Project
-from activelabel.storage import read_json
 from activelabel.tasks import Task
 
 

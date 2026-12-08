@@ -13,6 +13,7 @@ from activelabel import annotations as ann
 from activelabel import fiftyone_bridge
 from activelabel.backups import make_backup
 from activelabel.core.optional import FIFTYONE
+from activelabel.core.storage import DamagedFile
 from activelabel.fiftyone_names import recorded_name
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.importing.common import read_origin
@@ -34,7 +35,6 @@ from activelabel.projects import (
     clean_classes,
 )
 from activelabel.renames import case_renames, rename_classes
-from activelabel.storage import DamagedFile
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.training.models import ModelStore

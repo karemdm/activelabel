@@ -12,9 +12,9 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.storage import now
 from activelabel.jobs import Cancelled, Progress
 from activelabel.scheduler import CPU
-from activelabel.storage import now
 from activelabel.training.catalog import get_model
 from activelabel.training.config import RunConfig
 from activelabel.training.environment import remove_tree

@@ -7,6 +7,7 @@ from PIL import Image
 from sample_images import make_image
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import write_json
 from activelabel.curation.issues import (
     Thresholds,
     _group_duplicates,
@@ -33,7 +34,6 @@ from activelabel.curation.summary import suggest_exclusions, summary
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.storage import write_json
 from activelabel.tasks import Task
 
 

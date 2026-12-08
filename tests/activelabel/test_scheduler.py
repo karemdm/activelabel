@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any
 
+from activelabel.core.storage import now
 from activelabel.scheduler import (
     CPU,
     LIGHT,
@@ -15,7 +16,6 @@ from activelabel.scheduler import (
     remaining_seconds,
     seconds_between,
 )
-from activelabel.storage import now
 
 
 @dataclass

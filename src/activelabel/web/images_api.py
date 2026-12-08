@@ -11,6 +11,7 @@ from fastapi import APIRouter, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from activelabel.core.storage import cached_read, read_json
 from activelabel.curation import issues, similarity, text_search, uniqueness
 from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.images import filters
@@ -25,7 +26,6 @@ from activelabel.labels import (
     load_annotations_readonly,
     save_annotations,
 )
-from activelabel.storage import cached_read, read_json
 from activelabel.tasks import Task
 from activelabel.tasks_store import TaskNotFound, TaskStore
 from activelabel.tasks_store import jobs as task_jobs

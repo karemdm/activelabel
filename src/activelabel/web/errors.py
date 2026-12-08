@@ -20,10 +20,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from activelabel.annotate.base import ToolError
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import FeatureMissing, require_fiftyone
+from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
 from activelabel.curation.state_store import JobRunning
 from activelabel.jobs import database_failure
-from activelabel.storage import DamagedFile
 
 
 class ApiError(HTTPException):
@@ -83,7 +83,7 @@ async def damaged_file(request: Request, exc: Exception) -> JSONResponse:
 
     Args:
         request: The request that failed (unused).
-        exc: The :class:`~activelabel.storage.DamagedFile` raised.
+        exc: The :class:`~activelabel.core.storage.DamagedFile` raised.
 
     Returns:
         The JSON response (code ``file_damaged``, the file name in ``params``).
