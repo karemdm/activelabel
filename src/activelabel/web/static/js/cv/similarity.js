@@ -8,7 +8,7 @@ import { el, esc, fill, icon } from '../shell/dom.js';
 import { num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { confirmDialog, openModal, returnFocus } from '../shell/dialogs.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
-import { poll } from '../shell/poll.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { deviceName } from './names.js';
 
@@ -17,7 +17,6 @@ export const NO_GROUP = -1;       // the images HDBSCAN leaves without a group (
 export const MAX_GROUPS = 50;     // most groups a person may ask for (the server refuses more)
 export const MIN_GROUP_SIZE = 2;  // smallest "smallest group" for HDBSCAN
 export const MAP_DRAWN = 20000;   // most dots the map draws; a bigger map draws an even sample of its images (#902)
-const ACTIVE = (s) => s.status === 'queued' || s.status === 'running';
 
 /** The colour token of a group (numbered from 0); the images without a group have a neutral one. */
 export function groupColour(group) {
@@ -317,7 +316,7 @@ export function similarityBlock(page) {
     }
     if (!reqs) await requirements();
     draw();
-    return ACTIVE(state) || ACTIVE(cluster);
+    return isActiveJob(state) || isActiveJob(cluster);
   }
   const poller = poll(read, { every: 2000, node });
   const load = () => poller.start();
@@ -405,8 +404,8 @@ export function similarityBlock(page) {
   }
 
   function draw() {
-    const active = ACTIVE(state);
-    const regrouping = ACTIVE(cluster);
+    const active = isActiveJob(state);
+    const regrouping = isActiveJob(cluster);
     const done = hasMap();
     if (onMap) onMap({ ready: done, noise: done ? noiseCount(mapPoints()) : 0, model: state.backbone || '' });
     /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */

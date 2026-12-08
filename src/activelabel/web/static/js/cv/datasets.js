@@ -4,7 +4,7 @@
 import { partBalance } from './distributions.js';
 import { downloadFinished, exportRow } from './export.js';
 import { leakPanel } from './leaks.js';
-import { partName, taskBadge } from './names.js';
+import { FOLD_COLOURS, partName, taskBadge } from './names.js';
 import { api, errorParams } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
@@ -13,7 +13,6 @@ import { toast, toastError } from '../shell/toast.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 
 /** How many series colours the folds of a cross-validation take in turn (.ds-fold-0 to .ds-fold-5). */
-const FOLD_COLOURS = 6;
 /** How many classes the class balance on a version card shows. */
 const CARD_CLASSES = 8;
 

@@ -5,10 +5,9 @@
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { nf2, num, parseNumber, t, tn, tr } from '../shell/i18n.js';
-import { poll } from '../shell/poll.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 
-const ACTIVE = (s) => s.status === 'queued' || s.status === 'running';
 export const SORTS = ['', 'uniqueness_desc', 'uniqueness_asc'];
 
 /** The line that says where the scoring is. */
@@ -62,7 +61,7 @@ export function uniquenessBlock(page) {
       hadScores = has;
       changed();
     }
-    return ACTIVE(state);
+    return isActiveJob(state);
   }
   const poller = poll(read, { every: 2000, node });
   const load = () => poller.start();
@@ -121,7 +120,7 @@ export function uniquenessBlock(page) {
   }
 
   function draw() {
-    const active = ACTIVE(state);
+    const active = isActiveJob(state);
     const has = hasScores();
     const blocked = !mapReady && !active;
     const startBtn = el('button', {
