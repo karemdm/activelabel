@@ -16,11 +16,12 @@ import { modelCompare } from './model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from './model_picker.js';
 import { deviceName, metricName, startName } from './names.js';
 import { segModeOf, trainKinds } from './seg_mode.js';
+import { choiceName, datasetText, deviceOf, durationOf, fmtDuration, fmtScore, fmtVal, foldCount, paramName, paramText, percentOf, phaseText, plain } from './training/run_format.js';
 import { api, errorMessage, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal, returnFocus } from '../shell/dialogs.js';
-import { add, el, externalLink, fill, icon, redraw } from '../shell/dom.js';
+import { add, el, fill, icon, redraw } from '../shell/dom.js';
 import { copyText } from '../shell/features.js';
-import { I18N, LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, nf3fixed, nfExact, fmtMetric, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
+import { I18N, LOCALE, decimalSign, fmtDateTime, listSeparator, nf1, nf3, fmtMetric, lower, parseNumber, runName, splitNumbers, num, t, tn, tr } from '../shell/i18n.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
@@ -133,64 +134,9 @@ export function trainingPanel(page) {
     return catalog;
   }
   const modelOf = (id) => ((catalog && catalog.models) || []).find((m) => m.id === id);
-  const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
-  const choiceName = (c) => tr(`tr.opt.${c}`, String(c));
-  const fmtVal = (v) => (typeof v === 'number' ? fmtMetric(v) : String(v));
-  /* the best result of the table and the strip: the same decimals on every row */
-  const fmtScore = (v) => (typeof v === 'number' ? nf3fixed.format(v) : String(v));
-  /* a hyperparameter value as the details show it: a choice by its name, on/off for a switch (ema, deterministic), a number exactly */
-  const paramText = (v) => (typeof v === 'string' ? choiceName(v) : typeof v === 'boolean' ? choiceName(v ? 'on' : 'off') : plain(v));
-  const plain = (v) => nfExact.format(Number(v));   // hyperparameters are shown exactly (no rounding of 0.0001), with the decimal sign of the language
-  const foldCount = (v) => Number((v.options || {}).kfold) || (Array.isArray(v.folds) ? v.folds.length : 0) || (v.sizes && Array.isArray(v.sizes.folds) ? v.sizes.folds.length : 0);
-  const foldText = (f) => (f == null ? '' : f === 'all' ? t('tr.fold_all') : t('ds.fold', { n: Number(f) + 1 }));
-  const datasetText = (r) => (r.dataset == null ? '' : [t('tr.dataset_short', { n: r.dataset }), foldText(r.fold)].filter(Boolean).join(' · '));
   /* a run whose configuration file is damaged comes without model, dataset or start, with `config_error` instead */
   const configError = (r) => (r.config_error ? el('p', { class: 'tr-fail', title: r.config_error }, icon('error', 16), el('span', null, t('tr.config_error'))) : null);  // the technical detail (a file path) stays in the tooltip
 
-  function fmtDuration(ms) {
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 60) return `${s}s`;
-    const m = Math.floor(s / 60);
-    if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
-    return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
-  }
-  function durationOf(r) {
-    if (!r.started || r.phase === 'environment') return '';   // the environment is being prepared: not training yet (#1097)
-    const end = r.finished ? Date.parse(r.finished) : Date.now();
-    return fmtDuration(end - Date.parse(r.started));
-  }
-  function deviceOf(r) {
-    const d = r.device || {};
-    /* hardware names (GPU, Apple GPU, CPU) are the same in every language: they stay as they are */
-    if (d.cuda) return d.device_name || 'GPU';
-    if (d.mps) return 'Apple GPU';
-    return d.torch ? 'CPU' : '';
-  }
-  const childIndex = (r) => (r.current ? (r.children || []).findIndex((c) => c.id === r.current) : -1);
-  function phaseText(r) {
-    if (r.status === 'queued') return r.queue_position ? t('tr.st_queued_n', { n: r.queue_position }) : t('tr.st_queued');
-    const i = childIndex(r);
-    if (r.status === 'running' && i >= 0 && r.trainings) {
-      const own = r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
-      return `${t('tr.ph_child', { i: i + 1, n: r.trainings })} · ${own}`;
-    }
-    if (r.status === 'running') {
-      if (r.phase === 'environment') return t('tr.ph_environment');
-      if (r.phase === 'preparing') return t('tr.ph_preparing');
-      if (r.phase === 'evaluating') return t('tr.ph_evaluating');
-      return r.epoch && r.epochs ? t('tr.ph_epoch', { e: r.epoch, n: r.epochs }) : t('tr.ph_training');
-    }
-    const names = { done: t('tr.st_done'), failed: t('tr.st_failed'), cancelled: t('tr.st_cancelled'), skipped: t('tr.st_skipped') };
-    return names[r.status] || String(r.status);
-  }
-  function percentOf(r) {
-    if (r.status !== 'running' || r.phase !== 'training' || !r.epochs) return null;
-    const inEpoch = r.step && r.steps ? r.step / r.steps : 0;
-    const done = r.step ? Math.max(0, (r.epoch || 1) - 1) + inEpoch : r.epoch || 0;
-    const i = childIndex(r);
-    const share = i >= 0 && r.trainings ? (i + done / r.epochs) / r.trainings : done / r.epochs;
-    return Math.max(0, Math.min(100, Math.round(share * 100)));
-  }
   function badge(r) {
     const glyph = r.status === 'done' ? icon('check', 14) : r.status === 'failed' ? icon('error', 14) : r.status === 'cancelled' ? icon('close', 14) : el('span', { class: 'tr-dot', 'aria-hidden': 'true' });
     return el('span', { class: `tr-badge ${r.status}` }, glyph, phaseText(r));
