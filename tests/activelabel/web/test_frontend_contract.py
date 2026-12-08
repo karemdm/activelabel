@@ -186,7 +186,7 @@ def test_the_safety_gap_is_a_switch_and_shared_video_parts_are_flagged():
     """The gap is an on-by-default switch (off sends 0 and warns), "new version from this" restores it, and
     the ``video_parts_shared`` warning and the per-video ``gap_seconds`` are shown."""
     assert "ds-gap-on" in JS
-    assert "gapBox.checked ? parseFloat(String(gapInput.value).replace(',', '.')) : 0" in JS  # "0,5" in pt
+    assert "gapBox.checked ? parseFloat(String(nv.gapInput.value).replace(',', '.')) : 0" in JS  # "0,5" in pt
     assert "gapBox.checked = gapSeconds > 0" in JS
     assert "video_parts_shared" in JS and "gap_seconds" in JS and "sharedAlert(" in JS
     assert ".ds-shared" in CSS and ".ds-gap-off" in CSS
@@ -368,8 +368,8 @@ def test_the_new_task_dialog_says_cancel_until_something_was_done():
     """Like the other dialogs, its foot is "Cancel"; only a finished upload or video turns it into "Close"."""
     button = re.search(r"id: 'new-task-close'.*?\n", JS).group(0)
     assert "t('common.cancel')" in button
-    stage = re.search(r"^( *)function setStage\(stage\) \{.*?\n\1\}", JS, re.S | re.M).group(0)
-    assert "closeBtn.textContent = t(stage === 'done' ? 'common.close' : 'common.cancel')" in stage
+    stage = re.search(r"^( *)function setStage\(fm, stage\) \{.*?\n\1\}", JS, re.S | re.M).group(0)
+    assert "fm.closeBtn.textContent = t(stage === 'done' ? 'common.close' : 'common.cancel')" in stage
 
 
 def test_the_viewer_shows_the_class_of_a_classification_image():
@@ -622,7 +622,7 @@ def test_step_summaries_are_read_again_with_the_task_list():
 
 def test_closing_the_new_task_dialog_mid_upload_does_not_hide_it_and_leaving_asks():
     """Esc cannot hide a running upload and leaving the page asks first (#435, #434)."""
-    assert re.search(r"if \(uploading\) \{ newDlg\.showModal\(\); return; \}", JS)
+    assert re.search(r"if \(fm\.uploading\) \{ fm\.newDlg\.showModal\(\); return; \}", JS)
     assert "images.upload_running" in JS
     assert "ctx.busy.add('upload')" in JS and "ctx.busy.delete('upload')" in JS
     assert "addEventListener('beforeunload'" in JS

@@ -1,0 +1,314 @@
+// @ts-check
+/* The Data split step, the card of a dataset version: the parts as a bar and a legend, the class balance, what the
+ * checks found (warnings in a few groups), the split it really got and the actions of the card. */
+import { partBalance } from './distributions.js';
+import { exportRow } from './export.js';
+import { leakPanel } from './leaks.js';
+import { FOLD_COLOURS, partName, taskBadge } from './names.js';
+import { driftReason, staleCount, sharesOf, sharesRounded } from './split_math.js';
+import { once } from '../shell/dialogs.js';
+import { add, el, icon } from '../shell/dom.js';
+import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
+
+/** How many classes the class balance on a version card shows. */
+const CARD_CLASSES = 8;
+
+const WARN_GROUP = {
+  class_missing: 'classes', classes_missing: 'classes', part_empty: 'size', few_images: 'size',
+  labels_without_geometry: 'labels', multiple_classes: 'labels', keypoints_count_mismatch: 'labels',
+  classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
+  split_leaks: 'leaks', map_incomplete: 'curation',
+};
+
+export function isClassification(fm) {
+  return fm.ctx.project && fm.ctx.project.task === 'classification';
+}
+
+/* sizes: {train, val, test} or {test, folds: [n, ...]}; the preview may send counts or id lists */
+function count(x) {
+  return (Array.isArray(x) ? x.length : Number(x) || 0);
+}
+
+export function normSizes(d) {
+  if (d.sizes) return d.sizes;
+  const src = d.parts || d;
+  const out = {};
+  ['train', 'val', 'test'].forEach((k) => { if (src[k] != null) out[k] = count(src[k]); });
+  if (Array.isArray(d.folds)) out.folds = d.folds.map(count);
+  return out;
+}
+
+/* one entry per part to draw: {key, label, n, cls, part, fold}; folds take the series colours in turn */
+/* parts to show: the ones with images, and the ones that were asked for even if they ended up empty */
+export function partItems(sizes, options) {
+  const asked = ((options || {}).split) || {};
+  const wanted = (p) => count(sizes[p]) > 0 || p === 'train' || Number(asked[p]) > 0;
+  /** @type {Array<{key: string, label: string, n: number, cls: string, part?: string, fold?: number}>} */
+  const items = [];
+  if (Array.isArray(sizes.folds)) {
+    sizes.folds.forEach((n, i) => items.push({ key: `fold${i}`, label: t('ds.fold', { n: i + 1 }), n: count(n), cls: `fold-${i % FOLD_COLOURS}`, fold: i }));
+  } else {
+    ['train', 'val'].forEach((p) => { if (sizes[p] != null && wanted(p)) items.push({ key: p, label: partName(p), n: count(sizes[p]), cls: p, part: p }); });
+  }
+  if (sizes.test != null && wanted('test')) items.push({ key: 'test', label: partName('test'), n: count(sizes.test), cls: 'test', part: 'test' });
+  return items;
+}
+
+export function totalOf(items) {
+  return items.reduce((a, x) => a + x.n, 0);
+}
+
+export function pctOf(n, total) {
+  return (total > 0 ? Math.round((n / total) * 100) : 0);
+}
+
+/* the shares of the parts, rounded so that they add up to 100 (largest remainder, #636) */
+function pctsOf(items) {
+  return sharesOf(items.map((x) => x.n));
+}
+
+/**
+ * The class balance of a version on its card (#867), closed: the share of each class in each part, the
+ * classes that are rarest (or missing from a part) first, at most CARD_CLASSES of them.
+ * @param {object[]} items The parts of the version.
+ * @param {object} stats The version's stats ({part: {objects: {class: n}}}).
+ * @returns {HTMLElement | null} The closed section, or null without class counts.
+ */
+function cardBalance(items, stats) {
+  const per = items.map((x) => statFor(stats, x));
+  const names = [...new Set(per.flatMap((s) => Object.keys(s.objects || {})))];
+  const rank = (c) => {
+    const cells = per.map((s) => (s.objects || {})[c] || 0);
+    return { c, zero: cells.some((n, i) => n === 0 && items[i].n > 0), sum: cells.reduce((a, n) => a + n, 0) };
+  };
+  const ranked = names.map(rank).sort((a, b) => (Number(b.zero) - Number(a.zero)) || (a.sum - b.sum) || a.c.localeCompare(b.c));
+  const chart = partBalance(items, per, ranked.slice(0, CARD_CLASSES).map((r) => r.c));
+  return chart ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('dist.balance_title')), chart) : null;
+}
+
+export function partsBar(items, label) {
+  return el('div', { class: 'ds-bar', role: 'img', 'aria-label': label },
+    ...items.filter((x) => x.n > 0).map((x) => el('span', { class: `ds-seg ds-${x.cls}`, style: `flex-grow:${x.n}`, title: `${x.label}: ${num(x.n)}` })));
+}
+
+export function legend(items) {
+  return el('ul', { class: 'ds-legend' }, ...items.map((x) => el('li', null,
+  el('span', { class: `ds-dot ds-${x.cls}`, 'aria-hidden': 'true' }), `${x.label}: `, el('strong', null, num(x.n)),
+  el('span', { class: 'muted' }, ` · ${pctsOf(items)[items.indexOf(x)]}%`))),
+...(sharesRounded(items.map((x) => x.n)) ? [el('li', { class: 'muted ds-rounded' }, t('ds.shares_rounded'))] : []));
+}
+
+export function barLabel(items) {
+  return items.map((x) => `${x.label} ${num(x.n)}`).join(', ');
+}
+
+/* background images of a stats object {part: {images, background, objects}} */
+function statsList(stats) {
+  return (stats ? (Array.isArray(stats.folds) ? [...stats.folds, stats.test] : Object.values(stats)).filter((s) => s && typeof s === 'object') : []);
+}
+
+function backgroundOf(stats) {
+  return statsList(stats).reduce((a, s) => a + (Number(s.background) || 0), 0);
+}
+
+export function statFor(stats, item) {
+  if (!stats) return {};
+  if (item.fold != null) return (Array.isArray(stats.folds) ? stats.folds[item.fold] : stats[`fold${item.fold + 1}`] || stats[`fold_${item.fold + 1}`] || stats[`fold${item.fold}`]) || {};
+  return stats[item.key] || {};
+}
+/* one warning per fact: an empty part says so once (not "class missing" for every class), and the
+   proportion drift is said once */
+
+export function cleanWarnings(warnings, items) {
+  const empty = new Set(items.filter((x) => x.n === 0).map((x) => (x.fold != null ? `fold${x.fold}` : x.part)));
+  const seen = new Set();
+  const out = [];
+  /* why the proportions moved: the largest group that must stay together (a ratio drift alone does not say) */
+  const groupCause = ((warnings || []).find((w) => w.code === 'group_too_big') || {}).cause;
+  for (const w of warnings || []) {
+    if (w.code === 'video_split') continue;
+    const where = w.fold != null ? `fold${w.fold}` : w.part;
+    let x = w;
+    if (empty.has(where) && /class_missing|few_images/.test(String(w.code))) x = { code: 'part_empty', part: w.part, fold: w.fold };
+    else if (/drift|group/.test(String(w.code))) x = { code: 'drift', cause: groupCause };
+    const key = JSON.stringify([x.code, x.part, x.fold, x.class]);
+    if (!seen.has(key)) { seen.add(key); out.push(x); }
+  }
+  /* several classes missing from the same part: one warning listing them */
+  const grouped = [];
+  const byPart = new Map();
+  for (const w of out) {
+    if (w.code !== 'class_missing') { grouped.push(w); continue; }
+    const where = w.fold != null ? `fold${w.fold}` : w.part;
+    if (!byPart.has(where)) {
+      byPart.set(where, { code: 'classes_missing', part: w.part, fold: w.fold, classes: [], available: [], avoidable: [] });
+      grouped.push(byPart.get(where));
+    }
+    const group = byPart.get(where);
+    group.classes.push(w.class);
+    group.available.push(w.available);
+    group.avoidable.push(w.avoidable);
+  }
+  const fewFolds = grouped.filter((w) => w.code === 'few_images' && w.fold != null);
+  if (fewFolds.length > 1) {
+    const at = grouped.indexOf(fewFolds[0]);
+    const rest = grouped.filter((w) => !fewFolds.includes(w));
+    rest.splice(at, 0, { code: 'few_images_folds', folds: fewFolds.map((w) => w.fold) });
+    grouped.splice(0, grouped.length, ...rest);
+  }
+  return grouped.map((w) => (w.code === 'classes_missing' && w.classes.length === 1
+    ? { code: 'class_missing', part: w.part, fold: w.fold, class: w.classes[0], available: w.available[0], avoidable: w.avoidable[0] } : w));
+}
+
+/* why a hold-out version cannot train a model (an empty training or validation part), or null */
+export function trainBlockReason(sizes) {
+  if (Array.isArray(sizes.folds)) return null;
+  if (!count(sizes.train)) return t('ds.cannot_train_train');
+  if (!count(sizes.val)) return t('ds.cannot_train_val');
+  return null;
+}
+
+/* information about the videos that were cut into segments (not a warning) */
+export function videoInfos(warnings) {
+  return (warnings || []).filter((w) => w.code === 'video_split');
+}
+
+/* parts of one video sit in training and in validation/test: the scores may be optimistic (shown prominently) */
+export function sharedVideos(warnings) {
+  return (warnings || []).find((w) => w.code === 'video_parts_shared') || null;
+}
+
+export function sharedAlert(w, tag = 'div') {
+  return (w ? el(tag, { class: 'ds-shared', role: 'alert' }, icon('warning', 16), el('strong', null, t('ds.w_video_parts_shared'))) : null);
+}
+
+/* the gap actually used for a video, from the version's or the preview's video list */
+function gapSecondsOf(fm, w, videos) { const v = (videos || []).find((x) => x.video === w.video); return v && Number(v.gap_seconds) > 0 ? Number(v.gap_seconds) : 0; }
+
+export function videoText(fm, w, videos = null) {
+  const parts = (w.parts || []).map((p) => (p === 'fold' ? t('ds.folds_word') : partName(p))).join(t('ds.and'));
+  const vars = { name: w.name || w.video, parts, gap: num(w.gap || 0) };
+  const secs = gapSecondsOf(fm, w, videos);
+  const gapNote = secs ? ` ${t('ds.video_gap_s', { s: num(secs) })}` : '';
+  const key = w.gap > 0 ? 'ds.w_video_split' : 'ds.w_video_split_nogap';
+  return tn(key, w.segments, vars) + gapNote;
+}
+
+/* whether a missing class could have been in every part (the API says; older versions do not) */
+function avoidText(w) {
+  if (w.code === 'class_missing') {
+    if (w.avoidable == null) return '';
+    return w.avoidable ? tn('ds.w_avoidable', w.available || 0) : tn('ds.w_unavoidable', w.available || 0);
+  }
+  const flags = (w.avoidable || []).filter((x) => x != null);
+  if (!flags.length) return '';
+  const fixed = flags.filter((x) => x === false).length;
+  if (fixed === 0) return t('ds.w_avoidable_all');
+  return fixed === flags.length ? t('ds.w_unavoidable_all') : tn('ds.w_unavoidable_some', fixed, { total: num(flags.length) });
+}
+
+/* warnings in plain words; short = for the badges on a card */
+export function warnText(w, items, short = false) {
+  const part = w.fold != null ? t('ds.fold', { n: w.fold + 1 }) : partName(w.part);
+  const code = String(w.code || '');
+  if (code === 'class_missing') return short ? t('ds.b_class_missing', { class: w.class, part }) : `${t('ds.w_class_missing', { class: w.class, part })} ${avoidText(w)}`.trim();
+  if (code === 'classes_missing') {
+    const list = w.classes.slice(0, 6).join(', ') + (w.classes.length > 6 ? ` (+${w.classes.length - 6})` : '');
+    return short ? tn('ds.b_classes_missing', w.classes.length, { part }) : `${tn('ds.w_classes_missing', w.classes.length, { part, list })} ${avoidText(w)}`.trim();
+  }
+  if (code === 'part_empty') return short ? t('ds.b_part_empty', { part }) : t('ds.w_part_empty', { part });
+  if (code === 'few_images') return short ? t('ds.b_few_images', { part }) : t('ds.w_few_images', { part });
+  if (code === 'few_images_folds') {   // the same fact for several folds: said once (#636)
+    const folds = w.folds.map((f) => num(f + 1)).join(', ');
+    return short ? tn('ds.b_few_images_folds', w.folds.length) : t('ds.w_few_images_folds', { folds });
+  }
+  if (code === 'classes_unused') {
+    const list = (w.classes || []).slice(0, 6).join(', ') + ((w.classes || []).length > 6 ? ` (+${w.classes.length - 6})` : '');
+    return short ? tn('ds.b_classes_unused', (w.classes || []).length) : tn('ds.w_classes_unused', (w.classes || []).length, { list });
+  }
+  if (code === 'target_constant') {   // regression (#619): every value of a target is the same
+    const vars = { target: w.target, value: num(w.value) };
+    return short ? t('ds.b_target_constant', vars) : t('ds.w_target_constant', vars);
+  }
+  if (code === 'labels_without_geometry' || code === 'multiple_classes' || code === 'keypoints_count_mismatch') {
+    const vars = { n: num(w.count || 0), expected: num(w.expected || 0) };
+    return short ? tn(`ds.b_${code}`, w.count || 0, vars) : tn(`ds.w_${code}`, w.count || 0, vars);
+  }
+  if (/drift|group/.test(code)) {
+    const total = totalOf(items);
+    const real = total > 0 ? pctsOf(items).join('/') : items.map(() => 0).join('/');
+    return short ? t('ds.b_group_drift', { real }) : t(`ds.w_group_drift${driftReason(w.cause)}`, { real });   // only frames of a video talk about videos
+  }
+  if (code === 'map_incomplete') return tn(short ? 'ds.b_map_incomplete' : 'ds.w_map_incomplete', w.images || 0, { n: num(w.images || 0) });
+  if (code === 'split_leaks') return tn(short ? 'ds.b_split_leaks' : 'ds.w_split_leaks', w.pairs || 0, { n: num(w.pairs || 0), images: num(w.images || 0) });
+  if (/dup|curation/.test(code)) return short ? t('ds.b_duplicates') : t('ds.w_duplicates');
+  return tr(`ds.w_${code}`, code);
+}
+
+// ---------------------------------------------------------------- list
+function splitText(v) {
+  const o = v.options || {};
+  if (o.kfold) return t(o.split && Number(o.split.test) > 0 ? 'ds.kfold_short' : 'ds.kfold_only', { k: o.kfold });
+  const s = o.split || {};
+  /* what was asked for; the real sizes are in the bar and the legend below (groups can make them differ) */
+  return t('ds.split_asked', { split: [s.train, s.val, s.test].filter((x) => x != null).map((x) => `${x}%`).join(' / ') });
+}
+
+function warnGroup(w) {
+  return WARN_GROUP[w.code] || (/drift|group/.test(String(w.code)) ? 'balance' : 'other');
+}
+
+function warnSummary(list) {
+  const count = new Map();
+  list.forEach((w) => count.set(warnGroup(w), (count.get(warnGroup(w)) || 0) + 1));
+  const groups = [...count].map(([g, n]) => t(`ds.warn_g_${g}`, { n: num(n) })).join(' · ');
+  return `${tn('ds.warn_count', list.length)}: ${groups}`;
+}
+
+/** One version's card; `lead` makes its "Train with this version" the screen's one primary button (#336). */
+export function versionCard(fm, v, lead = false) {
+  const sizes = normSizes(v);
+  const items = partItems(sizes, v.options);
+  const bg = backgroundOf(v.stats);
+  const cleaned = cleanWarnings(v.warnings, items).filter((w) => w.code !== 'video_parts_shared' && w.code !== 'split_leaks');
+  const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
+  const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(fm, w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
+  const grouping = (v.options || {}).group_by;
+  if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
+  if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));
+  if (v.leaks && !(v.leaks.pairs > 0)) infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: (v.leaks.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ') }) }, icon('check', 14), t('leaks.badge_none')));
+  const id = `ds-v${v.version}`;
+  const noTrain = trainBlockReason(sizes);
+  const stale = staleCount(v);
+  return el('li', { class: 'ds-card card', id, 'aria-labelledby': `${id}-title` },
+    el('div', { class: 'ds-card-head' },
+      el('h3', { id: `${id}-title` }, `v${v.version}`),
+      el('span', { class: 'muted' }, fmtDateTime(v.created)),
+      v.type ? taskBadge(v.type) : null,
+      v.incomplete ? el('span', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete')) : null,
+      el('button', { type: 'button', class: 'icon-btn danger ds-del', 'aria-label': t('ds.delete_aria', { n: v.version }), title: t('ds.delete'), onclick: () => fm.remove(v) }, icon('trash', 18))),
+    v.note ? el('p', { class: 'ds-note' }, v.note) : null,
+    el('p', { class: 'muted ds-meta' }, splitText(v), bg > 0 ? ` · ${t('ds.background_count', { n: num(bg) })}` : ''),
+    partsBar(items, barLabel(items)),
+    legend(items),
+    cardBalance(items, v.stats),
+    warns.length ? el('details', { class: 'ds-warn-group' },
+      el('summary', null, icon('warning', 14), warnSummary(cleaned)),
+      el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,
+    sharedAlert(sharedVideos(v.warnings)),
+    leakPanel(v.leaks, fm.projectId, true),
+    infoBadges.length ? el('ul', { class: 'ds-badges' }, ...infoBadges) : null,
+    noTrain ? el('p', { class: 'ds-block', id: `${id}-block` }, icon('warning', 14), noTrain) : null,
+    stale ? el('div', { class: 'ds-stale', role: 'status' },
+      el('p', null, icon('warning', 14), el('strong', null, tn('ds.stale', stale, { n: num(stale) }))),
+      el('button', { type: 'button', class: 'btn small ds-new-from', onclick: once(() => fm.openNew(null, v)) }, icon('plus', 14), t('ds.new_from'))) : null,
+    el('div', { class: 'ds-view' },
+      el('span', { class: 'muted' }, t('ds.see_images')),
+      ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
+        onclick: () => { fm.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); fm.showTab('images', true); } }, x.label)),
+      el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, 'aria-describedby': noTrain ? `${id}-block` : null,
+        onclick: () => { fm.showTab('training'); fm.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'))),
+    exportRow(fm.page, v));
+}
+/* the newest version leads on to training while the project has no run yet; after that "New version" is the
+   primary and every "Train with this version" is outlined (#336) */
