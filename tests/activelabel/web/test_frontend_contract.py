@@ -102,15 +102,15 @@ def test_curation_actions_come_before_the_image_grid():
 
     The first tab holds the grid.
     """
-    start = JS.index("function curationPanel(")
-    panel = JS[start : JS.index("\n}\n", start)]  # cv/curation.js: the function ends at the brace in column 0
-    mounted = panel[panel.index("add(node,") :]
-    assert mounted.index("actionsBar") < mounted.index("sections.node")
-    tabs = panel[panel.index("const sections = tabsView(") :]
+    panel = (STATIC / "js" / "cv" / "curation.js").read_text(encoding="utf-8")
+    mounted = panel[panel.index("add(fm.node,") :]
+    assert mounted.index("fm.actionsBar") < mounted.index("fm.sections.node")
+    tabs = panel[panel.index("fm.sections = fm.tabsView(") :]
     assert tabs.index("id: 'problems'") < tabs.index("grid.node") < tabs.index("id: 'map'")
     assert "fo-box" not in panel and "fo-box" not in CSS
     # "reset analysis" waits in the "…" menu, apart from the safe actions (#336, B6 of #235)
-    menu = "menuButton('more', t('cur.more'), () => [{ label: t('cur.reset'), onclick: resetAnalysis }],"
+    reset = "{ label: t('cur.reset'), onclick: () => resetAnalysis(fm) }"
+    menu = f"menuButton('more', t('cur.more'), () => [{reset}],"
     assert f"{menu} 'cur-reset')" in panel
 
 
@@ -402,7 +402,7 @@ def test_the_import_page_has_one_setup_button_per_tool():
 
 def test_the_tasks_tab_can_refresh_the_cvat_states_and_shows_stage_and_assignee_in_the_row():
     """#423: an Update button reads CVAT again; stage and assignee of a job are text, not a tooltip."""
-    assert "`/projects/${projectId}/tasks${refresh ? '?refresh=true' : ''}`" in JS
+    assert "`/projects/${fm.projectId}/tasks${refresh ? '?refresh=true' : ''}`" in JS
     assert "id: 'tasks-refresh'" in JS
     assert "class: 'job-who muted small'" in JS
     assert "title: rj.assignee" not in JS
@@ -531,14 +531,16 @@ def test_the_diff_table_does_not_repeat_the_per_class_heading():
 
 def test_a_task_error_404_or_409_reloads_the_tasks():
     """Rename/delete of a task already changed in another tab reloads the list: no dead card (#426)."""
-    assert "async function reloadIfChanged(err)" in JS and "err.status !== 404 && err.status !== 409" in JS
-    assert JS.count("reloadIfChanged(err)") >= 3
+    assert (
+        "async function reloadIfChanged(fm, err)" in JS and "err.status !== 404 && err.status !== 409" in JS
+    )
+    assert JS.count("reloadIfChanged(fm, err)") >= 3
 
 
 def test_bulk_actions_on_a_selection_run_once_per_click():
     """A double click on Exclude/Restore/Delete must not send a second, empty request (#430)."""
     for act, handler in (("exclude", "exclude"), ("restore", "restore"), ("delete", "remove")):
-        assert re.search(rf"'data-act': '{act}', onclick: once\({handler}\)", JS), act
+        assert re.search(rf"'data-act': '{act}', onclick: once\(\(\) => {handler}\(fm\)\)", JS), act
 
 
 def test_an_upload_that_creates_no_task_reports_no_success():
@@ -610,8 +612,8 @@ def test_task_grid_has_no_holes_and_a_long_name_stays_in_two_lines():
 
 def test_tasks_counts_are_reloaded_when_the_images_step_is_shown_again():
     """Back from Annotations after an import, the tasks show the new counts, as the step bar does (#424)."""
-    shown_again = r"panel\.show = async \(\) => \{ await refreshCounts\(\);"
-    assert re.search(r"panel\.refresh = reload;\s*" + shown_again, JS)
+    shown_again = r"fm\.panel\.show = async \(\) => \{ await fm\.refreshCounts\(\);"
+    assert re.search(r"fm\.panel\.refresh = \(\) => reload\(fm\);\s*" + shown_again, JS)
 
 
 def test_step_summaries_are_read_again_with_the_task_list():
@@ -866,7 +868,7 @@ def test_the_new_task_placeholder_is_the_name_the_server_gives():
     """#554: the placeholder counts the "Task N" names with the server's own pattern, not the ids."""
     names = (STATIC / "js" / "cv" / "names.js").read_text(encoding="utf-8")
     images = (STATIC / "js" / "cv" / "images.js").read_text(encoding="utf-8")
-    assert "nextTaskNumber(tasks)" in images
+    assert "nextTaskNumber(fm.tasks)" in images
     assert tasks_store._DEFAULT_NAME.pattern == r"task (\d+)"
     assert r"/^task (\d+)$/i" in names
 
