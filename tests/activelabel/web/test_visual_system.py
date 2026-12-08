@@ -109,7 +109,7 @@ def test_activities_is_a_pill_where_failures_stay_and_successes_fade():
     assert "return { min: true, closed:" in JS
     assert re.search(r"\.jobs-pill\.is-failed \{[^}]*var\(--danger-text\)", CSS)
     assert re.search(r"\.jobs-pill\.fades \{[^}]*animation: jobs-fade", CSS)
-    assert "state !== 'failed' || jobsSeen.has(" in JS  # a failure fades only after it was opened
+    assert "state !== 'failed' || fm.jobsSeen.has(" in JS  # a failure fades only after it was opened
     assert re.search(r"\.page:has\(\.jobs-bar:not\(\[hidden\]\)\) \{ padding-bottom", CSS)
     assert "el('p', { class: 'sr-only', role: 'status' })" in JS
     assert re.search(r"prefers-reduced-motion[^\n]*\.jobs-pill\.fades \{ animation: none", CSS)

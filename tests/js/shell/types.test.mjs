@@ -19,7 +19,7 @@ test('every field of the page state is declared in Ctx and created with the stat
   const types = readFileSync(join(root, 'shell/types.d.ts'), 'utf8');
   const declared = new Set([...types.slice(types.indexOf('export interface Ctx')).matchAll(/^ {2}(\w+): /gm)].map((m) => m[1]));
   const project = readFileSync(join(root, 'cv/project.js'), 'utf8');
-  const literal = project.slice(project.indexOf('const ctx = {'), project.indexOf('// ---- header, stepper'));
+  const literal = project.slice(project.indexOf('fm.ctx = {'), project.indexOf('// ---- header, stepper'));
   const written = new Set();
   for (const path of sources(root)) {
     const text = readFileSync(path, 'utf8');
