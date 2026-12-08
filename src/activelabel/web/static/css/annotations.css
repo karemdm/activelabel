@@ -1,0 +1,121 @@
+/* Step 2, Annotations: the tools of CVAT and FiftyOne and the sections of the step.
+   The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
+/* ---- annotate in external tools ---- */
+.tool-cards { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.tool-card { display: flex; flex-direction: column; border: 2px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
+.tool-card:hover { border-color: var(--accent); }
+.tool-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+.tool-card:has(input:focus-visible) { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+.field .tool-card-main, .tool-card-main { display: flex; flex-direction: column; gap: var(--space-1); padding: 0.9rem 0.9rem 0.4rem; cursor: pointer; flex: 1; margin: 0; font-weight: 400; }
+.tool-card .icon { color: var(--accent-text); }
+.tool-card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 0.4rem 0.9rem 0.8rem; flex-wrap: wrap; }
+.ready-badge { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--text-sm); font-weight: 700; }
+.ready-badge.ok { color: var(--success-text); }
+.ready-badge.todo { color: var(--warning-text); }
+.ready-badge.bad { color: var(--danger-text); }
+
+.scope-box { margin-top: var(--space-2); }
+.scope-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.6rem; }
+.scope-row { border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0.55rem 0.8rem; background: var(--bg-surface); }
+.scope-row.selected { border-color: var(--accent); background: var(--accent-soft); }
+.scope-row.is-disabled { color: var(--text-secondary); background: var(--bg-sunken); }
+.scope-line { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.scope-line input[type="radio"] { width: 18px; height: 18px; margin: 0; flex: none; }
+.scope-line label { flex: 1 1 10rem; margin: 0; font-weight: 600; cursor: pointer; }
+.scope-row.is-disabled label { cursor: not-allowed; font-weight: 400; }
+.scope-line select { width: auto; }
+.scope-row .hint { margin: 0.2rem 0 0 1.65rem; }
+.send-row { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; margin-top: var(--space-2); }
+.send-row p { margin: 0; }
+
+.test-result { display: flex; gap: var(--space-2); align-items: flex-start; min-height: 1.5rem; margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.test-result.ok .icon { color: var(--success-text); }
+.test-result.bad { color: var(--danger-text); }
+
+.sessions-section { margin-bottom: var(--space-6); }
+.session-list { display: grid; gap: 0.9rem; margin: 0; }
+.session { scroll-margin-top: 4.5rem; }
+.session.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
+.session-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.session-tool { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-lg); }
+.session-tool .icon { color: var(--accent-text); }
+.session-meta { display: flex; flex-wrap: wrap; gap: 0.4rem; color: var(--text-secondary); margin: 0.3rem 0 0.6rem; }
+.session-links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 0.6rem; }
+.session-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 0.9rem; }
+.sbadge { font-size: var(--text-xs); font-weight: 700; padding: 0.1rem 0.7rem; border-radius: var(--radius-full); border: 1px solid var(--border-default); background: var(--bg-sunken); color: var(--text-secondary); }
+.sbadge-open { color: var(--accent-text); border-color: var(--accent); background: var(--accent-soft); }
+.sbadge-pulled { color: var(--warning-text); border-color: var(--warning-text); background: var(--warning-soft); }
+.sbadge-applied { color: var(--success-text); border-color: var(--success-text); background: var(--success-soft); }
+.empty-note { display: flex; gap: 0.6rem; align-items: flex-start; border: 1px dashed var(--border-default); border-radius: var(--radius-lg); padding: var(--space-4); color: var(--text-secondary); background: var(--bg-sunken); }
+.empty-note p { margin: 0; }
+.empty-note .icon { color: var(--accent-text); margin-top: 2px; }
+
+.diff { border-top: 1px solid var(--border-default); padding-top: 0.8rem; margin-top: 0.4rem; }
+.diff-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem; }
+.stat { display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: var(--space-2) 0.8rem; background: var(--bg-sunken); }
+.stat strong { font-family: var(--font-mono); font-size: 26px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--text-secondary); font-size: var(--text-sm); }
+.stat.add strong, td.add, .example-counts .add { color: var(--success-text); }
+.stat.edit strong, td.edit, .example-counts .edit { color: var(--warning-text); }
+.stat.del strong, td.del, .example-counts .del { color: var(--danger-text); }
+.stat.tags strong, .stat.accept strong, .stat.attrs strong, td.accept, .example-counts .accept, .example-counts .attrs { color: var(--accent-text); }
+.example-counts .tags-chip { color: var(--accent-text); font-weight: 600; font-size: var(--text-sm); align-self: center; }
+.diff-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 var(--space-6); }
+@media (min-width: 1100px) { .diff-cols { grid-template-columns: minmax(300px, 520px) 1fr; } }
+.table-wrap { overflow-x: auto; }
+.diff-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.diff-table th, .diff-table td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: left; font-weight: 400; }
+.diff-table thead th { font-weight: 700; color: var(--text-secondary); font-size: var(--text-sm); }
+.diff-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.diff-table .num { text-align: right; }
+.diff-examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.3rem 0.6rem; margin: 0; }
+.example-btn { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--control-h); padding: var(--space-1) 0.7rem; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.example-btn:hover { background: var(--bg-hover); }
+.example-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.example-counts { display: inline-flex; gap: 0.6rem; flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.load-files { margin-top: var(--space-2); }
+/* ---- Annotations step: sections, one under another, full width ---- */
+.annot-section { margin: 0 0 var(--space-8); padding-top: 1.25rem; border-top: 1px solid var(--border-default); }
+.annot-section:first-of-type, .annotate > .annot-section:first-child { margin-top: 0; }
+.annot-section > h3 { margin: 0 0 0.8rem; }
+.gt-box { border-top: 0; padding-top: 0; }
+.backups summary { cursor: pointer; font-weight: 600; }
+.backup-list { display: grid; gap: 0.4rem; }
+.backup-row { display: grid; grid-template-columns: minmax(8rem, auto) minmax(8rem, 1fr) minmax(10rem, 1.5fr) auto; gap: var(--space-3); align-items: center; }
+@media (max-width: 640px) { .backup-row { grid-template-columns: 1fr auto; } }
+.cvat-card, .cvat-cta { display: grid; gap: 0.2rem; }
+.cvat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.audit-summary { font-weight: 600; margin: var(--space-3) 0; }
+.audit-groups { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.audit-group { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
+.audit-group > summary { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-3); cursor: pointer; }
+.audit-group > summary .count { margin-left: auto; color: var(--text-secondary); }
+.audit-name { font-weight: 600; overflow-wrap: anywhere; }
+.audit-tasks { padding: 0 var(--space-3) var(--space-2); display: grid; gap: 0.25rem; max-height: 14rem; overflow: auto; }
+.audit-tasks li { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.cvat-head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.cvat-info .link-facts { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 0.4rem; }
+.cvat-info > p { margin: 0.6rem 0 0.4rem; }
+.cvat-dir .seg { max-width: 100%; flex-wrap: wrap; }
+.cvat-dir .seg-opt { white-space: normal; }
+.dir-help { margin: var(--space-2) 0 0; }
+.cvat-card .send-row { margin-top: 0.2rem; }
+/* Open in CVAT / Open in FiftyOne (#602): the button, or why it cannot open yet, and how the edits come back */
+.open-row { display: flex; align-items: center; gap: var(--space-2) var(--space-4); flex-wrap: wrap; margin: var(--space-2) 0 var(--space-3); }
+.open-row > p { margin: 0; flex: 1 1 24rem; }
+.open-row .open-reason { display: flex; align-items: center; gap: var(--space-2); flex: 0 1 auto; }
+/* edits made in the FiftyOne App that are not in the project yet (#700): the project header and the FiftyOne tab */
+.fo-edited { display: flex; width: fit-content; max-width: 100%; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-text); font-weight: 600; }
+.fo-session-edited { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0; color: var(--warning-text); font-weight: 600; }
+.sync-section .sync-box:not(:empty) { margin-top: var(--space-4); }
+.sync-direction { font-weight: 600; }
+.annot-section .sessions-section { margin: var(--space-6) 0 0; }
+.annot-section .sessions-section > h4 { margin: 0 0 0.6rem; }
+@media (max-width: 600px) { .cvat-cta { grid-template-columns: 1fr; } }
+.scope-row select:disabled { opacity: 0.6; }
+
+@media (max-width: 480px) {
+  .tool-cards { grid-template-columns: 1fr; }
+  .send-row .btn.big { width: 100%; }
+  .session-actions .btn { flex: 1 1 100%; }
+}

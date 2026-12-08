@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from api_client import make_client, upload
-from frontend import js_source
+from frontend import css_source, js_source
 from sample_images import make_image
 
 from activelabel import i18n
@@ -20,7 +20,7 @@ from activelabel.workspace.backups import REASONS, make_backup
 STATIC = Path(pages.STATIC_DIR)
 SRC = STATIC.parents[1]
 JS = js_source()
-CSS = (STATIC / "app.css").read_text(encoding="utf-8")
+CSS = css_source()
 DATASETS_SOURCE = "".join(
     path.read_text(encoding="utf-8") for path in sorted((SRC / "datasets").glob("*.py"))
 )

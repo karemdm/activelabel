@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
-from frontend import js_source
+from frontend import css_source, js_source
 
 from activelabel.annotations.models import PROBLEMS
 from activelabel.core.config import Settings
@@ -216,7 +216,7 @@ def test_dynamic_translation_keys_exist():
 
 
 def test_js_has_no_external_resources():
-    for text in (js_source(), (WEB / "static" / "app.css").read_text(encoding="utf-8")):
+    for text in (js_source(), css_source()):
         assert not re.search(r"(?:src|href|url\()\s*=?\s*[\"']?https?://", text)
     for template in (WEB / "templates").glob("*.html"):
         assert "http://" not in template.read_text(encoding="utf-8").replace("http://www.w3.org", "")

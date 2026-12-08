@@ -1,0 +1,53 @@
+/* The project page.
+   The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
+/* ---- project page ---- */
+.project-head { display: flex; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4); }
+.project-head-main { min-width: 0; flex: 1 1 320px; }
+.project-title-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.project-title-row h1 { margin: 0; overflow-wrap: anywhere; }
+.class-line { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); min-width: 0; }
+.class-line-label { flex: none; }
+.class-line-chips { display: flex; flex-wrap: nowrap; gap: var(--space-1); overflow: hidden; min-width: 0; flex: 0 1 auto; }
+.class-line-chips.overflowing { /* the mask reads only the alpha: any opaque colour */ -webkit-mask-image: linear-gradient(to right, var(--mark-ink) calc(100% - 2rem), transparent); mask-image: linear-gradient(to right, var(--mark-ink) calc(100% - 2rem), transparent); }
+.class-line-chips .chip { flex: none; white-space: nowrap; }
+.class-line .btn { flex: none; }
+.project-head-actions { display: flex; gap: var(--space-2); align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
+
+/* project: the steps live in the sidebar (#860), in two groups (data | model). Markers keep the state in the
+   shape, never only in the colour (and in hidden text for screen readers): to do = number in an outline;
+   done = check in the accent; needs attention = amber "!"; busy = a pulsing dot; the current step is the
+   highlighted row of the sidebar. */
+.project-body { margin-top: var(--space-4); }
+.side-project:empty { display: none; }
+.side-project { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
+.side-proj { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); padding: 0 var(--space-2); color: var(--shell-on-active); font-weight: var(--weight-semibold); font-size: var(--text-sm); }
+.side-proj-mark { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--task, var(--shell-accent)); }
+.side-proj-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepper { position: relative; display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; }
+.step-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.step-group-title { margin: 0 0 var(--space-1); padding: 0 var(--space-2); font-size: var(--text-2xs); line-height: 1.2; font-weight: var(--weight-semibold); letter-spacing: 0.06em; color: var(--shell-text-muted); }
+.step { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--shell-text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.step:hover { background: var(--shell-hover); color: var(--shell-on-active); }
+.step:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: -2px; }
+.step.current { background: var(--shell-active); color: var(--shell-active-text); }
+.step-num { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: transparent; color: var(--shell-text-muted); font-size: var(--text-2xs); font-weight: var(--weight-semibold); border: 1.5px solid var(--shell-text-muted); }
+.step.is-done .step-num { background: var(--shell-accent-solid); border-color: var(--shell-accent-solid); color: var(--shell-on-active); }
+.step.is-attention .step-num { color: var(--shell-attention); border-color: var(--shell-attention); }
+.step.is-busy .step-num { border-color: var(--shell-busy); color: var(--shell-busy); }
+.step.current:not(.is-done) .step-num { border-color: var(--shell-accent); color: var(--shell-on-active); }
+.step-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-metric { flex: none; font: var(--text-2xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--shell-text-muted); }
+.step-pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shell-busy); animation: step-pulse 1.4s ease-in-out infinite; }
+@keyframes step-pulse { 50% { opacity: 0.35; } }
+.danger-zone { margin-top: var(--space-4); padding: var(--space-3); border: 1px solid var(--danger-text); border-radius: var(--radius-lg); display: grid; gap: var(--space-2); justify-items: start; }
+.danger-zone h3 { margin: 0; color: var(--danger-text); font-size: var(--text-lg, 1rem); }
+.danger-zone .hint { margin: 0; }
+.optional { font-weight: 400; color: var(--text-secondary); font-size: var(--text-sm); }
+
+.cur-main .tabs { scroll-margin-top: 4rem; }   /* under the bar at the top when brought into view */
+.panel[aria-busy="true"]::after { content: ""; display: block; height: 7rem; margin-top: 1rem; border-radius: var(--radius-md); background: linear-gradient(90deg, var(--bg-surface-2) 25%, var(--bg-hover) 50%, var(--bg-surface-2) 75%); background-size: 200% 100%; animation: panel-skeleton 1.4s ease-in-out infinite; }
+@keyframes panel-skeleton { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .panel[aria-busy="true"]::after { animation: none; } }
+.panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: 1.25rem; scroll-margin-top: 4rem; }
+.section-title { margin-top: var(--space-6); }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }

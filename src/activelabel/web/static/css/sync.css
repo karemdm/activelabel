@@ -1,0 +1,62 @@
+/* The synchronisation with CVAT.
+   The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
+/* ---- synchronisation ---- */
+.sync-section { margin-bottom: var(--space-6); scroll-margin-top: 4.5rem; }
+.sync-section:focus { outline: none; }
+.sync-box { display: grid; gap: 0.9rem; }
+.link-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 0.9rem; margin: 0; }
+.link-facts { display: grid; gap: var(--space-2) var(--space-6); margin: 0.6rem 0 0; }
+.link-facts dt { color: var(--text-secondary); font-size: var(--text-sm); }
+.link-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.link-facts a { display: inline-flex; align-items: center; gap: 0.3rem; }
+.sync-plan { scroll-margin-top: 4.5rem; }
+.sync-plan.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sync-scope { color: var(--text-primary); }
+.sync-dirs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0.8rem; margin: 0.6rem 0; }
+.sync-dir { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0.6rem 0.9rem; background: var(--bg-sunken); }
+.sync-dir h4 { margin: 0 0 0.4rem; font-size: var(--text-sm); }
+.dir-list { display: grid; gap: 0.35rem; }
+.dir-row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem; }
+.dir-row strong { font-variant-numeric: tabular-nums; }
+.dir-sub { grid-template-columns: minmax(0, 1fr); margin: 0.2rem 0 0 0.8rem; padding-left: 0.6rem; border-left: 2px solid var(--border-default); font-size: var(--text-sm); color: var(--text-secondary); display: grid; gap: 0.1rem; }
+.dir-check { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-2); align-items: center; margin: 0.4rem 0 0 0.8rem; font-size: var(--text-sm); cursor: pointer; }
+.dir-check input { width: 18px; height: 18px; margin: 0; }
+.dir-check small { grid-column: 2; }
+.res-list { margin: 0.6rem 0; max-width: 32rem; }
+.conflict-kind { margin: 0; font-size: var(--text-sm); color: var(--warning-text); }
+.sync-diff { border-top: 1px solid var(--border-default); padding: 0.6rem 0; }
+.sync-diff > summary { cursor: pointer; font-weight: 700; padding: 0.2rem 0; }
+.sync-diff > summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+.only-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0.2rem var(--space-4); margin: 0; overflow-wrap: anywhere; }
+.sync-conflicts { border-top: 1px solid var(--border-default); padding-top: 0.6rem; }
+.conflicts-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; }
+.conflicts-head h4 { margin: 0; }
+.conflicts-all { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.conflict-list { display: grid; gap: var(--space-2); margin: 0; }
+.conflict { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 0.8rem; align-items: center; border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: var(--space-2) 0.7rem; background: var(--bg-sunken); }
+.conflict-thumb { padding: 0; border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; background: var(--bg-surface); width: 96px; height: 72px; cursor: zoom-in; }
+.conflict-thumb:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+.conflict-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.conflict-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conflict-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.1rem var(--space-4); color: var(--text-secondary); font-size: var(--text-sm); }
+.conflict-sides p { margin: 0; overflow-wrap: anywhere; }
+.side-tag { display: inline-block; font-weight: 700; color: var(--text-primary); margin-right: 0.4rem; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-sunken); }
+.field .seg-opt, .seg-opt { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--space-3); margin: 0; min-height: calc(var(--control-h) - 6px); border-radius: var(--radius-xs); cursor: pointer; font-weight: var(--weight-medium); font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
+.seg-opt:hover { color: var(--text-primary); }
+.seg-opt:has(input:checked) { background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+.seg-opt:has(input:focus-visible) { outline: 3px solid var(--border-focus); outline-offset: -3px; }
+.sync-error { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; }
+.sync-error:empty { display: none; }
+.sync-error .report-line { margin: 0; color: var(--danger-text); }
+.sync-hint { margin: 0; align-self: center; }
+@media (max-width: 760px) {
+  .conflict { grid-template-columns: 72px minmax(0, 1fr); }
+  .conflict-thumb { width: 72px; height: 54px; }
+  .conflict .seg { grid-column: 1 / -1; display: flex; }
+  .conflict .seg-opt { flex: 1; justify-content: center; white-space: normal; text-align: center; }
+}
+@media (max-width: 480px) {
+  .link-list { grid-template-columns: minmax(0, 1fr); }
+  .sync-plan .session-actions .btn { flex: 1 1 100%; }
+}

@@ -1,0 +1,50 @@
+/* Importing a project.
+   The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
+/* ---- import a project ---- */
+.head-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.import-intro { margin: var(--space-1) 0 0; max-width: 60rem; }
+#import-root { display: grid; gap: var(--space-4); }
+#import-root [hidden] { display: none; }
+.import-source h2, .import-list h2, .import-side h2 { margin-top: 0; font-size: var(--text-lg); }
+.import-grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1001px) { .import-grid { grid-template-columns: minmax(0, 1fr) minmax(340px, 440px); } .import-side { position: sticky; top: 4.5rem; } }
+.import-list-head { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: var(--space-3); }
+.import-list-head h2 { margin: 0; }
+.import-list-head input[type="search"] { flex: 1 1 240px; max-width: 420px; }
+.import-table-wrap { overflow-x: auto; }
+.import-table { width: 100%; border-collapse: collapse; }
+.import-table th { text-align: left; font-size: var(--text-sm); color: var(--text-secondary); font-weight: 600; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border-default); }
+.import-table td { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border-default); vertical-align: middle; }
+.import-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.import-table tbody tr { cursor: pointer; }
+.import-table tbody tr:hover { background: var(--bg-hover); }
+.import-table tbody tr.selected { background: var(--accent-soft); }
+.import-table tbody tr.is-disabled { cursor: not-allowed; color: var(--text-secondary); }
+.import-table tbody tr.is-disabled:hover { background: transparent; }
+.import-table .row-note { display: block; color: var(--text-secondary); font-size: var(--text-sm); font-weight: 400; }
+.import-table tbody tr:has(input:focus-visible) { outline: 3px solid var(--border-focus); outline-offset: -3px; }
+.import-table td.name label { display: flex; gap: 0.6rem; align-items: center; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.class-cell { display: inline-flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
+.import-picked { display: flex; gap: var(--space-2); align-items: center; margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
+.callout-line { display: flex; gap: 0.6rem; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent); border-radius: var(--radius-md); padding: 0.7rem 0.8rem; margin: 0 0 1.25rem; }
+.callout-line .icon { color: var(--accent-text); margin-top: 2px; }
+.import-job { max-width: none; }  /* the whole width, like the other pages (#695) */
+.ok-title { display: flex; align-items: center; gap: var(--space-2); margin-top: 0; }
+.ok-title .icon { color: var(--success-text); }
+.result-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3) var(--space-6); margin: var(--space-4) 0; }
+.result-facts > div { display: block; }  /* label above value, every cell aligned to the left */
+.result-facts dd { text-align: left; }
+.result-facts dt { color: var(--text-secondary); font-size: var(--text-sm); }
+.result-facts dd { margin: 0; font-weight: 600; }
+.origin-badge { background: var(--bg-sunken); }
+.origin-badge:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .import-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .import-table, .import-table tbody, .import-table tr, .import-table td { display: block; width: 100%; }
+  .import-table tr { border: 1px solid var(--border-default); border-radius: var(--radius-sm); margin-bottom: 0.6rem; padding: 0.4rem 0.2rem; }
+  .import-table td { border: 0; padding: 0.2rem 0.6rem; display: flex; gap: 0.6rem; justify-content: space-between; align-items: center; }
+  .import-table td.name { display: block; }
+  .import-table td:not(.name)::before { content: attr(data-label); color: var(--text-secondary); font-size: var(--text-sm); flex: none; }
+  .import-table .num { text-align: right; }
+}
+.import-table td:last-child { white-space: nowrap; }

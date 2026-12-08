@@ -248,7 +248,6 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--bg-surface-2` | `#fafbfc` | `#1b1f28` | table head, inset area, hover of a secondary button |
 | `--bg-sunken` | `#eceef3` | `#0f1117` | bar track, well, disabled control |
 | `--bg-hover` | `rgba(20, 23, 30, 0.045)` | `rgba(255, 255, 255, 0.05)` | hover of a row or a quiet control |
-| `--bg-active` | `rgba(20, 23, 30, 0.08)` | `rgba(255, 255, 255, 0.09)` | pressed row or control |
 | `--bg-overlay` | `rgba(11, 12, 17, 0.48)` | `rgba(0, 0, 0, 0.6)` | the scrim behind a dialog or the drawer |
 | `--bg-media` | `#e9ebf0` | `#1a1d25` | neutral behind images (thumbnails, viewer) |
 
@@ -278,7 +277,6 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--accent` | `#4744d9` | `#5b5ef0` | the primary button, the selected tab, the active tile edge |
 | `--accent-hover` | `#3a35b5` | `#4744d9` | hover of the primary button |
 | `--accent-soft` | `#eef0ff` | `rgba(124, 128, 251, 0.14)` | selected row, filter chip, callout background |
-| `--accent-soft-2` | `#dfe2ff` | `rgba(124, 128, 251, 0.24)` | a stronger accent tint (pressed chip) |
 | `--accent-text` | `#3a35b5` | `#9ea4ff` | links and accent text on the surfaces |
 | `--accent-ring` | `rgba(71, 68, 217, 0.32)` | `rgba(124, 128, 251, 0.45)` | the halo of the focus shadow |
 
@@ -295,9 +293,6 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--danger` | `#d42f3d` | `#ff6b72` | danger fills (tile bars) |
 | `--danger-text` | `#b3202d` | `#ff8d92` | danger text, destructive buttons, limit lines on histograms |
 | `--danger-soft` | `#ffeced` | `rgba(255, 107, 114, 0.12)` | danger badge and hover of a destructive button |
-| `--info` | `#4744d9` | `#5b5ef0` | info marks (the accent) |
-| `--info-text` | `#3a35b5` | `#9ea4ff` | info text (the accent text) |
-| `--info-soft` | `#eef0ff` | `rgba(124, 128, 251, 0.14)` | info toast and callout (the accent tint) |
 
 **Shell (dark in both themes)**
 
@@ -310,6 +305,11 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 | `--shell-hover` | `rgba(255, 255, 255, 0.06)` | `rgba(255, 255, 255, 0.05)` | hover of a sidebar link |
 | `--shell-active` | `rgba(124, 128, 251, 0.18)` | `rgba(124, 128, 251, 0.2)` | the current page or step in the sidebar |
 | `--shell-active-text` | `#ffffff` | `#ffffff` | text of the current sidebar link |
+| `--shell-on-active` | `#ffffff` | `#ffffff` | the brand and the hovered links of the sidebar |
+| `--shell-accent` | `#9ea4ff` | `#9ea4ff` | marks, focus rings and the current step in the sidebar |
+| `--shell-accent-solid` | `#5b5ef0` | `#5b5ef0` | the filled number of a finished step |
+| `--shell-busy` | `#b6f24a` | `#b6f24a` | something is running: the queue dot and the pulse of a step |
+| `--shell-attention` | `#f0b43b` | `#f0b43b` | a step that needs a look |
 
 **Charts**
 
@@ -398,7 +398,6 @@ System fonts only: nothing is downloaded.
 | Token | Value | Use |
 | --- | --- | --- |
 | `--font-sans` | `"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif` | the interface |
-| `--font-display` | `"Segoe UI Variable Display", "Segoe UI", -apple-system, "SF Pro Display", system-ui, sans-serif` | page titles |
 | `--font-mono` | `"Cascadia Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace` | numbers, metrics, counts, ids, file names (tabular-nums) |
 | `--text-2xs` | `11px` | axis legend |
 | `--text-xs` | `12px` | meta, badge |
@@ -407,15 +406,11 @@ System fonts only: nothing is downloaded.
 | `--text-lg` | `16px` | card title |
 | `--text-xl` | `20px` | section title |
 | `--text-2xl` | `24px` | page title |
-| `--text-3xl` | `32px` | hero number |
 | `--leading-tight` | `1.2` | titles and numbers |
 | `--leading-normal` | `1.5` | body text |
 | `--weight-regular` | `400` | body |
 | `--weight-medium` | `500` | labels, tabs, buttons |
 | `--weight-semibold` | `600` | titles, numbers |
-| `--weight-bold` | `700` | rare emphasis |
-| `--tracking-tight` | `-0.015em` | titles |
-| `--tracking-eyebrow` | `0.06em` | small labels above a title |
 | `--text-secondary` | `light-dark(var(--gray-600), #a8aebd)` |  |
 
 ### Space, radius, controls and layout
@@ -424,7 +419,6 @@ Space has a base of 4.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--space-0` | `0` | no gap |
 | `--space-1` | `4px` | icon gap |
 | `--space-2` | `8px` | between controls |
 | `--space-3` | `12px` | inside a tile, between cards |
@@ -433,8 +427,6 @@ Space has a base of 4.
 | `--space-6` | `24px` | between sections |
 | `--space-8` | `32px` | between page blocks |
 | `--space-10` | `40px` | larger gaps |
-| `--space-12` | `48px` | larger gaps |
-| `--space-16` | `64px` | page breathing room |
 | `--radius-xs` | `4px` | badge, checkbox |
 | `--radius-sm` | `6px` | button, input |
 | `--radius-md` | `8px` | menu, thumbnail, tile |
@@ -456,7 +448,6 @@ Shadows are layered and subtle in light; in dark the borders separate the surfac
 | Token | Value | Use |
 | --- | --- | --- |
 | `--ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | entering, hover |
-| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | moving across |
 | `--dur-fast` | `120ms` | hover, press |
 | `--dur-base` | `180ms` | open and close |
 | `--dur-slow` | `280ms` | theme switch, drawer |
@@ -469,7 +460,6 @@ Shadows are layered and subtle in light; in dark the borders separate the surfac
 | `--shadow-sm` | `0 1px 2px light-dark(rgba(16, 18, 24, 0.05), rgba(0, 0, 0, 0.4)), 0 1px 3px light-dark(rgba(16, 18, 24, 0.06), rgba(255, 255, 255, 0.02))` | a card, the active tab or tile |
 | `--shadow-md` | `0 4px 12px -2px light-dark(rgba(16, 18, 24, 0.08), rgba(0, 0, 0, 0.55)), 0 2px 4px light-dark(rgba(16, 18, 24, 0.04), transparent)` | a raised card on hover, menus |
 | `--shadow-lg` | `0 16px 40px -8px light-dark(rgba(16, 18, 24, 0.18), rgba(0, 0, 0, 0.7)), 0 4px 10px light-dark(rgba(16, 18, 24, 0.06), transparent)` | dialogs, the jobs bar |
-| `--shadow-focus` | `0 0 0 3px var(--accent-ring)` | the focus halo (3 px of accent-ring) |
 
 ### Components
 
