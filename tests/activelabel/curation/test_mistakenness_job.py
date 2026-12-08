@@ -85,7 +85,9 @@ def test_the_check_predicts_then_scores_the_labelled_images(setup):
     assert len(done["scores"]) == 8 and done["checked"] == 8
     assert done["phase"] == "" and done["unreadable"] == []
     row = next(iter(done["scores"].values()))
-    assert set(row) == {"mistakenness", "missing", "spurious", "hardness", "issue", "suggested"}
+    assert set(row) == {"mistakenness", "missing", "spurious", "hardness", "issue", "suggested", "part"}
+    assert {r["part"] for r in done["scores"].values()} <= {"train", "val", "test"}
+    assert done["seen_in_training"] == sum(r["part"] == "train" for r in done["scores"].values()) > 0
     assert 0 <= row["mistakenness"] <= 1 and row["hardness"] is not None and done["fiftyone_error"] == ""
     ((task, truth, predictions, logits, classes),) = score.calls
     assert task.value == "classification" and classes == ["a", "b"] and len(truth) == 8

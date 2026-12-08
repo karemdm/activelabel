@@ -7,8 +7,10 @@ FiftyOne is installed: the numbers written to the project's dataset for the App,
 :mod:`activelabel.curation.label_check_view`; a failure is kept as ``fiftyone_error``). The state and the
 per-image results are kept in ``mistakenness.json``: ``scores`` maps an image id to its row (``mistakenness``,
 ``missing``, ``spurious``, ``hardness`` and, since the own implementation, ``issue``, ``suggested``,
-``wrong_class`` and ``objects``; results of earlier checks have the first four only). The labels themselves
-are never changed.
+``wrong_class``, ``objects`` and ``part``: what the image was in the model's data split, see
+:mod:`activelabel.curation.label_check_parts`; results of earlier checks have the first four only).
+``seen_in_training`` counts the scored images the model learnt from, whose numbers are too good. The labels
+themselves are never changed.
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.curation import label_check, label_check_view
+from activelabel.curation import label_check, label_check_parts, label_check_view
 from activelabel.curation.state_store import StateStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
@@ -239,6 +241,11 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
         truth = {item["id"]: annotations.images[item["id"]] for item in items} if annotations else {}
         classes = [c if c in project.classes else None for c in predictor.card.get("classes") or []]
         result = label_check.score(project.task, truth, events.predictions, events.logits or None, classes)
+        parts = label_check_parts.label_parts(
+            label_check_parts.parts_of(project_dir, predictor.card), list(result)
+        )
+        for image_id, part in parts.items():
+            result[image_id]["part"] = part
         if optional.FIFTYONE:
             state.update(phase="fiftyone")
         fiftyone_error = label_check_view.publish(
@@ -257,6 +264,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             scores=result,
             unreadable=events.unreadable,
             checked=len(result),
+            seen_in_training=sum(part == label_check_parts.TRAIN for part in parts.values()),
             fiftyone_error=fiftyone_error,
         )
     except Cancelled:
