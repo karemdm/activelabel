@@ -3,8 +3,8 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_WORKER, FakeEnv
 
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.training.runner import TrainingRunner
 
 

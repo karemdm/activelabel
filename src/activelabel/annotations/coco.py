@@ -6,7 +6,7 @@ RLE masks are not decoded: the object is counted (problem ``rle_bbox_only``) and
 The ``attributes`` object of an annotation (as CVAT's COCO export and ActiveLabel's write it) gives the
 values of the label's attributes (#702); the ones CVAT adds of its own (``occluded``, ``rotation``,
 ``track_id``, ``keyframe``) are left out. COCO does not define attributes, so their types come from the values
-(see :func:`activelabel.attributes.infer_specs`).
+(see :func:`activelabel.labels.attributes.infer_specs`).
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations.context import ParseContext, bbox_of_points, declared_size
-from activelabel.keypoints import from_coco_skeleton
-from activelabel.labels import Label
+from activelabel.labels.keypoints import from_coco_skeleton
+from activelabel.labels.model import Label
 
 CVAT_EXTRAS = frozenset({"occluded", "rotation", "track_id", "keyframe", "z_order"})  # not label attributes
 

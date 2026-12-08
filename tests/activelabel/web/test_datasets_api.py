@@ -7,8 +7,8 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import wait_for
 
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.training.config import RunConfig
 from activelabel.training.runs import RunStore
 from activelabel.web import datasets_api

@@ -47,10 +47,10 @@ from activelabel.core.storage import now, write_json
 from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Job, JobFunction, JobManager, Progress
-from activelabel.keypoints import schema_for, sigmas_for
-from activelabel.labels import Label, geometry_problem
+from activelabel.labels.keypoints import schema_for, sigmas_for
+from activelabel.labels.model import Label, geometry_problem
+from activelabel.labels.tasks import Task
 from activelabel.scheduler import Scheduler, device_lane
-from activelabel.tasks import Task
 from activelabel.training import augmentations, orphans, tiling
 from activelabel.training.catalog import TILE_PARAM_NAMES, ModelSpec, get_model, lower_is_better
 from activelabel.training.config import RunConfig

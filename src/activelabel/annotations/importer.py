@@ -20,13 +20,13 @@ from activelabel.annotations.validation import (
     validate,
     without_shapes,
 )
-from activelabel.attributes import clean_label, merge_specs, specs_of
 from activelabel.backups import make_backup
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.keypoints import check_schema, infer_pairs
-from activelabel.labels import (
+from activelabel.labels.attributes import clean_label, merge_specs, specs_of
+from activelabel.labels.keypoints import check_schema, infer_pairs
+from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_lock,
@@ -35,8 +35,8 @@ from activelabel.labels import (
     load_annotations,
     save_annotations,
 )
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project, ProjectStore, check_classes
-from activelabel.tasks import Task
 
 ACTIONS = (IMPORT, CHANGE_TASK, CONVERT, DISCARD)
 #: ``merge`` is the old API name of "complete" (images without labels are filled); ``add``: "Add objects"

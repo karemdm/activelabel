@@ -18,8 +18,8 @@ import numpy as np
 
 from activelabel import fiftyone_bridge
 from activelabel.core.optional import fo, fob
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 PRED_FIELD = "activelabel_predictions"
 MISTAKENNESS = "mistakenness"

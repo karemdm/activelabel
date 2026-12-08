@@ -19,8 +19,8 @@ from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import F, fo
 from activelabel.curation import fiftyone_runs
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 #: Tasks the evaluation handles (keypoints and regression have no evaluation in FiftyOne's App here).
 TASKS = (Task.CLASSIFICATION, Task.DETECTION, Task.SEGMENTATION)

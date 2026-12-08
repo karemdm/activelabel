@@ -22,9 +22,9 @@ from activelabel.annotations.validation import to_detection
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.ingest import IngestReport
 from activelabel.jobs import Progress
-from activelabel.labels import AnnotationSet, Label, annotations_lock, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, annotations_lock, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import MAX_DESCRIPTION, MAX_NAME, Project, ProjectStore, clean_classes
-from activelabel.tasks import Task
 
 ORIGIN_FILE = "origin.json"
 # Order used to break ties between kinds with the same number of annotations (richest first).

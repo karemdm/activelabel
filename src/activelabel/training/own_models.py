@@ -40,8 +40,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO
 
 from activelabel.core.errors import CodedError
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import KIND_TASK
-from activelabel.tasks import Task
 from activelabel.training.catalog import ModelSpec, get_model
 
 FORMATS = ("checkpoint", "ultralytics", "onnx", "hf")

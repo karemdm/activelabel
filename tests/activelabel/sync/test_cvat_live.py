@@ -32,11 +32,11 @@ from activelabel.annotate.base import ToolSettings
 from activelabel.core.storage import write_json
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project, ProjectStore
 from activelabel.sync import engine, links
 from activelabel.sync.cvat_remote import CvatRemote
-from activelabel.tasks import Task
 from activelabel.tasks_store import ImageTask
 
 URL = os.environ.get("ACTIVELABEL_CVAT_LIVE_URL", "").rstrip("/")

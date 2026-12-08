@@ -2,8 +2,8 @@
 
 A pre-annotated label is an ordinary label with a ``score`` (the model's confidence) and the
 ``model`` that made it (``m1``…). A predicted regression value (#712) has no confidence: it is the
-``value`` of its target with only the ``model`` (see :func:`activelabel.labels.is_preannotation`). It stays
-a pre-annotation until a person reviews it: anything that comes back from CVAT or FiftyOne replaces it,
+``value`` of its target with only the ``model`` (see :func:`activelabel.labels.model.is_preannotation`). It
+stays a pre-annotation until a person reviews it: anything that comes back from CVAT or FiftyOne replaces it,
 *accept* keeps it as it is but marks it reviewed (score and model removed) and *reject* removes it.
 Dataset versions ignore pre-annotations, so a pre-annotation never trains a model by accident.
 
@@ -34,7 +34,7 @@ from activelabel.core.storage import now, read_json, write_json
 from activelabel.datasets import common_count
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs import QUEUED
-from activelabel.labels import (
+from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_lock,
@@ -43,8 +43,8 @@ from activelabel.labels import (
     load_annotations,
     save_annotations,
 )
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
-from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 
 SCOPES = ("unlabeled", "unreviewed")

@@ -14,9 +14,9 @@ from activelabel.annotate.fo_labels import (
     labels_from_fo,
 )
 from activelabel.fiftyone_bridge import _ground_truth
-from activelabel.labels import Label
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 
 
 def test_classification_and_classifications():

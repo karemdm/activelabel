@@ -8,8 +8,8 @@ Labels of ``ground_truth`` are read as reviewed labels (no score). Labels of the
 saved model that made it (:data:`MODEL_ATTRIBUTE`), so they stay pre-annotations in the project.
 
 The other attributes of a FiftyOne label whose name can be a project attribute (#702, see
-:func:`activelabel.attributes.is_attribute_name`) are read as the label's attribute values, as they are: the
-review keeps only those the project defines (:func:`activelabel.annotate.diff.clean_indexed`).
+:func:`activelabel.labels.attributes.is_attribute_name`) are read as the label's attribute values, as they
+are: the review keeps only those the project defines (:func:`activelabel.annotate.diff.clean_indexed`).
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ import json
 import math
 from typing import Any
 
-from activelabel.attributes import is_attribute_name
-from activelabel.labels import Label
+from activelabel.labels.attributes import is_attribute_name
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 
 DECIMALS = 6
 #: Attribute of a FiftyOne label that holds the saved model (``m1``...) of a pre-annotation.

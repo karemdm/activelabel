@@ -33,8 +33,8 @@ from activelabel.curation.similarity import SimilarityStore
 from activelabel.curation.summary import suggest_exclusions, summary
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 
 
 def test_measure_and_issues(tmp_path):

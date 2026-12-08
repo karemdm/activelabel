@@ -5,8 +5,8 @@ import pytest
 from ann_helpers import make_manifest, write
 
 from activelabel.annotations import detect_format, parse
-from activelabel.labels import task_of
-from activelabel.tasks import Task
+from activelabel.labels.model import task_of
+from activelabel.labels.tasks import Task
 
 
 @pytest.fixture

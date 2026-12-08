@@ -17,10 +17,10 @@ from activelabel.core.storage import now
 from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import CANCELLED, QUEUED, Progress
-from activelabel.labels import AnnotationSet, Label, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import PreannotationStore
 from activelabel.scheduler import Scheduler
-from activelabel.tasks import Task
 from activelabel.training import orphans
 from activelabel.training import runner as runner_module
 from activelabel.training.augmentations import AugmentationError, preset

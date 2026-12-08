@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotations.context import ParseContext
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 IMAGE_COLUMNS = ("image", "file", "filename", "path")
 DELIMITERS = (",", ";", "\t")

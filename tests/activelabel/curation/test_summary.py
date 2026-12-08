@@ -10,8 +10,8 @@ from activelabel.curation.summary import (
     summary,
 )
 from activelabel.images.manifest import EXCLUDED, ImageRecord
-from activelabel.labels import AnnotationSet, Label
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 
 
 def test_summary(tmp_path):

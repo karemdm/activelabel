@@ -7,8 +7,8 @@ from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import similarity, uniqueness
 from activelabel.curation.video_clips import THIN_REASON
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.web import video_curation_api
 
 BASE = "/api/projects/1/curation/video"

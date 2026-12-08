@@ -12,9 +12,15 @@ from activelabel.backups import (
     restore_backup,
 )
 from activelabel.core.errors import CodedError
-from activelabel.labels import AnnotationSet, Label, annotations_path, load_annotations, save_annotations
+from activelabel.labels.model import (
+    AnnotationSet,
+    Label,
+    annotations_path,
+    load_annotations,
+    save_annotations,
+)
+from activelabel.labels.tasks import Task
 from activelabel.projects import ProjectStore
-from activelabel.tasks import Task
 
 
 @pytest.fixture

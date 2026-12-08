@@ -11,10 +11,10 @@ from collections.abc import Sequence
 from typing import Any
 
 from activelabel.annotations.context import bbox_of_points
-from activelabel.attributes import AttributeSpec, effective_values, specs_of
-from activelabel.keypoints import schema_for, skeleton_for_coco
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.attributes import AttributeSpec, effective_values, specs_of
+from activelabel.labels.keypoints import schema_for, skeleton_for_coco
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 
 def _area(ring: Sequence[Sequence[float]]) -> float:
@@ -100,9 +100,10 @@ def coco_document(
             the group.
         classes: class names; category ``i + 1`` is ``classes[i]``.
         keypoints: points per object (pose); 0 for the other tasks.
-        schema: the keypoint names, flip pairs and skeleton of the project (see :mod:`activelabel.keypoints`).
-        attributes: the label attributes of the project (see :mod:`activelabel.attributes`); each annotation
-            gets an ``attributes`` object with the values of the attributes of its class.
+        schema: the keypoint names, flip pairs and skeleton of the project (see
+            :mod:`activelabel.labels.keypoints`).
+        attributes: the label attributes of the project (see :mod:`activelabel.labels.attributes`); each
+            annotation gets an ``attributes`` object with the values of the attributes of its class.
 
     Returns:
         The document: ``images``, ``annotations`` and ``categories`` (with the keypoint names and the

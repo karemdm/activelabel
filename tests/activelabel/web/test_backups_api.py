@@ -3,7 +3,7 @@ import json
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.labels import load_annotations
+from activelabel.labels.model import load_annotations
 
 
 def project_with_labels(tmp_path):

@@ -19,14 +19,14 @@ from activelabel.images.ingest import check_folder, ingest_files, ingest_folder,
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import forget_images
 from activelabel.jobs import Progress
-from activelabel.labels import (
+from activelabel.labels.model import (
     annotations_lock,
     image_values,
     load_annotations,
     load_annotations_readonly,
     save_annotations,
 )
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 from activelabel.tasks_store import TaskNotFound, TaskStore
 from activelabel.tasks_store import jobs as task_jobs
 from activelabel.web.annotations_api import keep_uploaded_annotations

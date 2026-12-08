@@ -13,8 +13,8 @@ from typing import Any
 import numpy as np
 
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.labels import AnnotationSet
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet
+from activelabel.labels.tasks import Task
 
 #: Buckets of the number of objects in an image: ``(key, first, last)``, ``last`` None = no limit.
 COUNT_BUCKETS: tuple[tuple[str, int, int | None], ...] = (

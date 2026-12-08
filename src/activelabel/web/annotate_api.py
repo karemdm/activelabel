@@ -21,11 +21,11 @@ from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.jobs import Progress
-from activelabel.labels import Label, annotations_lock, annotations_path, load_annotations
+from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
 from activelabel.sync.links import label_hash
 from activelabel.sync.registry import get_remote
-from activelabel.tasks import Task
 from activelabel.tasks_store import TaskNotFound, TaskStore
 from activelabel.web.errors import ApiError, bad_request, tool_failure
 from activelabel.web.state import AppState, get_state

@@ -25,7 +25,7 @@ from activelabel.curation import fiftyone_runs, mistakenness_fiftyone
 from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
-from activelabel.labels import Label, load_annotations
+from activelabel.labels.model import Label, load_annotations
 from activelabel.projects import Project
 from activelabel.training.runner import TrainingRunner
 

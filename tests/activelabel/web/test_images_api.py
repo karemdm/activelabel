@@ -8,8 +8,8 @@ from sample_images import make_corrupt, make_image
 
 from activelabel.curation import similarity, uniqueness
 from activelabel.images.tags import load_tags, set_tags
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 
 
 def wait_job(client, project_id, job_id, timeout=10):

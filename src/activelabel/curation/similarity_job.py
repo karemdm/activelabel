@@ -27,7 +27,7 @@ from activelabel.curation import embedding_models, issues, similarity, similarit
 from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
-from activelabel.labels import load_annotations
+from activelabel.labels.model import load_annotations
 from activelabel.projects import Project
 from activelabel.training.environment import remove_tree
 from activelabel.training.runner import TrainingRunner

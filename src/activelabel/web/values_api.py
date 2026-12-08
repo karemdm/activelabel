@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from activelabel.labels import (
+from activelabel.labels.model import (
     AnnotationSet,
     Label,
     annotations_lock,
@@ -16,7 +16,7 @@ from activelabel.labels import (
     load_annotations,
     save_annotations,
 )
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
 

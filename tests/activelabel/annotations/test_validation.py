@@ -6,7 +6,7 @@ from ann_helpers import make_project
 
 from activelabel.annotations import load_staged, parse, stage, validate
 from activelabel.annotations.models import ParseResult
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 
 def coco_file(task="seg"):

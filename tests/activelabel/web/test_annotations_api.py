@@ -13,8 +13,8 @@ from sample_images import make_image
 
 from activelabel.annotations import cleanup_staging, load_staged
 from activelabel.annotations.staging import STAGING
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.web.app import create_app
 

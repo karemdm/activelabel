@@ -15,9 +15,9 @@ from typing import Any
 
 from activelabel.annotations.context import ParseContext, bbox_of_points, declared_size, norm_name, stem_parts
 from activelabel.annotations.geometry import enclosing_box
-from activelabel.attributes import from_cvat_labels
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels import Label
+from activelabel.labels.attributes import from_cvat_labels
+from activelabel.labels.model import Label
 
 UNSUPPORTED_SHAPES = {"polyline", "ellipse", "mask", "cuboid"}
 

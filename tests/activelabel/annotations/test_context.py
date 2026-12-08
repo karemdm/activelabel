@@ -2,7 +2,7 @@ import pytest
 from ann_helpers import make_manifest
 
 from activelabel.annotations.context import ParseContext, bbox_of_points, norm_name, stem_parts
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 
 def test_names_are_normalised():

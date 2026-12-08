@@ -26,7 +26,7 @@ import numpy as np
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.curation.issues import NEAR_DUPLICATE
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels import Label, is_preannotation
+from activelabel.labels.model import Label, is_preannotation
 
 #: Why the frames left out by thinning are excluded (the restore brings back only these).
 THIN_REASON = "video_thin"

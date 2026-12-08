@@ -6,7 +6,7 @@ from api_client import make_client, upload
 from make_video import make_video
 from sample_images import make_image
 
-from activelabel.labels import load_annotations
+from activelabel.labels.model import load_annotations
 from activelabel.tasks_store import TaskStore
 
 # video of 60 frames at 64x48; the tasks below take frames 10, 20, 30, 40, 50

@@ -12,9 +12,15 @@ from sample_images import make_image
 from activelabel.annotate import registry, sessions
 from activelabel.annotate.base import Pulled, ToolSettings
 from activelabel.images.tags import load_tags, set_tags
-from activelabel.labels import AnnotationSet, Label, annotations_lock, load_annotations, save_annotations
+from activelabel.labels.model import (
+    AnnotationSet,
+    Label,
+    annotations_lock,
+    load_annotations,
+    save_annotations,
+)
+from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 from activelabel.web import annotate_api
 from activelabel.web.errors import ApiError
 

@@ -16,8 +16,8 @@ from activelabel.curation.issues import (
     load_thresholds,
     save_thresholds,
 )
-from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 
 
 def setup_project(tmp_path, task="detection"):

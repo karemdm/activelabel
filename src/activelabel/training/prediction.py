@@ -21,7 +21,7 @@ from activelabel.active_learning import signals
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 from activelabel.training.catalog import ModelSpec, get_model
 from activelabel.training.config import RunConfig
 from activelabel.training.environment import kill_tree, remove_tree

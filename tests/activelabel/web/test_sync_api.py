@@ -8,7 +8,7 @@ from sample_images import make_image
 from sync_fakes import box
 
 from activelabel.images.manifest import Manifest
-from activelabel.labels import AnnotationSet, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, load_annotations, save_annotations
 from activelabel.sync import links
 from activelabel.tasks_store import TaskStore
 from activelabel.web import tasks_api

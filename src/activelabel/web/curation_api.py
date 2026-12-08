@@ -19,7 +19,7 @@ from activelabel.curation.distributions import distributions
 from activelabel.datasets import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs import Job, Progress
-from activelabel.labels import (
+from activelabel.labels.model import (
     load_annotations,
     load_annotations_readonly,
 )

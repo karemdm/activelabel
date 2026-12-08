@@ -10,10 +10,10 @@ from activelabel.annotate import sessions
 from activelabel.annotate.base import Pulled, ToolError, ToolSettings
 from activelabel.annotate.registry import get_tool
 from activelabel.images.manifest import ImageRecord, Manifest
-from activelabel.labels import AnnotationSet, Label
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 
 pytestmark = pytest.mark.integration
 

@@ -11,7 +11,7 @@ from typing import Any
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.manifest import Manifest
-from activelabel.labels import load_annotations
+from activelabel.labels.model import load_annotations
 from activelabel.preannotate import unreviewed_images
 from activelabel.tasks_store import TaskNotFound, TaskStore, jobs
 

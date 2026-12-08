@@ -1,7 +1,7 @@
 """Tasks of a project: packages of images split into jobs (see docs/TASKS.md).
 
 Stored in ``<project>/tasks.json``. Jobs are not stored: they are derived from the task image
-order and its ``job_size``. Named ``tasks_store`` to avoid confusion with :mod:`activelabel.tasks`
+order and its ``job_size``. Named ``tasks_store`` to avoid confusion with :mod:`activelabel.labels.tasks`
 (the annotation type) and :mod:`activelabel.jobs` (background processing).
 """
 

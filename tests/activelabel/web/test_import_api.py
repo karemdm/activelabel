@@ -10,8 +10,8 @@ from activelabel.annotate import credentials
 from activelabel.annotate.base import ToolError
 from activelabel.core import optional
 from activelabel.importing import cvat_import
+from activelabel.labels.tasks import Task
 from activelabel.sync import links
-from activelabel.tasks import Task
 
 
 @pytest.fixture

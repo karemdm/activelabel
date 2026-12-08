@@ -7,7 +7,7 @@ from training_fakes import FAKE_EMBED_TEXT, FakeEnv, wait_for
 from activelabel.core import optional
 from activelabel.core.errors import CodedError
 from activelabel.curation import similarity, text_search, text_search_job
-from activelabel.labels import load_annotations
+from activelabel.labels.model import load_annotations
 from activelabel.training.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")

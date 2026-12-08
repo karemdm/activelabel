@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 MAX_EXAMPLES = 5
 

@@ -30,9 +30,9 @@ from activelabel.annotate.fiftyone_tool import FiftyOneTool
 from activelabel.fiftyone_plugin import activelabel_annotate as app_plugin
 from activelabel.images.manifest import EXCLUDED
 from activelabel.images.tags import load_tags
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 from activelabel.web import annotate_api
 
 pytestmark = pytest.mark.integration

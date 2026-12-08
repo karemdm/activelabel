@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 from activelabel.projects import Project
 
 TOOLS = ("fiftyone", "cvat")

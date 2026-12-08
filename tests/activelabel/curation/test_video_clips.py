@@ -4,7 +4,7 @@ import pytest
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.curation import video_clips
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 
 def frame(n, video="v", status=ACTIVE, phash="", issues=(), reason="", time=None):

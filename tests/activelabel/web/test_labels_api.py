@@ -8,9 +8,9 @@ from sample_images import make_image
 from activelabel import fiftyone_bridge, fiftyone_names
 from activelabel.annotations import edit
 from activelabel.images.tags import set_tags
-from activelabel.labels import Label, load_annotations
+from activelabel.labels.model import Label, load_annotations
+from activelabel.labels.tasks import Task
 from activelabel.sync import links
-from activelabel.tasks import Task
 from activelabel.web import labels_api
 
 BOX = [0.1, 0.1, 0.3, 0.3]

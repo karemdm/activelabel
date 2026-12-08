@@ -6,9 +6,9 @@ from ann_helpers import make_project
 from activelabel.annotate import diff as d
 from activelabel.annotate.base import Pulled
 from activelabel.images.tags import load_tags, set_tags
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash
-from activelabel.tasks import Task
 
 
 def box(name, x=0.1, y=0.1, w=0.4, h=0.4):

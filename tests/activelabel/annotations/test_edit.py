@@ -5,10 +5,10 @@ from activelabel.annotations import edit
 from activelabel.core.errors import CodedError
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.projects import ProjectStore
 from activelabel.sync import links
-from activelabel.tasks import Task
 
 BOX = [0.1, 0.1, 0.3, 0.3]
 POSE = [[0.2, 0.2, 2], [0.4, 0.4, 1]]

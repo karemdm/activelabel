@@ -17,7 +17,7 @@ from activelabel.core.storage import DamagedFile
 from activelabel.fiftyone_names import recorded_name
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.importing.common import read_origin
-from activelabel.labels import (
+from activelabel.labels.model import (
     AnnotationSet,
     annotations_lock,
     annotations_path,
@@ -25,6 +25,7 @@ from activelabel.labels import (
     load_annotations_readonly,
     save_annotations,
 )
+from activelabel.labels.tasks import Task
 from activelabel.preannotate import annotated_ids, empty_ids, image_state
 from activelabel.projects import (
     Project,
@@ -35,7 +36,6 @@ from activelabel.projects import (
     clean_classes,
 )
 from activelabel.renames import case_renames, rename_classes
-from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.training.models import ModelStore
 from activelabel.web.api_common import STATE
@@ -56,7 +56,7 @@ class NewProject(BaseModel):
     keypoint_names: list[str] = Field(default_factory=list)
     keypoint_flip_pairs: list[list[int]] | None = None
     keypoint_skeleton: list[list[int]] = Field(default_factory=list)
-    attributes: list[dict[str, Any]] = Field(default_factory=list)  # see activelabel.attributes (#702)
+    attributes: list[dict[str, Any]] = Field(default_factory=list)  # see activelabel.labels.attributes (#702)
     segmentation_mode: str | None = None  # instance (default) or semantic, segmentation projects only (#986)
 
 

@@ -7,8 +7,8 @@ import math
 from PIL import Image, ImageChops, ImageDraw
 
 from activelabel.annotate.diff import _box, _iou
-from activelabel.labels import Label
-from activelabel.tasks import Task
+from activelabel.labels.model import Label
+from activelabel.labels.tasks import Task
 
 SAME_IOU = 0.95  # boxes and polygons with this much overlap (and the same class) are the same object
 POINT_TOLERANCE = 0.01  # keypoints closer than this (relative units) are at the same place

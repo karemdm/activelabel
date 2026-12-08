@@ -18,8 +18,8 @@ from activelabel.annotations.importer import _attribute_changes
 from activelabel.annotations.models import ParseResult
 from activelabel.core.errors import CodedError
 from activelabel.exporting.yolo import data_yaml, label_lines
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 
 
 def coco_file(task="seg"):

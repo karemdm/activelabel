@@ -1,7 +1,7 @@
 import pytest
 
 from activelabel.annotate.base import Pulled, Sent, ToolError, ToolSettings, need_dataset
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 
 def test_need_dataset_refuses_none():

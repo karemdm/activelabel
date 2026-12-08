@@ -17,8 +17,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import now, read_json, write_json
-from activelabel.tasks import Task
+from activelabel.labels.tasks import Task
 
 Point = list[float]  # [x, y]
 Keypoint = list[float]  # [x, y, visibility]; visibility 0 = not labeled, 1 = hidden, 2 = visible
@@ -53,7 +54,7 @@ class Label:
         value: the number of a regression target for the image (#619); None for the other tasks.
         tags: tags of the label (as FiftyOne keeps them); None when it has none.
         attributes: values of the project's label attributes (``{name: value}``, #702), only those that differ
-            from the default (see :mod:`activelabel.attributes`); None when it has none.
+            from the default (see :mod:`activelabel.labels.attributes`); None when it has none.
     """
 
     label: str
@@ -535,8 +536,7 @@ def load_annotations_readonly(project_dir: Path) -> AnnotationSet | None:
     return _cached(project_dir)
 
 
-_ANN_LOCKS: dict[Path, threading.RLock] = {}
-_ANN_GUARD = threading.Lock()
+_annotation_lock_for = folder_lock_registry()
 
 
 def annotations_lock(project_dir: Path) -> threading.RLock:
@@ -551,8 +551,7 @@ def annotations_lock(project_dir: Path) -> threading.RLock:
     Returns:
         The same lock for the same folder every time.
     """
-    with _ANN_GUARD:
-        return _ANN_LOCKS.setdefault(Path(project_dir).resolve(), threading.RLock())
+    return _annotation_lock_for(Path(project_dir))
 
 
 def save_annotations(project_dir: Path, annotations: AnnotationSet) -> None:

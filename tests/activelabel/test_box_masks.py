@@ -8,8 +8,8 @@ from training_fakes import FakeEnv, wait_for
 from activelabel import box_masks
 from activelabel.core.errors import CodedError
 from activelabel.images.manifest import EXCLUDED
-from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.tasks_store import TaskStore
 from activelabel.training.runner import TrainingRunner
 

@@ -23,7 +23,7 @@ from activelabel.exporting.version import (
     groups_of,
 )
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 CLASSES = ["gato preto", "cão"]  # an accent and a space: names must survive the trip
 

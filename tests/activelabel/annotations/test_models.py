@@ -1,7 +1,7 @@
 import json
 
 from activelabel.annotations.models import ParseResult, Problem
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 
 def test_problem_counts_and_keeps_a_few_distinct_examples():

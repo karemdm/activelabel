@@ -13,7 +13,7 @@ from activelabel import fiftyone_bridge
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Progress
-from activelabel.labels import (
+from activelabel.labels.model import (
     load_annotations,
 )
 from activelabel.projects import Project

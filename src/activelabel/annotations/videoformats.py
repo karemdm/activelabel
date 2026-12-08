@@ -28,7 +28,7 @@ from activelabel.annotations.coco import _annotation
 from activelabel.annotations.context import ParseContext, declared_size
 from activelabel.annotations.xmlformats import UNSUPPORTED_SHAPES, _f, _shape, read_xml
 from activelabel.annotations.yolo import _line, is_names_file, load_names, majority_is_pose, read_label_texts
-from activelabel.labels import Label
+from activelabel.labels.model import Label
 
 TRAILING_NUMBER = re.compile(r"(\d+)$")
 TRACK_SHAPES = {"box", "polygon", "points"}

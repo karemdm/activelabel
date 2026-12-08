@@ -30,7 +30,7 @@ from activelabel.curation.leaks import find_leaks
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.video import VideoStore
-from activelabel.labels import (
+from activelabel.labels.model import (
     BOX_INVALID,
     KEYPOINTS_COUNT_MISMATCH,
     MULTIPLE_CLASSES,
@@ -43,8 +43,8 @@ from activelabel.labels import (
     load_annotations,
     validate_labels,
 )
+from activelabel.labels.tasks import Task
 from activelabel.projects import Project
-from activelabel.tasks import Task
 from activelabel.tasks_store import TaskStore
 
 PARTS = ("train", "val", "test")
@@ -1225,7 +1225,7 @@ def regression_strata(
 def usable_labels(
     task: Task, labels: dict[str, list[Label]], keypoints: int | None = None
 ) -> tuple[dict[str, list[Label]], dict[str, Any]]:
-    """Keep the labels a task can train on (see :func:`activelabel.labels.geometry_problem`).
+    """Keep the labels a task can train on (see :func:`activelabel.labels.model.geometry_problem`).
 
     Labels without the shape the task needs, with a polygon of fewer than 3 points, with an invalid
     box or (pose) with another number of points than most are dropped; a classification image keeps

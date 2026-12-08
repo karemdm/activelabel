@@ -12,8 +12,8 @@ from sample_images import make_image
 
 from activelabel import i18n, tasks_store
 from activelabel.backups import REASONS, make_backup
-from activelabel.labels import AnnotationSet, save_annotations
-from activelabel.tasks import Task
+from activelabel.labels.model import AnnotationSet, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.web import pages
 
 STATIC = Path(pages.STATIC_DIR)
