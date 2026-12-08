@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { readParam, fieldText, augEntries, carryValues, valueText } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_params.js');
+const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+setMessages(en, 'en');
+
+const state = (mode, vals = {}, sel = {}) => ({ st: { mode, vals, sel, aug: {} } });
+const int = { name: 'epochs', kind: 'int', min: 1, max: 100, default: 10 };
+
+test('readParam: a switch reads as one boolean, a choice as its first value (every value in a grid)', () => {
+  assert.deepEqual(readParam(state('single', { ema: true }), { name: 'ema', kind: 'bool' }), { list: [true] });
+  const choice = { name: 'optimizer', kind: 'choice', choices: ['sgd', 'adam'] };
+  assert.deepEqual(readParam(state('single', {}, { optimizer: ['adam', 'sgd'] }), choice), { list: ['adam'] });
+  assert.deepEqual(readParam(state('grid', {}, { optimizer: ['adam', 'sgd'] }), choice), { list: ['adam', 'sgd'] });
+  assert.equal(readParam(state('grid', {}, { optimizer: [] }), choice).error, en['tr.err_required']);
+});
+
+test('readParam: numbers are checked like the server checks them', () => {
+  const read = (text, spec = int, mode = 'single') => readParam(state(mode, { [spec.name]: text }), spec);
+  assert.deepEqual(read('20'), { list: [20] });
+  assert.equal(read('').error, en['tr.err_required']);
+  assert.match(read('abc').error, /abc/);
+  assert.match(read('2.5').error, /2\.5/);
+  assert.equal(read('0').error, en['tr.err_range'].replace('{min}', '1').replace('{max}', '100'));
+  assert.match(read('30', { ...int, multiple: 32 }).error, /32/);
+  assert.deepEqual(read('10, 20', int, 'grid'), { list: [10, 20] });
+  assert.equal(read('10, 10', int, 'grid').error, en['tr.err_dup']);
+});
+
+test('fieldText and valueText: a grid field writes the decimal sign of the language; a switch shows a tick', () => {
+  assert.equal(fieldText('0.5', true), '0.5');
+  assert.equal(fieldText('0.5', false), '0.5');
+  assert.equal(fieldText(null, true), '');
+  assert.equal(valueText({ kind: 'bool' }, true), '✓');
+  assert.equal(valueText({ kind: 'bool' }, false), '✗');
+  assert.equal(valueText({ kind: 'float' }, 0.0001), '0.0001');
+});
+
+test('augEntries: the techniques chosen, with a copy of their settings, in the order of the catalogue', () => {
+  const fm = { ...state('single'), augKind: () => ({ techniques: [{ name: 'flip' }, { name: 'blur' }, { name: 'crop' }] }) };
+  fm.st.aug = { crop: { scale: 0.5 }, flip: {} };
+  const entries = augEntries(fm);
+  assert.deepEqual(entries.map((e) => e.name), ['flip', 'crop']);
+  entries[1].params.scale = 9;
+  assert.equal(fm.st.aug.crop.scale, 0.5);
+});
+
+test('carryValues: the first draw sets the defaults; another model keeps what was edited and says what changed', () => {
+  const lr = { name: 'lr', kind: 'float', min: 0, max: 1, default: 0.01 };
+  const first = { params: [int, lr] };
+  const fm = { ...state('single'), modelNow: () => first };
+  assert.deepEqual([...carryValues(fm, null)], []);
+  assert.deepEqual(fm.st.vals, { epochs: '10', lr: '0.01' });
+  fm.st.vals.epochs = '30';
+  fm.modelNow = () => ({ params: [int, { name: 'wd', kind: 'float', min: 0, max: 1, default: 0.1 }] });
+  const notes = carryValues(fm, first);
+  assert.equal(fm.st.vals.epochs, '30');
+  assert.equal(fm.st.vals.wd, '0.1');
+  assert.ok(notes.length >= 2, 'a new setting and a gone one are said');
+});

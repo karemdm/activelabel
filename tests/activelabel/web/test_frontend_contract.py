@@ -149,7 +149,7 @@ def test_a_stale_version_is_flagged_on_its_card_and_in_the_training_dialog():
         JS.index("function versionCard") : JS.index("function draw()", JS.index("function versionCard"))
     ]
     assert "staleCount(v)" in card and "ds-new-from" in card and "openNew(null, v)" in card
-    assert "drawStale()" in JS and "tr-dataset-stale" in JS
+    assert "drawStale(fm)" in JS and "tr-dataset-stale" in JS
     assert ".ds-stale" in CSS
     for lang in ("pt", "en"):
         texts = (SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8")
@@ -198,7 +198,7 @@ def test_the_safety_gap_is_a_switch_and_shared_video_parts_are_flagged():
 
 def test_the_training_settings_are_closed_with_a_line_for_what_is_not_the_default():
     """The hyperparameters sit in a closed section whose line lists only the changed values."""
-    assert "changedLine()" in JS and "tr.params_default" in JS
+    assert "changedLine(fm)" in JS and "tr.params_default" in JS
     assert re.search(r"\.tr-adv\s*\{", CSS)
 
 
@@ -737,7 +737,7 @@ def test_a_task_cut_off_midway_says_so_on_its_card():
 
 def test_a_grid_on_a_hold_out_version_counts_one_run_per_combination():
     """With 0 folds the count was combinations x 0 = 0, so a grid of 270 runs passed the limit of 50."""
-    assert "Math.max(1, foldCount(versionOf()))" in JS
+    assert "Math.max(1, foldCount(fm.versionOf()))" in JS
     assert "const total = trainingsOf(factors);" in JS
 
 
@@ -756,7 +756,7 @@ def test_the_training_dialog_asks_for_the_family_before_the_model():
     assert "sel('tr-family'" in JS and "for: 'tr-family'" in JS
     assert JS.index("for: 'tr-family'") < JS.index("picker.archField,") < JS.index("picker.variantField,")
     assert "disabled: !!reason" in JS and "t('tr.family_licence'" in JS and "tr.family_none" not in JS
-    assert ".filter((f) => models.some((m) => m.family === f))" in JS
+    assert ".filter((f) => fm.models.some((m) => m.family === f))" in JS
     assert "models.filter((m) => m.family === st.family)" in JS
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -772,7 +772,7 @@ def test_the_training_dialog_asks_for_the_family_before_the_model():
 def test_runs_show_coded_warnings_and_failures_and_offer_resume():
     """#560: warnings by ``tr.warn.<code>``, a failure by ``error.<code>``, Resume calls the resume route."""
     assert "tr(`tr.warn.${w.code}`, w.message, errorParams(w.params))" in JS
-    assert "const runError = (r) => jobFailure(r);" in JS
+    assert "fm.runError = (r) => jobFailure(r);" in JS
     assert "/runs/${r.number}/resume`" in JS and "'data-act': 'resume'" in JS
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -805,7 +805,7 @@ def test_the_pre_annotate_tab_offers_the_device():
 def test_the_agpl_licence_is_accepted_in_a_dialog_before_ultralytics_can_be_chosen():
     """#213: plain texts of what AGPL-3.0 means, the link, an explicit checkbox, then the accept route."""
     start = JS.index("function openLicence(")
-    dialog = JS[start : JS.index("async function openNew(", start)]
+    dialog = JS[start : JS.index("function openNewRun(", start)]
     assert "type: 'checkbox', id: 'lic-confirm'" in dialog and "disabled: true" in dialog
     assert "externalLink(licence.url, null, t('tr.licence_link'" in dialog
     assert "/accept`, { json: { accept: true } }" in dialog
@@ -941,8 +941,12 @@ def test_the_edit_dialog_says_the_new_name_reaches_cvat():
 def test_the_start_help_says_only_what_is_true_of_the_model():
     """#653: the proposal network only for the R-CNN models; the backbone factor not for YOLO; a list written
     without its separator in Portuguese gets a hint with the right one."""
-    training = (SRC / "web" / "static" / "js" / "cv" / "training.js").read_text(encoding="utf-8")
-    assert "startHelpText(m, st.start)" in training
+    cv = SRC / "web" / "static" / "js" / "cv"
+    training = "\n".join(
+        path.read_text(encoding="utf-8")
+        for path in [cv / "training.js", *sorted((cv / "training").glob("*.js"))]
+    )
+    assert "startHelpText(m, fm.st.start)" in training
     assert "if (/R-CNN/.test(m.arch || m.label || '')) parts.push(t('tr.start_transfer_rcnn'));" in training
     assert "if (yolo) parts.push(t('tr.start_finetune_yolo'));" in training
     assert "t('tr.err_list_sep', { v: tok, example: listExample(spec.kind === 'int') })" in training
