@@ -1,7 +1,7 @@
 // @ts-check
 /* The Training step, the pure formatters of a run: its duration, device, phase and progress, and the names of its
  * hyperparameters, choices, folds and dataset. */
-import { fmtMetric, nf3fixed, nfExact, t, tr } from '../../shell/i18n.js';
+import { fmtMetric, nf3, nf3fixed, nfExact, num, t, tr } from '../../shell/i18n.js';
 
 export const paramName = (n) => tr(`tr.p.${n}`, String(n).replace(/_/g, ' '));
 export const choiceName = (c) => tr(`tr.opt.${c}`, String(c));
@@ -58,4 +58,36 @@ export function percentOf(r) {
   const i = childIndex(r);
   const share = i >= 0 && r.trainings ? (i + done / r.epochs) / r.trainings : done / r.epochs;
   return Math.max(0, Math.min(100, Math.round(share * 100)));
+}
+
+/** The effective batch of a training's `setup` (#319): "32 (8 × 4 batches accumulated per step)" when the gradients
+ *  of several batches add up before each optimizer step, '' when each batch is a step of its own. */
+export function effectiveBatch(setup) {
+  const { batch_size: batch, effective_batch: n } = setup || {};
+  if (batch == null || n == null || Number(n) === Number(batch)) return '';
+  return t('tr.setup_effective_value', { n: num(n), batch: num(batch), k: num(Math.round(n / batch)) });
+}
+
+/** What a repeated training needs to know (#327), from the worker's `setup.reproducibility` and the run's
+ *  configuration: [label, value] pairs for the seed, the deterministic mode, the dataset version (and its
+ *  fingerprint) and the software. A run made before the record has only the dataset line. */
+export function reproducibilityRows(record, config) {
+  const rec = record || {};
+  const c = config || {};
+  const software = [rec.python && `Python ${rec.python}`, rec.torch && `PyTorch ${rec.torch}`, rec.cuda && `CUDA ${rec.cuda}`, rec.cudnn && `cuDNN ${rec.cudnn}`, rec.numpy && `NumPy ${rec.numpy}`].filter(Boolean).join(' · ');
+  const dataset = c.dataset == null ? '' : [t('tr.dataset_short', { n: c.dataset }), c.dataset_fingerprint ? String(c.dataset_fingerprint).slice(0, 12) : ''].filter(Boolean).join(' · ');
+  return [
+    [t('tr.p.seed'), rec.seed == null ? '' : String(rec.seed)],
+    [t('tr.p.deterministic'), rec.deterministic == null ? '' : t(rec.deterministic ? 'tr.opt.on' : 'tr.opt.off')],
+    [t('tr.dataset'), dataset],
+    [t('tr.repro_software'), software],
+    [t('tr.repro_platform'), rec.platform || ''],
+  ].filter(([, value]) => value);
+}
+
+/** What the tiles of a training were (#331), from `run.tiling`: "640 px, overlap 0.2 · 1,234 training tiles from
+ *  50 images"; '' for a training on whole images. */
+export function tilingText(tiling) {
+  if (!tiling || !tiling.size) return '';
+  return t('tr.setup_tiles_value', { size: num(tiling.size), overlap: nf3.format(tiling.overlap || 0), tiles: num((tiling.tiles || {}).train || 0), photos: num((tiling.photos || {}).train || 0) });
 }

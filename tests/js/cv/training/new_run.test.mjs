@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { openNewRun } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run.js');
+setMessages(JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
+
+const EPOCHS = { name: 'epochs', kind: 'int', default: 10, min: 1, max: 500, help: 'Epochs' };
+const model = (id, family) => ({ id, family, label: id, task_kind: 'detection', supports_pretrained: true, metrics: ['map'], default_metric: 'map', params: [EPOCHS], packages: [] });
+const catalog = { models: [model('frcnn', 'torchvision'), model('yolo', 'ultralytics')], common: [], metrics: {} };
+const ANSWERS = {
+  '/api/training/augmentations': { kinds: {} },
+  '/api/projects/5/datasets': { versions: [{ version: 1, created: '2026-01-01T00:00:00', options: {} }] },
+  '/api/training/environment': { devices: ['auto', 'cpu'] },
+  '/api/training/licences': { licences: [{ id: 'ultralytics', name: 'AGPL-3.0', package: 'ultralytics', url: 'https://example.org/agpl', accepted: false }] },
+};
+
+/** Opens the dialog with the API answering from `answers`; returns the paths it asked for, in order. */
+async function open(answers = ANSWERS) {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(url.split('?')[0]);
+    const body = answers[url.split('?')[0]];
+    return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
+  };
+  const env = { ensureCatalog: async () => catalog, ctx: { project: { id: 5, task: 'detection', classes: ['a'] } }, catalog, projectId: 5, load: async () => {}, node: document.body };
+  try {
+    await openNewRun(env, document.body, 1, null);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  } finally {
+    globalThis.fetch = real;
+  }
+  return asked;
+}
+
+test('openNewRun: reads the licences, the augmentations and the dataset versions, then opens the form', async () => {
+  const asked = await open();
+  assert.deepEqual(asked.slice(0, 3), ['/api/training/licences', '/api/training/augmentations', '/api/projects/5/datasets']);
+  const dialog = document.querySelector('dialog[open]');
+  assert.ok(dialog, 'the dialog is open');
+  assert.ok(dialog.querySelector('#tr-dataset') && dialog.querySelector('#tr-family'));
+  assert.equal(dialog.querySelector('#tr-dataset').value, '1');
+  dialog.close();
+});
+
+test('openNewRun: the family of a licence not yet accepted is listed but cannot be chosen', async () => {
+  await open();
+  const options = Object.fromEntries([...document.getElementById('tr-family').options].map((o) => [o.value, o]));
+  assert.equal(options.torchvision.disabled, false);
+  assert.equal(options.ultralytics.disabled, true);
+  document.querySelector('dialog[open]').close();
+});
+
+test('openNewRun: without a dataset version it opens no dialog', async () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  await open({ ...ANSWERS, '/api/projects/5/datasets': { versions: [] } });
+  assert.equal(document.querySelector('dialog'), null);
+});

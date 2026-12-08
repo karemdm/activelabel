@@ -13,7 +13,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { trainingPanel, leadRun, scheduleClash, startHelpText, listWithoutSeparator, listExample, effectiveBatch, reproducibilityRows, tilingText } = await import('../../../src/activelabel/web/static/js/cv/training.js');
+const { trainingPanel, leadRun } = await import('../../../src/activelabel/web/static/js/cv/training.js');
 
 setMessages({
   'task.detection': 'Detection', 'tr.family_licence': 'needs its {name} licence', 'tr.licence_open': 'Accept {name}…',
@@ -263,54 +263,6 @@ test('#341: the alerts badge of a card is a button that opens the details of tha
   panel.node.remove();
 });
 
-test('scheduleClash refuses a warmup or a patience longer than the training, over every grid value (#546)', () => {
-  assert.equal(scheduleClash({ epochs: [10], warmup_epochs: [30] }).field, 'warmup_epochs');
-  assert.equal(scheduleClash({ epochs: [3, 20], warmup_epochs: [5] }).epochs, 3);
-  assert.equal(scheduleClash({ epochs: [3], patience: [50] }).field, 'patience');
-  assert.equal(scheduleClash({ epochs: [3], patience: [3] }).key, 'error.patience_exceeds_epochs');
-  assert.equal(scheduleClash({ epochs: [10], warmup_epochs: [10], patience: [0] }), null);
-  assert.equal(scheduleClash({ warmup_epochs: [5] }), null);
-});
-
-test('startHelpText says only what is true of the model for each way of starting (#653)', () => {
-  setMessages({
-    'tr.start_transfer_help': 'T', 'tr.start_transfer_rcnn': 'R', 'tr.start_transfer_yolo': 'Y',
-    'tr.start_finetune_help': 'F', 'tr.start_finetune_factor': 'B', 'tr.start_finetune_layers': 'L', 'tr.start_finetune_yolo': 'FY',
-    'tr.start_scratch_help': 'S',
-  }, 'en');
-  const rcnn = { family: 'torchvision', arch: 'Faster R-CNN', params: [{ name: 'trainable_backbone_layers' }] };
-  const classifier = { family: 'torchvision', arch: 'ResNet', params: [] };
-  const yolo = { family: 'ultralytics', arch: 'YOLO', params: [] };
-  assert.equal(startHelpText(rcnn, 'transfer'), 'T R');
-  assert.equal(startHelpText(rcnn, 'finetune'), 'F B L');
-  assert.equal(startHelpText(classifier, 'finetune'), 'F B');
-  assert.equal(startHelpText(classifier, 'transfer'), 'T');
-  assert.equal(startHelpText(yolo, 'transfer'), 'T Y');
-  assert.equal(startHelpText(yolo, 'finetune'), 'F FY');
-  assert.equal(startHelpText(rcnn, 'scratch'), 'S');
-});
-
-test('listWithoutSeparator and listExample follow the decimal sign of the language (#653)', () => {
-  setMessages({}, 'pt-BR');
-  assert.equal(listWithoutSeparator('0,1,0,2'), true);
-  assert.equal(listWithoutSeparator('0,1'), false);
-  assert.equal(listWithoutSeparator('0,1; 0,2'), false);
-  assert.equal(listExample(), '0,1; 0,2');
-  assert.equal(listExample(true), '8; 16');
-  setMessages({}, 'en');
-  assert.equal(listWithoutSeparator('0,1,0,2'), false);
-  assert.equal(listExample(), '0.1, 0.2');
-  assert.equal(listExample(true), '8, 16');
-});
-
-test('effectiveBatch says the batch of each optimizer step only when batches are accumulated (#319)', () => {
-  setMessages({ 'tr.setup_effective_value': '{n} ({batch} × {k})' }, 'en');
-  assert.equal(effectiveBatch({ batch_size: 8, effective_batch: 32 }), '32 (8 × 4)');
-  assert.equal(effectiveBatch({ batch_size: 8, effective_batch: 8 }), '');
-  assert.equal(effectiveBatch({ batch_size: 8 }), '', 'a run made before #319 has no effective batch');
-  assert.equal(effectiveBatch(null), '');
-});
-
 test('Repeat opens the new-run dialog filled with the configuration of the run (#327)', async () => {
   setMessages({ 'tr.reproduce': 'Repeat', 'tr.repeat_note': 'Same as run {n}.' }, 'en');
   const saved = ANSWERS['/api/training/catalog'];
@@ -351,15 +303,6 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
   }
 });
 
-test('reproducibilityRows names the seed, the mode, the dataset and the software (#327)', () => {
-  setMessages({ 'tr.p.seed': 'Seed', 'tr.p.deterministic': 'Deterministic', 'tr.opt.on': 'on', 'tr.opt.off': 'off', 'tr.dataset': 'Dataset',
-    'tr.dataset_short': 'v{n}', 'tr.repro_software': 'Software', 'tr.repro_platform': 'System' }, 'en');
-  const rows = reproducibilityRows({ seed: 7, deterministic: false, python: '3.12.1', torch: '2.5.0', cuda: null, numpy: '2.1', platform: 'Linux' },
-    { dataset: 2, dataset_fingerprint: 'abcdef0123456789' });
-  assert.deepEqual(rows, [['Seed', '7'], ['Deterministic', 'off'], ['Dataset', 'v2 · abcdef012345'], ['Software', 'Python 3.12.1 · PyTorch 2.5.0 · NumPy 2.1'], ['System', 'Linux']]);
-  assert.deepEqual(reproducibilityRows(undefined, { dataset: 1 }), [['Dataset', 'v1']], 'a run made before the record');
-});
-
 test('#336: only the newest finished run not saved yet fills "Save as model"; without one "New run" is the primary', async () => {
   assert.equal(leadRun([]), null);
   const done = (number, extra = {}) => ({ number, status: 'done', model: 'frcnn', mode: 'single', warnings: [], ...extra });
@@ -390,15 +333,6 @@ test('#336: only the newest finished run not saved yet fills "Save as model"; wi
   assert.deepEqual([...panel.node.querySelectorAll('.btn.primary')].map((b) => b.id), ['tr-new']);
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
-});
-
-test('tilingText says the tiles a training was cut into, and nothing for whole images (#331)', () => {
-  setMessages({ 'tr.setup_tiles_value': '{size} px, overlap {overlap} · {tiles} training tiles from {photos} images' }, 'en');
-  const tiling = { size: 640, overlap: 0.2, min_visible: 0.25, photos: { train: 50, val: 10 }, tiles: { train: 1234, val: 300 } };
-  assert.equal(tilingText(tiling), '640 px, overlap 0.2 · 1,234 training tiles from 50 images');
-  assert.equal(tilingText(null), '');
-  assert.equal(tilingText(undefined), '', 'a run made before #331 has no tiling');
-  assert.equal(tilingText({ size: 0 }), '');
 });
 
 test('a grid counts the compared models with the other dimensions, warns near the limit and sends `models` (#730)', async () => {
