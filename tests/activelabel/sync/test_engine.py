@@ -2,10 +2,10 @@ import pytest
 from sync_fakes import SETTINGS, FakeRemote, box, make_project, progress
 
 from activelabel.annotate import diff as diffing
+from activelabel.core.storage import write_json
 from activelabel.images.manifest import Manifest
 from activelabel.importing.common import RemoteNotFound
 from activelabel.labels import AnnotationSet, load_annotations, save_annotations
-from activelabel.storage import write_json
 from activelabel.sync import engine, links
 from activelabel.training.models import ModelStore
 

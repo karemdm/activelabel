@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from activelabel import storage
+from activelabel.core import storage
 
 
 def test_replace_retried_while_windows_reports_file_in_use(tmp_path, monkeypatch):

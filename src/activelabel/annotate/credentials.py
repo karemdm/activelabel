@@ -15,7 +15,7 @@ import keyring
 
 from activelabel.annotate.base import TOOLS, ToolError, ToolSettings
 from activelabel.core.errors import CodedError
-from activelabel.storage import read_json, write_json
+from activelabel.core.storage import read_json, write_json
 
 SERVICE = "activelabel"
 NEEDS = {

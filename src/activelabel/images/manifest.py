@@ -15,23 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
-from activelabel.storage import read_json, write_json
+from activelabel.core.locks import folder_lock_registry
+from activelabel.core.storage import read_json, write_json
 
-_LOCKS: dict[Path, threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
-
-
-def _lock_for(path: Path) -> threading.RLock:
-    """One lock per file, shared by every Manifest object of the same project.
-
-    Args:
-        path: the ``images.json`` of the project.
-
-    Returns:
-        The same lock for the same file every time.
-    """
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(path.resolve(), threading.RLock())
+_lock_for = folder_lock_registry()
 
 
 MAX_CACHED = 6

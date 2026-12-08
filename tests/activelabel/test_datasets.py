@@ -6,6 +6,7 @@ from collections import Counter
 import pytest
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import write_json
 from activelabel.curation.issues import curation_path
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.datasets import (
@@ -24,7 +25,6 @@ from activelabel.datasets import (
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.projects import ProjectStore
-from activelabel.storage import write_json
 from activelabel.tasks import Task
 from activelabel.tasks import Task as _Task
 from activelabel.tasks_store import TaskStore

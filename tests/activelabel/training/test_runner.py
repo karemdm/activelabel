@@ -13,13 +13,13 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FakeEnv, finished, tmp_dirs, wait_for
 
+from activelabel.core.storage import now
 from activelabel.datasets import DatasetStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import CANCELLED, QUEUED, Progress
 from activelabel.labels import AnnotationSet, Label, save_annotations
 from activelabel.preannotate import PreannotationStore
 from activelabel.scheduler import Scheduler
-from activelabel.storage import now
 from activelabel.tasks import Task
 from activelabel.training import orphans
 from activelabel.training import runner as runner_module

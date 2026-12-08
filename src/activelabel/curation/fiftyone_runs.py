@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel.storage import now
+from activelabel.core.storage import now
 
 #: Stable key of the run of each analysis ActiveLabel records (letters, digits and underscores only).
 RUN_KEYS = {

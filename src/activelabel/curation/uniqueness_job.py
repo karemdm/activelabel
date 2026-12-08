@@ -18,6 +18,7 @@ from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import now
 from activelabel.curation import fiftyone_runs, similarity, uniqueness
 from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import Manifest
@@ -25,7 +26,6 @@ from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels import load_annotations
 from activelabel.projects import Project
 from activelabel.scheduler import CPU
-from activelabel.storage import now
 from activelabel.training.runner import TrainingRunner
 
 LOG = logging.getLogger(__name__)

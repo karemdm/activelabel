@@ -14,7 +14,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from activelabel.storage import read_json, write_json
+from activelabel.core.storage import read_json, write_json
 
 TAGS_FILE = "tags.json"
 SYSTEM_TAGS = frozenset({"excluded", "exclude"})  # tags with a meaning of their own in FiftyOne
@@ -46,7 +46,7 @@ def load_tags(project_dir: Path) -> dict[str, list[str]]:
 
     Returns:
         Tags by image id (an empty dict when the file does not exist or holds something else; a file that
-        is not JSON raises :class:`~activelabel.storage.DamagedFile`, like every data file).
+        is not JSON raises :class:`~activelabel.core.storage.DamagedFile`, like every data file).
     """
     data = read_json(project_dir / TAGS_FILE, {})
     images = data.get("images") if isinstance(data, dict) else None

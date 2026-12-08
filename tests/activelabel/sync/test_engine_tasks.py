@@ -9,10 +9,10 @@ from make_video import make_video
 from sync_fakes import SETTINGS, FakeRemote, box, make_project, progress
 
 from activelabel.annotate.base import ToolError
+from activelabel.core.storage import now, write_json
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.labels import AnnotationSet, Label, load_annotations, save_annotations
-from activelabel.storage import now, write_json
 from activelabel.sync import engine, links
 from activelabel.tasks_store import ImageTask, TaskStore
 

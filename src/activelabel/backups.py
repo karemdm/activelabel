@@ -17,9 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import DamagedFile, read_json
 from activelabel.labels import AnnotationSet, annotations_lock, annotations_path, save_annotations
 from activelabel.projects import ProjectStore
-from activelabel.storage import DamagedFile, read_json
 
 REASONS = ("classes", "task", "apply", "sync", "rename", "replace", "add", "restore")
 KEEP_BACKUPS = 20  # copies kept per project; older ones are deleted when a new one is made

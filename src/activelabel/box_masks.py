@@ -37,13 +37,13 @@ from typing import Any
 from activelabel import preannotate
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import now
 from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.images.manifest import ACTIVE as IMAGE_ACTIVE
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.projects import Project
-from activelabel.storage import now
 from activelabel.tasks import Task
 from activelabel.tasks_store import ImageTask, TaskStore
 from activelabel.training.environment import remove_tree

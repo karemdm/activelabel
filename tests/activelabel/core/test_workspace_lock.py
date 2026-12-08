@@ -7,18 +7,18 @@ from pathlib import Path
 import pytest
 
 import activelabel
-from activelabel.workspace_lock import LOCK_FILE, WorkspaceInUse, acquire, holder
+from activelabel.core.workspace_lock import LOCK_FILE, WorkspaceInUse, acquire, holder
 
 SOURCE = str(Path(activelabel.__file__).resolve().parents[1])
 #: Locks the workspace in argv[1], prints its process id and keeps the lock until its input closes.
 HOLD = (
-    "import os, sys; from pathlib import Path; from activelabel import workspace_lock as w; "
+    "import os, sys; from pathlib import Path; from activelabel.core import workspace_lock as w; "
     "lock = w.acquire(Path(sys.argv[1]), 'http://127.0.0.1:9123'); print(os.getpid(), flush=True); "
     "sys.stdin.read(); lock.release()"
 )
 #: Takes the lock and ends without freeing it, as a crash would.
 CRASH = (
-    "import os, sys; from pathlib import Path; from activelabel import workspace_lock as w; "
+    "import os, sys; from pathlib import Path; from activelabel.core import workspace_lock as w; "
     "w.acquire(Path(sys.argv[1]), 'http://127.0.0.1:9124'); os._exit(3)"
 )
 

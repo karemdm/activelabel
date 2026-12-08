@@ -28,6 +28,7 @@ from activelabel import fiftyone_bridge, preannotate, preannotate_options
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import now
 from activelabel.curation import evaluation_fiftyone, fiftyone_runs
 from activelabel.curation.state_store import StateStore, ToolJob
 from activelabel.datasets import DatasetStore
@@ -35,7 +36,6 @@ from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels import Label, load_annotations
 from activelabel.projects import Project
-from activelabel.storage import now
 from activelabel.tasks import Task
 from activelabel.training.config import RunConfig
 from activelabel.training.models import ModelStore

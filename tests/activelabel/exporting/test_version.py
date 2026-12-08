@@ -12,6 +12,7 @@ from ann_helpers import make_manifest
 
 from activelabel.annotations.parsing import parse
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import write_json
 from activelabel.exporting import version
 from activelabel.exporting.version import (
     check_export,
@@ -23,7 +24,6 @@ from activelabel.exporting.version import (
 )
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels import Label
-from activelabel.storage import write_json
 
 CLASSES = ["gato preto", "cão"]  # an accent and a space: names must survive the trip
 

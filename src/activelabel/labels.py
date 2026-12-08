@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.storage import now, read_json, write_json
+from activelabel.core.storage import now, read_json, write_json
 from activelabel.tasks import Task
 
 Point = list[float]  # [x, y]

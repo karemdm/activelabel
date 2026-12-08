@@ -13,7 +13,8 @@ from collections.abc import Sequence
 
 import uvicorn
 
-from activelabel import migrations, workspace_lock
+from activelabel import migrations
+from activelabel.core import workspace_lock
 from activelabel.core.config import Settings
 from activelabel.core.constants import SERVER_URL_ENV
 from activelabel.i18n import translate

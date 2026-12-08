@@ -23,6 +23,7 @@ from activelabel.annotations.validation import (
 from activelabel.attributes import clean_label, merge_specs, specs_of
 from activelabel.backups import make_backup
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import now
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.keypoints import check_schema, infer_pairs
 from activelabel.labels import (
@@ -35,7 +36,6 @@ from activelabel.labels import (
     save_annotations,
 )
 from activelabel.projects import Project, ProjectStore, check_classes
-from activelabel.storage import now
 from activelabel.tasks import Task
 
 ACTIONS = (IMPORT, CHANGE_TASK, CONVERT, DISCARD)

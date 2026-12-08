@@ -9,13 +9,13 @@ from __future__ import annotations
 import builtins
 import json
 import shutil
-import threading
 from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.locks import folder_lock_registry
+from activelabel.core.storage import now, read_json, write_json
 from activelabel.jobs import CANCELLED, DONE, FAILED, QUEUED, RUNNING
-from activelabel.storage import now, read_json, write_json
 from activelabel.training.config import RunConfig
 
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
@@ -25,21 +25,7 @@ MAX_NOTE = 500
 MAX_TAG = 30
 MAX_TAGS = 10
 
-_LOCKS: dict[Path, threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
-
-
-def _lock_for(path: Path) -> threading.RLock:
-    """One lock per folder, shared by every store object of the same project.
-
-    Args:
-        path: folder to lock.
-
-    Returns:
-        The reentrant lock of that (resolved) folder.
-    """
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(path.resolve(), threading.RLock())
+_lock_for = folder_lock_registry()
 
 
 def read_jsonl(file: Path) -> list[dict[str, Any]]:

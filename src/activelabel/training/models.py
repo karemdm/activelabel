@@ -18,8 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.core.locks import folder_lock_registry
+from activelabel.core.storage import now, read_json, write_json
 from activelabel.datasets import DatasetNotFound, DatasetStore, common_count
-from activelabel.storage import now, read_json, write_json
 from activelabel.training.catalog import EXPORT_FORMATS, get_model
 from activelabel.training.own_models import FILES as OWN_FILE_NAMES
 from activelabel.training.public_models import get_public
@@ -30,21 +31,7 @@ EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}
 WEIGHTS = "best.pt"
 OWN_FILES = frozenset(OWN_FILE_NAMES.values())  # what an own model's weights may be called in its folder
 
-_LOCKS: dict[Path, threading.RLock] = {}
-_LOCKS_GUARD = threading.Lock()
-
-
-def _lock_for(path: Path) -> threading.RLock:
-    """One lock per folder, shared by every store object of the same project.
-
-    Args:
-        path: folder to lock.
-
-    Returns:
-        The reentrant lock of that (resolved) folder.
-    """
-    with _LOCKS_GUARD:
-        return _LOCKS.setdefault(path.resolve(), threading.RLock())
+_lock_for = folder_lock_registry()
 
 
 class ModelNotFound(KeyError):

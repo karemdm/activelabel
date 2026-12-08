@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from activelabel.core.constants import CANCELLED, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
-from activelabel.storage import now, read_json, write_json
+from activelabel.core.storage import now, read_json, write_json
 
 ACTIVE = (QUEUED, RUNNING)
 

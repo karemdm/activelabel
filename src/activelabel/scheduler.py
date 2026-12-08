@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from activelabel.core.constants import QUEUED, RUNNING
-from activelabel.storage import DamagedFile, now, read_json, write_json
+from activelabel.core.storage import DamagedFile, now, read_json, write_json
 
 LOG = logging.getLogger(__name__)
 
@@ -97,7 +97,7 @@ def device_lane(device: str, gpus: int = 0, mps: bool = False) -> str:
 
 
 def seconds_between(start: str, end: str) -> float:
-    """Seconds between two :func:`activelabel.storage.now` timestamps.
+    """Seconds between two :func:`activelabel.core.storage.now` timestamps.
 
     Args:
         start: the earlier timestamp.

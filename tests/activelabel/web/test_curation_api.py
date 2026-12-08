@@ -6,6 +6,7 @@ import time
 from api_client import make_client, upload
 from sample_images import make_image
 
+from activelabel.core.storage import read_json, write_json
 from activelabel.curation import mistakenness_job, quality, uniqueness
 from activelabel.curation.issues import (
     KEEP_REASON_LABELS,
@@ -16,7 +17,6 @@ from activelabel.curation.issues import (
     save_thresholds,
 )
 from activelabel.labels import AnnotationSet, Label, save_annotations
-from activelabel.storage import read_json, write_json
 from activelabel.tasks import Task
 
 

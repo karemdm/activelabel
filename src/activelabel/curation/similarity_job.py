@@ -22,13 +22,13 @@ import numpy as np
 from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+from activelabel.core.storage import now, read_json
 from activelabel.curation import embedding_models, issues, similarity, similarity_fiftyone
 from activelabel.curation.state_store import ToolJob
 from activelabel.images.manifest import Manifest
 from activelabel.jobs import Cancelled, Progress, readable_error
 from activelabel.labels import load_annotations
 from activelabel.projects import Project
-from activelabel.storage import now, read_json
 from activelabel.training.environment import remove_tree
 from activelabel.training.runner import TrainingRunner
 

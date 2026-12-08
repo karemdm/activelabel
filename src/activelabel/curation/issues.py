@@ -22,12 +22,12 @@ from typing import Any
 import numpy as np
 
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import read_json, write_json
 from activelabel.curation.quality import hamming
 from activelabel.curation.similarity import PAIR_LIMIT, SimilarityStore
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs import Progress
 from activelabel.labels import is_preannotation, load_annotations_readonly
-from activelabel.storage import read_json, write_json
 
 DARK, BRIGHT, LOW_CONTRAST, BLURRY = "dark", "bright", "low_contrast", "blurry"
 SMALL, ODD_ASPECT, GRAYSCALE, NEAR_DUPLICATE = "small", "odd_aspect", "grayscale", "near_duplicate"

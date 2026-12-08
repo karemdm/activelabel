@@ -19,10 +19,10 @@ from activelabel.annotate.base import TOOLS, Pulled, ToolError, ToolSettings
 from activelabel.annotate.registry import get_tool
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import now, read_json, write_json
 from activelabel.jobs import Progress
 from activelabel.labels import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.projects import Project
-from activelabel.storage import now, read_json, write_json
 from activelabel.sync.links import label_hash
 from activelabel.sync.registry import get_remote
 from activelabel.tasks import Task

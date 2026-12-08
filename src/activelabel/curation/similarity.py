@@ -27,7 +27,7 @@ from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
 from sklearn.metrics import silhouette_score
 
-from activelabel.storage import read_json, write_json
+from activelabel.core.storage import read_json, write_json
 
 STATE_FILE = "similarity.json"
 VECTORS_FILE = "similarity.npz"
