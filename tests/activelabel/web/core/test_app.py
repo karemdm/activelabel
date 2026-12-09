@@ -109,8 +109,10 @@ GET_EXCEPTIONS: frozenset[str] = frozenset()  # "METHOD path": none, and it shou
 def _read_routes() -> list[tuple[str, object]]:
     """Every GET or HEAD route of the routers of ``activelabel.web``, as ``("GET /path", route)``."""
     found = []
-    for info in pkgutil.iter_modules(web.__path__):
-        router = getattr(importlib.import_module(f"activelabel.web.{info.name}"), "router", None)
+    for info in pkgutil.walk_packages(web.__path__, prefix="activelabel.web."):
+        if info.ispkg or "static" in info.name:
+            continue
+        router = getattr(importlib.import_module(info.name), "router", None)
         for route in getattr(router, "routes", ()):
             for method in sorted((getattr(route, "methods", None) or set()) & {"GET", "HEAD"}):
                 found.append((f"{method} {route.path}", route))
