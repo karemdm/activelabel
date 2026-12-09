@@ -70,16 +70,14 @@ MODULE_PACKAGE: dict[str, str] = {
     "fiftyone_plugin": "fiftyone_bridge",
 }
 
-#: Imports that go up a layer today: (package of the importer, file name, package imported). Each one is a
-#: known debt; the list may only shrink, so fix the import and remove its line in the same change.
-UPWARD: set[tuple[str, str, str]] = {
-    ("workspace", "integrity.py", "datasets"),
-    ("workspace", "renames.py", "preannotate"),
-    ("workspace", "renames.py", "training"),
-    ("workspace", "diagnostics.py", "training"),
-    ("annotations", "duplicates.py", "annotate"),
-    ("annotations", "edit.py", "sync"),
-    ("images", "filters.py", "curation"),
+#: Imports that go up a layer, each with the reason it stays: (package of the importer, file name, package
+#: imported) -> why. A new one fails the test; fix the import and remove its line in the same change.
+UPWARD: dict[tuple[str, str, str], str] = {
+    ("workspace", "integrity.py", "datasets"): "the integrity check reads the stored dataset versions",
+    ("workspace", "renames.py", "preannotate"): "a class rename also rewrites the pre-annotation state",
+    ("workspace", "renames.py", "training"): "a class rename also rewrites the runs and models",
+    ("workspace", "diagnostics.py", "training"): "the diagnostics zip describes the training environment",
+    ("annotations", "edit.py", "sync"): "an edit marks the link with the annotation tool as edited",
 }
 
 
@@ -133,11 +131,11 @@ def test_every_package_has_a_layer():
 
 def test_no_import_goes_up_a_layer():
     up = {(o, f, t) for o, f, t in _edges() if LAYERS[t] > LAYERS[o]}
-    new = sorted(up - UPWARD)
+    new = sorted(up - set(UPWARD))
     assert not new, f"a package imports a layer above its own (see the layers in this file): {new}"
 
 
 def test_upward_list_has_no_stale_entries():
     up = {(o, f, t) for o, f, t in _edges() if LAYERS[t] > LAYERS[o]}
-    stale = sorted(UPWARD - up)
+    stale = sorted(set(UPWARD) - up)
     assert not stale, f"fixed or moved: remove from UPWARD: {stale}"

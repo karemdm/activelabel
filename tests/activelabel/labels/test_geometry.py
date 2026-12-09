@@ -1,0 +1,24 @@
+import pytest
+
+from activelabel.labels.geometry import box_iou, label_box
+from activelabel.labels.model import Label
+
+
+def test_the_box_of_a_label_comes_from_its_box_polygons_or_visible_keypoints():
+    assert label_box(Label("a", bbox=[0.1, 0.2, 0.3, 0.4])) == [0.1, 0.2, 0.3, 0.4]
+    ring = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.3]]
+    assert label_box(Label("a", polygons=[ring])) == pytest.approx([0.1, 0.1, 0.4, 0.2])
+    assert label_box(Label("a", keypoints=[[0.2, 0.2, 2], [0.8, 0.6, 2], [0.9, 0.9, 0]])) == [
+        0.2,
+        0.2,
+        0.6,
+        0.4,
+    ]
+    assert label_box(Label("a")) is None
+
+
+def test_the_overlap_of_two_boxes():
+    assert box_iou([0, 0, 1, 1], [0, 0, 1, 1]) == 1.0
+    assert box_iou([0, 0, 1, 1], [2, 2, 1, 1]) == 0.0
+    assert abs(box_iou([0, 0, 2, 1], [1, 0, 2, 1]) - 1 / 3) < 1e-9
+    assert box_iou([0, 0, 0, 0], [0, 0, 0, 0]) == 1.0
