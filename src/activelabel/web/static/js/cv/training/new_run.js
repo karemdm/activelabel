@@ -16,6 +16,7 @@ import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, listSeparator, nf1, lower, parseNumber, splitNumbers, num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 import { PLAN_DELAY_MS, scheduleClash, singleClassRisk, startHelpText } from './new_run_rules.js';
+import { reviewNodes } from './review_step.js';
 import { augEntries, carryValues, drawParams, fieldText, readParam, syncAug, valueText } from './new_run_params.js';
 import { drawDrawn, readSearch, searchFields, searchSpace } from './new_run_search.js';
 
@@ -82,7 +83,11 @@ function stage1(fm) {
   fm.ranges = {}; // name -> 'linear' or 'log' for a field of a random search read as a range
   fm.errEls = {};
   fm.sel = (id, ...opts) => el('select', { id, class: 'tr-select' }, ...opts);
-  fm.create = el('button', { type: 'submit', class: 'btn primary' }, t('tr.start_run'));
+  fm.create = el('button', { type: 'submit', class: 'btn primary' }, t('tr.review_next'));
+  /* the last step (#957): the form hides and the review of what the run will queue shows; Back keeps every field */
+  fm.reviewing = false;
+  fm.reviewBox = el('section', { class: 'tr-review', 'data-testid': 'tr-review', hidden: true });
+  fm.back = el('button', { type: 'button', class: 'btn', hidden: true, onclick: () => leaveReview(fm) }, t('tr.review_back'));
   fm.formError = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
   fm.blockedWhy = el('p', { class: 'tr-form-error tr-blocked', role: 'status', hidden: true }); // why "Start" is off, next to it (#635)
   // data
@@ -215,8 +220,13 @@ function stage3(fm) {
   fm.planSeq = 0;
   fm.repeatNote = el('p', { class: 'hint tr-repeat-note', role: 'status', hidden: !fm.preset });
   drawRepeatNote(fm);
+  fm.formMain = el('div', { class: 'tr-form-main' });
   fm.form = el('form', { class: 'dialog-body form tr-form', method: 'dialog', novalidate: true },
     el('h2', null, t('tr.new_title')),
+    fm.formMain,
+    fm.reviewBox,
+    el('div', { class: 'form-actions' }, fm.countFoot, fm.formError, fm.blockedWhy, fm.back, el('button', { type: 'button', class: 'btn', onclick: () => fm.dlg.close() }, t('common.cancel')), fm.create));
+  add(fm.formMain,
     fm.repeatNote,
     el('div', { class: 'tr-form-grid' },
       el('div', { class: 'tr-col' },
@@ -233,8 +243,7 @@ function stage3(fm) {
         fm.compareBox,
         el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), fm.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
         el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), fm.deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
-    el('div', { class: 'tr-adv-wrap' }, fm.advBox),
-    el('div', { class: 'form-actions' }, fm.countFoot, fm.formError, fm.blockedWhy, el('button', { type: 'button', class: 'btn', onclick: () => fm.dlg.close() }, t('common.cancel')), fm.create));
+    el('div', { class: 'tr-adv-wrap' }, fm.advBox));
   add(fm.advBox, fm.paramsBox, fm.moreBox);
   fm.dlg = el('dialog', { class: 'dialog wide tr-dialog', 'aria-label': t('tr.new_title') }, fm.form);
 }
@@ -245,6 +254,7 @@ function stage4(fm) {
     if (fm.create.disabled) return;
     fm.create.disabled = true;
     fm.formError.hidden = true;
+    if (!fm.reviewing) { await showReview(fm); return; }
     try {
       const made = await api('POST', `/projects/${fm.env.projectId}/runs`, { json: requestBody(fm) });
       fm.dlg.close();
@@ -392,6 +402,38 @@ function drawModel(fm, sizeOnly = false) {
   drawCpuWarning(fm);
   fm.compare.setPrimary(m);
   setMode(fm, fm.st.mode);
+}
+
+/* the review of the run (#957): the server's plan of the same body, shown in place of the form */
+async function showReview(fm) {
+  try {
+    const plan = await api('POST', `/projects/${fm.env.projectId}/training/plan`, { json: requestBody(fm) });
+    if (plan.error || !plan.review) throw new Error(plan.error ? errorMessage({ detail: plan.error }) : t('tr.review_failed'));
+    fill(fm.reviewBox, ...reviewNodes(plan.review));
+    fm.reviewing = true;
+    fm.formMain.hidden = true;
+    fm.reviewBox.hidden = false;
+    fm.back.hidden = false;
+    fm.create.textContent = t('tr.start_run');
+    fm.reviewBox.querySelector('h3').setAttribute('tabindex', '-1');
+    fm.reviewBox.querySelector('h3').focus();
+  } catch (err) {
+    fm.formError.textContent = err.message || String(err);
+    fm.formError.hidden = false;
+  }
+  fm.create.disabled = false;
+}
+
+/* back from the review to the form, as it was filled */
+function leaveReview(fm) {
+  fm.reviewing = false;
+  fm.reviewBox.hidden = true;
+  fm.formMain.hidden = false;
+  fm.back.hidden = true;
+  fm.formError.hidden = true;
+  fm.create.textContent = t('tr.review_next');
+  changed(fm);
+  fm.datasetSel.focus();
 }
 
 function dropPlan(fm) {

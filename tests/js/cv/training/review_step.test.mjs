@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { REVIEW_PARAMS, downloadYaml, reviewNodes, reviewWarning } = await import('../../../../src/activelabel/web/static/js/cv/training/review_step.js');
+
+setMessages({
+  'tr.review_title': 'Review', 'tr.review_default': '(default)', 'tr.review_no_warnings': 'Nothing to check.',
+  'tr.review_yaml': 'Download config.yaml', 'tr.review_licence': 'Licence {name}: {models}.',
+  'tr.double_compensation_some': '{n} of {total} favour rare classes twice.', 'tr.alert.few_val_images': 'Few validation images ({n}).',
+  'tr.p.lr': 'learning rate', 'ds.fold': 'fold {n}', 'tr.opt.adamw': 'AdamW',
+}, 'en');
+
+const child = (id, extra = {}) => ({
+  id, combo: 1, fold: null, model: 'resnet18', label: 'ResNet-18', start: 'transfer', values: {},
+  params: { lr: 0.001, batch_size: 8, optimizer: 'adamw', image_size: 224, augmentation: 'light', epochs: 10 },
+  defaults: ['lr'], augmentations: [], ...extra,
+});
+
+test('#957: the review lists each training with its values and marks the model defaults', () => {
+  const box = document.createElement('div');
+  box.append(...reviewNodes({ children: [child('c1'), child('c2', { fold: 1, label: 'ViT-B/16', params: { lr: 0.0001 }, defaults: [] })], warnings: [], config_yaml: 'x' }));
+  const rows = [...box.querySelectorAll('tbody tr')];
+  assert.equal(rows.length, 2);
+  assert.equal(box.querySelectorAll('thead th').length, 2 + REVIEW_PARAMS.length);
+  assert.match(rows[0].textContent, /^c1ResNet-18/);
+  assert.match(rows[0].children[2].textContent, /\(default\)/, 'lr comes from the model');
+  assert.match(rows[0].children[4].textContent, /AdamW/);
+  assert.match(rows[1].children[1].textContent, /ViT-B\/16 · fold 2/);
+  assert.equal(rows[1].children[3].textContent, '–', 'a setting the model does not have');
+  assert.equal(box.querySelector('.hint.ok').textContent, 'Nothing to check.');
+});
+
+test('#957: the warnings of the review, a custom augmentation and the config.yaml download', () => {
+  assert.equal(reviewWarning({ code: 'double_compensation', params: { n: 2, total: 4 } }), '2 of 4 favour rare classes twice.');
+  assert.equal(reviewWarning({ code: 'licence', params: { name: 'AGPL-3.0', models: ['yolo26n', 'yolo26s'] } }), 'Licence AGPL-3.0: yolo26n, yolo26s.');
+  assert.equal(reviewWarning({ code: 'few_val_images', params: { n: 3, min: 10 } }), 'Few validation images (3).');
+  assert.equal(reviewWarning({ code: 'other', params: {} }), 'other');
+  const box = document.createElement('div');
+  const custom = child('c1', { params: { augmentation: 'custom' }, augmentations: ['hflip', 'blur'] });
+  box.append(...reviewNodes({ children: [custom], warnings: [{ code: 'few_val_images', params: { n: 3 } }], config_yaml: 'model: resnet18\n' }));
+  assert.match(box.querySelector('tbody td:nth-child(7)').textContent, /: hflip, blur/);
+  assert.equal(box.querySelectorAll('[data-testid="tr-review-warnings"] li').length, 1);
+  const made = [];
+  globalThis.URL.createObjectURL = (blob) => { made.push(blob); return 'blob:x'; };
+  globalThis.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function click() { made.push(this.getAttribute('download')); };
+  box.querySelector('[data-act="yaml"]').click();
+  downloadYaml('a: 1\n');
+  assert.equal(made[1], 'config.yaml');
+  assert.equal(made.length, 4);
+});
