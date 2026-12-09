@@ -1,7 +1,7 @@
 from curation_images import LIMITS, build
 
-from activelabel.curation.issues import BLURRY, DARK, NEAR_DUPLICATE, flag_issues
-from activelabel.curation.quality import measure_images
+from activelabel.curation.checks.issues import BLURRY, DARK, NEAR_DUPLICATE, flag_issues
+from activelabel.curation.checks.quality import measure_images
 from activelabel.curation.summary import (
     _histogram,
     _worth_excluding,

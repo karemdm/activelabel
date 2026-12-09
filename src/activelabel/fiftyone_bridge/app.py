@@ -10,7 +10,7 @@ from functools import partial
 from typing import Any
 
 from activelabel.core.optional import ActiveFields, SidebarGroupDocument, fo
-from activelabel.curation.fiftyone_workspace import save_workspace
+from activelabel.curation.runs.fiftyone_workspace import save_workspace
 from activelabel.fiftyone_bridge import plugin as fiftyone_plugin
 from activelabel.fiftyone_bridge.datasets import log
 from activelabel.fiftyone_bridge.fields import (

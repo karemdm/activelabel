@@ -1,0 +1,619 @@
+"""Pre-annotation: labels made by a saved model, to be reviewed by a person (see docs/PREANNOTATE.md).
+
+A pre-annotated label is an ordinary label with a ``score`` (the model's confidence) and the
+``model`` that made it (``m1``…). A predicted regression value (#712) has no confidence: it is the
+``value`` of its target with only the ``model`` (see :func:`activelabel.labels.model.is_preannotation`). It
+stays a pre-annotation until a person reviews it: anything that comes back from CVAT or FiftyOne replaces it,
+*accept* keeps it as it is but marks it reviewed (score and model removed) and *reject* removes it.
+Dataset versions ignore pre-annotations, so a pre-annotation never trains a model by accident.
+
+Rules that keep people's work safe:
+
+- a pre-annotation never replaces a label made by a person;
+- ``unlabeled`` fills only images without labels; ``unreviewed`` redoes only images whose labels are
+  all pre-annotations (for example with a better model).
+
+A regression image is reviewed value by value (the Images screen accepts or rejects each suggestion): it
+waits for review while ANY of its values is a prediction, and redoing it replaces only the predicted values,
+never a value typed or accepted by a person.
+"""
+
+from __future__ import annotations
+
+import builtins
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+
+from activelabel.core.errors import CodedError
+from activelabel.core.locks import folder_lock_registry
+from activelabel.core.storage import now, read_json, write_json
+from activelabel.datasets.plan import common_count
+from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.jobs.jobs import QUEUED
+from activelabel.labels.model import (
+    AnnotationSet,
+    Label,
+    annotations_lock,
+    geometry_problem,
+    is_preannotation,
+    load_annotations,
+    save_annotations,
+)
+from activelabel.labels.tasks import Task
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import TaskStore
+
+SCOPES = ("unlabeled", "unreviewed")
+#: Kinds of task a model can pre-annotate now (segmentation masks become polygons: see ``mask_labels``;
+#: oriented boxes of an own model, four-point polygons; regression models predict values, #712).
+KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
+#: The project type whose labels each kind of model makes.
+KIND_TASK = {
+    "classification": Task.CLASSIFICATION,
+    "detection": Task.DETECTION,
+    "keypoints": Task.KEYPOINTS,
+    "instance": Task.SEGMENTATION,
+    "obb": Task.SEGMENTATION,  # oriented boxes: polygons (a project has no rotated-box shape)
+    "semantic": Task.SEGMENTATION,
+    "regression": Task.REGRESSION,
+}
+MIN_REGION = 0.0002  # a mask region smaller than this share of the image is noise, not an object
+SIMPLIFY = 0.004  # polygon simplification: tolerance as a share of the region's perimeter (min. 1 pixel)
+
+_lock = folder_lock_registry()
+
+
+def image_state(images: dict[str, list[Label]], image_id: str) -> str:
+    """``none`` (not in the annotations), ``pre`` (only pre-annotations) or ``human``.
+
+    An image listed with no labels is ``human``: a person reviewed it and found nothing (a background
+    image), for example after deleting a model's wrong box; it is never pre-annotated again. An image
+    with values (regression) is ``pre`` while any of its values is a prediction: they are reviewed one by one.
+
+    Args:
+        images: image id -> its labels (the annotations of the project).
+        image_id: the image to look up.
+
+    Returns:
+        The state of the image.
+    """
+    if image_id not in images:
+        return "none"
+    labels = images[image_id]
+    waiting = any if any(lb.value is not None for lb in labels) else all
+    if labels and waiting(is_preannotation(lb) for lb in labels):
+        return "pre"
+    return "human"
+
+
+def annotated_ids(images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:
+    """Ids (among ``ids``) of the images with at least one reviewed label: what "annotated" means everywhere.
+
+    An image whose labels are all pre-annotations waits for review and is not counted; an image
+    reviewed with no objects is counted by :func:`empty_ids`.
+
+    Args:
+        images: Labels per image id (``AnnotationSet.images``).
+        ids: The image ids to look at.
+
+    Returns:
+        The ids with a label made by a person.
+    """
+    return {i for i in ids if images.get(i) and image_state(images, i) == "human"}
+
+
+def empty_ids(images: dict[str, list[Label]], ids: Iterable[str]) -> set[str]:
+    """Ids (among ``ids``) of the images listed in the annotations with no objects (reviewed, empty).
+
+    Args:
+        images: Labels per image id (``AnnotationSet.images``).
+        ids: The image ids to look at.
+
+    Returns:
+        The ids listed with an empty label list.
+    """
+    return {i for i in ids if i in images and not images[i]}
+
+
+def decode_mask(mask: dict[str, Any]) -> Any:
+    """Boolean 2-D array of a run-length mask (``size`` ``[h, w]``, alternating ``counts``, zeros first).
+
+    Args:
+        mask: ``{"size": [height, width], "counts": [run lengths]}``.
+
+    Returns:
+        The array of shape ``(height, width)``, true where the mask is set.
+
+    Raises:
+        ValueError: the runs do not add up to ``height * width``.
+    """
+    height, width = mask["size"]
+    values = np.arange(len(mask["counts"])) % 2 == 1
+    flat = np.repeat(values, mask["counts"])
+    if flat.size != height * width:
+        raise ValueError("A mask does not fit its size.")
+    return flat.reshape(height, width)
+
+
+def mask_polygons(
+    mask: Any, min_region: float = MIN_REGION, simplify: float = SIMPLIFY
+) -> list[list[list[float]]]:
+    """Outer outlines of the regions of a boolean mask as relative rings (holes are not kept).
+
+    The outlines follow the pixel edges (pixel ``i`` covers ``[i, i + 1]``), the convention of CVAT and COCO:
+    a ring rasterized back with pycocotools or the training workers gives the same pixels. Regions below
+    ``min_region`` of the image are dropped and every outline is simplified (Douglas-Peucker, tolerance
+    ``simplify`` of its perimeter, at least 1 pixel).
+
+    Args:
+        mask: a boolean 2-D array.
+        min_region: smallest region kept, as a share of the image (0: regions of 2 pixels or more).
+        simplify: simplification tolerance, as a share of each outline's perimeter (0: 1 pixel).
+
+    Returns:
+        One ring per region: points ``[x, y]`` relative to the width and height (0..1), at least 3 each (a
+        region whose simplified outline has fewer points, a thin line of pixels, is dropped).
+    """
+    height, width = mask.shape
+    rings = []
+    for outline in _pixel_edge_outlines(mask):
+        if cv2.contourArea(outline) < max(2.0, min_region * width * height):
+            continue
+        tolerance = max(1.0, simplify * cv2.arcLength(outline, True))
+        points = cv2.approxPolyDP(outline, tolerance, True).reshape(-1, 2)
+        if len(points) >= 3:
+            rings.append([[round(float(x) / width, 6), round(float(y) / height, 6)] for x, y in points])
+    return rings
+
+
+def _pixel_edge_outlines(mask: Any) -> list[Any]:
+    """Outer outlines of the regions of a boolean mask along the pixel edges, in pixels.
+
+    OpenCV traces the centres of the border pixels. On the mask doubled in size every pixel edge lies between
+    an odd and an even sub-pixel, and a border sub-pixel on the left or top of a region is even, on the right
+    or bottom odd: ``ceil(p / 2)`` takes each traced point to the pixel corner on the outer side.
+
+    Args:
+        mask: a boolean 2-D array.
+
+    Returns:
+        One float32 array of ``[x, y]`` pixel corners (shape ``(n, 1, 2)``) per region, without repeated
+        consecutive points.
+    """
+    doubled = np.repeat(np.repeat(mask.astype(np.uint8), 2, axis=0), 2, axis=1)
+    found, _ = cv2.findContours(doubled, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    outlines = []
+    for contour in found:
+        corners = (contour.reshape(-1, 2) + 1) // 2
+        keep = np.any(corners != np.roll(corners, 1, axis=0), axis=1)
+        corners = corners[keep] if keep.any() else corners[:1]
+        outlines.append(corners.astype(np.float32).reshape(-1, 1, 2))
+    return outlines
+
+
+def _box_of(rings: list[list[list[float]]]) -> list[float]:
+    """Bounding box of some rings.
+
+    Args:
+        rings: rings of relative ``[x, y]`` points (at least one point).
+
+    Returns:
+        The relative box ``[x, y, width, height]``.
+    """
+    xs = [p[0] for ring in rings for p in ring]
+    ys = [p[1] for ring in rings for p in ring]
+    return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)]
+
+
+def mask_labels(
+    items: list[dict[str, Any]], min_region: float = MIN_REGION, simplify: float = SIMPLIFY
+) -> list[Label]:
+    """Labels from the predictions of a segmentation model (``mask`` in each item, others as they are).
+
+    An item with a box is one object (an instance): all the regions of its mask are its rings. An
+    item without a box (the mask of a whole class, from a semantic model) becomes one object per
+    region. Items whose mask has no region left are dropped.
+
+    Args:
+        items: predictions as dicts (``label`` and ``score``/``model``/``bbox``; ``mask`` is optional).
+        min_region: smallest region kept, as a share of the image (see :func:`mask_polygons`).
+        simplify: outline simplification, as a share of the perimeter (see :func:`mask_polygons`).
+
+    Returns:
+        The labels: an item without ``mask`` is converted as it is, the others get polygons and a box
+        computed from the mask.
+
+    Raises:
+        ValueError: a mask does not fit its size.
+    """
+    out: list[Label] = []
+    for item in items:
+        if "mask" not in item:
+            out.append(Label.from_dict(item))
+            continue
+        rings = mask_polygons(decode_mask(item["mask"]), min_region, simplify)
+        if not rings:
+            continue
+        common = {"score": item.get("score"), "model": item.get("model")}
+        if item.get("bbox"):
+            out.append(Label(item["label"], bbox=_box_of(rings), polygons=rings, **common))
+        else:
+            out += [Label(item["label"], bbox=_box_of([r]), polygons=[r], **common) for r in rings]
+    return out
+
+
+def project_keypoints(project_dir: Path) -> int | None:
+    """Points per object most pose labels of the project have (None when there are none).
+
+    Args:
+        project_dir: folder of the project (only labels made by people are counted).
+
+    Returns:
+        The most frequent number of points, or None.
+    """
+    annotations = load_annotations(project_dir)
+    labels = (lb for items in (annotations.images if annotations else {}).values() for lb in items)
+    return common_count(len(lb.keypoints or []) for lb in labels if not is_preannotation(lb))
+
+
+def fits(kind: str, project_task: Task) -> bool:
+    """True when a model of this kind makes the labels a project of this type uses.
+
+    Args:
+        kind: the kind of model (one of ``KINDS``).
+        project_task: the type of the project.
+
+    Returns:
+        Whether the kind maps to that project type.
+    """
+    return KIND_TASK.get(kind) is project_task
+
+
+def targets(project_dir: Path, task_id: int, scope: str) -> list[str]:
+    """Active images of a task that a pre-annotation with ``scope`` would fill.
+
+    Args:
+        project_dir: folder of the project.
+        task_id: id of the task.
+        scope: ``unlabeled`` (images without labels) or ``unreviewed`` (images with only pre-annotations).
+
+    Returns:
+        The image ids, in the task's order.
+
+    Raises:
+        CodedError: ``scope_invalid`` or ``task_not_found``.
+    """
+    if scope not in SCOPES:
+        raise CodedError(
+            "scope_invalid", f"The images must be one of: {', '.join(SCOPES)}.", scopes=list(SCOPES)
+        )
+    task = next((t for t in TaskStore(project_dir).load() if t.id == task_id), None)
+    if task is None:
+        raise CodedError("task_not_found", "This task does not exist.", task=task_id)
+    manifest = Manifest(project_dir).load()
+    annotations = load_annotations(project_dir)
+    images = annotations.images if annotations else {}
+    wanted = "none" if scope == "unlabeled" else "pre"
+    return [
+        i
+        for i in task.images
+        if i in manifest and manifest[i].status == ACTIVE and image_state(images, i) == wanted
+    ]
+
+
+def task_counts(project_dir: Path) -> list[dict[str, Any]]:
+    """Per task: active images, images without labels and images with only pre-annotations.
+
+    Args:
+        project_dir: folder of the project.
+
+    Returns:
+        One dict per task with ``id``, ``name``, ``images``, ``unlabeled``, ``unreviewed`` and the
+        ``models`` (sorted) that made its pre-annotations.
+    """
+    manifest = Manifest(project_dir).load()
+    annotations = load_annotations(project_dir)
+    images = annotations.images if annotations else {}
+    out = []
+    for task in TaskStore(project_dir).load():
+        active = [i for i in task.images if i in manifest and manifest[i].status == ACTIVE]
+        states = [image_state(images, i) for i in active]
+        models = sorted(
+            {lb.model for i in active for lb in images.get(i, []) if is_preannotation(lb) and lb.model}
+        )
+        out.append(
+            {
+                "id": task.id,
+                "name": task.name,
+                "images": len(active),
+                "unlabeled": states.count("none"),
+                "unreviewed": states.count("pre"),
+                "models": models,
+            }
+        )
+    return out
+
+
+def apply_predictions(
+    project_dir: Path,
+    project: Project,
+    predictions: dict[str, list[Label]],
+    scope: str,
+    keep: Iterable[str] | None = None,
+) -> dict[str, int]:
+    """Write a model's labels, never over a person's labels.
+
+    Images that changed since the run started are skipped: with ``unlabeled`` an image a person
+    labelled (or reviewed as empty) meanwhile, with ``unreviewed`` an image that now has a reviewed
+    label, and an image deleted or excluded meanwhile. Only labels of the project's CURRENT classes and
+    with the shape its task needs are kept, and only of the classes chosen for the run; the others are
+    counted, not written. In a regression project the values a person typed or accepted stay as they are:
+    only the targets without one get the model's value (the old predicted values are replaced).
+
+    Args:
+        project_dir: folder of the project.
+        project: the project (its type and classes).
+        predictions: image id -> the model's labels (each with a ``score``).
+        scope: ``unlabeled`` or ``unreviewed``: what the run was allowed to fill.
+        keep: the classes chosen for the run (``None``: every class of the project).
+
+    Returns:
+        ``{"images": written, "objects": labels written, "skipped": images left as they were,
+        "empty": images the model found nothing in, "dropped_class": labels of a class the project does
+        not have, "dropped_unchosen": labels of a class not chosen for the run, "dropped_geometry": labels
+        without the shape of the task, "kept_reviewed": predicted values not written because a person's value
+        of that target is there (regression)}``.
+    """
+    manifest = Manifest(project_dir).load()
+    with annotations_lock(project_dir):
+        annotations = load_annotations(project_dir) or AnnotationSet(
+            project.task, list(project.classes), {}, {}
+        )
+        classes = set(project.classes)
+        chosen = classes if keep is None else classes & set(keep)
+        counts = {
+            "images": 0,
+            "objects": 0,
+            "skipped": 0,
+            "empty": 0,
+            "dropped_class": 0,
+            "dropped_unchosen": 0,
+            "dropped_geometry": 0,
+            "kept_reviewed": 0,
+        }
+        wanted = "none" if scope == "unlabeled" else "pre"
+        order = {name: i for i, name in enumerate(project.classes)}
+        for image_id, labels in predictions.items():
+            gone = image_id not in manifest or manifest[image_id].status != ACTIVE
+            if gone or image_state(annotations.images, image_id) != wanted:
+                counts["skipped"] += 1
+                continue
+            # only a regression image can be waiting with reviewed labels: the values a person gave
+            reviewed = [lb for lb in annotations.images.get(image_id, []) if not is_preannotation(lb)]
+            taken = {lb.label for lb in reviewed}
+            kept = []
+            for lb in labels:
+                if not is_preannotation(lb):
+                    continue
+                if lb.label not in classes:
+                    counts["dropped_class"] += 1
+                elif lb.label not in chosen:
+                    counts["dropped_unchosen"] += 1
+                elif geometry_problem(project.task, lb):
+                    counts["dropped_geometry"] += 1
+                elif lb.label in taken:
+                    counts["kept_reviewed"] += 1
+                else:
+                    kept.append(lb)
+            if kept:
+                merged = reviewed + kept
+                if project.task is Task.REGRESSION:  # the values in the order of the targets
+                    merged.sort(key=lambda lb: order.get(lb.label, len(order)))
+                annotations.images[image_id] = merged
+                counts["images"] += 1
+                counts["objects"] += len(kept)
+            else:
+                if reviewed:
+                    annotations.images[image_id] = reviewed  # the old predicted values go
+                else:
+                    annotations.images.pop(image_id, None)  # an old pre-annotation goes, nothing replaces it
+                counts["empty"] += 1
+        save_annotations(project_dir, annotations)
+    return counts
+
+
+def accept(project_dir: Path, image_ids: list[str], classes: Iterable[str] | None = None) -> int:
+    """Mark the pre-annotations of these images as reviewed (kept as they are).
+
+    Args:
+        project_dir: folder of the project.
+        image_ids: the images to accept (those without pre-annotations are ignored).
+        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
+
+    Returns:
+        How many images changed.
+    """
+    only = None if classes is None else set(classes)
+    with annotations_lock(project_dir):
+        annotations = load_annotations(project_dir)
+        if not annotations:
+            return 0
+        changed = 0
+        for image_id in image_ids:
+            picked = [
+                lb
+                for lb in annotations.images.get(image_id) or []
+                if is_preannotation(lb) and (only is None or lb.label in only)
+            ]
+            for lb in picked:
+                lb.score = None
+                lb.model = None
+            changed += 1 if picked else 0
+        if changed:
+            save_annotations(project_dir, annotations)
+    return changed
+
+
+def reject(project_dir: Path, image_ids: list[str], classes: Iterable[str] | None = None) -> int:
+    """Remove the pre-annotations of these images; the labels a person made or accepted stay.
+
+    An image left with no label leaves the annotations, as if it had never been pre-annotated: it can be
+    pre-annotated again (it is not an image reviewed as empty).
+
+    Args:
+        project_dir: folder of the project.
+        image_ids: the images whose pre-annotations go (those without pre-annotations are ignored).
+        classes: only the pre-annotations of these classes (regression: of these targets); None: all.
+
+    Returns:
+        How many images changed.
+    """
+    only = None if classes is None else set(classes)
+    with annotations_lock(project_dir):
+        annotations = load_annotations(project_dir)
+        if not annotations:
+            return 0
+        changed = 0
+        for image_id in image_ids:
+            labels = annotations.images.get(image_id) or []
+            left = [
+                lb for lb in labels if not is_preannotation(lb) or (only is not None and lb.label not in only)
+            ]
+            if len(left) == len(labels):
+                continue
+            if left:
+                annotations.images[image_id] = left
+            else:
+                annotations.images.pop(image_id, None)
+            changed += 1
+        if changed:
+            save_annotations(project_dir, annotations)
+    return changed
+
+
+def unreviewed_images(project_dir: Path, task_id: int | None = None) -> list[str]:
+    """Active images whose labels are all pre-annotations (of one task, or of the project).
+
+    Args:
+        project_dir: folder of the project.
+        task_id: the task to look at (None = the whole project).
+
+    Returns:
+        The image ids.
+
+    Raises:
+        CodedError: ``task_not_found`` (from :func:`targets`) for an unknown ``task_id``.
+    """
+    if task_id is not None:
+        return targets(project_dir, task_id, "unreviewed")
+    manifest = Manifest(project_dir).load()
+    annotations = load_annotations(project_dir)
+    images = annotations.images if annotations else {}
+    return [
+        i
+        for i in images
+        if i in manifest and manifest[i].status == ACTIVE and image_state(images, i) == "pre"
+    ]
+
+
+class RunNotFound(KeyError):
+    """No pre-annotation run with this number."""
+
+
+class PreannotationStore:
+    """Pre-annotation runs of a project: ``preannotations.json``."""
+
+    def __init__(self, project_dir: Path) -> None:
+        """Point the store at ``<project_dir>/preannotations.json``.
+
+        Args:
+            project_dir: folder of the project.
+        """
+        self.file = project_dir / "preannotations.json"
+        self._lock = _lock(self.file)
+
+    def _read(self) -> dict[str, Any]:
+        """The stored data.
+
+        Returns:
+            ``{"next": number of the next run, "runs": [...]}`` (a fresh one when nothing is stored).
+        """
+        return dict(read_json(self.file, {"next": 1, "runs": []}) or {"next": 1, "runs": []})
+
+    def list(self) -> builtins.list[dict[str, Any]]:
+        """Runs, newest first.
+
+        Returns:
+            Every run, by descending number.
+        """
+        return sorted(self._read()["runs"], key=lambda r: r["number"], reverse=True)
+
+    def get(self, number: int) -> dict[str, Any]:
+        """One run.
+
+        Args:
+            number: the run number.
+
+        Returns:
+            A copy of the run.
+
+        Raises:
+            RunNotFound: unknown number.
+        """
+        for run in self._read()["runs"]:
+            if run["number"] == number:
+                return dict(run)
+        raise RunNotFound(number)
+
+    def create(self, **fields: Any) -> dict[str, Any]:
+        """Store a new queued run.
+
+        Args:
+            **fields: the fields of the run (they may override the defaults ``status``, ``created``,
+                ``done``, ``total`` and ``error``).
+
+        Returns:
+            The stored run, with its new ``number``.
+        """
+        with self._lock:
+            data = self._read()
+            number = int(data.get("next", 1))
+            run = {
+                "number": number,
+                "status": QUEUED,
+                "created": now(),
+                "done": 0,
+                "total": 0,
+                "error": "",
+                **fields,
+            }
+            data["runs"] = [*data["runs"], run]
+            data["next"] = number + 1
+            write_json(self.file, data)
+        return run
+
+    def update(self, number: int, **fields: Any) -> dict[str, Any]:
+        """Change fields of a run.
+
+        Args:
+            number: the run number.
+            **fields: the fields to set (``number`` and ``created`` are never changed).
+
+        Returns:
+            A copy of the updated run.
+
+        Raises:
+            RunNotFound: unknown number.
+        """
+        with self._lock:
+            data = self._read()
+            for run in data["runs"]:
+                if run["number"] == number:
+                    run.update({k: v for k, v in fields.items() if k not in ("number", "created")})
+                    write_json(self.file, data)
+                    return dict(run)
+        raise RunNotFound(number)

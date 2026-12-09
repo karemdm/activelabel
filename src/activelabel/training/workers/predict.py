@@ -8,7 +8,7 @@ built by ``classification``), ``task`` (``classification``, ``detection``, ``key
 kept),
 ``model`` (the saved model's name, e.g. ``m1``), ``items`` (``[{"id", "path"}]``) and ``device`` (``auto``,
 ``cpu``, ``cuda:N`` or ``mps``; ``auto`` when absent). Optional: ``options`` (the inference parameters of the
-run, see ``activelabel/preannotate_options.py``: ``nms_iou``, ``max_detections``, ``class_agnostic_nms``,
+run, see ``activelabel/preannotate/run/options.py``: ``nms_iou``, ``max_detections``, ``class_agnostic_nms``,
 ``min_size``, ``mask_threshold``, ``margin``, ``tta``, ``tile_size``, ``tile_overlap``,
 ``tile_full_image``; the defaults when absent), ``keep`` (the project
 classes to write; the others are treated like categories the project does not use), ``logits`` (true: a

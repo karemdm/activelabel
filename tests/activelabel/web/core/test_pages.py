@@ -14,7 +14,7 @@ from frontend import css_source, js_source
 
 from activelabel.annotations.models import PROBLEMS
 from activelabel.core.config import Settings
-from activelabel.curation.issues import Thresholds
+from activelabel.curation.checks.issues import Thresholds
 from activelabel.i18n import messages
 from activelabel.web.core import pages
 from activelabel.web.core.app import create_app

@@ -1,0 +1,279 @@
+from types import SimpleNamespace
+
+import pytest
+from api_client import make_client, upload
+from sample_images import make_image
+from training_fakes import FAKE_EMBED, FakeEnv
+from training_fakes import wait_for as poll
+
+from activelabel.core import optional
+from activelabel.core.errors import CodedError
+from activelabel.curation.checks import issues
+from activelabel.curation.similarity import embedding_models
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.similarity import job as similarity_job
+from activelabel.images.manifest import Manifest
+from activelabel.training.runs.runner import TrainingRunner
+
+FINISHED = ("done", "failed", "cancelled")
+#: Seconds a queued job may take to reach a state: generous, because the suite also runs in parallel
+#: (pytest-xdist) on a loaded machine; the state is polled, so a fast job does not wait for it.
+DEADLINE = 240
+
+
+def wait_for(predicate, timeout=DEADLINE):
+    """Poll ``predicate`` until it is truthy, for up to ``timeout`` seconds (``DEADLINE`` by default).
+
+    Args:
+        predicate: called every few milliseconds.
+        timeout: the longest wait, in seconds.
+
+    Returns:
+        The first truthy value of ``predicate``.
+    """
+    return poll(predicate, timeout)
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    """A project with 9 images and a runner whose embeddings worker is the fake one (no torch)."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(9)]
+    assert upload(client, 1, paths).status_code == 200
+    (tmp_path / "embed.py").write_text(FAKE_EMBED)
+    runner = TrainingRunner(
+        tmp_path / "ws",
+        state.store.dir,
+        lambda: [1],
+        environment=FakeEnv(tmp_path / "ws"),
+        scripts=lambda kind: tmp_path / "train.py",
+        poll=0.05,
+    )
+    state.runner = runner
+    published = []
+    monkeypatch.setattr(similarity_job, "_publish", lambda *args: published.append(args) or "")
+    yield client, state, runner, published
+    runner.shutdown()
+
+
+def finished(state):
+    return lambda: (
+        (s := similarity.SimilarityStore(state.store.dir(1)).read()).get("status") in FINISHED and s
+    )
+
+
+def test_the_map_is_computed_in_the_queue_and_saved(setup):
+    client, state, runner, published = setup
+    queued = similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert queued["status"] == "queued" and queued["job"]
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert sorted(g["size"] for g in done["groups"]) == [3, 3, 3]  # the fake worker makes three groups
+    assert done["backbone"] == similarity_job.BACKBONE and done["unreadable"] == []
+    assert runner.environment.ensured == [list(similarity_job.PACKAGES)]
+    ids, vectors, _ = similarity.SimilarityStore(state.store.dir(1)).load_vectors()
+    assert len(ids) == 9 and vectors.shape == (9, 8)
+    assert len(published) == 1
+    assert list(runner.tmp_root.iterdir()) == []  # the temporary folder is removed
+    active = {r.id for r in state.manifest(1).active()}
+    assert similarity_job.state(runner, state.store.dir(1), active)["outdated"] is False
+
+
+def test_unreadable_images_are_listed_and_not_outdated(setup):
+    client, state, runner, _ = setup
+    similarity_job.start(runner, state.project(1), state.store.dir(1), device="skip")
+    done = wait_for(finished(state))
+    assert len(done["unreadable"]) == 1 and len(done["points"]["ids"]) == 8
+    active = {r.id for r in state.manifest(1).active()}
+    assert similarity_job.state(runner, state.store.dir(1), active)["outdated"] is False
+
+
+def test_a_worker_error_is_kept_and_the_previous_map_stays(setup):
+    client, state, runner, _ = setup
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    wait_for(finished(state))
+    similarity_job.start(runner, state.project(1), state.store.dir(1), device="fail")
+    failed = wait_for(finished(state))
+    assert failed["status"] == "failed" and "boom" in failed["error"]
+    assert len(failed["points"]["ids"]) == 9  # the last good map is still shown
+
+
+def test_cancel_stops_the_worker(setup):
+    client, state, runner, _ = setup
+    similarity_job.start(runner, state.project(1), state.store.dir(1), device="slow")
+    wait_for(lambda: similarity.SimilarityStore(state.store.dir(1)).read().get("phase") == "embedding")
+    similarity_job.cancel(runner, 1, state.store.dir(1))
+    assert wait_for(finished(state))["status"] == "cancelled"
+
+
+def test_cancel_while_queued_never_starts(setup):
+    client, state, runner, _ = setup
+    gate: list[bool] = []
+    blocker = runner.enqueue_tool(1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30))
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert similarity_job.cancel(runner, 1, state.store.dir(1))["status"] == "cancelled"
+    gate.append(True)
+    wait_for(lambda: runner.tool_job(blocker).status == "done")
+    assert similarity.SimilarityStore(state.store.dir(1)).read()["status"] == "cancelled"
+    assert similarity_job.cancel(runner, 1, state.store.dir(1))["status"] == "cancelled"  # nothing to cancel
+
+
+def test_a_computation_left_by_a_previous_start_is_interrupted(setup):
+    client, state, runner, _ = setup
+    similarity.SimilarityStore(state.store.dir(1)).update(status="running", job="gone")
+    shown = similarity_job.state(runner, state.store.dir(1), set())
+    assert shown["status"] == "failed" and shown["error"] == "interrupted"
+    assert similarity_job.state(runner, state.store.dir(2), set()) == {}
+
+
+def test_no_image_fails_with_a_message(setup, tmp_path):
+    client, state, runner, _ = setup
+    client.post("/api/projects", json={"name": "Empty", "task": "classification", "classes": ["a"]})
+    similarity_job.start(runner, state.project(2), state.store.dir(2))
+    store = similarity.SimilarityStore(state.store.dir(2))
+    done = wait_for(lambda: store.read().get("status") in FINISHED and store.read())
+    assert done["status"] == "failed" and "no image" in done["error"]
+
+
+def database_down(*args):
+    raise RuntimeError("database down")
+
+
+def test_publish_reports_a_fiftyone_failure_without_losing_the_map(monkeypatch, tmp_path):
+    monkeypatch.setattr(similarity_job.push, "sync_dataset", database_down)
+    assert similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {}) == "database down"
+
+
+def test_images_to_embed_skips_missing_files(setup):
+    client, state, runner, _ = setup
+    manifest = state.manifest(1)
+    first = manifest.active()[0]
+    manifest.file_path(first).unlink()
+    items = similarity_job.images_to_embed(manifest)
+    assert len(items) == 8 and first.id not in {i["id"] for i in items}
+
+
+# -- the global queue (#604): lane of the device and its cancel button --------------------------
+
+
+def test_the_map_waits_in_the_lane_of_its_device(setup):
+    client, state, runner, _ = setup
+    data = similarity_job.start(runner, state.project(1), state.store.dir(1), device="slow")
+    job = runner.tool_job(data["job"])
+    assert job is not None and job.kind == similarity_job.KIND and job.device == "slow"
+    similarity_job.cancel(runner, 1, state.store.dir(1))  # the fake "slow" device never ends by itself
+    wait_for(finished(state))
+
+
+def test_the_queue_cancel_button_kills_the_running_worker(setup):
+    client, state, runner, _ = setup
+    data = similarity_job.start(runner, state.project(1), state.store.dir(1), device="slow")
+    wait_for(lambda: similarity.SimilarityStore(state.store.dir(1)).read().get("phase") == "embedding")
+    assert runner.cancel_job(data["job"]) is True
+    assert wait_for(finished(state))["status"] == "cancelled"
+
+
+def test_the_queue_cancel_button_on_a_waiting_map(setup):
+    client, state, runner, _ = setup
+    gate: list[bool] = []
+    blocker = runner.enqueue_tool(1, "block", lambda progress: wait_for(lambda: progress.check() or gate, 30))
+    data = similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert runner.cancel_job(data["job"]) is True
+    assert similarity.SimilarityStore(state.store.dir(1)).read()["status"] == "cancelled"
+    assert runner.tool_job(data["job"]).status == "cancelled"
+    gate.append(True)
+    wait_for(lambda: runner.tool_job(blocker).status == "done")
+
+
+def test_publish_without_fiftyone_gives_a_readable_message(monkeypatch, tmp_path):
+    monkeypatch.setattr(similarity_job.optional, "FIFTYONE", False)
+    monkeypatch.setattr(similarity_job.push, "sync_dataset", database_down)  # must not be called
+    message = similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {})
+    assert "FiftyOne is not installed" in message and optional.FIFTYONE_INSTALL in message
+
+
+def test_an_image_without_its_file_is_listed_so_the_new_map_is_not_outdated(setup):
+    """Found in a real run: an image whose file was deleted was left out silently, so a map just computed
+    said "the images changed since this map"; it is now listed with the unreadable ones."""
+    client, state, runner, _ = setup
+    manifest = state.manifest(1)
+    first = manifest.active()[0]
+    manifest.file_path(first).unlink()
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    done = wait_for(finished(state))
+    assert done["status"] == "done" and done["unreadable"] == [first.id]
+    active = {r.id for r in state.manifest(1).active()}
+    assert similarity_job.state(runner, state.store.dir(1), active)["outdated"] is False
+
+
+def test_a_new_map_flags_its_near_pairs_as_near_duplicates_when_the_images_were_analysed(setup):
+    client, state, runner, published = setup
+    project_dir = state.store.dir(1)
+    manifest = Manifest(project_dir)
+    similarity_job.refresh_duplicates(manifest)  # never analysed: nothing to flag
+    assert all(not r.issues for r in manifest.active())
+    first, second = [r.id for r in manifest.active()][:2]
+    measured = {"metrics": {"brightness": 128.0}}
+    hashes = [
+        "0000000000000000",
+        "ffffffffffffffff",
+        "0f0f0f0f0f0f0f0f",
+        "f0f0f0f0f0f0f0f0",
+        "00ff00ff00ff00ff",
+    ]
+    hashes += ["ff00ff00ff00ff00", "3333333333333333", "cccccccccccccccc", "5555555555555555"]
+    manifest.update({r.id: {**measured, "phash": h} for r, h in zip(manifest.active(), hashes, strict=True)})
+    similarity.SimilarityStore(project_dir).update(near_pairs=[[first, second, 0.001]])
+    similarity_job.refresh_duplicates(manifest)
+    flagged = [r.id for r in Manifest(project_dir).active() if "near_duplicate" in r.issues]
+    assert len(flagged) == 1 and flagged[0] in (first, second)
+
+
+def test_a_failed_refresh_of_the_duplicates_is_only_logged(setup, monkeypatch, caplog):
+    client, state, runner, published = setup
+    manifest = Manifest(state.store.dir(1))
+    manifest.update({r.id: {"metrics": {"brightness": 128.0}} for r in manifest.active()})
+    monkeypatch.setattr(issues, "flag_issues", lambda m: 1 / 0)
+    similarity_job.refresh_duplicates(manifest)
+    assert "near duplicates" in caplog.text
+
+
+def test_a_model_is_recorded_with_the_map_and_its_packages_are_installed(setup):
+    client, state, runner, _ = setup
+    queued = similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov2_small")
+    assert queued["status"] == "queued"
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert done["backbone"] == "dinov2_small"
+    assert runner.environment.ensured == [list(embedding_models.packages("dinov2_small"))]
+    assert "transformers" in runner.environment.ensured[0]
+    assert similarity.SimilarityStore(state.store.dir(1)).load_vectors()[2] == "dinov2_small"
+
+
+def test_computing_with_another_model_replaces_the_map_and_never_mixes(setup):
+    client, state, runner, _ = setup
+    store = similarity.SimilarityStore(state.store.dir(1))
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    assert wait_for(finished(state))["backbone"] == similarity_job.BACKBONE
+    similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov2_base")
+    done = wait_for(lambda: (s := store.read()).get("backbone") == "dinov2_base" and s)
+    assert done["status"] == "done" and store.load_map_vectors()[2] == "dinov2_base"
+
+
+def test_a_failed_computation_with_a_new_model_leaves_no_usable_mixed_embeddings(setup):
+    client, state, runner, published = setup
+    store = similarity.SimilarityStore(state.store.dir(1))
+    similarity_job.start(runner, state.project(1), state.store.dir(1))
+    wait_for(finished(state))
+    assert store.load_map_vectors() is not None
+    store.save_vectors(*store.load_vectors()[:2], "dinov2_small")  # what a run saves before the map changes
+    assert store.read()["backbone"] == similarity_job.BACKBONE and store.load_map_vectors() is None
+
+
+def test_an_unknown_model_is_refused_before_anything_is_queued(setup):
+    client, state, runner, _ = setup
+    with pytest.raises(CodedError) as error:
+        similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov3_small")
+    assert error.value.code == "embedding_model_unknown"
+    assert similarity.SimilarityStore(state.store.dir(1)).read() == {}

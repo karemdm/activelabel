@@ -6,7 +6,7 @@ from PIL import Image
 from tiny_hf import tiny_clip, tiny_clip_processor
 from worker_loader import load_worker
 
-from activelabel.curation import embedding_models
+from activelabel.curation.similarity import embedding_models
 
 
 @pytest.fixture(scope="module")

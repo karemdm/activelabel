@@ -7,11 +7,11 @@ from sample_images import make_image
 
 from activelabel.active_learning import signals
 from activelabel.core.constants import EXCLUDED
-from activelabel.curation.similarity import SimilarityStore
+from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import PreannotationStore
+from activelabel.preannotate.run import PreannotationStore
 
 URL = "/api/projects/1/active-learning"
 # image 0 and 2 annotated by a person (2 without objects), image 1 only pre-annotated, the others nothing

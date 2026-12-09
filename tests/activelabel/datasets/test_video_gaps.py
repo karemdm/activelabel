@@ -18,7 +18,7 @@ from dataset_cases import (
 )
 
 from activelabel.core.storage import write_json
-from activelabel.curation.issues import curation_path
+from activelabel.curation.checks.issues import curation_path
 
 
 def test_video_frames_never_split(tmp_path):

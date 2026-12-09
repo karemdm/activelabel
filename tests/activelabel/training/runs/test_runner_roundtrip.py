@@ -16,7 +16,7 @@ from runner_roundtrip_cases import (  # noqa: F401  (pytest fixtures)
     tags_bytes,
 )
 
-from activelabel import preannotate
+from activelabel.preannotate import run as preannotate
 
 
 def test_version_summary_signals_that_labels_changed_since(tmp_path: Path) -> None:

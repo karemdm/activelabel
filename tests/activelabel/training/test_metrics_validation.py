@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from worker_loader import load_worker
 
-from activelabel.curation.distributions import AREA_BUCKETS
+from activelabel.curation.checks.distributions import AREA_BUCKETS
 from activelabel.labels import keypoints as kp
 from activelabel.training.runs.ranking import rank_children
 from activelabel.training.workers import coco_metrics

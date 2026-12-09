@@ -6,8 +6,8 @@ from typing import Any
 
 import numpy as np
 
-from activelabel.curation.distributions import distributions
-from activelabel.curation.issues import BLURRY, BRIGHT, DARK, ISSUES, LOW_CONTRAST, NEAR_DUPLICATE
+from activelabel.curation.checks.distributions import distributions
+from activelabel.curation.checks.issues import BLURRY, BRIGHT, DARK, ISSUES, LOW_CONTRAST, NEAR_DUPLICATE
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet
 from activelabel.labels.tasks import Task

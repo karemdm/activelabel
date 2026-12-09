@@ -16,9 +16,9 @@ from starlette.background import BackgroundTask
 
 from activelabel.core.errors import CodedError
 from activelabel.core.textcheck import message_of
-from activelabel.curation import evaluation_job
+from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.jobs.jobs import QUEUED, RUNNING
-from activelabel.preannotate import PreannotationStore
+from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.catalog.public_models import (
     get_public,
     public_for,

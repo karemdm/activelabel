@@ -11,10 +11,10 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from activelabel.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.core import optional
-from activelabel.curation.similarity_job import KIND as SIMILARITY_KIND
-from activelabel.curation.text_search_job import SEARCH, ZERO_SHOT
+from activelabel.curation.similarity.job import KIND as SIMILARITY_KIND
+from activelabel.curation.text_search.job import SEARCH, ZERO_SHOT
+from activelabel.preannotate.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.training.environment.setup import TrainingEnvironment, remove_tree
 from activelabel.training.runs.spec import RUNNER_KINDS
 from activelabel.training.storage import folder_size

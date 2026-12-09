@@ -7,7 +7,7 @@ from typing import Any
 
 from activelabel.annotate import sessions
 from activelabel.core.optional import F, fo, to_slug
-from activelabel.curation.issues import ISSUES, NEAR_DUPLICATE
+from activelabel.curation.checks.issues import ISSUES, NEAR_DUPLICATE
 from activelabel.fiftyone_bridge.edits import EXCLUDED_TAG, _write_project_labels, is_edited
 from activelabel.fiftyone_bridge.fields import fields_of
 from activelabel.images.manifest import EXCLUDED, Manifest

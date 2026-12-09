@@ -77,7 +77,7 @@ def _apply(
         task: task of the project.
         annotations: ground truth, or None when there is none yet.
         duplicate_of: near-duplicate image id -> id of the image it duplicates (the flagged ones only, see
-            :func:`activelabel.curation.issues.flagged_duplicates`).
+            :func:`activelabel.curation.checks.issues.flagged_duplicates`).
         kept: ids of the images that others duplicate.
         where: placement (task, job, position, video name) by image id, see :func:`_placement`.
         protected: the image is in an open FiftyOne session: when its ``ground_truth`` was edited in

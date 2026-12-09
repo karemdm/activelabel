@@ -19,8 +19,8 @@ from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
-from activelabel import preannotate
 from activelabel.jobs.jobs import JobManager, Progress
+from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import downloads, orphans, weights_cache
 from activelabel.training.environment.setup import TrainingEnvironment, kill_tree, remove_tree

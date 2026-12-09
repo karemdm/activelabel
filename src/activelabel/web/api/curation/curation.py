@@ -13,9 +13,11 @@ from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import cached_read, read_json
-from activelabel.curation import issues, mistakenness_job, quality, uniqueness
 from activelabel.curation import summary as curation_summary
-from activelabel.curation.distributions import distributions
+from activelabel.curation.checks import issues, quality
+from activelabel.curation.checks.distributions import distributions
+from activelabel.curation.label_check import job as mistakenness_job
+from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs.jobs import Job, Progress
@@ -338,7 +340,7 @@ def curation_distributions(
         state: The shared state of the application.
 
     Returns:
-        The distributions (see :func:`activelabel.curation.distributions.distributions`).
+        The distributions (see :func:`activelabel.curation.checks.distributions.distributions`).
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)

@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
-from activelabel.curation import class_pairs, clustering_job, embedding_models, similarity, similarity_job
+from activelabel.curation.similarity import class_pairs, clustering_job, embedding_models
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.similarity import job as similarity_job
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
@@ -67,7 +69,7 @@ def similarity_requirements(
         ``missing`` are the packages of ``model`` the training environment lacks (all of them before it
         exists); ``devices`` the device choices of this computer; ``images`` the active images; ``models``
         the embedding models (key, label, licence, download size, packages; see
-        :mod:`activelabel.curation.embedding_models`).
+        :mod:`activelabel.curation.similarity.embedding_models`).
 
     Raises:
         ApiError: 400 ``embedding_model_unknown`` for a model that is not offered.
@@ -136,7 +138,8 @@ def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, An
     Returns:
         ``{"ready": False}`` without the embeddings of a map (the interface offers to compute it), else
         ``{"ready": True, "images", "classes", "pairs"}`` (see
-        :func:`activelabel.curation.class_pairs.confusable_pairs`), over the active images on the map.
+        :func:`activelabel.curation.similarity.class_pairs.confusable_pairs`), over the active images on the
+        map.
 
     Raises:
         ApiError: 400 ``class_pairs_classification_only`` in a project of another type.

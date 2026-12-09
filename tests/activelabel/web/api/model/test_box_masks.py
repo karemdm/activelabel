@@ -2,9 +2,9 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel import box_masks
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.preannotate import box_masks
 from activelabel.web.api.model import box_masks as box_masks_api
 from activelabel.workspace.tasks_store import TaskStore
 

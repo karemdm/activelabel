@@ -4,7 +4,9 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_EMBED_TEXT, FakeEnv, wait_for
 
-from activelabel.curation import similarity, text_search, text_search_job
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.text_search import job as text_search_job
+from activelabel.curation.text_search import search as text_search
 from activelabel.training.runs.runner import TrainingRunner
 
 URL = "/api/projects/1/curation/text-search"

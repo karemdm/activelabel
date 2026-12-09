@@ -4,7 +4,7 @@ import math
 import random
 from collections import Counter
 
-from activelabel.curation.similarity import SimilarityStore
+from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.datasets.groups import Group
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.splitter import plan_split

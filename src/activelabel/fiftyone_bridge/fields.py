@@ -10,7 +10,7 @@ from activelabel.core.optional import fo
 from activelabel.labels.attributes import AttributeSpec
 from activelabel.labels.model import Label, image_values
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import is_preannotation
+from activelabel.preannotate.run import is_preannotation
 from activelabel.sync.links import label_hash
 
 GROUND_TRUTH = "ground_truth"

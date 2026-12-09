@@ -35,7 +35,7 @@ from activelabel.core.storage import now
 from activelabel.datasets.store import DatasetStore
 from activelabel.jobs.jobs import CANCELLED, QUEUED
 from activelabel.jobs.scheduler import Scheduler
-from activelabel.preannotate import PreannotationStore
+from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment import orphans
 from activelabel.training.environment.licences import LICENCES, LicenceNotAccepted, LicenceStore

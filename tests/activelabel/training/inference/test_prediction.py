@@ -9,7 +9,6 @@ from sample_images import make_image
 from training_fakes import FAKE_PREDICT, FakeEnv, tmp_dirs, wait_for
 from worker_loader import load_worker
 
-from activelabel import preannotate
 from activelabel.active_learning import signals
 from activelabel.annotate.sessions import select_images
 from activelabel.datasets.options import DatasetOptions
@@ -17,6 +16,7 @@ from activelabel.datasets.splitter import plan_split
 from activelabel.jobs import jobs
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.preannotate import run as preannotate
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.inference.prediction import Predictor
 from activelabel.training.models.store import ModelNotFound, ModelStore

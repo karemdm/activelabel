@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 from activelabel.core.optional import fo
-from activelabel.curation import video_fiftyone
+from activelabel.curation.video import fiftyone as video_fiftyone
 from activelabel.fiftyone_bridge.names import record_name, recorded_name
 
 DATASET_PREFIX = "activelabel"  # datasets are ``<prefix>-<project id>[-<random>]``
@@ -92,7 +92,7 @@ def delete_dataset(project_dir: Path, project_id: int, recorded: str | None) -> 
     """Delete the dataset of a project that is being deleted (``project_dir`` need not exist any more).
 
     Only a dataset recorded for the project, or the old plain name when it holds this project's
-    images, is deleted, with its video dataset (:mod:`activelabel.curation.video_fiftyone`). Never raises:
+    images, is deleted, with its video dataset (:mod:`activelabel.curation.video.fiftyone`). Never raises:
     a failure is logged, the project is gone anyway.
 
     Args:
