@@ -7,6 +7,9 @@ from activelabel.training.quality import (
     _loss_gap,
     _number,
     _single_class,
+    _single_class_test,
+    _spreads,
+    _stagnant_loss,
     quality_alerts,
 )
 
@@ -153,6 +156,7 @@ def test_every_code_is_produced_and_listed():
     )
     seen |= set(codes(quality_alerts(classifier([[5, 5], [0, 10]], {"a": 0.0, "b": 0.9}))))  # class_zero
     seen |= {"only_background", "metric_zero", "class_far_below"}
+    seen |= {"constant_predictions", "stagnant_loss", "single_class_test"}  # tested below
     assert seen == set(CODES)
 
 
@@ -161,3 +165,73 @@ def test_one_predicted_class_does_not_also_name_each_class_at_zero():
     others were" for most classes, which was not true; the single-class alert says it once."""
     run = classifier([[10, 0, 0], [10, 0, 0], [9, 0, 1]], recalls={"a": 1.0, "b": 0.0, "c": 0.0})
     assert codes(quality_alerts(run)) == ["single_class"]
+
+
+def regressor(per_target, points=None):
+    """A regression run whose validation part has ``per_target`` (and the sample ``points``)."""
+    val = {"rmse": 1.0, "per_target": per_target, "points": points or {}, "targets": list(per_target)}
+    return {"metric": "rmse", "best_epoch": 3, "val": val}
+
+
+def descending(epochs, start=1.0, factor=0.7):
+    """Rows of ``metrics.jsonl`` whose training loss falls steadily."""
+    return [
+        {"epoch": k + 1, "train_loss": start * factor**k, "val_loss": start * factor**k}
+        for k in range(epochs)
+    ]
+
+
+def test_a_regressor_that_predicts_about_one_value():
+    collapsed = {"count": 40, "std_true": 12.0, "std_pred": 0.3}
+    healthy = {"count": 40, "std_true": 12.0, "std_pred": 9.0}
+    found = quality_alerts(regressor({"age": collapsed, "mass": healthy}))
+    assert found == [{"code": "constant_predictions", "params": {"targets": "age", "n": 1}}]
+    assert quality_alerts(regressor({"mass": healthy})) == []
+    no_spread = {"count": 40, "std_true": 0.0, "std_pred": 0.0}  # the real values do not vary either
+    assert quality_alerts(regressor({"age": no_spread})) == []
+    assert quality_alerts(regressor({"age": {**collapsed, "count": 2}})) == []  # too few values
+
+
+def test_an_older_regression_run_uses_its_sample_of_points():
+    flat = {"age": [[10.0, 30.0], [30.0, 30.1], [50.0, 29.9], [70.0, 30.0]]}
+    found = quality_alerts(regressor({"age": {"count": 4, "rmse": 20.0}}, flat))
+    assert codes(found) == ["constant_predictions"]
+    good = {"age": [[10.0, 12.0], [30.0, 28.0], [50.0, 51.0], [70.0, 66.0]]}
+    assert quality_alerts(regressor({"age": {"count": 4}}, good)) == []
+    assert _spreads({}, [[1.0, 2.0], "x", [None, 1.0]]) is None
+    assert _spreads({}, None) is None
+    many = {f"t{k}": {"count": 9, "std_true": 1.0, "std_pred": 0.0} for k in range(7)}
+    assert quality_alerts(regressor(many))[0]["params"] == {"targets": "t0, t1, t2, t3, t4", "n": 7}
+    assert quality_alerts({"metric": "rmse", "val": {"per_target": [], "points": []}}) == []
+
+
+def test_a_training_loss_that_does_not_move():
+    rows = [{"epoch": k, "train_loss": 0.6931 + 0.001 * (k % 2), "val_loss": 0.69} for k in range(1, 6)]
+    assert _stagnant_loss(rows) == {"first": 0.6941, "last": 0.6941, "epochs": 5}
+    found = quality_alerts({"metric": "accuracy", "best_epoch": 1, "val": {"accuracy": 0.5}}, rows)
+    assert codes(found) == ["stagnant_loss"]
+    assert _stagnant_loss(descending(5)) is None
+    assert _stagnant_loss(rows[:2]) is None  # too short to say
+    assert _stagnant_loss([{"train_loss": 0.0}] * 4) is None  # a loss of 0 has nothing left to learn
+    assert _stagnant_loss([{"epoch": 1}, "x", {"train_loss": None}]) is None
+
+
+def test_a_classifier_whose_test_part_has_one_class():
+    results = classifier([[9, 1], [1, 9]], {"a": 0.9, "b": 0.9})
+    results["test"] = {"per_class": {"a": {"recall": 1.0, "support": 6}, "b": {"recall": 0.0, "support": 0}}}
+    found = quality_alerts(results, descending(4), val_images=20)
+    assert found == [{"code": "single_class_test", "params": {"class": "a"}}]
+    both = {"per_class": {"a": {"recall": 1.0, "support": 6}, "b": {"recall": 0.5, "support": 2}}}
+    assert _single_class_test({"test": both}) is None
+    assert _single_class_test({"test": None}) is None
+    assert _single_class_test({"test": {"per_class": {"a": {"recall": 1.0, "support": 6}}}}) is None
+    boxes = {"per_class": {"a": {"ap50": 0.5, "support": 6}, "b": {"ap50": 0.0, "support": 0}}}
+    assert _single_class_test({"test": boxes}) is None  # only classifiers
+
+
+def test_a_normal_run_of_each_kind_triggers_none_of_the_new_alerts():
+    classif = classifier([[9, 1], [1, 9]], {"a": 0.9, "b": 0.9})
+    classif["test"] = {"per_class": {"a": {"recall": 0.9, "support": 5}, "b": {"recall": 0.8, "support": 5}}}
+    assert quality_alerts(classif, descending(10), val_images=20) == []
+    regression = regressor({"age": {"count": 30, "std_true": 10.0, "std_pred": 8.0}})
+    assert quality_alerts(regression, descending(10), val_images=30) == []

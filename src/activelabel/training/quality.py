@@ -2,7 +2,8 @@
 
 The alerts never block anything: the run can still be saved as a model. Each alert is
 ``{"code": str, "params": dict}``; the interface writes the text from ``tr.alert.<code>`` (pt and en).
-The logic is pure: it reads what the workers already write (``results.json`` and ``metrics.jsonl``).
+The logic is pure: it reads what the workers already write (``results.json`` and ``metrics.jsonl``);
+a regression run made before the workers wrote the spread of each target uses its sample of points.
 For a grid or all-folds run the alerts are those of the best child, whose results and curves are the
 run's own (see ``Runner._finish_children``).
 """
@@ -17,11 +18,14 @@ CODES = (
     "only_background",
     "metric_zero",
     "single_class",
+    "constant_predictions",
     "class_zero",
     "class_far_below",
     "val_worse_than_train",
+    "stagnant_loss",
     "few_val_images",
     "few_val_per_class",
+    "single_class_test",
 )
 
 #: A class takes at least this share of the predictions (classification): the model predicts one class.
@@ -44,6 +48,14 @@ LOSS_GAP_MIN_DIFF = 0.1
 MIN_VAL_IMAGES = 10
 #: Classification: a class with fewer validation images than this has an unreliable score.
 MIN_VAL_PER_CLASS = 2
+#: Regression: the spread of the predictions is under this fraction of the spread of the real values.
+CONSTANT_SPREAD_RATIO = 0.1
+#: Regression: a target needs at least this many validation values for its spread to mean something.
+MIN_SPREAD_VALUES = 3
+#: The training loss of the last epoch differs from the first one by less than this fraction of it...
+STAGNANT_LOSS_CHANGE = 0.02
+#: ...over at least this many epochs (fewer epochs are too short to call the loss stagnant).
+MIN_STAGNANT_EPOCHS = 3
 #: Score of each class by the keys of ``results["val"]["per_class"]`` (the first one present is used).
 CLASS_SCORE_KEYS = ("recall", "ap50", "iou")
 
@@ -224,6 +236,102 @@ def _size_alerts(val: dict[str, Any], val_images: int | None) -> list[dict[str, 
     return out
 
 
+def _spreads(entry: dict[str, Any], pairs: Any) -> tuple[float, float] | None:
+    """Standard deviation of the real values and of the predictions of one regression target.
+
+    Args:
+        entry: the target's entry in ``per_target`` (``std_true`` and ``std_pred`` since #963).
+        pairs: the target's ``[actual, predicted]`` sample in ``points``, used for a run made before them.
+
+    Returns:
+        ``(real, predicted)``; ``None`` with fewer than ``MIN_SPREAD_VALUES`` values.
+    """
+    real, predicted = _number(entry.get("std_true")), _number(entry.get("std_pred"))
+    if real is not None and predicted is not None:
+        return (real, predicted) if (_number(entry.get("count")) or 0) >= MIN_SPREAD_VALUES else None
+    rows = [p for p in pairs if isinstance(p, list) and len(p) == 2] if isinstance(pairs, list) else []
+    values = [(_number(a), _number(b)) for a, b in rows]
+    known = [(a, b) for a, b in values if a is not None and b is not None]
+    if len(known) < MIN_SPREAD_VALUES:
+        return None
+    return _deviation([a for a, _ in known]), _deviation([b for _, b in known])
+
+
+def _deviation(values: list[float]) -> float:
+    """Population standard deviation.
+
+    Args:
+        values: at least one number.
+
+    Returns:
+        The standard deviation (0 when every value is the same).
+    """
+    mean = sum(values) / len(values)
+    return math.sqrt(sum((v - mean) ** 2 for v in values) / len(values))
+
+
+def _constant_predictions(val: dict[str, Any]) -> dict[str, Any] | None:
+    """The regression targets whose predictions barely vary while the real values do.
+
+    Args:
+        val: the ``val`` part of ``results.json``.
+
+    Returns:
+        ``{"targets", "n"}`` (at most ``MAX_CLASSES_NAMED`` names) when the predictions of a target spread
+        less than ``CONSTANT_SPREAD_RATIO`` of its real values; ``None`` otherwise (also when not regression).
+    """
+    per_target, points = val.get("per_target"), val.get("points")
+    if not isinstance(per_target, dict):
+        return None
+    points = points if isinstance(points, dict) else {}
+    flat = []
+    for name, entry in per_target.items():
+        spread = _spreads(entry, points.get(name)) if isinstance(entry, dict) else None
+        if spread and spread[0] > 0 and spread[1] < CONSTANT_SPREAD_RATIO * spread[0]:
+            flat.append(str(name))
+    if not flat:
+        return None
+    return {"targets": ", ".join(flat[:MAX_CLASSES_NAMED]), "n": len(flat)}
+
+
+def _stagnant_loss(metrics: list[dict[str, Any]]) -> dict[str, float] | None:
+    """The training loss of the first and the last epoch, when it barely changed.
+
+    Args:
+        metrics: the rows of ``metrics.jsonl``.
+
+    Returns:
+        ``{"first", "last", "epochs"}`` when at least ``MIN_STAGNANT_EPOCHS`` epochs have a training loss
+        and the last one differs from the first by less than ``STAGNANT_LOSS_CHANGE`` of it; else ``None``.
+    """
+    losses = [_number(m.get("train_loss")) for m in metrics if isinstance(m, dict)]
+    known = [x for x in losses if x is not None]
+    if len(known) < MIN_STAGNANT_EPOCHS or known[0] <= 0:
+        return None
+    first, last = known[0], known[-1]
+    if abs(last - first) >= STAGNANT_LOSS_CHANGE * first:
+        return None
+    return {"first": round(first, 4), "last": round(last, 4), "epochs": len(known)}
+
+
+def _single_class_test(results: dict[str, Any]) -> dict[str, Any] | None:
+    """The only class of a classifier's test part.
+
+    Args:
+        results: ``results.json`` (``test`` with ``per_class``, ``None`` without a test part).
+
+    Returns:
+        ``{"class"}`` when the run knows at least two classes and only one has test images; else ``None``.
+    """
+    test = results.get("test")
+    entries = _entries(test) if isinstance(test, dict) else {}
+    classes = {n: e for n, e in entries.items() if "recall" in e}
+    present = [n for n, e in classes.items() if (_number(e.get("support")) or 0) > 0]
+    if len(classes) < 2 or len(present) != 1:
+        return None
+    return {"class": present[0]}
+
+
 def quality_alerts(
     results: dict[str, Any] | None,
     metrics: list[dict[str, Any]] | None = None,
@@ -232,9 +340,10 @@ def quality_alerts(
     """The quality alerts of a finished run.
 
     Args:
-        results: ``results.json`` of the run (``metric``, ``best_epoch`` and ``val`` with the scores);
-            ``None`` gives no alert.
+        results: ``results.json`` of the run (``metric``, ``best_epoch``, ``val`` with the scores and
+            ``test``); ``None`` gives no alert.
         metrics: the rows of ``metrics.jsonl`` (``epoch``, ``train_loss``, ``val_loss``), or ``None``.
+            They give ``val_worse_than_train`` and ``stagnant_loss``.
         val_images: images of the validation part, when known (without it only a classifier's
             per-class support is checked).
 
@@ -247,11 +356,19 @@ def quality_alerts(
     alerts = [_main_metric_alert(results, val)]
     single = _single_class(val)
     alerts.append({"code": "single_class", "params": single} if single else None)
+    flat = _constant_predictions(val)
+    alerts.append({"code": "constant_predictions", "params": flat} if flat else None)
     found = [a for a in alerts if a]
     if not single:  # one predicted class already explains why every other class scores 0 (#148 QA)
         found.extend(_class_alerts(_class_scores(val)))
     gap = _loss_gap(results, metrics or [])
     if gap:
         found.append({"code": "val_worse_than_train", "params": gap})
+    stagnant = _stagnant_loss(metrics or [])
+    if stagnant:
+        found.append({"code": "stagnant_loss", "params": stagnant})
     found.extend(_size_alerts(val, val_images))
+    lonely = _single_class_test(results)
+    if lonely:
+        found.append({"code": "single_class_test", "params": lonely})
     return found
