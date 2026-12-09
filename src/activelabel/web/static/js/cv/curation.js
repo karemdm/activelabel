@@ -9,6 +9,7 @@ import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/feat
 import { ISSUES, issueName } from './names.js';
 import { NO_GROUP, mapCanvas, markedPoints, similarityBlock } from './similarity.js';
 import { textSearchBlock } from './text_search.js';
+import { labelCheckBlock } from './label_check.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
@@ -88,6 +89,7 @@ function stage1(fm) {
   fm.filterTotal = 0; // the images of the filter now shown
   fm.noise = 0;
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
+  fm.labelCheck = labelCheckBlock({ projectId: fm.projectId, onChange: () => load(fm) });
   fm.videoClips = videoClipsBlock({
     projectId: fm.projectId, ctx: fm.ctx, jobStarted: fm.jobStarted, onChange: () => after(fm),
     openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
@@ -155,6 +157,7 @@ function stage2(fm) {
         fm.limitsPanel))] },
     { id: 'map', label: t('cur.tab.map'), nodes: [fm.sim.node] },
     { id: 'uniqueness', label: t('cur.tab.uniqueness'), nodes: [fm.uniq.node, fm.videoClips.node] },
+    { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [fm.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [fm.distBox] },
     { id: 'search', label: t('cur.tab.search'), nodes: [fm.txt.node] },
   ], 'problems');
@@ -168,8 +171,8 @@ function stage2(fm) {
     fm.sections.node);
   /** The Images step sends the person here when every image is excluded. */
   fm.panel.showExcluded = () => showExcluded(fm);
-  fm.panel.mount = () => Promise.allSettled([load(fm), fm.sim.load(), fm.uniq.load(), fm.videoClips.load(), fm.txt.load()]); // a skeleton shows meanwhile (#1103)
-  fm.panel.refresh = () => { load(fm); fm.sim.load(); fm.uniq.load(); fm.videoClips.load(); fm.txt.load(); };
+  fm.panel.mount = () => Promise.allSettled([load(fm), fm.sim.load(), fm.uniq.load(), fm.labelCheck.load(), fm.videoClips.load(), fm.txt.load()]); // a skeleton shows meanwhile (#1103)
+  fm.panel.refresh = () => { load(fm); fm.sim.load(); fm.uniq.load(); fm.labelCheck.load(); fm.videoClips.load(); fm.txt.load(); };
 }
 
 /** Leave the text search or zero-shot filter (another filter of the step was chosen). */

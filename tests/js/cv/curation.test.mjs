@@ -334,7 +334,7 @@ test('#865: the result comes first: the tiles filter the grid and the step has f
   };
   const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
   try {
-    assert.deepEqual(SECTIONS.ids, ['problems', 'map', 'uniqueness', 'distribution', 'search']);
+    assert.deepEqual(SECTIONS.ids, ['problems', 'map', 'uniqueness', 'labelcheck', 'distribution', 'search']);
     await panel.mount();
     await wait();
     const tiles = panel.node.querySelector('.cur-tiles');

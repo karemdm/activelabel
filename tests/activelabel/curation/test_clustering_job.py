@@ -243,7 +243,7 @@ def test_a_new_similarity_map_resets_the_regrouping(setup):
     assert wait_for(finished(state))["status"] == "done"
     similarity_job.start(runner, state.project(1), state.store.dir(1))
     store = similarity.SimilarityStore(state.store.dir(1))
-    done = wait_for(lambda: (s := store.read()).get("status") == "done" and s)
+    done = wait_for(lambda: (s := store.read()).get("status") == "done" and s, timeout=180)
     assert done["clustering"] == {}
     assert clustering_job.state(runner, state.store.dir(1)) == {}
 

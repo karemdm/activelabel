@@ -1,9 +1,9 @@
 /* Step 3, Curation.
    The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
 /* ---- curation ---- */
-.sim, .uniq, .ts { margin: var(--space-6) 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
-.sim h3, .uniq h3, .ts h3 { margin: 0 0 var(--space-2); }
-.sim .cur-actions, .uniq .cur-actions, .ts .cur-actions { margin: var(--space-3) 0; }
+.sim, .uniq, .lc, .ts { margin: var(--space-6) 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
+.sim h3, .uniq h3, .lc h3, .ts h3 { margin: 0 0 var(--space-2); }
+.sim .cur-actions, .uniq .cur-actions, .lc .cur-actions, .ts .cur-actions { margin: var(--space-3) 0; }
 .ts-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--space-6); }
 .ts-part h4 { margin: var(--space-3) 0 0; }
 .ts-form input[type="text"] { flex: 1 1 240px; min-width: 0; }
