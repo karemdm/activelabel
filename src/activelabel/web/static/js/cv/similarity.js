@@ -262,7 +262,8 @@ export function mapCanvas() {
 
 /** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise, model})` tells the
  *  step whether a map exists, how many images have no group and which model made it. Returns {node, load, ready,
- *  points}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step (#865). */
+ *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
+ *  (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969). */
 export function similarityBlock(page) {
   const fm = { page };
   fm.readFn = () => read(fm);
@@ -274,7 +275,7 @@ export function similarityBlock(page) {
   fm.mapPointsFn = () => mapPoints(fm);
 
   similarityBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn };
+  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button) };
 }
 
 function similarityBlockStage1(fm) {
