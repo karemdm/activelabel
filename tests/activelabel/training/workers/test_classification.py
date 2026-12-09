@@ -188,7 +188,9 @@ def test_accumulation_trains_and_reports_the_effective_batch(worker, tmp_path, m
 def test_with_ema_the_saved_model_is_the_average_and_a_resume_ends_alike(worker, tmp_path, monkeypatch):
     """#330: best.pt holds the averaged weights; a resumed run with EMA and clipping ends like a whole one."""
     torch = pytest.importorskip("torch")
-    monkeypatch.setattr(worker.options, "improves", lambda *a, **k: True)  # every epoch is the best: the last
+    monkeypatch.setattr(
+        worker.scheduling, "improves", lambda *a, **k: True
+    )  # every epoch is the best: the last
     options = {"ema": True, "grad_clip": 1.0}
     whole = Events()
     monkeypatch.setattr(worker, "emit", whole)

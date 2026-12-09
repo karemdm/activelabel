@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -105,6 +106,13 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
         onnx_layout,
         yolo_layout,
     )
+
+# Ultralytics must neither install nor download anything here, and the Hub's downloads go to the temporary
+# folder
+os.environ.setdefault("YOLO_AUTOINSTALL", "false")
+os.environ.setdefault("YOLO_OFFLINE", "true")
+os.environ.setdefault("HF_HOME", str(Path(os.environ.get("TMPDIR") or Path.cwd()) / "hf-cache"))
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 #: Prefixes of the modules whose network layer classes an Ultralytics checkpoint may name.
 LAYER_MODULES = ("ultralytics.nn.", "torch.nn.")
