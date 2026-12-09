@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
-from activelabel.curation import mistakenness_job
+from activelabel.curation import label_check_folds, mistakenness_job
 from activelabel.training import devices
 from activelabel.training.models import ModelNotFound
 from activelabel.training.processes import RunnerError
@@ -24,6 +24,7 @@ class StartBody(BaseModel):
 
     model: int
     device: str = "auto"
+    out_of_fold: bool = False
 
 
 @router.get("/projects/{project_id}/curation/mistakenness")
@@ -41,13 +42,37 @@ def mistakenness_state(project_id: int, state: AppState = STATE) -> dict[str, An
     return mistakenness_job.state_of(state.runner, state.store.dir(project_id))
 
 
+@router.get("/projects/{project_id}/curation/mistakenness/out-of-fold")
+def out_of_fold_offer(project_id: int, model: int, state: AppState = STATE) -> dict[str, Any]:
+    """Whether the label check can score each image with the model of its validation fold.
+
+    Args:
+        project_id: Id of the project.
+        model: Number of the saved model chosen for the check.
+        state: The shared state of the application.
+
+    Returns:
+        ``{available, folds, models}``: the folds of the model's data split version (0 without K-fold), the
+        model of each fold that has one, and whether every fold has one.
+
+    Raises:
+        ApiError: 404 ``model_not_found``.
+    """
+    state.project(project_id)
+    try:
+        return label_check_folds.offer(state.store.dir(project_id), model)
+    except ModelNotFound:
+        raise ApiError(404, "model_not_found", "This model does not exist.") from None
+
+
 @router.post("/projects/{project_id}/curation/mistakenness")
 def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
     """Queue the label check with a saved model (the lane of the chosen device in the global queue).
 
     Args:
         project_id: Id of the project.
-        body: The number of the saved model and the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``).
+        body: The number of the saved model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``) and
+            whether to score out-of-fold (every image by the model of its validation fold).
         state: The shared state of the application.
 
     Returns:
@@ -56,7 +81,8 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
     Raises:
         ApiError: 404 ``model_not_found``; 400 for a device that is not here or a model that cannot predict
             on this project; 409 ``mistakenness_running`` when one is queued or running, 409
-            ``no_labelled_images`` without labelled images.
+            ``no_labelled_images`` without labelled images, 409 ``out_of_fold_unavailable`` without a K-fold
+            version and a model of every fold.
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -67,7 +93,9 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
     if mistakenness_job.state_of(state.runner, project_dir).get("status") in mistakenness_job.ACTIVE:
         raise ApiError(409, "mistakenness_running", "The labels are already being checked.")
     try:
-        return mistakenness_job.start(state.runner, project, project_dir, body.model, device)
+        return mistakenness_job.start(
+            state.runner, project, project_dir, body.model, device, body.out_of_fold
+        )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:

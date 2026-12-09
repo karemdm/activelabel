@@ -1,5 +1,5 @@
 import pytest
-from training_fakes import saved_model_project, wait_for
+from training_fakes import save_fold_model, saved_model_project, wait_for
 
 from activelabel.core import optional
 from activelabel.labels.model import load_annotations, save_annotations
@@ -93,4 +93,34 @@ def test_one_check_at_a_time_and_cancel(client):
     gate.append(True)
     assert test_client.get(URL).json()["status"] == "cancelled"
     assert test_client.post(URL, json={"model": 1}).status_code == 200  # a new one may start
+    assert wait_for(finished(test_client))["status"] == "done"
+
+
+def test_the_out_of_fold_mode_is_offered_when_every_fold_has_a_model(client):
+    test_client, state = client
+    offer = f"{URL}/out-of-fold"
+    assert test_client.get(offer, params={"model": 1}).json() == {
+        "available": False,
+        "folds": 0,
+        "models": {},
+    }
+    assert test_client.get(offer, params={"model": 9}).status_code == 404
+    assert (
+        test_client.get("/api/projects/9/curation/mistakenness/out-of-fold", params={"model": 1}).status_code
+        == 404
+    )
+    assert (
+        code(test_client.post(URL, json={"model": 1, "out_of_fold": True}), 409) == "out_of_fold_unavailable"
+    )
+    created = test_client.post(
+        "/api/projects/1/datasets", json={"kfold": 2, "split": {"train": 0, "val": 0, "test": 0}}
+    )
+    assert created.status_code == 200
+    models = [save_fold_model(test_client, state, state.runner, 2, fold) for fold in (0, 1)]
+    assert test_client.get(offer, params={"model": models[0]}).json() == {
+        "available": True,
+        "folds": 2,
+        "models": {"0": models[0], "1": models[1]},
+    }
+    assert test_client.post(URL, json={"model": models[0], "out_of_fold": True}).json()["out_of_fold"] is True
     assert wait_for(finished(test_client))["status"] == "done"
