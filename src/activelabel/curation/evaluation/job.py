@@ -37,7 +37,7 @@ from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.tool_job import ToolJob
-from activelabel.labels.model import Label, load_annotations
+from activelabel.labels.model import Label, image_values, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
@@ -238,8 +238,9 @@ def target(
 def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, str]]:
     """The images among ``ids`` that can be evaluated: active, reviewed by a person and with a file.
 
-    A classification image needs its class; for objects an image reviewed with no objects counts (a model
-    that finds objects there is wrong).
+    A classification image needs its class, a regression image at least one value a person gave or
+    accepted; for objects an image reviewed with no objects counts (a model that finds objects there is
+    wrong).
 
     Args:
         project_dir: Folder of the project.
@@ -253,6 +254,8 @@ def evaluable(project_dir: Path, task: Task, ids: list[str]) -> list[dict[str, s
     images: dict[str, list[Label]] = annotations.images if annotations else {}
     if task is Task.CLASSIFICATION:
         reviewed = preannotate.annotated_ids(images, ids)
+    elif task is Task.REGRESSION:
+        reviewed = {i for i in ids if image_values(images.get(i, []))[0]}
     else:
         reviewed = {i for i in ids if preannotate.image_state(images, i) == "human"}
     manifest = Manifest(project_dir)
@@ -329,7 +332,7 @@ def start(
         The model's entry in ``evaluations.json``, queued.
 
     Raises:
-        CodedError: ``evaluation_task_unsupported`` (keypoints, regression), ``evaluation_running``,
+        CodedError: ``evaluation_task_unsupported`` (keypoints), ``evaluation_running``,
             ``no_dataset_version``, ``no_images_in_part``, a part or fold that does not fit the version.
         DatasetNotFound: the version does not exist.
         ModelNotFound: unknown model.

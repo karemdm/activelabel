@@ -33,7 +33,7 @@ export function statusText(state) {
  * @returns {string} The text, or ''.
  */
 export function confidenceText(r) {
-  if (typeof r.confidence !== 'number') return '';
+  if (typeof r.confidence !== 'number' || r.kind === 'regression') return ''; // a predicted value has no confidence
   return r.confidence > 0 ? t('md.eval_conf_from', { c: nf3.format(r.confidence) }) : t('md.eval_conf_all');
 }
 
@@ -47,6 +47,10 @@ export function mainMetrics(result) {
   const m = result.metrics || {};
   if (result.kind === 'classification') {
     return [[t('tr.metric.accuracy'), m.accuracy], [t('tr.metric.macro_f1'), m.macro_f1]];
+  }
+  if (result.kind === 'regression') { // one target: its errors in its unit; several: the mean of the normalised ones (#960)
+    const own = m.mae != null ? [[t('tr.metric.mae'), m.mae], [t('tr.metric.rmse'), m.rmse]] : [];
+    return [...own, [t('tr.metric.mae_norm'), m.mae_norm], [t('tr.metric.r2'), m.r2]];
   }
   return [[t('tr.metric.precision'), m.precision], [t('tr.metric.recall'), m.recall], [t('tr.metric.f1'), m.f1], ['mAP', m.map]];
 }
@@ -69,6 +73,20 @@ export function classTable(rows, kind) {
       el('tbody', null, ...rows.map((r) => el('tr', null,
         el('th', { scope: 'row', title: r.class }, r.class),
         el('td', null, fmtMetric(r.precision)), el('td', null, fmtMetric(r.recall)), el('td', null, fmtMetric(r.f1)), el('td', null, num(r.support))))))));
+}
+
+/** The table with the errors of each target of a regression evaluation (#960), in the order of the project. */
+export function targetTable(rows) {
+  if (!rows || !rows.length) return null;
+  const heads = [t('md.eval_target'), t('tr.metric.mae'), t('tr.metric.rmse'), t('tr.metric.r2'), t('tr.metric.mae_norm'), t('md.eval_support_images')];
+  return el('div', { class: 'tr-block md-eval-classes' },
+    el('h4', null, t('md.eval_targets')),
+    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table' },
+      el('caption', { class: 'sr-only' }, t('md.eval_targets')),
+      el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', null, ...rows.map((r) => el('tr', null,
+        el('th', { scope: 'row', title: r.target }, r.target),
+        el('td', null, fmtMetric(r.mae)), el('td', null, fmtMetric(r.rmse)), el('td', null, fmtMetric(r.r2)), el('td', null, fmtMetric(r.mae_norm)), el('td', null, num(r.images))))))));
 }
 
 /** The confusion matrix (real class in rows, predicted in columns); `other` and `missing` are the extra last ones. */
@@ -181,13 +199,16 @@ export function evaluationResult(m, state, ways) {
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) })) : null,
-    el('div', { class: 'md-eval-grid' }, classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind)),
+    r.kind === 'regression'
+      ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))
+      : el('div', { class: 'md-eval-grid' }, classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind)),
     el('div', { class: 'tr-actions md-eval-actions' },
       worst.length
         ? el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-worst', onclick: () => ways.worst(worst, m.number) }, t('md.eval_worst', { n: worst.length }))
         : el('span', { class: 'muted' }, t('md.eval_no_worst')),
       fiftyoneButton(el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-open', onclick: () => ways.openApp(r, m.number) }, t('md.eval_open_fo')))),
-    el('p', { class: 'hint' }, t('md.eval_fo_hint', { key: `eval_m${m.number}` })));
+    r.kind === 'regression' ? el('p', { class: 'muted tr-note' }, t('md.eval_worst_regression')) : null,
+    el('p', { class: 'hint' }, t(r.kind === 'regression' ? 'md.eval_fo_hint_regression' : 'md.eval_fo_hint', { key: `eval_m${m.number}` })));
 }
 
 /** Opens the App on the images a model was evaluated on (the saved view the job made). `page` gives {ctx, projectId, jobStarted}. */

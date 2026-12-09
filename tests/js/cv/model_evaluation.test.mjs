@@ -300,3 +300,32 @@ test('#1107: the result says which confidence the predictions had to reach, none
   assert.equal(ev.confidenceText({ confidence: 0.05 }), 'minimum confidence 0.05');
   assert.equal(ev.confidenceText({}), '');
 });
+
+const REGRESSION = {
+  kind: 'regression', version: 2, part: 'test', fold: null, images: 3, evaluated: '2026-11-27T10:00:00+00:00', unreadable: [], view: 'evaluation m3',
+  confidence: 0.05, metrics: { mae_norm: 0.4, r2: 0.6 }, worst: ['c', 'a'], fields: [],
+  targets: [{ target: 'age', mae: 1.5, rmse: 2, r2: 0.7, mae_norm: 0.3, images: 3 }, { target: 'kg', mae: 4, rmse: 5, r2: 0.5, mae_norm: 0.5, images: 2 }],
+};
+
+test('a regression evaluation shows the errors of each target and its worst images (#960)', () => {
+  setMessages({
+    'tr.metric.mae': 'MAE', 'tr.metric.rmse': 'RMSE', 'tr.metric.r2': 'R²', 'tr.metric.mae_norm': 'Normalised MAE', 'md.eval_support_images': 'Images',
+    'md.eval_target': 'Target', 'md.eval_targets': 'Errors of each target', 'md.eval_worst_regression': 'Largest error first',
+    'md.eval_fo_hint_regression': 'Sort by {key}', 'md.eval_worst': 'See the worst images ({n})',
+  }, 'en');
+  assert.deepEqual(ev.mainMetrics(REGRESSION), [['Normalised MAE', 0.4], ['R²', 0.6]]);
+  const one = { ...REGRESSION, metrics: { mae: 1.5, rmse: 2, mae_norm: 0.3, r2: 0.7 } };
+  assert.deepEqual(ev.mainMetrics(one).map(([label]) => label), ['MAE', 'RMSE', 'Normalised MAE', 'R²']);
+  assert.equal(ev.confidenceText(REGRESSION), ''); // a predicted value has no confidence
+  const shown = [];
+  const node = ev.evaluationResult({ number: 3 }, { status: 'done', result: REGRESSION }, { worst: (ids, n) => shown.push([ids, n]) });
+  const rows = [...node.querySelectorAll('.md-eval-classes tbody tr')].map((tr) => tr.querySelector('th').textContent);
+  assert.deepEqual(rows, ['age', 'kg']);
+  assert.match(text(node.querySelector('.md-eval-classes thead')), /Target.*MAE.*RMSE.*R².*Normalised MAE.*Images/);
+  assert.equal(node.querySelector('.md-eval-matrix'), null);
+  assert.match(text(node), /Largest error first/);
+  assert.match(text(node.querySelector('.hint')), /Sort by eval_m3/);
+  node.querySelector('[data-act="eval-worst"]').click();
+  assert.deepEqual(shown, [[['c', 'a'], 3]]);
+  assert.equal(ev.targetTable([]), null);
+});

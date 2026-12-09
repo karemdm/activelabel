@@ -102,7 +102,7 @@ def start_evaluation(
 
     Raises:
         ApiError: 404 ``model_not_found`` or ``dataset_not_found``; 400 for a device that is not here, a model
-            that cannot predict on this project, a keypoints or regression project
+            that cannot predict on this project, a keypoints project
             (``evaluation_task_unsupported``) or a part or fold that does not fit; 409
             ``evaluation_running`` when a model is being evaluated, ``no_images_in_part`` and
             ``no_dataset_version``; 501 ``fiftyone_not_installed`` without FiftyOne (the evaluation is
