@@ -14,6 +14,8 @@ from activelabel.training.catalog.augmentations import preset
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.workers.coco_metrics import DetectionEvaluation
 
+run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
+
 torch = pytest.importorskip("torch", reason="the YOLO worker needs torch (CI job 'training workers')")
 
 CLASSES = ["a", "b"]
@@ -629,13 +631,13 @@ def test_mixed_precision_follows_the_device(w, fake, tmp_path, capsys):
 def test_a_device_that_is_not_here_is_a_coded_failure(w, fake, tmp_path):
     spec = make_spec(tmp_path, epochs=1)
     spec["device"] = "cuda:5"
-    with pytest.raises(w.options.DeviceError):
+    with pytest.raises(run_failures.DeviceError):
         w.train(spec)
 
 
 def test_out_of_memory_becomes_the_coded_failure(w, fake, tmp_path):
     FakeYOLO.failure = RuntimeError("CUDA out of memory. Tried to allocate 2 GiB")
-    with pytest.raises(w.options.OutOfMemory):
+    with pytest.raises(run_failures.OutOfMemory):
         w.train(make_spec(tmp_path, epochs=1))
     FakeYOLO.failure = ValueError("other")
     with pytest.raises(ValueError, match="other"):
@@ -679,14 +681,14 @@ def test_resume_continues_after_the_checkpoint_and_keeps_the_best(w, fake, tmp_p
 def test_resume_needs_a_checkpoint_of_the_same_run(w, fake, tmp_path):
     spec = make_spec(tmp_path, epochs=4)
     spec["resume"] = True
-    with pytest.raises(w.options.CodedFailure) as none:
+    with pytest.raises(run_failures.CodedFailure) as none:
         w.train(spec)
     assert none.value.code == "resume_no_checkpoint"
     FakeYOLO.curve = [0.2]
     spec["resume"] = False
     w.train(spec)
     spec["resume"], spec["digest"] = True, "another"
-    with pytest.raises(w.options.CodedFailure) as changed:
+    with pytest.raises(run_failures.CodedFailure) as changed:
         w.train(spec)
     assert changed.value.code == "resume_config_changed"
 

@@ -28,8 +28,6 @@ LONG_MODULES: set[str] = {
     "remote.py",
     "detection.py",
     "setup.py",
-    "options.py",
-    "own_model.py",
     "own_models.py",
     "predict.py",
     "runner.py",

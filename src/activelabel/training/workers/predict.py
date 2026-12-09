@@ -90,6 +90,17 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import tta  # type: ignore[no-redef]
     from scores import DETECTION_KINDS  # type: ignore[no-redef]
 
+try:
+    from activelabel.training.workers import own_decode
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import own_decode  # type: ignore[no-redef]
+
+try:
+    from activelabel.training.workers import fitting, run_failures
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import fitting  # type: ignore[no-redef]
+    import run_failures  # type: ignore[no-redef]
+
 KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
 MAX_MASK_SIDE = tiles.MAX_MASK_SIDE
 #: Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE`` (``tiles.mask_step``).
@@ -478,12 +489,12 @@ def semantic_logits(
     mean: Any,
     std: Any,
     device: str,
-    policy: str = options.LEGACY_RESIZE,
+    policy: str = fitting.LEGACY_RESIZE,
 ) -> Any:
     """Per-pixel logits of an image, at most ``MAX_MASK_SIDE`` pixels wide.
 
     The image is resized to the training size by the resize policy, like in evaluation, and the logits are
-    taken back to the (reduced) size of the photo, where the argmax is made (``own_model.semantic_maps``;
+    taken back to the (reduced) size of the photo, where the argmax is made (``own_decode.semantic_maps``;
     pixels a centre crop cut are background).
 
     Args:
@@ -493,20 +504,20 @@ def semantic_logits(
         mean: Per-channel mean used to normalise the image.
         std: Per-channel standard deviation used to normalise the image.
         device: Torch device name the model is on.
-        policy: The resize policy the model was trained with (one of ``options.RESIZE_POLICIES``).
+        policy: The resize policy the model was trained with (one of ``fitting.RESIZE_POLICIES``).
 
     Returns:
         The ``(1, classes, height, width)`` logits tensor on the (reduced) photo.
     """
     width, height = image.size
     step = mask_step(width, height)
-    small = options.fit_image(image, size, policy)
+    small = fitting.fit_image(image, size, policy)
     array = (np.asarray(small, dtype="float32") / 255.0 - np.array(mean, dtype="float32")) / np.array(
         std, dtype="float32"
     )
     batch = torch.from_numpy(array.transpose(2, 0, 1).copy()).unsqueeze(0).to(device)
     logits = model(batch)["out"]
-    return options.unfit_map(logits, width, height, size, policy, (-(-width // step), -(-height // step)))
+    return fitting.unfit_map(logits, width, height, size, policy, (-(-width // step), -(-height // step)))
 
 
 def detect(
@@ -534,19 +545,19 @@ def detect(
         ``None``) and ``masks`` (boolean arrays of at most ``MAX_MASK_SIDE`` pixels, or ``None``).
     """
     width, height = image.size
-    shown = options.fit_image(image, size, policy) if size else image
+    shown = fitting.fit_image(image, size, policy) if size else image
     out = model([(pil_to_tensor(shown).float() / 255.0).to(device)])[0]
     boxes = out["boxes"].cpu().numpy()
     points = out["keypoints"].cpu().numpy() if task == "keypoints" and "keypoints" in out else None
     masks = None
     if size:
-        boxes = options.unfit_boxes(boxes, width, height, size, policy)
-        points = None if points is None else options.unfit_points(points, width, height, size, policy)
+        boxes = fitting.unfit_boxes(boxes, width, height, size, policy)
+        points = None if points is None else fitting.unfit_points(points, width, height, size, policy)
     if task == "instance":
         if size:
             step = mask_step(width, height)
             grid = (-(-width // step), -(-height // step))
-            back = options.unfit_map(out["masks"], width, height, size, policy, grid)
+            back = fitting.unfit_map(out["masks"], width, height, size, policy, grid)
             masks = list((back[:, 0] > mask_threshold).cpu().numpy())
         else:
             masks = instance_masks(out["masks"], width, height, mask_threshold)
@@ -648,7 +659,7 @@ def infer(run: Inference, image: Any) -> dict[str, Any]:
         return dict(run.engine.run(image))
     if run.task == "semantic":
         logits = semantic_logits(run.model, image, run.size, run.mean, run.std, run.device, run.policy)
-        return {"logits": logits, "shown": None, **own_model.semantic_maps(logits)}
+        return {"logits": logits, "shown": None, **own_decode.semantic_maps(logits)}
     if run.task in DETECTION_KINDS:
         return detect(run.model, image, run.task, run.device, run.size, run.policy, run.mask_threshold)
     outputs = run.model(run.transform(image).unsqueeze(0).to(run.device))
@@ -679,7 +690,7 @@ def infer_views(run: Inference, image: Any) -> dict[str, Any]:
         return tta.fuse_detections([found, back], run.iou)
     if run.task == "semantic":
         logits = tta.mean_maps(found["logits"], flipped["logits"])
-        return {"logits": logits, "shown": found["shown"], **own_model.semantic_maps(logits, found["shown"])}
+        return {"logits": logits, "shown": found["shown"], **own_decode.semantic_maps(logits, found["shown"])}
     return tta.mean_scores(found, flipped)
 
 
@@ -868,7 +879,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
     run = Inference(task, None if engine is not None else model, engine, device, size, policy)
     if engine is None and task not in DETECTION_KINDS:
         run.size = int(checkpoint.get("image_size") or spec["build"]["params"]["image_size"])
-        run.policy = policy or options.LEGACY_RESIZE
+        run.policy = policy or fitting.LEGACY_RESIZE
         run.mean, run.std = checkpoint.get("mean") or worker.MEAN, checkpoint.get("std") or worker.STD
         if task in ("classification", "regression"):
             run.transform = worker.eval_transform(run.size, run.policy, run.mean, run.std)
@@ -938,7 +949,7 @@ def main(argv: list[str]) -> int:
         spec = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         totals = predict(spec)
     except Exception as exc:  # noqa: BLE001 - reported to ActiveLabel as an event
-        emit("error", message=str(exc) or type(exc).__name__, **options.coded(exc))
+        emit("error", message=str(exc) or type(exc).__name__, **run_failures.coded(exc))
         print(traceback.format_exc(), file=sys.stderr, flush=True)
         return 1
     emit("done", results=totals)

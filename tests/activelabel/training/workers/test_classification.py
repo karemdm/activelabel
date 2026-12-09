@@ -7,6 +7,8 @@ from worker_loader import load_worker
 
 from activelabel.training.catalog.torchvision import _TV_CLASSIFIERS
 
+run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
+
 
 @pytest.fixture(scope="module")
 def worker():
@@ -163,11 +165,11 @@ def test_a_resumed_training_ends_like_a_continuous_one(worker, tmp_path, monkeyp
 def test_resume_refuses_a_changed_training_or_no_checkpoint(worker, tmp_path, monkeypatch):
     monkeypatch.setattr(worker, "emit", Events(stop=1))
     spec = small_spec(tmp_path, "run")
-    with pytest.raises(worker.options.CodedFailure, match="no checkpoint"):
+    with pytest.raises(run_failures.CodedFailure, match="no checkpoint"):
         worker.train({**spec, "resume": True})
     with pytest.raises(Interrupted):
         worker.train(spec)
-    with pytest.raises(worker.options.CodedFailure) as changed:
+    with pytest.raises(run_failures.CodedFailure) as changed:
         worker.train({**spec, "resume": True, "digest": "other"})
     assert changed.value.code == "resume_config_changed"
 

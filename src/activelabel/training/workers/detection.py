@@ -65,6 +65,14 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     )
     from scores import EVAL_SCORE_THRESH  # type: ignore[no-redef]
 
+try:
+    from activelabel.training.workers import fitting, resuming, sampling_weights, scheduling
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import fitting  # type: ignore[no-redef]
+    import resuming  # type: ignore[no-redef]
+    import sampling_weights  # type: ignore[no-redef]
+    import scheduling  # type: ignore[no-redef]
+
 METRICS = ("map50_95", "map50")
 TASKS = ("detection", "instance", "keypoints")
 MAX_SIDE_FACTOR = 1.667  # torchvision's default max_size / min_size (1333 / 800)
@@ -345,7 +353,7 @@ class DetectionDataset:
             num_keypoints: Points per object (0 when the task has none).
             augmentations: The techniques applied to each image (training); ``None`` or empty reads as is.
             size: Side of the square input; 0 keeps the photo's size (the network resizes it).
-            resize: The resize policy (one of ``options.RESIZE_POLICIES``), used when ``size`` is given.
+            resize: The resize policy (one of ``fitting.RESIZE_POLICIES``), used when ``size`` is given.
         """
         self.items, self.task, self.num_keypoints = items, task, num_keypoints
         self.augmentations = augmentations or []
@@ -378,9 +386,9 @@ class DetectionDataset:
             image, target = augment.augment_objects(image, target, self.augmentations)
         visible = image.size
         if self.size:
-            target = options.fit_target(target, width, height, self.size, self.resize)
-            image = options.fit_image(image, self.size, self.resize)
-            visible = visible_size(options.fit_layout(width, height, self.size, self.resize), self.size)
+            target = fitting.fit_target(target, width, height, self.size, self.resize)
+            image = fitting.fit_image(image, self.size, self.resize)
+            visible = visible_size(fitting.fit_layout(width, height, self.size, self.resize), self.size)
         target["content_size"] = np.array(visible, dtype=np.int64)  # the photo without letterbox bands (#886)
         tensor = pil_to_tensor(image).float() / 255.0
         return tensor, {k: torch.from_numpy(np.ascontiguousarray(v)) for k, v in target.items()}
@@ -390,7 +398,7 @@ def visible_size(layout: tuple[int, int, int, int], size: int) -> tuple[int, int
     """The part of the square input the photo covers (letterbox leaves bands; center_crop cuts the photo).
 
     Args:
-        layout: ``(scaled width, scaled height, left, top)`` of ``options.fit_layout``.
+        layout: ``(scaled width, scaled height, left, top)`` of ``fitting.fit_layout``.
         size: side of the square input.
 
     Returns:
@@ -599,7 +607,7 @@ def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, 
     Args:
         model: The detection model in training mode.
         loader: Data loader of ``(images, targets)`` batches.
-        stepper: The training steps (``options.Stepper``: optimizer, schedule, mixed precision, gradient
+        stepper: The training steps (``scheduling.Stepper``: optimizer, schedule, mixed precision, gradient
             accumulation).
         device: Torch device name.
         torch: The torch module.
@@ -775,17 +783,17 @@ def make_loader(
         keypoints: points per object (0 when the task has none).
         augmentations: the techniques applied in train mode.
         size: side of the square input.
-        resize: the resize policy (one of ``options.RESIZE_POLICIES``).
+        resize: the resize policy (one of ``fitting.RESIZE_POLICIES``).
         batch_size: images per batch.
         workers: loader processes (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
-        weights: how often each image is drawn (``options.sample_weights``); only for the shuffled
+        weights: how often each image is drawn (``sampling_weights.sample_weights``); only for the shuffled
             training part, ``None`` shuffles every image once.
 
     Returns:
         A ``DataLoader`` yielding ``(images, targets)`` batches.
     """
-    sampler = options.weighted_sampler(weights, generator) if train_mode and weights else None
+    sampler = sampling_weights.weighted_sampler(weights, generator) if train_mode and weights else None
     return DataLoader(
         DetectionDataset(items, task, keypoints, augmentations if train_mode else None, size, resize),
         batch_size=batch_size,
@@ -795,7 +803,7 @@ def make_loader(
         worker_init_fn=options.seed_worker,
         collate_fn=collate,
         generator=generator if train_mode else None,
-        drop_last=options.drop_last_batch(len(items), batch_size, train_mode),
+        drop_last=sampling_weights.drop_last_batch(len(items), batch_size, train_mode),
     )
 
 
@@ -813,9 +821,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     Raises:
         SpecError: A model the worker cannot use.
-        options.DeviceError: The device the run asked for is not available.
-        options.CodedFailure: Nothing to resume from, or the training changed since it stopped.
-        options.OutOfMemory: Not even a batch of 1 image fits in the GPU memory.
+        run_failures.DeviceError: The device the run asked for is not available.
+        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
+        run_failures.OutOfMemory: Not even a batch of 1 image fits in the GPU memory.
         augment.AugmentError: A technique the worker cannot apply.
         RuntimeError: The loss is not finite.
     """
@@ -828,10 +836,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     emit("setup", reproducibility=options.reproducibility(int(spec.get("seed", p["seed"])), deterministic))
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     emit("log", message=f"Device: {device}. {split_note(spec)}")
-    use_amp, amp_note = options.amp_enabled(str(p["amp"]), device)
+    use_amp, amp_note = scheduling.amp_enabled(str(p["amp"]), device)
     if amp_note:
         emit("warning", message=amp_note, code="amp_needs_cuda", params={})
-    precision = options.Precision(use_amp)
+    precision = scheduling.Precision(use_amp)
     emit("setup", device=device, amp=use_amp)
     batch, keypoints = int(p["batch_size"]), int(spec.get("num_keypoints") or 0)
     techniques = spec["augmentations"]
@@ -843,15 +851,15 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     parts = spec["parts"]
     # a resumed training goes on with the batch of the interrupted one (no new probe of the GPU)
     resumed = (
-        options.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
+        resuming.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
     )
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
 
     sampling = str(p.get("sampling", "uniform"))
     groups = [sorted({o["label"] for o in item["objects"]}) for item in parts["train"]]
-    draws = options.sample_weights(groups, sampling)
-    emit("log", message=options.describe_sampling(sampling, draws))
+    draws = sampling_weights.sample_weights(groups, sampling)
+    emit("log", message=sampling_weights.describe_sampling(sampling, draws))
     loader = partial(
         make_loader,
         task=task,
@@ -893,19 +901,19 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     )
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
-    updates = options.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
-    schedule = options.LrSchedule(
+    updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
+    schedule = scheduling.LrSchedule(
         optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
-    ema = options.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
+    ema = scheduling.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
     grad_clip = float(p.get("grad_clip", 0.0))
-    stepper = options.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
+    stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
-        loop = options.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
+        loop = resuming.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
         best, since_best, ran = loop["best"], int(loop["since_best"]), int(loop["epoch"])
         emit("resumed", epoch=ran)
         emit("log", message=f"Resumed after epoch {ran} of {int(p['epochs'])}.")
@@ -929,14 +937,14 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluate(scored, val_loader, spec, device, torch)
         schedule.end_epoch(scores[metric])
         ran = epoch
-        improved = options.improves(scores[metric], best["scores"][metric] if best else None, lower)
+        improved = scheduling.improves(scores[metric], best["scores"][metric] if best else None, lower)
         if improved:
             best = {"epoch": epoch, "scores": scores}
             since_best = 0
             save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
-        resume = options.resume_state(
+        resume = resuming.resume_state(
             optimizer,
             schedule,
             precision,

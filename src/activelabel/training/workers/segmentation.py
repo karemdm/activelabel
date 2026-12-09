@@ -66,6 +66,21 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     )
 
 try:
+    from activelabel.training.workers import (
+        fitting,
+        loss_functions,
+        resuming,
+        sampling_weights,
+        scheduling,
+    )
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import fitting  # type: ignore[no-redef]
+    import loss_functions  # type: ignore[no-redef]
+    import resuming  # type: ignore[no-redef]
+    import sampling_weights  # type: ignore[no-redef]
+    import scheduling  # type: ignore[no-redef]
+
+try:
     import segmentation_models_pytorch as smp
 except ImportError:  # optional: only the smp family needs it (installed with its first run)
     smp = None
@@ -244,7 +259,7 @@ def rasterize_mask(objects: list[dict[str, Any]], width: int, height: int, class
     return Image.fromarray(mask)  # uint8 2-D: mode L
 
 
-def resize_pair(image: Any, mask: Any, size: int, policy: str = options.LEGACY_RESIZE) -> tuple[Any, Any]:
+def resize_pair(image: Any, mask: Any, size: int, policy: str = fitting.LEGACY_RESIZE) -> tuple[Any, Any]:
     """Image (bilinear) and mask (nearest) turned into the ``size`` x ``size`` input by the resize policy.
 
     Letterbox bands are the background in the mask.
@@ -253,14 +268,14 @@ def resize_pair(image: Any, mask: Any, size: int, policy: str = options.LEGACY_R
         image: PIL image.
         mask: PIL class mask.
         size: Side of the square, in pixels.
-        policy: The resize policy (one of ``options.RESIZE_POLICIES``).
+        policy: The resize policy (one of ``fitting.RESIZE_POLICIES``).
 
     Returns:
         ``(image, mask)`` resized.
     """
     return (
-        options.fit_image(image, size, policy),
-        options.fit_image(mask, size, policy, Image.Resampling.NEAREST, 0),
+        fitting.fit_image(image, size, policy),
+        fitting.fit_image(mask, size, policy, Image.Resampling.NEAREST, 0),
     )
 
 
@@ -274,7 +289,7 @@ def pixel_counts(items: list[dict[str, Any]], classes: list[str], size: int, pol
         items: The images of the part (``path`` and ``objects`` each).
         classes: The project's classes (without the background).
         size: Side of the square the network takes.
-        policy: The resize policy (one of ``options.RESIZE_POLICIES``).
+        policy: The resize policy (one of ``fitting.RESIZE_POLICIES``).
 
     Returns:
         One count per class, the background first.
@@ -288,7 +303,7 @@ def pixel_counts(items: list[dict[str, Any]], classes: list[str], size: int, pol
         mask = rasterize_mask(
             item.get("objects") or [], max(1, round(width * scale)), max(1, round(height * scale)), classes
         )
-        fitted = options.fit_image(mask, side, policy, Image.Resampling.NEAREST, 0)
+        fitted = fitting.fit_image(mask, side, policy, Image.Resampling.NEAREST, 0)
         counts += numpy.bincount(numpy.asarray(fitted).ravel(), minlength=len(classes) + 1)
     return [int(c) for c in counts]
 
@@ -406,7 +421,7 @@ class SegmentationDataset:
         classes: list[str],
         size: int,
         augmentations: list[dict[str, Any]] | None,
-        resize: str = options.LEGACY_RESIZE,
+        resize: str = fitting.LEGACY_RESIZE,
     ) -> None:
         """Keep the items and the settings.
 
@@ -416,7 +431,7 @@ class SegmentationDataset:
             size: Side of the square the images are resized to.
             augmentations: Techniques applied to image and mask together; ``None`` only resizes
                 (evaluation).
-            resize: The resize policy (one of ``options.RESIZE_POLICIES``).
+            resize: The resize policy (one of ``fitting.RESIZE_POLICIES``).
         """
         self.items = items
         self.classes = classes
@@ -623,7 +638,7 @@ def run_epoch(
         torch: The torch module.
         loss_fn: Loss function ``(logits, masks)``.
         n_classes: Number of mask values (classes plus the background).
-        stepper: The training steps (``options.Stepper``: optimizer, schedule, mixed precision, gradient
+        stepper: The training steps (``scheduling.Stepper``: optimizer, schedule, mixed precision, gradient
             accumulation); ``None`` evaluates without gradients.
         on_step: Called with ``(step, steps)`` after each batch (optional).
 
@@ -634,7 +649,7 @@ def run_epoch(
         RuntimeError: A training loss is not finite.
     """
     training = stepper is not None
-    amp = stepper.precision if training else options.Precision(False)
+    amp = stepper.precision if training else scheduling.Precision(False)
     total, count = 0.0, 0
     matrix = torch.zeros(n_classes * n_classes, dtype=torch.long, device=device)
     with torch.set_grad_enabled(training):
@@ -690,17 +705,17 @@ def make_loader(
         shuffle: shuffle with ``generator`` (the training part).
         classes: the project's classes (without the background).
         size: side of the square the images are resized to.
-        resize: the resize policy (one of ``options.RESIZE_POLICIES``).
+        resize: the resize policy (one of ``fitting.RESIZE_POLICIES``).
         batch_size: images per batch.
         workers: loader processes (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
-        weights: how often each image is drawn (``options.sample_weights``); only for the shuffled
+        weights: how often each image is drawn (``sampling_weights.sample_weights``); only for the shuffled
             training part, ``None`` shuffles every image once.
 
     Returns:
         A ``DataLoader``.
     """
-    sampler = options.weighted_sampler(weights, generator) if shuffle and weights else None
+    sampler = sampling_weights.weighted_sampler(weights, generator) if shuffle and weights else None
     return DataLoader(
         SegmentationDataset(items, classes, size, augmentations, resize),
         batch_size=batch_size,
@@ -709,7 +724,7 @@ def make_loader(
         num_workers=workers,
         worker_init_fn=options.seed_worker,
         generator=generator if shuffle else None,
-        drop_last=options.drop_last_batch(len(items), batch_size, shuffle),
+        drop_last=sampling_weights.drop_last_batch(len(items), batch_size, shuffle),
     )
 
 
@@ -727,9 +742,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     Raises:
         SpecError: An unknown model or class.
-        options.DeviceError: The device the run asked for is not available.
-        options.CodedFailure: Nothing to resume from, or the training changed since it stopped.
-        options.OutOfMemory: Not even a batch of 2 images fits in the GPU memory.
+        run_failures.DeviceError: The device the run asked for is not available.
+        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
+        run_failures.OutOfMemory: Not even a batch of 2 images fits in the GPU memory.
         augment.AugmentError: A technique the worker cannot apply.
     """
     p, classes, metric = spec["params"], spec["classes"], spec["metric"]
@@ -742,10 +757,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     emit("setup", reproducibility=options.reproducibility(int(spec.get("seed", p["seed"])), deterministic))
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     emit("log", message=f"Device: {device}. {split_folds_note(spec)}")
-    use_amp, amp_note = options.amp_enabled(str(p["amp"]), device)
+    use_amp, amp_note = scheduling.amp_enabled(str(p["amp"]), device)
     if amp_note:
         emit("warning", message=amp_note, code="amp_needs_cuda", params={})
-    precision = options.Precision(use_amp)
+    precision = scheduling.Precision(use_amp)
     emit("setup", device=device, amp=use_amp)
     boxes = count_box_only(spec["parts"])
     if boxes:
@@ -761,15 +776,15 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     parts = spec["parts"]
     # a resumed training goes on with the batch of the interrupted one (no new probe of the GPU)
     resumed = (
-        options.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
+        resuming.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
     )
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
 
     sampling = str(p.get("sampling", "uniform"))
     groups = [sorted({o["label"] for o in item["objects"]}) for item in parts["train"]]
-    draws = options.sample_weights(groups, sampling)
-    emit("log", message=options.describe_sampling(sampling, draws))
+    draws = sampling_weights.sample_weights(groups, sampling)
+    emit("log", message=sampling_weights.describe_sampling(sampling, draws))
     imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favour rare classes twice
     loader = partial(
         make_loader,
@@ -792,14 +807,14 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     weighting = str(p.get("class_weights", "none"))
     # counting the pixels draws every training mask once: only when the weights use them
     counts = pixel_counts(parts["train"], classes, size, policy) if weighting != "none" else []
-    weights = options.class_weights(counts, weighting)
+    weights = sampling_weights.class_weights(counts, weighting)
     if weights is not None:
         emit(
             "log",
             message="Class weights (inverse pixel frequency, background first): "
             + str([round(w, 2) for w in weights]),
         )
-    loss_fn = options.build_loss(str(p.get("loss", "cross_entropy")), weights).to(device)
+    loss_fn = loss_functions.build_loss(str(p.get("loss", "cross_entropy")), weights).to(device)
     if device.startswith("cuda") and resumed is None:  # the largest batch up to the one asked for that fits
         try_batch = partial(
             options.probe,
@@ -826,19 +841,19 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
-    updates = options.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
-    schedule = options.LrSchedule(
+    updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
+    schedule = scheduling.LrSchedule(
         optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
-    ema = options.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
+    ema = scheduling.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
     grad_clip = float(p.get("grad_clip", 0.0))
-    stepper = options.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
+    stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
-        loop = options.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
+        loop = resuming.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
         best, since_best, ran = loop["best"], int(loop["since_best"]), int(loop["epoch"])
         emit("resumed", epoch=ran)
         emit("log", message=f"Resumed after epoch {ran} of {int(p['epochs'])}.")
@@ -868,14 +883,14 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluation(matrix, classes)
         schedule.end_epoch(scores[metric])
         ran = epoch
-        improved = options.improves(scores[metric], best["scores"][metric] if best else None, lower)
+        improved = scheduling.improves(scores[metric], best["scores"][metric] if best else None, lower)
         if improved:
             best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}
             since_best = 0
             save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
-        resume = options.resume_state(
+        resume = resuming.resume_state(
             optimizer,
             schedule,
             precision,
