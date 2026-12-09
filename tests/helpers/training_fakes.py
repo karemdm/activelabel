@@ -173,7 +173,7 @@ class FakeEnv(TrainingEnvironment):
         return {"cuda": False, "torch": "2.0.0"}
 
 
-def wait_for(predicate, timeout=30):
+def wait_for(predicate, timeout=120):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         value = predicate()

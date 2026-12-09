@@ -3,8 +3,8 @@ import uuid
 import fiftyone as fo
 import pytest
 
-from activelabel import fiftyone_bridge
 from activelabel.curation import label_check, label_check_view
+from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -22,7 +22,7 @@ def make_dataset(task, truth):
     samples = []
     for i, labels in truth.items():
         sample = fo.Sample(filepath=f"/{i}.png", image_id=i)
-        sample[fiftyone_bridge.GROUND_TRUTH] = fiftyone_bridge.fo_label(task, labels)
+        sample[fields.GROUND_TRUTH] = fields.fo_label(task, labels)
         samples.append(sample)
     dataset.add_samples(samples)
     return dataset

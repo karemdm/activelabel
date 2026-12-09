@@ -13,7 +13,7 @@ from activelabel.annotate.fo_labels import (
     labels_fingerprint,
     labels_from_fo,
 )
-from activelabel.fiftyone_bridge import _ground_truth
+from activelabel.fiftyone_bridge.fields import _ground_truth
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash

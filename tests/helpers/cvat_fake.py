@@ -1,7 +1,7 @@
 """A strict in-memory CVAT server (REST API v2) for end-to-end synchronisation tests.
 
 ``FakeCvatServer`` stands in for ``requests.Session``: install it with :meth:`FakeCvatServer.install` and
-every call of :class:`activelabel.sync.cvat_remote.CvatRemote` is answered from memory (nothing leaves the
+every call of :class:`activelabel.sync.cvat.remote.CvatRemote` is answered from memory (nothing leaves the
 process). It follows the formats of CVAT's REST API:
 
 * projects with labels ``{id, name, type, attributes, sublabels, parent_id}`` (types ``any``,
@@ -39,7 +39,7 @@ from urllib.parse import parse_qsl, urlsplit
 import requests
 from PIL import Image
 
-from activelabel.sync import cvat_remote
+from activelabel.sync.cvat import api as cvat_api
 
 HOST = "cvat.test"
 SHAPE_TYPES = ("rectangle", "polygon", "polyline", "points", "ellipse", "cuboid", "mask", "skeleton")
@@ -713,7 +713,7 @@ class FakeCvatServer:
             This server.
         """
         monkeypatch.setattr(requests, "Session", lambda: self)
-        monkeypatch.setattr(cvat_remote, "_sleep", lambda seconds: None)
+        monkeypatch.setattr(cvat_api, "_sleep", lambda seconds: None)
         return self
 
     def get(self, url: str, **kw: Any) -> Response:

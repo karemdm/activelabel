@@ -15,7 +15,7 @@ from activelabel.importing import cvat_import
 from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
-from activelabel.sync import engine as sync_engine
+from activelabel.sync import remote_import
 from activelabel.sync.registry import get_remote
 from activelabel.web.errors import ApiError, need_fiftyone, tool_failure
 from activelabel.web.state import AppState, get_state
@@ -147,7 +147,7 @@ def _import_job(
     if "linked" in result:  # the importer linked it itself (CVAT project: tasks and jobs)
         return result
     try:  # the link is a convenience: a failure here must not undo an import that worked
-        linked = sync_engine.link_after_import(
+        linked = remote_import.link_after_import(
             state.store, int(result["project_id"]), body.tool, settings, get_remote(body.tool)
         )
     except Exception:  # noqa: BLE001

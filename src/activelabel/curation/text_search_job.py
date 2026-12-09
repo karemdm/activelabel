@@ -24,13 +24,13 @@ from typing import Any
 
 import numpy as np
 
-from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation import embedding_models, similarity, text_search, text_search_fiftyone
 from activelabel.curation.state_store import StateStore
+from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.scheduler import CPU
@@ -519,7 +519,7 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, write: Cal
     if not optional.FIFTYONE:  # the light install: the result is shown by ActiveLabel only
         return f"FiftyOne is not installed (the result is not in its App): {optional.FIFTYONE_INSTALL}"
     try:
-        write(fiftyone_bridge.sync_dataset(project, manifest, load_annotations(project_dir)))
+        write(push.sync_dataset(project, manifest, load_annotations(project_dir)))
     except Exception as exc:  # noqa: BLE001 - the result is useful without FiftyOne
         LOG.exception("Could not write the text search of project %s to FiftyOne", project.id)
         return readable_error(exc)

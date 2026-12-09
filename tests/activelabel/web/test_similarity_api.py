@@ -7,8 +7,9 @@ from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv
 from training_fakes import wait_for as poll
 
-from activelabel import fiftyone_bridge
 from activelabel.curation import clustering_job, similarity_fiftyone, similarity_job
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 from activelabel.training.runner import TrainingRunner
 from activelabel.web import similarity_api
 
@@ -92,7 +93,8 @@ def test_one_computation_at_a_time_and_cancel(client, monkeypatch):
 def test_the_map_reaches_the_interface_and_fiftyone(client, monkeypatch):
     test_client, tmp_path = client
     name = f"test-similarity-api-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(fiftyone_bridge, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(bridge_datasets, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(push, "dataset_name", lambda project_dir, pid: name)
     add_images(test_client, tmp_path)
     test_client.post(URL)
     try:

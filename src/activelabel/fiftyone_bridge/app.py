@@ -1,0 +1,399 @@
+"""The FiftyOne App process: launch, port, session and switching views."""
+
+from __future__ import annotations
+
+import os
+import socket
+import threading
+from collections.abc import Callable
+from functools import partial
+from typing import Any
+
+from activelabel.core.optional import ActiveFields, SidebarGroupDocument, fo
+from activelabel.curation.fiftyone_workspace import save_workspace
+from activelabel.fiftyone_bridge import plugin as fiftyone_plugin
+from activelabel.fiftyone_bridge.datasets import log
+from activelabel.fiftyone_bridge.fields import (
+    INTERNAL_FIELDS,
+    INTERNAL_GROUP,
+    LABEL_FIELDS,
+    _closed_and_filled,
+    _with_attributes,
+    _without_noise,
+)
+from activelabel.fiftyone_bridge.views import _slug, resolve_view, task_view, task_view_name
+from activelabel.labels.tasks import Task
+from activelabel.workspace.projects import Project
+
+#: First port of the App: 5161 (not 5151: another FiftyOne program on the machine may own the default port),
+#: or the one in ``ACTIVELABEL_FIFTYONE_PORT``.
+APP_PORT = int(os.environ.get("ACTIVELABEL_FIFTYONE_PORT") or 5161)
+PORT_TRIES = 11  # APP_PORT and the next 10 ports
+#: Seconds to wait for the App to start (its server answers within FiftyOne's own 60 s, plus the first event).
+LAUNCH_TIMEOUT = 120.0
+#: Seconds to wait for a running App to switch dataset or view.
+SWITCH_TIMEOUT = 30.0
+_launched: set[int] = set()  # ports where this process started the App (its own App may be rejoined)
+_session: Any = None
+_session_lock = threading.Lock()  # one launch or switch of the App at a time (light jobs run side by side)
+
+
+def enable_editing(dataset: fo.Dataset, project: Project) -> bool:
+    """Let the App's *Annotate* mode edit ``ground_truth`` and ``predictions``, with the project's classes.
+
+    Both fields get the same label schema, so a pre-annotation is edited with the mouse like a reviewed label
+    (#701).
+
+    The FiftyOne App (1.22) only edits a field that has an active *label schema*; without one its Annotate
+    tab only offers to "Add schema". For polygons the schema also makes a new polyline closed and filled
+    (the App's own default is an open, unfilled line). The project's label attributes are offered for every
+    class (:func:`attribute_schema`; the App has no attributes per class). The App can edit classifications,
+    boxes and polygons of images, not keypoints: a keypoints project gets no schema (its labels are shown,
+    not edited, in FiftyOne), and nor does a regression project (its values are edited in ActiveLabel; the
+    float fields only show them).
+
+    Args:
+        dataset: the project's dataset (with its samples, so its media type is known).
+        project: the project (task and classes).
+
+    Returns:
+        Whether ``ground_truth`` can be edited in the App.
+    """
+    if project.task in (Task.KEYPOINTS, Task.REGRESSION) or dataset.media_type != "image":
+        return False
+    try:
+        for name in LABEL_FIELDS:
+            schema = dict(dataset.generate_label_schemas(name, scan_samples=False))
+            if project.classes:
+                schema.update(classes=list(project.classes), component="dropdown")
+            schema["attributes"] = _without_noise(schema.get("attributes", []))
+            if project.task is Task.SEGMENTATION:
+                schema["attributes"] = _closed_and_filled(schema.get("attributes", []))
+            schema["attributes"] = _with_attributes(schema["attributes"], project.attribute_specs())
+            dataset.update_label_schema(name, schema)
+        missing = [name for name in LABEL_FIELDS if name not in dataset.active_label_schemas]
+        if missing:
+            dataset.active_label_schemas = [*dataset.active_label_schemas, *missing]
+    except Exception:  # noqa: BLE001 - FiftyOne refused the schema: the labels can still be seen
+        log.warning("Could not enable editing of the labels in the FiftyOne App", exc_info=True)
+        return False
+    return True
+
+
+def tidy_app(dataset: fo.Dataset) -> None:
+    """Make the App show only the labels and keep the fields ActiveLabel uses itself out of the way.
+
+    Only ``ground_truth`` and ``predictions`` are drawn on an image (the others can be turned on in the
+    sidebar), and the internal
+    fields (:data:`INTERNAL_FIELDS`) go to a collapsed sidebar group at the bottom. Nothing is saved when
+    the dataset already looks like this.
+
+    Args:
+        dataset: the project's dataset.
+    """
+    try:
+        visible = list(LABEL_FIELDS)
+        current = dataset.app_config.active_fields
+        changed = False
+        if current is None or list(current.paths or []) != visible or current.exclude:
+            dataset.app_config.active_fields = ActiveFields(paths=visible, exclude=False)
+            changed = True
+        groups = fo.DatasetAppConfig.default_sidebar_groups(dataset)
+        internal: list[str] = []
+        for group in groups:
+            internal += [p for p in group.paths if p in INTERNAL_FIELDS]
+            group.paths = [p for p in group.paths if p not in INTERNAL_FIELDS]
+        if internal:
+            groups.append(SidebarGroupDocument(name=INTERNAL_GROUP, paths=internal, expanded=False))
+        wanted = [(g.name, list(g.paths), g.expanded) for g in groups]
+        have = [(g.name, list(g.paths), g.expanded) for g in (dataset.app_config.sidebar_groups or [])]
+        if wanted != have:
+            dataset.app_config.sidebar_groups = groups
+            changed = True
+        if changed:
+            dataset.save()
+    except Exception:  # noqa: BLE001 - only the look of the App: the labels can still be seen and edited
+        log.warning("Could not tidy the FiftyOne App for this dataset", exc_info=True)
+
+
+def app_url(dataset: fo.Dataset, view: str | None, port: int) -> str:
+    """URL that opens the dataset (and saved view) directly, whichever server answers on the port.
+
+    Args:
+        dataset: the project's dataset.
+        view: name of the saved view to open, or None for the whole dataset.
+        port: port of the App.
+
+    Returns:
+        The URL (on ``http://localhost:<port>``).
+    """
+    url = f"http://localhost:{port}/datasets/{dataset.name}"
+    return f"{url}?view={_slug(dataset, view)}" if view else url
+
+
+def with_sample(url: str, sample_id: str) -> str:
+    """The App address that opens one sample in the image window.
+
+    Args:
+        url: an address from :func:`app_url`.
+        sample_id: the FiftyOne id of the sample.
+
+    Returns:
+        ``url`` with ``id=<sample_id>`` added to its query.
+    """
+    return f"{url}{'&' if '?' in url else '?'}id={sample_id}"
+
+
+def show_sample(sample_id: str) -> bool:
+    """Make the running App of ours open one sample in its image window (best effort, #807).
+
+    The ``id`` in the address (:func:`with_sample`) is not enough when the App was just started: its first
+    state, sent to the page as it connects, has no sample and the page drops the ``id``, so the person had to
+    click the image in the grid. Setting the session's sample makes that state carry it.
+
+    Args:
+        sample_id: the FiftyOne id of the sample.
+
+    Returns:
+        Whether a session of ours was told to show it.
+    """
+    session = _session
+    if session is None:
+        return False
+    try:
+        within(SWITCH_TIMEOUT, partial(setattr, session, "sample_id", sample_id), "opening the image")
+    except RuntimeError:  # no page connected yet: the state keeps the sample, sent when the page connects
+        return True
+    except Exception:  # noqa: BLE001 - the link still carries the id: the App opens on the grid at worst
+        log.warning("The FiftyOne App could not open the image", exc_info=True)
+        return False
+    return True
+
+
+class AppTimeout(OSError):
+    """The FiftyOne App did not answer in time (its server is stuck or belongs to another program)."""
+
+
+class _Call:
+    """A call run in a thread of its own, so the caller can stop waiting for it (see :func:`within`)."""
+
+    def __init__(self, action: Callable[[], Any]) -> None:
+        """Remember the call.
+
+        Args:
+            action: the function to call, without arguments.
+        """
+        self.action = action
+        self.result: Any = None
+        self.error: BaseException | None = None
+
+    def __call__(self) -> None:
+        """Run the call and keep its result or its exception."""
+        try:
+            self.result = self.action()
+        except BaseException as exc:  # noqa: BLE001 - handed back to the caller by within()
+            self.error = exc
+
+
+def within(seconds: float, action: Callable[[], Any], what: str) -> Any:
+    """Call ``action`` but wait at most ``seconds`` for it (#525).
+
+    FiftyOne's App session sends its events with ``requests`` and no time limit: a server that accepts the
+    connection and never answers blocks the caller for ever. Here the call runs in a daemon thread; when it
+    is late it is left behind (it ends with the process) and :class:`AppTimeout` is raised.
+
+    Args:
+        seconds: how long to wait.
+        action: the function to call, without arguments.
+        what: what the call does, for the message.
+
+    Returns:
+        What ``action`` returned.
+
+    Raises:
+        AppTimeout: the call did not end in time.
+        BaseException: whatever ``action`` raised.
+    """
+    call = _Call(action)
+    thread = threading.Thread(target=call, name="activelabel-fiftyone-app", daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if thread.is_alive():
+        raise AppTimeout(f"The FiftyOne App did not answer within {seconds:.0f} s ({what}). Try again.")
+    if call.error is not None:
+        raise call.error
+    return call.result
+
+
+def _switch(session: Any, dataset: Any, target: Any, change_view: bool) -> None:
+    """Show another dataset (and view) in a running App session.
+
+    Args:
+        session: the FiftyOne session.
+        dataset: the dataset to show.
+        target: the view to show (the dataset itself for the whole dataset).
+        change_view: whether to set the view too.
+    """
+    session.dataset = dataset
+    if change_view:
+        session.view = target
+
+
+def _app_port(session: Any) -> int:
+    """The port a FiftyOne session's App listens on.
+
+    Args:
+        session: the FiftyOne session (its port is ``server_port``; older versions called it ``port``).
+
+    Returns:
+        The port number.
+    """
+    return int(getattr(session, "server_port", None) or session.port)
+
+
+def _drop_session(session: Any) -> None:
+    """Close a session that failed or hung, without waiting for it.
+
+    Args:
+        session: the FiftyOne session.
+    """
+    try:
+        within(5.0, session.close, "closing the App")
+    except Exception:  # noqa: BLE001 - it is dropped anyway
+        log.warning("The FiftyOne App session could not be closed; it is left behind")
+
+
+def launch_app(
+    dataset: fo.Dataset,
+    view: str | None = None,
+    port: int = APP_PORT,
+    task: int | None = None,
+    job: int | None = None,
+) -> str:
+    """Start the FiftyOne App in the background (no browser opened) and return a URL for the dataset.
+
+    A session of ours that is already running is reused: it just switches to the dataset (and
+    saved view, when given). If the port is busy the next ones are tried (up to +10). The URL
+    names the dataset (and view), so it opens correctly even if another FiftyOne program
+    answers on that port.
+
+    Args:
+        dataset: the project's dataset.
+        view: saved view (or issue name, see :func:`resolve_view`) to open; None for the whole dataset.
+        port: first port to try.
+        task: id of a task to open (takes the place of ``view``).
+        job: with ``task``, number of the job to show.
+
+    Returns:
+        The URL of the dataset (and view) in the App.
+
+    Raises:
+        OSError: no port was free, or the App did not answer in time (:class:`AppTimeout`).
+    """
+    with _session_lock:  # the session is shared by every project: two jobs must not start two Apps
+        return _launch_app(dataset, view, port, task, job)
+
+
+def _launch_app(dataset: fo.Dataset, view: str | None, port: int, task: int | None, job: int | None) -> str:
+    """The work of :func:`launch_app`; the caller holds ``_session_lock``.
+
+    Args:
+        dataset: the project's dataset.
+        view: saved view (or issue name) to open; None for the whole dataset.
+        port: first port to try.
+        task: id of a task to open (takes the place of ``view``).
+        job: with ``task``, number of the job to show.
+
+    Returns:
+        The URL of the dataset (and view) in the App.
+
+    Raises:
+        OSError: no port was free, or the App did not answer in time (:class:`AppTimeout`).
+    """
+    global _session
+    fiftyone_plugin.use_plugins()  # the image window opens ready to edit (Annotate mode)
+    fiftyone_plugin.record_server(dataset)  # the App's "Enviar ao ActiveLabel" calls this server (#703)
+    save_workspace(dataset)  # the charts workspace (#623): in the workspace menu, never opened for the person
+    if task is not None:
+        view = task_view_name(task) if task_view_name(task) in dataset.list_saved_views() else None
+    else:
+        view = resolve_view(dataset, view)
+    if view and len(dataset.load_saved_view(view)) == 0:
+        view = None  # an empty view looks like a broken App: show the whole dataset instead
+    target: Any = dataset.load_saved_view(view) if view else dataset
+    if task is not None and job is not None:  # a job is not a saved view: built on demand
+        built = task_view(dataset, task, job)
+        if len(built):
+            view, target = None, built
+    if _session is not None:
+        try:
+            if not port_answers(_app_port(_session)):
+                raise OSError("the App of the session stopped")  # do not send events to a dead server
+            change_view = bool(view) or target is not dataset
+            within(
+                SWITCH_TIMEOUT, partial(_switch, _session, dataset, target, change_view), "switching dataset"
+            )
+            return app_url(dataset, view, _app_port(_session))
+        except Exception:  # noqa: BLE001 - the session was closed or hung: start a new one
+            _drop_session(_session)
+            _session = None
+    last: Exception | None = None
+    for candidate in range(port, port + PORT_TRIES):
+        if candidate not in _launched and port_answers(candidate):  # another program's App: never join it
+            last = OSError(f"port {candidate} is in use")
+            continue
+        try:
+            _session = within(
+                LAUNCH_TIMEOUT, partial(fo.launch_app, target, port=candidate, remote=True), "starting"
+            )
+        except AppTimeout:
+            raise  # the next port would hang the same way
+        except Exception as exc:  # noqa: BLE001 - port busy: try the next one
+            last = exc
+            continue
+        _launched.add(candidate)
+        return app_url(dataset, view, candidate)
+    raise OSError(f"No free port for the FiftyOne App ({port}-{port + PORT_TRIES - 1}): {last}")
+
+
+def refresh_app(dataset: fo.Dataset) -> bool:
+    """Make a running App that shows ``dataset`` read it again, so the page needs no F5.
+
+    Args:
+        dataset: the dataset that was just changed.
+
+    Returns:
+        Whether an App of ours was showing the dataset and was refreshed.
+    """
+    session = _session
+    if session is None:
+        return False
+    try:
+        if session.dataset is None or session.dataset.name != dataset.name:
+            return False
+        if not port_answers(_app_port(session)):
+            return False
+        within(SWITCH_TIMEOUT, session.refresh, "refreshing the App")
+    except Exception:  # noqa: BLE001 - the App is a convenience: the dataset is already up to date
+        log.warning("The FiftyOne App could not be refreshed", exc_info=True)
+        return False
+    return True
+
+
+def port_answers(port: int) -> bool:
+    """Whether something already listens on ``port`` of this computer.
+
+    ``fo.launch_app`` does not fail on such a port: when a FiftyOne App of another program answers there
+    it just connects to it, and the link would then show that program's App and database.
+
+    Args:
+        port: The port.
+
+    Returns:
+        True when a connection to 127.0.0.1 on that port succeeds.
+    """
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False

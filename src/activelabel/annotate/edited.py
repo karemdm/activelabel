@@ -4,9 +4,10 @@ An edit session lends images to the App; what is edited there stays in the datas
 pulled and applied. This module counts those images for the Annotations step and the project header.
 
 The count is cheap to ask for again and again: the images of the sessions are fixed by the session
-list, and :func:`activelabel.fiftyone_bridge.edit_stamp` tells with one database aggregation whether any of
-their samples was saved since the last count. Only then are the samples read (the same
-:func:`~activelabel.fiftyone_bridge.edited_images` the pull uses, so there is one definition of "edited").
+list, and :func:`activelabel.fiftyone_bridge.edits.edit_stamp` tells with one database aggregation whether any
+of their samples was saved since the last count. Only then are the samples read (the same
+:func:`~activelabel.fiftyone_bridge.edits.edited_images` the pull uses, so there is one definition of
+"edited").
 """
 
 from __future__ import annotations
@@ -17,9 +18,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from activelabel import fiftyone_bridge
 from activelabel.annotate import sessions
 from activelabel.core.optional import FIFTYONE
+from activelabel.fiftyone_bridge import edits
 from activelabel.labels.tasks import Task
 
 log = logging.getLogger(__name__)
@@ -60,12 +61,12 @@ def _edited(project_dir: Path, dataset: Any, image_ids: frozenset[str], task: Ta
         The ids of the images whose labels (``ground_truth`` or the pre-annotations in ``predictions``) were
         changed in FiftyOne since ActiveLabel wrote them.
     """
-    stamp = fiftyone_bridge.edit_stamp(dataset, list(image_ids))
+    stamp = edits.edit_stamp(dataset, list(image_ids))
     with _lock:
         known = _cache.get(project_dir)
     if known and known[0] == image_ids and known[1] == stamp:
         return known[2]
-    edited = frozenset(fiftyone_bridge.edited_images(dataset, list(image_ids), task))
+    edited = frozenset(edits.edited_images(dataset, list(image_ids), task))
     with _lock:
         _cache[project_dir] = (image_ids, stamp, edited)
     return edited

@@ -1,0 +1,397 @@
+"""CVAT tracks, interpolation and the merge of edited frames."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+
+from activelabel.labels.model import Label
+from activelabel.sync.cvat.attributes import AttributeMap
+from activelabel.sync.cvat.shapes import _box, labels_to_cvat, shape_to_label
+
+TRACKABLE = ("rectangle", "polygon", "points")  # shape types that tracks read/write
+INTERPOLATED = ("rectangle", "points")  # types CVAT interpolates linearly between keyframes
+_NOT_TRACK_FIELDS = ("label_id", "group", "source")  # of a plain shape, not kept in a track keyframe
+_SAME = 1e-6  # relative tolerance to call two geometries equal when writing tracks
+
+
+def _between(a: dict[str, Any], b: dict[str, Any] | None, t: float) -> list[float]:
+    """Points at fraction ``t`` (0..1) from keyframe ``a`` to the next keyframe ``b``.
+
+    Rectangles and points are interpolated linearly, like CVAT; every other type (polygons) keeps the
+    points of ``a`` (approximation: CVAT also interpolates polygons, but only when both keyframes
+    have matching points, which is not guaranteed here). The ``rotation`` of rectangles is interpolated
+    the short way round, see :func:`_turn_between`.
+
+    Args:
+        a: The keyframe the interval starts at (CVAT shape, points in pixels).
+        b: The next keyframe, or None when there is none.
+        t: How far between ``a`` and ``b``, from 0 (at ``a``) to 1 (at ``b``).
+
+    Returns:
+        The flat list of points, in pixels.
+    """
+    pa = [float(v) for v in a.get("points") or []]
+    if b is None or b.get("outside") or a.get("type") not in INTERPOLATED or b.get("type") != a.get("type"):
+        return pa
+    pb = [float(v) for v in b.get("points") or []]
+    if len(pa) != len(pb):
+        return pa
+    return [x + (y - x) * t for x, y in zip(pa, pb, strict=True)]
+
+
+def _turn_between(a: dict[str, Any], b: dict[str, Any] | None, t: float) -> float:
+    """``rotation`` at fraction ``t`` from keyframe ``a`` to keyframe ``b``, the short way round.
+
+    Args:
+        a: The keyframe the interval starts at.
+        b: The next keyframe, or None when there is none.
+        t: How far between ``a`` and ``b``, from 0 to 1.
+
+    Returns:
+        The angle in degrees, in ``[0, 360)``.
+    """
+    ra = float(a.get("rotation") or 0)
+    if b is None or b.get("outside") or a.get("type") != "rectangle" or b.get("type") != "rectangle":
+        return ra
+    step = (float(b.get("rotation") or 0) - ra + 180) % 360 - 180
+    return (ra + step * t) % 360
+
+
+def track_frames(track: dict[str, Any], count: int) -> dict[int, tuple[dict[str, Any], bool]]:
+    """Where a CVAT track is visible: ``{frame: (shape, is_keyframe)}`` for the frames ``0..count-1``.
+
+    * a keyframe is the shape as it is; frames between two keyframes are interpolated (rectangles and
+      points linearly; polygons use the previous keyframe's points);
+    * a keyframe with ``outside`` hides the object from that frame until the next keyframe that is not
+      outside, and a keyframe followed by an outside one holds its shape until then;
+    * after the last keyframe the object continues with the last shape, unless it is outside.
+
+    Args:
+        track: A CVAT track (``shapes`` are its keyframes).
+        count: Number of frames of the task.
+
+    Returns:
+        For each frame where the object is visible, its shape (points in pixels) and whether the
+        frame is a keyframe.
+    """
+    by_frame = {int(s["frame"]): s for s in track.get("shapes") or [] if int(s.get("frame", -1)) >= 0}
+    keys = [by_frame[f] for f in sorted(by_frame)]
+    out: dict[int, tuple[dict[str, Any], bool]] = {}
+    for i, a in enumerate(keys):
+        b = keys[i + 1] if i + 1 < len(keys) else None
+        first = int(a["frame"])
+        end = int(b["frame"]) if b is not None else count
+        if a.get("outside"):
+            continue
+        for f in range(first, min(end, count)):
+            if f == first:
+                out[f] = (a, True)
+            else:
+                t = (f - first) / (end - first)
+                shape = {**a, "frame": f, "points": _between(a, b, t), "outside": False}
+                if a.get("rotation"):
+                    shape["rotation"] = _turn_between(a, b, t)
+                out[f] = (shape, False)
+    return out
+
+
+def _trackable(track: dict[str, Any], ids: dict[str, int]) -> str | None:
+    """Shape type of a track this module can read and write (None: skeleton, other types, no id).
+
+    Args:
+        track: A CVAT track.
+        ids: CVAT label id of each class name (the classes the project knows).
+
+    Returns:
+        ``rectangle``, ``polygon`` or ``points``; None when the track cannot be handled.
+    """
+    if track.get("id") is None or track.get("elements") or track.get("label_id") not in ids.values():
+        return None
+    kinds = {s.get("type") for s in track.get("shapes") or []}
+    kind = next(iter(kinds)) if len(kinds) == 1 else None
+    return kind if kind in TRACKABLE else None
+
+
+def track_groups(tracks: list[dict[str, Any]]) -> dict[int, list[int]]:
+    """The polygon tracks that are the parts of one object: same class and CVAT ``group`` (#649).
+
+    Such tracks are read as one object per frame (the polygons of the tracks visible there, in the order of
+    their ids) whose ``Label.track`` is the smallest id of the group, and that object is written back into
+    them (see :func:`_split_parts`).
+
+    Args:
+        tracks: CVAT tracks that can be read (see :func:`_trackable`).
+
+    Returns:
+        For each polygon track with a ``group`` above 0, the ids of the tracks of its group, sorted.
+    """
+    found: dict[tuple[Any, int], list[int]] = {}
+    for tr in tracks:
+        group = int(tr.get("group") or 0)
+        if group and {s.get("type") for s in tr.get("shapes") or []} == {"polygon"}:
+            found.setdefault((tr.get("label_id"), group), []).append(int(tr["id"]))
+    return {tid: sorted(ids) for ids in found.values() for tid in ids}
+
+
+def _close(x: Any, y: Any) -> bool:
+    """Whether two values (numbers or nested lists of numbers) are equal within ``_SAME``.
+
+    Args:
+        x: A number, a list or any other value.
+        y: The value to compare with.
+
+    Returns:
+        True when equal (numbers closer than ``_SAME``, lists element by element).
+    """
+    if isinstance(x, list) and isinstance(y, list):
+        return len(x) == len(y) and all(_close(p, q) for p, q in zip(x, y, strict=True))
+    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+        return abs(float(x) - float(y)) <= _SAME
+    return bool(x == y)
+
+
+def _same_geometry(a: Label, b: Label) -> bool:
+    """Whether two labels have the same box, polygons and keypoints (within ``_SAME``).
+
+    Args:
+        a: The first label.
+        b: The second label.
+
+    Returns:
+        True when the geometry is the same.
+    """
+    return all(_close(getattr(a, f), getattr(b, f)) for f in ("bbox", "polygons", "keypoints"))
+
+
+def _ring_label(lb: Label, ring: list[list[float]], track: int | None) -> Label:
+    """One part of an object as a label of its own.
+
+    Args:
+        lb: The object.
+        ring: One of its polygon rings.
+        track: The track id the part goes in.
+
+    Returns:
+        A copy of ``lb`` with only that ring, its box and ``track``.
+    """
+    return replace(lb, polygons=[ring], bbox=_box([p[0] for p in ring], [p[1] for p in ring]), track=track)
+
+
+def _split_parts(
+    lb: Label,
+    info: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]],
+    groups: dict[int, list[int]],
+    frame: int,
+    names: dict[int, str],
+) -> tuple[list[Label], list[Label]]:
+    """A tracked object of several polygon parts as one label per part, each with its track (#649).
+
+    The parts go, in order, into the tracks of the object's group (:func:`track_groups`) visible on the
+    frame (by id, the order :meth:`CvatRemote.items` reads them in), then into its hidden ones; the label's
+    own track comes first when it is not the smallest id of the group. A visible track of the group left
+    without a part is hidden on that frame, like any track missing from the frame (:func:`_write_tracks`).
+
+    Args:
+        lb: A label of the frame.
+        info: The tracks that can be written, by id: ``(track, shape type, track_frames)``.
+        groups: The polygon tracks of each group (:func:`track_groups`).
+        frame: Index of the frame.
+        names: The class name of each CVAT label id.
+
+    Returns:
+        ``(labels, extra)``: the labels to write into existing tracks (``[lb]`` itself when it is not an
+        object of a polygon track of its class), and the parts left over, which need new tracks of the
+        group (their ``track`` is the label's).
+    """
+    found = info.get(lb.track) if lb.track is not None else None
+    if (
+        found is None
+        or found[1] != "polygon"
+        or lb.label.casefold() != names[found[0]["label_id"]].casefold()
+    ):
+        return [lb], []
+    track = int(found[0]["id"])
+    rings = [ring for ring in lb.polygons or [] if len(ring) >= 3]
+    members = groups.get(track, [track])
+    if len(rings) < 2 and len(members) < 2:
+        return [lb], []
+    order = [t for t in members if frame in info[t][2]] + [t for t in members if frame not in info[t][2]]
+    if track != members[0]:
+        order = [track] + [t for t in order if t != track]
+    parts = [_ring_label(lb, ring, t) for ring, t in zip(rings, order, strict=False)]
+    return parts, [_ring_label(lb, ring, track) for ring in rings[len(order) :]]
+
+
+def _new_track(
+    head: dict[str, Any], keys: dict[int, dict[str, Any]], count: int, attrs: AttributeMap | None
+) -> dict[str, Any]:
+    """A new CVAT track for a part added to a tracked object, in the group of the object's track (#649).
+
+    Args:
+        head: The track of the object (its ``group`` is set already).
+        keys: The new polygon shape of the part on each frame it was added on (from :func:`labels_to_cvat`).
+        count: Number of frames of the task.
+        attrs: The project attributes on the CVAT labels, or None: immutable values go in the track, the
+            others in its keyframes.
+
+    Returns:
+        The track to create: a keyframe on each of those frames, and an ``outside`` one right after a frame
+        whose next frame has no part.
+    """
+    lid = head["label_id"]
+    fixed: list[dict[str, Any]] = []
+    shapes: dict[int, dict[str, Any]] = {}
+    for f, shape in keys.items():
+        fixed, movable = attrs.split(lid, shape["attributes"]) if attrs is not None else ([], [])
+        shapes[f] = {k: v for k, v in shape.items() if k not in _NOT_TRACK_FIELDS} | {"attributes": movable}
+    for f in list(shapes):
+        if f + 1 < count and f + 1 not in shapes:
+            shapes[f + 1] = {**shapes[f], "frame": f + 1, "outside": True}
+    ordered = [shapes[f] for f in sorted(shapes)]
+    return {
+        "frame": ordered[0]["frame"],
+        "label_id": lid,
+        "group": head["group"],
+        "source": "manual",
+        "shapes": ordered,
+        "attributes": fixed,
+    }
+
+
+def _write_tracks(
+    tracks: list[dict[str, Any]],
+    per: dict[int, list[Label]],
+    ids: dict[str, int],
+    frames: list[dict[str, Any]],
+    specs: dict[int, int] | None = None,
+    attrs: AttributeMap | None = None,
+    first_group: int = 1,
+) -> dict[int, list[Label]]:
+    """Write the tracked labels of the updated frames into ``tracks`` (in place).
+
+    Args:
+        tracks: The CVAT tracks of the task; changed in place, and new tracks (without ``id``) appended.
+        per: The new labels of each updated frame, by frame index.
+        ids: CVAT label id of each class name.
+        frames: The frames of the task (``width`` and ``height`` in pixels), see :func:`_meta_frames`.
+        specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one.
+        attrs: The project attributes on the CVAT labels, or None when the project has none.
+        first_group: A CVAT ``group`` no shape or track of the task uses (for a tracked object that gets a
+            second part); the next ones follow.
+
+    Returns:
+        The labels of every updated frame that are left to write as plain shapes (no track, a track
+        that is gone or cannot take them: another class or geometry type).
+
+    * A tracked label that differs from what the track shows on that frame becomes a keyframe there
+      (replacing the keyframe of that frame or inserted between the others). Frames between keyframes
+      are interpolated again by CVAT, so editing one frame moves its neighbours as in CVAT's editor.
+    * A track visible on a frame but missing from the new labels of that frame gets an ``outside``
+      keyframe there (and a keyframe on the frame before when that one was interpolated).
+    * When such an edit changes whether the next frame shows the object, a keyframe at the next frame
+      (outside, or the shape it had) keeps the rest of the track as it was.
+    * Attributes (#702): a value of an attribute that is immutable in CVAT goes in the ``attributes`` of the
+      track (the label's value wins for the whole track); one that is mutable differs on a frame like a
+      geometry does, and makes that frame a keyframe holding the new value.
+    * Objects of several parts (#649): a tracked object whose polygon has several parts is one polygon
+      track per part, all in one CVAT ``group`` (:func:`track_groups`). Each part is written into its track
+      (:func:`_split_parts`); a part added here starts a new track of the group (the object's track joins a
+      fresh group when it had none), and a part removed here hides its track on that frame.
+    """
+    count = len(frames)
+    names = {v: k for k, v in ids.items()}
+    info: dict[Any, tuple[dict[str, Any], str, dict[int, tuple[dict[str, Any], bool]]]] = {}
+    for tr in tracks:
+        kind = _trackable(tr, ids)
+        if kind:
+            info[tr["id"]] = (tr, kind, track_frames(tr, count))
+    groups = track_groups([tr for tr, _, _ in info.values()])
+    edits: dict[Any, dict[int, dict[str, Any] | None]] = {tid: {} for tid in info}
+    born: dict[tuple[Any, int], dict[int, dict[str, Any]]] = {}  # (object's track, part) -> new keyframes
+    plain: dict[int, list[Label]] = {}
+    for frame, labels in per.items():
+        w, h = int(frames[frame]["width"]), int(frames[frame]["height"])
+        attached: set[Any] = set()
+        rest: list[Label] = []
+        pieces: list[Label] = []
+        for lb in labels:
+            parts, extra = _split_parts(lb, info, groups, frame, names)
+            pieces += parts
+            for n, part in enumerate(extra):
+                born.setdefault((part.track, n), {})[frame] = labels_to_cvat(
+                    [part], ids, frame, w, h, attrs=attrs
+                )[0][0]
+        for lb in pieces:
+            found = info.get(lb.track) if lb.track is not None and lb.track not in attached else None
+            shapes = labels_to_cvat([lb], ids, frame, w, h, specs, attrs=attrs)[0] if found else []
+            if found is None or not shapes:
+                rest.append(lb)
+                continue
+            tr, kind, shown = found
+            if shapes[0]["type"] != kind or lb.label.casefold() != names[tr["label_id"]].casefold():
+                rest.append(lb)
+                continue
+            attached.add(lb.track)
+            current = shown.get(frame)
+            spec = (specs or {}).get(tr["label_id"])
+            old = shape_to_label(current[0], lb.label, w, h, spec) if current else None
+            keyframe = {k: v for k, v in shapes[0].items() if k not in _NOT_TRACK_FIELDS}
+            changed = old is None or not _same_geometry(old, lb)
+            if attrs is not None and shapes[0]["label_id"] == tr["label_id"]:
+                lid = tr["label_id"]
+                fixed, movable = attrs.split(lid, shapes[0]["attributes"])
+                shown_attrs = current[0].get("attributes") or [] if current else []
+                if attrs.effective(lid, fixed, False) != attrs.effective(
+                    lid, tr.get("attributes") or [], False
+                ):
+                    tr["attributes"] = attrs.merged(lid, tr.get("attributes") or [], lid, fixed)
+                if attrs.effective(lid, movable, True) != attrs.effective(lid, shown_attrs, True):
+                    changed = True
+                keyframe["attributes"] = attrs.keyframe(lid, movable, shown_attrs, spec)
+            if changed:
+                edits[lb.track][frame] = keyframe
+        plain[frame] = rest
+        for tid, (_, _, shown) in info.items():
+            if tid not in attached and frame in shown:
+                edits[tid][frame] = None
+    for tid, edit in edits.items():
+        if edit:
+            _apply_edits(info[tid][0], info[tid][2], edit, count)
+    for (tid, _), keys in born.items():
+        head = info[tid][0]
+        if not int(head.get("group") or 0):
+            head["group"] = first_group
+            first_group += 1
+        tracks.append(_new_track(head, keys, count, attrs))
+    return plain
+
+
+def _apply_edits(
+    track: dict[str, Any],
+    old: dict[int, tuple[dict[str, Any], bool]],
+    edit: dict[int, dict[str, Any] | None],
+    count: int,
+) -> None:
+    """Apply keyframe edits to a track (in place) and keep the rest of the track as it was.
+
+    Args:
+        track: The CVAT track; its ``shapes`` and ``frame`` are replaced.
+        old: What the track showed before, from :func:`track_frames`.
+        edit: New keyframe shape (points in pixels) per edited frame, or None to hide the object there.
+        count: Number of frames of the task.
+    """
+    keys = {int(s["frame"]): s for s in track.get("shapes") or [] if int(s.get("frame", -1)) >= 0}
+    for f, shape in edit.items():
+        keys[f] = shape if shape is not None else {**old[f][0], "frame": f, "outside": True}
+    for f, shape in edit.items():  # the frame before keeps its shape instead of holding the one before it
+        if shape is None and f - 1 in old and f - 1 not in keys:
+            keys[f - 1] = {**old[f - 1][0], "frame": f - 1, "outside": False}
+    new = track_frames({"shapes": list(keys.values())}, count)
+    for f in sorted(edit):
+        n = f + 1
+        if n >= count or n in keys or (n in new) == (n in old):
+            continue
+        keys[n] = {**old[n][0], "frame": n, "outside": False} if n in old else {**new[n][0], "outside": True}
+    track["shapes"] = [keys[f] for f in sorted(keys)]
+    track["frame"] = min(keys)

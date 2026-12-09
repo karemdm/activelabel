@@ -4,7 +4,8 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.sync.engine import SyncError, make_plan
+from activelabel.sync.constants import SyncError
+from activelabel.sync.plan import make_plan
 
 
 @pytest.fixture

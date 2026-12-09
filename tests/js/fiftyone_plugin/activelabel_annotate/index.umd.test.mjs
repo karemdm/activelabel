@@ -6,7 +6,7 @@ import vm from "node:vm";
 
 const SCRIPT = readFileSync(
   new URL(
-    "../../../../src/activelabel/fiftyone_plugin/activelabel_annotate/dist/index.umd.js",
+    "../../../../src/activelabel/fiftyone_bridge/plugin/activelabel_annotate/dist/index.umd.js",
     import.meta.url,
   ),
   "utf8",

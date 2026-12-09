@@ -9,10 +9,11 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel
 
-from activelabel import fiftyone_bridge
 from activelabel.annotations.edit import image_labels, save_image_labels
 from activelabel.core.errors import CodedError
-from activelabel.fiftyone_names import recorded_name
+from activelabel.fiftyone_bridge import app, views
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.labels.attributes import clean_label
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
@@ -83,9 +84,9 @@ def refresh_fiftyone(
     if recorded_name(project_dir) is None:
         return
     try:
-        dataset = fiftyone_bridge.existing_dataset(project_dir, project_id)
-        if dataset is not None and fiftyone_bridge.show_project_labels(dataset, image_id, task, labels):
-            fiftyone_bridge.refresh_app(dataset)
+        dataset = bridge_datasets.existing_dataset(project_dir, project_id)
+        if dataset is not None and views.show_project_labels(dataset, image_id, task, labels):
+            app.refresh_app(dataset)
     except Exception:  # noqa: BLE001 - the edit is saved; the dataset is refreshed again when it is opened
         log.warning("Could not show the edited labels of %s in FiftyOne", image_id, exc_info=True)
 

@@ -10,10 +10,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from activelabel import annotations as ann
-from activelabel import fiftyone_bridge
 from activelabel.core.optional import FIFTYONE
 from activelabel.core.storage import DamagedFile
-from activelabel.fiftyone_names import recorded_name
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.importing.common import read_origin
 from activelabel.labels.model import (
@@ -568,7 +568,7 @@ def drop_fiftyone_dataset(project_dir: Path, project_id: int, recorded: str) -> 
         recorded: Name of the FiftyOne dataset recorded for the project.
     """
     threading.Thread(
-        target=fiftyone_bridge.delete_dataset,
+        target=bridge_datasets.delete_dataset,
         args=(project_dir, project_id, recorded),
         name="activelabel-drop-dataset",
         daemon=True,

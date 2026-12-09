@@ -40,8 +40,9 @@ from activelabel.labels.attributes import clean_label, from_cvat_labels, specs_o
 from activelabel.labels.keypoints import check_schema, cvat_schema, infer_pairs
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import engine as sync_engine
+from activelabel.sync import apply as sync_apply
 from activelabel.sync import links
+from activelabel.sync import plan as sync_plan
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
 from activelabel.workspace.projects import Project, ProjectStore, clean_classes
@@ -603,7 +604,7 @@ def _import_with_tasks(
         store.update(
             project.id, task=plan.task, classes=clean_classes(names), attributes=attributes, **schema
         )
-        summary = sync_engine.make_plan(
+        summary = sync_plan.make_plan(
             store,
             project.id,
             "cvat",
@@ -616,7 +617,7 @@ def _import_with_tasks(
             remote_tasks=only,
         )
         progress.update(0, len(labels), "Downloading images")
-        applied = sync_engine.apply_plan(
+        applied = sync_apply.apply_plan(
             store, project.id, "cvat", settings, remote, summary["plan_id"], {}, None, progress
         )
         if not applied["tasks_imported"]:

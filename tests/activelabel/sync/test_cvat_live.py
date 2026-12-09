@@ -34,8 +34,10 @@ from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import engine, links
-from activelabel.sync.cvat_remote import CvatRemote
+from activelabel.sync import apply as sync_apply
+from activelabel.sync import links
+from activelabel.sync import plan as sync_plan
+from activelabel.sync.cvat.remote import CvatRemote
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask
 
@@ -207,7 +209,7 @@ def make_live(
 
 
 def plan(env: LiveEnv, **kw: Any) -> dict[str, Any]:
-    """Compare the project with CVAT (``engine.make_plan``).
+    """Compare the project with CVAT (``sync_plan.make_plan``).
 
     Args:
         env: the environment.
@@ -216,7 +218,7 @@ def plan(env: LiveEnv, **kw: Any) -> dict[str, Any]:
     Returns:
         The plan summary.
     """
-    return engine.make_plan(env.store, env.project.id, "cvat", env.settings, env.remote, progress(), **kw)
+    return sync_plan.make_plan(env.store, env.project.id, "cvat", env.settings, env.remote, progress(), **kw)
 
 
 def sync(env: LiveEnv, **kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -230,7 +232,7 @@ def sync(env: LiveEnv, **kw: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         ``(plan, result)``.
     """
     p = plan(env, **kw)
-    result = engine.apply_plan(
+    result = sync_apply.apply_plan(
         env.store, env.project.id, "cvat", env.settings, env.remote, p["plan_id"], {}, None, progress()
     )
     return p, result
@@ -246,7 +248,7 @@ def first_push(env: LiveEnv) -> dict[str, Any]:
         The apply result.
     """
     p = plan(env, create=True)
-    result = engine.apply_plan(
+    result = sync_apply.apply_plan(
         env.store, env.project.id, "cvat", env.settings, env.remote, p["plan_id"], {}, None, progress()
     )
     link = links.get_link(env.dir, "cvat") or {}

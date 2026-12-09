@@ -2,7 +2,7 @@ import pytest
 
 from activelabel.annotate.base import ToolError
 from activelabel.sync import registry
-from activelabel.sync.cvat_remote import CvatRemote
+from activelabel.sync.cvat.remote import CvatRemote
 
 
 def test_cvat_is_the_only_remote():

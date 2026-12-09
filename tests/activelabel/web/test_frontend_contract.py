@@ -380,7 +380,7 @@ def test_the_viewer_shows_the_class_of_a_classification_image():
 def test_the_sync_result_rows_are_counts_the_engine_sends_and_have_texts():
     """Each row of the result card reads a key of the apply result and has its text in both languages."""
     keys = re.findall(r"'(\w+)'", re.search(r"const RESULT_KEYS = \[(.*?)\];", JS, re.S).group(1))
-    engine_source = (SRC / "sync" / "engine.py").read_text(encoding="utf-8")
+    engine_source = "".join(path.read_text(encoding="utf-8") for path in sorted((SRC / "sync").glob("*.py")))
     for lang in ("pt", "en"):
         texts = json.loads((Path(i18n.__file__).parent / f"{lang}.json").read_text(encoding="utf-8"))
         assert not [k for k in keys if f"sync.res_{k}" not in texts], lang

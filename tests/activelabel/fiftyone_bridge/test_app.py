@@ -1,0 +1,189 @@
+"""app"""
+
+import socket
+import threading
+from types import SimpleNamespace
+
+import pytest
+from fiftyone_cases import FakeSession, Stuck, _boom, _not_connected, build, launch_holding_the_lock
+from fiftyone_isolation import free_port
+
+from activelabel.fiftyone_bridge import app, push
+from activelabel.labels.model import AnnotationSet
+from activelabel.labels.tasks import Task
+
+pytestmark = pytest.mark.integration
+
+
+def test_launch_app_returns_url(tmp_path, project):
+    """A free port of its own (#525): a fixed one may hold the App of another test run or a leftover one."""
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    port = free_port()
+    try:
+        url = app.launch_app(dataset, "curation - dark", port=port)
+        slug = "curation-dark"  # FiftyOne's slug of the view name
+        assert url == f"http://localhost:{port}/datasets/{dataset.name}?view={slug}"
+        assert dataset.has_workspace("ActiveLabel: distribuições")  # the charts workspace (#623)
+        assert app.launch_app(dataset, None, port=port) == f"http://localhost:{port}/datasets/{dataset.name}"
+    finally:
+        if app._session is not None:
+            app._drop_session(app._session)
+        app._session = None
+
+
+def test_within_returns_raises_and_times_out():
+    assert app.within(1, lambda: 3, "x") == 3
+    with pytest.raises(ValueError, match="boom"):
+        app.within(1, _boom, "x")
+    stuck = Stuck()
+    with pytest.raises(app.AppTimeout, match="did not answer within 0 s"):
+        app.within(0.1, stuck, "starting")
+    stuck.release.set()
+
+
+def test_a_hung_launch_fails_instead_of_waiting_for_ever(tmp_path, project, monkeypatch):
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    stuck = Stuck()
+    monkeypatch.setattr(app.fo, "launch_app", stuck)
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "port_answers", lambda port: False)
+    monkeypatch.setattr(app, "LAUNCH_TIMEOUT", 0.2)
+    with pytest.raises(app.AppTimeout):
+        app.launch_app(dataset)
+    assert stuck.calls == 1  # the next ports are not tried: they would hang the same way
+    stuck.release.set()
+
+
+@pytest.mark.parametrize("problem", ["stopped", "hung"])
+def test_a_dead_or_hung_session_is_dropped_and_a_new_app_started(
+    tmp_path, project, monkeypatch, problem, plugins
+):
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    hang = threading.Event() if problem == "hung" else None
+    old = FakeSession(5161, hang)
+    monkeypatch.setattr(app, "_session", old)
+    monkeypatch.setattr(app, "SWITCH_TIMEOUT", 0.2)
+    monkeypatch.setattr(app, "port_answers", lambda port: problem == "hung" and port == 5161)
+    monkeypatch.setattr(app, "_launched", {5161})
+    monkeypatch.setattr(app.fo, "launch_app", lambda target, port, remote: FakeSession(port))
+    url = app.launch_app(dataset)
+    assert plugins == ["plugins"]  # the App it starts loads ActiveLabel's plugins
+    assert old.closed and app._session is not old
+    assert url.startswith(f"http://localhost:{app._session.port}/datasets/")
+    if hang is not None:
+        hang.set()
+    app._session = None
+
+
+def test_launch_app_holds_the_session_lock(monkeypatch):
+    """Two light jobs may open FiftyOne at once (#813): the shared session is changed by one at a time."""
+    monkeypatch.setattr(app, "_launch_app", launch_holding_the_lock)
+    url = app.launch_app("dataset", None, port=5200, task=3, job=1)
+    assert url == "locked=True port=5200 task=3 job=1"
+    assert not app._session_lock.locked()
+
+
+def test_default_port_is_dedicated():
+    assert app.APP_PORT == 5161
+
+
+def test_launch_app_tries_next_port_when_busy(tmp_path, project, monkeypatch):
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    tried = []
+
+    class Fake:
+        def __init__(self, port):
+            self.port = port
+
+    def fake_launch(target, port, remote):
+        tried.append(port)
+        if port < 5163:
+            raise OSError("busy")
+        return Fake(port)
+
+    monkeypatch.setattr(app.fo, "launch_app", fake_launch)
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "port_answers", lambda port: False)
+    url = app.launch_app(dataset)
+    assert tried == [5161, 5162, 5163] and url == f"http://localhost:5163/datasets/{dataset.name}"
+    app._session = None
+
+
+def test_launch_app_never_joins_the_app_of_another_program(tmp_path, project, monkeypatch):
+    """#410: fo.launch_app connects to an App that already answers on the port (another database)."""
+    manifest = build(tmp_path, 1)
+    dataset = push.sync_dataset(project, manifest, None)
+    tried = []
+    monkeypatch.setattr(
+        app.fo, "launch_app", lambda target, port, remote: tried.append(port) or SimpleNamespace(port=port)
+    )
+    monkeypatch.setattr(app, "_session", None)
+    monkeypatch.setattr(app, "port_answers", lambda port: port == 5161)  # another program's App
+    url = app.launch_app(dataset)
+    assert tried == [5162] and url == f"http://localhost:5162/datasets/{dataset.name}"
+    app._session = None
+
+
+def test_port_answers_sees_a_listening_socket():
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        assert app.port_answers(server.getsockname()[1])
+
+
+def test_app_url_is_localhost():
+    assert app.app_url(SimpleNamespace(name="d"), None, 5161) == "http://localhost:5161/datasets/d"
+
+
+def test_a_refreshed_dataset_is_reloaded_in_the_open_app(tmp_path, project, monkeypatch):
+    """#699: after a refresh the App that shows the dataset reloads it, so the person does not press F5."""
+    manifest = build(tmp_path, 1)
+    labels = AnnotationSet(Task.DETECTION, ["cat"], {}, {})
+    dataset = push.sync_dataset(project, manifest, labels)
+    calls = []
+    session = SimpleNamespace(dataset=dataset, server_port=1, refresh=lambda: calls.append("refresh"))
+    monkeypatch.setattr(app, "_session", session)
+    monkeypatch.setattr(app, "port_answers", lambda port: True)
+    push.sync_dataset(project, manifest, labels)
+    assert calls == ["refresh"]
+    session.dataset = SimpleNamespace(name="another dataset")  # the App shows another dataset: left alone
+    assert app.refresh_app(dataset) is False and calls == ["refresh"]
+    session.dataset = dataset
+    monkeypatch.setattr(app, "port_answers", lambda port: False)  # the App is gone
+    assert app.refresh_app(dataset) is False and calls == ["refresh"]
+    monkeypatch.setattr(app, "port_answers", lambda port: True)
+    session.refresh = lambda: 1 / 0  # a failing App never fails the refresh of the dataset
+    assert app.refresh_app(dataset) is False
+    monkeypatch.setattr(app, "_session", None)
+    assert app.refresh_app(dataset) is False
+
+
+def test_show_sample_opens_the_image_window_of_the_running_app(monkeypatch, caplog):
+    """#807: a just started App drops the ``id`` of the address; the session's own sample opens the image."""
+    session = SimpleNamespace(sample_id=None)
+    monkeypatch.setattr(app, "_session", session)
+    assert app.show_sample("abc") is True and session.sample_id == "abc"
+    monkeypatch.setattr(app, "within", lambda seconds, action, what: action() or _not_connected())
+    assert app.show_sample("ghi") is True and session.sample_id == "ghi"  # no page yet: the state keeps it
+    monkeypatch.setattr(app, "within", lambda seconds, action, what: 1 / 0)
+    assert app.show_sample("def") is False and "could not open the image" in caplog.text
+    monkeypatch.setattr(app, "_session", None)
+    assert app.show_sample("abc") is False
+
+
+def test_the_port_of_a_session_is_its_server_port():
+    """A FiftyOne session has ``server_port``, not ``port``: reading ``port`` dropped the App every time."""
+    assert app._app_port(SimpleNamespace(server_port=5171)) == 5171
+    assert app._app_port(SimpleNamespace(port="5172")) == 5172
+
+
+def test_with_sample_adds_the_sample_to_the_query():
+    assert (
+        app.with_sample("http://localhost:5161/datasets/d", "abc")
+        == "http://localhost:5161/datasets/d?id=abc"
+    )
+    assert app.with_sample("http://localhost:5161/datasets/d?view=v", "abc").endswith("?view=v&id=abc")

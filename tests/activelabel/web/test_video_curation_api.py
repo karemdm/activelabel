@@ -3,11 +3,11 @@ import pytest
 from api_client import make_client
 from make_video import make_video
 
-from activelabel import fiftyone_bridge
 from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.curation import similarity, uniqueness
 from activelabel.curation.video_clips import THIN_REASON
+from activelabel.fiftyone_bridge import app, push
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.web import video_curation_api
@@ -187,16 +187,14 @@ def test_opening_the_videos_in_fiftyone_is_a_job(tmp_path, monkeypatch):
 def test_the_videos_job_opens_the_video_dataset(tmp_path, monkeypatch):
     _, state, _, _ = video_project(tmp_path)
     opened = []
-    monkeypatch.setattr(fiftyone_bridge, "sync_dataset", lambda *args, **kwargs: "frames")
-    monkeypatch.setattr(fiftyone_bridge, "publish_videos", lambda frames, manifest, annotations: "videos")
-    monkeypatch.setattr(
-        fiftyone_bridge, "launch_app", lambda dataset, view: opened.append((dataset, view)) or "url"
-    )
+    monkeypatch.setattr(push, "sync_dataset", lambda *args, **kwargs: "frames")
+    monkeypatch.setattr(push, "publish_videos", lambda frames, manifest, annotations: "videos")
+    monkeypatch.setattr(app, "launch_app", lambda dataset, view: opened.append((dataset, view)) or "url")
     run = video_curation_api._open_videos_job
     progress = Recorder()
     result = run(state.project(1), state.manifest(1), state.store.dir(1), "video - frames", progress)
     assert result == {"url": "url", "view": "video - frames", "step": "curation"}
     assert opened == [("videos", "video - frames")] and progress.calls[-1] == (100, None, None)
-    monkeypatch.setattr(fiftyone_bridge, "publish_videos", lambda frames, manifest, annotations: None)
+    monkeypatch.setattr(push, "publish_videos", lambda frames, manifest, annotations: None)
     with pytest.raises(CodedError, match="No stored video"):
         run(state.project(1), state.manifest(1), state.store.dir(1), None, Recorder())

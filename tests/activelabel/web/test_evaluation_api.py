@@ -23,7 +23,7 @@ def client(tmp_path, monkeypatch):
     """A project with 8 labelled images and a saved model m1 (fake workers; FiftyOne replaced)."""
     test_client, state, runner = saved_model_project(tmp_path)
     monkeypatch.setattr(evaluation_job.evaluation_fiftyone, "evaluate", lambda *args: dict(RESULT))
-    monkeypatch.setattr(evaluation_job.fiftyone_bridge, "sync_dataset", lambda *args: "dataset")
+    monkeypatch.setattr(evaluation_job.push, "sync_dataset", lambda *args: "dataset")
     monkeypatch.setattr(evaluation_job.fiftyone_runs, "record", lambda *args, **kwargs: "key")
     yield test_client, state
     runner.shutdown()

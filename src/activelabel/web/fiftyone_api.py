@@ -9,8 +9,9 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from activelabel import fiftyone_bridge
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
+from activelabel.fiftyone_bridge import app, push, views
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import (
@@ -58,14 +59,14 @@ def _open_fiftyone_job(
         ``{url, view, step}``: the address of the App and the view opened.
     """
     progress.update(done=0, total=PROGRESS_STEPS, message="Preparing the FiftyOne dataset")
-    dataset = fiftyone_bridge.sync_dataset(
+    dataset = push.sync_dataset(
         project,
         manifest,
         load_annotations(project_dir),
         on_progress=progress.share(0, DATASET_STEPS, "Preparing the FiftyOne dataset"),
     )
     progress.update(done=DATASET_STEPS + 5, message="Opening the FiftyOne App")
-    url = fiftyone_bridge.launch_app(dataset, view, task=task_id, job=job_no)
+    url = app.launch_app(dataset, view, task=task_id, job=job_no)
     progress.update(done=PROGRESS_STEPS)
     return {"url": url, "view": view or "", "step": "curation"}
 
@@ -114,11 +115,11 @@ def pull_exclusions(project_id: int, state: AppState = STATE) -> dict[str, int]:
     state.project(project_id)
     need_fiftyone()
     manifest = state.manifest(project_id)
-    dataset = fiftyone_bridge.existing_dataset(state.store.dir(project_id), project_id)
+    dataset = bridge_datasets.existing_dataset(state.store.dir(project_id), project_id)
     if dataset is None:
         raise ApiError(
             400,
             "fiftyone_not_opened",
             "Open the project in FiftyOne first, tag images with 'exclude', then try again.",
         )
-    return {"excluded": fiftyone_bridge.pull_exclusions(dataset, manifest)}
+    return {"excluded": views.pull_exclusions(dataset, manifest)}

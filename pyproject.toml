@@ -95,7 +95,7 @@ tag_regex = '^v(?P<version>\d+(?:\.\d+)*.*)$'
 where = ["src"]
 
 [tool.setuptools.package-data]
-activelabel = ["i18n/*.json", "web/templates/*.html", "web/static/**/*", "fiftyone_plugin/*/fiftyone.yml", "fiftyone_plugin/*/dist/*.js"]
+activelabel = ["i18n/*.json", "web/templates/*.html", "web/static/**/*", "fiftyone_bridge/plugin/*/fiftyone.yml", "fiftyone_bridge/plugin/*/dist/*.js"]
 
 # ---------------------------------------------------------------------------
 [tool.ruff]
@@ -118,7 +118,7 @@ ignore = [
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "ANN", "DOC"]
+"tests/**" = ["D", "ANN", "DOC", "F811"]  # F811: a fixture imported from tests/helpers is used as an argument
 
 [tool.ruff.lint.isort]
 known-first-party = ["activelabel"]

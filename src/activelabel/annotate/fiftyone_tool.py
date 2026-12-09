@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel import fiftyone_bridge
 from activelabel.annotate.base import Pulled, Sent, ToolError, ToolSettings, need_dataset
 from activelabel.annotate.fo_labels import labels_and_notes
 from activelabel.core.optional import F
+from activelabel.fiftyone_bridge import app, edits, fields
 from activelabel.labels.model import Label
 from activelabel.workspace.projects import Project
 
@@ -72,14 +72,14 @@ class FiftyOneTool:
             raise ToolError("None of these images is in the FiftyOne dataset.")
         dataset.save_view(name, view, overwrite=True)
         try:
-            url = fiftyone_bridge.launch_app(dataset, name)
+            url = app.launch_app(dataset, name)
         except OSError as exc:
             raise ToolError(str(exc)) from exc
         if len(view) == 1:  # one image: the App opens straight on it (in Annotate mode, see fiftyone_plugin)
             sample_id = view.first().id
-            url = fiftyone_bridge.with_sample(url, sample_id)
-            fiftyone_bridge.show_sample(sample_id)  # also when the App was just started (#807)
-        kept = len(fiftyone_bridge.edited_images(dataset, image_ids, project.task))
+            url = app.with_sample(url, sample_id)
+            app.show_sample(sample_id)  # also when the App was just started (#807)
+        kept = len(edits.edited_images(dataset, image_ids, project.task))
         return Sent([{"label": "FiftyOne", "url": url}], {"view": name}, kept=kept)
 
     def pull(
@@ -120,8 +120,8 @@ class FiftyOneTool:
         problems: dict[str, dict[str, int]] = {}
         view = dataset.match(F("image_id").is_in(list(wanted)))
         ids = view.values("image_id")
-        values = fiftyone_bridge.truth_values(view, project.task, fiftyone_bridge.fields_of(dataset))
-        predicted = fiftyone_bridge.prediction_values(view, project.task)
+        values = fields.truth_values(view, project.task, fields.fields_of(dataset))
+        predicted = fields.prediction_values(view, project.task)
         for image_id, value, pre in zip(ids, values, predicted, strict=True):
             if image_id in wanted:
                 reviewed, notes = labels_and_notes(value, project.task)
@@ -131,10 +131,10 @@ class FiftyOneTool:
                     notes[code] = notes.get(code, 0) + count
                 if notes:
                     problems[image_id] = notes
-        edited = fiftyone_bridge.edited_images(dataset, image_ids, project.task)
-        written = fiftyone_bridge.written_labels(dataset, image_ids)
-        tags = fiftyone_bridge.sample_tags(dataset, image_ids)
-        origins = fiftyone_bridge.label_origins(dataset, image_ids, project.task)
+        edited = edits.edited_images(dataset, image_ids, project.task)
+        written = edits.written_labels(dataset, image_ids)
+        tags = edits.sample_tags(dataset, image_ids)
+        origins = edits.label_origins(dataset, image_ids, project.task)
         return Pulled(out, edited, written, problems, tags, origins)
 
     def applied(
@@ -149,7 +149,7 @@ class FiftyOneTool:
             labels: the project labels after the apply, by image id.
         """
         if dataset is not None:
-            fiftyone_bridge.mark_applied(dataset, image_ids, project.task, labels)
+            edits.mark_applied(dataset, image_ids, project.task, labels)
 
     def discarded(
         self, dataset: Any, image_ids: list[str], project: Project, labels: dict[str, list[Label]]
@@ -163,7 +163,7 @@ class FiftyOneTool:
             labels: the project labels, by image id.
         """
         if dataset is not None:
-            fiftyone_bridge.restore_project_labels(dataset, image_ids, project.task, labels)
+            edits.restore_project_labels(dataset, image_ids, project.task, labels)
 
     def close(self, dataset: Any, settings: ToolSettings, ref: dict[str, Any]) -> None:
         """Delete the saved view.

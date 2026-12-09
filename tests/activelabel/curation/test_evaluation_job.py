@@ -6,10 +6,11 @@ import fiftyone as fo
 import pytest
 from training_fakes import saved_model_project, tmp_dirs, wait_for
 
-from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import evaluation_job, fiftyone_runs
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.models import ModelNotFound, ModelStore
@@ -52,7 +53,7 @@ def setup(project, monkeypatch):
     client, state, runner = project
     evaluate = FakeEvaluate()
     monkeypatch.setattr(evaluation_job.evaluation_fiftyone, "evaluate", evaluate)
-    monkeypatch.setattr(evaluation_job.fiftyone_bridge, "sync_dataset", lambda *args: "dataset")
+    monkeypatch.setattr(evaluation_job.push, "sync_dataset", lambda *args: "dataset")
     monkeypatch.setattr(
         evaluation_job.fiftyone_runs,
         "record",
@@ -382,7 +383,8 @@ def test_a_failure_recording_the_run_is_only_logged(setup, monkeypatch):
 def test_the_model_is_evaluated_in_fiftyone(project, monkeypatch):
     client, state, runner = project
     name = f"test-evaluation-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(fiftyone_bridge, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(bridge_datasets, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(push, "dataset_name", lambda project_dir, pid: name)
     start(state, runner)
     try:
         done = wait_for(finished(state), timeout=180)
@@ -467,7 +469,7 @@ def test_deleting_a_model_forgets_its_evaluation(setup, monkeypatch):
     client, state, runner, _ = setup
     forgotten = []
     monkeypatch.setattr(evaluation_job.optional, "FIFTYONE", True)
-    monkeypatch.setattr(evaluation_job.fiftyone_bridge, "existing_dataset", lambda *args: "dataset")
+    monkeypatch.setattr(evaluation_job.bridge_datasets, "existing_dataset", lambda *args: "dataset")
     monkeypatch.setattr(evaluation_job.evaluation_fiftyone, "forget", lambda *args: forgotten.append(args))
     start(state, runner)
     wait_for(finished(state))
@@ -480,7 +482,7 @@ def test_deleting_a_model_forgets_its_evaluation(setup, monkeypatch):
 def test_deleting_a_model_never_evaluated_leaves_fiftyone_alone(project, monkeypatch):
     opened = []
     monkeypatch.setattr(evaluation_job.optional, "FIFTYONE", True)
-    monkeypatch.setattr(evaluation_job.fiftyone_bridge, "existing_dataset", lambda *args: opened.append(args))
+    monkeypatch.setattr(evaluation_job.bridge_datasets, "existing_dataset", lambda *args: opened.append(args))
     _, state, _ = project
     evaluation_job.forget(state.store.dir(1), 1, 1)
     assert opened == []

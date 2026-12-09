@@ -11,9 +11,10 @@ from fiftyone.utils import cvat as fouc
 from import_fakes import FakeResp, FakeSession, make_images
 from sync_fakes import FakeRemote, box
 
-from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.core import optional
+from activelabel.fiftyone_bridge import app
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.importing import cvat_import as ci
@@ -22,7 +23,8 @@ from activelabel.jobs.jobs import Cancelled, Job, Progress
 from activelabel.labels.attributes import from_cvat_labels
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import engine, links, registry
+from activelabel.sync import links, registry
+from activelabel.sync import plan as sync_plan
 from activelabel.workspace.projects import ProjectStore
 from activelabel.workspace.tasks_store import TaskStore, jobs
 
@@ -360,7 +362,7 @@ def test_import_project_keeps_tasks_jobs_and_link(tasks_remote, tmp_path):
         str(tasks[1].id): {"remote_task": "11", "name": "t2", "jobs": {"1": "1101"}},
     }
     progress = Progress(Job("j", 0, "sync"), threading.Event())
-    plan = engine.make_plan(
+    plan = sync_plan.make_plan(
         store, result["project_id"], "cvat", SETTINGS, registry.get_remote("cvat"), progress
     )
     assert plan["tasks_new"] == [] and plan["tasks_create"] == [] and plan["tasks_delete"] == []
@@ -520,8 +522,8 @@ def test_a_project_imported_from_cvat_is_linked_and_opens_in_fiftyone_right_away
     tasks = client.get(f"/api/projects/{pid}/tasks").json()["tasks"]
     assert [t["remote"]["task"] for t in tasks] == ["10", "11"]  # each task opens in CVAT
     prefix = f"activelabel-import-test-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(bridge, "DATASET_PREFIX", prefix)
-    monkeypatch.setattr(bridge, "launch_app", lambda *args, **kwargs: "http://fake-app/datasets/x")
+    monkeypatch.setattr(bridge_datasets, "DATASET_PREFIX", prefix)
+    monkeypatch.setattr(app, "launch_app", lambda *args, **kwargs: "http://fake-app/datasets/x")
     try:
         sent = client.post(f"/api/projects/{pid}/annotate", json={"tool": "fiftyone", "scope": "all"})
         assert sent.status_code == 200, sent.text
@@ -831,7 +833,7 @@ def test_a_project_import_brings_the_attribute_definitions_and_the_values(cvat, 
         (lb.attributes or {} for labels in saved.images.values() for lb in labels), key=lambda v: sorted(v)
     )
     assert values == [{}, {"color": "blue", "lights": True}]  # defaults and unknown names are not kept
-    plan = engine.make_plan(
+    plan = sync_plan.make_plan(
         store,
         result["project_id"],
         "cvat",

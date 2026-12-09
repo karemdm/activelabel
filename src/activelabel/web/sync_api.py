@@ -12,7 +12,9 @@ from activelabel.annotate import credentials
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs.jobs import Progress
-from activelabel.sync import engine, links
+from activelabel.sync import apply as sync_apply
+from activelabel.sync import constants, links
+from activelabel.sync import plan as sync_plan
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
 from activelabel.web.errors import ApiError, tool_failure
@@ -193,7 +195,7 @@ def _plan_job(
         The saved comparison (id and summary of the differences).
     """
     try:
-        found = engine.make_plan(
+        found = sync_plan.make_plan(
             state.store,
             project_id,
             tool,
@@ -231,9 +233,9 @@ def plan(project_id: int, tool: str, body: PlanBody | None = None, state: AppSta
     state.project(project_id)
     _tool(tool)
     body = body or PlanBody()
-    if body.direction not in engine.DIRECTIONS:
+    if body.direction not in constants.DIRECTIONS:
         raise ApiError(400, "direction_invalid", "The direction must be both, pull or push.")
-    if body.scope not in engine.SCOPES:
+    if body.scope not in constants.SCOPES:
         raise ApiError(400, "scope_invalid", "The scope must be project, task or job.")
     if body.scope != "project" and body.task is None:
         raise ApiError(400, "task_required", "Choose the task.")
@@ -272,7 +274,7 @@ def _apply_job(
     Returns:
         The counts of what was applied.
     """
-    result = engine.apply_plan(
+    result = sync_apply.apply_plan(
         state.store,
         project_id,
         tool,
@@ -306,7 +308,7 @@ def discard(project_id: int, tool: str, plan_id: str, state: AppState = STATE) -
     """
     state.project(project_id)
     _tool(tool)
-    if not engine.discard_plan(state.store.dir(project_id), plan_id):
+    if not sync_plan.discard_plan(state.store.dir(project_id), plan_id):
         raise ApiError(
             404, "plan_not_found", "This comparison does not exist (it may be old). Synchronise again."
         )
@@ -331,7 +333,7 @@ def apply(
     """
     state.project(project_id)
     _tool(tool)
-    if engine.load_plan(state.store.dir(project_id), plan_id) is None:
+    if sync_plan.load_plan(state.store.dir(project_id), plan_id) is None:
         raise ApiError(
             404, "plan_not_found", "This comparison does not exist (it may be old). Synchronise again."
         )
@@ -340,7 +342,7 @@ def apply(
     remote = _remote(tool)
     body = body or ApplyBody()
     if body.default not in (None, "", "local", "remote") or any(
-        v not in engine.CHOICES for v in body.resolutions.values()
+        v not in constants.CHOICES for v in body.resolutions.values()
     ):
         raise ApiError(400, "resolution_invalid", "Resolutions and default must be 'local' or 'remote'.")
     job = partial(_apply_job, state, project_id, tool, settings, remote, plan_id, body)

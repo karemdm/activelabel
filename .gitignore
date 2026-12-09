@@ -7,7 +7,7 @@ __pycache__/
 build/
 dist/
 # the FiftyOne App plugins ship their script in dist/ (plain file, no build)
-!src/activelabel/fiftyone_plugin/*/dist/
+!src/activelabel/fiftyone_bridge/plugin/*/dist/
 # local data (images, projects) never goes to git
 workspace/
 !src/activelabel/workspace/
