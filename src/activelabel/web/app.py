@@ -56,6 +56,7 @@ from activelabel.web import (
     values_api,
     video_api,
     video_curation_api,
+    weights_cache_api,
 )
 from activelabel.web.access import TokenGate
 from activelabel.web.body_limit import MB, BodyLimit, upload_folders
@@ -207,6 +208,7 @@ def create_app(
     app.include_router(video_curation_api.router)
     app.include_router(queue_api.router)
     app.include_router(features_api.router)
+    app.include_router(weights_cache_api.router)
     app.include_router(storage_api.router)
     app.include_router(client_errors_api.router)
     app.include_router(diagnostics_api.router)

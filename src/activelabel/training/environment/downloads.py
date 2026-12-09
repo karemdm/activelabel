@@ -10,7 +10,7 @@ run's own folder, never to the temporary one, and caches outside ActiveLabel are
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -59,16 +59,19 @@ def downloaded(tmp: Path) -> list[dict[str, Any]]:
     return sorted(files, key=lambda f: str(f["name"]))
 
 
-def clean(tmp: Path, remove: Callable[[Path], None]) -> dict[str, Any]:
+def clean(tmp: Path, remove: Callable[[Path], None], cached: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
     """Measure the downloaded weights of a job, then delete its temporary folder.
 
     Args:
         tmp: the temporary folder of the job.
         remove: deletes a folder tree (``environment.remove_tree``: it logs instead of raising).
+        cached: the ``{name, bytes}`` of the weights the job put in the weights cache (#891), which survive it
+            but were still downloaded by this job (empty with the cache off, and for a job that found
+            everything it needed in the cache).
 
     Returns:
         ``{files, bytes, deleted}``: the weight files found, their total size and whether the folder is gone.
     """
-    files = downloaded(tmp)
+    files = sorted([*downloaded(tmp), *cached], key=lambda f: str(f["name"]))
     remove(tmp)
     return {"files": files, "bytes": sum(int(f["bytes"]) for f in files), "deleted": not tmp.exists()}

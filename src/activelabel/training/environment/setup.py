@@ -28,6 +28,7 @@ from typing import Any
 
 import psutil
 
+from activelabel.training.environment import weights_cache
 from activelabel.training.environment.licences import LicenceStore, licences_of_packages
 
 IS_WINDOWS = sys.platform == "win32"
@@ -463,6 +464,7 @@ def pip_commands(
     gpu: GpuInfo | None,
     platform_name: str | None = None,
     reinstall_torch: bool = False,
+    wheels: Path | None = None,
 ) -> list[list[str]]:
     """The ``pip install`` commands for ``packages``: PyTorch from its own index, the rest from PyPI.
 
@@ -473,6 +475,8 @@ def pip_commands(
         platform_name: ``sys.platform`` value; on ``darwin`` PyTorch comes from PyPI. Defaults to the
             current platform.
         reinstall_torch: add ``--force-reinstall`` to the PyTorch command (replace a CPU build by a CUDA one).
+        wheels: the offline mode's folder of wheels (#891): every command installs only from it
+            (``--no-index --find-links``), PyPI and the PyTorch index are not used.
 
     Returns:
         One command for the PyTorch packages (if any) and one for the others (if any).
@@ -480,11 +484,13 @@ def pip_commands(
     platform_name = platform_name or sys.platform
     packages = list(packages)
     base = [str(python), "-m", "pip", "install", "--disable-pip-version-check", "--no-input"]
+    if wheels is not None:
+        base += ["--no-index", "--find-links", str(wheels)]
     torch_like = [p for p in packages if _is_torch(p)]
     others = [p for p in packages if not _is_torch(p)]
     commands: list[list[str]] = []
     if torch_like:
-        if platform_name == "darwin":
+        if platform_name == "darwin" or wheels is not None:
             commands.append([*base, *torch_like])
         else:
             tag = cuda_tag(gpu.cuda) if gpu else None
@@ -723,6 +729,28 @@ class TrainingEnvironment:
             remove_tree(self.path)
             raise self._fail("Could not create the training environment")
 
+    def offline_wheels(self) -> Path | None:
+        """The folder pip installs from when the offline mode is on (``ACTIVELABEL_OFFLINE``, #891).
+
+        Returns:
+            The folder of wheels, or ``None`` when the offline mode is off.
+
+        Raises:
+            TrainingEnvError: ``offline_wheels_missing`` when the mode is on and the folder does not exist.
+        """
+        if not weights_cache.offline():
+            return None
+        folder = weights_cache.wheels_dir(self.workspace)
+        if not folder.is_dir():
+            raise TrainingEnvError(
+                f"Offline mode is on and the folder of wheels does not exist: {folder}. Put the wheels of "
+                f"the training packages there, or set {weights_cache.WHEELS_VAR} to their folder.",
+                "offline_wheels_missing",
+                folder=str(folder),
+                variable=weights_cache.WHEELS_VAR,
+            )
+        return folder
+
     def ensure(self, packages: Iterable[str], check: CheckFn, step: StepFn) -> None:
         """Create the environment if needed and install the missing packages at their pinned versions.
 
@@ -732,8 +760,8 @@ class TrainingEnvironment:
             step: function that receives the step code (``train_env_install:<packages>``).
 
         Raises:
-            TrainingEnvError: the environment could not be created, a package could not be installed, or a
-                package needs a newer Python (``PYTHON_FLOORS``).
+            TrainingEnvError: the environment could not be created, a package could not be installed, a
+                package needs a newer Python (``PYTHON_FLOORS``) or the offline mode has no folder of wheels.
             LicenceNotAccepted: a package needs a licence the person has not accepted (nothing is installed).
         """
         packages = list(packages)
@@ -750,8 +778,11 @@ class TrainingEnvironment:
             todo += [p for p in packages if _is_torch(p) and p not in todo]
         if not todo:
             return
+        wheels = self.offline_wheels()
         step("train_env_install:" + ",".join(todo))
-        for cmd in pip_commands(self.python(), [pin(p) for p in todo], gpu, reinstall_torch=swap):
+        for cmd in pip_commands(
+            self.python(), [pin(p) for p in todo], gpu, reinstall_torch=swap, wheels=wheels
+        ):
             check()
             if run_logged(cmd, self.log, check) != 0:
                 raise (

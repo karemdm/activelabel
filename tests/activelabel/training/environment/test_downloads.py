@@ -41,3 +41,12 @@ def test_the_one_letter_cache_folders_are_recorded_by_their_names(tmp_path: Path
         "yolo.pt",
     ]
     assert readable_name(Path("t")) == "t"  # a file named t at the top is not a cache folder
+
+
+def test_what_a_job_put_in_the_weights_cache_counts_as_downloaded(tmp_path: Path) -> None:
+    tmp = tmp_path / "job"
+    tmp.mkdir()
+    (tmp / "w.pt").write_bytes(b"x" * 7)
+    cached = [{"name": "cache/t/hub/r18.pth", "bytes": 5}]
+    report = clean(tmp, remove_tree, cached)
+    assert [f["name"] for f in report["files"]] == ["cache/t/hub/r18.pth", "w.pt"] and report["bytes"] == 12
