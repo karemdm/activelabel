@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.jobs.jobs import CANCELLED, DONE, FAILED
-from activelabel.training.models import EXPORT_FILES, ModelStore
-from activelabel.training.runs import RunBusy, RunNotFound, RunStore
+from activelabel.training.models.store import EXPORT_FILES, ModelStore
+from activelabel.training.runs.store import RunBusy, RunNotFound, RunStore
 from activelabel.workspace.backups import NAME as BACKUP_NAME
 from activelabel.workspace.projects import TRASH_PREFIX
 
