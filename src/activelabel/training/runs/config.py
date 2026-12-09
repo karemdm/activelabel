@@ -24,7 +24,7 @@ from activelabel.training.workers import imbalance
 MAX_GRID = 50
 #: from this number of trainings the new-run dialog warns that the run is close to the limit (#730)
 WARN_GRID = 40
-MODES = ("single", "grid", "random")
+MODES = ("single", "grid", "random", "replicas")
 KEYS = (
     "dataset",
     "dataset_fingerprint",
@@ -57,7 +57,8 @@ class RunConfig:
         models: the catalogue ids the grid varies as one more dimension (#730), in the order the run trains
             them; ``None`` when the run has one model.
         start: ``transfer``, ``finetune`` or ``scratch``.
-        mode: ``single``, ``grid`` or ``random`` (a random search, #968).
+        mode: ``single``, ``grid``, ``random`` (a random search, #968) or ``replicas`` (one configuration
+            trained with each seed of ``grid['seed']``, #965).
         params: hyperparameters set explicitly (the rest take the catalogue default).
         grid: hyperparameter name -> list of values (grid mode); ``start`` may be a grid key.
         search: ``{trials, seed, space}`` of a random search (:mod:`~activelabel.training.runs.search`);
@@ -214,12 +215,12 @@ class RunConfig:
         return values
 
     def is_composite(self) -> bool:
-        """True for a grid or random search or a run over every fold: it trains several children.
+        """True for a grid, random search, replicas or a run over every fold: it trains several children.
 
         Returns:
             Whether the run has children.
         """
-        return self.mode in ("grid", "random") or self.fold == "all"
+        return self.mode in ("grid", "random", "replicas") or self.fold == "all"
 
     def varied(self) -> list[str]:
         """The hyperparameters the combinations of this run vary, sorted.
@@ -325,7 +326,7 @@ def validate(
             models=instance,
         )
     if config.mode not in MODES:
-        raise ConfigError("mode_invalid", "The mode must be 'single', 'grid' or 'random'.")
+        raise ConfigError("mode_invalid", "The mode must be 'single', 'grid', 'random' or 'replicas'.")
     if config.start not in STARTS:
         raise ConfigError(
             "start_invalid", f"The start must be one of: {', '.join(STARTS)}.", choices=list(STARTS)
@@ -516,11 +517,11 @@ def _check_grid(models: list[ModelSpec], config: RunConfig) -> dict[str, list[An
         The checked lists, without the settings no model's library has (``ModelSpec.without``).
 
     Raises:
-        ConfigError: ``grid_seed_not_allowed`` for a list of seeds (the best of them would be an optimistic
-            metric), a name both fixed and a list, an empty list, a repeated value or a value not valid for
-            one of the models.
+        ConfigError: ``grid_seed_not_allowed`` for a list of seeds outside the replicas mode (the best of
+            them would be an optimistic metric), a name both fixed and a list, an empty list, a repeated value
+            or a value not valid for one of the models.
     """
-    if "seed" in config.grid:
+    if "seed" in config.grid and config.mode != "replicas":
         raise ConfigError(
             "grid_seed_not_allowed",
             "The seed cannot be a grid list: keeping the luckiest seed gives an optimistic metric. "
@@ -599,14 +600,22 @@ def _check_mode(mode: str, grid: dict[str, list[Any]], models: int) -> None:
     """Check that the mode matches the grid lists and the number of models.
 
     Args:
-        mode: ``single`` or ``grid``.
+        mode: ``single``, ``grid``, ``random`` or ``replicas``.
         grid: the checked grid lists.
         models: how many models the run trains.
 
     Raises:
         ConfigError: a single run with lists (``single_run_has_grid``) or with several models
-            (``single_run_has_models``), or a grid with neither (``grid_needs_lists``).
+            (``single_run_has_models``), a grid with neither (``grid_needs_lists``), or replicas without
+            two seeds or more as their only list (``replicas_need_seeds``) or with several models
+            (``replicas_one_model``).
     """
+    if mode == "replicas" and (list(grid) != ["seed"] or len(grid["seed"]) < 2):
+        raise ConfigError(
+            "replicas_need_seeds", "Replicas need a list of two seeds or more, and no other list."
+        )
+    if mode == "replicas" and models > 1:
+        raise ConfigError("replicas_one_model", "Replicas repeat one model: compare models in the grid mode.")
     if mode == "single" and grid:
         raise ConfigError(
             "single_run_has_grid", "A single run has no grid: use the grid mode or remove the lists."

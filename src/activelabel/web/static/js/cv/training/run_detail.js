@@ -6,7 +6,7 @@ import { lineChart } from '../line_chart.js';
 import { modelName } from '../model_picker.js';
 import { metricName, startName } from '../names.js';
 import { runLabels } from '../run_labels.js';
-import { partResults, toYaml } from './run_detail_tables.js';
+import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
 import { choiceName, datasetText, deviceOf, durationOf, effectiveBatch, paramName, paramText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
@@ -44,7 +44,7 @@ function configBlock(d, r) {
       row(t('tr.model'), Array.isArray(c.models) && c.models.length > 1 ? c.models.map((id) => modelText(d, id)).join(', ') : m ? modelName(m) : c.model),
       row(t('tr.dataset'), datasetText(r)),
       row(t('tr.start'), startName(c.start || r.start)),
-      row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
+      row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : c.mode === 'replicas' ? t('tr.replicas_row', { mode: t('tr.mode_replicas'), count: num(((c.grid || {}).seed || []).length) }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
       row(t('tr.select_metric'), metricName(c.metric || (m && m.default_metric) || '')),
       row(t('tr.device'), r.setup && r.setup.device ? '' : deviceOf(r)),   // else in "what the training used"
       row(t('tr.duration'), durationOf(r)),
@@ -96,7 +96,7 @@ function actionsBlock(d, r) {
   const save = !done ? null : r.model_number
     ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model', onclick: () => d.dlg.close() }, icon('star', 14), t('md.saved_as', { n: r.model_number }))
     : el('button', { type: 'button', class: 'btn small', 'data-act': 'save', disabled: r.has_weights === false || d.ctx.weightless.has(r.number), onclick: () => d.saveModel(r, d.refresh) }, t('md.save'));
-  return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.repeatButton(r));
+  return el('div', { class: 'tr-actions tr-detail-actions' }, save, r.config_error ? null : d.repeatButton(r), d.replicasButton(r));
 }
 
 function progressBlock(d, r) {
@@ -141,11 +141,14 @@ function trainingsBlock(d, r) {
   const kids = r.children || [];
   if (!kids.length) return null;
   const res = r.results || {};
+  /* replicas (#965) are one combination: each seed is listed with its value, their summary is in its own section */
+  const replicas = (r.config || {}).mode === 'replicas';
+  const ranked = replicas ? null : res.ranking;
   const metric = (r.config && r.config.metric) || res.metric || '';
   const names = Object.keys(kids[0].values || {});
-  const perCombo = kids.filter((c) => c.combo === kids[0].combo).length;
-  const sized = names.includes('model') && !!res.ranking;   // models compared: their size in millions of parameters
-  const rankedBy = (res.ranking && res.selection) || metric;   // several regression targets: their normalised error (#885)
+  const perCombo = replicas ? kids.filter((c) => (c.values || {}).seed === (kids[0].values || {}).seed).length : kids.filter((c) => c.combo === kids[0].combo).length;
+  const sized = names.includes('model') && !!ranked;   // models compared: their size in millions of parameters
+  const rankedBy = (ranked && res.selection) || metric;   // several regression targets: their normalised error (#885)
   const shown = d.childSel || (isActiveJob(r) ? r.current : r.best_child);
   /* the row whose curves are shown says so with a label, not a filled button (#336); the others offer theirs */
   const viewBtn = (id, label) => (shown === id
@@ -158,11 +161,11 @@ function trainingsBlock(d, r) {
     ...names.map((k) => el('th', { scope: 'col' }, columnName(k))),
     sized ? el('th', { scope: 'col' }, t('tr.params_m')) : null,
     perCombo > 1 ? el('th', { scope: 'col' }, t('tr.per_fold')) : null,
-    el('th', { scope: 'col' }, res.ranking && perCombo > 1 ? t('tr.mean_std', { m: metricName(rankedBy) }) : metricName(rankedBy)),
+    el('th', { scope: 'col' }, ranked && perCombo > 1 ? t('tr.mean_std', { m: metricName(rankedBy) }) : metricName(rankedBy)),
     el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, t('tr.curves'))));
   let rows;
-  if (res.ranking) {
-    rows = res.ranking.map((row) => {
+  if (ranked) {
+    rows = ranked.map((row) => {
       const ids = row.children || [];
       const scores = row.scores || {};
       const pick = ids.filter((id) => id in scores).sort((a, b) => scores[b] - scores[a])[0] || null;
@@ -190,14 +193,14 @@ function trainingsBlock(d, r) {
   const stopped = r.stopped_at ? kids.find((c) => c.id === r.stopped_at) : null;
   const notStarted = kids.filter((c) => c.status === 'skipped').length;
   return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-children' },
-    el('h3', { id: 'trd-children', class: 'section-title' }, res.ranking ? t('tr.ranking') : t('tr.trainings_title'),
+    el('h3', { id: 'trd-children', class: 'section-title' }, ranked ? t('tr.ranking') : t('tr.trainings_title'),
       res.partial ? el('span', { class: 'tr-badge partial', 'data-testid': 'tr-partial' }, icon('warning', 14), t('tr.partial')) : null),
-    el('p', { class: 'muted tr-note' }, res.ranking ? t(perCombo > 1 ? 'tr.ranking_help_folds' : 'tr.ranking_help', { k: perCombo }) : tn('tr.trainings', kids.length)),
+    el('p', { class: 'muted tr-note' }, ranked ? t(perCombo > 1 ? 'tr.ranking_help_folds' : 'tr.ranking_help', { k: perCombo }) : tn('tr.trainings', kids.length)),
     res.partial ? el('p', { class: 'tr-note', 'data-testid': 'tr-partial-help' }, t('tr.partial_help')) : null,
     stopped ? el('p', { class: 'tr-form-error', role: 'status', 'data-testid': 'tr-stopped' }, icon('error', 16),
       el('span', null, tn('tr.stopped_at', notStarted, { name: childLabel(d, stopped), n: notStarted }), stopped.error ? ` ${jobFailure(stopped)}` : '')) : null,
     el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table tr-rank' },
-      el('caption', { class: 'sr-only' }, res.ranking ? t('tr.ranking') : t('tr.trainings_title')),
+      el('caption', { class: 'sr-only' }, ranked ? t('tr.ranking') : t('tr.trainings_title')),
       el('thead', null, head), el('tbody', null, ...rows))));
 }
 
@@ -268,7 +271,7 @@ function render(d) {
       el('h2', null, t('tr.detail_title', { n: r.number })),
       d.badge(r),
       el('button', { type: 'button', class: 'icon-btn', 'data-act': 'close', 'aria-label': t('common.close'), onclick: () => d.dlg.close() }, icon('close', 18))),
-    d.labels.node, actionsBlock(d, r), progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), viewingNote(d, r), chartsBlock(d, view), resultsBlock(d, view), setupBlock(view), configBlock(d, r)));
+    d.labels.node, actionsBlock(d, r), progressBlock(d, r), d.alertsBlock(r), trainingsBlock(d, r), replicasTable((r.results || {}).replicas), viewingNote(d, r), chartsBlock(d, view), resultsBlock(d, view), setupBlock(view), configBlock(d, r)));
   d.body.scrollTop = top;
   const text = phaseText(r);
   if (text !== d.lastLive) { d.lastLive = text; d.live.textContent = text; }
@@ -290,7 +293,7 @@ async function read(d) {
  * Opens the detail dialog of a run and keeps it up to date while the run is going.
  * @param {object} env What the Training step gives the dialog: `ctx`, `projectId`, `modelOf`, `load` and the
  *   blocks and actions it shares with the cards (`configError`, `warningsBlock`, `alertsBlock`, `runError`,
- *   `repeatButton`, `saveModel`, `badge`, `keepFocus`).
+ *   `repeatButton`, `replicasButton`, `saveModel`, `badge`, `keepFocus`).
  * @param {number} number The run.
  * @param {string} [section] The id of the heading to show first (the alerts badge of a card opens the details at the alerts).
  * @returns {void}

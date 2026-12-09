@@ -16,7 +16,7 @@ import { decimalSign, listSeparator, parseNumber, splitNumbers, num, t, tr } fro
  *   minimum and a maximum), or the text of what is wrong.
  */
 export function readParam(fm, spec) {
-  const grid = fm.st.mode !== 'single';   // a grid or a random search: the field takes several values
+  const grid = fm.st.mode === 'grid' || fm.st.mode === 'random';   // the field takes several values
   const name = spec.name;
   if (spec.kind === 'bool') return { list: [!!fm.st.vals[name]] };
   if (spec.kind === 'choice') {
@@ -79,7 +79,7 @@ export function fieldText(value, grid) {
 }
 
 function paramField(fm, spec) {
-  const grid = fm.st.mode !== 'single';
+  const grid = fm.st.mode === 'grid' || fm.st.mode === 'random';
   const name = spec.name;
   const id = `tr-p-${name}`;
   const err = el('p', { class: 'tr-err', id: `${id}-err` });

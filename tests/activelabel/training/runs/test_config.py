@@ -460,3 +460,35 @@ def test_random_search_errors(kw, code):
     with pytest.raises(ConfigError) as error:
         validate(_cfg(**kw), "classification")
     assert error.value.code == code
+
+
+def test_replicas_train_one_configuration_with_each_seed():
+    """#965: the seeds are the one list of the replicas mode; the run trains them as one combination."""
+    checked = validate(_cfg(mode="replicas", params={"lr": 0.01}, grid={"seed": [3, 4, 5]}), "classification")
+    assert checked.grid == {"seed": [3, 4, 5]} and checked.is_composite() and checked.varied() == ["seed"]
+    children = checked.children(0)
+    assert [c.params["seed"] for c in children] == [3, 4, 5]
+    assert all(c.mode == "single" and c.params["lr"] == 0.01 for c in children)
+    assert RunConfig.from_yaml(checked.to_yaml()) == checked
+    folded = validate(_cfg(mode="replicas", fold="all", grid={"seed": [1, 2]}), "classification", folds=3)
+    assert len(folded.children(3)) == 6
+    with pytest.raises(ConfigError) as error:
+        validate(_cfg(mode="replicas", fold="all", grid={"seed": list(range(20))}), "classification", folds=3)
+    assert error.value.code == "grid_too_big" and error.value.params["total"] == 60
+
+
+@pytest.mark.parametrize(
+    "kw, code",
+    [
+        ({"grid": {"seed": [1]}}, "replicas_need_seeds"),
+        ({"grid": {}}, "replicas_need_seeds"),
+        ({"grid": {"seed": [1, 2], "lr": [0.1, 0.01]}}, "replicas_need_seeds"),
+        ({"grid": {"seed": [1, 1]}}, "grid_list_repeats"),
+        ({"params": {"seed": 1}, "grid": {"seed": [1, 2]}}, "param_fixed_and_grid"),
+        ({"grid": {"seed": [1, 2]}, "models": ["resnet18", "resnet34"]}, "replicas_one_model"),
+    ],
+)
+def test_replicas_errors(kw, code):
+    with pytest.raises(ConfigError) as error:
+        validate(_cfg(mode="replicas", **kw), "classification")
+    assert error.value.code == code

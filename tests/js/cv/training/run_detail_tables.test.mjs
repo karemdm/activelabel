@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { confusionTable, perClassTable, partResults, toYaml } = await import('../../../../src/activelabel/web/static/js/cv/training/run_detail_tables.js');
+const { confusionTable, perClassTable, partResults, replicasTable, toYaml } = await import('../../../../src/activelabel/web/static/js/cv/training/run_detail_tables.js');
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -54,4 +54,19 @@ test('partResults: the test metric with its 95 % interval and the line that expl
   const old = partResults({ accuracy: 0.8, images: 40 });   // a result made before the interval
   assert.equal(old.querySelector('.tr-stat-ci'), null);
   assert.equal(old.querySelector('.tr-ci-note'), null);
+});
+
+test('replicasTable: the mean, the 95 % interval, the deviation and the value per seed of each metric', () => {
+  assert.equal(replicasTable(null), null);
+  assert.equal(replicasTable({ seeds: [], val: {}, test: {} }), null);
+  assert.equal(replicasTable({ seeds: [1], val: {}, test: {} }), null);
+  const acc = { n: 2, mean: 0.7, sd: 0.1, low: 0.6, high: 0.8, values: [0.8, 0.6] };
+  const box = replicasTable({ seeds: [1, 2], val: { accuracy: acc }, test: { accuracy: { n: 1, mean: 0.5, sd: null, low: null, high: null, values: [0.5] } } });
+  assert.match(box.textContent, /1, 2/);
+  const rows = [...box.querySelectorAll('tbody tr')].map((r) => [...r.children].map((c) => c.textContent));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0][2], '0.700');
+  assert.match(rows[0][3], /0\.6.*0\.8/);
+  assert.equal(rows[0][5], '0.800 · 0.600');
+  assert.deepEqual(rows[1].slice(3, 5), ['—', '—']);
 });

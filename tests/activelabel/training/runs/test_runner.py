@@ -164,7 +164,9 @@ def test_grid_search_ranks_and_keeps_best_weights(setup):
     results = store.results(n)
     assert [r["combo"] for r in results["ranking"]] == [2, 3, 1] and results["best_combo"] == 2
     assert results["ranking"][0]["rank"] == 1 and results["ranking"][0]["std"] == 0.0
-    assert results["val"] == {"accuracy": 0.9} and results["metric"] == "accuracy"
+    assert (
+        results["val"] == {"accuracy": 0.9} and results["metric"] == "accuracy" and "replicas" not in results
+    )
     assert (store.path(n) / "best.pt").exists() and (store.path(n) / "last.pt").exists()
     assert not list(store.path(n).glob("c*/*.pt"))
     assert [m["epoch"] for m in store.metrics(n)] == [1, 2] == [m["epoch"] for m in store.metrics(n, "c1")]
@@ -1140,3 +1142,21 @@ def test_a_grid_whose_model_left_the_catalogue_fails(setup):
     runner.enqueue(1, n)
     run = wait_for(finished(store, n))
     assert run["status"] == "failed" and "gone-model" in run["error"]
+
+
+def test_replicas_keep_the_best_seed_and_summarise_every_seed(setup):
+    """#965: one combination of three seeds; its mean and 95 % interval are in the run's results."""
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = composite(state, mode="replicas", params={"epochs": 1, "score": 0.6}, grid={"seed": [4, 5, 6]})
+    runner.enqueue(1, n)
+    run = wait_for(finished(store, n))
+    assert run["status"] == "done", run
+    assert [c["combo"] for c in run["children"]] == [1, 1, 1] and run["best_child"] in ("c1", "c2", "c3")
+    results = store.results(n)
+    assert results["replicas"]["seeds"] == [4, 5, 6] and len(results["ranking"]) == 1
+    accuracy = results["replicas"]["val"]["accuracy"]
+    assert (
+        accuracy["n"] == 3 and accuracy["mean"] == pytest.approx(0.6) and accuracy["sd"] == pytest.approx(0.0)
+    )
+    assert (store.path(n) / "best.pt").exists() and not list(store.path(n).glob("c*/*.pt"))

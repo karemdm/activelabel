@@ -10,6 +10,7 @@ import { metricName, startName } from './names.js';
 import { staleCount } from './split_math.js';
 import { openNewRun } from './training/new_run.js';
 import { openRunDetail } from './training/run_detail.js';
+import { REPLICAS } from './training/new_run_replicas.js';
 import { datasetText, deviceOf, durationOf, fmtDuration, fmtScore, fmtVal, percentOf, phaseText } from './training/run_format.js';
 import { api, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal } from '../shell/dialogs.js';
@@ -67,7 +68,7 @@ export function trainingPanel(page) {
   fm.alertText = (a) => tr(`tr.alert.${a.code}`, a.code, { ...errorParams(a.params), ...(a.params && a.params.metric ? { metric: metricName(a.params.metric) } : {}) });
   fm.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
   /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
-  fm.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && r.mode !== 'grid' && r.fold !== 'all';
+  fm.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !['grid', 'random', 'replicas'].includes(r.mode) && r.fold !== 'all';
   // ---------------------------------------------------------------- the runs as a table, or as cards (#866)
   fm.VIEW_KEY = 'al-runs-view';
   fm.view = 'table';
@@ -119,7 +120,7 @@ function stage1(fm) {
   // ---------------------------------------------------------------- run detail
   /* `section`: the id of the heading to show first (the alerts badge of a card opens the details at the alerts) */
   fm.openDetail = (number, section = '') => openRunDetail({
-    ctx: fm.ctx, projectId: fm.projectId, modelOf: fm.modelOf, load: fm.load, configError: fm.configError, warningsBlock: (...args) => warningsBlock(fm, ...args), alertsBlock: (...args) => alertsBlock(fm, ...args), runError: fm.runError, repeatButton: (...args) => repeatButton(fm, ...args), saveModel: (...args) => saveModel(fm, ...args), badge: (...args) => badge(fm, ...args), keepFocus: (...args) => keepFocus(fm, ...args),
+    ctx: fm.ctx, projectId: fm.projectId, modelOf: fm.modelOf, load: fm.load, configError: fm.configError, warningsBlock: (...args) => warningsBlock(fm, ...args), alertsBlock: (...args) => alertsBlock(fm, ...args), runError: fm.runError, repeatButton: (...args) => repeatButton(fm, ...args), replicasButton: (...args) => replicasButton(fm, ...args), saveModel: (...args) => saveModel(fm, ...args), badge: (...args) => badge(fm, ...args), keepFocus: (...args) => keepFocus(fm, ...args),
   }, number, section);
   // ---------------------------------------------------------------- assemble
   fm.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'tr-new', onclick: once(() => fm.openNew(fm.newBtn)) }, icon('plus', 16), t('tr.new'));
@@ -222,7 +223,7 @@ function runCard(fm, r, lead = false) {
   const pct = percentOf(r);
   const id = `run-${r.number}`;
   const best = r.best && r.best.value != null ? `${metricName(metric)} ${fmtVal(r.best.value)}${isBestFold(r) ? ` (${t('tr.mean_of_folds')})` : ''}` : '';
-  const meta = r.config_error ? [] : [datasetText(r), startName(r.start), r.mode === 'grid' ? t('tr.mode_grid') : null, r.trainings ? tn('tr.trainings', r.trainings) : null].filter(Boolean);
+  const meta = r.config_error ? [] : [datasetText(r), startName(r.start), ['grid', 'random', 'replicas'].includes(r.mode) ? t(`tr.mode_${r.mode}`) : null, r.trainings ? tn('tr.trainings', r.trainings) : null].filter(Boolean);
   const facts = [durationOf(r), deviceOf(r)].filter(Boolean);
   const act = (name, label, fn, cls = '') => el('button', { type: 'button', class: `btn small ${cls}`, 'data-act': name, onclick: fn }, label);
   const noWeights = r.status === 'done' && !r.model_number && (r.has_weights === false || fm.ctx.weightless.has(r.number));
@@ -472,11 +473,18 @@ function repeatButton(fm, r) {
   const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'again', title: t('tr.repeat_help'), onclick: once(() => repeatRun(fm, r, button)) }, t('tr.reproduce'));
   return button;
 }
-async function repeatRun(fm, r, trigger) {
+/* "Repeat with N seeds" (#965): the same dialog in the replicas mode, the run's seed first */
+function replicasButton(fm, r) {
+  if (r.status !== 'done' || r.config_error || r.mode !== 'single') return null;
+  const button = el('button', { type: 'button', class: 'btn small', 'data-act': 'replicas', title: t('tr.replicas_repeat_help'),
+    onclick: once(() => repeatRun(fm, r, button, { mode: 'replicas', replicas: REPLICAS.preset })) }, t('tr.replicas_repeat', { count: num(REPLICAS.preset) }));
+  return button;
+}
+async function repeatRun(fm, r, trigger, change = {}) {
   let run;
   try { run = await api('GET', `/projects/${fm.projectId}/runs/${r.number}`); } catch (err) { toastError(err); return; }
   if (!run.config) { toast(t('tr.config_error'), 'error'); return; }
-  await fm.openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto', packages: run.packages });
+  await fm.openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto', packages: run.packages, ...change });
 }
 function saveModel(fm, r, onSaved = null) {
   const spec = fm.modelOf(r.model);
