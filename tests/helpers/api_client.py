@@ -16,6 +16,7 @@ from activelabel.web.api.curation import text_search as text_search_api
 from activelabel.web.api.curation import uniqueness as uniqueness_api
 from activelabel.web.api.curation import video as video_curation_api
 from activelabel.web.api.data import annotate as annotate_api
+from activelabel.web.api.data import annotate_tools as annotate_tools_api
 from activelabel.web.api.data import annotations as annotations_api
 from activelabel.web.api.data import datasets as datasets_api
 from activelabel.web.api.data import fiftyone as fiftyone_api
@@ -57,6 +58,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     app.include_router(curation_api.router)
     app.include_router(fiftyone_api.router)
     app.include_router(annotate_api.router)
+    app.include_router(annotate_tools_api.router)
     app.include_router(backups_api.router)
     app.include_router(datasets_api.router)
     app.include_router(import_api.router)

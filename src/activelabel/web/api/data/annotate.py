@@ -1,10 +1,9 @@
-"""HTTP API of annotation in external tools (see docs/ANNOTATION.md)."""
+"""HTTP API of the edit sessions in external tools: send, pull, apply, undo (see docs/ANNOTATION.md)."""
 
 from __future__ import annotations
 
 import hashlib
 import logging
-from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -14,37 +13,31 @@ from pydantic import BaseModel
 
 from activelabel.annotate import credentials, edited, sessions
 from activelabel.annotate import diff as diffing
-from activelabel.annotate.base import TOOLS, Pulled, ToolError, ToolSettings
-from activelabel.annotate.registry import get_tool
+from activelabel.annotate.base import Pulled, ToolError, ToolSettings
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
-from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, read_json, write_json
-from activelabel.fiftyone_bridge import datasets as bridge_datasets
-from activelabel.fiftyone_bridge import push
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash
-from activelabel.sync.registry import get_remote
-from activelabel.web.core.errors import ApiError, bad_request, tool_failure
+from activelabel.web.api.data.annotate_tools import (
+    SESSION_TOOLS,
+    _session_tool,
+    _settings,
+    _tool,
+    _tool_name,
+    open_dataset,
+    prepare_dataset,
+)
+from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace import backups
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import TaskNotFound, TaskStore
 
 router = APIRouter(prefix="/api")
-SESSION_TOOLS = ("fiftyone",)  # the tools that open edit sessions (CVAT is reviewed through the sync)
 STATE = Depends(get_state)
 log = logging.getLogger(__name__)
-
-
-# -- bodies -------------------------------------------------------------------
-class ToolBody(BaseModel):
-    """Body of PUT /annotation-tools/{tool}. A missing ``secret`` keeps the stored one."""
-
-    url: str = ""
-    username: str = ""
-    secret: str | None = None
 
 
 class PrefsBody(BaseModel):
@@ -62,131 +55,6 @@ class SendBody(BaseModel):
     issue: str = ""
     task: int | None = None  # scope "task": the task whose active images are sent
     job: int | None = None  # scope "task": only this job of the task
-
-
-# -- dataset access (replaced in tests, FiftyOne is slow to start) --------------
-def prepare_dataset(
-    project: Project, state: AppState, on_progress: Callable[[int, int], None] | None = None
-) -> Any:
-    """Refresh the project's FiftyOne dataset from the project and return it.
-
-    Args:
-        project: The project to refresh the dataset of.
-        state: The shared state of the application.
-        on_progress: Called with ``(images handled, images in all)`` while the dataset is refreshed.
-
-    Returns:
-        The FiftyOne dataset of the project.
-    """
-    manifest = state.manifest(project.id)
-    annotations = load_annotations(state.store.dir(project.id))
-    return push.sync_dataset(project, manifest, annotations, on_progress)
-
-
-def open_dataset(project: Project, state: AppState) -> Any:
-    """The project's FiftyOne dataset (None when it does not exist).
-
-    Args:
-        project: The project.
-        state: The shared state of the application.
-
-    Returns:
-        The FiftyOne dataset, or ``None`` when the project has none.
-    """
-    return bridge_datasets.existing_dataset(state.store.dir(project.id), project.id)
-
-
-# -- helpers ------------------------------------------------------------------
-def _tool_name(tool: str) -> str:
-    """The name of a known annotation tool, or HTTP 404.
-
-    Args:
-        tool: Name of the tool.
-
-    Returns:
-        The same name, when it is a known annotation tool.
-    """
-    if tool not in TOOLS:
-        raise ApiError(404, "tool_unknown", f"Unknown annotation tool '{tool}'.", tool=tool)
-    return tool
-
-
-def _settings(state: AppState, tool: str) -> ToolSettings:
-    """The saved settings of a tool, or HTTP 400 when it is not configured.
-
-    Args:
-        state: The shared state of the application.
-        tool: Name of the tool.
-
-    Returns:
-        The saved settings of the tool, when it is configured.
-    """
-    settings = credentials.load_settings(state.settings.workspace, tool)
-    if not credentials.is_configured(settings):
-        raise ApiError(
-            400, "tool_not_configured", f"Configure {tool} first (URL, user, password/token).", tool=tool
-        )
-    return settings
-
-
-def _tool(name: str) -> Any:
-    """The adapter of a tool, or an HTTP error when it cannot be created.
-
-    Args:
-        name: Name of the tool.
-
-    Returns:
-        The tool adapter.
-
-    Raises:
-        ApiError: 501 ``fiftyone_not_installed`` (the light install, #218), or 400 with the tool's code.
-        HTTPException: 400 for a problem without a code.
-    """
-    try:
-        return get_tool(name)
-    except ToolError as exc:
-        if exc.code:  # keep the code: the interface says it in its own language (it was English before)
-            status = 501 if exc.code == "fiftyone_not_installed" else 400
-            raise ApiError(status, exc.code, str(exc), **exc.params) from exc
-        raise HTTPException(400, str(exc)) from exc
-
-
-def _session_tool(name: str) -> Any:
-    """The tool of an edit session.
-
-    Args:
-        name: Name of the tool of the session.
-
-    Returns:
-        The tool adapter.
-
-    Raises:
-        ApiError: ``tool_unsupported`` (400) for a session of a tool that has no edit sessions any more
-            (CVAT: workspaces made before that may still hold such sessions; they can only be closed).
-    """
-    if name not in SESSION_TOOLS:
-        raise ApiError(
-            400,
-            "tool_unsupported",
-            f"Sessions of '{name}' are no longer supported: close this session.",
-            tool=name,
-        )
-    return _tool(name)
-
-
-def _remote(tool: str) -> Any:
-    """The remote project adapter of a tool, or HTTP 400 when it cannot be created.
-
-    Args:
-        tool: Name of the remote tool.
-
-    Returns:
-        The remote project adapter of the tool.
-    """
-    try:
-        return get_remote(tool)
-    except ToolError as exc:
-        raise ApiError(400, "tool_error", str(exc), tool=tool, reason=str(exc)) from exc
 
 
 def _session(state: AppState, project_id: int, session_id: str) -> dict[str, Any]:
@@ -262,90 +130,6 @@ def _pulled_file(state: AppState, project_id: int, session_id: str) -> Path:
         Path of the file that holds the annotations read back for the session.
     """
     return sessions.session_dir(state.store.dir(project_id), session_id) / "pulled.json"
-
-
-# -- tools --------------------------------------------------------------------
-@router.get("/annotation-tools")
-def list_tools(state: AppState = STATE) -> list[dict[str, Any]]:
-    """Every tool with its settings (no secrets).
-
-    Args:
-        state: The shared state of the application.
-
-    Returns:
-        Every tool with its settings, without secrets.
-    """
-    return [credentials.public_view(credentials.load_settings(state.settings.workspace, t)) for t in TOOLS]
-
-
-@router.put("/annotation-tools/{tool}")
-def save_tool(tool: str, body: ToolBody, state: AppState = STATE) -> dict[str, Any]:
-    """Save URL and user (and the secret, in the system keyring, when given).
-
-    Args:
-        tool: Name of the annotation tool.
-        body: The URL, user and (optionally) the new secret.
-        state: The shared state of the application.
-
-    Returns:
-        The settings of the tool, without the secret.
-    """
-    _tool_name(tool)
-    if tool != "fiftyone" and not body.url.strip():
-        raise ApiError(400, "url_required", "Give the URL of the tool.")
-    try:
-        settings = credentials.save_settings(
-            state.settings.workspace, tool, body.url, body.username, body.secret or None
-        )
-    except (ToolError, CodedError) as exc:
-        raise bad_request(exc) from exc
-    return credentials.public_view(settings)
-
-
-@router.post("/annotation-tools/{tool}/test")
-def test_tool(tool: str, state: AppState = STATE) -> dict[str, Any]:
-    """Check the connection and login.
-
-    Args:
-        tool: Name of the annotation tool.
-        state: The shared state of the application.
-
-    Returns:
-        ``{ok, message}``: whether the connection and login worked, and a readable text. For CVAT also
-        ``code`` and ``params``: ``test_connected`` (with ``url`` and ``user``) or the code of the failure.
-    """
-    _tool_name(tool)
-    settings = _settings(state, tool)
-    try:
-        checker = _remote(tool) if tool == "cvat" else _tool(tool)
-        message = checker.check(settings)
-    except ToolError as exc:
-        failure = tool_failure(exc, tool)
-        return {"ok": False, "message": str(exc), "code": failure.code, "params": failure.params}
-    if tool == "cvat":
-        return {
-            "ok": True,
-            "message": message,
-            "code": "test_connected",
-            "params": {"url": settings.url.rstrip("/"), "user": settings.username},
-        }
-    return {"ok": True, "message": message}
-
-
-@router.delete("/annotation-tools/{tool}")
-def forget_tool(tool: str, state: AppState = STATE) -> dict[str, bool]:
-    """Forget the settings and the secret of a tool.
-
-    Args:
-        tool: Name of the annotation tool.
-        state: The shared state of the application.
-
-    Returns:
-        ``{removed: true}``.
-    """
-    _tool_name(tool)
-    credentials.forget(state.settings.workspace, tool)
-    return {"removed": True}
 
 
 # -- sessions -----------------------------------------------------------------
