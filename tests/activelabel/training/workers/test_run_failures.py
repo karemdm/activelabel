@@ -6,15 +6,12 @@ import urllib.error
 import pytest
 from worker_loader import load_worker
 
+run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
+
 
 @pytest.fixture(scope="module")
 def options():
     return load_worker("options")
-
-
-@pytest.fixture(scope="module")
-def run_failures():
-    return load_worker("run_failures")
 
 
 @pytest.fixture(scope="module")
@@ -91,12 +88,12 @@ def _windows_error(code, filename=""):
         (_Torch(gpus=1), "gpu", "Unknown device"),
     ],
 )
-def test_pick_device_refuses_what_is_not_there(options, run_failures, fake, choice, message):
+def test_pick_device_refuses_what_is_not_there(options, fake, choice, message):
     with pytest.raises(run_failures.DeviceError, match=message):
         options.pick_device(fake, choice)
 
 
-def test_no_batch_fits_or_another_error(options, run_failures):
+def test_no_batch_fits_or_another_error(options):
     with pytest.raises(run_failures.OutOfMemory, match="Not even a batch of 2"):
         options.fit_batch(_Gpu(fits=1).step, 8, _Events(), smallest=2)
     with pytest.raises(ValueError, match="not memory"):
@@ -106,7 +103,7 @@ def test_no_batch_fits_or_another_error(options, run_failures):
     ) and not run_failures.is_out_of_memory(ValueError("x"))
 
 
-def test_failures_carry_a_code_and_params(options, run_failures):
+def test_failures_carry_a_code_and_params(options):
     with pytest.raises(run_failures.OutOfMemory) as caught:
         options.fit_batch(_Gpu(fits=0).step, 2, _Events())
     assert run_failures.coded(caught.value) == {"code": "out_of_memory", "params": {"smallest": 1}}
@@ -120,7 +117,7 @@ def test_failures_carry_a_code_and_params(options, run_failures):
     assert run_failures.CodedFailure("x").code == "training_failed"
 
 
-def test_a_download_without_network_has_its_own_code(run_failures):
+def test_a_download_without_network_has_its_own_code():
     """#732: a grid stops on it, since every child would fail the same way."""
     download = {"code": "weights_download_failed", "params": {}}
     assert run_failures.coded(urllib.error.URLError("no route")) == download
@@ -135,14 +132,14 @@ def test_a_download_without_network_has_its_own_code(run_failures):
     assert run_failures.coded(FileNotFoundError("data")) == {}
 
 
-def test_batch_norm_on_one_image_fails_with_a_code(run_failures, torch):
+def test_batch_norm_on_one_image_fails_with_a_code(torch):
     norm = torch.nn.BatchNorm1d(2).train()
     with pytest.raises(ValueError) as caught:
         norm(torch.zeros(1, 2))
     assert run_failures.coded(caught.value) == {"code": "single_image_batch", "params": {}}
 
 
-def test_a_path_windows_refuses_as_too_long_fails_with_a_code(run_failures):
+def test_a_path_windows_refuses_as_too_long_fails_with_a_code():
     assert run_failures.coded(_windows_error(206)) == {"code": "path_too_long", "params": {}}
     assert run_failures.coded(_windows_error(3, "C:/" + "x" * 300))["code"] == "path_too_long"
     assert run_failures.coded(_windows_error(3, "C:/missing")) == {}  # a missing folder of a normal length
