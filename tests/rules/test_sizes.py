@@ -21,7 +21,6 @@ MAX_FUNCTION_LINES = 120
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 LONG_MODULES: set[str] = {
-    "__init__.py",
     "annotate.py",
     "classification.py",
     "plan.py",
