@@ -141,7 +141,7 @@ def import_project_package(file: PACKAGE, state: AppState = STATE) -> dict[str, 
         state: The shared state of the application.
 
     Returns:
-        The new project (see :func:`activelabel.web.projects_api.project_overview`).
+        The new project (see :func:`activelabel.web.api.workspace.projects.project_overview`).
 
     Raises:
         ApiError: 400 ``package_invalid``, ``package_newer``, ``package_path_unsafe``, ``package_too_large``

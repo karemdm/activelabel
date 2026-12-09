@@ -44,6 +44,7 @@ from activelabel.web.api.model import box_masks as box_masks_api
 from activelabel.web.api.model import models as models_api
 from activelabel.web.api.model import preannotate as preannotate_api
 from activelabel.web.api.model import training as training_api
+from activelabel.web.api.model import weights_cache as weights_cache_api
 from activelabel.web.api.workspace import backups as backups_api
 from activelabel.web.api.workspace import client_errors as client_errors_api
 from activelabel.web.api.workspace import diagnostics as diagnostics_api
