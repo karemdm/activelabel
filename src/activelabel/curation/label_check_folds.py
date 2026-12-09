@@ -13,7 +13,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
-from activelabel.training.models import ModelStore
+from activelabel.training.models.store import ModelStore
 
 
 def fold_models(project_dir: Path, model_number: int) -> dict[int, int]:
