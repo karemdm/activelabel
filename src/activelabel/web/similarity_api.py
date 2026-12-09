@@ -8,7 +8,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
-from activelabel.curation import clustering_job, embedding_models, similarity_job
+from activelabel.curation import class_pairs, clustering_job, embedding_models, similarity, similarity_job
+from activelabel.labels.model import load_annotations_readonly
+from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.web.errors import ApiError, bad_request
@@ -118,6 +120,42 @@ def similarity_state(project_id: int, points: bool = True, state: AppState = STA
     if not points:
         data.pop("points", None)
     return data
+
+
+@router.get("/projects/{project_id}/curation/similarity/class-pairs")
+def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """The pairs of classes the embeddings of the map mix up the most (#969), classification only.
+
+    Worked out from the saved embeddings on each call (no job: a nearest-neighbour search of the active
+    images, a block of rows at a time).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        ``{"ready": False}`` without the embeddings of a map (the interface offers to compute it), else
+        ``{"ready": True, "images", "classes", "pairs"}`` (see
+        :func:`activelabel.curation.class_pairs.confusable_pairs`), over the active images on the map.
+
+    Raises:
+        ApiError: 400 ``class_pairs_classification_only`` in a project of another type.
+    """
+    project = state.project(project_id)
+    if project.task is not Task.CLASSIFICATION:
+        raise ApiError(400, "class_pairs_classification_only", "Class pairs are for classification.")
+    project_dir = state.store.dir(project_id)
+    saved = similarity.SimilarityStore(project_dir).load_map_vectors()
+    if saved is None:
+        return {"ready": False}
+    ids, vectors, _ = saved
+    active = _active_ids(state, project_id)
+    rows = [k for k, image_id in enumerate(ids) if image_id in active]
+    annotations = load_annotations_readonly(project_dir)
+    images = annotations.images if annotations else {}
+    label_sets = {ids[k]: [lb.label for lb in images.get(ids[k], [])] for k in rows}
+    found = class_pairs.confusable_pairs([ids[k] for k in rows], vectors[rows], label_sets)
+    return {"ready": True, **found}
 
 
 @router.post("/projects/{project_id}/curation/similarity")

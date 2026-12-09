@@ -2,6 +2,7 @@
 /* Step 3, Curation: measure the images, flag the ones that may hurt the dataset, exclude or restore them, and
  * the thresholds of the checks. */
 import { HIST_LIMITS, LOW_UNIQUENESS, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip } from './curation_tiles.js';
+import { borderText, classPairsBlock } from './class_pairs.js';
 import { distributionsBlock } from './distributions.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -55,7 +56,7 @@ function stage1(fm) {
   fm.dists = null;
   fm.issue = '';
   fm.exactOn = false; // the "Exact duplicates" tile was the one pressed: it shares the near-duplicate filter with its neighbour
-  fm.similar = null; // {id, name}: the grid shows the images most similar to this one (#613)
+  fm.similar = null; // {id, name}: the grid shows the images most similar to this one (#613); {pair}: the border of a pair of classes (#969)
   fm.textFilter = null; // the grid shows a text search or the images of one zero-shot class (#624)
   fm.mapKey = ''; // the map and its model: the text search depends on them
   fm.view = 'active';
@@ -106,11 +107,12 @@ function stage1(fm) {
     ...fm.page,
     onMap: ({ ready, noise: n, model }) => {
       fm.uniq.setMap(ready);
-      if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); }
+      if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
       if (n !== fm.noise) { fm.noise = n; if (!fm.noise && fm.noGroup) { fm.noGroup = false; fm.grid.reload(); } drawNoGroup(fm); }
       queueMicrotask(() => drawSide(fm));   // the block calls this while it is built, before `sim` exists
     },
   });
+  fm.pairs = classPairsBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button), onPair: (pair) => showSimilar(fm, { pair }) });
 }
 
 function stage2(fm) {
@@ -118,7 +120,7 @@ function stage2(fm) {
     projectId: fm.projectId,
     selectable: true,
     query: () => (fm.similar && fm.view === 'active'
-      ? { status: 'active', similar: fm.similar.id, emptyText: t('cur.no_match') }
+      ? { status: 'active', ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
       : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, emptyText: t('cur.no_match') }
       : { ...fm.uniq.query(), group: fm.noGroup ? NO_GROUP : null, status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { fm.countText.textContent = sel.size ? tn('cur.selected', sel.size) : ''; drawToolbar(fm); },
@@ -155,7 +157,7 @@ function stage2(fm) {
             el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => fm.sections.select('map') }, t('cur.side_map_open'))),
           fm.sideMap),
         fm.limitsPanel))] },
-    { id: 'map', label: t('cur.tab.map'), nodes: [fm.sim.node] },
+    { id: 'map', label: t('cur.tab.map'), nodes: [fm.sim.node, fm.pairs.node] },
     { id: 'uniqueness', label: t('cur.tab.uniqueness'), nodes: [fm.uniq.node, fm.videoClips.node] },
     { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [fm.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [fm.distBox] },
@@ -171,15 +173,23 @@ function stage2(fm) {
     fm.sections.node);
   /** The Images step sends the person here when every image is excluded. */
   fm.panel.showExcluded = () => showExcluded(fm);
-  fm.panel.mount = () => Promise.allSettled([load(fm), fm.sim.load(), fm.uniq.load(), fm.labelCheck.load(), fm.videoClips.load(), fm.txt.load()]); // a skeleton shows meanwhile (#1103)
-  fm.panel.refresh = () => { load(fm); fm.sim.load(); fm.uniq.load(); fm.labelCheck.load(); fm.videoClips.load(); fm.txt.load(); };
+  fm.panel.mount = () => Promise.allSettled([load(fm), fm.sim.load(), fm.uniq.load(), fm.labelCheck.load(), fm.videoClips.load(), fm.txt.load(), loadPairs(fm)]); // a skeleton shows meanwhile (#1103)
+  fm.panel.refresh = () => { load(fm); fm.sim.load(); fm.uniq.load(); fm.labelCheck.load(); fm.videoClips.load(); fm.txt.load(); loadPairs(fm); };
 }
 
 /** Leave the text search or zero-shot filter (another filter of the step was chosen). */
 function leaveText(fm) { fm.textFilter = null; fm.txt.clear(); }
-/** "Show similar" (#613): the grid keeps this image and the ones closest to it on the similarity map. */
+/** The pairs of classes the map mixes up (#969): classification projects only. */
+function loadPairs(fm) {
+  if (!fm.pairs) return undefined;   // the map block reports its first state while the step is built
+  const classified = !!(fm.ctx.project && fm.ctx.project.task === 'classification');
+  fm.pairs.node.hidden = !classified;
+  return classified ? fm.pairs.load() : undefined;
+}
+/** "Show similar" (#613): the grid keeps this image and the ones closest to it on the similarity map; with
+ *  `{pair}` it keeps the border images of a pair of classes, the most similar first (#969). */
 function showSimilar(fm, img) {
-  fm.similar = { id: img.id, name: img.name };
+  fm.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
   leaveText(fm);
   fm.sections.select('problems');
   fm.view = 'active';
@@ -189,7 +199,7 @@ function showSimilar(fm, img) {
 function drawSimilar(fm) {
   fm.similarBox.hidden = !fm.similar;
   fill(fm.similarBox, fm.similar
-    ? [el('span', null, t('cur.similar_to', { name: fm.similar.name })),
+    ? [el('span', null, fm.similar.pair ? borderText(fm.similar.pair) : t('cur.similar_to', { name: fm.similar.name })),
       el('button', { type: 'button', class: 'btn small', onclick: () => { fm.similar = null; drawSimilar(fm); fm.grid.reload(); } }, t('cur.similar_clear'))]
     : []);
 }

@@ -185,6 +185,47 @@ test('#613: "Show similar" filters the grid by the image and "Show all" clears i
   }
 });
 
+test('#969: a classification project lists its confused class pairs; a pair shows its border in the grid, in order', async () => {
+  setMessages({ 'cpair.border_of': 'Border {a}/{b}: {n}', 'cpair.show': 'Show border', 'cur.similar_clear': 'Show all' }, 'en');
+  const ctx = { project: { id: 6, task: 'classification', counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  const pairs = { ready: true, images: 2, classes: 2, pairs: [{ a: 'cat', b: 'lynx', size_a: 1, size_b: 1, count_ab: 1, count_ba: 1, share_ab: 1, share_ba: 1, share: 1, centroid: 0.9, border: ['i1', 'i0'] }] };
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    let body = { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    if (url.includes('/images')) body = { total: 2, items: [{ id: 'i1', name: 'b.png', status: 'active' }, { id: 'i0', name: 'a.png', status: 'active' }] };
+    else if (url.includes('/class-pairs')) body = pairs;
+    else if (url.includes('/similarity/requirements')) body = { images: 2, min_images: 2, devices: ['auto'] };
+    else if (url.includes('/similarity')) body = {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const block = panel.node.querySelector('.cpair');
+    assert.equal(block.hidden, false);
+    asked.length = 0;
+    [...block.querySelectorAll('button')].find((b) => b.textContent === 'Show border').click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(asked.some((u) => u.includes('ids=i1%2Ci0') || u.includes('ids=i1,i0')));
+    const line = panel.node.querySelector('.similar-line');
+    assert.equal(line.hidden, false);
+    assert.match(line.textContent, /Border cat\/lynx: 2/);
+    [...line.querySelectorAll('button')].find((b) => b.textContent === 'Show all').click();
+    assert.equal(line.hidden, true);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+  const other = curationPanel({ ctx: { ...ctx, project: { id: 6, task: 'detection', counts: {} } }, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '{}' });
+  try { await other.mount(); } finally { globalThis.fetch = real; }
+  assert.equal(other.node.querySelector('.cpair').hidden, true);
+});
+
 test('#340: after the analysis the chips of issues with no image are disabled, and Limits refuses a contradiction', async () => {
   const ctx = { project: { id: 6, counts: { active: 4 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });

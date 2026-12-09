@@ -1,15 +1,18 @@
 import uuid
 
 import fiftyone as fo
+import numpy as np
 import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv
 from training_fakes import wait_for as poll
 
-from activelabel.curation import clustering_job, similarity_fiftyone, similarity_job
+from activelabel.curation import clustering_job, similarity, similarity_fiftyone, similarity_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
+from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.labels.tasks import Task
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web import similarity_api
 
@@ -263,3 +266,35 @@ def test_the_map_is_computed_with_the_model_asked_for_and_records_it(client, mon
     refused = test_client.post(URL, json={"model": "dinov3_small"})
     assert refused.status_code == 400 and refused.json()["code"] == "embedding_model_unknown"
     assert test_client.get(URL).json()["backbone"] == "dinov2_small"  # the map stays
+
+
+def test_class_pairs_offer_the_map_then_list_the_confused_classes_of_the_active_images(tmp_path):
+    test_client, state = make_client(tmp_path)
+    project = {"name": "P", "task": "classification", "classes": ["a", "b", "c"]}
+    test_client.post("/api/projects", json=project)
+    add_images(test_client, tmp_path, count=5)
+    url = "/api/projects/1/curation/similarity/class-pairs"
+    assert test_client.get(url).json() == {"ready": False}  # the interface offers to compute the map
+    ids = [item["id"] for item in test_client.get("/api/projects/1/images").json()["items"]]
+    project_dir = state.store.dir(1)
+    vectors = np.array([[1.0, 0.0], [1.0, 0.05], [1.0, 0.02], [0.0, 1.0], [0.1, 1.0]])
+    similarity.SimilarityStore(project_dir).save_vectors(ids, vectors, "test")
+    names = ["a", "a", "b", "c", "c"]
+    images = {image_id: [Label(name)] for image_id, name in zip(ids, names, strict=True)}
+    save_annotations(project_dir, AnnotationSet(Task.CLASSIFICATION, ["a", "b", "c"], images, {}))
+    answer = test_client.get(url).json()
+    assert answer["ready"] and answer["images"] == 5 and answer["classes"] == 3
+    first = answer["pairs"][0]
+    assert (first["a"], first["b"]) == ("a", "b") and first["border"][0] in {ids[0], ids[2]}
+    test_client.post("/api/projects/1/images/exclude", json={"ids": [ids[2]], "reason": "x"})
+    left = test_client.get(url).json()  # only the active images count: "b" has no image left
+    assert left["images"] == 4 and left["classes"] == 2
+    assert all(ids[2] not in p["border"] for p in left["pairs"])
+
+
+def test_class_pairs_are_for_classification_projects(tmp_path):
+    test_client, _ = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]})
+    answer = test_client.get("/api/projects/1/curation/similarity/class-pairs")
+    assert answer.status_code == 400 and answer.json()["code"] == "class_pairs_classification_only"
+    assert test_client.get("/api/projects/9/curation/similarity/class-pairs").status_code == 404
