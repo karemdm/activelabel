@@ -12,6 +12,7 @@ import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
 import { segModeOf, segModePicker } from './seg_mode.js';
+import { downloadPackages, packageSection } from './package_export.js';
 import { overviewPanel } from './overview.js';
 import { storageSection } from './storage.js';
 import { OVERVIEW, STEPS, createStepper, hashParts } from './stepper.js';
@@ -181,6 +182,7 @@ function stage2(fm) {
   delete fm.activities.renderJobs;
   fm.ctx.stopPolling = fm.activities.stopPolling;
   Object.assign(fm.page, fm.activities);
+  fm.ctx.watchers.push(() => downloadPackages(fm.projectId, fm.ctx.jobs));
   const destructured3 = createSync(fm.page);
   fm.loadLinks = destructured3.loadLinks;
   fm.sync = { ...destructured3 };
@@ -349,6 +351,7 @@ function openEditStage1(fx) {
       fx.kp.node,
       fx.attrs.node,
       storageSection(fx.fm.projectId),
+      packageSection(fx.fm.page),
       /* deleting is out of the header, where a tap can reach it by mistake: it lives here, with its own confirmation */
       el('section', { class: 'danger-zone', 'aria-labelledby': 'e-danger' },
         el('h3', { id: 'e-danger' }, t('project.danger_title')),

@@ -1,0 +1,60 @@
+// @ts-check
+/* The "Export project" section of the project's edit dialog (#896): the whole project as one zip (images, annotations,
+ * tasks, dataset versions and, when asked, the saved models and the runs) to open in another workspace. The server
+ * starts an export job; the activity panel shows its progress and the browser downloads the zip when it is done. */
+import { api } from '../shell/api.js';
+import { once } from '../shell/dialogs.js';
+import { el, icon } from '../shell/dom.js';
+import { t } from '../shell/i18n.js';
+import { toast, toastError } from '../shell/toast.js';
+
+/** Kind of the job that writes the package. */
+export const PACKAGE_KIND = 'project_export';
+
+/** Where the zip of a finished export job is served. */
+export const packageUrl = (projectId, jobId) => `/api/projects/${projectId}/package/${jobId}`;
+
+/* export jobs started on this page: their zip is downloaded when they finish */
+const waiting = new Set();
+
+/** Downloads the zip of each project export started on this page that is done (called after every read of the jobs);
+ *  a failed or cancelled one is only forgotten (the activity panel says why). */
+export function downloadPackages(projectId, jobs) {
+  for (const job of jobs) {
+    if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
+    waiting.delete(job.id);
+    if (job.status !== 'done') continue;
+    const link = el('a', { href: packageUrl(projectId, job.id), download: '' });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+}
+
+/** Asks the server to export the project; it says why when it cannot, otherwise the job starts. */
+async function start(page, models, runs) {
+  const job = await api('POST', `/projects/${page.projectId}/package`, { json: { models: models.checked, runs: runs.checked } });
+  waiting.add(job.id);
+  toast(t('package.started'), 'info', 4000);
+  await page.jobStarted(job);
+}
+
+/**
+ * The section of the edit dialog that exports the project.
+ * @param {object} page The project page (`projectId`, `jobStarted`).
+ * @returns {HTMLElement} The section.
+ */
+export function packageSection(page) {
+  const models = el('input', { type: 'checkbox', id: 'pk-models', name: 'models' });
+  const runs = el('input', { type: 'checkbox', id: 'pk-runs', name: 'runs' });
+  const button = el('button', {
+    type: 'button', class: 'btn', 'data-act': 'export-package',
+    onclick: once(async () => { try { await start(page, models, runs); } catch (err) { toastError(err); } }),
+  }, icon('download', 14), t('package.button'));
+  return el('section', { class: 'package-section', 'aria-labelledby': 'pk-title' },
+    el('h3', { id: 'pk-title' }, t('package.title')),
+    el('p', { class: 'hint' }, t('package.help')),
+    el('label', { class: 'check', for: 'pk-models' }, models, t('package.models')),
+    el('label', { class: 'check', for: 'pk-runs' }, runs, t('package.runs')),
+    button);
+}

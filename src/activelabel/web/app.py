@@ -41,6 +41,7 @@ from activelabel.web import (
     labels_api,
     mistakenness_api,
     models_api,
+    package_api,
     pages,
     preannotate_api,
     projects_api,
@@ -189,6 +190,7 @@ def create_app(
     app.include_router(tasks_api.router)
     app.include_router(training_api.router)
     app.include_router(models_api.router)
+    app.include_router(package_api.router)
     app.include_router(evaluation_api.router)
     app.include_router(preannotate_api.router)
     app.include_router(box_masks_api.router)
