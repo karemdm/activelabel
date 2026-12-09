@@ -18,7 +18,7 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.training.models import ModelStore
+from activelabel.training.models.store import ModelStore
 from activelabel.web import projects_api
 
 

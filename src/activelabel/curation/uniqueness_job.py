@@ -25,7 +25,7 @@ from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)

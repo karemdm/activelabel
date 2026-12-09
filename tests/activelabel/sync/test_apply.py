@@ -23,7 +23,7 @@ from activelabel.core.storage import write_json
 from activelabel.images.manifest import Manifest
 from activelabel.importing.common import RemoteNotFound
 from activelabel.sync import links
-from activelabel.training.models import ModelStore
+from activelabel.training.models.store import ModelStore
 
 
 def test_nothing_changed(env):

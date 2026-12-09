@@ -9,8 +9,8 @@ from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation import clustering_job, embedding_models, similarity_job
-from activelabel.training import devices
-from activelabel.training.environment import TrainingEnvironment
+from activelabel.training.environment import devices
+from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 

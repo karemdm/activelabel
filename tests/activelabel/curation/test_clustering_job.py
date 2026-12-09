@@ -18,7 +18,7 @@ from activelabel.curation import (
 )
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
 COUNT = 12

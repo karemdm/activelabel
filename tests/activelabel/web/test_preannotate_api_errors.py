@@ -1,7 +1,7 @@
 from api_client import make_client
 
 from activelabel.core.storage import write_json
-from activelabel.training.models import ModelStore
+from activelabel.training.models.store import ModelStore
 
 
 def test_a_yolo_model_cannot_pre_annotate_and_the_message_has_a_code(tmp_path):

@@ -10,7 +10,7 @@ from activelabel.core.config import Settings
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Job, JobManager
 from activelabel.jobs.scheduler import Limits, Scheduler
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web.errors import ApiError
 from activelabel.workspace.projects import Project, ProjectNotFound, ProjectStore
 

@@ -2,9 +2,9 @@
 
 from activelabel.core.storage import write_json
 from activelabel.preannotate import PreannotationStore
-from activelabel.training.config import RunConfig
-from activelabel.training.models import ModelStore
-from activelabel.training.runs import RunStore
+from activelabel.training.models.store import ModelStore
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.store import RunStore
 from activelabel.workspace.renames import case_renames, rename_classes
 
 

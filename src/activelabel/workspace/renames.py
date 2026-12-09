@@ -21,8 +21,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from activelabel.preannotate import PreannotationStore
-from activelabel.training.models import ModelStore
-from activelabel.training.runs import RunStore
+from activelabel.training.models.store import ModelStore
+from activelabel.training.runs.store import RunStore
 
 
 def case_renames(old: list[str], new: list[str]) -> dict[str, str]:

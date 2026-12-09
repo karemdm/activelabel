@@ -10,10 +10,10 @@ from sample_images import make_image
 
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.config import RunConfig
-from activelabel.training.environment import TrainingEnvironment
-from activelabel.training.runner import TrainingRunner
-from activelabel.training.runs import RunStore
+from activelabel.training.environment.setup import TrainingEnvironment
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.runner import TrainingRunner
+from activelabel.training.runs.store import RunStore
 
 FAKE_WORKER = textwrap.dedent(
     """

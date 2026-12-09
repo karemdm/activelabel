@@ -10,8 +10,8 @@ from PIL import Image
 from sample_images import make_image
 from worker_loader import load_worker
 
-from activelabel.training.augmentations import preset
-from activelabel.training.catalog import get_model
+from activelabel.training.catalog.augmentations import preset
+from activelabel.training.catalog.registry import get_model
 from activelabel.training.workers.coco_metrics import DetectionEvaluation
 
 torch = pytest.importorskip("torch", reason="the YOLO worker needs torch (CI job 'training workers')")

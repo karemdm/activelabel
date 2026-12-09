@@ -22,10 +22,6 @@ class FakeResp:
         yield self.content
 
 
-def image_resp(path: Path) -> FakeResp:
-    return FakeResp(200, content=path.read_bytes(), content_type="image/png")
-
-
 class FakeSession:
     """Replaces ``requests.Session``: answers from ``routes``.
 

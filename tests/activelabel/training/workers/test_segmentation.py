@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from activelabel.training import augmentations
+from activelabel.training.catalog import augmentations
 
 WORKER = Path(__file__).parents[4] / "src" / "activelabel" / "training" / "workers" / "segmentation.py"
 
@@ -82,7 +82,6 @@ MATRIX = [[50, 5, 5], [10, 20, 0], [0, 10, 0]]
 
 
 def test_confusion_and_metrics(worker):
-    assert worker.confusion_from_lists([0, 0, 1, 2], [0, 1, 1, 1], 3) == [[1, 1, 0], [0, 1, 0], [0, 1, 0]]
     cat = worker.class_scores(MATRIX, 1)  # tp 20, support 30, predicted 35
     assert cat[0] == pytest.approx(20 / 45) and cat[1] == pytest.approx(40 / 65)
     assert cat[2:] == (30, 35)

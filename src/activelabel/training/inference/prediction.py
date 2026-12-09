@@ -1,0 +1,541 @@
+"""Predictions of a saved model on a project's images (docs/TRAINING.md).
+
+A pre-annotation run is a job of the training queue that writes the predictions as labels; other jobs (label
+checks, curation) ask for predictions through :meth:`Predictions.predict`. Both run ``workers/predict.py`` in
+the training environment on a model checked for the project (:class:`Predictor`).
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+from activelabel import preannotate, preannotate_options
+from activelabel.active_learning import signals
+from activelabel.core.storage import now
+from activelabel.images.manifest import Manifest
+from activelabel.jobs.jobs import Cancelled, Progress
+from activelabel.labels.model import Label
+from activelabel.training.catalog.public_models import get_public
+from activelabel.training.catalog.registry import get_model
+from activelabel.training.catalog.types import ModelSpec
+from activelabel.training.environment.processes import (
+    COMES_LATER,
+    EXTRA_PACKAGES,
+    PROGRESS_EVERY,
+    WORKERS_DIR,
+    ProcessRunner,
+    RunnerError,
+    send_message,
+)
+from activelabel.training.environment.setup import kill_tree, remove_tree
+from activelabel.training.models.own_models import blocker, effective
+from activelabel.training.models.own_models import packages as own_packages
+from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RUNNING
+
+PREDICT_SCRIPT = WORKERS_DIR / "predict.py"
+
+
+class _PredictionEvents:
+    """Collects the events of a pre-annotation process: labels and confidence per image, unreadable images."""
+
+    def __init__(
+        self,
+        runs: preannotate.PreannotationStore,
+        number: int,
+        progress: Progress,
+        total: int,
+        min_region: float = preannotate.MIN_REGION,
+        simplify: float = preannotate.SIMPLIFY,
+    ) -> None:
+        """Start collecting events of one pre-annotation run.
+
+        Args:
+            runs: store of the pre-annotation runs.
+            number: number of the pre-annotation run.
+            progress: progress handle of the job.
+            total: number of images sent to the process (used until it reports its own total).
+            min_region: smallest mask region kept, as a share of the image.
+            simplify: outline simplification of the masks, as a share of the perimeter.
+        """
+        self.predictions: dict[str, list[Label]] = {}
+        self.signals: dict[str, dict[str, Any]] = {}  # the confidence summary of each image (active learning)
+        self.min_region = min_region
+        self.simplify = simplify
+        self.unreadable: list[str] = []
+        self._runs = runs
+        self._number = number
+        self._progress = progress
+        self._total = total
+        self._last = 0.0
+
+    def __call__(self, event: dict[str, Any]) -> None:
+        """Take one event of the process (``prediction``, ``skipped`` or ``progress``).
+
+        Args:
+            event: a JSON event of the process; other kinds are ignored.
+        """
+        kind = event.get("event")
+        if kind == "prediction":
+            self.predictions[str(event["id"])] = preannotate.mask_labels(
+                event.get("labels") or [], self.min_region, self.simplify
+            )
+            if isinstance(event.get("signals"), dict):
+                self.signals[str(event["id"])] = event["signals"]
+        elif kind == "skipped":
+            self.unreadable.append(str(event.get("id")))
+        elif kind == "progress" and time.monotonic() - self._last >= PROGRESS_EVERY:
+            self._last = time.monotonic()
+            self._runs.update(self._number, done=event.get("step", 0), total=event.get("steps", self._total))
+            self._progress.update(done=event.get("step"), total=event.get("steps"))
+
+
+@dataclass(frozen=True)
+class Predictor:
+    """A saved model checked for predicting on a project's images (:meth:`TrainingRunner.predictor`).
+
+    Attributes:
+        card: the model card.
+        folder: the model's folder.
+        public: the catalogue entry of a public model; None for a model trained here.
+        model: the catalogue model of a model trained here; None for a public model.
+        kind: kind of task of the model (``classification``, ``detection``...).
+        project: the project, as it is now.
+        removed: classes of the model the project does not have.
+        packages: packages the worker needs in the training environment.
+        checking: an own model run by its check (#728): its settings may still be incomplete and it predicts
+            its own category names (no mapping).
+    """
+
+    card: dict[str, Any]
+    folder: Path
+    public: Any
+    model: ModelSpec | None
+    kind: str
+    project: Any
+    removed: list[str]
+    packages: tuple[str, ...]
+    checking: bool = False
+
+
+class Predictions(ProcessRunner):
+    """Pre-annotation runs and predictions with saved models (a base of ``TrainingRunner``)."""
+
+    def enqueue_preannotation(self, project_id: int, number: int) -> None:
+        """Queue a stored pre-annotation run (in the same queue as the training runs).
+
+        Args:
+            project_id: id of the project.
+            number: number of the pre-annotation run.
+        """
+        try:
+            run = preannotate.PreannotationStore(self._project_dir(project_id)).get(number)
+            device = str(run.get("device") or "auto")
+        except preannotate.RunNotFound:
+            device = "auto"  # deleted meanwhile: the job ends at once
+        job = self._jobs.submit(
+            project_id,
+            "preannotate",
+            lambda p: self._preannotate(project_id, number, p),
+            {"number": number},
+            device=self._lane(device),
+        )
+        with self._lock:
+            self._pre_jobs[(project_id, number)] = job.id
+
+    def cancel_preannotation(self, project_id: int, number: int) -> None:
+        """Cancel a queued or running pre-annotation (nothing is written for a cancelled run).
+
+        Args:
+            project_id: id of the project.
+            number: number of the pre-annotation run.
+
+        Raises:
+            preannotate.RunNotFound: unknown run.
+        """
+        runs = preannotate.PreannotationStore(self._project_dir(project_id))
+        run = runs.get(number)
+        if run["status"] not in (QUEUED, RUNNING):
+            return
+        with self._lock:
+            job_id = self._pre_jobs.get((project_id, number))
+            proc = self._export_procs.get((project_id, number, "predict"))
+        if job_id:
+            self._jobs.cancel(job_id)
+        if proc is not None:
+            kill_tree(proc)
+        if run["status"] == QUEUED:
+            runs.update(number, status=CANCELLED, finished=now())
+            with self._lock:
+                self._pre_jobs.pop((project_id, number), None)
+        else:
+            deadline = time.monotonic() + 10
+            while runs.get(number)["status"] == RUNNING and time.monotonic() < deadline:
+                time.sleep(0.05)
+
+    def _preannotate(self, project_id: int, number: int, progress: Progress) -> None:
+        """Job of a pre-annotation: check the model and project, predict, then write the labels.
+
+        The confidence summary of each image is kept for active learning
+        (:mod:`activelabel.active_learning.signals`).
+        Nothing is written when the project's type or classes changed meanwhile. The outcome (done with
+        counts, cancelled or failed with a readable error) is written on the pre-annotation run.
+
+        Args:
+            project_id: id of the project.
+            number: number of the pre-annotation run.
+            progress: progress handle of the job (checked for cancellation).
+        """
+        project_dir = self._project_dir(project_id)
+        runs = preannotate.PreannotationStore(project_dir)
+        try:
+            run = runs.get(number)
+        except preannotate.RunNotFound:
+            run = None
+        if run is None or run["status"] != QUEUED:  # deleted, or cancelled while waiting
+            with self._lock:
+                self._pre_jobs.pop((project_id, number), None)
+            return
+        runs.update(number, status=RUNNING, started=now(), phase="environment")
+        tmp: Path | None = None
+        try:
+            predictor = self.predictor(project_id, int(run["model"]))
+            project, kind, removed = predictor.project, predictor.kind, predictor.removed
+            image_ids = preannotate.targets(project_dir, int(run["task"]), str(run["scope"]))
+            if not image_ids:
+                raise RunnerError("No image of this task needs pre-annotation now.")
+            manifest = Manifest(project_dir)
+            records = manifest.load()
+            items = []
+            for image_id in image_ids:
+                path = manifest.file_path(records[image_id])
+                if path is not None and path.exists():
+                    items.append({"id": image_id, "path": str(path.resolve())})
+            if not items:
+                raise RunnerError("None of the images of this task could be read.")
+
+            update = partial(send_message, partial(runs.update, number))
+            self.environment.ensure([*predictor.packages, *EXTRA_PACKAGES], progress.check, update)
+            progress.check()
+            runs.update(number, phase="predicting", message="", total=len(items), done=0)
+            self.tmp_root.mkdir(parents=True, exist_ok=True)
+            tmp = Path(tempfile.mkdtemp(prefix=f"p{number}-", dir=self.tmp_root))
+            # a run stored before the settings existed has only its threshold: the defaults for the rest
+            stored = run.get("options")
+            options = preannotate_options.resolve(
+                kind, stored if stored is not None else {"confidence": float(run["threshold"])}
+            )
+            keep = run.get("classes")
+            device = str(run.get("device") or "auto")
+            spec = self.prediction_spec(predictor, items, options, keep, device, run.get("prompts"))
+            spec_file = tmp / "spec.json"
+            spec_file.write_text(json.dumps(spec), encoding="utf-8")
+            events = _PredictionEvents(
+                runs,
+                number,
+                progress,
+                len(items),
+                float(options.get("min_region", preannotate.MIN_REGION)),
+                float(options.get("simplify", preannotate.SIMPLIFY)),
+            )
+            script = self._scripts(kind).parent / PREDICT_SCRIPT.name
+            cmd = [str(self.environment.python()), str(script), str(spec_file)]
+            log_file = project_dir / "preannotations" / f"p{number}.log"
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            self._run_export(
+                project_id, number, "predict", cmd, tmp, log_file, progress, events, "pre-annotation"
+            )
+            now_project = self._project(project_id)  # it may have been edited while the model ran
+            if now_project.task is not project.task or list(now_project.classes) != list(project.classes):
+                raise RunnerError(
+                    "The project's type or classes changed while the pre-annotation was running: "
+                    "nothing was written. Run it again."
+                )
+            counts: dict[str, Any] = dict(
+                preannotate.apply_predictions(
+                    project_dir, now_project, events.predictions, str(run["scope"]), keep
+                )
+            )
+            counts["unreadable"] = len(events.unreadable)
+            counts["removed_classes"] = removed  # classes of the model the project does not have
+            signals.save(project_dir, number, kind, options.get("confidence"), events.signals)
+            runs.update(number, status=DONE, finished=now(), phase="", done=len(items), counts=counts)
+        except Cancelled:
+            runs.update(number, status=CANCELLED, finished=now(), phase="")
+        except ModelNotFound:
+            runs.update(number, status=FAILED, error="This model was deleted.", finished=now(), phase="")
+        except FileNotFoundError:
+            message = "A file of this model is missing (best.pt): save the training run as a model again."
+            runs.update(number, status=FAILED, error=message, finished=now(), phase="")
+        except Exception as exc:  # noqa: BLE001 - shown to the person
+            runs.update(number, status=FAILED, error=str(exc) or type(exc).__name__, finished=now(), phase="")
+        finally:
+            with self._lock:
+                self._pre_jobs.pop((project_id, number), None)
+            if tmp is not None:
+                self._record_downloads(lambda **f: runs.update(number, **f), tmp)
+
+    def predictor(self, project_id: int, model_number: int, checking: bool = False) -> Predictor:
+        """A saved model of a project, checked for making predictions on the project's images now.
+
+        Args:
+            project_id: id of the project.
+            model_number: number of the saved model.
+            checking: for the check run of an own model (#728): it may have no kind of task, mapping or
+                successful check yet.
+
+        Returns:
+            The model, its kind of task and the classes of the model the project no longer has.
+
+        Raises:
+            ModelNotFound: unknown model.
+            RunnerError: a public model gone from the catalogue, an unknown model, a kind not supported,
+                a model whose labels do not fit the project, no class in common or another skeleton, or an
+                own model that is not ready (see ``own_models.blocker``).
+        """
+        project_dir = self._project_dir(project_id)
+        models = ModelStore(project_dir)
+        card = models.get(model_number)
+        folder = models.path(model_number)
+        if card.get("source") == "own":
+            return self._own_predictor(project_id, card, folder, checking)
+        public = get_public(str(card.get("public") or "")) if card.get("source") == "public" else None
+        if card.get("source") == "public" and public is None:
+            raise RunnerError("This public model is no longer in the catalogue.")
+        model = None if public else get_model(card["model"])
+        if public is None and model is None:
+            raise RunnerError(f"Unknown model '{card['model']}'.")
+        kind = public.task_kind if public else model.task_kind  # type: ignore[union-attr]
+        if model is not None and model.family == "ultralytics":
+            raise RunnerError(
+                "Models of the Ultralytics family cannot pre-annotate or be evaluated here yet.",
+                "model_family_unsupported",
+            )
+        if model is not None and kind not in preannotate.KINDS:
+            raise RunnerError(f"Pre-annotation with {kind} models {COMES_LATER}.")
+        project = self._project(project_id)
+        if not preannotate.fits(kind, project.task):
+            raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
+        if public is not None and public.open_vocabulary and not project.classes:
+            raise RunnerError("The project has no class for this open-vocabulary model to look for.")
+        model_classes = list(card.get("classes") or [])
+        removed = [c for c in model_classes if c not in project.classes]
+        if model_classes and len(removed) == len(model_classes):
+            raise RunnerError(
+                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}."
+            )
+        expected_points, have_points = card.get("num_keypoints"), preannotate.project_keypoints(project_dir)
+        if kind == "keypoints" and expected_points and have_points and expected_points != have_points:
+            raise RunnerError(
+                f"This model finds {expected_points} keypoints per object, but the labels of the "
+                f"project have {have_points}: use a model trained on this skeleton."
+            )
+        packages = public.packages if public else model.packages  # type: ignore[union-attr]
+        return Predictor(card, folder, public, model, kind, project, removed, tuple(packages))
+
+    def _own_predictor(
+        self, project_id: int, card: dict[str, Any], folder: Path, checking: bool
+    ) -> Predictor:
+        """An own model (#728), checked for predicting on the project's images.
+
+        Args:
+            project_id: id of the project.
+            card: the model's card.
+            folder: the model's folder.
+            checking: for its check run (see :meth:`predictor`).
+
+        Returns:
+            The model, its card filled with what its files told (``own_models.effective``).
+
+        Raises:
+            RunnerError: not ready to pre-annotate (outside a check), a kind of task that does not fit the
+                project (``own_model_obb_project`` for oriented boxes outside a segmentation project), or no
+                class of its mapping left in the project.
+        """
+        reason = "" if checking else blocker(card)
+        if reason:
+            raise RunnerError(f"This own model is not ready to pre-annotate ({reason}): check it first.")
+        full = effective(card)
+        kind = str(full.get("task_kind") or "")
+        project = self._project(project_id)
+        if kind == "obb" and not preannotate.fits(kind, project.task):
+            raise RunnerError(
+                "This model gives oriented boxes (OBB): they are written as four-point polygons, which only "
+                "a segmentation project keeps.",
+                "own_model_obb_project",
+            )
+        if kind and not preannotate.fits(kind, project.task):
+            raise RunnerError(f"This model makes {kind} labels, but the project is now {project.task.value}.")
+        removed = [] if checking else [c for c in full.get("classes") or [] if c not in project.classes]
+        if full.get("classes") and len(removed) == len(full["classes"]):
+            raise RunnerError(
+                f"None of the classes of this model is in the project (any more): {', '.join(removed[:5])}."
+            )
+        model = get_model(str(full.get("model") or "")) if full.get("format") == "checkpoint" else None
+        return Predictor(full, folder, None, model, kind, project, removed, own_packages(full), checking)
+
+    def prediction_spec(
+        self,
+        predictor: Predictor,
+        items: list[dict[str, str]],
+        options: dict[str, Any],
+        keep: Any,
+        device: str,
+        prompts: dict[str, list[str]] | None = None,
+    ) -> dict[str, Any]:
+        """What the prediction worker (``predict.py``) reads.
+
+        Args:
+            predictor: the checked model (:meth:`predictor`).
+            items: ``[{"id", "path"}]`` of the images to predict.
+            options: inference settings (``preannotate_options.resolve``; ``confidence`` is the threshold,
+                absent for a regression model).
+            keep: the classes to keep (None: every class; regression: the targets).
+            device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
+            prompts: the texts an open-vocabulary model looks for, per class (recorded by the run; a class
+                without texts is looked for by its name).
+
+        Returns:
+            The spec (``spec.json``); the ``public`` part of an open-vocabulary model (#625) has the
+            ``queries`` (the texts to look for: the names of the project's classes to keep, or their texts)
+            and ``query_classes`` (the class of each text, which its objects are written with); that of a
+            public classification or semantic segmentation network (#728) has the ``build`` the
+            classification or segmentation worker reads (``PublicModel.build``).
+        """
+        card = predictor.card
+        spec: dict[str, Any] = {
+            "task": predictor.kind,
+            "classes": list(card.get("classes") or []),
+            "threshold": float(options.get("confidence", 0.0)),  # a regression model has no confidence
+            "options": options,
+            "keep": keep,
+            "model": f"m{card['number']}",
+            "items": items,
+            "device": device,
+        }
+        if predictor.kind == "keypoints":  # a flip test-time augmentation swaps left and right points (#325)
+            schema = predictor.project.keypoint_schema()
+            spec["flip_pairs"] = preannotate_options.flip_pairs(schema, card.get("num_keypoints"))
+        if card.get("source") == "own":
+            spec["own"] = self._own_spec(predictor)
+        elif predictor.public is not None:
+            spec["public"] = {
+                "builder": predictor.public.builder,
+                "categories": list(predictor.public.categories),
+                "mapping": dict(card.get("mapping") or {}),
+                "task": predictor.public.task_kind,
+            }
+            build = predictor.public.build()  # a network of the catalogue with its published weights (#728)
+            if build:
+                spec["public"]["build"] = build
+            if predictor.public.open_vocabulary:  # the classes to look for, by name or by their texts (#625)
+                pairs = [
+                    (text, c)
+                    for c in predictor.project.classes
+                    if keep is None or c in keep
+                    for text in (prompts or {}).get(c) or [c]
+                ]
+                spec["public"]["queries"] = [text for text, _ in pairs]
+                spec["public"]["query_classes"] = [c for _, c in pairs]
+        else:
+            model = predictor.model
+            assert model is not None
+            config = RunConfig.from_yaml((predictor.folder / "config.yaml").read_text(encoding="utf-8"))
+            spec["checkpoint"] = str((predictor.folder / "best.pt").resolve())
+            spec["worker"] = self._scripts(model.task_kind).stem
+            spec["build"] = {
+                "model": model.library_name,
+                "family": model.family,
+                "classes": list(card.get("classes") or []),
+                "params": config.effective_params(model),
+                "start": config.start,
+            }
+        return spec
+
+    def _own_spec(self, predictor: Predictor) -> dict[str, Any]:
+        """The ``own`` part of the prediction spec of an own model (see ``workers/own_model.py``).
+
+        Args:
+            predictor: the checked own model (its card already filled by ``own_models.effective``).
+
+        Returns:
+            Its format, file or Hub id, settings and mapping (``None`` while it is checked); a checkpoint of a
+            known architecture also has the ``worker`` and ``build`` that rebuild the network.
+        """
+        card = predictor.card
+        name = card.get("file")
+        own: dict[str, Any] = {
+            "format": card["format"],
+            "path": str((predictor.folder / name).resolve()) if name else None,
+            "hub": card.get("hub"),
+            "task": predictor.kind,
+            "categories": list(card.get("categories") or []),
+            "input": dict(card.get("input") or {}),
+            "num_keypoints": card.get("num_keypoints"),
+            "mapping": None if predictor.checking else dict(card.get("mapping") or {}),
+        }
+        model = predictor.model
+        if model is not None and model.task_kind == predictor.kind:
+            params = {p.name: p.default for p in model.param_specs()}
+            params["image_size"] = int(own["input"].get("size") or model.image_size)
+            own["worker"] = self._scripts(model.task_kind).stem
+            own["build"] = {
+                "model": model.library_name,
+                "family": model.family,
+                "params": params,
+                "start": "scratch",
+            }
+        return own
+
+    def predict(
+        self,
+        project_id: int,
+        predictor: Predictor,
+        items: list[dict[str, str]],
+        options: dict[str, Any],
+        device: str,
+        progress: Progress,
+        events: Callable[[dict[str, Any]], None],
+        log_file: Path,
+        tell: Callable[[str], None],
+        logits: bool = False,
+        worker: str = "predict",
+    ) -> None:
+        """Run a saved model on images in the training environment (label checks, #612; inside a job).
+
+        Args:
+            project_id: id of the project.
+            predictor: the checked model (:meth:`predictor`).
+            items: ``[{"id", "path"}]`` of the images.
+            options: inference settings (``confidence`` is the lowest score kept).
+            device: ``auto``, ``cpu``, ``cuda:N`` or ``mps``.
+            progress: progress handle of the job (checked for cancellation; its process is killed).
+            events: receives every JSON event of the worker (``prediction``, ``skipped``, ``progress``).
+            log_file: file that receives the worker's output.
+            tell: shows what the environment set-up is doing.
+            logits: a classification model also sends its raw outputs (``logits`` of each prediction).
+            worker: the name the process is known by, which :meth:`cancel_tool` kills: each kind of job has
+                its own, so cancelling one never stops another job's worker.
+        """
+        self.environment.ensure([*predictor.packages, *EXTRA_PACKAGES], progress.check, tell)
+        progress.check()
+        self.tmp_root.mkdir(parents=True, exist_ok=True)
+        tmp = Path(tempfile.mkdtemp(prefix=f"q{project_id}-", dir=self.tmp_root))
+        try:
+            spec = {**self.prediction_spec(predictor, items, options, None, device), "logits": logits}
+            spec_file = tmp / "spec.json"
+            spec_file.write_text(json.dumps(spec), encoding="utf-8")
+            script = self._scripts(predictor.kind or "classification").parent / PREDICT_SCRIPT.name
+            cmd = [str(self.environment.python()), str(script), str(spec_file)]
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            self._run_export(project_id, 0, worker, cmd, tmp, log_file, progress, events, "prediction")
+        finally:
+            remove_tree(tmp)

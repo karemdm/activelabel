@@ -34,9 +34,9 @@ from activelabel.fiftyone_bridge.names import record_name  # noqa: E402
 from activelabel.labels.model import AnnotationSet, Label, save_annotations  # noqa: E402
 from activelabel.labels.tasks import Task  # noqa: E402
 from activelabel.sync.links import new_link, save_link  # noqa: E402
-from activelabel.training.config import RunConfig  # noqa: E402
-from activelabel.training.models import ModelStore  # noqa: E402
-from activelabel.training.runs import RunStore  # noqa: E402
+from activelabel.training.models.store import ModelStore  # noqa: E402
+from activelabel.training.runs.config import RunConfig  # noqa: E402
+from activelabel.training.runs.store import RunStore  # noqa: E402
 
 IMAGES = 8
 TYPES: dict[str, tuple[str, list[str]]] = {

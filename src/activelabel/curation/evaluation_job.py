@@ -39,9 +39,9 @@ from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.config import RunConfig
-from activelabel.training.models import ModelStore
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.models.store import ModelStore
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.runner import TrainingRunner
 from activelabel.training.workers.scores import DETECTION_KINDS, EVAL_SCORE_THRESH
 from activelabel.workspace.projects import Project
 

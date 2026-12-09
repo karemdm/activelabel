@@ -9,11 +9,11 @@ from pydantic import BaseModel
 
 from activelabel import preannotate, preannotate_options
 from activelabel.core.errors import CodedError
-from activelabel.training import devices
-from activelabel.training.catalog import get_model
-from activelabel.training.models import ModelNotFound, ModelStore
-from activelabel.training.own_models import blocker, effective
-from activelabel.training.public_models import get_public
+from activelabel.training.catalog.public_models import get_public
+from activelabel.training.catalog.registry import get_model
+from activelabel.training.environment import devices
+from activelabel.training.models.own_models import blocker, effective
+from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 

@@ -5,7 +5,7 @@ from PIL import Image
 from sample_images import make_image
 from worker_loader import load_worker
 
-from activelabel.training.catalog import _TV_CLASSIFIERS
+from activelabel.training.catalog.torchvision import _TV_CLASSIFIERS
 
 
 @pytest.fixture(scope="module")

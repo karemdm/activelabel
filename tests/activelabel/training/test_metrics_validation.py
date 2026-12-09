@@ -17,7 +17,7 @@ from worker_loader import load_worker
 
 from activelabel.curation.distributions import AREA_BUCKETS
 from activelabel.labels import keypoints as kp
-from activelabel.training.runner import rank_children
+from activelabel.training.runs.ranking import rank_children
 from activelabel.training.workers import coco_metrics
 
 TOLERANCE = 1e-12
@@ -296,7 +296,9 @@ def test_segmentation_matches_scikit_learn(seg):
     for _ in range(300):
         n = int(rng.integers(1, 6))
         truth, predicted = random_labels(rng, n + 1, int(rng.integers(1, 201)))
-        matrix = seg.confusion_from_lists(truth, predicted, n + 1)
+        matrix = np.zeros((n + 1, n + 1), dtype=int)
+        np.add.at(matrix, (truth, predicted), 1)
+        matrix = matrix.tolist()
         result = seg.evaluation(matrix, [f"c{i}" for i in range(1, n + 1)])
         labels = list(range(n + 1))
         jaccard = metrics.jaccard_score(truth, predicted, average=None, labels=labels, zero_division=0)

@@ -14,13 +14,14 @@ from sample_images import make_image
 from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training import processes
-from activelabel.training import runner as runner_module
-from activelabel.training.catalog import get_model
-from activelabel.training.config import RunConfig
-from activelabel.training.processes import RunnerError, worker_script
-from activelabel.training.runner import build_spec
-from activelabel.training.runs import RunStore
+from activelabel.training.catalog.registry import get_model
+from activelabel.training.environment import processes
+from activelabel.training.environment.processes import RunnerError, worker_script
+from activelabel.training.runs import ranking as runs_ranking
+from activelabel.training.runs import runner as queue_runner
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.spec import build_spec
+from activelabel.training.runs.store import RunStore
 
 WORKER = Path(__file__).parents[4] / "src" / "activelabel" / "training" / "workers" / "detection.py"
 
@@ -210,16 +211,16 @@ def test_build_spec_objects(det_project):
 def test_warning_event(det_project, tmp_path):
     store = RunStore(det_project.store.dir(1))
     n = store.create(RunConfig(dataset=1, model="fasterrcnn_resnet50_fpn"))["number"]
-    runner = runner_module.TrainingRunner(tmp_path / "ws", det_project.store.dir)
+    runner = queue_runner.TrainingRunner(tmp_path / "ws", det_project.store.dir)
     state = {"results": None, "error": "", "last": 0.0, "warnings": []}
     line = json.dumps({"event": "warning", "message": "boxes only"})
     with (tmp_path / "log.txt").open("w", encoding="utf-8") as log:
         for _ in range(2):
-            target = runner_module._Target(
+            target = runs_ranking._Target(
                 store.path(n),
                 tmp_path / "log.txt",
                 lambda **f: store.update(n, **f),
-                runner_module.EpochClock(1),
+                runs_ranking.EpochClock(1),
             )
             runner._handle(line, log, target, None, "val_map50_95", state)
     assert store.get(n)["warnings"] == [{"code": "", "params": {}, "message": "boxes only"}]

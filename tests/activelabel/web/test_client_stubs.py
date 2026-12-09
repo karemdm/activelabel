@@ -1,7 +1,7 @@
 import pytest
 from api_client import make_client
 
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 
 
 def test_the_shared_client_never_starts_runs_or_pre_annotations(tmp_path, monkeypatch):

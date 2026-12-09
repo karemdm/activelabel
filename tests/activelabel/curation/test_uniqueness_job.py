@@ -12,7 +12,7 @@ from activelabel.core.errors import CodedError
 from activelabel.curation import fiftyone_runs, similarity, uniqueness, uniqueness_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
 

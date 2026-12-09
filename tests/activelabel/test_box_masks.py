@@ -10,7 +10,7 @@ from activelabel.core.errors import CodedError
 from activelabel.images.manifest import EXCLUDED
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.tasks_store import TaskStore
 
 FINISHED = ("done", "failed", "cancelled")

@@ -10,7 +10,7 @@ from training_fakes import wait_for as poll
 from activelabel.curation import clustering_job, similarity_fiftyone, similarity_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 from activelabel.web import similarity_api
 
 URL = "/api/projects/1/curation/similarity"

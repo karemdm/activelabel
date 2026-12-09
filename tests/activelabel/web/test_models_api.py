@@ -14,8 +14,8 @@ from api_client import make_client, upload
 from fastapi.testclient import TestClient
 from sample_images import make_image
 
-from activelabel.training.models import ModelStore
-from activelabel.training.own_models import effective, run_digest
+from activelabel.training.models.own_models import effective, run_digest
+from activelabel.training.models.store import ModelStore
 from activelabel.web.state import AppState
 
 

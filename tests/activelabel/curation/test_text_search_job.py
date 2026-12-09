@@ -8,7 +8,7 @@ from activelabel.core import optional
 from activelabel.core.errors import CodedError
 from activelabel.curation import similarity, text_search, text_search_job
 from activelabel.labels.model import load_annotations
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
 CLIP = "clip_vit_b32"
