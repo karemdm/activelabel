@@ -184,7 +184,7 @@ function exportBlock(fm, m, fmt) {
     return el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), text);
   }
   if (e.status === 'done') {
-    return el('a', { class: 'btn small', href: download(fm, m, fmt), download: '', 'data-act': fmt }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
+    return el('a', { class: 'btn small', href: download(fm, m, fmt), download: '', 'data-act': fmt, title: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : null }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
   }
   return el('span', { class: 'md-export', 'data-format': fmt },
     el('button', { type: 'button', class: 'btn small', 'data-act': `export-${fmt}`, onclick: () => exportModel(fm, m, fmt) }, t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format })),
@@ -237,7 +237,8 @@ function card(fm, m) {
         val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
         isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
         test != null ? el('span', null, ` · ${t('md.test_value', { v: fmtMetric(test) })}`) : null,
-        el('span', { class: 'muted' }, ` · ${fmtBytes(m.size || 0)}`)),
+        el('span', { class: 'muted' }, ` · ${fmtBytes(m.size || 0)}`),
+        m.sha256 ? el('span', { class: 'muted md-sha', title: m.sha256 }, ` · ${t('md.sha256', { hash: m.sha256.slice(0, 8) })}`) : null),
     renamedClasses(m).length ? el('p', { class: 'muted md-renamed' }, icon('info', 14), ` ${t('md.renamed', { list: renamedClasses(m).map(([from, to]) => `${from} → ${to}`).join(', ') })}`) : null,
     el('p', { class: 'md-note' },
       m.note ? el('span', null, m.note) : el('span', { class: 'muted' }, t('md.no_note')),

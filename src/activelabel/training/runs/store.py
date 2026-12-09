@@ -21,6 +21,8 @@ from activelabel.training.runs.config import RunConfig
 
 STATUSES = (QUEUED, RUNNING, DONE, FAILED, CANCELLED)
 #: Longest name, note and tag of a run (characters) and most tags a run keeps.
+#: File of a run folder (and of a model folder) with the ``pip freeze`` of the training environment it ran in.
+ENVIRONMENT_FILE = "environment.txt"
 MAX_NAME = 80
 MAX_NOTE = 500
 MAX_TAG = 30

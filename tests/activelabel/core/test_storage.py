@@ -1,5 +1,6 @@
 """Tests of the JSON storage helpers."""
 
+import hashlib
 import json
 import os as _os
 import time
@@ -123,3 +124,12 @@ def test_cached_read_builds_again_only_when_the_file_changed(tmp_path):
     assert storage.cached_read(path, build, "count") == {"a": 22} and build.runs == 5
     assert storage.cached_read(path, build, "other") == {"a": 22} and build.runs == 6  # another value
     assert storage.file_stamp(tmp_path / "missing") is None
+
+
+def test_file_sha256_is_the_digest_of_the_whole_file(tmp_path):
+    path = tmp_path / "weights.bin"
+    data = b"abc" * 1_000_000  # more than one chunk
+    path.write_bytes(data)
+    assert storage.file_sha256(path) == hashlib.sha256(data).hexdigest()
+    with pytest.raises(OSError):
+        storage.file_sha256(tmp_path / "missing")

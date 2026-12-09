@@ -18,11 +18,13 @@ from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import TILE_PARAM_NAMES, ModelSpec, lower_is_better
 from activelabel.training.environment.processes import COMES_LATER, RunnerError
+from activelabel.training.environment.setup import PINNED_VERSIONS, normalize
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import CANCELLED, FAILED, RunStore
 
 OBJECT_KINDS = ("detection", "instance", "keypoints", "semantic")
-PACKAGES_RECORDED = ("torch", "torchvision", "timm", "pillow", "numpy")
+#: Packages besides ``PINNED_VERSIONS`` that a run records (an ``opencv-*`` distribution is recorded too).
+EXTRA_RECORDED = ("pillow", "numpy")
 #: Kinds of job of the runner (all heavy: each one waits for its device in the global queue).
 RUNNER_KINDS = ("training", "preannotate", "export")
 #: A job of the runner as it is put back in line: ``(kind, project id, number, export format or "")``.
@@ -49,6 +51,38 @@ SYSTEMATIC_FAILURES = frozenset(
 )
 #: Failure codes of one child that never stop a grid: another batch size or model of the grid may fit.
 ISOLATED_FAILURES = frozenset({"out_of_memory"})
+
+
+def recorded_packages(installed: Mapping[str, str]) -> dict[str, str]:
+    """The packages of the training environment a run records for its reproducibility.
+
+    Args:
+        installed: ``{distribution name: version}`` of the environment.
+
+    Returns:
+        The installed ones among ``PINNED_VERSIONS``, Pillow, NumPy and OpenCV (any ``opencv-*``
+        distribution), by lower-case name, in alphabetical order.
+    """
+    wanted = {*PINNED_VERSIONS, *EXTRA_RECORDED}
+    found = {
+        name.lower(): version
+        for name, version in installed.items()
+        if normalize(name) in wanted or normalize(name).startswith("opencv-")
+    }
+    return dict(sorted(found.items()))
+
+
+def environment_text(installed: Mapping[str, str]) -> str:
+    """The whole training environment as the lines of a ``pip freeze`` (``environment.txt`` of a run).
+
+    Args:
+        installed: ``{distribution name: version}`` of the environment.
+
+    Returns:
+        One ``name==version`` line per distribution, sorted by name; empty without packages.
+    """
+    lines = sorted((f"{name}=={version}" for name, version in installed.items()), key=str.lower)
+    return "\n".join(lines) + "\n" if lines else ""
 
 
 def val_image_count(project_dir: Path, store: RunStore, number: int) -> int | None:

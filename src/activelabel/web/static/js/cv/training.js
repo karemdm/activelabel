@@ -467,7 +467,7 @@ async function repeatRun(fm, r, trigger) {
   let run;
   try { run = await api('GET', `/projects/${fm.projectId}/runs/${r.number}`); } catch (err) { toastError(err); return; }
   if (!run.config) { toast(t('tr.config_error'), 'error'); return; }
-  await fm.openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto' });
+  await fm.openNew(trigger, run.config.dataset, { ...run.config, number: r.number, device: run.device_choice || 'auto', packages: run.packages });
 }
 function saveModel(fm, r, onSaved = null) {
   const spec = fm.modelOf(r.model);

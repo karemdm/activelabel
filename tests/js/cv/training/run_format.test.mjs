@@ -64,3 +64,11 @@ test('names and values: parameters, choices, numbers, folds and datasets', () =>
   assert.equal(datasetText({ dataset: 3, fold: 1 }), `${en['tr.dataset_short'].replace('{n}', '3')} · ${en['ds.fold'].replace('{n}', '2')}`);
   assert.equal(datasetText({ dataset: 3, fold: 'all' }).endsWith(en['tr.fold_all']), true);
 });
+
+test('changedPackages: only the recorded packages installed now at another version', () => {
+  const { changedPackages } = format;
+  assert.deepEqual(changedPackages({ torch: '2.1', ultralytics: '8.3' }, { Torch: '2.2', Ultralytics: '8.3', numpy: '2' }), [['torch', '2.1', '2.2']]);
+  assert.deepEqual(changedPackages({ torch: '2.1' }, {}), []);
+  assert.deepEqual(changedPackages(undefined, { torch: '2.1' }), []);
+  assert.deepEqual(changedPackages({ torch: '2.1' }, null), []);
+});
