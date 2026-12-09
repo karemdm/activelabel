@@ -6,7 +6,7 @@ from pathlib import Path
 from activelabel.core.storage import write_json
 from activelabel.training import storage
 from activelabel.training.config import RunConfig
-from activelabel.training.runs import RunStore
+from activelabel.training.runs.store import RunStore
 from activelabel.training.storage import folder_size, walk_sizes
 
 NOW = datetime(2026, 12, 8, tzinfo=UTC)
