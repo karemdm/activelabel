@@ -9,7 +9,7 @@ from api_client import make_client, upload
 from sample_images import make_image
 
 from activelabel.core.storage import read_json, write_json
-from activelabel.fiftyone_names import record_name
+from activelabel.fiftyone_bridge.names import record_name
 from activelabel.labels.model import (
     AnnotationSet,
     Label,

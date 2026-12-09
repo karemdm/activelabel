@@ -6,8 +6,9 @@ from fastapi.testclient import TestClient
 from pymongo.errors import ServerSelectionTimeoutError
 from sample_images import make_image
 
-from activelabel import fiftyone_bridge
 from activelabel.core import optional
+from activelabel.fiftyone_bridge import app, push
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.web import fiftyone_api
 
 
@@ -47,7 +48,7 @@ def test_pull_exclusions_when_the_fiftyone_database_does_not_answer(tmp_path, mo
     """#535: the server answered a bare "Internal Server Error" and the interface showed "HTTP 500"."""
     client, _ = make_client(tmp_path)
     client.post("/api/projects", json={"name": "P", "task": "detection"})
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", _database_down)
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", _database_down)
     quiet = TestClient(client.app, raise_server_exceptions=False)  # the server still logs the traceback
     answer = quiet.post("/api/projects/1/fiftyone/pull-exclusions")
     assert answer.status_code == 503
@@ -71,10 +72,8 @@ def test_opening_fiftyone_reports_stages_up_to_the_whole_bar(tmp_path, monkeypat
         seen["on_progress"] = on_progress
         return "dataset"
 
-    monkeypatch.setattr(fiftyone_bridge, "sync_dataset", sync)
-    monkeypatch.setattr(
-        fiftyone_bridge, "launch_app", lambda *args, **kwargs: "http://localhost:5183/datasets/x"
-    )
+    monkeypatch.setattr(push, "sync_dataset", sync)
+    monkeypatch.setattr(app, "launch_app", lambda *args, **kwargs: "http://localhost:5183/datasets/x")
     progress = Recorder()
     project, manifest = state.project(1), state.manifest(1)
     result = fiftyone_api._open_fiftyone_job(

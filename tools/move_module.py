@@ -105,10 +105,11 @@ def move_files(pairs: list[tuple[str, str]], docs: dict[str, str]) -> None:
             sys.exit(f"{old}: not found")
         target = SOURCE.joinpath(*new.split("."))
         target = target if source.is_dir() else target.with_suffix(".py")
+        was_package = source.is_dir()
         _ensure_package(target.parent, SOURCE, docs)
         _move(source, target)
         old_parts, new_parts = old.split("."), new.split(".")
-        if source.is_dir():
+        if was_package:
             old_tests = TESTS.joinpath(*old_parts)
             if old_tests.is_dir():
                 _ensure_package(TESTS.joinpath(*new_parts).parent, TESTS, docs)

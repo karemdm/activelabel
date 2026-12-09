@@ -24,7 +24,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel import fiftyone_bridge, preannotate, preannotate_options
+from activelabel import preannotate, preannotate_options
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
@@ -32,6 +32,8 @@ from activelabel.core.storage import now
 from activelabel.curation import evaluation_fiftyone, fiftyone_runs
 from activelabel.curation.state_store import StateStore
 from activelabel.datasets.store import DatasetStore
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.tool_job import ToolJob
@@ -454,7 +456,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         )
         progress.check()
         _patch(project_dir, model, phase="fiftyone", done=len(items))
-        dataset = fiftyone_bridge.sync_dataset(project, Manifest(project_dir), load_annotations(project_dir))
+        dataset = push.sync_dataset(project, Manifest(project_dir), load_annotations(project_dir))
         result = evaluation_fiftyone.evaluate(dataset, project.task, model, events.predictions)
         result.update(
             version=version,
@@ -495,7 +497,7 @@ def forget(project_dir: Path, project_id: int, model: int) -> None:
     if not evaluated or not optional.FIFTYONE:
         return
     try:
-        dataset = fiftyone_bridge.existing_dataset(project_dir, project_id)
+        dataset = bridge_datasets.existing_dataset(project_dir, project_id)
         if dataset is not None:
             evaluation_fiftyone.forget(dataset, model)
     except Exception:  # noqa: BLE001 - the model is deleted either way

@@ -9,7 +9,7 @@ from activelabel.annotate.base import ToolError
 from activelabel.sync.remote import RemoteProject
 
 OVERRIDES: dict[str, RemoteProject] = {}  # tests register fakes here
-_LAZY = {"cvat": ("activelabel.sync.cvat_remote", "CvatRemote")}
+_LAZY = {"cvat": ("activelabel.sync.cvat.remote", "CvatRemote")}
 
 
 def get_remote(tool: str) -> RemoteProject:

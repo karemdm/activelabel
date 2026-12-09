@@ -16,12 +16,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation import fiftyone_runs, similarity, similarity_job
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.scheduler import CPU
@@ -194,7 +194,7 @@ def _record(project: Project, project_dir: Path, entry: dict[str, Any], images: 
     if not optional.FIFTYONE:  # the light install: no dataset to record on
         return
     try:
-        dataset = fiftyone_bridge.existing_dataset(project_dir, project.id)
+        dataset = bridge_datasets.existing_dataset(project_dir, project.id)
         if dataset is not None:
             fiftyone_runs.record(
                 dataset,

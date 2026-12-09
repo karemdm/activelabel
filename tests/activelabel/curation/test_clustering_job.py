@@ -8,7 +8,6 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv, wait_for
 
-from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import (
     clustering_job,
@@ -17,12 +16,14 @@ from activelabel.curation import (
     similarity_fiftyone,
     similarity_job,
 )
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 from activelabel.training.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
 COUNT = 12
 REAL_PUBLISH = similarity_job._publish
-REAL_EXISTING = fiftyone_bridge.existing_dataset
+REAL_EXISTING = bridge_datasets.existing_dataset
 
 
 def never_cluster(vectors, method, groups, min_size):
@@ -57,7 +58,7 @@ def setup(tmp_path, monkeypatch):
     state.runner = runner
     published = []
     monkeypatch.setattr(similarity_job, "_publish", lambda *args: published.append(args) or "")
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", lambda project_dir, pid: None)  # no FiftyOne run
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", lambda project_dir, pid: None)  # no FiftyOne run
     yield client, state, runner, published
     runner.shutdown()
 
@@ -126,7 +127,7 @@ def test_a_publish_failure_keeps_the_groups(setup, monkeypatch):
     client, state, runner, published = setup
     save_map(state)
     monkeypatch.setattr(similarity_job, "_publish", REAL_PUBLISH)
-    monkeypatch.setattr(similarity_job.fiftyone_bridge, "sync_dataset", database_down)
+    monkeypatch.setattr(similarity_job.push, "sync_dataset", database_down)
     clustering_job.start(runner, state.project(1), state.store.dir(1), "kmeans", groups=2)
     done = wait_for(finished(state))
     assert done["status"] == "done" and done["fiftyone_error"] == "database down"
@@ -135,14 +136,14 @@ def test_a_publish_failure_keeps_the_groups(setup, monkeypatch):
 
 def test_without_fiftyone_no_run_is_recorded(monkeypatch, tmp_path):
     monkeypatch.setattr(clustering_job.optional, "FIFTYONE", False)
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", database_down)  # never reached
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", database_down)  # never reached
     clustering_job._record(SimpleNamespace(id=1), tmp_path, {"method": "auto"}, 3)
 
 
 def test_a_failure_recording_the_run_is_only_logged(setup, monkeypatch):
     client, state, runner, published = setup
     save_map(state)
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", lambda project_dir, pid: "dataset")
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", lambda project_dir, pid: "dataset")
     monkeypatch.setattr(clustering_job.fiftyone_runs, "record", database_down)
     clustering_job.start(runner, state.project(1), state.store.dir(1), "kmeans", groups=2)
     done = wait_for(finished(state))
@@ -252,8 +253,9 @@ def test_the_noise_has_no_group_in_the_fiftyone_field(setup, monkeypatch):
     client, state, runner, published = setup
     name = f"test-clustering-{uuid.uuid4().hex[:8]}"
     monkeypatch.setattr(similarity_job, "_publish", REAL_PUBLISH)
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", REAL_EXISTING)
-    monkeypatch.setattr(fiftyone_bridge, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", REAL_EXISTING)
+    monkeypatch.setattr(bridge_datasets, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(push, "dataset_name", lambda project_dir, pid: name)
     save_map(state, outlier=True)
     try:
         clustering_job.start(runner, state.project(1), state.store.dir(1), "hdbscan", min_size=4)

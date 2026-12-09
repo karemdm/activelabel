@@ -6,9 +6,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.curation import fiftyone_runs
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.web.errors import ApiError, need_fiftyone
 from activelabel.web.state import AppState, get_state
 
@@ -31,7 +31,7 @@ def list_runs(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     state.project(project_id)
     if not optional.FIFTYONE:  # the light install: no dataset, no runs
         return {"runs": []}
-    dataset = fiftyone_bridge.existing_dataset(state.store.dir(project_id), project_id)
+    dataset = bridge_datasets.existing_dataset(state.store.dir(project_id), project_id)
     return {"runs": fiftyone_runs.listing(dataset) if dataset is not None else []}
 
 
@@ -53,7 +53,7 @@ def delete_run(project_id: int, key: str, state: AppState = STATE) -> dict[str, 
     """
     state.project(project_id)
     need_fiftyone()
-    dataset = fiftyone_bridge.existing_dataset(state.store.dir(project_id), project_id)
+    dataset = bridge_datasets.existing_dataset(state.store.dir(project_id), project_id)
     if dataset is None or not fiftyone_runs.delete(dataset, key):
         raise ApiError(
             404, "run_not_found", "This run does not exist or is not one of ActiveLabel's.", key=key

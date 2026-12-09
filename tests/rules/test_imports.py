@@ -23,7 +23,7 @@ def test_module_imports(name):
         # the workers run in the managed training environment and import torch at the top
         pytest.skip("torch is not installed in the app environment (the training workers need it)")
     if (
-        name.startswith("activelabel.fiftyone_plugin.activelabel_review")
+        name.startswith("activelabel.fiftyone_bridge.plugin.activelabel_review")
         and importlib.util.find_spec("fiftyone") is None
     ):
         pytest.skip("the plugin runs inside FiftyOne (the optional extra)")

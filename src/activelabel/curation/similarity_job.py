@@ -19,11 +19,11 @@ from typing import Any
 
 import numpy as np
 
-from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.storage import now, read_json
 from activelabel.curation import embedding_models, issues, similarity, similarity_fiftyone
+from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.tool_job import ToolJob
@@ -289,7 +289,7 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, result: di
             f"FiftyOne is not installed (the map is not in its App). Add it with: {optional.FIFTYONE_INSTALL}"
         )
     try:
-        dataset = fiftyone_bridge.sync_dataset(project, manifest, load_annotations(project_dir))
+        dataset = push.sync_dataset(project, manifest, load_annotations(project_dir))
         saved = similarity.SimilarityStore(project_dir).load_vectors()
         similarity_fiftyone.publish(dataset, result, saved[1] if saved else None)
     except Exception as exc:  # noqa: BLE001 - the map is still useful without FiftyOne

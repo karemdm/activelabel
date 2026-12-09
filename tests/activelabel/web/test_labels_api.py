@@ -5,8 +5,10 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel import fiftyone_bridge, fiftyone_names
 from activelabel.annotations import edit
+from activelabel.fiftyone_bridge import app, views
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import names as fiftyone_names
 from activelabel.images.tags import set_tags
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
@@ -239,7 +241,7 @@ def test_a_put_marks_the_image_in_a_linked_project(tmp_path):
 
 def test_refresh_without_a_recorded_dataset_never_touches_fiftyone(tmp_path, monkeypatch):
     called = []
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", lambda *args: called.append(args))
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", lambda *args: called.append(args))
     refresh(tmp_path)
     assert called == [] and not (tmp_path / "fiftyone.json").exists()
 
@@ -248,10 +250,10 @@ def test_refresh_shows_the_labels_in_the_dataset(tmp_path, monkeypatch):
     fiftyone_names.record_name(tmp_path, "pets")
     dataset = SimpleNamespace(name="pets")
     shown = []
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", lambda folder, project_id: dataset)
-    monkeypatch.setattr(fiftyone_bridge, "show_project_labels", lambda *args: shown.append(args) or True)
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", lambda folder, project_id: dataset)
+    monkeypatch.setattr(views, "show_project_labels", lambda *args: shown.append(args) or True)
     refreshed = []
-    monkeypatch.setattr(fiftyone_bridge, "refresh_app", refreshed.append)
+    monkeypatch.setattr(app, "refresh_app", refreshed.append)
     labels = [Label("cat", bbox=BOX)]
     refresh(tmp_path, labels)
     assert shown == [(dataset, "img", Task.DETECTION, labels)]
@@ -261,11 +263,11 @@ def test_refresh_shows_the_labels_in_the_dataset(tmp_path, monkeypatch):
 def test_refresh_leaves_the_app_alone_when_the_sample_kept_its_app_edits(tmp_path, monkeypatch):
     fiftyone_names.record_name(tmp_path, "pets")
     monkeypatch.setattr(
-        fiftyone_bridge, "existing_dataset", lambda folder, project_id: SimpleNamespace(name="pets")
+        bridge_datasets, "existing_dataset", lambda folder, project_id: SimpleNamespace(name="pets")
     )
-    monkeypatch.setattr(fiftyone_bridge, "show_project_labels", lambda *args: False)
+    monkeypatch.setattr(views, "show_project_labels", lambda *args: False)
     refreshed = []
-    monkeypatch.setattr(fiftyone_bridge, "refresh_app", refreshed.append)
+    monkeypatch.setattr(app, "refresh_app", refreshed.append)
     refresh(tmp_path)
     assert refreshed == []
 
@@ -273,15 +275,15 @@ def test_refresh_leaves_the_app_alone_when_the_sample_kept_its_app_edits(tmp_pat
 def test_refresh_skips_a_dataset_that_does_not_exist(tmp_path, monkeypatch):
     fiftyone_names.record_name(tmp_path, "pets")
     shown = []
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", lambda folder, project_id: None)
-    monkeypatch.setattr(fiftyone_bridge, "show_project_labels", lambda *args: shown.append(args))
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", lambda folder, project_id: None)
+    monkeypatch.setattr(views, "show_project_labels", lambda *args: shown.append(args))
     refresh(tmp_path)
     assert shown == []
 
 
 def test_refresh_swallows_an_error(tmp_path, monkeypatch, caplog):
     fiftyone_names.record_name(tmp_path, "pets")
-    monkeypatch.setattr(fiftyone_bridge, "existing_dataset", broken)
+    monkeypatch.setattr(bridge_datasets, "existing_dataset", broken)
     with caplog.at_level(logging.WARNING):
         refresh(tmp_path)
     assert "Could not show the edited labels" in caplog.text

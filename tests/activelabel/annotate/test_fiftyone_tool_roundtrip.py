@@ -23,11 +23,12 @@ from fiftyone import ViewField as F
 from mongoengine.errors import ValidationError
 from sample_images import make_image
 
-from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate import sessions
 from activelabel.annotate.base import ToolSettings
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
-from activelabel.fiftyone_plugin import activelabel_annotate as app_plugin
+from activelabel.fiftyone_bridge import app, edits, fields, push
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge.plugin import activelabel_annotate as app_plugin
 from activelabel.images.manifest import EXCLUDED
 from activelabel.images.tags import load_tags
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
@@ -74,8 +75,8 @@ class Scene:
 def fiftyone_env(monkeypatch):
     """Unique dataset names, no App, and every dataset made by a test deleted afterwards."""
     unique = f"{ROOT_PREFIX}-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(bridge, "DATASET_PREFIX", unique)
-    monkeypatch.setattr(bridge, "launch_app", lambda *args, **kwargs: "http://fake-app/datasets/x")
+    monkeypatch.setattr(bridge_datasets, "DATASET_PREFIX", unique)
+    monkeypatch.setattr(app, "launch_app", lambda *args, **kwargs: "http://fake-app/datasets/x")
     yield unique
     for name in fo.list_datasets():
         if name.startswith(unique):
@@ -246,7 +247,7 @@ def dataset_of(scene: Scene) -> Any:
     Returns:
         The dataset (it must exist).
     """
-    dataset = bridge.existing_dataset(scene.folder, scene.pid)
+    dataset = bridge_datasets.existing_dataset(scene.folder, scene.pid)
     assert dataset is not None
     dataset.reload()
     return dataset
@@ -929,13 +930,13 @@ def test_exclude_tag_is_pulled_and_kept(det_scene):
     record = next(r for r in det_scene.state.manifest(det_scene.pid).all() if r.id == det_scene.ids[1])
     assert record.status == EXCLUDED
     tags = sample_of(det_scene, 1).tags
-    assert "exclude" not in tags and bridge.EXCLUDED_TAG in tags
+    assert "exclude" not in tags and edits.EXCLUDED_TAG in tags
     again = det_scene.client.post(f"/api/projects/{det_scene.pid}/fiftyone/pull-exclusions")
     assert again.json() == {"excluded": 0}
     # a later send keeps the tag, and the excluded image is not part of the new session
     result = send(det_scene)
     assert result["session"]["images"] == COUNT - 1
-    assert bridge.EXCLUDED_TAG in sample_of(det_scene, 1).tags
+    assert edits.EXCLUDED_TAG in sample_of(det_scene, 1).tags
 
 
 def tag_img0(sample: Any) -> None:
@@ -965,7 +966,7 @@ def test_tags_made_in_fiftyone_come_back(det_scene):
     saved = json.loads((det_scene.folder / "annotations.json").read_text(encoding="utf-8"))
     assert saved["images"][det_scene.ids[0]][0]["tags"] == ["hard"]
     project = det_scene.state.project(det_scene.pid)
-    bridge.sync_dataset(project, det_scene.state.manifest(det_scene.pid), load_annotations(det_scene.folder))
+    push.sync_dataset(project, det_scene.state.manifest(det_scene.pid), load_annotations(det_scene.folder))
     kept = sample_of(det_scene, 0)
     assert kept.ground_truth.detections[0].tags == ["hard"] and "check" in kept.tags
 
@@ -1227,8 +1228,8 @@ def test_after_apply_fiftyone_and_project_are_the_same_not_edited(det_scene):
     saved = det_scene.labels()
     for k in (0, 1):
         sample = sample_of(det_scene, k)
-        assert not bridge.is_edited(sample, Task.DETECTION), f"image {k} still counts as edited"
-        assert sample[bridge.WRITTEN_LABELS] == label_hash(saved.get(det_scene.ids[k], []))
+        assert not edits.is_edited(sample, Task.DETECTION), f"image {k} still counts as edited"
+        assert sample[fields.WRITTEN_LABELS] == label_hash(saved.get(det_scene.ids[k], []))
 
 
 def test_after_apply_the_next_session_has_no_false_edits_or_conflicts(det_scene):
@@ -1265,7 +1266,7 @@ def test_discard_puts_the_session_images_back_to_the_project_labels(det_scene):
     assert reply.status_code == 200
     for k in (0, 1):
         sample = sample_of(det_scene, k)
-        assert not bridge.is_edited(sample, Task.DETECTION)
+        assert not edits.is_edited(sample, Task.DETECTION)
         want = before.get(det_scene.ids[k], [])
         assert [d[0] for d in fo_dump(sample.ground_truth)] == [lb.label for lb in want]
         assert fo_dump(sample.ground_truth)[0][2] == pytest.approx(want[0].bbox, abs=EPS)
@@ -1557,8 +1558,8 @@ def test_edited_count_reads_the_samples_only_when_one_was_saved(det_scene, monke
     """The cheap path: the same stamp answers from memory, a saved sample makes the samples be read again."""
     send(det_scene)
     reads: list[int] = []
-    real = bridge.edited_images
-    monkeypatch.setattr(bridge, "edited_images", lambda *a, **k: reads.append(1) or real(*a, **k))
+    real = edits.edited_images
+    monkeypatch.setattr(edits, "edited_images", lambda *a, **k: reads.append(1) or real(*a, **k))
     listed(det_scene)
     listed(det_scene)
     assert len(reads) == 1
@@ -1608,15 +1609,15 @@ def scored(labels: list[Label]) -> list[tuple[str, float | None, str | None]]:
 def test_pre_annotations_are_sent_to_their_own_field(pre_scene):
     send(pre_scene)
     sample = sample_of(pre_scene, 1)
-    assert sample[bridge.GROUND_TRUTH] is None
+    assert sample[fields.GROUND_TRUTH] is None
     assert [
-        (d.label, d.confidence, d["activelabel_model"]) for d in sample[bridge.PREDICTIONS].detections
+        (d.label, d.confidence, d["activelabel_model"]) for d in sample[fields.PREDICTIONS].detections
     ] == [
         ("cat", 0.9, "m1"),
         ("dog", 0.4, "m1"),
     ]
-    assert fo_dump(sample_of(pre_scene, 0)[bridge.GROUND_TRUTH]) == [("cat", None, [0.1, 0.125, 0.3, 0.375])]
-    assert sample_of(pre_scene, 0)[bridge.PREDICTIONS] is None
+    assert fo_dump(sample_of(pre_scene, 0)[fields.GROUND_TRUTH]) == [("cat", None, [0.1, 0.125, 0.3, 0.375])]
+    assert sample_of(pre_scene, 0)[fields.PREDICTIONS] is None
 
 
 def test_untouched_pre_annotations_come_back_as_pre_annotations(pre_scene):
@@ -1635,13 +1636,13 @@ def test_accept_edit_and_delete_in_the_app_then_apply_and_undo(pre_scene):
     edit(
         pre_scene,
         1,
-        lambda s: setattr(s[bridge.PREDICTIONS].detections[1], "bounding_box", [0.5, 0.6, 0.2, 0.2]),
+        lambda s: setattr(s[fields.PREDICTIONS].detections[1], "bounding_box", [0.5, 0.6, 0.2, 0.2]),
     )
     one = sample_of(pre_scene, 1)
     changes = app_plugin.accept_predictions(dataset, [one.id], min_score=0.5)
     assert [len(c["moved"]) for c in changes] == [1]
     # image 3: its only pre-annotation is deleted (a wrong box)
-    edit(pre_scene, 3, lambda s: setattr(s[bridge.PREDICTIONS], "detections", []))
+    edit(pre_scene, 3, lambda s: setattr(s[fields.PREDICTIONS], "detections", []))
 
     diff = pull(pre_scene, session)
     assert (diff["images_changed"], diff["accepted"], diff["edited"], diff["removed"], diff["added"]) == (
@@ -1661,7 +1662,7 @@ def test_accept_edit_and_delete_in_the_app_then_apply_and_undo(pre_scene):
     assert after[pre_scene.ids[3]] == []  # reviewed: nothing to label
     assert scored(after[pre_scene.ids[0]]) == scored(before[pre_scene.ids[0]])
     for k in (1, 3):
-        assert not bridge.is_edited(sample_of(pre_scene, k), Task.DETECTION)
+        assert not edits.is_edited(sample_of(pre_scene, k), Task.DETECTION)
 
     undo = pre_scene.client.post(f"{base_url(pre_scene, session)}/undo")
     assert undo.status_code == 200, undo.text
@@ -1680,8 +1681,8 @@ def test_the_next_session_after_accepting_shows_the_accepted_label_as_ground_tru
     again = send(pre_scene)
     assert "kept_fiftyone_edits" not in again
     sample = sample_of(pre_scene, 3)
-    assert fo_dump(sample[bridge.GROUND_TRUTH]) == [("dog", None, [0.1, 0.1, 0.2, 0.2])]
-    assert sample[bridge.PREDICTIONS] is None
+    assert fo_dump(sample[fields.GROUND_TRUTH]) == [("dog", None, [0.1, 0.1, 0.2, 0.2])]
+    assert sample[fields.PREDICTIONS] is None
     assert_counts(pull(pre_scene, again["session"]["id"]), 0, 0, 0, 0)
 
 
@@ -1691,7 +1692,7 @@ def test_a_classification_pre_annotation_accepted_in_the_app(tmp_path):
     )
     session = send(scene)["session"]["id"]
     sample = sample_of(scene, 0)
-    assert sample[bridge.GROUND_TRUTH] is None and sample[bridge.PREDICTIONS].label == "cat"
+    assert sample[fields.GROUND_TRUTH] is None and sample[fields.PREDICTIONS].label == "cat"
     app_plugin.accept_predictions(dataset_of(scene), [sample.id])
     diff = pull(scene, session)
     assert (diff["images_changed"], diff["accepted"]) == (1, 1)
@@ -1792,7 +1793,7 @@ def test_a_new_attribute_type_replaces_the_declared_field(attr_scene):
     assert reply.status_code == 200, reply.text
     project = attr_scene.state.project(attr_scene.pid)
     manifest = attr_scene.state.manifest(attr_scene.pid)
-    dataset = bridge.sync_dataset(project, manifest, load_annotations(attr_scene.folder))
+    dataset = push.sync_dataset(project, manifest, load_annotations(attr_scene.folder))
     field = dataset.get_field("ground_truth.detections.weight")
     assert type(field).__name__ == "StringField"
     assert (

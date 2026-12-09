@@ -1,4 +1,4 @@
-"""FiftyOne labels -> internal labels (the inverse of ``fiftyone_bridge._ground_truth``).
+"""FiftyOne labels -> internal labels (the inverse of ``fiftyone_bridge.fields._ground_truth``).
 
 FiftyOne is not imported here: labels are recognised by their class name, so the module is
 cheap to import and easy to test with stand-in objects.

@@ -12,7 +12,6 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from activelabel import fiftyone_bridge
 from activelabel.annotate import credentials, edited, sessions
 from activelabel.annotate import diff as diffing
 from activelabel.annotate.base import TOOLS, Pulled, ToolError, ToolSettings
@@ -20,6 +19,8 @@ from activelabel.annotate.registry import get_tool
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, read_json, write_json
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.labels.tasks import Task
@@ -79,7 +80,7 @@ def prepare_dataset(
     """
     manifest = state.manifest(project.id)
     annotations = load_annotations(state.store.dir(project.id))
-    return fiftyone_bridge.sync_dataset(project, manifest, annotations, on_progress)
+    return push.sync_dataset(project, manifest, annotations, on_progress)
 
 
 def open_dataset(project: Project, state: AppState) -> Any:
@@ -92,7 +93,7 @@ def open_dataset(project: Project, state: AppState) -> Any:
     Returns:
         The FiftyOne dataset, or ``None`` when the project has none.
     """
-    return fiftyone_bridge.existing_dataset(state.store.dir(project.id), project.id)
+    return bridge_datasets.existing_dataset(state.store.dir(project.id), project.id)
 
 
 # -- helpers ------------------------------------------------------------------

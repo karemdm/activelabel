@@ -8,9 +8,10 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FakeEnv, wait_for
 
-from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import fiftyone_runs, similarity, uniqueness, uniqueness_job
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 from activelabel.training.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
@@ -178,7 +179,7 @@ def test_a_job_left_by_a_previous_start_is_interrupted(setup):
 
 
 def test_publish_reports_a_fiftyone_failure(monkeypatch, tmp_path):
-    monkeypatch.setattr(uniqueness_job.fiftyone_bridge, "sync_dataset", database_down)
+    monkeypatch.setattr(uniqueness_job.push, "sync_dataset", database_down)
     assert uniqueness_job._publish(SimpleNamespace(id=1), None, tmp_path, {}) == "database down"
 
 
@@ -191,7 +192,7 @@ def test_without_fiftyone_the_scores_stay_in_activelabel(monkeypatch, tmp_path):
 def test_a_publish_failure_keeps_the_scores(setup, monkeypatch):
     client, state, runner = setup
     save_vectors(state)
-    monkeypatch.setattr(uniqueness_job.fiftyone_bridge, "sync_dataset", database_down)
+    monkeypatch.setattr(uniqueness_job.push, "sync_dataset", database_down)
     uniqueness_job.start(runner, state.project(1), state.store.dir(1))
     done = wait_for(finished(state))
     assert done["status"] == "done" and len(done["scores"]) == 6
@@ -202,7 +203,8 @@ def test_a_publish_failure_keeps_the_scores(setup, monkeypatch):
 def test_the_scores_are_written_to_the_fiftyone_field(setup, monkeypatch):
     client, state, runner = setup
     name = f"test-uniqueness-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(fiftyone_bridge, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(bridge_datasets, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(push, "dataset_name", lambda project_dir, pid: name)
     save_vectors(state)
     uniqueness_job.start(runner, state.project(1), state.store.dir(1))
     try:

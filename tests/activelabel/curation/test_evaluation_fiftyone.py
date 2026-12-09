@@ -5,10 +5,10 @@ import fiftyone as fo
 import numpy as np
 import pytest
 
-from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import evaluation_fiftyone as ef
 from activelabel.curation import fiftyone_runs
+from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -24,7 +24,7 @@ def make_dataset(tmp_path, task, truth):
     samples = []
     for k, labels in enumerate(truth):
         sample = fo.Sample(filepath=str(tmp_path / f"{k}.png"), image_id=f"i{k}")
-        sample[fiftyone_bridge.GROUND_TRUTH] = fiftyone_bridge.fo_label(task, labels)
+        sample[fields.GROUND_TRUTH] = fields.fo_label(task, labels)
         samples.append(sample)
     dataset.add_samples(samples)
     return dataset

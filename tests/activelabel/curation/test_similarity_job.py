@@ -138,7 +138,7 @@ def database_down(*args):
 
 
 def test_publish_reports_a_fiftyone_failure_without_losing_the_map(monkeypatch, tmp_path):
-    monkeypatch.setattr(similarity_job.fiftyone_bridge, "sync_dataset", database_down)
+    monkeypatch.setattr(similarity_job.push, "sync_dataset", database_down)
     assert similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {}) == "database down"
 
 
@@ -185,7 +185,7 @@ def test_the_queue_cancel_button_on_a_waiting_map(setup):
 
 def test_publish_without_fiftyone_gives_a_readable_message(monkeypatch, tmp_path):
     monkeypatch.setattr(similarity_job.optional, "FIFTYONE", False)
-    monkeypatch.setattr(similarity_job.fiftyone_bridge, "sync_dataset", database_down)  # must not be called
+    monkeypatch.setattr(similarity_job.push, "sync_dataset", database_down)  # must not be called
     message = similarity_job._publish(SimpleNamespace(id=1), None, tmp_path, {})
     assert "FiftyOne is not installed" in message and optional.FIFTYONE_INSTALL in message
 

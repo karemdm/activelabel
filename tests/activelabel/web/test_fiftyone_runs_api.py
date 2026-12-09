@@ -4,9 +4,10 @@ import fiftyone as fo
 import pytest
 from api_client import make_client
 
-from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.curation import fiftyone_runs, similarity_fiftyone
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 
 pytestmark = pytest.mark.integration
 
@@ -19,7 +20,8 @@ def client(tmp_path, monkeypatch):
     test_client, state = make_client(tmp_path)
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
     name = f"test-runs-api-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(fiftyone_bridge, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(bridge_datasets, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(push, "dataset_name", lambda project_dir, pid: name)
     yield test_client, name
     if fo.dataset_exists(name):
         fo.delete_dataset(name)

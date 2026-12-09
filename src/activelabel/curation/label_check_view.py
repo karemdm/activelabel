@@ -12,9 +12,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from activelabel import fiftyone_bridge
 from activelabel.core import optional
 from activelabel.curation import fiftyone_runs
+from activelabel.fiftyone_bridge import fields, push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import readable_error
 from activelabel.labels.model import AnnotationSet, Label
@@ -49,7 +49,7 @@ def write(
             dataset.delete_sample_field(field)
     present = set(dataset.values("image_id"))  # an image deleted meanwhile is left out
     written = {
-        i: fiftyone_bridge.fo_label(project.task, found)
+        i: fields.fo_label(project.task, found)
         for i, found in predictions.items()
         if found and i in present and i in rows
     }
@@ -85,7 +85,7 @@ def publish(
     if not optional.FIFTYONE:
         return ""
     try:
-        dataset = fiftyone_bridge.sync_dataset(project, manifest, annotations)
+        dataset = push.sync_dataset(project, manifest, annotations)
         write(dataset, project, predictions, rows)
         fields = [
             PRED_FIELD,

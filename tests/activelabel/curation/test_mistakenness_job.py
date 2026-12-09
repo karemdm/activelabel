@@ -5,9 +5,10 @@ import fiftyone as fo
 import pytest
 from training_fakes import saved_model_project, tmp_dirs, wait_for
 
-from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.curation import fiftyone_runs, label_check_view, mistakenness_job
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.fiftyone_bridge import push
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.training.models import ModelNotFound, ModelStore
 
@@ -229,7 +230,7 @@ def test_a_failure_showing_the_check_in_fiftyone_keeps_the_scores(setup, monkeyp
     client, state, runner, score = setup
     monkeypatch.setattr(mistakenness_job.optional, "FIFTYONE", True)
     monkeypatch.setattr(label_check_view.optional, "FIFTYONE", True)
-    monkeypatch.setattr(label_check_view.fiftyone_bridge, "sync_dataset", database_down)
+    monkeypatch.setattr(label_check_view.push, "sync_dataset", database_down)
     start(state, runner)
     done = wait_for(finished(state))
     assert done["status"] == "done" and len(done["scores"]) == 8
@@ -240,7 +241,8 @@ def test_a_failure_showing_the_check_in_fiftyone_keeps_the_scores(setup, monkeyp
 def test_the_check_is_shown_in_fiftyone(project, monkeypatch):
     client, state, runner = project
     name = f"test-mistakenness-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(fiftyone_bridge, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(bridge_datasets, "dataset_name", lambda project_dir, pid: name)
+    monkeypatch.setattr(push, "dataset_name", lambda project_dir, pid: name)
     start(state, runner)
     try:
         done = wait_for(finished(state), timeout=180)

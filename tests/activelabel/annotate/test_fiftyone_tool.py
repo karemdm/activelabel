@@ -4,11 +4,12 @@ import fiftyone as fo
 import pytest
 from sample_images import make_image
 
-from activelabel import fiftyone_bridge as bridge
 from activelabel.annotate import fiftyone_tool as ft
 from activelabel.annotate import sessions
 from activelabel.annotate.base import Pulled, ToolError, ToolSettings
 from activelabel.annotate.registry import get_tool
+from activelabel.fiftyone_bridge import app, push
+from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
@@ -21,8 +22,9 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def project(monkeypatch):
     unique = f"test-activelabel-{uuid.uuid4().hex[:8]}"
-    monkeypatch.setattr(bridge, "dataset_name", lambda project_dir, pid: unique)
-    monkeypatch.setattr(bridge, "launch_app", lambda dataset, view=None, port=0: f"http://x/{view}")
+    monkeypatch.setattr(bridge_datasets, "dataset_name", lambda project_dir, pid: unique)
+    monkeypatch.setattr(push, "dataset_name", lambda project_dir, pid: unique)
+    monkeypatch.setattr(app, "launch_app", lambda dataset, view=None, port=0: f"http://x/{view}")
     yield Project(1, "t", "", Task.DETECTION, ["cat", "dog"])
     if fo.dataset_exists(unique):
         fo.delete_dataset(unique)
@@ -36,7 +38,7 @@ def test_send_edit_pull_close(tmp_path, project):
         records.append(ImageRecord(f"i{i}", f"i{i}.png", f"images/i{i}.png", 64, 48, 1, "2026"))
     manifest.add(records)
     old = {"i0": [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]}
-    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat", "dog"], old, {}))
+    dataset = push.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat", "dog"], old, {}))
     tool, settings = get_tool("fiftyone"), ToolSettings("fiftyone")
     assert "login" in tool.check(settings)
 
@@ -44,12 +46,12 @@ def test_send_edit_pull_close(tmp_path, project):
     assert sent.ref == {"view": ft.view_name("abc")} and sent.links[0]["label"] == "FiftyOne"
     assert "id=" not in sent.links[0]["url"]  # several images: the App opens on the grid
     shown = []
-    real_show = bridge.show_sample
-    bridge.show_sample = shown.append
+    real_show = app.show_sample
+    app.show_sample = shown.append
     try:
         one = tool.send(dataset, ["i1"], project, settings, "one")
     finally:
-        bridge.show_sample = real_show
+        app.show_sample = real_show
     sample_id = dataset.match(fo.ViewField("image_id") == "i1").first().id
     assert one.links[0]["url"].endswith(f"?id={sample_id}")  # one image: the App opens on it
     assert shown == [sample_id]  # also told to the App itself, which drops the id on a cold start (#807)
@@ -90,7 +92,7 @@ def test_pull_tells_which_images_were_edited_and_send_counts_the_kept_ones(tmp_p
         make_image(tmp_path / "images" / f"i{i}.png", seed=i)
     manifest.add([ImageRecord(f"i{i}", f"i{i}.png", f"images/i{i}.png", 64, 48, 1, "2026") for i in range(2)])
     cat = [Label("cat", bbox=[0.1, 0.1, 0.2, 0.2])]
-    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], {"i0": cat}, {}))
+    dataset = push.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], {"i0": cat}, {}))
     tool, settings = get_tool("fiftyone"), ToolSettings("fiftyone")
     assert tool.send(dataset, ["i0", "i1"], project, settings, "s1").kept == 0
     sample = dataset.match(fo.ViewField("image_id") == "i0").first()
@@ -102,7 +104,7 @@ def test_pull_tells_which_images_were_edited_and_send_counts_the_kept_ones(tmp_p
     assert pulled.edited == {"i0"} and pulled.written == {"i0": label_hash(cat), "i1": label_hash([])}
     # not brought back yet: a refresh keeps the edit while a session is open, and send counts it
     sessions.create(tmp_path, "fiftyone", "all", ["i0", "i1"], [], {})
-    dataset = bridge.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], {"i0": cat}, {}))
+    dataset = push.sync_dataset(project, manifest, AnnotationSet(Task.DETECTION, ["cat"], {"i0": cat}, {}))
     assert tool.send(dataset, ["i0", "i1"], project, settings, "s2").kept == 1
 
 
@@ -112,7 +114,7 @@ def test_pull_reads_the_values_of_a_regression_project(tmp_path, project):
     make_image(tmp_path / "images" / "i0.png", seed=0)
     manifest.add([ImageRecord("i0", "i0.png", "images/i0.png", 64, 48, 1, "2026")])
     truth = AnnotationSet(Task.REGRESSION, ["age"], {"i0": [Label("age", value=31.0)]}, {})
-    dataset = bridge.sync_dataset(project, manifest, truth)
+    dataset = push.sync_dataset(project, manifest, truth)
     tool, settings = get_tool("fiftyone"), ToolSettings("fiftyone")
     sent = tool.send(dataset, ["i0"], project, settings, "reg")
     sample = dataset.first()

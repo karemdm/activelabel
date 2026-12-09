@@ -10,12 +10,12 @@ import numpy as np
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from activelabel import fiftyone_bridge
 from activelabel.core.constants import ACTIVE, DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
 from activelabel.curation import video_clips
 from activelabel.curation.similarity import SimilarityStore
 from activelabel.curation.uniqueness import UniquenessStore
+from activelabel.fiftyone_bridge import app, push
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore
 from activelabel.jobs.jobs import Progress
@@ -202,17 +202,17 @@ def _open_videos_job(
     """
     progress.update(done=0, total=PROGRESS_STEPS, message="Preparing the FiftyOne dataset")
     annotations = load_annotations(project_dir)
-    frames = fiftyone_bridge.sync_dataset(
+    frames = push.sync_dataset(
         project,
         manifest,
         annotations,
         on_progress=progress.share(0, DATASET_STEPS, "Preparing the FiftyOne dataset"),
     )
-    videos = fiftyone_bridge.publish_videos(frames, manifest, annotations)  # built by the sync: only loaded
+    videos = push.publish_videos(frames, manifest, annotations)  # built by the sync: only loaded
     if videos is None:
         raise CodedError("video_dataset_missing", "No stored video has frames in this project.")
     progress.update(done=DATASET_STEPS + 5, message="Opening the FiftyOne App")
-    url = fiftyone_bridge.launch_app(videos, view)
+    url = app.launch_app(videos, view)
     progress.update(done=PROGRESS_STEPS)
     return {"url": url, "view": view or "", "step": "curation"}
 

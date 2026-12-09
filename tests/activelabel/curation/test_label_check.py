@@ -5,8 +5,8 @@ import fiftyone.brain as fob
 import numpy as np
 import pytest
 
-from activelabel import fiftyone_bridge
 from activelabel.curation import label_check
+from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -120,7 +120,7 @@ def brain(task, truth, predictions, logits=None, classes=None):
         samples = []
         for i, labels in truth.items():
             sample = fo.Sample(filepath=f"/{i}.png", image_id=i)
-            sample[fiftyone_bridge.GROUND_TRUTH] = fiftyone_bridge.fo_label(task, labels)
+            sample[fields.GROUND_TRUTH] = fields.fo_label(task, labels)
             if logits is not None:
                 best = int(np.argmax(logits[i]))
                 exp = np.exp(np.asarray(logits[i]) - max(logits[i]))
@@ -128,14 +128,14 @@ def brain(task, truth, predictions, logits=None, classes=None):
                     label=classes[best], confidence=float(exp[best] / exp.sum()), logits=np.asarray(logits[i])
                 )
             else:
-                sample["pred"] = fiftyone_bridge.fo_label(task, predictions[i])
+                sample["pred"] = fields.fo_label(task, predictions[i])
             samples.append(sample)
         dataset.add_samples(samples)
-        view = dataset.exists("pred").exists(fiftyone_bridge.GROUND_TRUTH)
+        view = dataset.exists("pred").exists(fields.GROUND_TRUTH)
         fob.compute_mistakenness(
             view,
             "pred",
-            label_field=fiftyone_bridge.GROUND_TRUTH,
+            label_field=fields.GROUND_TRUTH,
             use_logits=logits is not None,
             progress=False,
         )

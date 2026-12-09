@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from activelabel import fiftyone_bridge
 from activelabel.annotate import edited, sessions
+from activelabel.fiftyone_bridge import edits
 from activelabel.labels.tasks import Task
 
 
@@ -31,8 +31,8 @@ class FakeFiftyOne:
         self.stamp = "1"
         self.edited_ids = edited_ids
         self.scans = 0
-        monkeypatch.setattr(fiftyone_bridge, "edit_stamp", lambda dataset, ids: self.stamp)
-        monkeypatch.setattr(fiftyone_bridge, "edited_images", self.scan)
+        monkeypatch.setattr(edits, "edit_stamp", lambda dataset, ids: self.stamp)
+        monkeypatch.setattr(edits, "edited_images", self.scan)
 
     def scan(self, dataset: Any, ids: list[str], task: Task) -> set[str]:
         self.scans += 1
@@ -97,7 +97,7 @@ def test_projects_do_not_share_the_cache(tmp_path: Path, monkeypatch: pytest.Mon
     _session(two, ["a"])
     FakeFiftyOne(monkeypatch, {"a"})
     assert edited.summary(one, lambda: object(), Task.DETECTION)["edited_count"] == 1
-    monkeypatch.setattr(fiftyone_bridge, "edited_images", lambda *a: set())
+    monkeypatch.setattr(edits, "edited_images", lambda *a: set())
     assert edited.summary(two, lambda: object(), Task.DETECTION)["edited_count"] == 0
 
 

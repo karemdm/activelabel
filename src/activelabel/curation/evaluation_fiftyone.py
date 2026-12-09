@@ -15,10 +15,10 @@ from __future__ import annotations
 from importlib.util import find_spec
 from typing import Any
 
-from activelabel import fiftyone_bridge
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import F, fo
 from activelabel.curation import fiftyone_runs
+from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -107,7 +107,7 @@ def _prediction(task: Task, labels: list[Label]) -> Any:
     Returns:
         The label, or None for a classification the model did not make.
     """
-    label = fiftyone_bridge.fo_label(task, labels)
+    label = fields.fo_label(task, labels)
     if label is None and task is Task.DETECTION:
         return fo.Detections()
     if label is None and task is Task.SEGMENTATION:
@@ -272,11 +272,11 @@ def evaluate(dataset: Any, task: Task, model: int, predictions: dict[str, list[L
     objects = task is not Task.CLASSIFICATION
     if objects:
         results = view.evaluate_detections(
-            field, gt_field=fiftyone_bridge.GROUND_TRUTH, eval_key=key, compute_mAP=True, progress=False
+            field, gt_field=fields.GROUND_TRUTH, eval_key=key, compute_mAP=True, progress=False
         )
     else:
         results = view.evaluate_classifications(
-            field, gt_field=fiftyone_bridge.GROUND_TRUTH, eval_key=key, progress=False
+            field, gt_field=fields.GROUND_TRUTH, eval_key=key, progress=False
         )
     report = results.report()
     rows = per_class(report)
