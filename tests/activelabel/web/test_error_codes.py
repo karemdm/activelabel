@@ -13,7 +13,7 @@ WEB_DIR = Path(web_package.__file__).parent
 TOOL_TEXT = "the text comes from the remote tool (a ToolError), which has no code yet"
 # (module, function) -> why a plain HTTPException with a string detail may stay
 ALLOWED = {
-    ("annotate.py", "_tool"): TOOL_TEXT,
+    ("annotate_tools.py", "_tool"): TOOL_TEXT,
     ("annotate.py", "send"): TOOL_TEXT,
     ("annotate.py", "close_session"): TOOL_TEXT,
     ("errors.py", "bad_request"): "fallback for a ValueError that has no code",
