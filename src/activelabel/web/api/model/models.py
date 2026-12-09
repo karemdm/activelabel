@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import tempfile
@@ -26,7 +25,7 @@ from activelabel.training.catalog.public_models import (
     suggest_names,
 )
 from activelabel.training.environment.processes import RunnerError
-from activelabel.training.models import own_checks, own_models, package
+from activelabel.training.models import own_checks, own_models, package, package_import
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.store import RunNotFound
 from activelabel.web.core.errors import ApiError, bad_request
@@ -213,6 +212,42 @@ def add_public_model(project_id: int, body: PublicModelBody, state: AppState = S
         )
     except ModelError as error:
         raise bad_request(error) from None
+
+
+@router.post("/projects/{project_id}/models/import")
+def import_model_package(
+    project_id: int, file: UPLOAD = None, note: TEXT = "", state: AppState = STATE
+) -> dict[str, Any]:
+    """Add the model of a package (see :func:`download_package`) made in another project.
+
+    Args:
+        project_id: Id of the project.
+        file: The package zip.
+        note: Free text kept on the card.
+        state: The shared state of the application.
+
+    Returns:
+        The new model, with ``source: "imported"`` and its lineage in ``origin``.
+
+    Raises:
+        ApiError: ``package_no_file`` (400) without a file; the codes of
+            :func:`activelabel.training.models.package_import.import_package` (400).
+    """
+    project = state.project(project_id)
+    store = _store(state, project_id)
+    if file is None or not file.filename:
+        raise ApiError(400, "package_no_file", "Send the package zip of a model.")
+    store.dir.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=".upload-", dir=store.dir))
+    try:
+        upload = staging / "package.zip"
+        with upload.open("wb") as out:
+            shutil.copyfileobj(file.file, out, 1024 * 1024)
+        return package_import.import_package(store, upload, project.task, list(project.classes), note)
+    except CodedError as error:
+        raise bad_request(error) from None
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 @router.post("/projects/{project_id}/models/own")
@@ -558,26 +593,17 @@ def download_package(project_id: int, number: int, state: AppState = STATE) -> F
             ``model_file_missing`` without weights (400).
     """
     store = _store(state, project_id)
-    store.dir.mkdir(parents=True, exist_ok=True)
-    handle, name = tempfile.mkstemp(prefix=".package-", suffix=".zip", dir=store.dir)
-    os.close(handle)
-    target = Path(name)
     try:
-        package.build_package(store, number, target)
+        target = package.write_temp(store, number)
     except ModelNotFound:
-        target.unlink(missing_ok=True)
         raise _missing() from None
     except ModelError as error:
-        target.unlink(missing_ok=True)
         raise bad_request(error) from None
-    except BaseException:
-        target.unlink(missing_ok=True)
-        raise
     project = re.sub(r"[^A-Za-z0-9._-]+", "-", state.project(project_id).name).strip("-") or "project"
     filename = f"{project}-m{number}-package.zip"
     return FileResponse(
         target,
         filename=filename,
         media_type="application/zip",
-        background=BackgroundTask(target.unlink, missing_ok=True),
+        background=BackgroundTask(package.discard, target),
     )

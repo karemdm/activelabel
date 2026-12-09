@@ -6,23 +6,11 @@ import json
 import zipfile
 
 import pytest
-from training_fakes import wait_for
+from training_fakes import saved_model
 
 from activelabel.training.models import package
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import ModelError, ModelNotFound, ModelStore
-from activelabel.training.runs.config import RunConfig
-from activelabel.training.runs.store import RunStore
-
-
-def saved_model(state, runner):
-    runs = RunStore(state.store.dir(1))
-    run = runs.create(RunConfig(dataset=1, model="resnet18", params={"epochs": 2}, metric="accuracy"))[
-        "number"
-    ]
-    runner.enqueue(1, run)
-    wait_for(lambda: runs.get(run)["status"] == "done")
-    return ModelStore(state.store.dir(1)).save_run(run)["number"]
 
 
 def test_a_package_has_the_card_the_files_and_a_hash_for_each_weights_file(setup, tmp_path):
