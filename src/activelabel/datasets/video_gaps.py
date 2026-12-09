@@ -7,6 +7,7 @@ from bisect import bisect_left
 from pathlib import Path
 from typing import Any
 
+from activelabel.images.manifest import ImageRecord
 from activelabel.images.video import VideoStore
 
 SEGMENTS_PER_VIDEO = 10  # a split video gives at least about this many segments...
@@ -217,3 +218,72 @@ def _frame_no(record: Any, position: int) -> int:
         The frame number.
     """
     return position if record.frame is None else record.frame
+
+
+def video_report(
+    frames_of: dict[str, list[str]],
+    records: dict[str, ImageRecord],
+    names: dict[str, str],
+    split: set[str],
+    segment_of: dict[str, tuple[str, int]],
+    where: dict[str, dict[str, Any]],
+    gap: dict[str, set[str]],
+    gaps: dict[str, float],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The entry of every video of a split, and the warnings about the videos that were cut.
+
+    Args:
+        frames_of: video id -> its candidate frames in time order.
+        records: image id -> its record.
+        names: video id -> its file name.
+        split: the videos cut into segments.
+        segment_of: image id -> ``(video, segment number)`` for the frames of the cut videos.
+        where: image id -> the key of its part (before the safety gap).
+        gap: video id -> the frames left out as its safety gap.
+        gaps: video id -> the safety gap used, in seconds.
+
+    Returns:
+        One ``{video, name, frames, split, segments, gap, gap_seconds}`` per video, and a ``video_split``
+        warning per video whose segments ended in two parts or more (plus one ``video_parts_shared`` when
+        there is any).
+    """
+    videos: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    for video, ids in frames_of.items():
+        index = {i: n for n, i in enumerate(ids)}
+        segs = _segments(video, ids, segment_of, where)
+        cut = video in split and len({tuple(key.items()) for _, key in segs}) >= 2
+        segments = [
+            {
+                **key,
+                "first_frame": _frame_no(records[images[0]], index[images[0]]),
+                "last_frame": _frame_no(records[images[-1]], index[images[-1]]),
+            }
+            for images, key in segs
+        ]
+        entry = {
+            "video": video,
+            "name": names.get(video, video),
+            "frames": len(ids),
+            "split": cut,
+            "segments": segments if cut else [],
+            "gap": len(gap.get(video, ())),
+            "gap_seconds": round(gaps.get(video, 0.0), 3) if cut else 0.0,
+        }
+        videos.append(entry)
+        if cut:
+            spread = [p for p in ("val", "test", "fold") if any(key["part"] == p for _, key in segs)]
+            warnings.append(
+                {
+                    "code": "video_split",
+                    "video": video,
+                    "name": entry["name"],
+                    "segments": len(segs),
+                    "parts": spread,
+                    "gap": entry["gap"],
+                }
+            )
+    shared = [v["video"] for v in videos if v["split"]]
+    if shared:  # the same scene on both sides: the scores measure seen videos, not new ones
+        warnings.append({"code": "video_parts_shared", "videos": len(shared)})
+    return videos, warnings

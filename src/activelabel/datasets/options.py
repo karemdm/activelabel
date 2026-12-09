@@ -45,6 +45,9 @@ class DatasetOptions:
         balance_map: balance the groups of the similarity map across the parts, as the classes are.
         folder_level: with ``folder``, how many folders of the original name make the group (1 = the first).
         group_csv: with ``csv``, image name -> group, as read from the CSV.
+        base_version: the number of the version this one starts from (#975): its images keep their part or
+            fold and only the new ones are distributed; None = a split from scratch.
+        lock_test: with ``base_version``, the test part takes no new image.
     """
 
     tasks: list[int] = field(default_factory=list)
@@ -58,6 +61,8 @@ class DatasetOptions:
     balance_map: bool = False
     folder_level: int = 1
     group_csv: dict[str, str] = field(default_factory=dict)
+    base_version: int | None = None
+    lock_test: bool = True
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
@@ -77,6 +82,8 @@ class DatasetOptions:
             "balance_map": self.balance_map,
             "folder_level": self.folder_level,
             "group_csv": dict(self.group_csv),
+            "base_version": self.base_version,
+            "lock_test": self.lock_test,
         }
 
 
@@ -288,13 +295,34 @@ def _parse_named_groups(data: dict[str, Any], group_by: str) -> tuple[int, dict[
     return level, parse_group_csv(given)
 
 
+def _parse_base(data: dict[str, Any]) -> tuple[int | None, bool]:
+    """Validate the version a new one starts from and whether its test part is locked (#975).
+
+    Args:
+        data: The options given by the person.
+
+    Returns:
+        ``(base_version, lock_test)``.
+
+    Raises:
+        CodedError: a version number that is not a whole number above 0, or ``lock_test`` not a boolean.
+    """
+    number = data.get("base_version")
+    if number is not None and _whole(number, "The version to start from") < 1:
+        raise CodedError("base_version_range", "The version to start from must be 1 or more.")
+    lock_test = data.get("lock_test", True)
+    if not isinstance(lock_test, bool):
+        raise CodedError("lock_test_not_bool", "Lock the test part must be true or false.")
+    return number, lock_test
+
+
 def parse_options(data: dict[str, Any] | None, existing_tasks: list[int]) -> DatasetOptions:
     """Validate the options given by a person (missing ones take the defaults).
 
     Args:
         data: The options as sent (``split``, ``kfold``, ``seed``, ``background``, ``videos``,
-            ``gap_seconds``, ``tasks``, ``group_by``, ``balance_map``, ``folder_level``, ``group_csv``), or
-            ``None``.
+            ``gap_seconds``, ``tasks``, ``group_by``, ``balance_map``, ``folder_level``, ``group_csv``,
+            ``base_version``, ``lock_test``), or ``None``.
         existing_tasks: Ids of the tasks the project has.
 
     Returns:
@@ -318,6 +346,19 @@ def parse_options(data: dict[str, Any] | None, existing_tasks: list[int]) -> Dat
     tasks = _parse_tasks(data, existing_tasks)
     group_by, balance_map = _parse_grouping(data)
     level, pairs = _parse_named_groups(data, group_by)
+    number, lock_test = _parse_base(data)
     return DatasetOptions(
-        tasks, split, kfold, background, seed, videos, gap, group_by, balance_map, level, pairs
+        tasks,
+        split,
+        kfold,
+        background,
+        seed,
+        videos,
+        gap,
+        group_by,
+        balance_map,
+        level,
+        pairs,
+        number,
+        lock_test,
     )

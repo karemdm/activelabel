@@ -314,6 +314,20 @@ def test_preview_and_version_carry_the_grouping_and_the_leak_report(tmp_path):
     assert created["leaks"] == body["leaks"] and created["options"]["group_by"] == "task"
 
 
+def test_a_version_made_from_another_keeps_its_parts_and_says_where_its_images_came_from(tmp_path):
+    client, _, _ = _setup(tmp_path)
+    first = client.post(BASE, json={"seed": 3}).json()
+    preview = client.post(BASE + "/preview", json={"seed": 5, "base_version": first["version"]})
+    assert preview.status_code == 200, preview.text
+    inherit = preview.json()["inherit"]
+    assert inherit["version"] == first["version"] and inherit["same_test"] and inherit["test_locked"]
+    created = client.post(BASE, json={"seed": 5, "base_version": first["version"]}).json()
+    assert created["inherit"] == inherit and created["options"]["base_version"] == first["version"]
+    kfold = client.post(BASE + "/preview", json={"base_version": first["version"], "kfold": 2})
+    assert kfold.status_code == 400 and kfold.json()["code"] == "base_version_mode"
+    assert client.post(BASE + "/preview", json={}).json()["inherit"] is None
+
+
 def test_a_csv_of_groups_is_read_from_text_and_kept_as_pairs_in_the_version(tmp_path):
     client, _, _ = _setup(tmp_path)
     split = {"train": 50, "val": 50, "test": 0}

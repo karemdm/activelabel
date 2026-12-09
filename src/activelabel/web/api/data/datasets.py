@@ -45,6 +45,8 @@ class DatasetBody(BaseModel):
     balance_map: bool = False
     folder_level: int = 1
     group_csv: str | dict[str, str] = ""
+    base_version: int | None = None
+    lock_test: bool = True
     note: str = ""
     allow_empty: bool = False
 

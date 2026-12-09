@@ -91,7 +91,8 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
 
     Returns:
         The summary; ``incomplete`` is true when some image of the version is no longer in the project;
-        ``leaks`` is the leak report frozen with the version (None for a version made before #609).
+        ``leaks`` is the leak report frozen with the version (None for a version made before #609);
+        ``inherit`` says what came from the version it started from (None without one, #975).
     """
     folds = data.get("folds")
     if folds is not None:
@@ -111,6 +112,7 @@ def _summary(data: dict[str, Any], manifest_ids: set[str], stale: dict[str, int]
         "warnings": data["warnings"],
         "videos": data.get("videos", []),
         "leaks": data.get("leaks"),
+        "inherit": data.get("inherit"),
         "incomplete": bool(ids - manifest_ids),
         "stale": stale,
     }
@@ -196,6 +198,7 @@ class DatasetStore:
                 "warnings": plan.warnings,
                 "videos": plan.videos,
                 "leaks": plan.leaks,
+                "inherit": plan.inherit,
                 "fingerprint": plan.fingerprint(),
                 "excluded_at_creation": sorted(
                     i for i, r in Manifest(self.project_dir).load().items() if r.status != ACTIVE
