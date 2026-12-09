@@ -12,7 +12,7 @@ from activelabel.images.manifest import Manifest
 from activelabel.importing import common
 from activelabel.importing.common import Origin
 from activelabel.sync import links
-from activelabel.web import import_api
+from activelabel.web.api.data import importing as import_api
 
 
 def fake_importer(folder):

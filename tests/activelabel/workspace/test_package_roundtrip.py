@@ -11,7 +11,7 @@ from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.training.runs.store import RunStore
-from activelabel.web import package_api
+from activelabel.web.api.data import package as package_api
 from activelabel.workspace.package_export import export_project
 
 UNLABELLED = 3

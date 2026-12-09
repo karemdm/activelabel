@@ -1,0 +1,39 @@
+"""HTTP API of the diagnostics package (#849): ``GET /api/diagnostics`` answers the zip."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter
+from starlette.responses import Response
+
+from activelabel.web.api.workspace.features import features
+from activelabel.web.core.api_common import STATE
+from activelabel.web.core.state import AppState
+from activelabel.workspace.diagnostics import DiagnosticsInput, build
+
+router = APIRouter(prefix="/api")
+
+
+@router.get("/diagnostics")
+def diagnostics(state: AppState = STATE) -> Response:
+    """Make the diagnostics package of the workspace (see :mod:`activelabel.workspace.diagnostics`).
+
+    Args:
+        state: The shared state of the application.
+
+    Returns:
+        The zip, as a download named ``activelabel-diagnostics-<date>-<time>.zip``.
+    """
+    source = DiagnosticsInput(
+        workspace=state.settings.workspace,
+        features=features(state),
+        jobs=[job.as_dict() for job in state.jobs.list()],
+        projects=[(p.id, p.name, state.store.dir(p.id)) for p in state.store.list()],
+    )
+    name = f"activelabel-diagnostics-{datetime.now():%Y%m%d-%H%M%S}.zip"
+    return Response(
+        build(source),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )

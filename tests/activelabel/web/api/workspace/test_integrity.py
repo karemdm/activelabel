@@ -1,0 +1,111 @@
+"""Tests of the integrity check endpoints (``activelabel.web.api.workspace.integrity``)."""
+
+import time
+
+from api_client import make_client, upload
+from sample_images import make_image
+
+from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
+from activelabel.labels.tasks import Task
+
+
+def test_integrity_lists_missing_files_broken_versions_and_stray_annotations(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(10)]
+    assert upload(client, 1, paths).status_code == 200
+    manifest = state.manifest(1)
+    ids = [r.id for r in manifest.all()]
+    images = {i: [Label("a", bbox=[0, 0, 0.5, 0.5])] for i in [*ids, "ghost"]}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a"], images, {}))
+    assert client.get("/api/projects/1/integrity").json()["orphan_annotations"] == ["ghost"]
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    gone = manifest.get(ids[0])
+    manifest.file_path(gone).unlink()
+    assert (
+        client.post("/api/projects/1/images/delete", json={"ids": [ids[1]], "confirm": True}).status_code
+        == 200
+    )
+
+    report = client.get("/api/projects/1/integrity").json()
+    assert report["ok"] is False and report["images"] == 9
+    assert report["missing_files"] == [{"id": gone.id, "name": gone.name}]
+    assert report["versions"] == [{"version": 1, "not_in_project": [ids[1]], "missing_files": [gone.id]}]
+    assert report["orphan_annotations"] == ["ghost"]
+    assert client.get("/api/projects/1/integrity").json() == report  # reading twice changes nothing
+    assert manifest.get(gone.id).id == gone.id  # the record without file is kept
+
+
+def test_integrity_of_an_unknown_project_is_404(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.get("/api/projects/9/integrity").status_code == 404
+
+
+def wait_job(client, project_id, job_id, timeout=10):
+    end = time.time() + timeout
+    while time.time() < end:
+        job = next(j for j in client.get(f"/api/projects/{project_id}/jobs").json() if j["id"] == job_id)
+        if job["status"] in ("done", "failed", "cancelled"):
+            return job
+        time.sleep(0.05)
+    raise AssertionError("job did not finish")
+
+
+def _project(tmp_path, n=10):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(n)]
+    assert upload(client, 1, paths).status_code == 200
+    manifest = state.manifest(1)
+    ids = [r.id for r in manifest.all()]
+    images = {i: [Label("a", bbox=[0, 0, 0.5, 0.5])] for i in ids}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["a"], images, {}))
+    return client, state, manifest, ids
+
+
+def test_remove_missing_needs_confirm_and_removes_the_records_and_their_annotations(tmp_path):
+    client, state, manifest, ids = _project(tmp_path)
+    manifest.file_path(manifest.get(ids[0])).unlink()
+    url = "/api/projects/1/integrity/remove-missing"
+    r = client.post(url, json={})
+    assert r.status_code == 400 and r.json()["code"] == "confirm_required"
+    assert len(manifest.load()) == 10  # nothing changed without confirmation
+    assert client.post(url, json={"confirm": True}).json() == {"deleted": 1, "versions": []}
+    assert ids[0] not in manifest.load()
+    assert ids[0] not in load_annotations(state.store.dir(1)).images
+    assert client.get("/api/projects/1/integrity").json()["ok"] is True
+
+
+def test_remove_missing_used_by_a_version_is_409_until_the_versions_go_too(tmp_path):
+    client, state, manifest, ids = _project(tmp_path)
+    assert client.post("/api/projects/1/datasets", json={}).status_code == 200
+    manifest.file_path(manifest.get(ids[0])).unlink()
+    url = "/api/projects/1/integrity/remove-missing"
+    r = client.post(url, json={"confirm": True})
+    assert r.status_code == 409 and r.json()["code"] == "missing_used_by_versions"
+    assert r.json()["params"]["versions"] == [1] and r.json()["params"]["images"] == 1
+    assert ids[0] in manifest.load()
+    assert client.post(url, json={"confirm": True, "delete_versions": True}).json() == {
+        "deleted": 1,
+        "versions": [1],
+    }
+    assert client.get("/api/projects/1/datasets").json()["versions"] == []
+
+
+def test_rebuild_thumbnails_removes_stray_ones_and_makes_the_missing(tmp_path):
+    client, state, manifest, ids = _project(tmp_path, n=3)
+    thumbs = state.store.dir(1) / "thumbs"
+    thumbs.mkdir(exist_ok=True)
+    (thumbs / "gone.jpg").write_bytes(b"x")
+    manifest.file_path(manifest.get(ids[0])).unlink()
+    job = client.post("/api/projects/1/integrity/thumbnails").json()
+    assert job["kind"] == "rebuild_thumbnails"
+    done = wait_job(client, 1, job["id"])
+    assert done["status"] == "done" and done["result"] == {"removed": 1, "made": 2, "failed": 1}
+    assert sorted(p.stem for p in thumbs.glob("*.jpg")) == sorted(ids[1:])
+
+
+def test_the_repairs_of_an_unknown_project_are_404(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.post("/api/projects/9/integrity/remove-missing", json={"confirm": True}).status_code == 404
+    assert client.post("/api/projects/9/integrity/thumbnails").status_code == 404

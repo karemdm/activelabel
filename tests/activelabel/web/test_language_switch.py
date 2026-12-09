@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
-from activelabel.web import pages
+from activelabel.web.core import pages
 
 
 def test_language_switch_keeps_the_page_and_step():

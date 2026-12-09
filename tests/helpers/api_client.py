@@ -6,40 +6,38 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from activelabel.core.config import Settings
-from activelabel.web import (
-    active_learning_api,
-    annotate_api,
-    annotations_api,
-    backups_api,
-    box_masks_api,
-    curation_api,
-    datasets_api,
-    evaluation_api,
-    features_api,
-    fiftyone_api,
-    fiftyone_runs_api,
-    images_api,
-    import_api,
-    integrity_api,
-    jobs_api,
-    labels_api,
-    mistakenness_api,
-    models_api,
-    preannotate_api,
-    projects_api,
-    queue_api,
-    similarity_api,
-    sync_api,
-    tasks_api,
-    text_search_api,
-    training_api,
-    uniqueness_api,
-    values_api,
-    video_api,
-    video_curation_api,
-)
-from activelabel.web.errors import install_error_handlers
-from activelabel.web.state import AppState
+from activelabel.web.api.curation import active_learning as active_learning_api
+from activelabel.web.api.curation import curation as curation_api
+from activelabel.web.api.curation import evaluation as evaluation_api
+from activelabel.web.api.curation import fiftyone_runs as fiftyone_runs_api
+from activelabel.web.api.curation import mistakenness as mistakenness_api
+from activelabel.web.api.curation import similarity as similarity_api
+from activelabel.web.api.curation import text_search as text_search_api
+from activelabel.web.api.curation import uniqueness as uniqueness_api
+from activelabel.web.api.curation import video as video_curation_api
+from activelabel.web.api.data import annotate as annotate_api
+from activelabel.web.api.data import annotations as annotations_api
+from activelabel.web.api.data import datasets as datasets_api
+from activelabel.web.api.data import fiftyone as fiftyone_api
+from activelabel.web.api.data import images as images_api
+from activelabel.web.api.data import importing as import_api
+from activelabel.web.api.data import labels as labels_api
+from activelabel.web.api.data import sync as sync_api
+from activelabel.web.api.data import values as values_api
+from activelabel.web.api.data import video as video_api
+from activelabel.web.api.model import box_masks as box_masks_api
+from activelabel.web.api.model import models as models_api
+from activelabel.web.api.model import preannotate as preannotate_api
+from activelabel.web.api.model import training as training_api
+from activelabel.web.api.workspace import backups as backups_api
+from activelabel.web.api.workspace import features as features_api
+from activelabel.web.api.workspace import integrity as integrity_api
+from activelabel.web.api.workspace import jobs as jobs_api
+from activelabel.web.api.workspace import projects as projects_api
+from activelabel.web.api.workspace import queue as queue_api
+from activelabel.web.api.workspace import tasks as tasks_api
+from activelabel.web.core.errors import install_error_handlers
+from activelabel.web.core.state import AppState
 
 
 def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestClient, AppState]:

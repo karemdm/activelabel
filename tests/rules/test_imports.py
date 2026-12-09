@@ -33,4 +33,4 @@ def test_module_imports(name):
 def test_the_walk_finds_the_package():
     names = _module_names()
     assert len(names) > 50
-    assert "activelabel.web.app" in names
+    assert "activelabel.web.core.app" in names

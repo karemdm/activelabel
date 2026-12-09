@@ -34,7 +34,7 @@ from activelabel.images.tags import load_tags
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync.links import label_hash
-from activelabel.web import annotate_api
+from activelabel.web.api.data import annotate as annotate_api
 
 pytestmark = pytest.mark.integration
 

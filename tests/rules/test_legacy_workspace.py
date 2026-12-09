@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from activelabel.core.config import Settings
 from activelabel.core.storage import FORMAT_KEY
-from activelabel.web.app import create_app
+from activelabel.web.core.app import create_app
 from activelabel.workspace.migrations import (
     MIGRATIONS,
     WORKSPACE_FILE,

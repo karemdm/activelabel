@@ -6,7 +6,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-from activelabel.web import pages
+from activelabel.web.core import pages
 
 STATIC = Path(pages.STATIC_DIR)
 

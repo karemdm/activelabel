@@ -4,7 +4,7 @@ from sync_fakes import FakeRemote
 
 from activelabel.annotate import credentials
 from activelabel.sync import registry
-from activelabel.web import projects_api
+from activelabel.web.api.workspace import projects as projects_api
 
 
 @pytest.fixture(autouse=True)

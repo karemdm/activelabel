@@ -20,7 +20,7 @@ from make_video import make_video
 from sample_images import make_image
 
 from activelabel.labels.model import Label, load_annotations
-from activelabel.web.state import AppState
+from activelabel.web.core.state import AppState
 from activelabel.workspace.tasks_store import TaskStore
 
 W, H = 64, 48
