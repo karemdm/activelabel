@@ -93,7 +93,9 @@ def test_success(setup):
     run = wait_for(finished(store, n))
     assert run["status"] == "done", run
     assert run["device"] == {"cuda": False, "torch": "2.0.0"}
-    assert run["packages"] == {"torch": "2.0.0", "pillow": "10.0"}
+    assert run["packages"] == {"pillow": "10.0", "torch": "2.0.0"}
+    freeze = (store.path(n) / "environment.txt").read_text(encoding="utf-8")
+    assert freeze.splitlines() == ["other==1", "Pillow==10.0", "torch==2.0.0"]  # the whole environment
     assert run["activelabel_version"] and run["best"]["epoch"] == 2 and run["epoch"] == 2
     assert [m["epoch"] for m in store.metrics(n)] == [1, 2]
     assert store.results(n)["best_epoch"] == 2

@@ -340,3 +340,27 @@ def test_a_child_that_cannot_be_prepared_stops_the_grid(setup, monkeypatch):
     run = wait_for(finished(store, n))
     assert [c["status"] for c in run["children"]] == ["failed", "skipped"]
     assert (run["error_code"], run["error_params"]) == ("dataset_images_missing", {"count": 2})
+
+
+def test_recorded_packages_are_the_pinned_ones_pillow_numpy_and_opencv():
+    installed = {
+        "Ultralytics": "8.4.1",
+        "torch": "2.0",
+        "Pillow": "10",
+        "opencv-python-headless": "4.9",
+        "segmentation_models_pytorch": "0.5",
+        "requests": "2",
+    }
+    assert runs_spec.recorded_packages(installed) == {
+        "opencv-python-headless": "4.9",
+        "pillow": "10",
+        "segmentation_models_pytorch": "0.5",
+        "torch": "2.0",
+        "ultralytics": "8.4.1",
+    }
+    assert runs_spec.recorded_packages({}) == {}
+
+
+def test_environment_text_is_a_sorted_freeze():
+    assert runs_spec.environment_text({"b": "2", "A": "1"}) == "A==1\nb==2\n"
+    assert runs_spec.environment_text({}) == ""

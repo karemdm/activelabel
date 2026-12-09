@@ -1,11 +1,12 @@
 """Saved models: ``<project>/models/m<N>/`` (see docs/TRAINING.md, step 6).
 
-A model is the best weights of a finished training run, with the run's configuration and results
-and a card (``model.json``); a public pretrained model (training.public_models) is only a card, with
-``source: "public"`` and the mapping of its categories to the project's classes; an own model (a file
-trained elsewhere, training.own_models) is its uploaded weights and a card with ``source: "own"``. Numbers
-are never reused. One model of the project can be marked *current* (``models/current.json``); exports (ONNX,
-TorchScript) are files next to the weights.
+A model is the best weights of a finished training run, with the run's configuration, results,
+environment (``environment.txt``) and a card (``model.json``, with the SHA-256 of the weights); a public
+pretrained model (training.public_models) is only a card, with ``source: "public"`` and the mapping of its
+categories to the project's classes; an own model (a file trained elsewhere, training.own_models) is its
+uploaded weights and a card with ``source: "own"``. Numbers are never reused. One model of the project can be
+marked *current*
+(``models/current.json``); exports (ONNX, TorchScript) are files next to the weights.
 """
 
 from __future__ import annotations
@@ -19,14 +20,14 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import now, read_json, write_json
+from activelabel.core.storage import file_sha256, now, read_json, write_json
 from activelabel.datasets.plan import common_count
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import EXPORT_FORMATS
 from activelabel.training.models.own_models import FILES as OWN_FILE_NAMES
-from activelabel.training.runs.store import DONE, RunStore
+from activelabel.training.runs.store import DONE, ENVIRONMENT_FILE, RunStore
 
 FORMATS = EXPORT_FORMATS
 EXPORT_FILES = {"onnx": "model.onnx", "torchscript": "model.torchscript"}
@@ -253,6 +254,7 @@ class ModelStore:
                 ) from None
         classes = list(classes)
         points = self._keypoints_of(spec, config.dataset)
+        sha256 = file_sha256(run_dir / WEIGHTS)  # of the weights as they are moved below
         # the resize policy the weights were trained with (a grid run: that of its best child)
         children = run.get("children") or []
         best: dict[str, Any] = next((c for c in children if c.get("id") == run.get("best_child")), {})
@@ -295,10 +297,13 @@ class ModelStore:
                 **({"tiling": tiles} if (tiles := run.get("tiling") or best.get("tiling")) else {}),
                 "packages": run.get("packages"),
                 "size": (run_dir / WEIGHTS).stat().st_size,
+                "sha256": sha256,
                 "exports": {},
                 **suggested_thresholds(results),
             }
             (run_dir / WEIGHTS).replace(folder / WEIGHTS)
+            if (run_dir / ENVIRONMENT_FILE).exists():  # runs before #888 have none
+                shutil.copy2(run_dir / ENVIRONMENT_FILE, folder / ENVIRONMENT_FILE)
             write_json(folder / "model.json", card)
             if predicts_here(card):
                 self._first_is_current(number)

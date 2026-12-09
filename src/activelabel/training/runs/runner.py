@@ -56,13 +56,23 @@ from activelabel.training.runs.ranking import (
     stops_grid,
 )
 from activelabel.training.runs.spec import (
-    PACKAGES_RECORDED,
     QueueKey,
     build_spec,
+    environment_text,
+    recorded_packages,
     selection_key,
     val_image_count,
 )
-from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RUNNING, RunNotFound, RunStore
+from activelabel.training.runs.store import (
+    CANCELLED,
+    DONE,
+    ENVIRONMENT_FILE,
+    FAILED,
+    QUEUED,
+    RUNNING,
+    RunNotFound,
+    RunStore,
+)
 
 LOG = logging.getLogger(__name__)
 #: Function that queues again a saved job of the rest of the app (``analyze``, ``video_task``...).
@@ -705,11 +715,12 @@ class TrainingRunner(ModelExports, Predictions):
             version = DatasetStore(project_dir).read(config.dataset)
         except (DatasetNotFound, KeyError):
             raise RunnerError("The data split version of this run was deleted.") from None
-        installed = {k.lower(): v for k, v in env.installed().items()}
+        installed = env.installed()
+        (run_dir / ENVIRONMENT_FILE).write_text(environment_text(installed), encoding="utf-8")
         store.update(
             number,
             device=env.device_info(),
-            packages={k: installed[k] for k in PACKAGES_RECORDED if k in installed},
+            packages=recorded_packages(installed),
             activelabel_version=__version__,
             epoch=0,
             classes=list(version.get("classes") or []),

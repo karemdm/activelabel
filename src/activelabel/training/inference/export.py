@@ -12,7 +12,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.core.storage import now
+from activelabel.core.storage import file_sha256, now
 from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.jobs.scheduler import CPU
 from activelabel.training.catalog.registry import get_model
@@ -157,6 +157,7 @@ class ModelExports(ProcessRunner):
             script = self._scripts(model.task_kind).parent / EXPORT_SCRIPT.name
             cmd = [str(self.environment.python()), str(script), str(spec_file)]
             info = self._run_export(project_id, number, fmt, cmd, tmp, folder / "export.log", progress)
+            info["sha256"] = file_sha256(folder / EXPORT_FILES[fmt])
             store.set_export(number, fmt, status=DONE, finished=now(), message="", **info)
         except Cancelled:
             self._drop_partial_export(store, number, fmt)

@@ -8,6 +8,7 @@ their version is the one of the workspace (``activelabel.workspace.migrations``)
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -190,6 +191,25 @@ def file_stamp(path: Path) -> tuple[int, int] | None:
     except OSError:
         return None
     return info.st_mtime_ns, info.st_size
+
+
+def file_sha256(path: Path) -> str:
+    """SHA-256 of a file, read in chunks (a weights file may be large).
+
+    Args:
+        path: the file.
+
+    Returns:
+        The digest as 64 lower-case hexadecimal digits.
+
+    Raises:
+        OSError: the file cannot be read.
+    """
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def cached_read[T](path: Path, build: Callable[[Path], T], name: str = "") -> T:

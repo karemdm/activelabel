@@ -9,7 +9,7 @@ import { modelCompare } from '../model_compare.js';
 import { defaultModel, largeForCpu, modelName, modelPicker } from '../model_picker.js';
 import { deviceName, metricName, startName } from '../names.js';
 import { segModeOf, trainKinds } from '../seg_mode.js';
-import { foldCount, paramName } from './run_format.js';
+import { changedPackages, foldCount, paramName } from './run_format.js';
 import { api, errorMessage } from '../../shell/api.js';
 import { once, openModal, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -158,6 +158,19 @@ function stage2(fm) {
   fm.planNote = el('p', { class: 'hint warn', id: 'tr-double-compensation', role: 'status', hidden: true });
 }
 
+/* the note of a repeated run: what changed since it ran (a dataset version or a model gone, packages at other
+   versions than the ones recorded, #888); drawn again when the environment answers */
+function drawRepeatNote(fm) {
+  if (!fm.preset || !fm.repeatNote) return;
+  const changed = changedPackages(fm.preset.packages, fm.st.env && fm.st.env.exists ? fm.st.env.packages : null);
+  fill(fm.repeatNote, icon('info', 14), [
+    t('tr.repeat_note', { n: fm.preset.number }),
+    fm.versions.some((v) => v.version === fm.preset.dataset) ? '' : t('tr.repeat_dataset_gone', { v: fm.preset.dataset, now: fm.st.dataset }),
+    fm.presetModel ? '' : t('tr.repeat_model_gone', { model: fm.preset.model }),
+    changed.length ? t('tr.repeat_packages_differ', { n: fm.preset.number, list: changed.map(([name, was, now]) => `${name} ${was} → ${now}`).join(', ') }) : '',
+  ].filter(Boolean).join(' '));
+}
+
 function stage3(fm) {
   // selection metric
   fm.metricSel = fm.sel('tr-metric');
@@ -165,6 +178,7 @@ function stage3(fm) {
   fm.deviceSel = fm.sel('tr-device', ...['auto', 'cpu'].map((d) => el('option', { value: d }, deviceName(d))));
   api('GET', '/training/environment').then((env) => {
     fm.st.env = env;
+    drawRepeatNote(fm);
     const keep = fm.deviceSel.value !== 'auto' ? fm.deviceSel.value : (fm.preset && fm.preset.device) || 'auto';   // a repeated run keeps its device when it is here
     fill(fm.deviceSel, ...(env.devices || ['auto', 'cpu']).map((d) => el('option', { value: d }, deviceName(d))));
     if ((env.devices || []).includes(keep)) fm.deviceSel.value = keep;
@@ -196,13 +210,7 @@ function stage3(fm) {
   fm.planTimer = null;
   fm.planSeq = 0;
   fm.repeatNote = el('p', { class: 'hint tr-repeat-note', role: 'status', hidden: !fm.preset });
-  if (fm.preset) {
-    fill(fm.repeatNote, icon('info', 14), [
-      t('tr.repeat_note', { n: fm.preset.number }),
-      fm.versions.some((v) => v.version === fm.preset.dataset) ? '' : t('tr.repeat_dataset_gone', { v: fm.preset.dataset, now: fm.st.dataset }),
-      fm.presetModel ? '' : t('tr.repeat_model_gone', { model: fm.preset.model }),
-    ].filter(Boolean).join(' '));
-  }
+  drawRepeatNote(fm);
   fm.form = el('form', { class: 'dialog-body form tr-form', method: 'dialog', novalidate: true },
     el('h2', null, t('tr.new_title')),
     fm.repeatNote,

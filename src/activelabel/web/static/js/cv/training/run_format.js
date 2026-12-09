@@ -27,6 +27,20 @@ export function durationOf(r) {
   const end = r.finished ? Date.parse(r.finished) : Date.now();
   return fmtDuration(end - Date.parse(r.started));
 }
+const packageKey = (name) => name.toLowerCase().replace(/[-_.]+/g, '-');
+
+/** The packages a run recorded that are installed now at another version (#888).
+ *  @param {object|undefined} recorded `run.packages`: name → version when the run started.
+ *  @param {object|null} current The installed packages now (name → version), or null while unknown or without an environment.
+ *  @returns {Array<[string, string, string]>} `[name, recorded version, current version]` for each one that differs. */
+export function changedPackages(recorded, current) {
+  if (!recorded || !current) return [];
+  const now = new Map(Object.entries(current).map(([name, version]) => [packageKey(name), version]));
+  return Object.entries(recorded)
+    .filter(([name, version]) => now.has(packageKey(name)) && now.get(packageKey(name)) !== version)
+    .map(([name, version]) => [name, version, now.get(packageKey(name))]);
+}
+
 export function deviceOf(r) {
   const d = r.device || {};
   /* hardware names (GPU, Apple GPU, CPU) are the same in every language: they stay as they are */

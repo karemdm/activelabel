@@ -1,3 +1,4 @@
+import hashlib
 import json
 import textwrap
 
@@ -66,6 +67,11 @@ def test_save_list_current_and_delete(models):
     assert card["run"] == first and card["model"] == "resnet18" and card["metric"] == "accuracy"
     assert card["classes"] == ["a", "b"] and card["dataset"] == 1 and card["size"] > 0
     assert card["value"] == 1.0 and card["task_kind"] == "classification"
+    weights = ModelStore(state.store.dir(1)).path(1) / "best.pt"
+    assert card["sha256"] == hashlib.sha256(weights.read_bytes()).hexdigest()  # of the moved file
+    assert (weights.parent / "environment.txt").read_bytes() == (
+        runs.path(first) / "environment.txt"
+    ).read_bytes()
     assert card["resize"] == "stretch" and runs.get(first)["resize"] == "stretch"  # the policy is recorded
     assert not (runs.path(first) / "last.pt").exists() and not (runs.path(first) / "best.pt").exists()
     assert (ModelStore(state.store.dir(1)).path(1) / "best.pt").exists()  # the weights exist once
@@ -123,6 +129,7 @@ def test_export_onnx(models):
     )
     done = wait_for(lambda: (e := export_state(client, 1)).get("status") == "done" and e)
     assert done["size"] == 40 and done["opset"] == 17 and done["error"] == ""
+    assert done["sha256"] == hashlib.sha256(b"onnx" * 10).hexdigest()
     assert "onnx" in runner.environment.ensured[-1] and "torch" in runner.environment.ensured[-1]
     folder = ModelStore(state.store.dir(1)).path(1)
     spec = json.loads((folder / "export_spec.json").read_text())
