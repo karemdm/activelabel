@@ -1658,6 +1658,7 @@
   "tr.trainings_max_other": "Acima do máximo de {n} treinos: tire variações.",
   "tr.double_compensation": "Sorteio balanceado e pesos de classe inversos estão ligados juntos: as classes raras são sorteadas mais vezes e também pesam mais na loss, então são favorecidas duas vezes e o modelo pende para elas. Mantenha só um dos dois, salvo se for intencional.",
   "tr.double_compensation_some": "{n} dos {total} treinos usam sorteio rebalanceado e pesos de classe inversos juntos: favorecem as classes raras duas vezes.",
+  "tr.single_class_lr": "{models}: estas redes não têm batch normalization e costumam prever uma classe só com Adam ou AdamW neste learning rate. O padrão delas, 0,0001, é mais seguro.",
   "tr.near_limit_one": "Perto do máximo de {n} treino.",
   "tr.near_limit_other": "Perto do máximo de {n} treinos.",
   "tr.count_eq": "{total} = {parts}",

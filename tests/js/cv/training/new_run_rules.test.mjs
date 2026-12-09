@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { scheduleClash, startHelpText, listWithoutSeparator, listExample } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_rules.js');
+const { scheduleClash, singleClassRisk, startHelpText, listWithoutSeparator, listExample } = await import('../../../../src/activelabel/web/static/js/cv/training/new_run_rules.js');
 const { effectiveBatch, reproducibilityRows, tilingText } = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
 
 test('scheduleClash refuses a warmup or a patience longer than the training, over every grid value (#546)', () => {
@@ -74,4 +74,23 @@ test('tilingText says the tiles a training was cut into, and nothing for whole i
   assert.equal(tilingText(null), '');
   assert.equal(tilingText(undefined), '', 'a run made before #331 has no tiling');
   assert.equal(tilingText({ size: 0 }), '');
+});
+
+test('singleClassRisk names the networks without batch norm that Adam or AdamW trains at 1e-3 or more (#981)', () => {
+  const params = (lr) => [{ name: 'lr', default: lr }, { name: 'optimizer', default: 'adamw' }];
+  const models = [
+    { id: 'vgg16', no_batch_norm: true, params: params(1e-4) },
+    { id: 'alexnet', no_batch_norm: true, params: params(1e-4) },
+    { id: 'resnet18', no_batch_norm: false, params: params(1e-3) },
+  ];
+  const ids = (body) => singleClassRisk({ params: {}, grid: {}, ...body }, models).map((m) => m.id);
+  assert.deepEqual(ids({ model: 'vgg16' }), [], 'its own default is safe');
+  assert.deepEqual(ids({ model: 'vgg16', params: { lr: 0.001 } }), ['vgg16']);
+  assert.deepEqual(ids({ model: 'vgg16', params: { lr: 0.001, optimizer: 'sgd' } }), [], 'SGD is not concerned');
+  assert.deepEqual(ids({ model: 'resnet18', params: { lr: 0.01 } }), [], 'a network with batch norm is not concerned');
+  assert.deepEqual(ids({ model: 'alexnet', grid: { lr: [0.0001, 0.003] } }), ['alexnet'], 'any value of a grid');
+  assert.deepEqual(ids({ model: 'alexnet', params: { lr: 0.001 }, grid: { optimizer: ['sgd', 'adam'] } }), ['alexnet']);
+  /* a grid of models without the learning rate in the body: each one keeps its own default */
+  assert.deepEqual(ids({ model: 'resnet18', models: ['resnet18', 'vgg16', 'alexnet'] }), []);
+  assert.deepEqual(ids({ model: 'resnet18', models: ['resnet18', 'vgg16', 'alexnet'], params: { lr: 0.002 } }), ['vgg16', 'alexnet']);
 });

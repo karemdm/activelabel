@@ -45,5 +45,27 @@ export function scheduleClash(reads) {
   return null;
 }
 
+/** Learning rate from which Adam and AdamW often make a network without batch normalisation predict one class (#981). */
+export const SINGLE_CLASS_LR = 1e-3;
+
+/** The models of a request (the body sent to the server) that train without batch normalisation (VGG without BN,
+ *  AlexNet: `no_batch_norm` in the catalogue) with Adam or AdamW at SINGLE_CLASS_LR or more, in some training of it.
+ *  A setting left out of the body takes each model's own default, as on the server. `models` is the catalogue list.
+ *  Returns those models, in the order of the request. */
+export function singleClassRisk(body, models) {
+  const ids = body.models || [body.model];
+  return ids.map((id) => models.find((m) => m.id === id)).filter((m) => m && m.no_batch_norm
+    && requestValues(body, m, 'optimizer').some((o) => o === 'adam' || o === 'adamw')
+    && requestValues(body, m, 'lr').some((lr) => Number(lr) >= SINGLE_CLASS_LR));
+}
+
+/** The values a request trains a model with for one setting: its grid list, its fixed value, else the model's default. */
+function requestValues(body, model, name) {
+  if (body.grid[name]) return body.grid[name];
+  if (name in body.params) return [body.params[name]];
+  const spec = (model.params || []).find((p) => p.name === name);
+  return spec ? [spec.default] : [];
+}
+
 /** Wait after the last change of the new-run form before the server's dry run is asked (milliseconds). */
 export const PLAN_DELAY_MS = 400;
