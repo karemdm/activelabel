@@ -21,7 +21,7 @@ LIGHT_SCRIPT = textwrap.dedent(
     from fastapi.testclient import TestClient
 
     from activelabel.core import optional
-    from activelabel.web.app import create_app
+    from activelabel.web.core.app import create_app
 
     assert not optional.FIFTYONE
     client = TestClient(create_app())

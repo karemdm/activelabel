@@ -13,7 +13,7 @@ from sample_images import make_image
 from activelabel import i18n
 from activelabel.labels.model import AnnotationSet, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.web import pages
+from activelabel.web.core import pages
 from activelabel.workspace import tasks_store
 from activelabel.workspace.backups import REASONS, make_backup
 
@@ -290,7 +290,7 @@ def test_the_steps_are_rows_of_the_sidebar_with_a_short_number():
 def test_the_split_screen_uses_the_protections_the_api_offers():
     """The names the JavaScript reads and sends exist in the API: the preview's ``empty_parts`` and
     ``max_kfold``, the ``allow_empty`` and ``confirm_runs`` flags, and the codes that ask for them."""
-    api = DATASETS_SOURCE + (SRC / "web" / "datasets_api.py").read_text(encoding="utf-8")
+    api = DATASETS_SOURCE + (SRC / "web" / "api" / "data" / "datasets.py").read_text(encoding="utf-8")
     for name in (
         "empty_parts",
         "max_kfold",

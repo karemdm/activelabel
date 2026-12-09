@@ -12,6 +12,8 @@ dist/
 workspace/
 !src/activelabel/workspace/
 !tests/activelabel/workspace/
+!src/activelabel/web/api/workspace/
+!tests/activelabel/web/api/workspace/
 *.zip
 samples/
 # Node tooling (tests of the interface; see docs/DEVELOPMENT.md)

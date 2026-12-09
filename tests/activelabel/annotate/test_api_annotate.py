@@ -16,7 +16,7 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.web import annotate_api
+from activelabel.web.api.data import annotate as annotate_api
 
 
 class FakeTool:

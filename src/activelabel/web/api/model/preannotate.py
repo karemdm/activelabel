@@ -1,0 +1,310 @@
+"""HTTP API of pre-annotation: labels from a saved model, to be reviewed (see docs/PREANNOTATE.md)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+
+from activelabel import preannotate, preannotate_options
+from activelabel.core.errors import CodedError
+from activelabel.training.catalog.public_models import get_public
+from activelabel.training.catalog.registry import get_model
+from activelabel.training.environment import devices
+from activelabel.training.models.own_models import blocker, effective
+from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.state import AppState, get_state
+
+router = APIRouter(prefix="/api")
+STATE = Depends(get_state)
+
+
+class StartBody(BaseModel):
+    """Body of POST /projects/{id}/preannotations."""
+
+    model: int
+    task: int
+    scope: str = "unlabeled"
+    threshold: float | None = None  # the minimum confidence of older clients: ``options.confidence`` wins
+    device: str = "auto"
+    options: dict[str, Any] | None = None  # inference parameters (see preannotate_options); missing: defaults
+    classes: list[str] | None = None  # classes to write; None: every class of the model the project has
+    # open-vocabulary model (#625): the texts to look for, per class (a string or a list); None: the saved
+    # ones (see preannotate_options.resolve_prompts)
+    prompts: dict[str, str | list[str]] | None = None
+
+
+class ReviewBody(BaseModel):
+    """Body of POST /projects/{id}/preannotations/accept and /reject.
+
+    Attributes:
+        task: the task whose pre-annotations are reviewed (every task when omitted).
+        images: these images instead of a task (for example one image of the Images screen).
+        classes: only the pre-annotations of these classes (regression: of these targets); every one when
+            omitted.
+    """
+
+    task: int | None = None
+    images: list[str] | None = None
+    classes: list[str] | None = None
+
+
+def _models(state: AppState, project_id: int) -> list[dict[str, Any]]:
+    """The models of a project that can pre-annotate.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+
+    Returns:
+        The models of the project that can pre-annotate, each with its details (an own model that is not
+        ready yet, #728, is listed with ``supported`` false and its ``blocker``; an open-vocabulary model,
+        #625, has ``open_vocabulary``, the project's classes and the ``prompts`` saved by its last run).
+    """
+    project = state.project(project_id)
+    project_task = project.task
+    out = []
+    for saved in ModelStore(state.store.dir(project_id)).list():
+        own = saved.get("source") == "own"
+        card = effective(saved) if own else saved
+        public = card.get("source") == "public"
+        spec = None if public or own else get_model(card["model"])
+        # a model this version no longer knows (catalogue changed): listed, but it cannot run
+        missing = get_public(str(card.get("public") or "")) is None if public else spec is None and not own
+        reason = blocker(saved) if own else ""
+        kind = card.get("task_kind") or (spec.task_kind if spec else "")
+        suggested = preannotate_options.suggested_confidence(card)
+        out.append(
+            {
+                "number": card["number"],
+                "model": card["model"],
+                "label": card.get("label") or (spec.label if spec else card["model"]),
+                "public": public,
+                "open_vocabulary": bool(card.get("open_vocabulary")),
+                "prompts": dict(card.get("prompts") or {}),
+                "own": own,
+                "blocker": reason,
+                "missing": missing,
+                "task_kind": kind,
+                "current": card.get("current", False),
+                "metric": card.get("metric"),
+                "classes": preannotate_options.model_classes(card, list(project.classes)),
+                "options": preannotate_options.schema(
+                    kind, suggested, preannotate_options.trained_tiles(card)
+                ),
+                "suggested_threshold": suggested,
+                "value": card.get("value"),
+                "supported": not missing
+                and not reason
+                and kind in preannotate.KINDS
+                and preannotate.fits(kind, project_task)
+                and not (spec is not None and spec.family == "ultralytics"),
+            }
+        )
+    return out
+
+
+@router.get("/projects/{project_id}/preannotations")
+def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """Models that can pre-annotate, tasks with their counts, and the runs (newest first).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        ``{models, tasks, runs}``; each model has its ``classes`` (``name``, ``in_project``; the targets of a
+        regression model, #712), the
+        ``options`` its kind takes (see :func:`activelabel.preannotate_options.schema`) and the confidence its
+        validation suggested (``suggested_threshold``, the default confidence; ``None`` without one).
+    """
+    state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    return {
+        "models": _models(state, project_id),
+        "tasks": preannotate.task_counts(project_dir),
+        "runs": preannotate.PreannotationStore(project_dir).list(),
+    }
+
+
+@router.post("/projects/{project_id}/preannotations")
+def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
+    """Queue a pre-annotation of one task's images with a saved model.
+
+    Args:
+        project_id: Id of the project.
+        body: The task, the model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
+            (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
+            ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
+            project's left/right pairs: ``tta_needs_flip_pairs``); an open-vocabulary model (#625) also
+            takes the ``prompts`` of each class (checked by ``preannotate_options.resolve_prompts``; saved on
+            the model's card for its next run).
+        state: The shared state of the application.
+
+    Returns:
+        The queued pre-annotation run.
+    """
+    project_dir = state.store.dir(project_id)
+    try:
+        card = ModelStore(project_dir).get(body.model)
+    except ModelNotFound:
+        raise ApiError(404, "model_not_found", "This model does not exist.") from None
+    info = next((m for m in _models(state, project_id) if m["number"] == body.model), None)
+    if info and info["missing"]:
+        raise ApiError(
+            400,
+            "model_not_in_catalogue",
+            "This model is not in the catalogue of this version of ActiveLabel.",
+        )
+    if info and info.get("blocker"):
+        raise ApiError(
+            400,
+            "own_model_not_ready",
+            "This own model cannot pre-annotate yet: finish its settings and check it.",
+            blocker=info.get("blocker"),
+        )
+    if not info or not info["supported"]:
+        kind = card.get("task_kind") or "these"
+        if kind in preannotate.KINDS and not preannotate.fits(kind, state.project(project_id).task):
+            raise ApiError(
+                400,
+                "model_kind_mismatch",
+                f"This model makes {kind} labels, which this project does not use.",
+                kind=kind,
+            )
+        raise ApiError(
+            400,
+            "preannotation_kind_unsupported",
+            f"Pre-annotation does not support this model ({kind}): YOLO models cannot be used for it.",
+            kind=kind,
+        )
+    try:
+        device = devices.check_here(body.device, state.settings.workspace)
+    except devices.DeviceError as error:
+        raise bad_request(error) from None
+    given = dict(body.options or {})
+    if body.threshold is not None and "confidence" not in given:
+        threshold = round(body.threshold, 3)
+        if not 0.0 < threshold < 1.0:  # also refuses NaN
+            raise ApiError(400, "threshold_range", "The minimum confidence must be between 0.001 and 0.999.")
+        given["confidence"] = threshold
+    try:
+        kind = str(info.get("task_kind") or "")
+        trained = preannotate_options.trained_tiles(card)  # a model trained on tiles starts from them (#331)
+        options = preannotate_options.resolve(kind, given, info.get("suggested_threshold"), trained)
+        points = (effective(card) if card.get("source") == "own" else card).get("num_keypoints")
+        schema = state.project(project_id).keypoint_schema()
+        preannotate_options.check_tta(kind, options, preannotate_options.flip_pairs(schema, points))
+        classes = preannotate_options.resolve_classes(info.get("classes") or [], body.classes)
+        texts = card.get("prompts") if body.prompts is None else body.prompts
+        prompts = preannotate_options.resolve_prompts(texts, classes) if info.get("open_vocabulary") else None
+    except CodedError as error:
+        raise bad_request(error) from None
+    try:
+        images = preannotate.targets(project_dir, body.task, body.scope)
+    except ValueError as error:
+        raise bad_request(error) from None
+    if not images:
+        raise ApiError(400, "no_images_for_choice", "No image of this task matches this choice.")
+    runs = preannotate.PreannotationStore(project_dir)
+    if any(
+        r["status"] in ("queued", "running") and r["task"] == body.task and r["scope"] == body.scope
+        for r in runs.list()
+    ):
+        raise ApiError(409, "preannotation_running", "These images are already being pre-annotated.")
+    if prompts is not None:  # the next run of this model starts from these texts
+        ModelStore(project_dir).update(body.model, prompts={**(card.get("prompts") or {}), **prompts})
+    task_name = next((t["name"] for t in preannotate.task_counts(project_dir) if t["id"] == body.task), "")
+    run = runs.create(
+        model=body.model,
+        model_label=info["label"],
+        task=body.task,
+        task_name=task_name,
+        scope=body.scope,
+        threshold=options.get("confidence"),  # a regression model has none
+        options=options,
+        classes=classes,
+        **({} if prompts is None else {"prompts": prompts}),
+        total=len(images),
+        device=device,
+    )
+    state.runner.enqueue_preannotation(project_id, run["number"])
+    return run
+
+
+@router.post("/projects/{project_id}/preannotations/{number}/cancel")
+def cancel(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """Cancel a queued or running pre-annotation (nothing is written).
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the pre-annotation run.
+        state: The shared state of the application.
+
+    Returns:
+        The pre-annotation run.
+    """
+    state.project(project_id)
+    store = preannotate.PreannotationStore(state.store.dir(project_id))
+    try:
+        state.runner.cancel_preannotation(project_id, number)
+        return store.get(number)
+    except preannotate.RunNotFound:
+        raise ApiError(404, "preannotation_not_found", "This pre-annotation does not exist.") from None
+
+
+def _reviewed(state: AppState, project_id: int, body: ReviewBody) -> list[str]:
+    """The images a review of pre-annotations applies to.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        body: The images, or the task (every task when neither is given).
+
+    Returns:
+        The image ids: those named, or the images of the task waiting for review.
+
+    Raises:
+        ApiError: ``task_not_found`` (404) for an unknown task.
+    """
+    state.project(project_id)
+    if body.images is not None:
+        return list(body.images)  # an image without pre-annotations is left as it is
+    try:
+        return preannotate.unreviewed_images(state.store.dir(project_id), body.task)
+    except CodedError as error:
+        raise ApiError(404, error.code, str(error), **error.params) from None
+
+
+@router.post("/projects/{project_id}/preannotations/accept")
+def accept(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[str, Any]:
+    """Keep pre-annotations as they are, marked as reviewed: of a task, of every task or of some images.
+
+    Args:
+        project_id: Id of the project.
+        body: The task or images to accept and, optionally, only some classes (regression: targets).
+        state: The shared state of the application.
+
+    Returns:
+        ``{accepted}``: how many images changed.
+    """
+    images = _reviewed(state, project_id, body)
+    return {"accepted": preannotate.accept(state.store.dir(project_id), images, body.classes)}
+
+
+@router.post("/projects/{project_id}/preannotations/reject")
+def reject(project_id: int, body: ReviewBody, state: AppState = STATE) -> dict[str, Any]:
+    """Remove pre-annotations (the labels people made or accepted stay): of a task, every task or some images.
+
+    Args:
+        project_id: Id of the project.
+        body: The task or images to reject and, optionally, only some classes (regression: targets).
+        state: The shared state of the application.
+
+    Returns:
+        ``{rejected}``: how many images changed.
+    """
+    images = _reviewed(state, project_id, body)
+    return {"rejected": preannotate.reject(state.store.dir(project_id), images, body.classes)}

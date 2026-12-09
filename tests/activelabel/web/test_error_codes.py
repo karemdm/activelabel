@@ -13,9 +13,9 @@ WEB_DIR = Path(web_package.__file__).parent
 TOOL_TEXT = "the text comes from the remote tool (a ToolError), which has no code yet"
 # (module, function) -> why a plain HTTPException with a string detail may stay
 ALLOWED = {
-    ("annotate_api.py", "_tool"): TOOL_TEXT,
-    ("annotate_api.py", "send"): TOOL_TEXT,
-    ("annotate_api.py", "close_session"): TOOL_TEXT,
+    ("annotate.py", "_tool"): TOOL_TEXT,
+    ("annotate.py", "send"): TOOL_TEXT,
+    ("annotate.py", "close_session"): TOOL_TEXT,
     ("errors.py", "bad_request"): "fallback for a ValueError that has no code",
 }
 
@@ -45,7 +45,7 @@ def _client_errors(path: Path) -> list[tuple[str, int]]:
 def test_no_client_error_without_a_code() -> None:
     bare = [
         f"{path.name}:{line} in {function}"
-        for path in sorted(WEB_DIR.glob("*.py"))
+        for path in sorted(WEB_DIR.rglob("*.py"))
         for function, line in _client_errors(path)
         if (path.name, function) not in ALLOWED
     ]
