@@ -28,7 +28,7 @@ from activelabel.annotate.base import ToolSettings
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
 from activelabel.fiftyone_bridge import app, edits, fields, push
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
-from activelabel.fiftyone_bridge.plugin import activelabel_annotate as app_plugin
+from activelabel.fiftyone_bridge.plugin.activelabel_annotate import labels as app_plugin
 from activelabel.images.manifest import EXCLUDED
 from activelabel.images.tags import load_tags
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
