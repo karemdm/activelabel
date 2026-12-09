@@ -40,3 +40,27 @@ def test_the_download_refuses_what_is_not_this_projects_finished_export(tmp_path
     (tmp_path / "ws" / "tmp" / "exports" / state.jobs.get(job["id"]).result["file"]).unlink()
     gone = client.get(f"/api/projects/1/package/{job['id']}")
     assert gone.status_code == 404 and gone.json()["code"] == "export_gone"
+
+
+def _package(client, state, tmp_path):
+    client.post("/api/projects", json={"name": "Src", "task": "detection", "classes": ["a"]})
+    job = client.post("/api/projects/1/package", json={}).json()
+    wait_for(lambda: state.jobs.get(job["id"]).status == "done")
+    return client.get(f"/api/projects/1/package/{job['id']}").content
+
+
+def test_a_package_is_imported_as_a_new_project(tmp_path):
+    client, state = _client(tmp_path)
+    data = _package(client, state, tmp_path)
+    sent = client.post("/api/projects/import-package", files={"file": ("p.zip", data, "application/zip")})
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["id"] == 2 and sent.json()["name"] == "Src (2)" and sent.json()["classes"] == ["a"]
+    assert [p["id"] for p in client.get("/api/projects").json()] == [2, 1]
+    assert not list((tmp_path / "ws" / "tmp" / "imports").iterdir())
+
+
+def test_a_file_that_is_not_a_package_is_refused_with_a_code(tmp_path):
+    client, _state = _client(tmp_path)
+    sent = client.post("/api/projects/import-package", files={"file": ("p.zip", b"nope", "application/zip")})
+    assert sent.status_code == 400 and sent.json()["code"] == "package_invalid"
+    assert client.get("/api/projects").json() == []

@@ -3,25 +3,31 @@
 from __future__ import annotations
 
 import re
+import shutil
 import uuid
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from activelabel.core.constants import DONE
+from activelabel.core.errors import CodedError
 from activelabel.exporting.version import drop_old_exports, exports_dir
 from activelabel.jobs.jobs import Progress
-from activelabel.web.errors import ApiError
+from activelabel.web.body_limit import DISK_RESERVE_BYTES, free_bytes
+from activelabel.web.errors import ApiError, bad_request
+from activelabel.web.projects_api import project_overview
 from activelabel.web.state import AppState, get_state
 from activelabel.workspace.package_export import export_project
+from activelabel.workspace.package_import import TEMP, import_package
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 EXPORT_KIND = "project_export"
+PACKAGE = Annotated[UploadFile, File()]
 
 
 class PackageBody(BaseModel):
@@ -120,3 +126,38 @@ def download_project_export(project_id: int, job_id: str, state: AppState = STAT
             404, "export_gone", "The zip of this export was removed after a few hours: export again."
         )
     return FileResponse(path, filename=job.result["filename"], media_type="application/zip")
+
+
+@router.post("/projects/import-package")
+def import_project_package(file: PACKAGE, state: AppState = STATE) -> dict[str, Any]:
+    """Import a project package (the zip of an export) as a new project.
+
+    The package is checked before anything is written: its format version (an older one is migrated, a newer
+    one is refused), every path in it and the space it needs. The project gets a new id, and its name gets a
+    number when the workspace already has one with that name.
+
+    Args:
+        file: The zip.
+        state: The shared state of the application.
+
+    Returns:
+        The new project (see :func:`activelabel.web.projects_api.project_overview`).
+
+    Raises:
+        ApiError: 400 ``package_invalid``, ``package_newer``, ``package_path_unsafe``, ``package_too_large``
+            or the refusal of a migration or of the new project.
+    """
+    workspace = state.settings.workspace
+    folder = workspace / TEMP
+    folder.mkdir(parents=True, exist_ok=True)
+    upload = folder / f"{uuid.uuid4().hex}.zip"
+    try:
+        with upload.open("wb") as out:
+            shutil.copyfileobj(file.file, out, 1024 * 1024)
+        free = free_bytes(workspace) - DISK_RESERVE_BYTES
+        project = import_package(workspace, state.store, upload, free)
+    except CodedError as error:
+        raise bad_request(error) from None
+    finally:
+        upload.unlink(missing_ok=True)
+    return project_overview(state, project)
