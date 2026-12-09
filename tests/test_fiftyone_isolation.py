@@ -12,7 +12,7 @@ import isolated_server
 import pytest
 from fiftyone.service import util as service_util
 
-from activelabel.training.environment import TrainingEnvironment
+from activelabel.training.environment.setup import TrainingEnvironment
 
 SERVICE_ARGS = ["--51-service", "db", "--multi"]  # how FiftyOne finds a database service to attach to
 

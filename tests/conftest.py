@@ -56,7 +56,9 @@ def _any_workspace_path(monkeypatch: pytest.MonkeyPatch) -> None:
     Args:
         monkeypatch: Sets the check off for this test only.
     """
-    monkeypatch.setattr("activelabel.training.environment.TrainingEnvironment.check_path", lambda self: None)
+    monkeypatch.setattr(
+        "activelabel.training.environment.setup.TrainingEnvironment.check_path", lambda self: None
+    )
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:

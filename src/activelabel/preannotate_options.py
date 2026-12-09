@@ -41,7 +41,7 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.labels.keypoints import schema_for
-from activelabel.training.catalog import TILE_KINDS
+from activelabel.training.catalog.types import TILE_KINDS
 
 DETECTION_KINDS = ("detection", "keypoints", "instance", "obb")
 MASK_KINDS = ("instance", "semantic")

@@ -9,8 +9,8 @@ from training_fakes import wait_for
 
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.config import RunConfig
-from activelabel.training.runs import RunStore
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.store import RunStore
 from activelabel.web import datasets_api
 
 BASE = "/api/projects/1/datasets"

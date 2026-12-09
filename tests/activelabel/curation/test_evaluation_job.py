@@ -13,7 +13,7 @@ from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 from activelabel.labels.model import load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.models import ModelNotFound, ModelStore
+from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.workers.scores import EVAL_SCORE_THRESH
 
 FINISHED = ("done", "failed", "cancelled")

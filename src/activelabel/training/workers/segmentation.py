@@ -306,23 +306,6 @@ def _ratio(a: float, b: float) -> float:
     return a / b if b else 0.0
 
 
-def confusion_from_lists(truth: list[int], predicted: list[int], n: int) -> list[list[int]]:
-    """``matrix[true][predicted]`` pixel counts over ``n`` values (0 = background).
-
-    Args:
-        truth: True mask value of each pixel.
-        predicted: Predicted mask value of each pixel.
-        n: Number of values (classes plus the background).
-
-    Returns:
-        The ``n`` by ``n`` matrix of counts.
-    """
-    matrix = [[0] * n for _ in range(n)]
-    for t, p in zip(truth, predicted, strict=True):
-        matrix[t][p] += 1
-    return matrix
-
-
 def class_scores(matrix: list[list[int]], index: int) -> tuple[float, float, int, int]:
     """IoU, Dice, true pixels and predicted pixels of one class.
 

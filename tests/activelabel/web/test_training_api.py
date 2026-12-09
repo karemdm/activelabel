@@ -8,9 +8,9 @@ from sample_images import make_image
 from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training import environment
-from activelabel.training.config import RunConfig
-from activelabel.training.runs import RunStore
+from activelabel.training.environment import setup as environment
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.store import RunStore
 from activelabel.web.training_api import _tail
 
 CHECK_PATH = environment.TrainingEnvironment.check_path  # the real check, which conftest.py switches off

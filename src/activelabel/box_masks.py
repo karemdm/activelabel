@@ -45,8 +45,8 @@ from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.environment import remove_tree
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.environment.setup import remove_tree
+from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 

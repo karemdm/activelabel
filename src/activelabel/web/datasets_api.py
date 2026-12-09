@@ -20,8 +20,8 @@ from activelabel.datasets.splitter import plan_split
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
 from activelabel.jobs.jobs import Progress
-from activelabel.training.models import ModelStore
-from activelabel.training.runs import QUEUED, RUNNING, RunStore
+from activelabel.training.models.store import ModelStore
+from activelabel.training.runs.store import QUEUED, RUNNING, RunStore
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 from activelabel.workspace.tasks_store import TaskStore

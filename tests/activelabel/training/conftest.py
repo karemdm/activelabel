@@ -5,7 +5,7 @@ from training_fakes import FAKE_WORKER, FakeEnv
 
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 
 
 @pytest.fixture

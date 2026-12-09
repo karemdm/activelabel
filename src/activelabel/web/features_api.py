@@ -15,8 +15,8 @@ from activelabel.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.core import optional
 from activelabel.curation.similarity_job import KIND as SIMILARITY_KIND
 from activelabel.curation.text_search_job import SEARCH, ZERO_SHOT
-from activelabel.training.environment import TrainingEnvironment, remove_tree
-from activelabel.training.runner import RUNNER_KINDS
+from activelabel.training.environment.setup import TrainingEnvironment, remove_tree
+from activelabel.training.runs.spec import RUNNER_KINDS
 from activelabel.training.storage import folder_size
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state

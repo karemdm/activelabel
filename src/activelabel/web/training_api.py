@@ -17,17 +17,23 @@ from activelabel.core.textcheck import message_of
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.i18n import pick_language
 from activelabel.jobs.jobs import DONE
-from activelabel.training import augmentations, devices, plan
-from activelabel.training.catalog import (
-    COMMON_PARAMS,
-    DEFAULT_ARCH,
-    METRICS,
-    PROJECT_TYPES,
-    device_size,
-    get_model,
-    models_for,
+from activelabel.training.catalog import augmentations
+from activelabel.training.catalog.registry import get_model, models_for
+from activelabel.training.catalog.types import COMMON_PARAMS, METRICS, PROJECT_TYPES
+from activelabel.training.catalog.yolo import DEFAULT_ARCH, device_size
+from activelabel.training.environment import devices
+from activelabel.training.environment.licences import (
+    LICENCES,
+    Licence,
+    LicenceNotAccepted,
+    LicenceStore,
+    licence_of_model,
 )
-from activelabel.training.config import (
+from activelabel.training.environment.processes import EXTRA_PACKAGES, RunnerError
+from activelabel.training.environment.setup import TrainingEnvError, TrainingEnvironment, torch_build_mismatch
+from activelabel.training.models.store import WEIGHTS, ModelStore
+from activelabel.training.runs import plan
+from activelabel.training.runs.config import (
     MAX_GRID,
     WARN_GRID,
     ConfigError,
@@ -35,20 +41,10 @@ from activelabel.training.config import (
     double_compensations,
     validate,
 )
-from activelabel.training.environment import TrainingEnvError, TrainingEnvironment, torch_build_mismatch
-from activelabel.training.licences import (
-    LICENCES,
-    Licence,
-    LicenceNotAccepted,
-    LicenceStore,
-    licence_of_model,
-)
-from activelabel.training.models import WEIGHTS, ModelStore
-from activelabel.training.processes import EXTRA_PACKAGES, RunnerError
-from activelabel.training.quality import quality_alerts
-from activelabel.training.runner import check_resume
-from activelabel.training.runs import QUEUED, RunBusy, RunNotFound, RunStore
-from activelabel.training.runs_csv import metrics_csv, run_row, runs_csv
+from activelabel.training.runs.csv import metrics_csv, run_row, runs_csv
+from activelabel.training.runs.quality import quality_alerts
+from activelabel.training.runs.spec import check_resume
+from activelabel.training.runs.store import QUEUED, RunBusy, RunNotFound, RunStore
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.pages import LANG_COOKIE
 from activelabel.web.state import AppState, get_state

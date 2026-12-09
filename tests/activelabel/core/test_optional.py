@@ -74,7 +74,7 @@ def test_the_app_runs_without_fiftyone(tmp_path: Path) -> None:
         env=env,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=300,  # importing the app (scikit-learn, FastAPI) takes long on a busy machine
         check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr

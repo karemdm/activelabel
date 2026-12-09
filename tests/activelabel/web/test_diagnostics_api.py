@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from activelabel.core.config import Settings
-from activelabel.training.environment import TrainingEnvironment
+from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.web.app import create_app
 
 

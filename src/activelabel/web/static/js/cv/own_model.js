@@ -1,7 +1,7 @@
 // @ts-check
 /* Own models (#728): a model trained elsewhere (a weights file or a Hugging Face Hub id) sent to the Models step,
  * its settings (kind of task, architecture, categories, input, mapping, licence) and its check on a few images.
- * The server keeps the card (see training/own_models.py); this module draws its part of the card and dialogs. */
+ * The server keeps the card (see training/models/own_models.py); this module draws its part of the card and dialogs. */
 import { mappingEditor } from './class_mapping.js';
 import { api, jobFailure } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';

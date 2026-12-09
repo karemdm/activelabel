@@ -10,7 +10,7 @@ from activelabel.curation import fiftyone_runs, label_check_view, mistakenness_j
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 from activelabel.labels.model import load_annotations, save_annotations
-from activelabel.training.models import ModelNotFound, ModelStore
+from activelabel.training.models.store import ModelNotFound, ModelStore
 
 FINISHED = ("done", "failed", "cancelled")
 

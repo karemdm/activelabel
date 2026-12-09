@@ -26,7 +26,7 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import annotated_ids, empty_ids, image_state
-from activelabel.training.models import ModelStore
+from activelabel.training.models.store import ModelStore
 from activelabel.web.api_common import STATE
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState

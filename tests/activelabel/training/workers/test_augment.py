@@ -7,7 +7,7 @@ import pytest
 from PIL import Image
 from worker_loader import load_worker
 
-from activelabel.training import augmentations
+from activelabel.training.catalog import augmentations
 
 SEEDS = (0, 1, 2, 3)
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)

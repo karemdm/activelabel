@@ -10,7 +10,7 @@ from activelabel.core import optional
 from activelabel.core.errors import CodedError
 from activelabel.curation import embedding_models, issues, similarity, similarity_job
 from activelabel.images.manifest import Manifest
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.runs.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
 #: Seconds a queued job may take to reach a state: generous, because the suite also runs in parallel

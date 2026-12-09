@@ -9,9 +9,9 @@ from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation import label_check_folds, mistakenness_job
-from activelabel.training import devices
-from activelabel.training.models import ModelNotFound
-from activelabel.training.processes import RunnerError
+from activelabel.training.environment import devices
+from activelabel.training.environment.processes import RunnerError
+from activelabel.training.models.store import ModelNotFound
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 

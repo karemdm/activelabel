@@ -1,0 +1,82 @@
+"""ranking"""
+
+import math
+
+import pytest
+from runner_cases import Reports
+
+from activelabel.training.runs import ranking as runs_ranking
+from activelabel.training.runs.ranking import EpochClock, rank_children
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a_metric_that_is_not_a_number_ranks_last_and_is_never_the_best(bad):
+    """#732: a NaN (``json.loads`` reads it) or an infinite value never becomes the best child."""
+    entries = [{"id": f"c{i}", "combo": i, "fold": None, "values": {"lr": i}} for i in (1, 2, 3)]
+    results = {
+        "c1": {"val": {"accuracy": 0.4}},
+        "c2": {"val": {"accuracy": bad}},
+        "c3": {"val": {"accuracy": 0.7}},
+    }
+    for metric, order in (("accuracy", [3, 1, 2]), ("rmse", [1, 3, 2])):
+        rows = rank_children(
+            entries, {k: {"val": {metric: v["val"]["accuracy"]}} for k, v in results.items()}, metric, 1
+        )
+        assert [r["combo"] for r in rows["ranking"]] == order
+        last = rows["ranking"][-1]
+        assert last["mean"] is None and last["std"] is None and last["scores"] == {} and not last["complete"]
+        assert rows["best_child"] != "c2" and math.isfinite(rows["best_value"])
+    alone = rank_children(entries[1:2], {"c2": results["c2"]}, "accuracy", 1)
+    assert alone["best_child"] is None and alone["best_value"] is None
+
+
+def test_epoch_clock_leaves_out_the_epochs_a_resumed_training_does_not_train_again():
+    clock, progress = EpochClock(10), Reports()
+    clock.report(progress)
+    clock.resumed(progress, 4)  # the checkpoint holds epoch 4: 6 epochs are left to train
+    clock.epoch(progress, 5)
+    clock.epoch(progress, 6)
+    clock.ended(10)
+    clock.report(progress)
+    assert progress.seen == [(0, 10), (0, 6), (1, 6), (2, 6), (2, 2)]
+
+
+def test_stops_grid_rules():
+    first = {"status": "failed", "error_code": "x"}
+    assert runs_ranking.stops_grid({"error_code": ""}, False, [])  # the preparation failed
+    assert not runs_ranking.stops_grid({"error_code": ""}, True, [first])
+    assert not runs_ranking.stops_grid({"error_code": "x"}, True, [])  # never on one failure alone
+    assert runs_ranking.stops_grid({"error_code": "x"}, True, [first])
+    assert not runs_ranking.stops_grid({"error_code": "x"}, True, [{"status": "done"}])
+    assert not runs_ranking.stops_grid({"error_code": "x"}, True, [first, first])  # only the first two
+
+
+def test_only_a_closed_combination_can_be_the_best():
+    entries = [
+        {"id": "c1", "combo": 1, "fold": 0, "status": "done"},
+        {"id": "c2", "combo": 1, "fold": 1, "status": "cancelled"},
+        {"id": "c3", "combo": 2, "fold": 0, "status": "done"},
+        {"id": "c4", "combo": 2, "fold": 1, "status": "failed"},
+    ]
+    results = {"c1": {"val": {"accuracy": 0.9}}, "c3": {"val": {"accuracy": 0.5}}}
+    summary = rank_children(entries, results, "accuracy", 2)
+    assert [(r["combo"], r["closed"]) for r in summary["ranking"]] == [(2, True), (1, False)]
+    assert summary["best_child"] == "c3"
+    alone = rank_children(entries[:2], results, "accuracy", 2)
+    assert alone["best_child"] is None and alone["ranking"][0]["mean"] == 0.9
+
+
+def test_a_grid_with_several_regression_targets_ranks_by_the_normalised_error():
+    """#885: the large target no longer decides alone; the best value stays in the metric's units."""
+    entries = [{"id": f"c{i}", "combo": i, "fold": None, "values": {"lr": i}} for i in (1, 2)]
+    results = {
+        "c1": {"selection": "rmse_norm", "val": {"rmse": 50.25, "rmse_norm": 0.3}},
+        "c2": {"selection": "rmse_norm", "val": {"rmse": 55.05, "rmse_norm": 0.105}},
+    }
+    rows = rank_children(entries, results, "rmse", 1)
+    assert rows["selection"] == "rmse_norm" and rows["best_child"] == "c2"
+    assert [r["combo"] for r in rows["ranking"]] == [2, 1] and rows["ranking"][0]["mean"] == 0.105
+    assert rows["best_value"] == 55.05 and rows["best_fold_value"] == 55.05
+    old = {k: {"val": {"rmse": v["val"]["rmse"]}} for k, v in results.items()}  # a run before #885
+    before = rank_children(entries, old, "rmse", 1)
+    assert before["selection"] == "rmse" and before["best_child"] == "c1" and before["best_value"] == 50.25

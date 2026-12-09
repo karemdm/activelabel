@@ -48,7 +48,6 @@ CLASSES = {
     "mask2former": "Mask2FormerForUniversalSegmentation",
 }
 SEMANTIC = ("segformer",)
-DETECTORS = ("detr", "rtdetr", "mask2former")
 
 
 def split_id(model_id: str) -> tuple[str, str]:

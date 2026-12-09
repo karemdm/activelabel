@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from activelabel.training.environment import TrainingEnvironment
+from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.workspace import diagnostics
 from activelabel.workspace.diagnostics import (
     DiagnosticsInput,

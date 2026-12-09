@@ -4,7 +4,7 @@ Standalone, like the other workers: it runs in the training environment (which h
 to the runner with the same events (``log``, ``warning``, ``setup``, ``progress``, ``resumed``, ``epoch``,
 ``done``, ``error``) and the same files in ``output_dir`` (``best.pt``, ``last.pt``, ``results.json``). It
 needs the ``ultralytics`` package, whose licence (AGPL-3.0) the person accepts before it is installed
-(``training/licences.py``).
+(``training/environment/licences.py``).
 
 The spec's images become an Ultralytics dataset in a temporary folder (images linked or copied, one label
 file per image, ``data.yaml``; for classification one folder per class in each part), the model is trained by

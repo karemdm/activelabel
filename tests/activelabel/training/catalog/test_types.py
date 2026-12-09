@@ -1,0 +1,43 @@
+"""types"""
+
+import re
+from pathlib import Path
+
+import pytest
+from catalog_cases import LEGACY_READS, TRAINABLE, _reads
+
+from activelabel.training import catalog
+from activelabel.training.catalog import types as catalog_types
+from activelabel.training.catalog.registry import get_model
+from activelabel.training.catalog.types import TILE_PARAM_NAMES
+from activelabel.training.environment.processes import FAMILY_WORKER_FILES, WORKER_FILES, WORKERS_DIR
+
+
+@pytest.mark.parametrize("model", TRAINABLE, ids=lambda m: m.id)
+def test_every_declared_parameter_is_read_by_the_worker(model):
+    params, spec = _reads(
+        WORKERS_DIR / (FAMILY_WORKER_FILES.get(model.family) or WORKER_FILES[model.task_kind])
+    )
+    declared = {p.name for p in model.param_specs()}
+    assert "start" in spec  # the start is a field of the run, not of params
+    assert "augmentations" in spec  # the augmentation level reaches the worker as a list of techniques
+    unread = declared - params - {"start"} - {"augmentation", *TILE_PARAM_NAMES}
+    assert not unread, f"{model.id}: declared but not read: {unread}"
+    legacy = LEGACY_READS.get(model.family, set())  # read only to warn about an older configuration
+    assert params - legacy <= declared, f"{model.id}: read but not declared: {params - declared - legacy}"
+
+
+def test_error_metrics_are_better_lower():
+    """#619: the selection metrics where lower is better; the catalogue says which a model has."""
+    assert catalog_types.lower_is_better("rmse") and catalog_types.lower_is_better("mae")
+    assert not catalog_types.lower_is_better("accuracy") and not catalog_types.lower_is_better("r2")
+    assert get_model("resnet50").as_dict()["lower_metrics"] == []
+
+
+def test_the_interface_knows_the_same_error_metrics():
+    """The comparison table (compare.js) marks the same metrics best when lowest, plus the loss."""
+    text = (Path(catalog.__file__).parents[2] / "web" / "static" / "js" / "cv" / "compare.js").read_text(
+        "utf-8"
+    )
+    listed = re.search(r"LOWER_IS_BETTER = \[([^\]]*)\]", text).group(1)
+    assert set(re.findall(r"'(\w+)'", listed)) == set(catalog_types.LOWER_IS_BETTER) | {"loss"}

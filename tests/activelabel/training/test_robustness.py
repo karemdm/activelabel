@@ -13,11 +13,11 @@ from training_fakes import finished, settled, tmp_dirs, wait_for
 from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training import runner as runner_module
-from activelabel.training.catalog import ParamSpec
-from activelabel.training.config import ConfigError, RunConfig, validate
-from activelabel.training.models import ModelNotFound, ModelStore
-from activelabel.training.runs import RunStore
+from activelabel.training.catalog.types import ParamSpec
+from activelabel.training.models.store import ModelNotFound, ModelStore
+from activelabel.training.runs import runner as queue_runner
+from activelabel.training.runs.config import ConfigError, RunConfig, validate
+from activelabel.training.runs.store import RunStore
 
 FAKE_EXPORT_PARTIAL = textwrap.dedent(
     """
@@ -176,9 +176,9 @@ def test_recover_survives_failing_cleanup(setup, monkeypatch):
 def test_remove_tree_never_raises(tmp_path, monkeypatch):
     stuck = tmp_path / "stuck"
     stuck.mkdir()
-    monkeypatch.setattr(runner_module.shutil, "rmtree", lambda *a, **k: None)
-    monkeypatch.setattr(runner_module.time, "sleep", lambda s: None)
-    runner_module._remove_tree(stuck)  # still there, silently
+    monkeypatch.setattr(queue_runner.shutil, "rmtree", lambda *a, **k: None)
+    monkeypatch.setattr(queue_runner.time, "sleep", lambda s: None)
+    queue_runner._remove_tree(stuck)  # still there, silently
     assert stuck.exists()
 
 

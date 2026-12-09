@@ -23,12 +23,11 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 LONG_MODULES: set[str] = {
     "__init__.py",
     "annotate_api.py",
-    "catalog.py",
     "classification.py",
     "plan.py",
     "remote.py",
     "detection.py",
-    "environment.py",
+    "setup.py",
     "options.py",
     "own_model.py",
     "own_models.py",
@@ -50,7 +49,7 @@ LONG_FUNCTIONS: set[str] = {
     "predict.py:predict",
     "regression.py:train",
     "runner.py:TrainingRunner._run_children",
-    "runner.py:build_spec",
+    "spec.py:build_spec",
     "segmentation.py:train",
 }
 

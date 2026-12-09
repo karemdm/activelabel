@@ -37,8 +37,8 @@ from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.training.environment import TrainingEnvironment, remove_tree
-from activelabel.training.runner import TrainingRunner
+from activelabel.training.environment.setup import TrainingEnvironment, remove_tree
+from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)

@@ -3,7 +3,7 @@
 ``predict.py`` cuts the photo into overlapping square tiles (:func:`tile_grid`), runs the model on each one,
 takes the boxes back to the photo (:func:`shift_detections`), optionally adds the answer on the whole photo
 (:func:`whole_photo`) and merges everything (:func:`merge`). The training cuts its dataset version with the
-same grid (``activelabel/training/tiling.py``).
+same grid (``activelabel/training/inference/tiling.py``).
 
 The grid: tiles of ``size`` pixels advancing by ``size * (1 - overlap)``; the last tile of a row or column
 is moved back so it ends on the edge of the photo (every tile is whole, none sticks out). A photo no larger

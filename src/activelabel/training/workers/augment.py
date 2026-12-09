@@ -1,7 +1,8 @@
 """Data augmentation of the training workers (docs/TRAINING.md): applies the techniques the run chose.
 
 The runner resolves the ``augmentation`` level into a list ``[{"name", "params"}]`` (see
-``activelabel/training/augmentations.py``, the catalogue) and puts it in ``spec["augmentations"]``; the
+``activelabel/training/catalog/augmentations.py``, the catalogue) and puts it in
+``spec["augmentations"]``; the
 workers apply exactly that list, in its order, to the training images only (validation and test images are
 only resized). Standalone like the workers: it runs in the training environment, which has no ActiveLabel.
 
@@ -25,8 +26,6 @@ Array = Any
 Entries = list[dict[str, Any]]
 #: Share of a moved box that must stay inside the image for the object to be kept.
 MIN_VISIBLE = 0.25
-#: Techniques that only the classification worker applies (they do not move labels or mix batches).
-CLASSIFICATION_ONLY = ("randaugment", "trivialaugment", "random_erasing", "mixup", "cutmix")
 MIXES = ("mixup", "cutmix")
 GEOMETRIC = ("random_resized_crop", "hflip", "vflip", "rotation", "scale_jitter", "translate")
 

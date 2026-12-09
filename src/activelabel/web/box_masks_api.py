@@ -14,8 +14,8 @@ from activelabel import box_masks
 from activelabel.core.errors import CodedError
 from activelabel.images.video import MAX_TASK_FRAMES
 from activelabel.labels.tasks import Task
-from activelabel.training import devices
-from activelabel.training.environment import TrainingEnvironment
+from activelabel.training.environment import devices
+from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.web.errors import ApiError, bad_request
 from activelabel.web.state import AppState, get_state
 from activelabel.workspace.projects import Project
