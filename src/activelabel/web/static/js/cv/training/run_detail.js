@@ -23,12 +23,18 @@ async function saveLabels(d, fields) {
   return d.data;
 }
 
+/* a searched setting of a random search: its list, or its range and scale */
+function searchedText(v) {
+  return Array.isArray(v) ? `[${v.map(paramText).join(', ')}]` : `${paramText(v.min)}–${paramText(v.max)}${v.scale === 'log' ? ' (log)' : ''}`;
+}
+
 function configBlock(d, r) {
   if (r.config_error) return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-config' }, el('h3', { id: 'trd-config', class: 'section-title' }, t('tr.config')), d.configError(r));
   const c = r.config || {};
   const m = d.modelOf(c.model || r.model);
   const params = Object.entries(c.params || {});
-  const grid = Object.entries(c.grid || {});
+  const grid = Object.entries(c.grid || {}).map(([k, v]) => [k, `[${v.map(paramText).join(', ')}]`]);
+  grid.push(...Object.entries((c.search || {}).space || {}).map(([k, v]) => [k, searchedText(v)]));   // a random search (#968)
   const row = (k, v) => (v ? el('div', { class: 'tr-kv' }, el('dt', null, k), el('dd', null, v)) : null);
   const yaml = toYaml(c);
   const pkgs = Object.entries(r.packages || {}).map(([k, v]) => `${k} ${v}`).join(', ');
@@ -38,7 +44,7 @@ function configBlock(d, r) {
       row(t('tr.model'), Array.isArray(c.models) && c.models.length > 1 ? c.models.map((id) => modelText(d, id)).join(', ') : m ? modelName(m) : c.model),
       row(t('tr.dataset'), datasetText(r)),
       row(t('tr.start'), startName(c.start || r.start)),
-      row(t('tr.mode'), c.mode === 'grid' ? t('tr.mode_grid') : t('tr.mode_single')),
+      row(t('tr.mode'), c.search ? t('tr.search_row', { mode: t('tr.mode_random'), trials: c.search.trials, seed: c.search.seed }) : t(c.mode === 'grid' ? 'tr.mode_grid' : 'tr.mode_single')),
       row(t('tr.select_metric'), metricName(c.metric || (m && m.default_metric) || '')),
       row(t('tr.device'), r.setup && r.setup.device ? '' : deviceOf(r)),   // else in "what the training used"
       row(t('tr.duration'), durationOf(r)),
@@ -47,7 +53,7 @@ function configBlock(d, r) {
     params.length || grid.length
       ? el('ul', { class: 'tr-chips', 'aria-label': t('tr.params') },
         ...params.map(([k, v]) => el('li', null, el('span', { class: 'muted' }, `${paramName(k)} `), paramText(v))),
-        ...grid.map(([k, v]) => el('li', { class: 'grid' }, el('span', { class: 'muted' }, `${paramName(k)} `), `[${v.map(paramText).join(', ')}]`)))
+        ...grid.map(([k, v]) => el('li', { class: 'grid' }, el('span', { class: 'muted' }, `${paramName(k)} `), v)))
       : null,
     el('details', { class: 'tr-yaml' },
       el('summary', null, t('tr.yaml')),

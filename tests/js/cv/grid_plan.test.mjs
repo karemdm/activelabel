@@ -11,7 +11,7 @@ const { countText, doubleCompensationText, durationText, estimateText, gridFacto
 
 setMessages({
   'tr.trainings_one': '{n} training', 'tr.trainings_other': '{n} trainings', 'tr.count_eq': '{total} = {parts}',
-  'tr.factor_models_one': '{n} model', 'tr.factor_models_other': '{n} models', 'tr.factor_folds_one': '{n} fold', 'tr.factor_folds_other': '{n} folds', 'tr.factor_values_one': '{n} value of {name}', 'tr.factor_values_other': '{n} values of {name}',
+  'tr.factor_models_one': '{n} model', 'tr.factor_models_other': '{n} models', 'tr.factor_folds_one': '{n} fold', 'tr.factor_folds_other': '{n} folds', 'tr.factor_values_one': '{n} value of {name}', 'tr.factor_values_other': '{n} values of {name}', 'tr.factor_trials_other': '{n} combinations drawn',
   'tr.est_under_minute': 'under 1 min', 'tr.est_min': '{m} min', 'tr.est_h': '{h} h', 'tr.est_h_min': '{h} h {m} min', 'tr.est_range': '{low} to {high}',
   'tr.est_history_one': 'Time: {range} ({n} earlier)', 'tr.est_history_other': 'Time: {range} ({n} earlier)', 'tr.est_similar_one': 'Rough time: {range} ({n} others)', 'tr.est_similar_other': 'Rough time: {range} ({n} others)', 'tr.est_none': '{trainings}, up to {epochs} epochs', 'tr.est_download': '{mb} MB',
   'tr.double_compensation': "Balanced sampling and inverse class weights are both on: rare classes are drawn more often and also weigh more in the loss, so they are favoured twice and the model leans towards them. Keep one of the two unless this is meant.",
@@ -59,4 +59,10 @@ test('a selection that favours rare classes twice is said, for every training or
   assert.equal(doubleCompensationText({ valid: true, count: 6, double_compensation: 2 }), '2 of the 6 trainings use rebalanced sampling and inverse class weights together: they favour rare classes twice.');
   assert.equal(doubleCompensationText({ valid: true, count: 6, double_compensation: 0 }), '');
   assert.equal(doubleCompensationText({ valid: false, count: 1, double_compensation: 1 }), '');
+});
+
+test('gridFactors and countText: a random search counts the combinations it draws in place of the lists (#968)', () => {
+  const factors = gridFactors({ models: 2, lists: {}, folds: 1, trials: 10 });
+  assert.deepEqual(factors, [{ name: 'model', count: 2 }, { name: 'trials', count: 10 }]);
+  assert.equal(countText(factors, (n) => n), '20 trainings = 2 models × 10 combinations drawn');
 });

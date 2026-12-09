@@ -17,13 +17,14 @@ from activelabel.core.textcheck import message_of
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import METRICS, STARTS, TILE_KINDS, TILE_PARAM_NAMES, ModelSpec
+from activelabel.training.runs import search as random_search
 from activelabel.training.workers import imbalance
 
 #: most trainings (models x combinations x folds) one run may make
 MAX_GRID = 50
 #: from this number of trainings the new-run dialog warns that the run is close to the limit (#730)
 WARN_GRID = 40
-MODES = ("single", "grid")
+MODES = ("single", "grid", "random")
 KEYS = (
     "dataset",
     "dataset_fingerprint",
@@ -35,6 +36,7 @@ KEYS = (
     "metric",
     "params",
     "grid",
+    "search",
     "augmentations",
 )
 
@@ -55,9 +57,11 @@ class RunConfig:
         models: the catalogue ids the grid varies as one more dimension (#730), in the order the run trains
             them; ``None`` when the run has one model.
         start: ``transfer``, ``finetune`` or ``scratch``.
-        mode: ``single`` or ``grid``.
+        mode: ``single``, ``grid`` or ``random`` (a random search, #968).
         params: hyperparameters set explicitly (the rest take the catalogue default).
         grid: hyperparameter name -> list of values (grid mode); ``start`` may be a grid key.
+        search: ``{trials, seed, space}`` of a random search (:mod:`~activelabel.training.runs.search`);
+            ``None`` in the other modes.
         metric: selection metric ("" = the default of the model's kind of task).
         augmentations: the augmentation techniques ``[{"name", "params"}]`` of the ``custom`` augmentation
             level; ``None`` with a preset level (configurations made before techniques could be chosen
@@ -75,12 +79,14 @@ class RunConfig:
     dataset_fingerprint: str = ""
     augmentations: list[dict[str, Any]] | None = None
     models: list[str] | None = None
+    search: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Plain dict in a stable key order (params and grid sorted by name).
 
         Returns:
-            The options as a dict; ``models`` and ``augmentations`` only when there is a list.
+            The options as a dict; ``models`` and ``augmentations`` only when there is a list, ``search`` only
+            in a random search.
         """
         out: dict[str, Any] = {
             "dataset": self.dataset,
@@ -97,6 +103,8 @@ class RunConfig:
             "params": {k: self.params[k] for k in sorted(self.params)},
             "grid": {k: list(self.grid[k]) for k in sorted(self.grid)},
         }
+        if self.search is not None:
+            out["search"] = dict(self.search)
         if self.augmentations is not None:
             out["augmentations"] = [dict(e) for e in self.augmentations]
         return out
@@ -148,6 +156,7 @@ class RunConfig:
             dataset_fingerprint=data.get("dataset_fingerprint") or "",
             augmentations=data.get("augmentations"),
             models=models,
+            search=data.get("search"),
         )
 
     def to_yaml(self) -> str:
@@ -205,12 +214,20 @@ class RunConfig:
         return values
 
     def is_composite(self) -> bool:
-        """True for a grid search or a run over every fold: it trains several children.
+        """True for a grid or random search or a run over every fold: it trains several children.
 
         Returns:
             Whether the run has children.
         """
-        return self.mode == "grid" or self.fold == "all"
+        return self.mode in ("grid", "random") or self.fold == "all"
+
+    def varied(self) -> list[str]:
+        """The hyperparameters the combinations of this run vary, sorted.
+
+        Returns:
+            The names of the grid lists, or of the lists and ranges of a random search.
+        """
+        return sorted(self.search["space"] if self.search else self.grid)
 
     def children(self, folds: int) -> list[RunConfig]:
         """Single-mode, single-fold configurations of the trainings this run makes.
@@ -225,25 +242,34 @@ class RunConfig:
             The single-mode configurations, each with one fold.
         """
         fold_list: list[int | str | None] = list(range(folds)) if self.fold == "all" else [self.fold]
-        return [replace(c, fold=f, mode="single", grid={}) for c in self.expand() for f in fold_list]
+        return [
+            replace(c, fold=f, mode="single", grid={}, search=None) for c in self.expand() for f in fold_list
+        ]
 
     def expand(self) -> list[RunConfig]:
         """One single-mode configuration per grid combination, in a deterministic order.
 
-        Grid names are taken sorted; the first name changes slowest (``itertools.product``). With ``models``
-        each combination of values is trained with every model in turn (models inside, #730), and a model
-        leaves out the settings its library has not got (``ModelSpec.without``). Without a grid or models it
-        returns this configuration alone.
+        Grid names are taken sorted; the first name changes slowest (``itertools.product``). A random search
+        takes the combinations it draws (:func:`~activelabel.training.runs.search.combinations`, #968). With
+        ``models`` each combination of values is trained with every model in turn (models inside, #730), and
+        a model leaves out the settings its library has not got (``ModelSpec.without``). Without a grid, a
+        search or models it returns this configuration alone.
 
         Returns:
             The configurations, one per combination.
         """
-        if not self.grid and not self.models:
+        if self.search:
+            combos = random_search.combinations(self.search)
+        elif self.grid or self.models:
+            names = sorted(self.grid)
+            combos = [
+                dict(zip(names, c, strict=True)) for c in itertools.product(*(self.grid[n] for n in names))
+            ]
+        else:
             return [self]
-        names = sorted(self.grid)
         out = []
-        for combo in itertools.product(*(self.grid[n] for n in names)):
-            values = dict(zip(names, combo, strict=True))
+        for combo in combos:
+            values = dict(combo)
             start = values.pop("start", self.start)
             for model_id in self.model_ids():
                 spec = get_model(model_id)
@@ -299,7 +325,7 @@ def validate(
             models=instance,
         )
     if config.mode not in MODES:
-        raise ConfigError("mode_invalid", "The mode must be 'single' or 'grid'.")
+        raise ConfigError("mode_invalid", "The mode must be 'single', 'grid' or 'random'.")
     if config.start not in STARTS:
         raise ConfigError(
             "start_invalid", f"The start must be one of: {', '.join(STARTS)}.", choices=list(STARTS)
@@ -318,21 +344,25 @@ def validate(
         _check_tiles(model, config)
         params |= _check_values(model, config.params)
     grid = _check_grid(models, config)
+    found = _check_search(models, config, params)
+    lists = random_search.values(found) if found else grid  # every value a training of the run takes
     for model in models:
-        _check_pretrained(model, config.start, grid)
-        _check_schedule(model, params, grid)
+        _check_pretrained(model, config.start, lists)
+        _check_schedule(model, params, lists)
     if models[0].task_kind == "semantic":
         batches = [params["batch_size"]] if "batch_size" in params else []
-        batches += grid.get("batch_size", [])
+        batches += lists.get("batch_size", [])
         if any(b < 2 for b in batches):
             raise ConfigError(
                 "segmentation_batch_size", "Segmentation models need a batch size of at least 2."
             )
     _check_mode(config.mode, grid, len(models))
-    size = math.prod(len(v) for v in grid.values()) * len(models)
+    size = (found["trials"] if found else math.prod(len(v) for v in grid.values())) * len(models)
     total = size * (folds if fold == "all" else 1)
     if total > MAX_GRID:
-        what = "The grid makes" if fold != "all" else "The grid and the folds make"
+        what = ("The search" if found else "The grid") + (
+            " and the folds make" if fold == "all" else " makes"
+        )
         raise ConfigError(
             "grid_too_big",
             f"{what} {total} trainings; at most {MAX_GRID} are allowed.",
@@ -351,8 +381,9 @@ def validate(
         grid=grid,
         metric=metric,
         dataset_fingerprint=config.dataset_fingerprint,
-        augmentations=_check_augmentations(models[0], params, grid, config.augmentations),
+        augmentations=_check_augmentations(models[0], params, lists, config.augmentations),
         models=[m.id for m in models] if len(models) > 1 else None,
+        search=found,
     )
 
 
@@ -513,6 +544,35 @@ def _check_grid(models: list[ModelSpec], config: RunConfig) -> dict[str, list[An
             raise ConfigError("grid_list_repeats", f"The grid list of '{name}' repeats a value.", name=name)
         grid[name] = checked
     return grid
+
+
+def _check_search(
+    models: list[ModelSpec], config: RunConfig, params: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Check the random search of a configuration (#968).
+
+    Args:
+        models: the run's catalogue entries.
+        config: the configuration (its mode, grid lists and search).
+        params: the checked fixed hyperparameters.
+
+    Returns:
+        The checked search in the random mode, else ``None``.
+
+    Raises:
+        ConfigError: a search outside the random mode (``search_needs_random_mode``), grid lists in it
+            (``random_has_grid``), or an invalid search (:func:`~activelabel.training.runs.search.check`).
+    """
+    if config.mode != "random":
+        if config.search is not None:
+            raise ConfigError("search_needs_random_mode", "A random search goes with the random mode.")
+        return None
+    if config.grid:
+        raise ConfigError("random_has_grid", "A random search has no grid lists: put the lists in its space.")
+    try:
+        return random_search.check(config.search, models, set(params))
+    except CodedError as error:
+        raise ConfigError(error.code, message_of(error), **error.params) from None
 
 
 def _check_pretrained(model: ModelSpec, start: str, grid: dict[str, list[Any]]) -> None:

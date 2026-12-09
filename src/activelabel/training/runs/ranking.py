@@ -252,17 +252,17 @@ def child_entry(config: RunConfig, child: RunConfig, index: int, n_folds: int) -
     """The entry of a child in the ``children`` of ``run.json``.
 
     Args:
-        config: the configuration of the grid or all-folds run.
+        config: the configuration of the grid, random search or all-folds run.
         child: the child's single-mode configuration (from :meth:`RunConfig.children`).
         index: the child's position (0 for the first).
         n_folds: folds per combination (1 without K-fold).
 
     Returns:
-        ``{id, combo, fold, model, values, status}``: ``values`` holds the child's value of each grid list,
-        plus ``model`` when the run varies the model (#730).
+        ``{id, combo, fold, model, values, status}``: ``values`` holds the child's value of each grid list
+        (or searched setting), plus ``model`` when the run varies the model (#730).
     """
     values: dict[str, Any] = {"model": child.model} if config.models else {}
-    values |= {n: (child.start if n == "start" else child.params.get(n)) for n in sorted(config.grid)}
+    values |= {n: (child.start if n == "start" else child.params.get(n)) for n in config.varied()}
     return {
         "id": f"c{index + 1}",
         "combo": index // n_folds + 1,

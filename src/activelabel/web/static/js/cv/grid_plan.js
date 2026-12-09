@@ -14,11 +14,13 @@ export const DEFAULT_LIMITS = { max: 50, warn_at: 40 };
  * @param {number} p.models How many models are compared (1 when the model is not a dimension).
  * @param {Object<string, number>} p.lists Hyperparameter name -> how many values it has.
  * @param {number} p.folds Folds trained for every combination (1 for a hold-out version or one fold).
- * @returns {{name: string, count: number}[]} Model first, then the hyperparameters by name, then folds.
+ * @param {number} [p.trials] Combinations a random search draws (#968), in place of the lists.
+ * @returns {{name: string, count: number}[]} Model first, then the hyperparameters by name (or the trials), then folds.
  */
-export function gridFactors({ models, lists, folds }) {
+export function gridFactors({ models, lists, folds, trials = 1 }) {
   const factors = [];
   if (models > 1) factors.push({ name: 'model', count: models });
+  if (trials > 1) factors.push({ name: 'trials', count: trials });
   for (const name of Object.keys(lists).sort()) if (lists[name] > 1) factors.push({ name, count: lists[name] });
   if (folds > 1) factors.push({ name: 'fold', count: folds });
   return factors;
@@ -45,6 +47,7 @@ export function countText(factors, paramName) {
   const part = (f) => {
     if (f.name === 'model') return tn('tr.factor_models', f.count);
     if (f.name === 'fold') return tn('tr.factor_folds', f.count);
+    if (f.name === 'trials') return tn('tr.factor_trials', f.count);
     return tn('tr.factor_values', f.count, { name: paramName(f.name) });
   };
   return factors.length > 1 ? t('tr.count_eq', { total: tn('tr.trainings', total), parts: factors.map(part).join(' × ') }) : tn('tr.trainings', total);

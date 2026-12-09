@@ -16,6 +16,7 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.jobs.jobs import DONE
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
+from activelabel.training.runs import search
 from activelabel.training.runs.config import MAX_GRID, WARN_GRID, RunConfig, run_order
 from activelabel.training.runs.store import RunNotFound, RunStore
 
@@ -38,15 +39,25 @@ def factors(data: Mapping[str, Any], folds: int) -> list[dict[str, Any]]:
         folds: number of folds of the dataset version (0 when it has none).
 
     Returns:
-        ``{name, count, values}`` per dimension: ``model`` first (ids in run order), the grid names sorted,
-        ``fold`` last (when ``fold`` is ``"all"``, or absent on a K-fold version).
+        ``{name, count, values}`` per dimension: ``model`` first (ids in run order), the grid names sorted
+        (``trials`` instead, without values, for a random search, #968), ``fold`` last (when ``fold`` is
+        ``"all"``, or absent on a K-fold version).
     """
     out: list[dict[str, Any]] = []
     models = data.get("models")
     if isinstance(models, list) and len(models) > 1:
         out.append({"name": "model", "count": len(models), "values": _model_order(models)})
     grid = data.get("grid")
-    if isinstance(grid, Mapping):
+    asked = data.get("search")
+    trials = asked.get("trials") if isinstance(asked, Mapping) else None
+    if (
+        data.get("mode") == "random"
+        and isinstance(trials, int)
+        and not isinstance(trials, bool)
+        and trials > 1
+    ):
+        out.append({"name": "trials", "count": trials, "values": []})
+    elif isinstance(grid, Mapping):
         for name in sorted(map(str, grid)):
             values = grid[name]
             if isinstance(values, list) and len(values) > 1:
@@ -94,8 +105,7 @@ def download_mb(config: RunConfig) -> float | None:
         The sum of the models' file sizes in MiB; 0 when every training starts from scratch; ``None`` when a
         model's size is unknown.
     """
-    starts = config.grid.get("start") or [config.start]
-    if all(s == "scratch" for s in starts):
+    if all(c.start == "scratch" for c in config.expand()):
         return 0.0
     total = 0.0
     for model_id in config.model_ids():
@@ -105,6 +115,19 @@ def download_mb(config: RunConfig) -> float | None:
             return None
         total += float(size)
     return round(total, 1)
+
+
+def drawn(config: RunConfig) -> list[dict[str, Any]] | None:
+    """The combinations a random search will train, for the plan to show before the run is queued (#968).
+
+    Args:
+        config: the validated configuration.
+
+    Returns:
+        ``{name: value}`` per drawn combination, in the order the run trains them; ``None`` in the other
+        modes.
+    """
+    return search.combinations(config.search) if config.mode == "random" and config.search else None
 
 
 def train_images(version: dict[str, Any], fold: Any) -> int:

@@ -397,3 +397,66 @@ def test_a_semantic_project_refuses_instance_models_and_an_instance_one_trains_b
     semantic = _cfg(model="deeplabv3_resnet50")
     assert validate(semantic, "segmentation", 0, "semantic").model == "deeplabv3_resnet50"
     assert validate(semantic, "segmentation", 0, "instance").model == "deeplabv3_resnet50"
+
+
+def test_a_random_search_draws_its_combinations_and_counts_against_the_limit():
+    """#968: a random search trains the combinations it draws, the same ones for the same seed."""
+    search = {
+        "trials": 4,
+        "seed": 9,
+        "space": {"lr": {"min": 1e-4, "max": 1e-1, "scale": "log"}, "epochs": [2, 3]},
+    }
+    cfg = validate(_cfg(mode="random", search=search, models=["resnet18", "resnet34"]), "classification", 2)
+    assert (
+        cfg.is_composite()
+        and cfg.varied() == ["epochs", "lr"]
+        and cfg.search["space"]["lr"]["scale"] == "log"
+    )
+    children = cfg.children(2)
+    assert len(children) == 4 * 2 * 2
+    assert all(c.mode == "single" and c.search is None and not c.grid for c in children)
+    assert children == validate(
+        _cfg(mode="random", search=search, models=["resnet18", "resnet34"]), "classification", 2
+    ).children(2)
+    assert RunConfig.from_yaml(cfg.to_yaml()) == cfg and "search" not in _cfg().to_dict()
+    with pytest.raises(ConfigError) as error:
+        validate(
+            _cfg(mode="random", search={**search, "trials": 13}, models=["resnet18", "resnet34"]),
+            "classification",
+            2,
+        )
+    assert error.value.code == "grid_too_big" and "search" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "kw, code",
+    [
+        ({"search": {"trials": 2, "space": {"lr": [0.1, 0.2]}}}, "search_needs_random_mode"),
+        (
+            {
+                "mode": "random",
+                "grid": {"lr": [0.1, 0.2]},
+                "search": {"trials": 2, "space": {"epochs": [1, 2]}},
+            },
+            "random_has_grid",
+        ),
+        ({"mode": "random", "search": {"trials": 2, "space": {"seed": [1, 2]}}}, "grid_seed_not_allowed"),
+        (
+            {"mode": "random", "params": {"lr": 0.1}, "search": {"trials": 2, "space": {"lr": [0.1, 0.2]}}},
+            "param_fixed_and_search",
+        ),
+        ({"mode": "random"}, "search_not_mapping"),
+        (
+            {
+                "mode": "random",
+                "params": {"epochs": 3},
+                "search": {"trials": 2, "space": {"warmup_epochs": [1, 5]}},
+            },
+            "warmup_exceeds_epochs",
+        ),
+    ],
+)
+def test_random_search_errors(kw, code):
+    with pytest.raises(ConfigError) as error:
+        validate(_cfg(**kw), "classification")
+    assert error.value.code == code

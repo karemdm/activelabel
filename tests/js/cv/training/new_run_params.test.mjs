@@ -66,3 +66,15 @@ test('carryValues: the first draw sets the defaults; another model keeps what wa
   assert.equal(fm.st.vals.wd, '0.1');
   assert.ok(notes.length >= 2, 'a new setting and a gone one are said');
 });
+
+test('readParam: a number field of a random search reads a list, or a range of a minimum and a maximum (#968)', () => {
+  const lr = { name: 'lr', kind: 'float', min: 0, max: 1, default: 0.01 };
+  const read = (text, scale) => readParam({ st: { mode: 'random', vals: { lr: text }, sel: {}, scale: { lr: scale } } }, lr);
+  assert.deepEqual(read('0.1, 0.2, 0.3', 'list'), { list: [0.1, 0.2, 0.3] });
+  assert.deepEqual(read('0.0001, 0.1', 'log'), { list: [0.0001, 0.1], range: 'log' });
+  assert.deepEqual(read('0, 0.5', 'linear'), { list: [0, 0.5], range: 'linear' });
+  assert.equal(read('0.1, 0.2, 0.3', 'linear').error, en['tr.err_range_two']);
+  assert.equal(read('0.2, 0.1', 'linear').error, en['tr.err_range_order']);
+  assert.equal(read('0, 0.1', 'log').error, en['tr.err_range_log']);
+  assert.deepEqual(readParam({ st: { mode: 'grid', vals: { lr: '0.1, 0.2' }, sel: {}, scale: { lr: 'log' } } }, lr), { list: [0.1, 0.2] });   // a grid has no ranges
+});

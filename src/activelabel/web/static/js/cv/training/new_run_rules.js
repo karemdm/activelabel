@@ -59,9 +59,12 @@ export function singleClassRisk(body, models) {
     && requestValues(body, m, 'lr').some((lr) => Number(lr) >= SINGLE_CLASS_LR));
 }
 
-/** The values a request trains a model with for one setting: its grid list, its fixed value, else the model's default. */
+/** The values a request trains a model with for one setting: its grid list, the list or the limits of its range in a
+ *  random search, its fixed value, else the model's default. */
 function requestValues(body, model, name) {
   if (body.grid[name]) return body.grid[name];
+  const searched = body.search && body.search.space[name];
+  if (searched) return Array.isArray(searched) ? searched : [searched.min, searched.max];
   if (name in body.params) return [body.params[name]];
   const spec = (model.params || []).find((p) => p.name === name);
   return spec ? [spec.default] : [];

@@ -120,3 +120,22 @@ def test_estimate_reads_the_children_of_a_grid_and_skips_what_it_cannot_use(setu
     history = History(state.store.dir(1))
     assert len(history.rates["resnet18"]) == 1 and history.runs(["resnet50"]) == 1
     assert History(state.store.dir(2)).rates == {}
+
+
+def test_a_random_search_counts_its_trials_and_shows_what_it_draws():
+    """#968: the plan names the trials as a factor and lists the drawn combinations before queueing."""
+    body = {"mode": "random", "search": {"trials": 3, "seed": 1, "space": {"lr": [0.1, 0.01, 0.001]}}}
+    assert factors(body, 0) == [{"name": "trials", "count": 3, "values": []}]
+    assert factors({**body, "search": {"trials": True}}, 0) == []
+    cfg = validate(RunConfig(dataset=1, model="resnet18", **body), "classification")
+    shown = plan_module.drawn(cfg)
+    assert shown is not None and sorted(c["lr"] for c in shown) == [0.001, 0.01, 0.1]
+    assert [c.params["lr"] for c in cfg.expand()] == [c["lr"] for c in shown]
+    assert plan_module.drawn(validate(RunConfig(dataset=1, model="resnet18"), "classification")) is None
+    scratch = {"trials": 2, "space": {"start": ["scratch"], "lr": [0.1, 0.01]}}
+    assert (
+        download_mb(
+            validate(RunConfig(dataset=1, model="resnet18", mode="random", search=scratch), "classification")
+        )
+        == 0
+    )

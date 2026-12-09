@@ -1,6 +1,6 @@
 // @ts-check
-/* The Training step, the new-run dialog: the hyperparameter fields (one value, or a list for a grid), the
- * augmentation block, and the reading and carrying over of the values. Each function receives the state of the
+/* The Training step, the new-run dialog: the hyperparameter fields (one value, a list for a grid, a list or a range
+ * for a random search, #968), the augmentation block, and the reading and carrying over of the values. Each function receives the state of the
  * dialog (`fm`); `fm.onChange()` tells the dialog that something changed. */
 import { listExample, listWithoutSeparator } from './new_run_rules.js';
 import { choiceName, paramName, plain } from './run_format.js';
@@ -8,13 +8,15 @@ import { el, fill } from '../../shell/dom.js';
 import { decimalSign, listSeparator, parseNumber, splitNumbers, num, t, tr } from '../../shell/i18n.js';
 
 /**
- * Reads the field of one hyperparameter: its one value, or the list of a grid, checked as the server checks it.
+ * Reads the field of one hyperparameter: its one value, the list of a grid or of a random search, or the minimum and
+ * maximum of a range of a random search, checked as the server checks them.
  * @param {object} fm The state of the dialog.
  * @param {object} spec The parameter, as the catalogue describes it.
- * @returns {{list?: Array<*>, error?: string}} The values, or the text of what is wrong.
+ * @returns {{list?: Array<*>, range?: string, error?: string}} The values (`range`: `linear` or `log` when `list` is a
+ *   minimum and a maximum), or the text of what is wrong.
  */
 export function readParam(fm, spec) {
-  const grid = fm.st.mode === 'grid';
+  const grid = fm.st.mode !== 'single';   // a grid or a random search: the field takes several values
   const name = spec.name;
   if (spec.kind === 'bool') return { list: [!!fm.st.vals[name]] };
   if (spec.kind === 'choice') {
@@ -34,8 +36,40 @@ export function readParam(fm, spec) {
     if (spec.multiple && n % spec.multiple) return { error: t('tr.err_multiple', { v: tok, n: plain(spec.multiple) }) };   // the same rule as the server (#635)
     list.push(n);
   }
+  const range = rangeOf(fm, spec);
+  if (range) return readRange(list, range);
   if (new Set(list).size !== list.length) return { error: t('tr.err_dup') };
   return { list };
+}
+
+/* the scale of a number field of a random search read as a range ('linear' or 'log'), or null for a list */
+function rangeOf(fm, spec) {
+  const scale = fm.st.mode === 'random' && (spec.kind === 'int' || spec.kind === 'float') ? (fm.st.scale || {})[spec.name] : null;
+  return scale === 'linear' || scale === 'log' ? scale : null;
+}
+
+/* a range is a minimum and a maximum, the minimum below it (above zero on a log scale), as the server checks it */
+function readRange(list, range) {
+  if (list.length !== 2) return { error: t('tr.err_range_two') };
+  if (list[0] >= list[1]) return { error: t('tr.err_range_order') };
+  if (range === 'log' && list[0] <= 0) return { error: t('tr.err_range_log') };
+  return { list, range };
+}
+
+/* the list or range choice of a number field of a random search, and the hint it gives */
+function scaleField(fm, spec, id, hint) {
+  return el('select', { id: `${id}-scale`, class: 'tr-select tr-scale', 'aria-label': t('tr.search_scale', { p: paramName(spec.name) }),
+    onchange: (e) => {
+      fm.st.scale = { ...(fm.st.scale || {}), [spec.name]: e.target.value };
+      hint.textContent = scaleHint(fm, spec);
+      fm.onChange();
+    } }, ...['list', 'linear', 'log'].map((v) => el('option', { value: v, selected: ((fm.st.scale || {})[spec.name] || 'list') === v }, t(`tr.search_${v}`))));
+}
+
+/* how the values of a field are written: a list of a grid or of a random search, or the limits of a range */
+function scaleHint(fm, spec) {
+  const key = fm.st.mode !== 'random' ? 'tr.grid_field_help' : rangeOf(fm, spec) ? 'tr.search_range_help' : 'tr.search_list_help';
+  return t(key, { example: listExample(spec.kind === 'int') });
 }
 
 /* a stored value as the field shows it: a text field of a grid writes a plain number with the language's decimal sign */
@@ -45,14 +79,15 @@ export function fieldText(value, grid) {
 }
 
 function paramField(fm, spec) {
-  const grid = fm.st.mode === 'grid';
+  const grid = fm.st.mode !== 'single';
   const name = spec.name;
   const id = `tr-p-${name}`;
   const err = el('p', { class: 'tr-err', id: `${id}-err` });
   fm.errEls[name] = err;
   const hint = spec.help ? el('p', { class: 'hint', id: `${id}-hint` }, tr(`tr.ph.${name}`, spec.help)) : null;
   const listHelp = grid && (spec.kind === 'int' || spec.kind === 'float')
-    ? el('p', { class: 'hint', id: `${id}-list-help` }, t('tr.grid_field_help', { example: listExample(spec.kind === 'int') })) : null;   // the separator of the list (#1110)
+    ? el('p', { class: 'hint', id: `${id}-list-help` }, scaleHint(fm, spec)) : null;   // the separator of the list (#1110)
+  const scale = listHelp && fm.st.mode === 'random' ? scaleField(fm, spec, id, listHelp) : null;
   const describedby = `${hint ? `${id}-hint ` : ''}${listHelp ? `${id}-list-help ` : ''}${id}-err`;
   let control;
   if (spec.kind === 'bool') {
@@ -80,7 +115,8 @@ function paramField(fm, spec) {
     placeholder: grid ? `${plain(spec.default)}${listSeparator()}…` : null, 'aria-describedby': describedby,
   });
   input.addEventListener('input', () => { fm.st.vals[name] = input.value; fm.onChange(); });
-  return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), input, hint, listHelp, err);
+  const box = scale ? el('div', { class: 'tr-range' }, input, scale) : input;
+  return el('div', { class: 'field tr-param' }, el('label', { for: id }, paramName(name)), box, hint, listHelp, err);
 }
 
 function loadPreset(fm, level) {

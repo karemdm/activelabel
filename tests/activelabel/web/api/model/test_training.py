@@ -678,3 +678,23 @@ def test_catalog_hides_instance_models_for_a_semantic_project(tmp_path):
     assert bad.status_code == 400 and bad.json()["code"] == "segmentation_mode_invalid"
     other = client.get("/api/training/catalog", params={"type": "detection", "segmentation_mode": "semantic"})
     assert other.json()["models"] and other.status_code == 200
+
+
+def test_the_plan_of_a_random_search_lists_what_it_draws_and_the_run_trains_it(tmp_path):
+    """#968: the plan shows the drawn combinations before queueing; the same seed draws the same ones."""
+    client, _ = _setup(tmp_path)
+    space = {"lr": {"min": 1e-4, "max": 1e-1, "scale": "log"}, "batch_size": [8, 16]}
+    body = {
+        "dataset": 1,
+        "model": "fasterrcnn_mobilenet_v3_large_fpn",
+        "mode": "random",
+        "search": {"trials": 3, "seed": 5, "space": space},
+    }
+    plan = client.post(PLAN, json=body).json()
+    assert plan["valid"] and plan["count"] == 3 and [f["name"] for f in plan["factors"]] == ["trials"]
+    assert len(plan["drawn"]) == 3 and plan["drawn"] == client.post(PLAN, json=body).json()["drawn"]
+    assert all(1e-4 <= c["lr"] <= 1e-1 and c["batch_size"] in (8, 16) for c in plan["drawn"])
+    refused = client.post(PLAN, json={**body, "search": {"trials": 3, "space": {"seed": [1, 2]}}}).json()
+    assert refused["error"]["code"] == "grid_seed_not_allowed" and refused["drawn"] is None
+    run = client.post(RUNS, json={**body, "params": {"epochs": 1}, "device": "cpu"}).json()
+    assert run["mode"] == "random"
