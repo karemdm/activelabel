@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.training.environment import weights_cache
-from activelabel.web.errors import ApiError
-from activelabel.web.features_api import ENVIRONMENT_KINDS
-from activelabel.web.state import AppState, get_state
+from activelabel.web.api.workspace.features import ENVIRONMENT_KINDS
+from activelabel.web.core.errors import ApiError
+from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)

@@ -3,7 +3,7 @@
 from api_client import make_client
 
 from activelabel.training.environment import weights_cache
-from activelabel.web import weights_cache_api
+from activelabel.web.api.model import weights_cache as weights_cache_api
 
 
 def _client(tmp_path):
