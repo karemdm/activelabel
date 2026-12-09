@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { labelCheckBlock, isSuspect, suspects, modelLabel, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
+
+setMessages({
+  'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
+  'lc.queued': 'Queued', 'lc.phase.predicting': 'Predicting', 'lc.phase.scoring': 'Comparing', 'lc.failed': 'Failed: {error}',
+  'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
+  'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
+  'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
+  'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
+}, 'en');
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('a row is suspect when its label looks wrong or an object is missing or has no counterpart', () => {
+  assert.equal(isSuspect({ mistakenness: 0.5 }), true);
+  assert.equal(isSuspect({ mistakenness: 0.2, issue: true }), true);
+  assert.equal(isSuspect({ mistakenness: -1, spurious: 1 }), true);
+  assert.equal(isSuspect({ mistakenness: 0.1, missing: 0, spurious: 0 }), false);
+  assert.equal(isSuspect(null), false);
+  assert.equal(suspects({ a: { mistakenness: 0.9 }, b: { mistakenness: 0.1 } }), 1);
+  assert.equal(suspects(undefined), 0);
+});
+
+test('the model is named by its number and note and the status line follows the job', () => {
+  assert.equal(modelLabel({ number: 2, note: 'big' }), 'm2 - big');
+  assert.equal(modelLabel({ number: 3 }), 'm3');
+  assert.equal(statusText({ status: 'queued' }), 'Queued');
+  assert.equal(statusText({ status: 'running', phase: 'scoring' }), 'Comparing');
+  assert.equal(statusText({ status: 'failed', error: 'interrupted' }), 'Failed: Closed');
+  assert.equal(statusText({ status: 'done' }), '');
+});
+
+/** Runs `body` with a fetch that answers from `routes` and records the requests. */
+async function withServer(routes, body) {
+  const calls = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const [path] = url.split('?');
+    calls.push({ method: init.method || 'GET', url, body: init.body ? JSON.parse(init.body) : null });
+    const answer = routes[`${init.method || 'GET'} ${path}`] || {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(typeof answer === 'function' ? answer() : answer) };
+  };
+  try { await body(calls); } finally { globalThis.fetch = real; }
+}
+
+const BASE = '/api/projects/4';
+
+test('the block starts the check with the chosen model and offers out-of-fold only when it is available', async () => {
+  let state = {};
+  const routes = {
+    [`GET ${BASE}/models`]: { models: [{ number: 1, note: '' }, { number: 2, note: 'folds' }] },
+    [`GET ${BASE}/curation/mistakenness`]: () => state,
+    [`GET ${BASE}/curation/mistakenness/out-of-fold`]: { available: true, folds: 2, models: { 0: 1, 1: 2 } },
+    [`POST ${BASE}/curation/mistakenness`]: () => { state = { status: 'queued', model: 2 }; return state; },
+  };
+  await withServer(routes, async (calls) => {
+    const block = labelCheckBlock({ projectId: 4, onChange: () => {} });
+    document.body.append(block.node);
+    await block.load();
+    await wait();
+    const select = block.node.querySelector('#lc-model');
+    assert.equal(select.value, '2');   // the latest model is chosen
+    const fold = block.node.querySelector('#lc-fold');
+    assert.equal(fold.disabled, false);
+    fold.checked = true;
+    fold.dispatchEvent(new window.Event('change'));
+    block.node.querySelector('#lc-start').click();
+    await wait();
+    const post = calls.find((c) => c.method === 'POST');
+    assert.deepEqual(post.body, { model: 2, device: 'auto', out_of_fold: true });
+    assert.match(block.node.textContent, /Queued/);
+    assert.ok(block.node.querySelector('#lc-start').disabled);
+    block.node.remove();
+  });
+});
+
+test('without folds the out-of-fold box is off, a finished check is summarised and the training warning shows', async () => {
+  const done = { status: 'done', model: 1, checked: 3, seen_in_training: 2, scores: { a: { mistakenness: 0.9 }, b: { mistakenness: 0.1 }, c: { mistakenness: 0.2 } } };
+  const routes = {
+    [`GET ${BASE}/models`]: { models: [{ number: 1 }] },
+    [`GET ${BASE}/curation/mistakenness`]: done,
+    [`GET ${BASE}/curation/mistakenness/out-of-fold`]: { available: false, folds: 0, models: {} },
+  };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4 });
+    document.body.append(block.node);
+    await block.load();
+    await wait();
+    assert.equal(block.node.querySelector('#lc-fold').disabled, true);
+    assert.match(block.node.textContent, /Needs folds/);
+    assert.match(block.node.textContent, /3 images checked, 1 suspicious/);
+    assert.match(block.node.textContent, /2 were trained on/);
+    assert.equal(block.node.querySelector('#lc-start').textContent, 'Check again');
+    block.node.remove();
+  });
+});
+
+test('without a saved model the check cannot start and says why', async () => {
+  await withServer({ [`GET ${BASE}/models`]: { models: [] } }, async () => {
+    const block = labelCheckBlock({ projectId: 4 });
+    document.body.append(block.node);
+    await block.load();
+    assert.match(block.node.textContent, /Save a model first/);
+    assert.ok(block.node.querySelector('#lc-start').disabled);
+    block.node.remove();
+  });
+});
