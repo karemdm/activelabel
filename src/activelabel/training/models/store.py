@@ -426,6 +426,26 @@ class ModelStore:
             self._first_is_current(number)
         return self.get(number)
 
+    def add_imported(self, card: dict[str, Any], staged: Path) -> dict[str, Any]:
+        """Add a model from the package of another project (training.models.package_import) as the next model.
+
+        Args:
+            card: its card fields; ``number`` and ``created`` are added.
+            staged: a folder whose files become the model's (moved).
+
+        Returns:
+            The card of the new model.
+        """
+        with self._lock:
+            number, folder = self._reserve()
+            for item in staged.iterdir():
+                shutil.move(str(item), folder / item.name)
+            full = {"number": number, "created": now(), **card}
+            write_json(folder / "model.json", full)
+            if predicts_here(full):
+                self._first_is_current(number)
+        return self.get(number)
+
     def get(self, number: int) -> dict[str, Any]:
         """The card of a model, with ``current``.
 

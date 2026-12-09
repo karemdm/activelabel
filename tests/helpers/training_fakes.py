@@ -11,6 +11,7 @@ from sample_images import make_image
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.environment.setup import TrainingEnvironment
+from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.training.runs.store import RunStore
@@ -181,6 +182,17 @@ def wait_for(predicate, timeout=120):
             return value
         time.sleep(0.05)
     raise AssertionError("timeout")
+
+
+def saved_model(state, runner):
+    """Train a small run and save it as the next model of project 1; its number."""
+    runs = RunStore(state.store.dir(1))
+    run = runs.create(RunConfig(dataset=1, model="resnet18", params={"epochs": 2}, metric="accuracy"))[
+        "number"
+    ]
+    runner.enqueue(1, run)
+    wait_for(lambda: runs.get(run)["status"] == "done")
+    return ModelStore(state.store.dir(1)).save_run(run)["number"]
 
 
 def tmp_dirs(runner):

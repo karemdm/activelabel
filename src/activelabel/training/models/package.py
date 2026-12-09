@@ -9,6 +9,8 @@ classes, resize and tiling, and to know where it came from.
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -130,3 +132,38 @@ def build_package(store: ModelStore, number: int, target: Path) -> None:
         for name in (*EXTRA_FILES, WEIGHTS, *exports):
             if (folder / name).exists():
                 archive.write(folder / name, name)
+
+
+def write_temp(store: ModelStore, number: int) -> Path:
+    """Write the package of a model to a temporary file next to the models (to send it as a download).
+
+    Args:
+        store: the models of the project.
+        number: number of the model.
+
+    Returns:
+        The path of the zip; the caller removes it with :func:`discard` once it is sent.
+
+    Raises:
+        ModelNotFound: unknown model.
+        ModelError: the model cannot be packed (see :func:`build_package`).
+    """
+    store.dir.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(prefix=".package-", suffix=".zip", dir=store.dir)
+    os.close(handle)
+    target = Path(name)
+    try:
+        build_package(store, number, target)
+    except BaseException:
+        discard(target)
+        raise
+    return target
+
+
+def discard(path: Path) -> None:
+    """Remove a temporary package.
+
+    Args:
+        path: the zip written by :func:`write_temp`.
+    """
+    path.unlink(missing_ok=True)

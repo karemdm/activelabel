@@ -6,6 +6,7 @@ import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from '.
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
 import { modelName } from './model_picker.js';
 import { metricName, startName } from './names.js';
+import { importPackageDialog, isImported, originText } from './model_package.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, fieldsChanged, openModal } from '../shell/dialogs.js';
@@ -75,6 +76,7 @@ function stage1(fm) {
   fm.mdActions = el('div', { class: 'md-head-actions' },
     fm.publicBtn,
     el('button', { type: 'button', class: 'btn', 'data-act': 'own-add', onclick: (e) => addOwn(fm, e.currentTarget) }, icon('upload', 14), t('md.own_add_button')),
+    el('button', { type: 'button', class: 'btn', 'data-act': 'import-package', onclick: (e) => importPackage(fm, e.currentTarget) }, icon('upload', 14), t('md.import_package')),
     el('a', { class: 'btn', href: '#training' }, t('md.go_training')));
   add(fm.node,
     el('div', { class: 'ds-head' },
@@ -223,7 +225,7 @@ function card(fm, m) {
         : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', disabled: m.can_predict === false, title: m.can_predict === false ? t('md.cannot_predict') : null, onclick: () => change(fm, m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current')))),
     isOwn(m) ? ownMeta(m) : isPublic(m)
       ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
-      : el('p', { class: 'muted tr-meta' }, [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)].join(' · ')),
+      : el('p', { class: 'muted tr-meta' }, (isImported(m) ? [originText(m), startName(m.start), fmtDateTime(m.created)] : [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)]).join(' · ')),
     isOwn(m) ? checkLine(m) : null,
     isOwn(m) && blockerText(m) ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${blockerText(m)}`) : null,
     m.can_predict === false ? el('p', { class: 'muted md-own-blocker' }, icon('info', 14), ` ${t('md.cannot_predict')}`) : null,
@@ -290,6 +292,9 @@ function ownActions(fm, m) {
   const check = el('button', { type: 'button', class: lead(['check']), 'data-act': 'own-check',
     onclick: async () => { await startCheck(fm.projectId, m); await load(fm, true); } }, t((m.check || {}).status === 'done' ? 'md.own_check_again' : 'md.own_check'));
   return [settings, check];
+}
+function importPackage(fm, trigger) {
+  importPackageDialog({ projectId: fm.projectId, trigger, onAdded: () => load(fm, true) });
 }
 function addOwn(fm, trigger) {
   ownUploadDialog({ projectId: fm.projectId, trigger, onAdded: () => load(fm, true) });
@@ -390,6 +395,7 @@ function draw(fm) {
     fill(fm.box, emptyState('star', fm.publicAvailable === false ? t('md.empty_no_public') : t('md.empty'),
       fm.publicAvailable === false ? null : el('button', { type: 'button', class: 'btn primary', onclick: (e) => addPublic(fm, e.currentTarget) }, t('md.public_add_button')),
       el('button', { type: 'button', class: 'btn', onclick: (e) => addOwn(fm, e.currentTarget) }, t('md.own_add_button')),
+      el('button', { type: 'button', class: 'btn', onclick: (e) => importPackage(fm, e.currentTarget) }, t('md.import_package')),
       el('a', { class: fm.publicAvailable === false ? 'btn primary' : 'btn', href: '#training' }, t('md.go_training'))));
     return;
   }
