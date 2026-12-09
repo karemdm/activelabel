@@ -2,8 +2,8 @@
 
 from api_client import make_client
 
-from activelabel.training.config import RunConfig
-from activelabel.training.runs import RunStore
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.store import RunStore
 from activelabel.web import storage_api
 
 
