@@ -6,6 +6,7 @@ import { baseBody, baseFields, baseVersion, inheritRows, inheritText, syncBase }
 import { leakPanel } from './leaks.js';
 import { partName } from './names.js';
 import { GROUP_MODES, MAX_GROUP_CSV, MAX_SEED, MAX_NOTE, wholeNumber, kfoldSumText, realSumText } from './split_math.js';
+import { targetPanel } from './target_stats.js';
 import { api } from '../shell/api.js';
 import { once, openModal, returnFocus } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -423,6 +424,7 @@ function renderPreviewStage1(fm) {
     el('div', { class: 'ds-table-wrap' }, el('table', { class: 'ds-table' }, el('thead', null, fm.head), fm.body)),
     fm.more,
     fm.balanceBox,
+    targetPanel(fm.d.stats && fm.d.stats.targets, fm.items, fm.nv.fm.projectId),
     sharedAlert(sharedVideos(fm.d.warnings)),
     leakPanel(fm.d.leaks, fm.nv.fm.projectId),
     fm.warns.length || fm.emptyNote ? el('ul', { class: 'ds-warns', 'aria-label': t('ds.warnings') }, fm.emptyNote, ...fm.warns) : el('p', { class: 'report-line ds-ok' }, icon('check'), t('ds.no_warnings')),
