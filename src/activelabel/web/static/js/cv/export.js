@@ -1,5 +1,5 @@
 // @ts-check
-/* Step 4, Data split: the buttons that export a dataset version as a YOLO or COCO zip (docs/DATASETS.md). The
+/* Step 4, Data split: the buttons that export a dataset version as a YOLO, COCO or CSV zip (docs/DATASETS.md). The
    server checks the version and starts an export job; the activity panel shows its progress and the browser
    downloads the zip when the job is done. */
 import { api } from '../shell/api.js';
@@ -11,10 +11,10 @@ import { toast, toastError } from '../shell/toast.js';
 /** Kind of the job that writes the zip of a version. */
 export const EXPORT_KIND = 'dataset_export';
 
-/** The export formats a version of this task can have: neither format holds a number per image (regression),
- *  and COCO has no label for a whole image (classification). */
+/** The export formats a version of this task can have: a regression version (a number per image) only as CSV,
+ *  which holds nothing else, and COCO has no label for a whole image (classification). */
 export function exportFormats(task) {
-  if (task === 'regression') return [];
+  if (task === 'regression') return ['csv'];
   return task === 'classification' ? ['yolo'] : ['yolo', 'coco'];
 }
 
@@ -50,11 +50,10 @@ async function start(page, version, format) {
   await page.jobStarted(job);
 }
 
-/** The row "Export: YOLO, COCO" of a version card (nothing when the task has no format). `page` gives the
+/** The row "Export: YOLO, COCO" of a version card (CSV for regression). `page` gives the
  *  project id and `jobStarted` of the activity panel. */
 export function exportRow(page, v) {
   const formats = exportFormats(v.type);
-  if (!formats.length) return null;
   return el('div', { class: 'ds-view ds-export' },
     el('span', { class: 'muted', title: t('ds.export_help') }, t('ds.export')),
     ...formats.map((format) => el('button', {

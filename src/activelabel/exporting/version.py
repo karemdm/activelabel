@@ -1,4 +1,4 @@
-"""Export a dataset version as a zip in YOLO or COCO format (see docs/DATASETS.md).
+"""Export a dataset version as a zip in YOLO, COCO or CSV format (see docs/DATASETS.md).
 
 Layout of the zip, with one *group* of images per part (``train``, ``val``, ``test``) or, for a K-fold
 version, per fold (``fold_1``...) and the ``test`` part:
@@ -8,9 +8,12 @@ version, per fold (``fold_1``...) and the ``test`` part:
   Classification is ``<group>/<class>/<image>``, the folders of YOLO classification.
 - **COCO** (detection, segmentation, keypoints): ``images/<group>/<image>`` and
   ``annotations/instances_<group>.json``.
+- **CSV** (regression, #962): ``images/<group>/<image>`` and ``manifest.csv`` (``image,split,<target>...``,
+  see :mod:`activelabel.exporting.csv_manifest`).
 
-A format that cannot hold the task is refused with a coded error: regression (neither format holds a number
-per image) and classification in COCO (it has no label for a whole image).
+A format that cannot hold the task is refused with a coded error: regression in YOLO or COCO (neither holds a
+number per image), any other task in CSV (it only holds those numbers) and classification in COCO (it has no
+label for a whole image).
 """
 
 from __future__ import annotations
@@ -31,12 +34,13 @@ from activelabel.core.errors import CodedError
 from activelabel.datasets.options import PARTS
 from activelabel.datasets.store import DatasetStore
 from activelabel.exporting.coco import coco_document
+from activelabel.exporting.csv_manifest import MANIFEST_NAME, manifest_csv
 from activelabel.exporting.yolo import data_yaml, label_lines
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
-FORMATS = ("yolo", "coco")
+FORMATS = ("yolo", "coco", "csv")
 #: Folder of the workspace where the zips of the exports are written (emptied when the server starts).
 EXPORTS_DIR = Path("tmp") / "exports"
 #: Hours a finished export stays downloadable (older zips are removed when the next export starts).
@@ -161,18 +165,24 @@ def _refuse(task: Task, fmt: str) -> None:
 
     Args:
         task: the task of the version.
-        fmt: ``yolo`` or ``coco``.
+        fmt: ``yolo``, ``coco`` or ``csv``.
 
     Raises:
-        CodedError: the format is unknown (``export_format_invalid``), the task is regression
-            (``export_regression``) or classification in COCO (``export_coco_classification``).
+        CodedError: the format is unknown (``export_format_invalid``), the task is regression in YOLO or COCO
+            (``export_regression``), another task in CSV (``export_csv_regression``) or classification in COCO
+            (``export_coco_classification``).
     """
     if fmt not in FORMATS:
-        raise CodedError("export_format_invalid", "The format must be yolo or coco.")
-    if task is Task.REGRESSION:
+        raise CodedError("export_format_invalid", "The format must be yolo, coco or csv.")
+    if task is Task.REGRESSION and fmt != "csv":
         raise CodedError(
             "export_regression",
-            "YOLO and COCO have no place for a number per image: a regression version cannot be exported.",
+            "YOLO and COCO have no place for a number per image: export a regression version as CSV.",
+        )
+    if task is not Task.REGRESSION and fmt == "csv":
+        raise CodedError(
+            "export_csv_regression",
+            "The CSV export holds one number per image and target: only a regression version has them.",
         )
     if task is Task.CLASSIFICATION and fmt == "coco":
         raise CodedError(
@@ -301,6 +311,24 @@ def _coco_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> di
     return files
 
 
+def _csv_files(task: Task, data: dict[str, Any], items: list[ExportItem]) -> dict[str, str]:
+    """The manifest of a CSV export.
+
+    Args:
+        task: the task of the version (regression).
+        data: the stored version (its classes are the targets).
+        items: the images of the version.
+
+    Returns:
+        ``{"manifest.csv": text}``.
+    """
+    rows = ((it.name, it.group, it.labels) for it in items)
+    return {MANIFEST_NAME: manifest_csv(rows, data["classes"])}
+
+
+_TEXTS = {"yolo": _yolo_files, "coco": _coco_files, "csv": _csv_files}
+
+
 def _prepare(
     project_dir: Path, number: int, fmt: str, with_images: bool
 ) -> tuple[dict[str, Any], Task, list[ExportItem]]:
@@ -309,7 +337,7 @@ def _prepare(
     Args:
         project_dir: folder of the project.
         number: number of the dataset version.
-        fmt: ``yolo`` or ``coco``.
+        fmt: ``yolo``, ``coco`` or ``csv``.
         with_images: whether the image files go into the zip.
 
     Returns:
@@ -334,7 +362,7 @@ def _summary(
         data: the stored version.
         task: its task.
         items: its images.
-        fmt: ``yolo`` or ``coco``.
+        fmt: ``yolo``, ``coco`` or ``csv``.
         with_images: whether the image files go into the zip.
 
     Returns:
@@ -356,7 +384,7 @@ def check_export(project_dir: Path, number: int, fmt: str, with_images: bool = T
     Args:
         project_dir: folder of the project.
         number: number of the dataset version.
-        fmt: ``yolo`` or ``coco``.
+        fmt: ``yolo``, ``coco`` or ``csv``.
         with_images: whether the image files go into the zip.
 
     Returns:
@@ -384,7 +412,7 @@ def export_version(
     Args:
         project_dir: folder of the project.
         number: number of the dataset version.
-        fmt: ``yolo`` or ``coco``.
+        fmt: ``yolo``, ``coco`` or ``csv``.
         target: the zip file to write.
         with_images: put the image files in the zip (False: only the labels).
         progress: told ``(images written, images in all)`` after the labels and after each image; it may raise
@@ -396,12 +424,13 @@ def export_version(
     Raises:
         DatasetNotFound: unknown version.
         CodedError: unknown format (``export_format_invalid``), a task the format cannot hold
-            (``export_regression``, ``export_coco_classification``), a version without images
+            (``export_regression``, ``export_csv_regression``, ``export_coco_classification``), a version
+            without images
             (``export_empty``) or whose images left the project (``export_images_missing``).
         OSError: an image could not be read or the zip could not be written (the zip is then removed).
     """
     data, task, items = _prepare(project_dir, number, fmt, with_images)
-    texts = (_yolo_files if fmt == "yolo" else _coco_files)(task, data, items)
+    texts = _TEXTS[fmt](task, data, items)
     try:
         _write_zip(Manifest(project_dir), task, items, texts, target, with_images, progress or _silent)
     except BaseException:
