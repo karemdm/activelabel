@@ -258,6 +258,10 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-stat { border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); }
 .tr-stat dt { color: var(--text-secondary); font-size: var(--text-sm); }
 .tr-stat dd { margin: 0; font-family: var(--font-mono); font-size: 26px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* the 95 % interval of the test metric under its value (#964) */
+.tr-stat .tr-stat-ci, .md-table .cmp-ci { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--text-secondary); }
+.cmp-within { display: block; font-size: var(--text-xs); font-weight: 400; color: var(--text-secondary); }
+.tr-stat .tr-stat-ci { white-space: nowrap; }
 .tr-block { margin-top: var(--space-4); min-width: 0; }
 .tr-block h4 { margin: 0 0 0.3rem; }
 .tr-note { margin: 0 0 var(--space-2); font-size: var(--text-sm); }

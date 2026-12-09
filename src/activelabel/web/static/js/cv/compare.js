@@ -6,6 +6,7 @@ import { el, icon } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
 import { fmtBytes, fmtMetric, num, t, tn } from '../shell/i18n.js';
 import { configTable, dataVerdict, verdictTexts } from './compare_config.js';
+import { ciOf, ciText, withinInterval } from './metric_ci.js';
 import { metricName } from './names.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
@@ -26,7 +27,10 @@ export function comparisonRows(cols, resultsOf, sizeOf = null) {
     if (keys.length) {
       groups.push({
         title: t(part === 'val' ? 'tr.val' : 'tr.test'),
-        rows: keys.map((k) => ({ key: k, label: metricName(k), values: cols.map((c) => ((resultsOf(c) || {})[part] || {})[k]), lower: LOWER_IS_BETTER.includes(k) })),
+        rows: keys.map((k) => {
+          const cis = cols.map((c) => ciOf(((resultsOf(c) || {})[part] || {}), k));   // the test interval (#964)
+          return { key: k, label: metricName(k), values: cols.map((c) => ((resultsOf(c) || {})[part] || {})[k]), lower: LOWER_IS_BETTER.includes(k), ...(cis.some(Boolean) ? { cis } : {}) };
+        }),
       });
     }
   }
@@ -104,14 +108,16 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
   if (apart.some(Boolean)) warnings.push(t('cmp.old_oks'));
   if (new Set(newer).size > 1) warnings.push(t('cmp.mixed_oks'));
   const { groups, zeroClasses } = comparisonRows(cols, resultsOf, sizeOf);
-  const cell = (row, v, best) => el('td', { class: `num${best ? ' best' : ''}` }, v == null ? '—' : row.size ? fmtBytes(v) : fmtMetric(v));
+  const cell = (row, v, best, ci) => el('td', { class: `num${best ? ' best' : ''}` }, v == null ? '—' : row.size ? fmtBytes(v) : fmtMetric(v), ci ? el('span', { class: 'cmp-ci' }, ciText(ci)) : null);
   const body = [];
   groups.forEach((g) => {
     if (!(g.rows.length === 1 && g.rows[0].size)) body.push(el('tr', { class: 'cmp-group' }, el('th', { scope: 'colgroup', colspan: String(cols.length + 1) }, g.title)));
     g.rows.forEach((row) => {
       const kp = String(row.key || '').startsWith('kp_');
       const best = bestOf(kp ? { ...row, values: row.values.map((v, i) => (apart[i] ? undefined : v)) } : row);
-      body.push(el('tr', null, el('th', { scope: 'row' }, row.label), ...row.values.map((v, i) => cell(row, v, best != null && v === best && !(kp && apart[i])))));
+      const within = !!row.cis && withinInterval(row.values, row.cis, best);
+      body.push(el('tr', null, el('th', { scope: 'row' }, row.label, within ? el('span', { class: 'cmp-within', title: t('ci.within_help') }, t('ci.within')) : null),
+        ...row.values.map((v, i) => cell(row, v, best != null && v === best && !(kp && apart[i]), row.cis && row.cis[i]))));
     });
   });
   return el('section', { class: 'tr-section md-compare', id, 'aria-labelledby': `${id}-t` },

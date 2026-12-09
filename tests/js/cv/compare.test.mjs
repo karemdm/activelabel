@@ -17,7 +17,7 @@ setMessages({
   'cmp.chosen_one': '{n} chosen', 'cmp.chosen_other': '{n} chosen', 'cmp.need_one_more': 'One more', 'cmp.need_two': 'Two or more', 'cmp.clear': 'Clear', 'cmp.mixed_splits': 'Different dataset versions: {versions}', 'cmp.same_data': 'Same data: {version}', 'cmp.mixed_folds': 'Different folds: {folds}',
   'cmp.stale_version_one': '{version}: {n} image changed', 'cmp.stale_version_other': '{version}: {n} images changed', 'ds.fold': 'fold {n}', 'tr.fold_all': 'all folds', 'cmp.no_fold': 'no fold',
   'cmp.config': 'Configuration', 'cmp.field': 'Field', 'cmp.config_differs_one': '{n} differs', 'cmp.config_differs_other': '{n} differ', 'cmp.config_same': 'Same configuration',
-  'cmp.config_all_one': 'Show {n} equal', 'cmp.config_all_other': 'Show {n} equal', 'tr.model': 'Model', 'tr.start': 'Start',
+  'cmp.config_all_one': 'Show {n} equal', 'ci.range': '{level}% CI: {low}–{high}', 'ci.within': 'difference within the interval', 'ci.within_help': 'overlap', 'cmp.config_all_other': 'Show {n} equal', 'tr.model': 'Model', 'tr.start': 'Start',
   'cmp.kfold_note': 'K-fold values are the best fold', 'md.best_fold': 'best fold',
 }, 'en');
 
@@ -178,4 +178,17 @@ test('#1108: the suggested threshold row has a name in the language of the page,
     const { groups } = comparisonRows([{ n: 1, results: { val: { suggested_threshold: 0.4 } } }, { n: 2, results: { val: { suggested_threshold: 0.5 } } }], (c) => c.results);
     assert.equal(groups[0].rows[0].label, name, lang);
   }
+});
+
+test('the test row shows each interval and marks a best value within the interval of another column (#964)', () => {
+  const ci = (low, high) => ({ metric: 'accuracy', level: 0.95, low, high, resamples: 200, discarded: 0, images: 30 });
+  const cols = [{ ...A, results: { ...A.results, test: { accuracy: 0.7, ci: ci(0.6, 0.8) } } }, { ...B, results: { ...B.results, test: { accuracy: 0.75, ci: ci(0.65, 0.85) } } }];
+  const node = compareTable({ id: 'x', title: 'T', help: 'h', cols, head: (c) => [`m${c.n}`], resultsOf: (c) => c.results });
+  const row = [...node.querySelectorAll('tbody tr')].find((r) => r.querySelector('.cmp-ci'));
+  assert.deepEqual([...row.querySelectorAll('.cmp-ci')].map((s) => s.textContent), ['95% CI: 0.600–0.800', '95% CI: 0.650–0.850']);
+  assert.equal(row.querySelector('.cmp-within').textContent, 'difference within the interval');
+  const apart = [cols[0], { ...cols[1], results: { ...cols[1].results, test: { accuracy: 0.95, ci: ci(0.9, 0.99) } } }];
+  assert.equal(compareTable({ id: 'y', title: 'T', help: 'h', cols: apart, head: () => ['c'], resultsOf: (c) => c.results }).querySelector('.cmp-within'), null);
+  const { groups } = comparisonRows([A, B], (c) => c.results);
+  assert.equal('cis' in groups[1].rows[0], false);   // results without an interval
 });

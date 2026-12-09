@@ -26,7 +26,7 @@ from torch.utils.data import DataLoader
 from torchvision import transforms
 
 try:
-    from activelabel.training.workers import augment, imbalance, options
+    from activelabel.training.workers import augment, imbalance, metric_ci, options
     from activelabel.training.workers.common import (
         SpecError,
         emit,
@@ -38,6 +38,7 @@ try:
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import imbalance  # type: ignore[no-redef]
+    import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
@@ -258,6 +259,25 @@ def evaluation(truth: list[int], predicted: list[int], classes: list[str]) -> di
         "classes": list(classes),
         "images": len(truth),
     }
+
+
+def add_test_ci(out: Path, test: dict[str, Any], truth: list[int], predicted: list[int], metric: str) -> None:
+    """Keep the class of each test image and add the interval of the selection metric (#964).
+
+    Args:
+        out: the output folder of the training.
+        test: the test scores (``classes`` gives the number of classes); ``ci`` is added when there is one.
+        truth: true class index of each test image.
+        predicted: predicted class index of each test image.
+        metric: the selection metric (``accuracy`` or ``macro_f1``).
+    """
+    metric_ci.write_stats(out, {"task": "classification", "truth": truth, "predicted": predicted})
+    score = macro_f1 if metric == "macro_f1" else accuracy
+    ci = metric_ci.classification_ci(
+        truth, predicted, len(test["classes"]), metric, score, metric == "macro_f1"
+    )
+    if ci:
+        test["ci"] = ci
 
 
 def split_folds_note(spec: dict[str, Any]) -> str:
@@ -829,6 +849,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             model, loader(parts["test"], eval_tf, False), device, torch, loss_fn
         )
         results["test"] = {"loss": test_loss, **evaluation(truth, predicted, classes)}
+        add_test_ci(out, results["test"], truth, predicted, metric)
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
     return results
 

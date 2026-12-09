@@ -53,13 +53,14 @@ except ImportError:  # the licence was not accepted, or the package is missing: 
 
 try:
     from activelabel.training.workers import classification as scoring
-    from activelabel.training.workers import curves, options
+    from activelabel.training.workers import curves, metric_ci, options
     from activelabel.training.workers.coco_metrics import DetectionEvaluation, oks_convention
     from activelabel.training.workers.common import SpecError, emit, fill_rings, report_step, run
     from activelabel.training.workers.rings import merge_rings
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import classification as scoring  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
+    import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from coco_metrics import DetectionEvaluation, oks_convention  # type: ignore[no-redef]
     from common import SpecError, emit, fill_rings, report_step, run  # type: ignore[no-redef]
@@ -628,7 +629,12 @@ def predictions(found: Any, task: str, num_keypoints: int, width: int, height: i
 
 
 def evaluate_part(
-    model: Any, items: list[dict[str, Any]], spec: dict[str, Any], device: str, threshold: float | None
+    model: Any,
+    items: list[dict[str, Any]],
+    spec: dict[str, Any],
+    device: str,
+    threshold: float | None,
+    keep_hits: bool = False,
 ) -> Scores:
     """Score a detection, instance or pose model on a part with the detection worker's COCO evaluation.
 
@@ -643,6 +649,8 @@ def evaluate_part(
         device: the device the run picked.
         threshold: the confidence suggested by the validation part when this is another part (the test);
             ``None`` for the validation part, which suggests its own.
+        keep_hits: also give the detections and objects of each photo (``image_hits``), for the interval of
+            the test mAP (#964).
 
     Returns:
         The scores of ``DetectionEvaluation.result``, with ``suggested_threshold`` and
@@ -670,6 +678,8 @@ def evaluate_part(
     if threshold is None:
         result.update(curves.suggestions(result["curves"]))
     result["confusion"] = evaluation.confusion.report(classes, result.get("suggested_threshold", threshold))
+    if keep_hits:
+        result["image_hits"] = evaluation.image_hits(classes)
     return result
 
 
@@ -1139,8 +1149,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
                 results["oks"] = oks_convention(spec.get("keypoint_sigmas"), points)
             if spec["parts"].get("test"):
                 suggested = val.get("suggested_threshold")
-                test = evaluate_part(best, spec["parts"]["test"], spec, device, suggested)
+                test = evaluate_part(best, spec["parts"]["test"], spec, device, suggested, keep_hits=True)
                 results["test"] = {**test, "classes": classes}
+                metric_ci.add_detection_ci(out, results["test"])
         elif spec["parts"].get("test"):
             emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
             metrics = YOLO(str(out / "best.pt")).val(
