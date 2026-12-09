@@ -354,7 +354,7 @@ test('a grid counts the compared models with the other dimensions, warns near th
     globalThis.fetch = async (url, init = {}) => {
       if (init.method === 'POST') posts.push({ url, body: JSON.parse(init.body) });
       const plan = url === '/api/projects/5/training/plan';
-      const body = plan ? { valid: true, error: null, count: 6, epochs: 60, download_mb: 0, estimate: { seconds: 5400, seconds_low: 4300, seconds_high: 7000, basis: 'history', runs: 2 } }
+      const body = plan ? { valid: true, error: null, count: 6, epochs: 60, download_mb: 0, estimate: { seconds: 5400, seconds_low: 4300, seconds_high: 7000, basis: 'history', runs: 2 }, review: { children: [], warnings: [], config_yaml: 'model: netn' } }
         : init.method === 'POST' ? { number: 9 } : ANSWERS[url.split('?')[0]];
       return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? {}) };
     };
@@ -402,6 +402,10 @@ test('a grid counts the compared models with the other dimensions, warns near th
     assert.deepEqual(asked.body.models, ['netn', 'nets', 'netm']);
     assert.deepEqual(asked.body.grid, { lr: [0.01, 0.001] });
     assert.equal('epochs' in asked.body.params, false, 'a value left at the default stays out so every model keeps its own');
+    start.click();   // the review first (#957): nothing is created yet
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(posts.find((p) => p.url === '/api/projects/5/runs'), undefined);
+    assert.equal(document.querySelector('[data-testid="tr-review"]').hidden, false);
     start.click();
     await new Promise((resolve) => setTimeout(resolve, 50));
     const made = posts.find((p) => p.url === '/api/projects/5/runs');

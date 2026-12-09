@@ -564,6 +564,27 @@ def test_the_plan_of_a_single_run_and_of_a_wrong_selection(tmp_path):
     assert client.post("/api/projects/9/training/plan", json={}).status_code == 404
 
 
+def test_the_plan_ends_with_the_review_of_each_training_and_the_config_yaml(tmp_path):
+    """#957: the last step of the dialog; created, the run stores the same config.yaml."""
+    client, state = _setup(tmp_path)
+    body = {
+        "dataset": 1,
+        "mode": "grid",
+        "model": "fasterrcnn_mobilenet_v3_large_fpn",
+        "grid": {"lr": [0.01, 0.001]},
+    }
+    plan = client.post(PLAN, json=body).json()
+    shown = plan["review"]
+    assert [c["id"] for c in shown["children"]] == ["c1", "c2"]
+    assert [c["params"]["lr"] for c in shown["children"]] == [0.01, 0.001]
+    assert {w["code"] for w in shown["warnings"]} <= {"few_val_images"}
+    run = client.post(RUNS, json=body).json()
+    stored = (RunStore(state.store.dir(1)).path(run["number"]) / "config.yaml").read_text(encoding="utf-8")
+    assert stored == shown["config_yaml"]
+    wrong = client.post(PLAN, json={**body, "grid": {"lr": [0.01, "x"]}}).json()
+    assert wrong["review"] is None
+
+
 def test_describe_run_name_note_tags(tmp_path):
     client, _ = _setup(tmp_path)
     client.post(RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn"})

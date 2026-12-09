@@ -532,3 +532,4 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
   /* the remove-class X: a 44px target that overlaps the chip's padding, so the chip keeps its size */
   .chip-x { padding: 16px; margin: -14px -10px -14px -12px; }
 }
+.tr-review-table th[scope="row"], .tr-review-table .tr-review-model { text-align: left; }

@@ -32,7 +32,7 @@ from activelabel.training.environment.licences import (
 from activelabel.training.environment.processes import EXTRA_PACKAGES, RunnerError
 from activelabel.training.environment.setup import TrainingEnvError, TrainingEnvironment, torch_build_mismatch
 from activelabel.training.models.store import WEIGHTS, ModelStore
-from activelabel.training.runs import plan
+from activelabel.training.runs import plan, review
 from activelabel.training.runs.config import (
     MAX_GRID,
     WARN_GRID,
@@ -694,11 +694,12 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
 
     Returns:
         ``{count, combinations, folds, factors, max, warn_at, level, valid, error, licences, download_mb,
-        epochs, estimate, double_compensation, drawn}`` (docs/TRAINING.md, *Before a run starts*); ``drawn``
-        lists the combinations of a random search (#968). ``count`` and ``factors`` are read from
+        epochs, estimate, double_compensation, drawn, review}`` (docs/TRAINING.md, *Before a run starts*);
+        ``drawn`` lists the combinations of a random search (#968); ``review`` is the last step of the dialog
+        (#957, see :func:`activelabel.training.runs.review.review`). ``count`` and ``factors`` are read from
         the selection even when it is not valid; ``error`` is ``{code, message, params}`` of the first
-        problem, the one creating the run would answer; ``download_mb``, ``epochs`` and ``estimate`` are
-        ``None`` while the selection is not valid (``licence_not_accepted`` aside).
+        problem, the one creating the run would answer; ``download_mb``, ``epochs``, ``estimate`` and
+        ``review`` are ``None`` while the selection is not valid (``licence_not_accepted`` aside).
     """
     project = state.project(project_id)
     options = {k: v for k, v in body.items() if k != "device"}
@@ -722,6 +723,7 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         "estimate": None,
         "double_compensation": 0,
         "drawn": None,
+        "review": None,
     }
     needed = _plan_licences(options)
     licence_store = LicenceStore(state.settings.workspace)
@@ -741,6 +743,7 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         answer["double_compensation"] = double_compensations(children)
         answer["drawn"] = plan.drawn(checked)
         answer["estimate"] = plan.estimate(plan.History(state.store.dir(project_id)), children, version or {})
+        answer["review"] = review.review(checked, folds, version or {}, needed)
         try:
             licence_store.require(needed)
         except LicenceNotAccepted as error:
