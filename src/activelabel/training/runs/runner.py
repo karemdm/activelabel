@@ -13,12 +13,13 @@ from functools import partial
 from pathlib import Path
 from typing import IO, Any
 
-from activelabel import __version__, preannotate
+from activelabel import __version__
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, write_json
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.jobs.jobs import Cancelled, Job, JobFunction, JobManager, Progress
 from activelabel.jobs.scheduler import Scheduler, device_lane
+from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import orphans
 from activelabel.training.environment.processes import (

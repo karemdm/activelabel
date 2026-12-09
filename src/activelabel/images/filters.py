@@ -6,7 +6,8 @@ with AND; the values inside a group are combined with OR:
 * ``annotated``: ``yes`` (the image has at least one label) or ``no``;
 * ``classes``: class names; the image has at least one label of one of them;
 * ``objects_min`` / ``objects_max``: the number of labels of the image, both ends included;
-* ``size``: keys of :data:`activelabel.curation.distributions.AREA_BUCKETS` (``tiny``, ``small``, ``medium``,
+* ``size``: keys of :data:`activelabel.curation.checks.distributions.AREA_BUCKETS` (``tiny``, ``small``,
+``medium``,
   ``large``); the image has at least one box of one of these sizes (relative area, as the distributions
   count it).
 
@@ -23,7 +24,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from activelabel.core.errors import CodedError
-from activelabel.curation.distributions import AREA_BUCKETS, COUNT_BUCKETS
+from activelabel.curation.checks.distributions import AREA_BUCKETS, COUNT_BUCKETS
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
 

@@ -2,7 +2,7 @@ import pytest
 from training_fakes import saved_model_project, wait_for
 
 from activelabel.core import optional
-from activelabel.curation import evaluation_job
+from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.labels.model import load_annotations, save_annotations
 
 URL = "/api/projects/1/models/1/evaluation"

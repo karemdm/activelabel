@@ -7,7 +7,7 @@ from dataset_cases import assert_whole, balanced, build, part_of, plan, save_map
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
-from activelabel.curation.issues import curation_path
+from activelabel.curation.checks.issues import curation_path
 from activelabel.datasets.groups import group_bonds, map_groups
 
 

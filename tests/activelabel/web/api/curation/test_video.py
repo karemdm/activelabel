@@ -5,8 +5,9 @@ from make_video import make_video
 
 from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
-from activelabel.curation import similarity, uniqueness
-from activelabel.curation.video_clips import THIN_REASON
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.curation.video.clips import THIN_REASON
 from activelabel.fiftyone_bridge import app, push
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task

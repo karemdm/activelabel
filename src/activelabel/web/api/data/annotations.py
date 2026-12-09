@@ -15,7 +15,7 @@ from activelabel.labels.model import (
     load_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import image_state
+from activelabel.preannotate.run import image_state
 from activelabel.web.core.api_common import STATE, UPLOADS
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState

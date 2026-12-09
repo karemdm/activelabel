@@ -6,7 +6,7 @@ from fiftyone_cases import _sample, _video_manifest, attribute_project, build, p
 
 from activelabel.annotate.fo_labels import labels_from_fo
 from activelabel.core.storage import write_json
-from activelabel.curation import video_fiftyone
+from activelabel.curation.video import fiftyone as video_fiftyone
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import edits, fields, push
 from activelabel.fiftyone_bridge.names import recorded_name

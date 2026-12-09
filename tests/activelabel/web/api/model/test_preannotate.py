@@ -8,7 +8,7 @@ import pytest
 from api_client import make_client
 from fastapi.testclient import TestClient
 
-from activelabel.preannotate import PreannotationStore
+from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.models import own_models
 from activelabel.training.models.store import ModelStore

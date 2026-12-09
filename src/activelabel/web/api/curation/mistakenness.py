@@ -8,7 +8,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
-from activelabel.curation import label_check_folds, mistakenness_job
+from activelabel.curation.label_check import folds as label_check_folds
+from activelabel.curation.label_check import job as mistakenness_job
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound

@@ -41,7 +41,7 @@ from typing import Any, BinaryIO
 
 from activelabel.core.errors import CodedError
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import KIND_TASK
+from activelabel.preannotate.run import KIND_TASK
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
 

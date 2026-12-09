@@ -7,8 +7,9 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from activelabel import preannotate, preannotate_options
 from activelabel.core.errors import CodedError
+from activelabel.preannotate import options as preannotate_options
+from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment import devices
@@ -117,7 +118,7 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     Returns:
         ``{models, tasks, runs}``; each model has its ``classes`` (``name``, ``in_project``; the targets of a
         regression model, #712), the
-        ``options`` its kind takes (see :func:`activelabel.preannotate_options.schema`) and the confidence its
+        ``options`` its kind takes (see :func:`activelabel.preannotate.options.schema`) and the confidence its
         validation suggested (``suggested_threshold``, the default confidence; ``None`` without one).
     """
     state.project(project_id)

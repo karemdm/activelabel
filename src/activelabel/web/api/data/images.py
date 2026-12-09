@@ -12,7 +12,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from activelabel.core.storage import cached_read, read_json
-from activelabel.curation import issues, similarity, text_search, uniqueness
+from activelabel.curation.checks import issues
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.text_search import search as text_search
+from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images import filters
 from activelabel.images.ingest import check_folder, ingest_files, ingest_folder, thumbnail

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.curation.similarity import SimilarityStore
+from activelabel.curation.similarity.index import SimilarityStore
 
 
 @dataclass

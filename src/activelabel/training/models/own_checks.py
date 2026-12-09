@@ -23,7 +23,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel import preannotate_options
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
@@ -31,6 +30,7 @@ from activelabel.images.manifest import ACTIVE as ACTIVE_IMAGE
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.tool_job import ToolJob
+from activelabel.preannotate import options as preannotate_options
 from activelabel.training.models.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.runner import TrainingRunner, failure_fields

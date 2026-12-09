@@ -4,7 +4,9 @@ from api_client import make_client, upload
 from sample_images import make_image
 from training_fakes import FakeEnv, wait_for
 
-from activelabel.curation import similarity, uniqueness, uniqueness_job
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.uniqueness import job as uniqueness_job
+from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.training.runs.runner import TrainingRunner
 
 URL = "/api/projects/1/curation/uniqueness"

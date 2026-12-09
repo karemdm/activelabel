@@ -7,8 +7,8 @@ from api_client import make_client, upload
 from sample_images import make_image
 
 from activelabel.core.storage import read_json, write_json
-from activelabel.curation import mistakenness_job, quality, uniqueness
-from activelabel.curation.issues import (
+from activelabel.curation.checks import quality
+from activelabel.curation.checks.issues import (
     KEEP_REASON_LABELS,
     Thresholds,
     curation_path,
@@ -16,6 +16,8 @@ from activelabel.curation.issues import (
     load_thresholds,
     save_thresholds,
 )
+from activelabel.curation.label_check import job as mistakenness_job
+from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 

@@ -5,7 +5,8 @@ import pytest
 from api_client import make_client
 
 from activelabel.core import optional
-from activelabel.curation import fiftyone_runs, similarity_fiftyone
+from activelabel.curation.runs import fiftyone_runs
+from activelabel.curation.similarity import fiftyone as similarity_fiftyone
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 

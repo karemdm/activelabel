@@ -12,9 +12,9 @@ from pydantic import BaseModel, Field
 
 from activelabel.core.constants import ACTIVE, DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.errors import CodedError
-from activelabel.curation import video_clips
-from activelabel.curation.similarity import SimilarityStore
-from activelabel.curation.uniqueness import UniquenessStore
+from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.curation.uniqueness.scores import UniquenessStore
+from activelabel.curation.video import clips as video_clips
 from activelabel.fiftyone_bridge import app, push
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VideoStore

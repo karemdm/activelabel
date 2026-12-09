@@ -12,7 +12,7 @@ from make_video import make_video
 from sample_images import make_image
 
 from activelabel.core.storage import FORMAT_VERSION
-from activelabel.curation import issues
+from activelabel.curation.checks import issues
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoInfo, extract_frames, resolve_selection
 from activelabel.workspace.tasks_store import TaskStore

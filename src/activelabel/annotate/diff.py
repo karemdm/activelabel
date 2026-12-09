@@ -25,7 +25,7 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import is_preannotation
+from activelabel.preannotate.run import is_preannotation
 from activelabel.sync.links import label_hash
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import Project, ProjectStore

@@ -1,7 +1,7 @@
 """Renaming a class reaches the files that keep class names besides the ground truth."""
 
 from activelabel.core.storage import write_json
-from activelabel.preannotate import PreannotationStore
+from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore

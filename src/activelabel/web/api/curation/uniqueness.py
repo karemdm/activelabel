@@ -7,7 +7,8 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from activelabel.core.errors import CodedError
-from activelabel.curation import similarity, uniqueness_job
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.uniqueness import job as uniqueness_job
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
 

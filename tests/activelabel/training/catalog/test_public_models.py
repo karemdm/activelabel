@@ -9,7 +9,7 @@ from training_fakes import tmp_dirs, wait_for
 
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import PreannotationStore
+from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.catalog import public_models
 from activelabel.training.catalog.imagenet_categories import IMAGENET_CATEGORIES
 from activelabel.training.catalog.public_models import (

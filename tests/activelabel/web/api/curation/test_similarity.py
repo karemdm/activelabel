@@ -8,7 +8,10 @@ from sample_images import make_image
 from training_fakes import FAKE_EMBED, FakeEnv
 from training_fakes import wait_for as poll
 
-from activelabel.curation import clustering_job, similarity, similarity_fiftyone, similarity_job
+from activelabel.curation.similarity import clustering_job
+from activelabel.curation.similarity import fiftyone as similarity_fiftyone
+from activelabel.curation.similarity import index as similarity
+from activelabel.curation.similarity import job as similarity_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 from activelabel.labels.model import AnnotationSet, Label, save_annotations

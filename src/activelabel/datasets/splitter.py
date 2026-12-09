@@ -10,8 +10,8 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json
-from activelabel.curation.issues import curation_path, load_duplicate_of
-from activelabel.curation.leaks import find_leaks
+from activelabel.curation.checks.issues import curation_path, load_duplicate_of
+from activelabel.curation.checks.leaks import find_leaks
 from activelabel.datasets.groups import Group, build_groups, group_bonds, map_groups
 from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import PARTS, DatasetOptions

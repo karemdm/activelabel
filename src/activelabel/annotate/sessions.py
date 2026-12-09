@@ -12,7 +12,7 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import load_annotations
-from activelabel.preannotate import unreviewed_images
+from activelabel.preannotate.run import unreviewed_images
 from activelabel.workspace.tasks_store import TaskNotFound, TaskStore, jobs
 
 SCOPES = ("all", "unlabeled", "selected", "issue", "preannotated", "task")

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
-from activelabel.curation import evaluation_job
+from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.datasets.store import DatasetNotFound
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
