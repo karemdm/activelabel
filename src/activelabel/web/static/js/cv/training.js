@@ -65,7 +65,7 @@ export function trainingPanel(page) {
   fm.alertText = (a) => tr(`tr.alert.${a.code}`, a.code, { ...errorParams(a.params), ...(a.params && a.params.metric ? { metric: metricName(a.params.metric) } : {}) });
   fm.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
   /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
-  fm.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.mode !== 'grid' && r.fold !== 'all';
+  fm.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && r.mode !== 'grid' && r.fold !== 'all';
   // ---------------------------------------------------------------- the runs as a table, or as cards (#866)
   fm.VIEW_KEY = 'al-runs-view';
   fm.view = 'table';

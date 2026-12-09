@@ -141,9 +141,10 @@ def _summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
     Returns:
         The run with the main fields of its configuration; ``warnings`` as ``{code, params, message}``
         and ``error_code`` / ``error_params`` (empty when the failure has no code), for the translations;
-        ``models`` (the models the run trains: one unless a grid varies the model); ``alerts`` as
-        ``{code, params}`` (a finished run made before the alerts gets them from its results, without the
-        validation size check).
+        ``models`` (the models the run trains: one unless a grid varies the model); ``has_checkpoint`` (its
+        ``last.pt`` is still there, so it can be resumed: the storage cleanup may have removed it);
+        ``alerts`` as ``{code, params}`` (a finished run made before the alerts gets them from its results,
+        without the validation size check).
     """
     alerts = run.get("alerts")
     if alerts is None and run.get("status") == DONE:
@@ -154,6 +155,7 @@ def _summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
         "warnings": _warnings(run),
         "error_code": run.get("error_code") or "",
         "error_params": run.get("error_params") or {},
+        "has_checkpoint": (store.path(run["number"]) / "last.pt").exists(),
     }
     try:
         config = store.config(run["number"])

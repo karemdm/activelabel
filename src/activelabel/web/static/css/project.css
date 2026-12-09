@@ -42,6 +42,18 @@
 .danger-zone { margin-top: var(--space-4); padding: var(--space-3); border: 1px solid var(--danger-text); border-radius: var(--radius-lg); display: grid; gap: var(--space-2); justify-items: start; }
 .danger-zone h3 { margin: 0; color: var(--danger-text); font-size: var(--text-lg, 1rem); }
 .danger-zone .hint { margin: 0; }
+/* the Storage section of the edit dialog (#892): the usage table, then the two cleanups side by side, stacked on a phone */
+.storage-section { margin-top: var(--space-4); display: grid; gap: var(--space-2); }
+.storage-section h3 { margin: 0; }
+.storage-section .hint { margin: 0; }
+.storage-table { width: 100%; max-width: 32rem; }
+.storage-table th { text-align: start; font-weight: 400; }
+.storage-table td.num { text-align: end; font-variant-numeric: tabular-nums; }
+.storage-table tr.total th, .storage-table tr.total td { font-weight: 600; border-top: 1px solid var(--border-default); }
+.storage-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-4); align-items: start; }
+.storage-action { display: grid; gap: var(--space-2); justify-items: start; }
+.storage-days { display: inline-flex; align-items: center; gap: var(--space-2); }
+.storage-days input { width: 6rem; }
 .optional { font-weight: 400; color: var(--text-secondary); font-size: var(--text-sm); }
 
 .cur-main .tabs { scroll-margin-top: 4rem; }   /* under the bar at the top when brought into view */

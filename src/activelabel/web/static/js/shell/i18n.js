@@ -110,14 +110,15 @@ export const splitNumbers = (text, integers = false) =>
 /** The separator the interface language writes between the items of a list of numbers. */
 export const listSeparator = () => (decimalSign() === ',' ? '; ' : ', ');
 /**
- * A size in bytes as B, KB or MB.
+ * A size in bytes as B, KB, MB or GB.
  * @param {number} n The bytes.
  * @returns {string} The text.
  */
 export const fmtBytes = (n) => {
   if (n < 1024) return `${num(n)} B`;
   if (n < 1024 * 1024) return `${nf1.format(n / 1024)} KB`;
-  return `${nf1.format(n / 1024 / 1024)} MB`;
+  if (n < 1024 ** 3) return `${nf1.format(n / 1024 / 1024)} MB`;
+  return `${nf1.format(n / 1024 ** 3)} GB`;
 };
 /** Lower case in the interface language (for a name inside a sentence). */
 export const lower = (text) => String(text).toLocaleLowerCase(LOCALE);

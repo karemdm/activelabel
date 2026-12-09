@@ -6,8 +6,6 @@ training and pre-annotation in the separate training environment, installed on f
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -19,6 +17,7 @@ from activelabel.curation.similarity_job import KIND as SIMILARITY_KIND
 from activelabel.curation.text_search_job import SEARCH, ZERO_SHOT
 from activelabel.training.environment import TrainingEnvironment, remove_tree
 from activelabel.training.runner import RUNNER_KINDS
+from activelabel.training.storage import folder_size
 from activelabel.web.errors import ApiError
 from activelabel.web.state import AppState, get_state
 
@@ -26,25 +25,6 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 #: Kinds of job that use the training environment (it cannot be removed while one waits or runs).
 ENVIRONMENT_KINDS = (*RUNNER_KINDS, SIMILARITY_KIND, SEARCH, ZERO_SHOT, BOX_MASKS_KIND)
-
-
-def folder_size(path: Path) -> int:
-    """Bytes of the files under a folder (links are not followed; unreadable files are skipped).
-
-    Args:
-        path: the folder.
-
-    Returns:
-        The total size; 0 when the folder does not exist.
-    """
-    total = 0
-    for folder, _dirs, files in os.walk(path):
-        for name in files:
-            try:
-                total += os.lstat(os.path.join(folder, name)).st_size
-            except OSError:
-                continue
-    return total
 
 
 def _report(state: AppState) -> dict[str, Any]:
