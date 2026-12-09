@@ -12,28 +12,10 @@ from typing import Any
 
 import numpy as np
 
+from activelabel.images.filters import AREA_BUCKETS, COUNT_BUCKETS
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.model import AnnotationSet
 from activelabel.labels.tasks import Task
-
-#: Buckets of the number of objects in an image: ``(key, first, last)``, ``last`` None = no limit.
-COUNT_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
-    ("0", 0, 0),
-    ("1", 1, 1),
-    ("2-3", 2, 3),
-    ("4-10", 4, 10),
-    ("11+", 11, None),
-)
-
-#: Buckets of the area of a box relative to its image: ``(key, upper limit)``; a box is in the first bucket
-#: whose limit is above its area, the last one has no limit. ``tiny`` is under 1% of the image, ``small``
-#: under 5%, ``medium`` under 25% and ``large`` the rest.
-AREA_BUCKETS: tuple[tuple[str, float | None], ...] = (
-    ("tiny", 0.01),
-    ("small", 0.05),
-    ("medium", 0.25),
-    ("large", None),
-)
 
 #: Tasks whose objects have a box (the box sizes are shown for them).
 BOX_TASKS = (Task.DETECTION, Task.SEGMENTATION, Task.KEYPOINTS)

@@ -6,8 +6,7 @@ with AND; the values inside a group are combined with OR:
 * ``annotated``: ``yes`` (the image has at least one label) or ``no``;
 * ``classes``: class names; the image has at least one label of one of them;
 * ``objects_min`` / ``objects_max``: the number of labels of the image, both ends included;
-* ``size``: keys of :data:`activelabel.curation.checks.distributions.AREA_BUCKETS` (``tiny``, ``small``,
-``medium``,
+* ``size``: keys of :data:`AREA_BUCKETS` (``tiny``, ``small``, ``medium``,
   ``large``); the image has at least one box of one of these sizes (relative area, as the distributions
   count it).
 
@@ -24,11 +23,29 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from activelabel.core.errors import CodedError
-from activelabel.curation.checks.distributions import AREA_BUCKETS, COUNT_BUCKETS
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
 
 ANNOTATED = ("yes", "no")
+#: Buckets of the number of objects in an image: ``(key, first, last)``, ``last`` None = no limit.
+COUNT_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
+    ("0", 0, 0),
+    ("1", 1, 1),
+    ("2-3", 2, 3),
+    ("4-10", 4, 10),
+    ("11+", 11, None),
+)
+
+#: Buckets of the area of a box relative to its image: ``(key, upper limit)``; a box is in the first bucket
+#: whose limit is above its area, the last one has no limit. ``tiny`` is under 1% of the image, ``small``
+#: under 5%, ``medium`` under 25% and ``large`` the rest.
+AREA_BUCKETS: tuple[tuple[str, float | None], ...] = (
+    ("tiny", 0.01),
+    ("small", 0.05),
+    ("medium", 0.25),
+    ("large", None),
+)
+
 SIZES = tuple(key for key, _ in AREA_BUCKETS)
 GROUPS = ("annotated", "classes", "objects", "size")
 

@@ -6,7 +6,7 @@ import math
 
 from PIL import Image, ImageChops, ImageDraw
 
-from activelabel.annotate.diff import _box, _iou
+from activelabel.labels.geometry import box_iou, label_box
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
@@ -76,8 +76,8 @@ def same_object(a: Label, b: Label) -> bool:
         return _same_points(a, b)
     if a.polygons and b.polygons:
         return _mask_iou(a.polygons, b.polygons) >= SAME_IOU
-    box_a, box_b = _box(a), _box(b)
-    return bool(box_a and box_b and _iou(box_a, box_b) >= SAME_IOU)
+    box_a, box_b = label_box(a), label_box(b)
+    return bool(box_a and box_b and box_iou(box_a, box_b) >= SAME_IOU)
 
 
 def _present(task: Task, label: Label, current: list[Label]) -> bool:
