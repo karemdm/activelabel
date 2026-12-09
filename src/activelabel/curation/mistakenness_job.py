@@ -26,7 +26,7 @@ from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.curation import label_check, label_check_parts, label_check_view
+from activelabel.curation import label_check, label_check_folds, label_check_parts, label_check_view
 from activelabel.curation.state_store import StateStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
@@ -126,7 +126,12 @@ class _Events:
 
 
 def start(
-    runner: TrainingRunner, project: Project, project_dir: Path, model: int, device: str = "auto"
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    model: int,
+    device: str = "auto",
+    out_of_fold: bool = False,
 ) -> dict[str, Any]:
     """Queue the check.
 
@@ -136,17 +141,22 @@ def start(
         project_dir: Folder of the project.
         model: Number of the saved model whose predictions are compared with the labels.
         device: Where the model runs (``auto``, ``cpu``, ``cuda:N`` or ``mps``): the job's lane.
+        out_of_fold: Score each image with the model of the fold where it was in validation (see
+            :mod:`activelabel.curation.label_check_folds`); ``model`` then only names the version and network.
 
     Returns:
         The state saved in ``mistakenness.json``.
 
     Raises:
-        CodedError: ``no_labelled_images`` when no active image has labels.
+        CodedError: ``no_labelled_images`` when no active image has labels; ``out_of_fold_unavailable`` when
+            the out-of-fold mode is asked and the version has no K-fold models.
         ModelNotFound: unknown model.
         RunnerError: a model that cannot predict on this project (see ``TrainingRunner.predictor``).
         JobRunning: ``mistakenness_running`` when a check is already queued or running.
     """
     runner.predictor(project.id, model)  # refused now rather than in the queue
+    if out_of_fold:
+        label_check_folds.plan(project_dir, model)
     if not labelled_images(project_dir):
         raise CodedError("no_labelled_images", "Label some images first: the check compares labels.")
     enqueue = partial(
@@ -163,6 +173,7 @@ def start(
         enqueue,
         model=model,
         device=device,
+        out_of_fold=out_of_fold,
         created=now(),
         started="",
         finished="",
@@ -215,35 +226,17 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             return
         state.update(status=RUNNING, started=now(), phase="environment", done=0, total=0, message="")
     try:
-        predictor = runner.predictor(project.id, int(data["model"]))
         items = labelled_images(project_dir)
         if not items:
             raise CodedError("no_labelled_images", "Label some images first: the check compares labels.")
         events = _Events(state, progress)
-        options = {**preannotate_options.resolve(predictor.kind, None), "confidence": CONFIDENCE}
-        runner.predict(
-            project.id,
-            predictor,
-            items,
-            options,
-            str(data.get("device") or "auto"),
-            progress,
-            partial(_phase_then, state, events),
-            project_dir / "mistakenness.log",
-            partial(_tell, state),
-            # a mapped model (public or own, #728) answers in its own categories: its logits do not line up
-            # with the project's classes, so only its labels are compared
-            logits=predictor.kind == "classification" and not predictor.card.get("mapping"),
-        )
-        progress.check()
+        card = _predict(runner, project, project_dir, data, items, events, progress)
         state.update(phase="scoring", done=len(items))
         annotations = load_annotations(project_dir)
         truth = {item["id"]: annotations.images[item["id"]] for item in items} if annotations else {}
-        classes = [c if c in project.classes else None for c in predictor.card.get("classes") or []]
+        classes = [c if c in project.classes else None for c in card.get("classes") or []]
         result = label_check.score(project.task, truth, events.predictions, events.logits or None, classes)
-        parts = label_check_parts.label_parts(
-            label_check_parts.parts_of(project_dir, predictor.card), list(result)
-        )
+        parts = _parts(project_dir, card, result, bool(data.get("out_of_fold")))
         for image_id, part in parts.items():
             result[image_id]["part"] = part
         if optional.FIFTYONE:
@@ -272,6 +265,79 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The label check of project %s failed", project.id)
         state.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+
+
+def _predict(
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    data: dict[str, Any],
+    items: list[dict[str, str]],
+    events: _Events,
+    progress: Progress,
+) -> dict[str, Any]:
+    """Run the model (or, out-of-fold, each fold's model on its own images) on the labelled images.
+
+    Args:
+        runner: The training runner (environment, worker processes).
+        project: The project.
+        project_dir: Folder of the project.
+        data: The state of the check (``model``, ``device``, ``out_of_fold``).
+        items: The labelled images, as :func:`labelled_images` gives them.
+        events: The collector of the worker's events (receives every prediction).
+        progress: Progress handle of the job.
+
+    Returns:
+        The card of the model whose classes the predictions are in.
+    """
+    state = store(project_dir)
+    if data.get("out_of_fold"):
+        plan = label_check_folds.plan(project_dir, int(data["model"]))
+        runs = [(number, [i for i in items if i["id"] in set(ids)]) for number, ids in plan.items()]
+    else:
+        runs = [(int(data["model"]), items)]
+    card: dict[str, Any] = {}
+    for number, subset in runs:
+        if not subset:
+            continue
+        predictor = runner.predictor(project.id, number)
+        card = card or predictor.card
+        options = {**preannotate_options.resolve(predictor.kind, None), "confidence": CONFIDENCE}
+        runner.predict(
+            project.id,
+            predictor,
+            subset,
+            options,
+            str(data.get("device") or "auto"),
+            progress,
+            partial(_phase_then, state, events),
+            project_dir / "mistakenness.log",
+            partial(_tell, state),
+            # a mapped model (public or own, #728) answers in its own categories: its logits do not line up
+            # with the project's classes, so only its labels are compared
+            logits=predictor.kind == "classification" and not predictor.card.get("mapping"),
+        )
+        progress.check()
+    return card
+
+
+def _parts(
+    project_dir: Path, card: dict[str, Any], result: dict[str, dict[str, Any]], out_of_fold: bool
+) -> dict[str, str | None]:
+    """What each scored image was for the model that scored it.
+
+    Args:
+        project_dir: Folder of the project.
+        card: The card of the model.
+        result: The rows, by image id.
+        out_of_fold: Whether every image was scored by the model of its validation fold.
+
+    Returns:
+        Image id to its part (``val`` for all, out-of-fold).
+    """
+    if out_of_fold:
+        return dict.fromkeys(result, label_check_parts.VAL)
+    return label_check_parts.label_parts(label_check_parts.parts_of(project_dir, card), list(result))
 
 
 def _phase_then(state: StateStore, events: _Events, event: dict[str, Any]) -> None:

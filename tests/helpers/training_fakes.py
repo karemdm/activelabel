@@ -237,3 +237,26 @@ def saved_model_project(tmp_path, images=8):
     wait_for(lambda: store.get(number)["status"] == "done")
     assert client.post("/api/projects/1/models", json={"run": number}).status_code == 200
     return client, state, runner
+
+
+def save_fold_model(client, state, runner, dataset, fold):
+    """Train (with the fake worker) and save a model of one fold of a K-fold version.
+
+    Args:
+        client: The test client.
+        state: The app state.
+        runner: The training runner of the project.
+        dataset: Number of the K-fold version.
+        fold: The fold left out of the training.
+
+    Returns:
+        The number of the saved model.
+    """
+    store = RunStore(state.store.dir(1))
+    config = RunConfig(dataset=dataset, model="resnet18", params={"epochs": 2}, metric="accuracy", fold=fold)
+    number = store.create(config)["number"]
+    runner.enqueue(1, number)
+    wait_for(lambda: store.get(number)["status"] == "done")
+    response = client.post("/api/projects/1/models", json={"run": number})
+    assert response.status_code == 200, response.text
+    return response.json()["number"]

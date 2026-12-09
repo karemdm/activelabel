@@ -3,7 +3,7 @@ import uuid
 
 import fiftyone as fo
 import pytest
-from training_fakes import saved_model_project, tmp_dirs, wait_for
+from training_fakes import save_fold_model, saved_model_project, tmp_dirs, wait_for
 
 from activelabel.core.errors import CodedError
 from activelabel.curation import fiftyone_runs, label_check_view, mistakenness_job
@@ -53,8 +53,8 @@ def finished(state):
     return lambda: (s := current(state)).get("status") in FINISHED and s
 
 
-def start(state, runner, device="auto", model=1):
-    return mistakenness_job.start(runner, state.project(1), state.store.dir(1), model, device)
+def start(state, runner, device="auto", model=1, out_of_fold=False):
+    return mistakenness_job.start(runner, state.project(1), state.store.dir(1), model, device, out_of_fold)
 
 
 def block(runner):
@@ -224,6 +224,33 @@ def test_a_job_left_by_a_previous_start_is_interrupted(setup):
 
 def database_down(*args, **kwargs):
     raise RuntimeError("database down")
+
+
+def test_out_of_fold_each_image_is_scored_by_the_model_of_its_fold(setup):
+    client, state, runner, score = setup
+    created = client.post(
+        "/api/projects/1/datasets", json={"kfold": 2, "split": {"train": 0, "val": 0, "test": 0}}
+    )
+    assert created.status_code == 200, created.text
+    first, second = (save_fold_model(client, state, runner, 2, fold) for fold in (0, 1))
+    queued = start(state, runner, model=first, out_of_fold=True)
+    assert queued["out_of_fold"] is True
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert len(done["scores"]) == 8 and done["seen_in_training"] == 0
+    assert {r["part"] for r in done["scores"].values()} == {"val"}
+    specs = [
+        json.loads((state.store.dir(1) / "models" / f"m{n}" / "predict_spec.json").read_text())
+        for n in (first, second)
+    ]
+    assert sorted(len(spec["items"]) for spec in specs) == [4, 4]  # each model saw only its own fold
+
+
+def test_out_of_fold_without_models_of_every_fold_does_not_start(setup):
+    client, state, runner, score = setup
+    with pytest.raises(CodedError) as caught:
+        start(state, runner, out_of_fold=True)
+    assert caught.value.code == "out_of_fold_unavailable" and current(state) == {}
 
 
 def test_a_failure_showing_the_check_in_fiftyone_keeps_the_scores(setup, monkeypatch):
