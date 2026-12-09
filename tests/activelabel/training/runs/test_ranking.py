@@ -6,7 +6,8 @@ import pytest
 from runner_cases import Reports
 
 from activelabel.training.runs import ranking as runs_ranking
-from activelabel.training.runs.ranking import EpochClock, rank_children
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.ranking import EpochClock, child_entry, rank_children
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
@@ -80,3 +81,16 @@ def test_a_grid_with_several_regression_targets_ranks_by_the_normalised_error():
     old = {k: {"val": {"rmse": v["val"]["rmse"]}} for k, v in results.items()}  # a run before #885
     before = rank_children(entries, old, "rmse", 1)
     assert before["selection"] == "rmse" and before["best_child"] == "c1" and before["best_value"] == 50.25
+
+
+def test_the_replicas_of_a_run_are_one_combination_ranked_by_their_mean():
+    """#965: the seeds are one combination; its mean is the run's value, the best seed keeps weights."""
+    config = RunConfig(dataset=1, model="resnet18", mode="replicas", grid={"seed": [1, 2, 3]})
+    entries = [child_entry(config, child, i, 1) for i, child in enumerate(config.children(0))]
+    entries = [{**e, "status": "done"} for e in entries]
+    assert [e["combo"] for e in entries] == [1, 1, 1]
+    assert [e["values"] for e in entries] == [{"seed": 1}, {"seed": 2}, {"seed": 3}]
+    results = {e["id"]: {"val": {"accuracy": v}} for e, v in zip(entries, (0.6, 0.9, 0.75), strict=True)}
+    summary = rank_children(entries, results, "accuracy", 1)
+    assert summary["best_child"] == "c2" and summary["best_value"] == pytest.approx(0.75)
+    assert len(summary["ranking"]) == 1 and summary["ranking"][0]["children"] == ["c1", "c2", "c3"]

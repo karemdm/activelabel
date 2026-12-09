@@ -27,7 +27,7 @@ async function open(run, over = {}) {
   const calls = [];
   const env = {
     ctx: { weightless: new Set() }, projectId: 3, modelOf: () => null, load: (...a) => calls.push(['load', ...a]), configError: () => null,
-    warningsBlock: () => null, alertsBlock: () => null, runError: () => '', repeatButton: () => null, saveModel: () => {},
+    warningsBlock: () => null, alertsBlock: () => null, runError: () => '', repeatButton: () => null, replicasButton: () => null, saveModel: () => {},
     badge: () => document.createElement('span'), keepFocus: (box, redraw) => redraw(), ...over,
   };
   try {

@@ -58,6 +58,31 @@ export function partResults(part, selection = '') {
     perClassTable(part.per_class));
 }
 
+/**
+ * The mean of each metric over the seeds of replicas (#965), with its 95 % interval, deviation and value per seed.
+ * @param {object|null|undefined} rep The `replicas` of the run's results: `seeds`, and `val` and `test` by metric.
+ * @returns {HTMLElement|null} The section, or null when the run has no replicas summary.
+ */
+export function replicasTable(rep) {
+  if (!rep || !(rep.seeds || []).length) return null;
+  const rows = ['val', 'test'].flatMap((part) => Object.entries(rep[part] || {}).map(([k, s]) => [part, k, s]));
+  if (!rows.length) return null;
+  const cols = ['tr.replicas_part', 'tr.replicas_metric', 'tr.replicas_mean', 'tr.replicas_ci', 'tr.replicas_sd', 'tr.replicas_values'];
+  return el('section', { class: 'tr-section', 'aria-labelledby': 'trd-replicas', 'data-testid': 'tr-replicas' },
+    el('h3', { id: 'trd-replicas', class: 'section-title' }, t('tr.replicas_title')),
+    el('p', { class: 'muted tr-note' }, t('tr.replicas_help', { seeds: rep.seeds.join(', ') })),
+    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table' },
+      el('caption', { class: 'sr-only' }, t('tr.replicas_title')),
+      el('thead', null, el('tr', null, ...cols.map((k) => el('th', { scope: 'col' }, t(k))))),
+      el('tbody', null, ...rows.map(([part, k, s]) => el('tr', null,
+        el('td', null, t(`tr.${part}`)),
+        el('th', { scope: 'row' }, metricName(k)),
+        el('td', { class: 'num' }, el('strong', null, s.mean == null ? '—' : fmtMetric(s.mean))),
+        el('td', { class: 'num' }, s.low == null ? '—' : `${fmtMetric(s.low)} – ${fmtMetric(s.high)}`),
+        el('td', { class: 'num' }, s.sd == null ? '—' : fmtMetric(s.sd)),
+        el('td', { class: 'muted' }, (s.values || []).map((v) => fmtMetric(v)).join(' · '))))))));
+}
+
 // ---------------------------------------------------------------- YAML (built here from the config object)
 function yamlScalar(v) {
   if (v === null || v === undefined) return 'null';

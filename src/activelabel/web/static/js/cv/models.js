@@ -10,6 +10,7 @@ import { metricName, startName } from './names.js';
 import { importPackageDialog, isImported, originText } from './model_package.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
 import { staleCount } from './split_math.js';
+import { replicaText } from './training/run_format.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
@@ -241,7 +242,9 @@ function card(fm, m) {
         /* the metric value leads the card in mono (#867); the words around it stay in the text font */
         val != null ? el('strong', null, `${metricName(m.metric)} `, el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
         val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
+        val != null && replicaText(res.replicas, m.metric) ? el('span', { class: 'muted' }, ` (${t('md.best_seed')})`) : null,
         isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
+        replicaText(res.replicas, m.metric) ? el('span', { class: 'muted', 'data-testid': 'md-replicas' }, ` · ${replicaText(res.replicas, m.metric)}`) : null,
         test != null ? el('span', null, ` · ${t('md.test_value', { v: fmtMetric(test) })}`) : null,
         el('span', { class: 'muted' }, ` · ${fmtBytes(m.size || 0)}`),
         m.sha256 ? el('span', { class: 'muted md-sha', title: m.sha256 }, ` · ${t('md.sha256', { hash: m.sha256.slice(0, 8) })}`) : null),

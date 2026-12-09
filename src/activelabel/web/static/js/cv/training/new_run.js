@@ -1,6 +1,6 @@
 // @ts-check
 /* The Training step, the new-run dialog: the dataset, the family, kind and size of the model, the way to start, the
- * hyperparameters (one value, a grid or a random search), the augmentation, and the plan the server answers for what is asked. The
+ * hyperparameters (one value, a grid, a random search or replicas with several seeds), the augmentation, and the plan the server answers for what is asked. The
  * dialog keeps its state in one object (`fm`) that each function receives; `env` carries what the step gives it. */
 import { realSplitText, staleCount } from '../split_math.js';
 import { openLicence } from '../licence.js';
@@ -19,6 +19,7 @@ import { PLAN_DELAY_MS, scheduleClash, singleClassRisk, startHelpText } from './
 import { reviewNodes } from './review_step.js';
 import { augEntries, carryValues, drawParams, fieldText, readParam, syncAug, valueText } from './new_run_params.js';
 import { drawDrawn, readSearch, searchFields, searchSpace } from './new_run_search.js';
+import { drawReplicas, presetReplicas, readReplicas, replicaFields } from './new_run_replicas.js';
 
 /**
  * Opens the new-run dialog: reads the catalogue, the licences and the dataset versions, then builds the form in stages.
@@ -74,8 +75,8 @@ function stage1(fm) {
   fm.presetModel = fm.preset ? fm.models.find((m) => m.id === fm.preset.model && !fm.blocked(m.family)) || null : null;
   fm.shown = fm.presetModel || fm.first;
   fm.st = { dataset: (fm.versions.find((v) => v.version === fm.version) || fm.versions[0]).version, fold: 'all', family: fm.shown.family, model: fm.shown.id,
-    start: fm.presetModel ? fm.preset.start || 'transfer' : 'transfer', mode: fm.presetModel && ['grid', 'random'].includes(fm.preset.mode) ? fm.preset.mode : 'single', metric: fm.presetModel ? fm.preset.metric || '' : '',
-    vals: {}, sel: {}, scale: {}, search: { trials: '10', seed: '0' }, aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null };
+    start: fm.presetModel ? fm.preset.start || 'transfer' : 'transfer', mode: fm.presetModel && ['grid', 'random', 'replicas'].includes(fm.preset.mode) ? fm.preset.mode : 'single', metric: fm.presetModel ? fm.preset.metric || '' : '',
+    vals: {}, sel: {}, scale: {}, search: { trials: '10', seed: '0' }, replicas: presetReplicas(fm.presetModel ? fm.preset : null), aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null };
   fm.versionOf = () => fm.versions.find((v) => v.version === fm.st.dataset);
   fm.modelNow = () => fm.models.find((m) => m.id === fm.st.model);
   fm.active = []; // parameter specs shown now
@@ -150,13 +151,14 @@ function stage2(fm) {
     }));
   // mode
   fm.modeBox = el('div', { class: 'seg tr-seg', role: 'radiogroup', 'aria-label': t('tr.mode') },
-    ...['single', 'grid', 'random'].map((m) => {
+    ...['single', 'grid', 'random', 'replicas'].map((m) => {
       const input = el('input', { type: 'radio', name: 'tr-mode', id: `tr-mode-${m}`, value: m, class: 'sr-only', checked: fm.st.mode === m,
         onchange: () => { setMode(fm, m); } });
       return el('label', { for: input.id, class: 'seg-opt' }, input, t(`tr.mode_${m}`));
     }));
   fm.modeHelp = el('p', { class: 'hint' });
   fm.searchBox = searchFields(fm);   // trials and seed of a random search (#968)
+  fm.replicaBox = replicaFields(fm);   // how many seeds replicas train (#965)
   fm.drawnBox = el('details', { class: 'tr-drawn', 'data-testid': 'tr-drawn', open: true, hidden: true });
   fm.summary = el('p', { class: 'tr-combos', role: 'status', 'data-testid': 'tr-count' });
   /* what the server's dry run adds to the count: time, download and the problem of a model (#730) */
@@ -239,7 +241,7 @@ function stage3(fm) {
         el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), fm.picker.summary, fm.cpuWarning, fm.modelNote, fm.modelChanges, fm.lrNote)),
       el('div', { class: 'tr-col' },
         el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), fm.startBox, fm.startHelp),
-        el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), fm.modeBox, fm.modeHelp, fm.searchBox, fm.summary, fm.estimate, fm.drawnBox, fm.planError, fm.planNote),
+        el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), fm.modeBox, fm.modeHelp, fm.searchBox, fm.replicaBox, fm.summary, fm.estimate, fm.drawnBox, fm.planError, fm.planNote),
         fm.compareBox,
         el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), fm.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
         el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), fm.deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
@@ -343,7 +345,7 @@ function drawStart(fm) {
 
 function setMode(fm, mode) {
   fm.st.mode = mode;
-  if (mode === 'single') {
+  if (mode === 'single' || mode === 'replicas') {   // one value per setting
     for (const spec of fm.active) {
       if (spec.kind === 'int' || spec.kind === 'float') {
         const first = splitNumbers(fm.st.vals[spec.name], spec.kind === 'int')[0] || '';
@@ -353,9 +355,10 @@ function setMode(fm, mode) {
     }
   }
   fm.modeHelp.textContent = t(`tr.mode_${mode}_help`);
-  fm.compareBox.hidden = mode === 'single';
+  fm.compareBox.hidden = mode === 'single' || mode === 'replicas';
   fm.searchBox.hidden = mode !== 'random';
-  if (mode !== 'single') fm.advBox.open = true;  // a search is about the values: show them
+  fm.replicaBox.hidden = mode !== 'replicas';
+  if (mode === 'grid' || mode === 'random') fm.advBox.open = true;  // a search is about the values: show them
   drawParams(fm);
 }
 
@@ -513,9 +516,12 @@ function changed(fm) {
   const search = random ? readSearch(fm) : {};
   fm.searchErr.textContent = search.error || '';
   if (search.error) { bad += 1; wrong.push(t('tr.search_trials')); }
+  const replicas = fm.st.mode === 'replicas' ? readReplicas(fm.st.replicas, (fm.reads.seed || [])[0]) : null;
+  if (replicas) drawReplicas(fm, replicas);
+  if (replicas && replicas.error) { bad += 1; wrong.push(t('tr.replicas_count')); }
   const folds = fm.st.fold === 'all' ? Math.max(1, foldCount(fm.versionOf())) : 1;   // a hold-out version has 0 folds: one run per combination
-  const nModels = grid ? fm.compare.ids().length : 1;
-  const lists = random ? {} : Object.fromEntries(Object.entries(fm.reads).map(([name, list]) => [name, grid ? list.length : 1]));
+  const nModels = grid && !replicas ? fm.compare.ids().length : 1;
+  const lists = replicas ? { seed: (replicas.seeds || []).length || 1 } : random ? {} : Object.fromEntries(Object.entries(fm.reads).map(([name, list]) => [name, grid ? list.length : 1]));
   const factors = gridFactors({ models: nModels, lists, folds, trials: search.trials || 1 });
   const unsearched = random && !Object.keys(searchSpace(fm.reads, fm.ranges)).length;
   const total = trainingsOf(factors);
@@ -575,6 +581,7 @@ function changedLine(fm, withErrors = false) {
 function applyPreset(fm) {
   const m = fm.modelNow();
   const values = { ...(fm.preset.params || {}), ...(fm.preset.grid || {}), ...((fm.preset.search || {}).space || {}) };
+  if (fm.st.mode === 'replicas' && Array.isArray(values.seed)) values.seed = values.seed[0];   // the first seed of repeated replicas (#965)
   if (fm.preset.search) fm.st.search = { trials: String(fm.preset.search.trials), seed: String(fm.preset.search.seed) };
   for (const spec of m.params) {
     if (spec.name === 'start' || !(spec.name in values)) continue;
@@ -583,7 +590,7 @@ function applyPreset(fm) {
     const list = range ? [range.min, range.max] : [].concat(values[spec.name]);
     if (spec.kind === 'choice') fm.st.sel[spec.name] = list.filter((c) => spec.choices.includes(c));
     else if (spec.kind === 'bool') fm.st.vals[spec.name] = !!list[0];
-    else fm.st.vals[spec.name] = list.map((v) => fieldText(v, fm.st.mode !== 'single')).join(listSeparator());
+    else fm.st.vals[spec.name] = list.map((v) => fieldText(v, fm.st.mode === 'grid' || fm.st.mode === 'random')).join(listSeparator());
   }
   if (Array.isArray(fm.preset.augmentations)) {
     fm.st.sel.augmentation = ['custom'];
@@ -609,7 +616,11 @@ function requestBody(fm) {
   const body = { dataset: fm.st.dataset, fold: folds ? (fm.st.fold === 'all' ? 'all' : Number(fm.st.fold)) : null, model: fm.st.model, start: fm.st.start, mode: fm.st.mode, metric: fm.st.metric, params, grid, device: fm.deviceSel.value };
   if (params.augmentation === 'custom') body.augmentations = augEntries(fm);
   if (fm.st.mode === 'random') body.search = { ...readSearch(fm), space };
-  const ids = fm.st.mode !== 'single' ? fm.compare.ids() : [];
+  if (fm.st.mode === 'replicas') {   // the seed field gives the first seed of the list (#965)
+    delete params.seed;
+    body.grid = { seed: readReplicas(fm.st.replicas, (fm.reads.seed || [])[0]).seeds };
+  }
+  const ids = fm.st.mode === 'grid' || fm.st.mode === 'random' ? fm.compare.ids() : [];
   if (ids.length > 1) {
     body.models = ids;
     /* a setting left at the default of the chosen model stays out, so every other model keeps its own default */

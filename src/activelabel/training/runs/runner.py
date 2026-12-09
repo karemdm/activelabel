@@ -56,6 +56,7 @@ from activelabel.training.runs.ranking import (
     saved_key,
     stops_grid,
 )
+from activelabel.training.runs.replicas import summarize as replica_summary
 from activelabel.training.runs.spec import (
     QueueKey,
     build_spec,
@@ -973,7 +974,8 @@ class TrainingRunner(ModelExports, Predictions):
     ) -> None:
         """Rank the combinations; copy the best child's curves, results and weights to the run.
 
-        Only the best child keeps weights, in the run's folder: those of every child are deleted. A
+        Only the best child keeps weights, in the run's folder: those of every child are deleted. Replicas
+        add the mean and 95 % interval of each metric over the seeds (``replicas``, #965). A
         ``partial`` ranking (a cancelled run, or a grid that stopped early) is marked ``partial`` in
         ``results.json``; only a closed combination can be its best, and it may have none.
 
@@ -1005,7 +1007,9 @@ class TrainingRunner(ModelExports, Predictions):
                 first.get("error_params"),
             )
         best_results = (results[best_id] or {}) if best_id is not None else {}
-        extra = {"partial": True} if partial else {}
+        extra: dict[str, Any] = {"partial": True} if partial else {}
+        if store.config(number).mode == "replicas":
+            extra["replicas"] = replica_summary(entries, results)
         write_json(run_dir / "results.json", {**best_results, **summary, "metric": metric, **extra})
         if best_id is None:
             store.update(number, current=None)

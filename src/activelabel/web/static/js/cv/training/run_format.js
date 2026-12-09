@@ -105,3 +105,15 @@ export function tilingText(tiling) {
   if (!tiling || !tiling.size) return '';
   return t('tr.setup_tiles_value', { size: num(tiling.size), overlap: nf3.format(tiling.overlap || 0), tiles: num((tiling.tiles || {}).train || 0), photos: num((tiling.photos || {}).train || 0) });
 }
+
+/**
+ * The mean of a metric over the seeds of replicas (#965), with the half width of its 95 % interval.
+ * @param {object|null|undefined} rep The `replicas` of a run's results.
+ * @param {string} metric The metric (a key of `rep.val`).
+ * @returns {string} The text, or '' when the results have no interval for that metric.
+ */
+export function replicaText(rep, metric) {
+  const s = rep && rep.val ? rep.val[metric] : null;
+  if (!s || s.mean == null || s.low == null) return '';
+  return t('md.replicas_value', { v: fmtMetric(s.mean), half: fmtMetric((s.high - s.low) / 2), seeds: num(s.n) });
+}

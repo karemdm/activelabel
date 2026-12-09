@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
-const { paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, datasetText, fmtDuration, durationOf, deviceOf, phaseText, percentOf } = format;
+const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, datasetText, fmtDuration, durationOf, deviceOf, phaseText, percentOf } = format;
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -71,4 +71,12 @@ test('changedPackages: only the recorded packages installed now at another versi
   assert.deepEqual(changedPackages({ torch: '2.1' }, {}), []);
   assert.deepEqual(changedPackages(undefined, { torch: '2.1' }), []);
   assert.deepEqual(changedPackages({ torch: '2.1' }, null), []);
+});
+
+test('replicaText: the mean over the seeds with the half width of its interval, nothing without one', () => {
+  const rep = { val: { accuracy: { n: 5, mean: 0.7, low: 0.68, high: 0.72 }, loss: { n: 1, mean: 0.3, low: null, high: null } } };
+  assert.match(replicaText(rep, 'accuracy'), /5 seeds 0\.700 ± 0\.020/);
+  assert.equal(replicaText(rep, 'loss'), '');
+  assert.equal(replicaText(rep, 'f1'), '');
+  assert.equal(replicaText(undefined, 'accuracy'), '');
 });

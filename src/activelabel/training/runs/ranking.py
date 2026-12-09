@@ -259,13 +259,14 @@ def child_entry(config: RunConfig, child: RunConfig, index: int, n_folds: int) -
 
     Returns:
         ``{id, combo, fold, model, values, status}``: ``values`` holds the child's value of each grid list
-        (or searched setting), plus ``model`` when the run varies the model (#730).
+        (or searched setting), plus ``model`` when the run varies the model (#730). The replicas of a run
+        (#965) are one combination: their mean is the run's value.
     """
     values: dict[str, Any] = {"model": child.model} if config.models else {}
     values |= {n: (child.start if n == "start" else child.params.get(n)) for n in config.varied()}
     return {
         "id": f"c{index + 1}",
-        "combo": index // n_folds + 1,
+        "combo": 1 if config.mode == "replicas" else index // n_folds + 1,
         "fold": child.fold,
         "model": child.model,
         "values": values,

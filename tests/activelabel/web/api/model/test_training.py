@@ -719,3 +719,20 @@ def test_the_plan_of_a_random_search_lists_what_it_draws_and_the_run_trains_it(t
     assert refused["error"]["code"] == "grid_seed_not_allowed" and refused["drawn"] is None
     run = client.post(RUNS, json={**body, "params": {"epochs": 1}, "device": "cpu"}).json()
     assert run["mode"] == "random"
+
+
+def test_the_plan_of_replicas_counts_the_seeds_and_the_run_keeps_them(tmp_path):
+    """#965: replicas are the one list of seeds; the plan counts them and the run is created in that mode."""
+    client, _ = _setup(tmp_path)
+    body = {
+        "dataset": 1,
+        "model": "fasterrcnn_mobilenet_v3_large_fpn",
+        "mode": "replicas",
+        "grid": {"seed": [7, 8, 9]},
+    }
+    plan = client.post(PLAN, json=body).json()
+    assert plan["valid"] and plan["count"] == 3 and [f["name"] for f in plan["factors"]] == ["seed"]
+    one = client.post(PLAN, json={**body, "grid": {"seed": [7]}}).json()
+    assert one["error"]["code"] == "replicas_need_seeds" and not one["valid"]
+    run = client.post(RUNS, json={**body, "params": {"epochs": 1}, "device": "cpu"}).json()
+    assert run["mode"] == "replicas"
