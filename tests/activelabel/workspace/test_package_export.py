@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from activelabel.core.storage import write_json
-from activelabel.training.config import RunConfig
-from activelabel.training.runs import RunStore
+from activelabel.training.runs.config import RunConfig
+from activelabel.training.runs.store import RunStore
 from activelabel.workspace.package_export import export_project, project_files, scrub
 
 CHECKPOINT = "last.pt"
