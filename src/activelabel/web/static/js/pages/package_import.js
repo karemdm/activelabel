@@ -11,20 +11,20 @@ import { toastError } from '../shell/toast.js';
 export const projectUrl = (project) => `/projects/${project.id}`;
 
 /** Sends the chosen zip; the new project opens when it is made, a refusal is said in the dialog. */
-async function send(ctx) {
-  const file = ctx.input.files && ctx.input.files[0];
-  if (!file) { ctx.status.textContent = t('package.import_choose'); ctx.input.focus(); return; }
-  ctx.button.disabled = true;
-  ctx.status.textContent = t('package.importing');
+async function send(box) {
+  const file = box.input.files && box.input.files[0];
+  if (!file) { box.status.textContent = t('package.import_choose'); box.input.focus(); return; }
+  box.button.disabled = true;
+  box.status.textContent = t('package.importing');
   const body = new FormData();
   body.append('file', file);
   try {
     const project = await api('POST', '/projects/import-package', { body });
-    ctx.dlg.close();
-    ctx.go(projectUrl(project));
+    box.dlg.close();
+    box.go(projectUrl(project));
   } catch (err) {
-    ctx.status.textContent = '';
-    ctx.button.disabled = false;
+    box.status.textContent = '';
+    box.button.disabled = false;
     toastError(err);
   }
 }
@@ -35,23 +35,23 @@ async function send(ctx) {
  * @returns {HTMLDialogElement} The dialog.
  */
 export function openPackageImport(go = (url) => { location.href = url; }) {
-  const ctx = {
+  const box = {
     go,
     input: el('input', { id: 'pk-file', type: 'file', accept: '.zip,application/zip' }),
     button: el('button', { type: 'submit', class: 'btn primary', 'data-act': 'import-package' }, t('package.import_button')),
     status: el('p', { class: 'hint', role: 'status' }),
     dlg: null,
   };
-  ctx.dlg = el('dialog', { class: 'dialog', 'aria-label': t('package.import_title') },
+  box.dlg = el('dialog', { class: 'dialog', 'aria-label': t('package.import_title') },
     el('form', { class: 'dialog-body form', method: 'dialog' },
       el('h2', null, t('package.import_title')),
       el('p', { class: 'hint' }, t('package.import_help')),
-      el('div', { class: 'field' }, el('label', { for: 'pk-file' }, t('package.import_file')), ctx.input),
-      ctx.status,
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(ctx.dlg) }, t('common.cancel')), ctx.button)));
-  ctx.dlg.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); send(ctx); });
-  ctx.dlg.addEventListener('close', () => ctx.dlg.remove());
-  document.body.appendChild(ctx.dlg);
-  openModal(ctx.dlg);
-  return ctx.dlg;
+      el('div', { class: 'field' }, el('label', { for: 'pk-file' }, t('package.import_file')), box.input),
+      box.status,
+      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(box.dlg) }, t('common.cancel')), box.button)));
+  box.dlg.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); send(box); });
+  box.dlg.addEventListener('close', () => box.dlg.remove());
+  document.body.appendChild(box.dlg);
+  openModal(box.dlg);
+  return box.dlg;
 }
