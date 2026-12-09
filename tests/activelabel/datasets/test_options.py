@@ -98,7 +98,10 @@ def test_grouping_options_validation():
     assert ok.as_dict()["group_by"] == "task" and ok.as_dict()["balance_map"] is False
     assert parse_options({}, [1]).group_by == "none"
     for bad, code in (
-        ({"group_by": "folder"}, "group_by_mode"),
+        ({"group_by": "map"}, "group_by_mode"),
+        ({"group_by": "folder", "folder_level": 0}, "folder_level_range"),
+        ({"group_by": "csv"}, "group_csv_required"),
+        ({"group_by": "csv", "group_csv": "image,group\n"}, "group_csv_empty"),
         ({"balance_map": "yes"}, "balance_map_not_bool"),
         ({"group_by": "cluster", "balance_map": True}, "balance_map_with_cluster"),
     ):

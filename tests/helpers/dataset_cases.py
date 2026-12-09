@@ -16,12 +16,13 @@ from activelabel.workspace.projects import ProjectStore
 from activelabel.workspace.tasks_store import TaskStore
 
 
-def build(tmp_path, spec, task="detection", videos=None, tasks=None, fps=None):
+def build(tmp_path, spec, task="detection", videos=None, tasks=None, fps=None, names=None):
     """A project whose images are ``spec``: ``{image id: [class names]}`` (empty = background).
 
     ``videos`` maps image ids to a video id (frames are numbered in spec order; with ``fps`` they get
-    a time too).
+    a time too); ``names`` gives some images another original name than ``<id>.png``.
     """
+    names = names or {}
     store = ProjectStore(tmp_path / "projects")
     project = store.create("P", "", task, ["a", "b", "c", "rare"])
     pdir = store.dir(project.id)
@@ -35,7 +36,18 @@ def build(tmp_path, spec, task="detection", videos=None, tasks=None, fps=None):
         frame = counters.get(video) if video else None
         time = frame / fps if fps and frame is not None else None
         records.append(
-            ImageRecord(i, f"{i}.png", f"images/{i}.png", 8, 8, 1, "t", video=video, frame=frame, time=time)
+            ImageRecord(
+                i,
+                names.get(i, f"{i}.png"),
+                f"images/{i}.png",
+                8,
+                8,
+                1,
+                "t",
+                video=video,
+                frame=frame,
+                time=time,
+            )
         )
     for chunk in tasks or [list(spec)]:  # tasks first: unplaced images would become an extra task
         TaskStore(pdir).create(images=chunk)

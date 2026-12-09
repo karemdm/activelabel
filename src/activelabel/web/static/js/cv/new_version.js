@@ -4,7 +4,7 @@
 import { partBalance } from './distributions.js';
 import { leakPanel } from './leaks.js';
 import { partName } from './names.js';
-import { GROUP_MODES, MAX_SEED, MAX_NOTE, wholeNumber, kfoldSumText, realSumText } from './split_math.js';
+import { GROUP_MODES, MAX_GROUP_CSV, MAX_SEED, MAX_NOTE, wholeNumber, kfoldSumText, realSumText } from './split_math.js';
 import { api } from '../shell/api.js';
 import { once, openModal, returnFocus } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -38,7 +38,7 @@ export async function openNewVersion(fm, trigger, from = null) {
 
 function stage1(nv) {
   nv.cls = isClassification(nv.fm);
-  nv.st = { tasks: new Set(nv.tasks.map((x) => x.id)), mode: 'split', bg: false, maxK: null, blocked: false, noMap: false };
+  nv.st = { tasks: new Set(nv.tasks.map((x) => x.id)), mode: 'split', bg: false, maxK: null, blocked: false, noMap: false, csv: null };
   nv.timer = null;
   nv.token = 0;
   nv.train = numInput('ds-train', 70, 1, 100);
@@ -57,6 +57,13 @@ function stage1(nv) {
   nv.groupSel = el('select', { id: 'ds-group', 'aria-describedby': 'ds-group-help' }, ...GROUP_MODES.map((m) => el('option', { value: m }, t(`ds.group_${m}`))));
   nv.balanceBox = el('input', { type: 'checkbox', id: 'ds-balance-map', role: 'switch' });
   nv.mapNote = el('p', { class: 'muted ds-help', hidden: true }, t('ds.map_needed'));
+  /* the groups the person defines (#976): a folder level of the original names, or a CSV image,group read here */
+  nv.levelInput = numInput('ds-folder-level', 1, 1, 10);
+  nv.folderRow = el('div', { class: 'ds-group-folder', hidden: true }, field(t('ds.folder_level'), nv.levelInput), el('p', { class: 'muted ds-help' }, t('ds.folder_level_help')));
+  nv.csvInput = el('input', { type: 'file', id: 'ds-group-csv', accept: '.csv,.txt,text/csv', onchange: () => readGroupCsv(nv) });
+  nv.csvNote = el('p', { class: 'muted ds-help', role: 'status' });
+  nv.csvRow = el('div', { class: 'ds-group-csv', hidden: true }, el('div', { class: 'field' }, el('label', { for: 'ds-group-csv' }, t('ds.group_csv_file')), nv.csvInput),
+    el('p', { class: 'muted ds-help' }, t('ds.group_csv_help')), nv.csvNote);
   nv.gapInput = el('input', { type: 'text', id: 'ds-gap', inputmode: 'decimal', autocomplete: 'off', value: num(0.5) }); // text: "0,5" in pt
   /* the safety gap is a choice: on by default, off sends 0 seconds (frames of one video may then sit on both sides) */
   nv.gapBox = el('input', { type: 'checkbox', id: 'ds-gap-on', role: 'switch', checked: true });
@@ -75,6 +82,11 @@ function stage1(nv) {
     nv.videosSel.value = o.videos || 'auto';
     nv.groupSel.value = GROUP_MODES.includes(o.group_by) ? o.group_by : 'none';
     nv.balanceBox.checked = !!o.balance_map;
+    nv.levelInput.value = String(o.folder_level || 1);
+    if (o.group_by === 'csv' && o.group_csv && Object.keys(o.group_csv).length) {   // the pairs of that version, sent again as they are
+      nv.st.csv = o.group_csv;
+      nv.csvNote.textContent = tn('ds.group_csv_kept', Object.keys(o.group_csv).length, { n: num(Object.keys(o.group_csv).length) });
+    }
     const gapSeconds = o.gap_seconds != null ? Number(o.gap_seconds) : 0.5;
     nv.gapBox.checked = gapSeconds > 0;
     nv.gapInput.value = num(gapSeconds > 0 ? gapSeconds : 0.5);
@@ -154,7 +166,7 @@ function stage3(nv) {
           el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('ds.split') }, modeOpt(nv, 'split', t('ds.mode_split')), modeOpt(nv, 'kfold', t('ds.mode_kfold'))),
           nv.modeBox),
         el('fieldset', { class: 'field ds-group' }, el('legend', null, t('ds.group_by')),
-          field(t('ds.group_label'), nv.groupSel), el('p', { class: 'muted ds-help', id: 'ds-group-help' }, t('ds.group_help')),
+          field(t('ds.group_label'), nv.groupSel), el('p', { class: 'muted ds-help', id: 'ds-group-help' }, t('ds.group_help')), nv.folderRow, nv.csvRow,
           el('div', { class: 'field ds-switch' }, el('label', { for: 'ds-balance-map', class: 'ds-check' }, nv.balanceBox, el('span', null, t('ds.balance_map'))),
             el('p', { class: 'muted ds-help' }, t('ds.balance_map_help')), nv.mapNote)),
         nv.bgRow,
@@ -165,7 +177,7 @@ function stage3(nv) {
       el('aside', { class: 'ds-side', 'aria-label': t('ds.preview') }, nv.previewBox)),
     el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => nv.dlg.close() }, t('common.cancel')), nv.create));
   nv.dlg = el('dialog', { class: 'dialog wide ds-dialog', 'aria-label': t('ds.new_title') }, nv.form);
-  [nv.seed, nv.kInput, nv.ktestInput, nv.train, nv.val, nv.test, nv.gapInput].forEach((i) => i.addEventListener('input', () => changed(nv)));
+  [nv.seed, nv.kInput, nv.ktestInput, nv.train, nv.val, nv.test, nv.gapInput, nv.levelInput].forEach((i) => i.addEventListener('input', () => changed(nv)));
   nv.videosSel.addEventListener('change', () => changed(nv));
   /* the most folds depends on the test share: an older preview's limit must not clamp the new K (#636) */
   nv.ktestInput.addEventListener('input', () => { nv.st.maxK = null; nv.kInput.max = '10'; });
@@ -218,6 +230,17 @@ function syncGroup(nv) {
   if (nv.groupSel.value === 'cluster') nv.balanceBox.checked = false;   // one map group cannot stay together and be spread too
   nv.balanceBox.disabled = nv.groupSel.value === 'cluster' || nv.st.noMap;
   nv.videosSel.disabled = grouped;   // a Task or a map group holds whole videos
+  nv.folderRow.hidden = nv.groupSel.value !== 'folder';
+  nv.csvRow.hidden = nv.groupSel.value !== 'csv';
+}
+/* reads the chosen CSV of groups as text (the server matches its names); a file too big is refused here */
+async function readGroupCsv(nv) {
+  const file = nv.csvInput.files && nv.csvInput.files[0];
+  if (!file) return;
+  if (file.size > MAX_GROUP_CSV) { nv.st.csv = null; nv.csvNote.textContent = t('ds.group_csv_too_big', { mb: num(MAX_GROUP_CSV / 1024 / 1024) }); changed(nv); return; }
+  nv.st.csv = await file.text();
+  nv.csvNote.textContent = t('ds.group_csv_loaded', { name: file.name });
+  changed(nv);
 }
 function syncGap(nv) { nv.gapField.hidden = !nv.gapBox.checked; nv.gapOff.hidden = nv.gapBox.checked; }
 /* a version whose training or validation part is empty is created only on an explicit "create anyway" */
@@ -277,7 +300,17 @@ function options(nv) {
   const badGap = !(gap >= 0 && gap <= 3600) || (nv.gapBox.checked && gap === 0);
   if (badGap) nv.gapInput.setAttribute('aria-invalid', 'true'); else nv.gapInput.removeAttribute('aria-invalid');
   if (badGap) return { error: t('ds.err_gap') };
+  /** @type {Record<string, any>} */
   const body = { tasks: [...nv.st.tasks], background: nv.cls ? false : nv.st.bg, seed: sd, videos: nv.videosSel.value, gap_seconds: gap, group_by: nv.groupSel.value, balance_map: nv.balanceBox.checked };
+  if (body.group_by === 'folder') {
+    const level = wholeNumber(nv.levelInput.value);
+    if (!(level >= 1 && level <= 10)) return { error: t('ds.err_folder_level') };
+    body.folder_level = level;
+  }
+  if (body.group_by === 'csv') {
+    if (!nv.st.csv) return { error: t('ds.err_group_csv') };
+    body.group_csv = nv.st.csv;
+  }
   if (nv.st.mode === 'split') {
     const s = { train: raw(nv, nv.train), val: raw(nv, nv.val), test: raw(nv, nv.test) };
     const bad = ['train', 'val', 'test'].find((k) => !validPct(nv, { train: nv.train, val: nv.val, test: nv.test }[k]));
@@ -357,7 +390,7 @@ function renderPreviewStage1(fm) {
   fm.more = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', onclick: () => { fm.all = !fm.all; paint(fm); } });
   paint(fm);
   fm.warns = cleanWarnings(fm.d.warnings, fm.items).filter((w) => !(w.code === 'part_empty' && fm.blocked.includes(w.part)))  // said above, with the choice
-    .filter((w) => w.code !== 'video_parts_shared' && w.code !== 'split_leaks')   // said by the leak report
+    .filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code))   // said by the leak report
     .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, fm.items)));
   fm.infos = videoInfos(fm.d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(fm.nv.fm, w, fm.d.videos)));
   fill(fm.nv.previewBox,

@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, warnText } = await import('../../../src/activelabel/web/static/js/cv/version_card.js');
+const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, warnText, cleanWarnings } = await import('../../../src/activelabel/web/static/js/cv/version_card.js');
 const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -53,4 +53,19 @@ test('warnText: a warning in its long form, in its short form for the bar, and p
   assert.equal(warnText({ code: 'part_empty', part: 'val' }, items), en['ds.w_part_empty'].replace('{part}', en['ds.part_val']));
   assert.equal(warnText({ code: 'part_empty', part: 'val' }, items, true), en['ds.b_part_empty'].replace('{part}', en['ds.part_val']));
   assert.match(warnText({ code: 'classes_missing', part: 'test', classes: ['cat', 'dog'] }, items), /cat, dog/);
+});
+
+test('warnText: the images without a group and the unknown names of a CSV, not as a drift (#976)', () => {
+  const items = [{ key: 'train', label: 'Training', n: 5 }];
+  assert.equal(warnText({ code: 'group_csv_missing', images: 2 }, items), '2 images are not in the CSV: they have no group.');
+  assert.equal(warnText({ code: 'group_folder_missing', images: 1 }, items, true), '1 image without a folder');
+  const unknown = { code: 'group_csv_unknown', count: 8, examples: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] };
+  assert.equal(warnText(unknown, items), '8 names of the CSV match no image of the project: a, b, c, d, e, f (+2).');
+  assert.equal(warnText(unknown, items, true), '8 unknown names in the CSV');
+});
+
+test('cleanWarnings keeps the grouping warnings apart from a drift (#976)', () => {
+  const items = [{ key: 'train', part: 'train', label: 'Training', n: 5 }];
+  const list = [{ code: 'group_csv_missing', images: 2 }, { code: 'group_too_big', cause: 'csv' }, { code: 'ratio_drift', part: 'train' }];
+  assert.deepEqual(cleanWarnings(list, items).map((w) => w.code), ['group_csv_missing', 'drift']);
 });

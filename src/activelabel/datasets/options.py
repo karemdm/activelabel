@@ -7,13 +7,15 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.datasets.group_csv import MAX_FOLDER_LEVEL, parse_group_csv
 
 PARTS = ("train", "val", "test")
 DEFAULT_SPLIT = {"train": 70, "val": 20, "test": 10}
 VIDEO_MODES = ("auto", "whole")
 #: What else keeps images together (#609): nothing more than videos and near duplicates, the images of one
-#: task, or the images of one group of the similarity map.
-GROUP_MODES = ("none", "task", "cluster")
+#: task, the images of one group of the similarity map, of one folder of the upload or of one group of a CSV
+#: (#976).
+GROUP_MODES = ("none", "task", "cluster", "folder", "csv")
 MAX_GAP = 3600.0  # seconds
 MAX_SEED = 2**32 - 1  # what numpy's generators accept
 MAX_KFOLD_TEST = 90  # with K-fold, at least 10 % of the images stay for the folds
@@ -37,8 +39,12 @@ class DatasetOptions:
             near duplicates, up to a tenth of the video (0 = keep every frame).
         group_by: "none", "task" (the images of one task stay in one part) or "cluster" (the images of one
             group of the similarity map stay in one part; a video goes with the group of most of its
-            frames). With a group mode videos are never cut.
+            frames), "folder" (the images of one folder of their original names stay in one part) or "csv"
+            (the images given the same group by a CSV stay in one part). With a group mode videos are never
+            cut.
         balance_map: balance the groups of the similarity map across the parts, as the classes are.
+        folder_level: with ``folder``, how many folders of the original name make the group (1 = the first).
+        group_csv: with ``csv``, image name -> group, as read from the CSV.
     """
 
     tasks: list[int] = field(default_factory=list)
@@ -50,6 +56,8 @@ class DatasetOptions:
     gap_seconds: float = 0.5
     group_by: str = "none"
     balance_map: bool = False
+    folder_level: int = 1
+    group_csv: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-ready form.
@@ -67,6 +75,8 @@ class DatasetOptions:
             "gap_seconds": self.gap_seconds,
             "group_by": self.group_by,
             "balance_map": self.balance_map,
+            "folder_level": self.folder_level,
+            "group_csv": dict(self.group_csv),
         }
 
 
@@ -231,7 +241,7 @@ def _parse_grouping(data: dict[str, Any]) -> tuple[str, bool]:
     """
     group_by = data.get("group_by", "none")
     if group_by not in GROUP_MODES:
-        raise CodedError("group_by_mode", 'Group by must be "none", "task" or "cluster".')
+        raise CodedError("group_by_mode", 'Group by must be "none", "task", "cluster", "folder" or "csv".')
     balance_map = data.get("balance_map", False)
     if not isinstance(balance_map, bool):
         raise CodedError("balance_map_not_bool", "Balance the map groups must be true or false.")
@@ -243,12 +253,48 @@ def _parse_grouping(data: dict[str, Any]) -> tuple[str, bool]:
     return group_by, balance_map
 
 
+def _parse_named_groups(data: dict[str, Any], group_by: str) -> tuple[int, dict[str, str]]:
+    """Validate the folder level and the CSV of the groups the person defines (#976).
+
+    Args:
+        data: The options given by the person (``group_csv`` is the text of the CSV, or the pairs of a saved
+            version).
+        group_by: The validated group mode.
+
+    Returns:
+        ``(folder_level, group_csv)``; the CSV is kept only with the ``csv`` mode.
+
+    Raises:
+        CodedError: a folder level that is not a whole number in ``1..MAX_FOLDER_LEVEL``, a CSV missing with
+            the ``csv`` mode, or a CSV that cannot be read (see :func:`parse_group_csv`).
+    """
+    level = _whole(data.get("folder_level", 1), "The folder level")
+    if not 1 <= level <= MAX_FOLDER_LEVEL:
+        raise CodedError(
+            "folder_level_range",
+            f"The folder level must be between 1 and {MAX_FOLDER_LEVEL}.",
+            max=MAX_FOLDER_LEVEL,
+        )
+    if group_by != "csv":
+        return level, {}
+    given = data.get("group_csv") or ""
+    if isinstance(given, dict):
+        pairs = {str(k): str(v) for k, v in given.items() if str(k).strip() and str(v).strip()}
+        if pairs:
+            return level, pairs
+        given = ""
+    if not isinstance(given, str) or not given.strip():
+        raise CodedError("group_csv_required", "Send a CSV with the group of each image.")
+    return level, parse_group_csv(given)
+
+
 def parse_options(data: dict[str, Any] | None, existing_tasks: list[int]) -> DatasetOptions:
     """Validate the options given by a person (missing ones take the defaults).
 
     Args:
         data: The options as sent (``split``, ``kfold``, ``seed``, ``background``, ``videos``,
-            ``gap_seconds``, ``tasks``, ``group_by``, ``balance_map``), or ``None``.
+            ``gap_seconds``, ``tasks``, ``group_by``, ``balance_map``, ``folder_level``, ``group_csv``), or
+            ``None``.
         existing_tasks: Ids of the tasks the project has.
 
     Returns:
@@ -271,4 +317,7 @@ def parse_options(data: dict[str, Any] | None, existing_tasks: list[int]) -> Dat
     gap = _parse_gap(data)
     tasks = _parse_tasks(data, existing_tasks)
     group_by, balance_map = _parse_grouping(data)
-    return DatasetOptions(tasks, split, kfold, background, seed, videos, gap, group_by, balance_map)
+    level, pairs = _parse_named_groups(data, group_by)
+    return DatasetOptions(
+        tasks, split, kfold, background, seed, videos, gap, group_by, balance_map, level, pairs
+    )

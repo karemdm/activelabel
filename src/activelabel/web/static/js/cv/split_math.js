@@ -67,11 +67,13 @@ export function realSumText(sizes, asked) {
   if (!asked.every(Number.isFinite) || !real.some((n) => n > 0) || real.every((n, i) => Math.abs(n - asked[i]) <= 2)) return '';
   return kfold ? t('ds.sum_real_kfold', { asked: asked[0], real: real[0] }) : t('ds.sum_real_split', { asked: asked.join('/'), real: real.join('/') });
 }
-/** What keeps images together (#609): only videos and near duplicates, the images of one Task, or one group of the
- *  similarity map. */
-export const GROUP_MODES = ['none', 'task', 'cluster'];
+/** What keeps images together (#609): only videos and near duplicates, the images of one Task, one group of the
+ *  similarity map, one folder of the original names or one group of a CSV (#976). */
+export const GROUP_MODES = ['none', 'task', 'cluster', 'folder', 'csv'];
+/** The largest CSV of groups the dialog reads (bytes). */
+export const MAX_GROUP_CSV = 20 * 1024 * 1024;
 /** Why the real split differs from the one asked for, as the suffix of its text: a cut-free video says nothing more. */
-export const driftReason = (cause) => (cause === 'video' ? '' : ['duplicates', 'task', 'cluster'].includes(cause) ? `_${cause}` : '_generic');
+export const driftReason = (cause) => (cause === 'video' ? '' : ['duplicates', 'task', 'cluster', 'folder', 'csv'].includes(cause) ? `_${cause}` : '_generic');
 /**
  * The images whose labels changed, or that were excluded or put back, since the version was made (0 when none); the
  * version keeps the old ones (#636).
