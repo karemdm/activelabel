@@ -13,6 +13,7 @@ from activelabel.core.storage import read_json
 from activelabel.curation.issues import curation_path, load_duplicate_of
 from activelabel.curation.leaks import find_leaks
 from activelabel.datasets.groups import Group, build_groups, group_bonds, map_groups
+from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import PARTS, DatasetOptions
 from activelabel.datasets.plan import Plan, _part_stats, _slot_warnings, regression_strata, usable_labels
 from activelabel.datasets.video_gaps import (
@@ -582,6 +583,10 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     if options.balance_map:  # every group of the map spread over the parts like a class (#609)
         balance = {i: strata[i] | ({f"map #{on_map[i]}"} if i in on_map else set()) for i in candidates}
     bonds = group_bonds(options.group_by, [t for t in tasks if t.id in wanted], candidates, video_of, on_map)
+    named, named_warnings = named_bonds(
+        options.group_by, manifest, candidates, options.folder_level, options.group_csv
+    )
+    bonds += named
     names, fps = _video_meta(project_dir, tasks)
     inf = float("inf")
     frames_of: dict[str, list[str]] = {}
@@ -670,7 +675,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
 
     found = sorted({c for s in classes_of.values() for c in s})
     ordered = [c for c in project.classes if c in found] + [c for c in found if c not in project.classes]
-    warnings: list[dict[str, Any]] = list(problems["warnings"]) + value_warnings
+    warnings: list[dict[str, Any]] = list(problems["warnings"]) + value_warnings + named_warnings
     on_images = Counter(c for i in candidates for c in classes_of[i])
     parts_wanted = sum(share > 0 for _, _, share in slots)
     for key, ids, share in slots:
@@ -733,6 +738,9 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     leaks = find_leaks(project_dir, manifest, part_of, order)
     if leaks["pairs"]:  # near-identical images on both sides: the scores are optimistic
         warnings.append({"code": "split_leaks", "pairs": leaks["pairs"], "images": leaks["images"]})
+    leaks["groups"] = group_leaks(bonds, part_of)
+    if leaks["groups"]["count"]:  # one group on both sides: the parts are not independent
+        warnings.append({"code": "split_group_leaks", "groups": leaks["groups"]["count"]})
     unused = [c for c in project.classes if c not in found]
     if unused:  # a class of the project that no image of the split has: the model cannot learn it (#636)
         warnings.append({"code": "classes_unused", "classes": unused})

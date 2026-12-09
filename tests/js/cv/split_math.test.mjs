@@ -65,12 +65,12 @@ test('realSplitText shows the shares a version really got, not for K-fold (#544)
 
 test('driftReason names the cause of a drift in the real split, nothing for a video (#609)', () => {
   assert.equal(driftReason('video'), '');
-  for (const cause of ['duplicates', 'task', 'cluster']) assert.equal(driftReason(cause), `_${cause}`);
+  for (const cause of ['duplicates', 'task', 'cluster', 'folder', 'csv']) assert.equal(driftReason(cause), `_${cause}`);
   for (const cause of ['other', undefined, null, '']) assert.equal(driftReason(cause), '_generic');
 });
 
-test('GROUP_MODES are none, task and cluster (#609)', () => {
-  assert.deepEqual(GROUP_MODES, ['none', 'task', 'cluster']);
+test('GROUP_MODES are none, task, cluster, folder and csv (#609, #976)', () => {
+  assert.deepEqual(GROUP_MODES, ['none', 'task', 'cluster', 'folder', 'csv']);
 });
 
 test('#1092: the line under the fields gives the real shares when the split moved from what was asked', () => {

@@ -17,7 +17,8 @@ const WARN_GROUP = {
   class_missing: 'classes', classes_missing: 'classes', part_empty: 'size', few_images: 'size',
   labels_without_geometry: 'labels', multiple_classes: 'labels', keypoints_count_mismatch: 'labels',
   classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
-  split_leaks: 'leaks', map_incomplete: 'curation',
+  split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks',
+  group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups',
 };
 
 export function isClassification(fm) {
@@ -130,7 +131,7 @@ export function cleanWarnings(warnings, items) {
     const where = w.fold != null ? `fold${w.fold}` : w.part;
     let x = w;
     if (empty.has(where) && /class_missing|few_images/.test(String(w.code))) x = { code: 'part_empty', part: w.part, fold: w.fold };
-    else if (/drift|group/.test(String(w.code))) x = { code: 'drift', cause: groupCause };
+    else if (/drift|group_too_big/.test(String(w.code))) x = { code: 'drift', cause: groupCause };
     const key = JSON.stringify([x.code, x.part, x.fold, x.class]);
     if (!seen.has(key)) { seen.add(key); out.push(x); }
   }
@@ -234,6 +235,11 @@ export function warnText(w, items, short = false) {
     const vars = { n: num(w.count || 0), expected: num(w.expected || 0) };
     return short ? tn(`ds.b_${code}`, w.count || 0, vars) : tn(`ds.w_${code}`, w.count || 0, vars);
   }
+  if (code === 'group_folder_missing' || code === 'group_csv_missing') return tn(`ds.${short ? 'b' : 'w'}_${code}`, w.images || 0, { n: num(w.images || 0) });
+  if (code === 'group_csv_unknown') {
+    const list = (w.examples || []).slice(0, 6).join(', ') + ((w.count || 0) > 6 ? ` (+${w.count - 6})` : '');
+    return short ? tn('ds.b_group_csv_unknown', w.count || 0, { n: num(w.count || 0) }) : tn('ds.w_group_csv_unknown', w.count || 0, { n: num(w.count || 0), list });
+  }
   if (/drift|group/.test(code)) {
     const total = totalOf(items);
     const real = total > 0 ? pctsOf(items).join('/') : items.map(() => 0).join('/');
@@ -270,13 +276,13 @@ export function versionCard(fm, v, lead = false) {
   const sizes = normSizes(v);
   const items = partItems(sizes, v.options);
   const bg = backgroundOf(v.stats);
-  const cleaned = cleanWarnings(v.warnings, items).filter((w) => w.code !== 'video_parts_shared' && w.code !== 'split_leaks');
+  const cleaned = cleanWarnings(v.warnings, items).filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code));
   const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
   const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(fm, w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
   const grouping = (v.options || {}).group_by;
   if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
   if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));
-  if (v.leaks && !(v.leaks.pairs > 0)) infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: (v.leaks.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ') }) }, icon('check', 14), t('leaks.badge_none')));
+  if (v.leaks && !(v.leaks.pairs > 0) && !((v.leaks.groups || {}).count > 0)) infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: (v.leaks.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ') }) }, icon('check', 14), t('leaks.badge_none')));
   const id = `ds-v${v.version}`;
   const noTrain = trainBlockReason(sizes);
   const stale = staleCount(v);

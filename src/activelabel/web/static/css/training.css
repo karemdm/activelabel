@@ -493,6 +493,8 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .ds-shared { display: flex; align-items: flex-start; gap: var(--space-2); margin: var(--space-2) 0; padding: var(--space-2); border: 2px solid var(--warning-text); border-radius: var(--radius-lg); color: var(--warning-text); font-size: var(--text-sm); }
 .ds-gap-off { display: flex; align-items: flex-start; gap: var(--space-1); margin: var(--space-1) 0; color: var(--warning-text); font-size: var(--text-sm); }
 .ds-gap-off[hidden], .ds-gap-field[hidden] { display: none; }
+.ds-group-folder, .ds-group-csv { margin-top: var(--space-3); }
+.ds-group-folder[hidden], .ds-group-csv[hidden] { display: none; }
 /* leaks between the parts (#609): the alert, and the pairs side by side in their dialog */
 .leak-alert p { margin: 0 0 var(--space-1); }
 .leak-between { margin: 0 0 var(--space-2); padding-left: var(--space-4); }

@@ -14,7 +14,7 @@ if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { leakPartName, kindText, checkedText, uncheckedNotes, openLeakPairs, leakPanel } = await import('../../../src/activelabel/web/static/js/cv/leaks.js');
+const { leakPartName, kindText, checkedText, uncheckedNotes, openLeakPairs, leakPanel, groupLeakLine } = await import('../../../src/activelabel/web/static/js/cv/leaks.js');
 
 const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -111,4 +111,18 @@ test('openLeakPairs says how many of the pairs are shown when there are more', (
   const dlg = openLeakPairs({ ...full, pairs: 40, images: 70, examples: [{ a: 1, b: 2, parts: ['train', 'val'], kind: 'exact', distance: 0 }] }, 1);
   assert.match(dlg.textContent, /Showing 1 of 40 pairs\./);
   dlg.close();
+});
+
+test('a group in more than one part is an alert, with or without near-identical pairs (#976)', () => {
+  const groups = { count: 1, examples: [{ group: 'site-3', parts: ['train', 'fold1'] }] };
+  assert.equal(groupLeakLine({ ...full, pairs: 0 }), null);
+  assert.equal(groupLeakLine({ ...full, pairs: 0, groups: { count: 0, examples: [] } }), null);
+  const line = groupLeakLine({ ...full, groups });
+  assert.ok(line.textContent.includes('1 group is in more than one part:'));
+  assert.ok(line.textContent.includes(`site-3 (${en['ds.part_train']} × Fold 2)`));
+  const alone = leakPanel({ ...full, pairs: 0, groups }, 1, true);
+  assert.equal(alone.getAttribute('role'), 'alert');
+  assert.ok(alone.querySelector('.leak-groups'));
+  const both = leakPanel({ ...full, pairs: 1, images: 2, by_parts: [], groups }, 1);
+  assert.ok(both.querySelector('.leak-groups') && both.querySelector('.leak-see'));
 });

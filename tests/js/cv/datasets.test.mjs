@@ -87,6 +87,28 @@ test('the new version form sends the grouping and turns the map options off with
     assert.equal(bodies.at(-1).group_by, 'cluster');
     assert.equal(bodies.at(-1).balance_map, false, 'one map group cannot also be spread');
     assert.equal(balance.disabled, true);
+
+    await afterPreview(() => { group.value = 'folder'; group.dispatchEvent(new window.Event('change')); });
+    assert.equal(bodies.at(-1).group_by, 'folder');
+    assert.equal(bodies.at(-1).folder_level, 1);
+    assert.equal(document.querySelector('.ds-group-folder').hidden, false);
+    assert.equal(document.querySelector('.ds-group-csv').hidden, true);
+    const level = document.querySelector('#ds-folder-level');
+    await afterPreview(() => { level.value = '2'; level.dispatchEvent(new window.Event('input')); });
+    assert.equal(bodies.at(-1).folder_level, 2);
+
+    const seen = bodies.length;
+    group.value = 'csv';
+    group.dispatchEvent(new window.Event('change'));
+    await wait(600);
+    assert.equal(bodies.length, seen, 'no CSV chosen yet: no preview');
+    assert.ok(document.querySelector('.ds-preview').textContent.includes(en['ds.err_group_csv']));
+    const file = document.querySelector('#ds-group-csv');
+    Object.defineProperty(file, 'files', { value: [{ name: 'groups.csv', size: 9, text: async () => 'a.jpg,g1\n' }] });
+    await afterPreview(() => file.dispatchEvent(new window.Event('change')));
+    assert.equal(bodies.at(-1).group_csv, 'a.jpg,g1\n');
+    assert.equal(bodies.at(-1).folder_level, undefined);
+    assert.ok(document.querySelector('.ds-group-csv').textContent.includes('File read: groups.csv'));
   } finally {
     globalThis.fetch = real;
     document.querySelectorAll('dialog').forEach((d) => d.close());

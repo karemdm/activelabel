@@ -35,6 +35,14 @@ export function uncheckedNotes(report) {
   return out;
 }
 
+/** The groups of the chosen grouping that sit in more than one part (#976), as one line, or null when there are none. */
+export function groupLeakLine(report) {
+  const g = (report && report.groups) || {};
+  if (!(g.count > 0)) return null;
+  const examples = (g.examples || []).slice(0, 5).map((x) => `${x.group} (${x.parts.map(leakPartName).join(' × ')})`).join(', ');
+  return el('p', { class: 'leak-groups' }, el('strong', null, tn('leaks.groups', g.count, { n: num(g.count) })), examples ? ` ${examples}` : '');
+}
+
 const thumb = (projectId, id) => el('img', { src: `/api/projects/${projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' });
 
 /** The dialog with the pairs of the report: each pair side by side, with its parts and how it was found. */
@@ -65,6 +73,8 @@ export function openLeakPairs(report, projectId) {
  *  "none found" line (the cards of the versions only say when there is a leak). */
 export function leakPanel(report, projectId, compact = false) {
   if (!report || typeof report !== 'object') return null;
+  const groups = groupLeakLine(report);
+  if (!(report.pairs > 0) && groups) return el('div', { class: 'ds-shared leak-alert', role: 'alert' }, icon('warning', 16), el('div', null, groups));
   if (!(report.pairs > 0)) {
     if (compact) return null;
     return el('div', { class: 'report-line ds-ok leak-none' }, icon('check'),
@@ -76,6 +86,7 @@ export function leakPanel(report, projectId, compact = false) {
     el('div', null,
       el('p', null, el('strong', null, tn('leaks.found', report.pairs, { n: num(report.pairs), images: num(report.images) }))),
       between.length ? el('ul', { class: 'leak-between' }, ...between) : null,
+      groups,
       compact ? null : el('p', { class: 'muted ds-help' }, t('leaks.checked', { list: checkedText(report) }), ...uncheckedNotes(report).map((x) => ` ${x}`)),
       el('button', { type: 'button', class: 'btn small leak-see', onclick: () => openLeakPairs(report, projectId) }, icon('images', 14), t('leaks.see'))));
 }

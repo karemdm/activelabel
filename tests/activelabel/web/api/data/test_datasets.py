@@ -314,6 +314,22 @@ def test_preview_and_version_carry_the_grouping_and_the_leak_report(tmp_path):
     assert created["leaks"] == body["leaks"] and created["options"]["group_by"] == "task"
 
 
+def test_a_csv_of_groups_is_read_from_text_and_kept_as_pairs_in_the_version(tmp_path):
+    client, _, _ = _setup(tmp_path)
+    split = {"train": 50, "val": 50, "test": 0}
+    body = {"group_by": "csv", "group_csv": "image;group\nghost.png;g", "split": split}
+    created = client.post(BASE, json=body)
+    assert created.status_code == 200, created.text
+    version = created.json()
+    assert version["options"]["group_csv"] == {"ghost.png": "g"}
+    codes = {w["code"] for w in version["warnings"]}
+    assert {"group_csv_unknown", "group_csv_missing"} <= codes and version["leaks"]["groups"]["count"] == 0
+    again = client.post(
+        BASE + "/preview", json=version["options"]
+    )  # a saved version's options are valid again
+    assert again.status_code == 200 and again.json()["options"]["group_csv"] == {"ghost.png": "g"}
+
+
 def test_grouping_errors_carry_their_codes(tmp_path):
     client, _, _ = _setup(tmp_path)
     for body, code in (
@@ -322,6 +338,8 @@ def test_grouping_errors_carry_their_codes(tmp_path):
         ({"balance_map": True}, "split_no_map"),
         ({"group_by": "x"}, "group_by_mode"),
         ({"group_by": "cluster", "balance_map": True}, "balance_map_with_cluster"),
+        ({"group_by": "csv"}, "group_csv_required"),
+        ({"group_by": "folder", "folder_level": 11}, "folder_level_range"),
     ):
         reply = client.post(BASE + "/preview", json=body)
         assert reply.status_code == 400 and reply.json()["code"] == code, (body, reply.text)
