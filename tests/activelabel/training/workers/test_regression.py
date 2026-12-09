@@ -68,13 +68,25 @@ def test_metrics_per_target_and_over_the_targets(worker):
         a["count"] == 3 and a["mae"] == pytest.approx(1 / 3) and a["rmse"] == pytest.approx(math.sqrt(1 / 3))
     )
     assert a["r2"] == pytest.approx(1 - 1 / 2)  # squared error 1, total 2
+    assert a["std_true"] == pytest.approx(math.sqrt(2 / 3)) and a["std_pred"] == pytest.approx(
+        math.sqrt(8 / 9)
+    )
     assert b["count"] == 2 and b["mae"] == pytest.approx(2.0) and b["r2"] == pytest.approx(1 - 8 / 200)
     assert ev["rmse"] == pytest.approx((a["rmse"] + b["rmse"]) / 2)
     assert ev["points"] == {"a": [[1.0, 1.0], [2.0, 3.0], [3.0, 3.0]], "b": [[10.0, 12.0], [30.0, 28.0]]}
 
 
 def test_a_target_without_spread_or_values_is_safe(worker):
-    empty = {"mae": 0.0, "rmse": 0.0, "r2": 0.0, "count": 0, "nmae": 0.0, "nrmse": 0.0}
+    empty = {
+        "mae": 0.0,
+        "rmse": 0.0,
+        "r2": 0.0,
+        "count": 0,
+        "nmae": 0.0,
+        "nrmse": 0.0,
+        "std_true": 0.0,
+        "std_pred": 0.0,
+    }
     assert worker._one_target([], []) == empty
     assert worker._one_target([5.0, 5.0], [5.0, 6.0])["r2"] == 0.0  # R² is not defined: 0
     means, stds = worker.target_stats([{"values": [2.0, None]}, {"values": [4.0, None]}], 2)

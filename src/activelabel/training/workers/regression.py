@@ -115,15 +115,26 @@ def _one_target(truth: list[float], predicted: list[float], spread: float = 1.0)
 
     Returns:
         ``mae``, ``rmse``, ``r2``, ``count``, ``nmae`` and ``nrmse`` (MAE and RMSE divided by ``spread``,
-        without unit); R² is 0 when the real values do not vary (it is not defined then) and all are 0
-        without values.
+        without unit), ``std_true`` and ``std_pred`` (standard deviation of the real values and of the
+        predictions, for the quality alert of a model that predicts about one value); R² is 0 when the real
+        values do not vary (it is not defined then) and all are 0 without values.
     """
     count = len(truth)
     if not count:
-        return {"mae": 0.0, "rmse": 0.0, "r2": 0.0, "count": 0, "nmae": 0.0, "nrmse": 0.0}
+        return {
+            "mae": 0.0,
+            "rmse": 0.0,
+            "r2": 0.0,
+            "count": 0,
+            "nmae": 0.0,
+            "nrmse": 0.0,
+            "std_true": 0.0,
+            "std_pred": 0.0,
+        }
     errors = [p - t for t, p in zip(truth, predicted, strict=True)]
     mean = sum(truth) / count
     total = sum((t - mean) ** 2 for t in truth)
+    mean_pred = sum(predicted) / count
     squared = sum(e * e for e in errors)
     mae, rmse = sum(abs(e) for e in errors) / count, math.sqrt(squared / count)
     return {
@@ -133,6 +144,8 @@ def _one_target(truth: list[float], predicted: list[float], spread: float = 1.0)
         "count": count,
         "nmae": mae / spread,
         "nrmse": rmse / spread,
+        "std_true": math.sqrt(total / count),
+        "std_pred": math.sqrt(sum((p - mean_pred) ** 2 for p in predicted) / count),
     }
 
 
@@ -154,8 +167,9 @@ def evaluation(
     Returns:
         ``mae``, ``rmse`` and ``r2`` (the mean over the targets that have values, in their units),
         ``mae_norm`` and ``rmse_norm`` (the mean of each target's error divided by its spread: every target
-        weighs alike, whatever its unit), ``per_target`` (``{target: {mae, rmse, r2, count, nmae, nrmse}}``)
-        and ``points`` (see :func:`sample_points`).
+        weighs alike, whatever its unit), ``per_target``
+        (``{target: {mae, rmse, r2, count, nmae, nrmse, std_true, std_pred}}``) and ``points``
+        (see :func:`sample_points`).
     """
     spread = spreads or [1.0] * len(targets)
     per_target: dict[str, dict[str, float]] = {}
