@@ -139,6 +139,12 @@ def test_a_short_training_keeps_the_best_epoch_and_the_normalisation(worker, tmp
     assert results["epochs_run"] == 2 and results["metric"] == "rmse"
     assert set(results["val"]) >= {"loss", "mae", "rmse", "r2", "per_target", "points", "targets"}
     assert results["test"]["per_target"]["height"]["count"] == 1  # the missing value is not scored
+    # the values of each test image are kept, and the interval is of the selection value (#964)
+    assert (
+        json.loads((tmp_path / "out" / "test_images.json").read_text(encoding="utf-8"))["task"]
+        == "regression"
+    )
+    assert results["test"].get("ci") is None or results["test"]["ci"]["metric"] == "rmse_norm"
     epochs = [f for e, f in seen if e == "epoch"]
     assert {"val_rmse", "val_mae", "val_r2"} <= set(epochs[0])
     # two targets: the best epoch is the one of the lowest normalised error (#885), not of the plain RMSE

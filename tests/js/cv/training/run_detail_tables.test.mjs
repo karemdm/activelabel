@@ -41,3 +41,17 @@ test('partResults: the scalar numbers of a part, then its tables', () => {
   assert.ok(node.querySelector('.tr-confusion'));
   assert.ok(node.querySelector('.tr-table'));
 });
+
+test('partResults: the test metric with its 95 % interval and the line that explains it (#964)', () => {
+  const ci = { metric: 'accuracy', level: 0.95, low: 0.75, high: 0.85, resamples: 200, discarded: 3, images: 40 };
+  const node = partResults({ accuracy: 0.8, macro_f1: 0.7, images: 40, ci });
+  const stats = [...node.querySelectorAll('.tr-stat')].map((s) => s.querySelector('dd').textContent);
+  assert.deepEqual(stats, ['0.800(95% CI: 0.750–0.850)', '0.700', '40']);
+  const note = node.querySelector('.tr-ci-note').textContent;
+  assert.match(note, /40 test images drawn again 200 times/);
+  assert.match(note, /not how much it varies between trainings with other seeds/);
+  assert.match(note, /3 draws without one of the classes/);
+  const old = partResults({ accuracy: 0.8, images: 40 });   // a result made before the interval
+  assert.equal(old.querySelector('.tr-stat-ci'), null);
+  assert.equal(old.querySelector('.tr-ci-note'), null);
+});

@@ -40,7 +40,7 @@ from PIL import Image, ImageOps
 from torch.utils.data import DataLoader
 
 try:
-    from activelabel.training.workers import augment, hf_models, imbalance, options
+    from activelabel.training.workers import augment, hf_models, imbalance, metric_ci, options
     from activelabel.training.workers.common import (
         SpecError,
         emit,
@@ -54,6 +54,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import augment  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import imbalance  # type: ignore[no-redef]
+    import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from common import (  # type: ignore[no-redef]
         SpecError,
@@ -367,6 +368,34 @@ def pixel_accuracy(matrix: list[list[int]]) -> float:
     return _ratio(sum(matrix[i][i] for i in range(len(matrix))), sum(map(sum, matrix)))
 
 
+def miou(matrix: list[list[int]]) -> float:
+    """Mean IoU over the object classes present in truth or prediction (see :func:`mean_scores`).
+
+    Args:
+        matrix: Confusion matrix (``matrix[true][predicted]``) with the background at index 0.
+
+    Returns:
+        The mIoU, 0..1.
+    """
+    return mean_scores(matrix)[0]
+
+
+def add_test_ci(out: Path, test: dict[str, Any], images: list[list[list[int]]], metric: str) -> None:
+    """Keep the confusion matrix of each test image and add the interval of the selection metric (#964).
+
+    Args:
+        out: the output folder of the training.
+        test: the test scores; ``ci`` is added when there is one.
+        images: the ``[true][predicted]`` pixel counts of each test image.
+        metric: the selection metric (``miou`` or ``pixel_accuracy``).
+    """
+    metric_ci.write_stats(out, {"task": "semantic", "matrices": images})
+    score = pixel_accuracy if metric == "pixel_accuracy" else miou
+    ci = metric_ci.segmentation_ci(images, metric, score, metric != "pixel_accuracy")
+    if ci:
+        test["ci"] = ci
+
+
 def evaluation(matrix: list[list[int]], classes: list[str]) -> dict[str, Any]:
     """mIoU, Dice, pixel accuracy, per-class IoU / Dice and the confusion matrix.
 
@@ -628,6 +657,7 @@ def run_epoch(
     n_classes: int,
     stepper: Any = None,
     on_step: ProgressFn = None,
+    per_image: list[list[list[int]]] | None = None,
 ) -> tuple[float, list[list[int]]]:
     """One pass over a loader. Trains when ``stepper`` is given.
 
@@ -641,6 +671,8 @@ def run_epoch(
         stepper: The training steps (``scheduling.Stepper``: optimizer, schedule, mixed precision, gradient
             accumulation); ``None`` evaluates without gradients.
         on_step: Called with ``(step, steps)`` after each batch (optional).
+        per_image: when given, the confusion matrix of each image is appended to it (the interval of the
+            test metric, #964).
 
     Returns:
         ``(mean loss per image, confusion matrix[true][predicted] of pixel counts)``.
@@ -664,6 +696,13 @@ def run_epoch(
             count += len(masks)
             predicted = output["out"].argmax(1)
             matrix += torch.bincount((masks * n_classes + predicted).flatten(), minlength=n_classes**2)
+            if per_image is not None:
+                per_image.extend(
+                    torch.bincount(pair.flatten(), minlength=n_classes**2)
+                    .reshape(n_classes, n_classes)
+                    .tolist()
+                    for pair in masks * n_classes + predicted
+                )
             if on_step:
                 on_step(step, len(loader))
     return _ratio(total, count), matrix.reshape(n_classes, n_classes).tolist()
@@ -935,10 +974,12 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         state = torch.load(out / "best.pt", map_location=device)
         model.load_state_dict(state["state_dict"])
         model.eval()
+        images: list[list[list[int]]] = []
         test_loss, matrix = run_epoch(
-            model, loader(parts["test"], None, False), device, torch, loss_fn, n_classes
+            model, loader(parts["test"], None, False), device, torch, loss_fn, n_classes, per_image=images
         )
         results["test"] = {"loss": test_loss, **evaluation(matrix, classes)}
+        add_test_ci(out, results["test"], images, metric)
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
     return results
 

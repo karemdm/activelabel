@@ -36,7 +36,7 @@ from torchvision.models.detection.mask_rcnn import MaskRCNNPredictor
 from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import augment, curves, hf_models, options
+    from activelabel.training.workers import augment, curves, hf_models, metric_ci, options
     from activelabel.training.workers.coco_metrics import DetectionEvaluation, box_iou, oks_convention
     from activelabel.training.workers.common import (
         SpecError,
@@ -52,6 +52,7 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import augment  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
+    import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from coco_metrics import DetectionEvaluation, box_iou, oks_convention  # type: ignore[no-redef]
     from common import (  # type: ignore[no-redef]
@@ -636,7 +637,13 @@ def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, 
 
 
 def evaluate(
-    model: Any, loader: Any, spec: dict[str, Any], device: str, torch: Any, threshold: float | None = None
+    model: Any,
+    loader: Any,
+    spec: dict[str, Any],
+    device: str,
+    torch: Any,
+    threshold: float | None = None,
+    keep_hits: bool = False,
 ) -> dict[str, Any]:
     """Box mAP (plus mask mAP for instance; keypoint OKS mAP and PCK@0.1 for keypoints) of a loader.
 
@@ -652,6 +659,8 @@ def evaluate(
         torch: The torch module.
         threshold: The confidence suggested by the validation part, when this is another part (the test);
             ``None`` for the validation part, which suggests its own.
+        keep_hits: also give the detections and objects of each image (``image_hits``, see
+            ``DetectionEvaluation.image_hits``), for the interval of the test mAP (#964).
 
     Returns:
         ``map50``, ``map50_95``, ``per_class`` and ``curves`` (precision x recall and F1 x confidence of each
@@ -674,6 +683,8 @@ def evaluate(
     if threshold is None:
         result.update(curves.suggestions(result["curves"]))
     result["confusion"] = confusion.report(classes, result.get("suggested_threshold", threshold))
+    if keep_hits:
+        result["image_hits"] = evaluation.image_hits(classes)
     return result
 
 
@@ -988,9 +999,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         model.load_state_dict(state["state_dict"])
         suggested = results["val"].get("suggested_threshold")
         results["test"] = {
-            **evaluate(model, loader(parts["test"], False), spec, device, torch, suggested),
+            **evaluate(model, loader(parts["test"], False), spec, device, torch, suggested, keep_hits=True),
             "classes": classes,
         }
+        metric_ci.add_detection_ci(out, results["test"])
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
     return results
 

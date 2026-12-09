@@ -20,6 +20,7 @@ import math
 import os
 import sys
 import time
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -29,11 +30,12 @@ from PIL import Image, ImageOps
 from torch.utils.data import DataLoader
 
 try:
-    from activelabel.training.workers import augment, classification, options
+    from activelabel.training.workers import augment, classification, metric_ci, options
     from activelabel.training.workers.common import SpecError, emit, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import classification  # type: ignore[no-redef]
+    import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
     from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
 
@@ -179,6 +181,27 @@ def evaluation(
         (``{target: {mae, rmse, r2, count, nmae, nrmse, std_true, std_pred}}``) and ``points``
         (see :func:`sample_points`).
     """
+    overall, per_target = overall_scores(truth, predicted, targets, spreads)
+    return {**overall, "per_target": per_target, "points": sample_points(truth, predicted, targets)}
+
+
+def overall_scores(
+    truth: Sequence[Sequence[float | None]],
+    predicted: Sequence[Sequence[float]],
+    targets: list[str],
+    spreads: list[float] | None = None,
+) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+    """The means over the targets and the metrics of each target (see :func:`evaluation`).
+
+    Args:
+        truth: Real values per image (None where the image has no value of a target).
+        predicted: Predictions per image, one per target.
+        targets: The target names, in output order.
+        spreads: Standard deviation of each target in the training part; 1 each when not given.
+
+    Returns:
+        ``({mae, rmse, r2, mae_norm, rmse_norm}, {target: metrics})``.
+    """
     spread = spreads or [1.0] * len(targets)
     per_target: dict[str, dict[str, float]] = {}
     for k, name in enumerate(targets):
@@ -190,7 +213,54 @@ def evaluation(
     overall = {
         key: (sum(m[source] for m in scored) / len(scored) if scored else 0.0) for key, source in keys.items()
     }
-    return {**overall, "per_target": per_target, "points": sample_points(truth, predicted, targets)}
+    return overall, per_target
+
+
+def selection_value(
+    truth: Sequence[Sequence[float | None]],
+    predicted: Sequence[Sequence[float]],
+    targets: list[str],
+    spreads: list[float] | None,
+    key: str,
+) -> float:
+    """One value of :func:`overall_scores` (the selection key, for the interval of the test metric, #964).
+
+    Args:
+        truth: Real values per image.
+        predicted: Predictions per image.
+        targets: The target names.
+        spreads: Standard deviation of each target in the training part.
+        key: ``mae``, ``rmse``, ``r2``, ``mae_norm`` or ``rmse_norm``.
+
+    Returns:
+        The value.
+    """
+    return overall_scores(truth, predicted, targets, spreads)[0][key]
+
+
+def add_test_ci(
+    out: Path,
+    test: dict[str, Any],
+    truth: list[list[float | None]],
+    predicted: list[list[float]],
+    spreads: list[float],
+    key: str,
+) -> None:
+    """Keep the values and predictions of each test image and add the interval of the selection value (#964).
+
+    Args:
+        out: the output folder of the training.
+        test: the test scores (``targets`` names the targets); ``ci`` is added when there is one.
+        truth: real values of each test image.
+        predicted: predictions of each test image.
+        spreads: standard deviation of each target in the training part.
+        key: the selection value (see :func:`selection_key`).
+    """
+    metric_ci.write_stats(out, {"task": "regression", "truth": truth, "predicted": predicted})
+    score = partial(selection_value, targets=test["targets"], spreads=spreads, key=key)
+    ci = metric_ci.regression_ci(truth, predicted, key, score)
+    if ci:
+        test["ci"] = ci
 
 
 def selection_key(metric: str, targets: list[str]) -> str:
@@ -623,6 +693,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             **evaluation(truth, predicted, targets, stats[1]),
             "targets": targets,
         }
+        add_test_ci(out, results["test"], truth, predicted, stats[1], key)
     (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
     return results
 

@@ -125,8 +125,10 @@ class APAccumulator:
         self.thresholds = [float(t) for t in thresholds]
         if 0.5 not in self.thresholds:
             raise ValueError("The IoU thresholds must include 0.5 (it gives ap50).")
-        self._records: list[list[tuple[Array, Array, Array, Array]]] = [[] for _ in range(n_classes)]
+        # per class, one record per image with detections: (image, scores, ious, ignored objects, loose)
+        self._records: list[list[tuple[int, Array, Array, Array, Array]]] = [[] for _ in range(n_classes)]
         self._n_gt = [0] * n_classes
+        self._image_gt: list[dict[int, int]] = []  # objects that count, per image and class (#964)
 
     def add(
         self,
@@ -155,14 +157,19 @@ class APAccumulator:
             if ignore_unmatched is None
             else np.asarray(ignore_unmatched, dtype=bool)
         )
+        image = len(self._image_gt)
+        self._image_gt.append({})
         for c in {int(x) for x in labels} | {int(x) for x in gt_labels}:
             if not 0 <= c < self.n_classes:
                 continue
             pred, truth = np.where(labels == c)[0], np.where(gt_labels == c)[0]
-            self._n_gt[c] += int((~ignored[truth]).sum())
+            counted = int((~ignored[truth]).sum())
+            self._n_gt[c] += counted
+            if counted:
+                self._image_gt[image][c] = counted
             if len(pred):
                 self._records[c].append(
-                    (scores[pred], ious[np.ix_(pred, truth)], ignored[truth], loose[pred])
+                    (image, scores[pred], ious[np.ix_(pred, truth)], ignored[truth], loose[pred])
                 )
 
     def _hits(self, c: int, threshold: float) -> tuple[Array, Array]:
@@ -177,9 +184,23 @@ class APAccumulator:
             detections that only match an ignored object, or match nothing and are marked to be ignored
             then, are left out.
         """
-        all_scores: list[Array] = []
-        all_hits: list[Array] = []
-        for scores, ious, ignored, loose in self._records[c]:
+        matched = self._matched(c, threshold)
+        if not matched:
+            return np.zeros(0), np.zeros(0, dtype=bool)
+        return np.concatenate([m[1] for m in matched]), np.concatenate([m[2] for m in matched])
+
+    def _matched(self, c: int, threshold: float) -> list[tuple[int, Array, Array]]:
+        """The kept detections of class ``c`` at an IoU ``threshold``, image by image (see ``_hits``).
+
+        Args:
+            c: 0-based class index.
+            threshold: Lowest IoU for a detection to match a ground-truth object.
+
+        Returns:
+            ``(image, scores, hits)`` of each image with detections of the class.
+        """
+        out: list[tuple[int, Array, Array]] = []
+        for image, scores, ious, ignored, loose in self._records[c]:
             order = np.argsort(-scores, kind="stable")
             used = np.zeros(ious.shape[1], dtype=bool)
             hits = np.zeros(len(scores), dtype=bool)
@@ -192,11 +213,36 @@ class APAccumulator:
                         used[j] = True
                         hits[rank], keep[rank] = not ignored[j], not ignored[j]
                         break
-            all_scores.append(scores[order][keep])
-            all_hits.append(hits[keep])
-        if not all_scores:
-            return np.zeros(0), np.zeros(0, dtype=bool)
-        return np.concatenate(all_scores), np.concatenate(all_hits)
+            out.append((image, scores[order][keep], hits[keep]))
+        return out
+
+    def image_hits(self, threshold: float = 0.5) -> dict[int, dict[str, list[Any]]]:
+        """The detections and objects of each image at an IoU threshold, for the bootstrap of the mAP (#964).
+
+        Args:
+            threshold: Lowest IoU for a detection to match a ground-truth object.
+
+        Returns:
+            Per class with objects, ``{"gt": objects of each image, "image", "scores", "hits": of each kept
+            detection}`` (plain lists, ready for JSON).
+        """
+        out: dict[int, dict[str, list[Any]]] = {}
+        for c in range(self.n_classes):
+            if self._n_gt[c] == 0:
+                continue
+            matched = self._matched(c, threshold)
+            out[c] = {
+                "gt": [counts.get(c, 0) for counts in self._image_gt],
+                "image": [image for image, scores, _ in matched for _ in range(len(scores))],
+                "scores": [float(v) for _, scores, _ in matched for v in scores],
+                "hits": [bool(v) for _, _, hits in matched for v in hits],
+            }
+        return out
+
+    @property
+    def images(self) -> int:
+        """Number of images added."""
+        return len(self._image_gt)
 
     def summary(self, names: list[str]) -> dict[str, Any]:
         """``{"map50", "map50_95", "per_class": {name: {"ap50", "ap50_95", "support"}}}``.
@@ -404,6 +450,28 @@ class DetectionEvaluation:
                 "objects": self._objects[name],
             }
         return out
+
+    def image_hits(self, classes: list[str]) -> dict[str, Any] | None:
+        """The detections and objects of each image at IoU 0.5, for the interval of the test mAP (#964).
+
+        Args:
+            classes: class names, in index order.
+
+        Returns:
+            ``{"metric", "images", "classes": {name: see APAccumulator.image_hits}}``: the mask mAP50 for
+            instances, the box mAP50 for detection; None for keypoints (no interval).
+        """
+        if self._points is not None:
+            return None
+        accumulator, metric = (
+            (self._masks, "mask_map50") if self._masks is not None else (self._boxes, "map50")
+        )
+        per_class = accumulator.image_hits(0.5)
+        return {
+            "metric": metric,
+            "images": accumulator.images,
+            "classes": {classes[c]: entry for c, entry in per_class.items() if c < len(classes)},
+        }
 
     def result(self, classes: list[str]) -> dict[str, Any]:
         """The scores of the part.

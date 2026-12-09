@@ -427,3 +427,16 @@ def test_the_training_loader_never_ends_with_one_image(worker):
     assert len(worker.make_loader(items, None, True, 4, 0, gen)) == 1
     assert len(worker.make_loader(items, None, False, 4, 0, gen)) == 2
     assert len(worker.make_loader(items, None, True, 4, 0, gen, weights=[1.0] * 5)) == 1
+
+
+def test_the_test_part_keeps_its_classes_and_the_interval_of_the_metric(worker, tmp_path):
+    truth = [0, 1, 2] * 10
+    predicted = [0, 1, 2] * 8 + [1, 2, 0] * 2
+    test = {"classes": ["a", "b", "c"]}
+    worker.add_test_ci(tmp_path, test, truth, predicted, "macro_f1")
+    assert test["ci"]["metric"] == "macro_f1" and test["ci"]["low"] <= 0.8 <= test["ci"]["high"]
+    saved = json.loads((tmp_path / "test_images.json").read_text(encoding="utf-8"))
+    assert saved == {"task": "classification", "truth": truth, "predicted": predicted}
+    alone = {"classes": ["a"]}
+    worker.add_test_ci(tmp_path, alone, [0], [0], "accuracy")  # one image: no interval
+    assert "ci" not in alone

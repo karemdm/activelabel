@@ -350,6 +350,11 @@ def test_evaluate_writes_curves_the_suggestion_and_the_matrix_of_objects(w):
     test = w.evaluate(StandInDetector(torch), loader, spec, "cpu", torch, 0.2)
     assert "suggested_threshold" not in test and test["confusion"]["threshold"] == 0.2
     assert test["confusion"]["matrix"] == [[1, 1, 0], [0, 0, 0], [1, 0, 0]]  # the stray cat counts at 0.2
+    assert "image_hits" not in test
+    kept = w.evaluate(StandInDetector(torch), loader, spec, "cpu", torch, 0.2, keep_hits=True)
+    assert (
+        kept["image_hits"]["metric"] == "map50" and kept["image_hits"]["images"] == 1
+    )  # the interval (#964)
 
 
 class StandInPose:

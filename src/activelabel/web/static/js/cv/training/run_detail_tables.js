@@ -5,6 +5,7 @@ import { confusionGrid } from '../confusion_grid.js';
 import { regressionBlock } from '../regression_results.js';
 import { sizeBlock } from '../size_results.js';
 import { curvesBlock, objectConfusion } from '../training_curves.js';
+import { ciNote, ciOf, ciText } from '../metric_ci.js';
 import { metricName } from '../names.js';
 import { el } from '../../shell/dom.js';
 import { fmtMetric, num, t, tn } from '../../shell/i18n.js';
@@ -45,8 +46,10 @@ export function perClassTable(per) {
 export function partResults(part, selection = '') {
   const scalars = Object.entries(part).filter(([k, v]) => typeof v === 'number' && k !== 'suggested_threshold');   // in the curves
   const classes = part.classes || Object.keys(part.per_class || {});
+  const ci = scalars.some(([k]) => ciOf(part, k)) ? part.ci : null;   // the interval of the test metric (#964)
   return el('div', { class: 'tr-part' },
-    scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : fmtMetric(v))))) : null,
+    scalars.length ? el('dl', { class: 'tr-stats' }, ...scalars.map(([k, v]) => el('div', { class: 'tr-stat' }, el('dt', null, metricName(k)), el('dd', null, k === 'images' ? num(v) : fmtMetric(v), ciOf(part, k) ? el('span', { class: 'tr-stat-ci' }, `(${ciText(part.ci)})`) : null)))) : null,
+    ci ? el('p', { class: 'muted tr-note tr-ci-note' }, ciNote(ci)) : null,
     regressionBlock(part, selection),
     curvesBlock(part),
     sizeBlock(part),

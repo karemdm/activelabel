@@ -381,3 +381,26 @@ def test_the_training_loader_never_ends_with_one_image(worker):
     gen = worker.torch.Generator()
     assert len(worker.make_loader(items, None, True, ["a"], 64, "stretch", 4, 0, gen)) == 1
     assert len(worker.make_loader(items, None, False, ["a"], 64, "stretch", 4, 0, gen)) == 2
+
+
+def test_the_test_part_keeps_each_image_matrix_and_the_interval_of_the_metric(worker, tmp_path):
+    torch = worker.torch
+    masks = torch.tensor([[[0, 1], [1, 1]], [[0, 0], [1, 0]]])
+    logits = torch.nn.functional.one_hot(torch.tensor([[[0, 1], [0, 1]], [[0, 0], [1, 0]]]), 2).permute(
+        0, 3, 1, 2
+    )
+    images = []
+    loss, matrix = worker.run_epoch(
+        lambda x: {"out": logits.float()},
+        [(torch.zeros(2, 3, 2, 2), masks)],
+        "cpu",
+        torch,
+        lambda out, target: torch.tensor(0.0),
+        2,
+        per_image=images,
+    )
+    assert images == [[[1, 0], [1, 2]], [[3, 0], [0, 1]]] and matrix == [[4, 0], [1, 3]]
+    test = {}
+    worker.add_test_ci(tmp_path, test, images * 5, "miou")
+    assert test["ci"]["metric"] == "miou" and test["ci"]["high"] <= 1.0
+    assert json.loads((tmp_path / "test_images.json").read_text(encoding="utf-8"))["task"] == "semantic"
