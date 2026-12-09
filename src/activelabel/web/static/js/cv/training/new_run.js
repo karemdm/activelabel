@@ -1,6 +1,6 @@
 // @ts-check
 /* The Training step, the new-run dialog: the dataset, the family, kind and size of the model, the way to start, the
- * hyperparameters (one value or a grid), the augmentation, and the plan the server answers for what is asked. The
+ * hyperparameters (one value, a grid or a random search), the augmentation, and the plan the server answers for what is asked. The
  * dialog keeps its state in one object (`fm`) that each function receives; `env` carries what the step gives it. */
 import { realSplitText, staleCount } from '../split_math.js';
 import { openLicence } from '../licence.js';
@@ -17,6 +17,7 @@ import { fmtDateTime, listSeparator, nf1, lower, parseNumber, splitNumbers, num,
 import { toast, toastError } from '../../shell/toast.js';
 import { PLAN_DELAY_MS, scheduleClash, singleClassRisk, startHelpText } from './new_run_rules.js';
 import { augEntries, carryValues, drawParams, fieldText, readParam, syncAug, valueText } from './new_run_params.js';
+import { drawDrawn, readSearch, searchFields, searchSpace } from './new_run_search.js';
 
 /**
  * Opens the new-run dialog: reads the catalogue, the licences and the dataset versions, then builds the form in stages.
@@ -72,12 +73,13 @@ function stage1(fm) {
   fm.presetModel = fm.preset ? fm.models.find((m) => m.id === fm.preset.model && !fm.blocked(m.family)) || null : null;
   fm.shown = fm.presetModel || fm.first;
   fm.st = { dataset: (fm.versions.find((v) => v.version === fm.version) || fm.versions[0]).version, fold: 'all', family: fm.shown.family, model: fm.shown.id,
-    start: fm.presetModel ? fm.preset.start || 'transfer' : 'transfer', mode: fm.presetModel && fm.preset.mode === 'grid' ? 'grid' : 'single', metric: fm.presetModel ? fm.preset.metric || '' : '',
-    vals: {}, sel: {}, aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null };
+    start: fm.presetModel ? fm.preset.start || 'transfer' : 'transfer', mode: fm.presetModel && ['grid', 'random'].includes(fm.preset.mode) ? fm.preset.mode : 'single', metric: fm.presetModel ? fm.preset.metric || '' : '',
+    vals: {}, sel: {}, scale: {}, search: { trials: '10', seed: '0' }, aug: {}, augLevel: null, augBad: new Set(), augRange: {}, env: null };
   fm.versionOf = () => fm.versions.find((v) => v.version === fm.st.dataset);
   fm.modelNow = () => fm.models.find((m) => m.id === fm.st.model);
   fm.active = []; // parameter specs shown now
   fm.reads = {}; // name -> list of values
+  fm.ranges = {}; // name -> 'linear' or 'log' for a field of a random search read as a range
   fm.errEls = {};
   fm.sel = (id, ...opts) => el('select', { id, class: 'tr-select' }, ...opts);
   fm.create = el('button', { type: 'submit', class: 'btn primary' }, t('tr.start_run'));
@@ -143,12 +145,14 @@ function stage2(fm) {
     }));
   // mode
   fm.modeBox = el('div', { class: 'seg tr-seg', role: 'radiogroup', 'aria-label': t('tr.mode') },
-    ...['single', 'grid'].map((m) => {
+    ...['single', 'grid', 'random'].map((m) => {
       const input = el('input', { type: 'radio', name: 'tr-mode', id: `tr-mode-${m}`, value: m, class: 'sr-only', checked: fm.st.mode === m,
         onchange: () => { setMode(fm, m); } });
       return el('label', { for: input.id, class: 'seg-opt' }, input, t(`tr.mode_${m}`));
     }));
   fm.modeHelp = el('p', { class: 'hint' });
+  fm.searchBox = searchFields(fm);   // trials and seed of a random search (#968)
+  fm.drawnBox = el('details', { class: 'tr-drawn', 'data-testid': 'tr-drawn', open: true, hidden: true });
   fm.summary = el('p', { class: 'tr-combos', role: 'status', 'data-testid': 'tr-count' });
   /* what the server's dry run adds to the count: time, download and the problem of a model (#730) */
   /* the same count beside "Start", in view whichever setting the person is editing (not announced twice) */
@@ -225,7 +229,7 @@ function stage3(fm) {
         el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), fm.picker.summary, fm.cpuWarning, fm.modelNote, fm.modelChanges, fm.lrNote)),
       el('div', { class: 'tr-col' },
         el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), fm.startBox, fm.startHelp),
-        el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), fm.modeBox, fm.modeHelp, fm.summary, fm.estimate, fm.planError, fm.planNote),
+        el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), fm.modeBox, fm.modeHelp, fm.searchBox, fm.summary, fm.estimate, fm.drawnBox, fm.planError, fm.planNote),
         fm.compareBox,
         el('div', { class: 'field' }, el('label', { for: 'tr-metric' }, t('tr.select_metric')), fm.metricSel, el('p', { class: 'hint' }, t('tr.select_metric_help'))),
         el('div', { class: 'field' }, el('label', { for: 'tr-device' }, t('tr.device_label')), fm.deviceSel, el('p', { class: 'hint' }, t('tr.device_help'))))),
@@ -338,9 +342,10 @@ function setMode(fm, mode) {
       if (spec.kind === 'choice') fm.st.sel[spec.name] = fm.st.sel[spec.name].slice(0, 1);
     }
   }
-  fm.modeHelp.textContent = t(mode === 'grid' ? 'tr.mode_grid_help' : 'tr.mode_single_help');
-  fm.compareBox.hidden = mode !== 'grid';
-  if (mode === 'grid') fm.advBox.open = true;  // a grid search is about the values: show them
+  fm.modeHelp.textContent = t(`tr.mode_${mode}_help`);
+  fm.compareBox.hidden = mode === 'single';
+  fm.searchBox.hidden = mode !== 'random';
+  if (mode !== 'single') fm.advBox.open = true;  // a search is about the values: show them
   drawParams(fm);
 }
 
@@ -395,6 +400,13 @@ function dropPlan(fm) {
   fm.estimate.hidden = true;
   fm.planError.hidden = true;
   fm.planNote.hidden = true;
+  drawDrawn(fm.drawnBox, null, drawnValue.bind(null, fm));
+}
+
+/* a drawn value as the notes of the form show it */
+function drawnValue(fm, name, v) {
+  const spec = fm.active.find((p) => p.name === name);
+  return spec ? valueText(spec, v) : String(v);
 }
 
 function askPlan(fm) {
@@ -414,6 +426,7 @@ function askPlan(fm) {
     fm.estimate.textContent = line;
     fm.planNote.textContent = doubleCompensationText(plan);
     fm.planNote.hidden = !fm.planNote.textContent;
+    drawDrawn(fm.drawnBox, plan.drawn, drawnValue.bind(null, fm));   // the plan of a random search lists what it draws
   }, PLAN_DELAY_MS);
 }
 
@@ -422,6 +435,7 @@ function changed(fm) {
   let bad = 0;
   const wrong = [];   // names of the settings to fix, said next to the disabled button
   fm.reads = {};
+  fm.ranges = {};
   for (const spec of fm.active) {
     const r = readParam(fm, spec);
     const box = fm.errEls[spec.name];
@@ -430,6 +444,7 @@ function changed(fm) {
     if (input) { if (r.error) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
     if (r.error) { bad += 1; wrong.push(paramName(spec.name)); continue; }
     fm.reads[spec.name] = r.list;
+    if (r.range) fm.ranges[spec.name] = r.range;
     combos *= r.list.length;
   }
   const clash = scheduleClash(fm.reads);   // a warmup or a patience longer than the training (the server refuses it too)
@@ -451,23 +466,29 @@ function changed(fm) {
     bad += fm.st.augBad.size;
     fm.st.augBad.forEach((key) => { const [tech, param] = key.split('.'); wrong.push(`${tr(`tr.aug.${tech}`, tech)}: ${param === 'flip_pairs' ? t('tr.aug_pairs') : `${tr(`tr.augp.${param}`, param)} (${fm.st.augRange[key] || ''})`}`); });
   }
-  const grid = fm.st.mode === 'grid';
+  const grid = fm.st.mode !== 'single';   // a grid or a random search
+  const random = fm.st.mode === 'random';
+  const search = random ? readSearch(fm) : {};
+  fm.searchErr.textContent = search.error || '';
+  if (search.error) { bad += 1; wrong.push(t('tr.search_trials')); }
   const folds = fm.st.fold === 'all' ? Math.max(1, foldCount(fm.versionOf())) : 1;   // a hold-out version has 0 folds: one run per combination
   const nModels = grid ? fm.compare.ids().length : 1;
-  const factors = gridFactors({ models: nModels, lists: Object.fromEntries(Object.entries(fm.reads).map(([name, list]) => [name, grid ? list.length : 1])), folds });
+  const lists = random ? {} : Object.fromEntries(Object.entries(fm.reads).map(([name, list]) => [name, grid ? list.length : 1]));
+  const factors = gridFactors({ models: nModels, lists, folds, trials: search.trials || 1 });
+  const unsearched = random && !Object.keys(searchSpace(fm.reads, fm.ranges)).length;
   const total = trainingsOf(factors);
   fm.summary.hidden = !grid && folds < 2;
   fm.summary.classList.remove('bad', 'ok', 'warn');
   let blocked = bad > 0;
   if (grid && !bad) {
     const level = levelOf(total, fm.limits);
-    if (factors.every((f) => f.name === 'fold')) {
-      fm.summary.textContent = t('tr.grid_need');
+    if (unsearched || (!random && factors.every((f) => f.name === 'fold'))) {
+      fm.summary.textContent = t(random ? 'tr.search_need' : 'tr.grid_need');
       fm.summary.classList.add('bad');
       blocked = true;
       const first = fm.active.find((spec) => spec.kind === 'int' || spec.kind === 'float');   // the message sits at a field that takes a list (#1110)
       if (first && fm.errEls[first.name]) {
-        fm.errEls[first.name].textContent = t('tr.grid_need');
+        fm.errEls[first.name].textContent = fm.summary.textContent;
         const field = document.getElementById(`tr-p-${first.name}`);
         if (field) field.setAttribute('aria-invalid', 'true');
       }
@@ -502,7 +523,7 @@ function drawLrNote(fm, bad) {
 /* "epochs 20 · batch size 8": only what is not the default; the grid lists show as they are */
 function changedLine(fm, withErrors = false) {
   const diffs = fm.active.filter((spec) => fm.reads[spec.name] && fm.reads[spec.name].join() !== String([spec.default]))
-    .map((spec) => `${paramName(spec.name)} ${fm.reads[spec.name].map((v) => valueText(spec, v)).join(listSeparator())}`);
+    .map((spec) => `${paramName(spec.name)} ${fm.reads[spec.name].map((v) => valueText(spec, v)).join(fm.ranges[spec.name] ? '–' : listSeparator())}`);
   if (!diffs.length) return withErrors ? t('tr.params_changed') : t('tr.params_default');
   return diffs.length > 3 ? `${diffs.slice(0, 3).join(' · ')} · ${t('tr.params_more', { n: diffs.length - 3 })}` : diffs.join(' · ');
 }
@@ -511,13 +532,16 @@ function changedLine(fm, withErrors = false) {
 
 function applyPreset(fm) {
   const m = fm.modelNow();
-  const values = { ...(fm.preset.params || {}), ...(fm.preset.grid || {}) };
+  const values = { ...(fm.preset.params || {}), ...(fm.preset.grid || {}), ...((fm.preset.search || {}).space || {}) };
+  if (fm.preset.search) fm.st.search = { trials: String(fm.preset.search.trials), seed: String(fm.preset.search.seed) };
   for (const spec of m.params) {
     if (spec.name === 'start' || !(spec.name in values)) continue;
-    const list = [].concat(values[spec.name]);
+    const range = values[spec.name] && typeof values[spec.name] === 'object' && !Array.isArray(values[spec.name]) ? values[spec.name] : null;
+    if (range) fm.st.scale[spec.name] = range.scale;   // a range of a repeated random search (#968)
+    const list = range ? [range.min, range.max] : [].concat(values[spec.name]);
     if (spec.kind === 'choice') fm.st.sel[spec.name] = list.filter((c) => spec.choices.includes(c));
     else if (spec.kind === 'bool') fm.st.vals[spec.name] = !!list[0];
-    else fm.st.vals[spec.name] = list.map((v) => fieldText(v, fm.st.mode === 'grid')).join(listSeparator());
+    else fm.st.vals[spec.name] = list.map((v) => fieldText(v, fm.st.mode !== 'single')).join(listSeparator());
   }
   if (Array.isArray(fm.preset.augmentations)) {
     fm.st.sel.augmentation = ['custom'];
@@ -533,18 +557,21 @@ function applyPreset(fm) {
 function requestBody(fm) {
   const params = {};
   const grid = {};
+  const space = fm.st.mode === 'random' ? searchSpace(fm.reads, fm.ranges) : {};
   for (const spec of fm.active) {
     const list = fm.reads[spec.name];
+    if (spec.name in space) continue;
     if (fm.st.mode === 'grid' && list.length > 1) grid[spec.name] = list; else params[spec.name] = list[0];
   }
   const folds = foldCount(fm.versionOf());
   const body = { dataset: fm.st.dataset, fold: folds ? (fm.st.fold === 'all' ? 'all' : Number(fm.st.fold)) : null, model: fm.st.model, start: fm.st.start, mode: fm.st.mode, metric: fm.st.metric, params, grid, device: fm.deviceSel.value };
   if (params.augmentation === 'custom') body.augmentations = augEntries(fm);
-  const ids = fm.st.mode === 'grid' ? fm.compare.ids() : [];
+  if (fm.st.mode === 'random') body.search = { ...readSearch(fm), space };
+  const ids = fm.st.mode !== 'single' ? fm.compare.ids() : [];
   if (ids.length > 1) {
     body.models = ids;
     /* a setting left at the default of the chosen model stays out, so every other model keeps its own default */
-    for (const spec of fm.active) if (!(spec.name in grid) && params[spec.name] === spec.default && spec.name !== 'augmentation') delete params[spec.name];
+    for (const spec of fm.active) if (spec.name in params && params[spec.name] === spec.default && spec.name !== 'augmentation') delete params[spec.name];
   }
   return body;
 }

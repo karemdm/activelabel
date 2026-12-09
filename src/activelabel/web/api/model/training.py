@@ -694,7 +694,8 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
 
     Returns:
         ``{count, combinations, folds, factors, max, warn_at, level, valid, error, licences, download_mb,
-        epochs, estimate}`` (docs/TRAINING.md, *Before a run starts*). ``count`` and ``factors`` are read from
+        epochs, estimate, double_compensation, drawn}`` (docs/TRAINING.md, *Before a run starts*); ``drawn``
+        lists the combinations of a random search (#968). ``count`` and ``factors`` are read from
         the selection even when it is not valid; ``error`` is ``{code, message, params}`` of the first
         problem, the one creating the run would answer; ``download_mb``, ``epochs`` and ``estimate`` are
         ``None`` while the selection is not valid (``licence_not_accepted`` aside).
@@ -720,6 +721,7 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         "epochs": None,
         "estimate": None,
         "double_compensation": 0,
+        "drawn": None,
     }
     needed = _plan_licences(options)
     licence_store = LicenceStore(state.settings.workspace)
@@ -737,6 +739,7 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         answer["download_mb"] = plan.download_mb(checked)
         answer["epochs"] = sum(int(c.effective_params()["epochs"]) for c in children)
         answer["double_compensation"] = double_compensations(children)
+        answer["drawn"] = plan.drawn(checked)
         answer["estimate"] = plan.estimate(plan.History(state.store.dir(project_id)), children, version or {})
         try:
             licence_store.require(needed)
