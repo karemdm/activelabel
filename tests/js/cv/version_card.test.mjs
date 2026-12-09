@@ -79,3 +79,10 @@ test('warnText says which images of the previous version left and which new ones
   const kept = cleanWarnings([removed, { code: 'inherit_left_out', version: 4, images: 1 }], items).map((w) => w.code);
   assert.deepEqual(kept, ['inherit_removed', 'inherit_left_out']);
 });
+
+test('warnText says which values are off the training range, one warning per target (#961)', () => {
+  const items = [{ key: 'val', part: 'val', label: 'Validation', n: 5 }];
+  const w = { code: 'target_out_of_range', target: 'age', count: 2, part: 'val' };
+  assert.equal(warnText(w, items, true), 'age: 2 values off the training range');
+  assert.equal(cleanWarnings([w, { ...w, target: 'height' }], items).length, 2);
+});

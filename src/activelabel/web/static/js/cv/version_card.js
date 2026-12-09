@@ -7,6 +7,7 @@ import { inheritBadge, inheritText } from './inherit_ui.js';
 import { leakPanel } from './leaks.js';
 import { FOLD_COLOURS, partName, taskBadge } from './names.js';
 import { driftReason, staleCount, sharesOf, sharesRounded } from './split_math.js';
+import { targetPanel } from './target_stats.js';
 import { once } from '../shell/dialogs.js';
 import { add, el, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
@@ -20,6 +21,7 @@ const WARN_GROUP = {
   classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
   split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks',
   group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups', inherit_removed: 'size', inherit_left_out: 'size',
+  target_out_of_range: 'balance',
 };
 
 export function isClassification(fm) {
@@ -88,6 +90,18 @@ function cardBalance(items, stats) {
   return chart ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('dist.balance_title')), chart) : null;
 }
 
+/**
+ * The values of the targets of a regression version, closed by default (#961).
+ * @param {Array<{key: string, label: string, cls: string}>} items The parts of the version.
+ * @param {object} stats The version's stats (`targets` for a regression version).
+ * @param {number|string} projectId The project.
+ * @returns {HTMLElement | null} The closed section, or null without targets.
+ */
+function cardTargets(items, stats, projectId) {
+  const panel = targetPanel((stats || {}).targets, items, projectId, false);
+  return panel ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('tg.title')), panel) : null;
+}
+
 export function partsBar(items, label) {
   return el('div', { class: 'ds-bar', role: 'img', 'aria-label': label },
     ...items.filter((x) => x.n > 0).map((x) => el('span', { class: `ds-seg ds-${x.cls}`, style: `flex-grow:${x.n}`, title: `${x.label}: ${num(x.n)}` })));
@@ -133,7 +147,7 @@ export function cleanWarnings(warnings, items) {
     let x = w;
     if (empty.has(where) && /class_missing|few_images/.test(String(w.code))) x = { code: 'part_empty', part: w.part, fold: w.fold };
     else if (/drift|group_too_big/.test(String(w.code))) x = { code: 'drift', cause: groupCause };
-    const key = JSON.stringify([x.code, x.part, x.fold, x.class]);
+    const key = JSON.stringify([x.code, x.part, x.fold, x.class, x.target]);
     if (!seen.has(key)) { seen.add(key); out.push(x); }
   }
   /* several classes missing from the same part: one warning listing them */
@@ -252,6 +266,7 @@ export function warnText(w, items, short = false) {
     const real = total > 0 ? pctsOf(items).join('/') : items.map(() => 0).join('/');
     return short ? t('ds.b_group_drift', { real }) : t(`ds.w_group_drift${driftReason(w.cause)}`, { real });   // only frames of a video talk about videos
   }
+  if (code === 'target_out_of_range') return tn(`ds.${short ? 'b' : 'w'}_target_out_of_range`, w.count || 0, { n: num(w.count || 0), target: w.target, part });   // #961
   if (code === 'map_incomplete') return tn(short ? 'ds.b_map_incomplete' : 'ds.w_map_incomplete', w.images || 0, { n: num(w.images || 0) });
   if (code === 'split_leaks') return tn(short ? 'ds.b_split_leaks' : 'ds.w_split_leaks', w.pairs || 0, { n: num(w.pairs || 0), images: num(w.images || 0) });
   if (/dup|curation/.test(code)) return short ? t('ds.b_duplicates') : t('ds.w_duplicates');
@@ -306,6 +321,7 @@ export function versionCard(fm, v, lead = false) {
     partsBar(items, barLabel(items)),
     legend(items),
     cardBalance(items, v.stats),
+    cardTargets(items, v.stats, fm.projectId),
     warns.length ? el('details', { class: 'ds-warn-group' },
       el('summary', null, icon('warning', 14), warnSummary(cleaned)),
       el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,

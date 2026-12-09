@@ -109,3 +109,16 @@ dialog.ds-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 
 /* selects inside the dataset dialog look like the other fields */
 #ds-videos { width: 100%; }
+/* the values of the targets of a regression version (#961) */
+.tg-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-3); }
+.tg-target { min-width: 0; }
+.tg-target h5 { margin: 0 0 var(--space-1); font-size: var(--text-sm); }
+.ds-table.tg-table td, .ds-table.tg-table th { white-space: nowrap; }
+.tg-table td.tg-far { color: var(--warning-text); font-weight: 600; }
+.tg-hist { display: inline-flex; align-items: flex-end; gap: 1px; height: 1.6rem; min-width: 4rem; vertical-align: middle; }
+.tg-bar { flex: 1 1 0; min-width: 3px; min-height: 1px; border-radius: 1px 1px 0 0; }
+.tg-outliers { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
+.tg-corr { margin: 0; font-size: var(--text-sm); }
+.tg-thumbs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-2); }
+.tg-thumbs figure { margin: 0; }
+.tg-thumbs img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-sm); }
