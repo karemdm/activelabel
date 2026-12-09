@@ -1,0 +1,107 @@
+// @ts-check
+/* The Storage section of the project's edit dialog (#892): what the project takes on disk by category, the removal of
+ * the checkpoints of the runs that were not saved as a model, and the deletion of the old ones. */
+import { api } from '../shell/api.js';
+import { confirmDialog } from '../shell/dialogs.js';
+import { el, fill } from '../shell/dom.js';
+import { fmtBytes, num, t, tn } from '../shell/i18n.js';
+import { toast, toastError } from '../shell/toast.js';
+
+export const CATEGORIES = ['images', 'datasets', 'runs', 'checkpoints', 'models', 'exports', 'backups', 'analyses', 'other'];
+const DEFAULT_DAYS = 30;
+
+/** The rows of the usage table: the categories that hold something (all of them when the project is empty), then the total. */
+export function usageRows(usage) {
+  const used = CATEGORIES.filter((c) => usage.categories[c] > 0);
+  const rows = (used.length ? used : CATEGORIES).map((c) => el('tr', { 'data-cat': c },
+    el('th', { scope: 'row' }, t(`storage.cat.${c}`)),
+    el('td', { class: 'num' }, fmtBytes(usage.categories[c] || 0))));
+  rows.push(el('tr', { class: 'total', 'data-cat': 'total' }, el('th', { scope: 'row' }, t('storage.total')), el('td', { class: 'num' }, fmtBytes(usage.total || 0))));
+  return rows;
+}
+
+/** Reads the usage and draws it: the table, the checkpoint line and button, the trash line. */
+async function load(ctx) {
+  try {
+    const usage = await api('GET', `/projects/${ctx.projectId}/storage`);
+    fill(ctx.body, ...usageRows(usage));
+    ctx.checkpointsHint.textContent = usage.checkpoints.runs
+      ? tn('storage.checkpoints_hint', usage.checkpoints.runs, { size: fmtBytes(usage.checkpoints.bytes) })
+      : t('storage.checkpoints_none');
+    ctx.checkpointsBtn.disabled = !usage.checkpoints.runs;
+    ctx.trash.hidden = !usage.trash;
+    ctx.trash.textContent = t('storage.trash', { size: fmtBytes(usage.trash || 0) });
+    ctx.status.textContent = '';
+  } catch (err) {
+    ctx.status.textContent = t('storage.load_failed');
+  }
+}
+
+/** Removes the checkpoints of the finished runs that were not saved, then reads the usage again. */
+async function removeCheckpoints(ctx) {
+  ctx.checkpointsBtn.disabled = true;
+  try {
+    const done = await api('POST', `/projects/${ctx.projectId}/storage/remove-checkpoints`);
+    toast(tn('storage.checkpoints_done', done.runs, { size: fmtBytes(done.bytes) }), 'success', 5000);
+  } catch (err) {
+    toastError(err);
+  }
+  await load(ctx);
+}
+
+/** Deletes the old runs that were not saved: checks the days, shows what would go and asks first. */
+async function deleteOldRuns(ctx) {
+  const n = Math.floor(Number(ctx.days.value));
+  if (!(n >= 1 && n <= 3650)) { ctx.days.setAttribute('aria-invalid', 'true'); ctx.days.focus(); ctx.status.textContent = t('storage.days_invalid'); return; }
+  ctx.days.removeAttribute('aria-invalid');
+  ctx.oldBtn.disabled = true;
+  try {
+    const plan = await api('GET', `/projects/${ctx.projectId}/storage/old-runs?days=${n}`);
+    if (!plan.runs.length) { ctx.status.textContent = t('storage.old_none', { days: num(n) }); return; }
+    ctx.status.textContent = '';
+    const ok = await confirmDialog({
+      title: t('storage.old_title'),
+      text: tn('storage.old_text', plan.runs.length, { days: num(n), size: fmtBytes(plan.bytes) }),
+      confirmLabel: t('storage.old_confirm'),
+    });
+    if (!ok) return;
+    const done = await api('POST', `/projects/${ctx.projectId}/storage/delete-old-runs`, { json: { days: n, confirm: true } });
+    toast(tn('storage.old_done', done.deleted.length, { size: fmtBytes(done.bytes) }), 'success', 5000);
+    await load(ctx);
+  } catch (err) {
+    toastError(err);
+  } finally {
+    ctx.oldBtn.disabled = false;
+  }
+}
+
+/**
+ * The Storage section of the edit dialog.
+ * @param {number} projectId Id of the project.
+ * @returns {HTMLElement} The section; it loads the numbers when it is made.
+ */
+export function storageSection(projectId) {
+  const ctx = {
+    projectId,
+    body: el('tbody'),
+    trash: el('p', { class: 'hint', hidden: true }),
+    checkpointsHint: el('p', { class: 'hint', id: 'st-checkpoints-hint' }),
+    checkpointsBtn: el('button', { type: 'button', class: 'btn', 'data-act': 'remove-checkpoints', 'aria-describedby': 'st-checkpoints-hint' }, t('storage.checkpoints_button')),
+    days: el('input', { id: 'st-days', type: 'number', min: '1', max: '3650', step: '1', value: String(DEFAULT_DAYS), inputmode: 'numeric' }),
+    oldBtn: el('button', { type: 'button', class: 'btn danger-outline', 'data-act': 'delete-old-runs' }, t('storage.old_button')),
+    status: el('p', { class: 'hint', role: 'status' }),
+  };
+  ctx.checkpointsBtn.addEventListener('click', () => removeCheckpoints(ctx));
+  ctx.oldBtn.addEventListener('click', () => deleteOldRuns(ctx));
+  load(ctx);
+  return el('section', { class: 'storage-section', 'aria-labelledby': 'st-title' },
+    el('h3', { id: 'st-title' }, t('storage.title')),
+    el('p', { class: 'hint' }, t('storage.help')),
+    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table storage-table' }, el('caption', { class: 'sr-only' }, t('storage.title')), ctx.body)),
+    ctx.trash,
+    el('div', { class: 'storage-actions' },
+      el('div', { class: 'storage-action' }, ctx.checkpointsBtn, ctx.checkpointsHint),
+      el('div', { class: 'storage-action' },
+        el('label', { for: 'st-days' }, t('storage.old_label')), el('span', { class: 'storage-days' }, ctx.days, el('span', null, t('storage.days_unit'))), ctx.oldBtn)),
+    ctx.status);
+}

@@ -43,11 +43,12 @@ test('num formats numbers and turns anything that is not a number into 0', () =>
   assert.equal(en.num('abc'), '0');
 });
 
-test('fmtBytes picks B, KB or MB and one decimal at most', () => {
+test('fmtBytes picks B, KB, MB or GB and one decimal at most', () => {
   assert.equal(en.fmtBytes(512), '512 B');
   assert.equal(en.fmtBytes(1536), '1.5 KB');
   assert.equal(en.fmtBytes(5 * 1024 * 1024), '5 MB');
   assert.equal(pt.fmtBytes(1536), '1,5 KB');
+  assert.equal(en.fmtBytes(3 * 1024 ** 3), '3 GB');
 });
 
 test('esc escapes the characters that matter in HTML', () => {

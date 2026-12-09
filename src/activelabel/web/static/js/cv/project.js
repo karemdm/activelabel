@@ -13,6 +13,7 @@ import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
 import { segModeOf, segModePicker } from './seg_mode.js';
 import { overviewPanel } from './overview.js';
+import { storageSection } from './storage.js';
 import { OVERVIEW, STEPS, createStepper, hashParts } from './stepper.js';
 import { trainingPanel } from './training.js';
 import { loadFeatures } from '../shell/features.js';
@@ -347,6 +348,7 @@ function openEditStage1(fx) {
         el('div', null, el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), fx.picker.node), fx.modeField)),
       fx.kp.node,
       fx.attrs.node,
+      storageSection(fx.fm.projectId),
       /* deleting is out of the header, where a tap can reach it by mistake: it lives here, with its own confirmation */
       el('section', { class: 'danger-zone', 'aria-labelledby': 'e-danger' },
         el('h3', { id: 'e-danger' }, t('project.danger_title')),

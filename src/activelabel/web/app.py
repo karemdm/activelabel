@@ -46,6 +46,7 @@ from activelabel.web import (
     projects_api,
     queue_api,
     similarity_api,
+    storage_api,
     sync_api,
     tasks_api,
     text_search_api,
@@ -202,6 +203,7 @@ def create_app(
     app.include_router(video_curation_api.router)
     app.include_router(queue_api.router)
     app.include_router(features_api.router)
+    app.include_router(storage_api.router)
     app.include_router(client_errors_api.router)
     app.include_router(diagnostics_api.router)
     app.include_router(pages.router)

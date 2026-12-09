@@ -9,6 +9,7 @@ from __future__ import annotations
 import builtins
 import json
 import shutil
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +142,15 @@ class RunStore:
         """
         self.dir = project_dir / "runs"
         self._lock = _lock_for(self.dir)
+
+    @property
+    def lock(self) -> threading.RLock:
+        """The lock of the project's runs (re-entrant), for a change made of several steps.
+
+        Returns:
+            The lock every store object of this project shares.
+        """
+        return self._lock
 
     def path(self, number: int) -> Path:
         """Folder of a run.
