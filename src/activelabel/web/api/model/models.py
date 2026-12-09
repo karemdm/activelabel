@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tempfile
@@ -11,6 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
+from starlette.background import BackgroundTask
 
 from activelabel.core.errors import CodedError
 from activelabel.core.textcheck import message_of
@@ -24,7 +26,7 @@ from activelabel.training.catalog.public_models import (
     suggest_names,
 )
 from activelabel.training.environment.processes import RunnerError
-from activelabel.training.models import own_checks, own_models
+from activelabel.training.models import own_checks, own_models, package
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.store import RunNotFound
 from activelabel.web.core.errors import ApiError, bad_request
@@ -534,3 +536,48 @@ def download_model(project_id: int, number: int, kind: str, state: AppState = ST
     project = re.sub(r"[^A-Za-z0-9._-]+", "-", state.project(project_id).name).strip("-") or "project"
     filename = f"{project}-m{number}-{card['model']}{path.suffix}"
     return FileResponse(path, filename=filename, media_type="application/octet-stream")
+
+
+@router.get("/projects/{project_id}/models/{number}/package")
+def download_package(project_id: int, number: int, state: AppState = STATE) -> FileResponse:
+    """The package of a model trained here, as a zip download.
+
+    The zip has its weights, exports, card, configuration, results and environment (see
+    :mod:`activelabel.training.models.package`).
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the model.
+        state: The shared state of the application.
+
+    Returns:
+        The zip to download (removed from disk once sent).
+
+    Raises:
+        ApiError: ``model_not_found`` (404); ``model_not_packable`` for a public or own model and
+            ``model_file_missing`` without weights (400).
+    """
+    store = _store(state, project_id)
+    store.dir.mkdir(parents=True, exist_ok=True)
+    handle, name = tempfile.mkstemp(prefix=".package-", suffix=".zip", dir=store.dir)
+    os.close(handle)
+    target = Path(name)
+    try:
+        package.build_package(store, number, target)
+    except ModelNotFound:
+        target.unlink(missing_ok=True)
+        raise _missing() from None
+    except ModelError as error:
+        target.unlink(missing_ok=True)
+        raise bad_request(error) from None
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    project = re.sub(r"[^A-Za-z0-9._-]+", "-", state.project(project_id).name).strip("-") or "project"
+    filename = f"{project}-m{number}-package.zip"
+    return FileResponse(
+        target,
+        filename=filename,
+        media_type="application/zip",
+        background=BackgroundTask(target.unlink, missing_ok=True),
+    )

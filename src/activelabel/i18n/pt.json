@@ -1843,6 +1843,8 @@
   "md.note_title": "Nota do modelo m{n}",
   "md.note_saved": "Nota salva.",
   "md.download_pt": "PyTorch (.pt)",
+  "md.download_package": "Pacote do modelo (.zip)",
+  "md.download_package_help": "Os pesos, exports, classes, configuração, resultados e ambiente, para usar o modelo em outro projeto",
   "md.sha256": "SHA-256 {hash}",
   "md.export_queued": "Exportação {format} na fila",
   "md.exporting": "Exportando {format}…",

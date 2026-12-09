@@ -37,6 +37,7 @@ def test_unknown_model_is_a_404_with_a_code(env: tuple[TestClient, int]) -> None
         client.patch(f"/api/projects/{pid}/models/7", json={"note": "x"}),
         client.post(f"/api/projects/{pid}/models/7/export", json={}),
         client.get(f"/api/projects/{pid}/models/7/download/pytorch"),
+        client.get(f"/api/projects/{pid}/models/7/package"),
     ):
         assert response.status_code == 404, response.text
     assert client.get(f"/api/projects/{pid}/models/7").json()["code"] == "model_not_found"
