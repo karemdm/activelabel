@@ -5,6 +5,7 @@
 import { el, icon } from '../shell/dom.js';
 import { emptyState } from '../shell/widgets.js';
 import { fmtBytes, fmtMetric, num, t, tn } from '../shell/i18n.js';
+import { configTable, dataVerdict, verdictTexts } from './compare_config.js';
 import { metricName } from './names.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
@@ -54,14 +55,6 @@ export function bestOf(row) {
   return row.lower ? Math.min(...nums) : Math.max(...nums);
 }
 
-/** The dataset versions (numbers, ascending) behind the chosen columns when there is more than one, else `[]`:
- *  models trained on different versions were validated on different splits (#257), so their values do not
- *  measure the same thing. `versionOf(col)` is the version number of a column (null when unknown: left out). */
-export function mixedVersions(cols, versionOf) {
-  const seen = [...new Set(cols.map(versionOf).filter((v) => v != null))].sort((a, b) => a - b);
-  return seen.length > 1 ? seen : [];
-}
-
 /** Where the mAP of a run or model comes from (#882): `'ultralytics'` for a YOLO result scored by Ultralytics' own
  *  validation (made before the YOLO worker used the shared COCO evaluation), `'coco'` for the evaluation every
  *  worker shares; null when the result has no mAP. `results.map_source` says it; an older result of the
@@ -94,14 +87,15 @@ export const isBestFold = (col) => !!col && col.fold === 'all';
 
 /** The comparison table of the chosen columns. `cols` are the runs or models, `head(col)` the nodes of a column
  *  header, `resultsOf` and `sizeOf` as in comparisonRows, `id` the id of the section, `title` its heading and
- *  `help` the line under it; `versionOf(col)`, when given, shows a warning if the columns come from different
- *  dataset versions (see mixedVersions); `sourceOf(col)`, when given, tags the columns whose mAP is Ultralytics'
- *  and warns when the columns mix the two implementations (see mapSource). */
-export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = null, versionOf = null, sourceOf = null }) {
-  const versions = versionOf ? mixedVersions(cols, versionOf) : [];
+ *  `help` the line under it; `versionOf(col)`, when given, says whether the columns were trained on the same
+ *  data (#958: dataset version, `foldOf(col)` and the images changed after the version, `staleOf(version)`; see
+ *  dataVerdict); `sourceOf(col)`, when given, tags the columns whose mAP is Ultralytics' and warns when the
+ *  columns mix the two implementations (see mapSource); `fieldsOf(col)`, when given, adds the configuration
+ *  fields that differ (see configTable). */
+export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = null, versionOf = null, foldOf = null, staleOf = null, sourceOf = null, fieldsOf = null }) {
+  const verdict = versionOf ? verdictTexts(dataVerdict(cols, { versionOf, foldOf: foldOf || (() => null), staleOf }), cols.map(versionOf).find((v) => v != null) ?? null) : { warnings: [], same: '' };
   const ultralytics = (c) => !!sourceOf && sourceOf(c) === 'ultralytics';
-  const warnings = [];
-  if (versions.length) warnings.push(t('cmp.mixed_splits', { versions: versions.map((v) => `v${v}`).join(', ') }));
+  const warnings = [...verdict.warnings];
   if (sourceOf && mixedSources(cols, sourceOf)) warnings.push(t('cmp.mixed_map'));
   // keypoint mAPs of the old convention are tagged and, next to newer ones, left out of the best of their rows
   const oks = cols.map((c) => oksConvention(resultsOf(c)));
@@ -124,6 +118,7 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
     el('h3', { id: `${id}-t`, class: 'section-title' }, title),
     groups.length ? el('p', { class: 'muted tr-note' }, help) : null,
     cols.some(isBestFold) ? el('p', { class: 'muted tr-note cmp-kfold' }, icon('info', 14), ` ${t('cmp.kfold_note')}`) : null,
+    verdict.same ? el('p', { class: 'muted tr-note cmp-same-data' }, icon('check', 14), ` ${verdict.same}`) : null,
     warnings.length
       ? el('ul', { class: 'tr-warnings cmp-mixed' }, ...warnings.map((text) => el('li', null, icon('warning', 14), el('span', null, text))))
       : null,
@@ -136,7 +131,8 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
       ? el('details', { class: 'cmp-zero' },
           el('summary', null, tn('cmp.zero_classes', zeroClasses.length)),
           el('p', { class: 'muted' }, zeroClasses.join(', ')))
-      : null);
+      : null,
+    fieldsOf ? configTable({ id: `${id}-config`, cols, head, fieldsOf }) : null);
 }
 
 /** The checkbox of a card: chooses it for the comparison. `label` names the card ("Compare #3", read out and

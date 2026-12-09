@@ -3,11 +3,13 @@
  * chosen ones, downloading, choosing the current one and pre-annotating with one. */
 import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
+import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
 import { modelName } from './model_picker.js';
 import { metricName, startName } from './names.js';
 import { importPackageDialog, isImported, originText } from './model_package.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
+import { staleCount } from './split_math.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, fieldsChanged, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
@@ -51,6 +53,7 @@ function stage1(fm) {
   fm.box = el('div', { class: 'md-body' });
   fm.announcer = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   fm.labels = {};
+  fm.staleOf = null; // dataset version -> images changed after it was made (#958), read when two models are compared
   fm.catalog = [];
   fm.models = [];
   fm.quiet = false; // the reads after the first one do not toast their errors
@@ -89,6 +92,7 @@ function stage1(fm) {
   /** The project changed (its task type may have): model names come from the new catalogue. */
   fm.panel.refresh = () => {
     for (const id of Object.keys(fm.labels)) delete fm.labels[id];
+    fm.staleOf = null;
     fm.publicAvailable = null;
     if (fm.panel.mounted) load(fm, true);
   };
@@ -266,11 +270,25 @@ function choose(fm, numbers, on) {
   fm.sig = '';
   draw(fm);
 }
+/* how many images of each dataset version changed after it was made (#958), read once the comparison opens */
+async function ensureStale(fm) {
+  if (fm.staleOf) return;
+  fm.staleOf = new Map();
+  try {
+    const d = await api('GET', `/projects/${fm.projectId}/datasets`);
+    fm.staleOf = new Map((d.versions || []).map((v) => [v.version, staleCount(v)]));
+  } catch (err) { return; }   // the comparison stays, without the changed versions
+  fm.sig = '';
+  draw(fm);
+}
 function compareBlock(fm) {
   const cols = comparable(fm).filter((m) => fm.chosen.has(m.number)).sort((a, b) => a.number - b.number);
   if (cols.length < 2) return null;
+  ensureStale(fm);
+  const modelOf = (id) => fm.catalog.find((x) => x.id === id);
   return compareTable({
     id: 'md-compare', title: t('md.compare'), help: t('md.compare_help'), cols, resultsOf: (m) => m.results, sizeOf: (m) => m.size, versionOf: (m) => m.dataset,
+    foldOf: (m) => m.fold, staleOf: (v) => fm.staleOf.get(v) || 0, fieldsOf: (m) => configFields(m, modelOf),
     sourceOf: (m) => mapSource(m.results, (fm.catalog.find((x) => x.id === m.model) || {}).family),
     head: (m) => [`m${m.number}`, m.current ? el('span', { class: 'md-star', title: t('md.current') }, icon('star', 12)) : null, el('span', { class: 'md-arch' }, archName(fm, m))],
   });
