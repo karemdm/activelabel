@@ -8,6 +8,10 @@ field that says whether the image was right), next to the ground truth, and Fift
 App's Model Evaluation panel lists it, and writes the ``eval_m<N>_tp``/``_fp``/``_fn`` fields the App can
 filter. What ActiveLabel keeps from the results: the main metrics, the metrics of each class, the confusion
 matrix and the worst images. A saved view ``evaluation m<N>`` holds the evaluated images.
+
+A regression model (#960) is measured here, with :mod:`activelabel.curation.evaluation.regression`: the
+predicted values go to ``eval_m<N>_pred`` and the absolute error of each target to ``eval_m<N>_errors``
+(both ``{target: number}``), and ``eval_m<N>`` is the error of the image, which the App can sort by.
 """
 
 from __future__ import annotations
@@ -17,13 +21,14 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import F, fo
+from activelabel.curation.evaluation import regression
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
-#: Tasks the evaluation handles (keypoints and regression have no evaluation in FiftyOne's App here).
-TASKS = (Task.CLASSIFICATION, Task.DETECTION, Task.SEGMENTATION)
+#: Tasks the evaluation handles (keypoints have no evaluation here yet).
+TASKS = (Task.CLASSIFICATION, Task.DETECTION, Task.SEGMENTATION, Task.REGRESSION)
 #: Classes shown in the confusion matrix (the most frequent ones; the rest are summed in one extra column).
 MATRIX_CLASSES = 20
 #: Classes listed with their own metrics.
@@ -66,10 +71,11 @@ def prediction_field(task: Task, model: int) -> str:
 
     Returns:
         ``eval_m<N>`` for objects; ``eval_m<N>_pred`` for a classification (the evaluation key is the
-        name of the field FiftyOne writes there, so the two cannot share one).
+        name of the field FiftyOne writes there, so the two cannot share one) and a regression (the key
+        holds the error of the image).
     """
     key = key_of(model)
-    return f"{key}_pred" if task is Task.CLASSIFICATION else key
+    return f"{key}_pred" if task in (Task.CLASSIFICATION, Task.REGRESSION) else key
 
 
 def refuse(task: Task) -> None:
@@ -79,7 +85,7 @@ def refuse(task: Task) -> None:
         task: Task of the project.
 
     Raises:
-        CodedError: ``evaluation_task_unsupported`` for keypoints and regression projects;
+        CodedError: ``evaluation_task_unsupported`` for keypoints projects;
             ``evaluation_needs_shapely`` for a segmentation project when ``shapely`` (which FiftyOne
             compares polygons with) is not installed.
     """
@@ -125,7 +131,7 @@ def _clean(dataset: Any, key: str, field: str) -> None:
     """
     if key in dataset.list_evaluations():
         dataset.delete_evaluation(key)
-    for name in (field, key, f"{key}_tp", f"{key}_fp", f"{key}_fn"):
+    for name in (field, key, f"{key}_tp", f"{key}_fp", f"{key}_fn", f"{key}_errors"):
         if dataset.has_sample_field(name):
             dataset.delete_sample_field(name)
 
@@ -138,7 +144,9 @@ def forget(dataset: Any, model: int) -> None:
         model: Number of the deleted model.
     """
     key = key_of(model)
-    _clean(dataset, key, f"{key}_pred")  # the prediction field of a classification; of objects it is the key
+    _clean(
+        dataset, key, f"{key}_pred"
+    )  # the prediction field of a classification or regression; else the key
     fiftyone_runs.delete(dataset, fiftyone_runs.RUN_KEYS["evaluation"] + f"_m{model}")
     if dataset.has_saved_view(view_name(model)):
         dataset.delete_saved_view(view_name(model))
@@ -252,7 +260,8 @@ def evaluate(dataset: Any, task: Task, model: int, predictions: dict[str, list[L
     Returns:
         ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "fields"}``; ``metrics`` has
         ``precision``, ``recall``, ``f1`` and ``map`` for objects (with the counts ``tp``, ``fp`` and ``fn``),
-        ``accuracy``, ``macro_f1`` for a classification.
+        ``accuracy``, ``macro_f1`` for a classification. A regression has ``targets`` instead of ``classes``
+        and ``confusion`` (:func:`_regression`).
 
     Raises:
         CodedError: ``no_images_in_part`` when none of the images is in the dataset.
@@ -260,8 +269,10 @@ def evaluate(dataset: Any, task: Task, model: int, predictions: dict[str, list[L
     refuse(task)
     key, field = key_of(model), prediction_field(task, model)
     present = set(dataset.values("image_id"))  # an image deleted meanwhile is left out
-    values = {image_id: _prediction(task, labels) for image_id, labels in predictions.items()}
+    values = {} if task is Task.REGRESSION else {i: _prediction(task, lbs) for i, lbs in predictions.items()}
     values = {i: label for i, label in values.items() if i in present}
+    if task is Task.REGRESSION:
+        return _regression(dataset, model, predictions, present)
     if not values:
         raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
     _clean(dataset, key, field)
@@ -309,4 +320,62 @@ def evaluate(dataset: Any, task: Task, model: int, predictions: dict[str, list[L
         "fields": list(
             dict.fromkeys([field, key, *([f"{key}_tp", f"{key}_fp", f"{key}_fn"] if objects else [])])
         ),
+    }
+
+
+def _regression(
+    dataset: Any, model: int, predictions: dict[str, list[Label]], present: set[str]
+) -> dict[str, Any]:
+    """Measure a regression model's values against the real ones and write the errors to the dataset (#960).
+
+    Args:
+        dataset: The project's FiftyOne dataset (refreshed with the ground truth).
+        model: Number of the saved model.
+        predictions: Image id to the labels the model predicted (one value per target).
+        present: Image ids that are in the dataset.
+
+    Returns:
+        ``{"kind": "regression", "view", "images", "metrics", "targets", "worst", "fields"}``; ``metrics`` has
+        ``mae_norm`` and ``r2`` (the mean over the targets; one target adds ``mae`` and ``rmse``) and
+        ``targets`` the metrics of each target (:func:`regression.target_rows`).
+
+    Raises:
+        CodedError: ``no_images_in_part`` when no image has both a real and a predicted value.
+    """
+    key, field = key_of(model), prediction_field(Task.REGRESSION, model)
+    guessed = {i: regression.predicted_values(lbs) for i, lbs in predictions.items() if i in present}
+    targets = fields.fields_of(dataset)
+    view = dataset.match(F("image_id").is_in(list(guessed)))
+    columns = view.values(["image_id", *targets.values()]) if targets else [view.values("image_id")]
+    truth = {
+        str(image_id): {t: float(v) for t, v in zip(targets, row, strict=True) if v is not None}
+        for image_id, *row in zip(*columns, strict=True)
+    }
+    errors = {i: regression.image_errors(real, guessed.get(i, {})) for i, real in truth.items()}
+    errors = {i: found for i, found in errors.items() if found}
+    if not errors:
+        raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
+    spread = regression.spreads({i: truth[i] for i in errors})
+    scores = {i: regression.image_score(found, spread) for i, found in errors.items()}
+    _clean(dataset, key, field)
+    for name, kind in ((field, fo.DictField), (f"{key}_errors", fo.DictField), (key, fo.FloatField)):
+        dataset.add_sample_field(name, kind)
+    view = dataset.match(F("image_id").is_in(list(errors)))
+    dataset.set_values(field, {i: guessed[i] for i in errors}, key_field="image_id")
+    dataset.set_values(
+        f"{key}_errors",
+        {i: {t: round(e, 6) for t, e in found.items()} for i, found in errors.items()},
+        key_field="image_id",
+    )
+    dataset.set_values(key, scores, key_field="image_id")
+    rows = regression.target_rows({i: truth[i] for i in errors}, guessed, spread)
+    dataset.save_view(view_name(model), view, overwrite=True)
+    return {
+        "kind": "regression",
+        "view": view_name(model),
+        "images": len(errors),
+        "metrics": regression.overall(rows),
+        "targets": rows,
+        "worst": regression.worst(scores, WORST_IMAGES),
+        "fields": [field, f"{key}_errors", key],
     }

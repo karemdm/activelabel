@@ -12,7 +12,7 @@ from activelabel.curation.runs import fiftyone_runs
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
-from activelabel.labels.model import load_annotations, save_annotations
+from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelNotFound, ModelStore
 from activelabel.training.workers.scores import EVAL_SCORE_THRESH
@@ -154,6 +154,19 @@ def test_an_object_image_reviewed_with_no_objects_counts(setup):
     assert ids[0] not in [i["id"] for i in evaluation_job.evaluable(project_dir, Task.CLASSIFICATION, ids)]
 
 
+def test_a_regression_image_needs_a_value_a_person_gave(setup):
+    client, state, runner, _ = setup
+    project_dir = state.store.dir(1)
+    ids = DatasetStore(project_dir).image_ids(1)
+    annotations = load_annotations(project_dir)
+    annotations.images[ids[0]] = [Label("age", value=3.0)]
+    annotations.images[ids[1]] = [Label("age", value=4.0, model="m1")]  # only a suggestion
+    annotations.images[ids[2]] = []
+    save_annotations(project_dir, annotations)
+    found = [i["id"] for i in evaluation_job.evaluable(project_dir, Task.REGRESSION, ids[:3])]
+    assert found == [ids[0]]
+
+
 def test_the_evaluation_predicts_then_evaluates_the_part(setup):
     client, state, runner, evaluate = setup
     test = DatasetStore(state.store.dir(1)).image_ids(1, "test")
@@ -228,9 +241,9 @@ def test_images_the_worker_cannot_read_are_listed(setup):
     assert done["result"]["unreadable"][0] not in evaluate.calls[0][3]
 
 
-def test_a_keypoints_or_regression_project_is_refused(setup):
+def test_a_keypoints_project_is_refused(setup):
     client, state, runner, _ = setup
-    for task in (Task.KEYPOINTS, Task.REGRESSION):
+    for task in (Task.KEYPOINTS,):
         with pytest.raises(CodedError) as caught:
             evaluation_job.start(runner, SimpleNamespace(id=1, task=task), state.store.dir(1), 1)
         assert caught.value.code == "evaluation_task_unsupported"

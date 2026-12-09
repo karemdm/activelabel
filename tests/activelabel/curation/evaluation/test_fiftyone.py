@@ -37,8 +37,8 @@ def test_the_names_of_the_evaluation_of_a_model():
     assert ef.prediction_field(Task.CLASSIFICATION, 3) == "eval_m3_pred"  # eval_m3 is FiftyOne's own field
 
 
-@pytest.mark.parametrize("task", [Task.KEYPOINTS, Task.REGRESSION])
-def test_keypoints_and_regression_are_refused(task):
+@pytest.mark.parametrize("task", [Task.KEYPOINTS])
+def test_keypoints_are_refused(task):
     with pytest.raises(CodedError) as caught:
         ef.refuse(task)
     assert caught.value.code == "evaluation_task_unsupported" and caught.value.params == {"task": task.value}

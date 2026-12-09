@@ -88,7 +88,7 @@ def test_without_fiftyone_the_evaluation_is_not_offered(client, monkeypatch):
     assert code(test_client.post(URL, json={}), 501) == "fiftyone_not_installed"
 
 
-@pytest.mark.parametrize("task", ["keypoints", "regression"])
+@pytest.mark.parametrize("task", ["keypoints"])
 def test_a_project_that_fiftyone_cannot_evaluate_here_is_refused(client, task):
     test_client, state = client
     state.store.update(1, task=task)
