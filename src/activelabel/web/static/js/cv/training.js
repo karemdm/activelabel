@@ -2,10 +2,12 @@
 /* Step 5, Training: the runs of the project (list, progress, charts, detail), the new-run dialog (family,
  * architecture and size of the model, hyperparameters, grid search), comparing the chosen runs and saving a run as a model. */
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
+import { configFields } from './compare_config.js';
 import { allTags, filterRuns, runStats, runsTable } from './runs_table.js';
 import { compareCurves, curveSlots } from './run_curves.js';
 import { modelName } from './model_picker.js';
 import { metricName, startName } from './names.js';
+import { staleCount } from './split_math.js';
 import { openNewRun } from './training/new_run.js';
 import { openRunDetail } from './training/run_detail.js';
 import { datasetText, deviceOf, durationOf, fmtDuration, fmtScore, fmtVal, percentOf, phaseText } from './training/run_format.js';
@@ -382,13 +384,17 @@ function choose(fm, numbers, on) {
   draw(fm);
 }
 /* the results of the chosen runs are read from each run's detail, once per state of the run */
+/* the details of the chosen runs, and how many images of each dataset version changed after it was made (#958) */
 async function chosenDetails(fm, cols) {
-  await Promise.all(cols.map(async (r) => {
+  const versions = api('GET', `/projects/${fm.projectId}/datasets`)
+    .then((d) => { fm.staleOf = new Map((d.versions || []).map((v) => [v.version, staleCount(v)])); })
+    .catch(() => { fm.staleOf = new Map(); });   // the comparison still opens, without the changed versions
+  await Promise.all([versions, ...cols.map(async (r) => {
     const sig = JSON.stringify([r.status, r.best, r.finished]);
     if (fm.details.has(r.number) && fm.details.get(r.number).sig === sig) return;
     const data = await api('GET', `/projects/${fm.projectId}/runs/${r.number}`);
     fm.details.set(r.number, { sig, data });
-  }));
+  })]);
 }
 async function drawCompare(fm) {
   const pool = fm.runs.filter(fm.comparableRun);
@@ -410,10 +416,13 @@ async function drawCompare(fm) {
   fill(fm.cmpBox, compareTable({
     id: 'tr-compare', title: t('tr.compare'), help: t('tr.compare_help'), cols,
     resultsOf: (r) => (fm.details.get(r.number) || {}).data && fm.details.get(r.number).data.results,
+    versionOf: (r) => configOf(fm, r).dataset, foldOf: (r) => configOf(fm, r).fold, staleOf: (v) => fm.staleOf.get(v) || 0,
+    fieldsOf: (r) => configFields(configOf(fm, r), fm.modelOf),
     sourceOf: (r) => mapSource(((fm.details.get(r.number) || {}).data || {}).results, (fm.modelOf(r.model) || {}).family),
     head: (r) => { const m = fm.modelOf(r.model); return [`#${r.number}`, el('span', { class: 'md-arch' }, m ? modelName(m) : r.model)]; },
   }), curvesOf(fm, cols, slots));
 }
+const configOf = (fm, r) => ((fm.details.get(r.number) || {}).data || {}).config || {};
 /* the curves of the first three chosen runs, each in its colour (#866): the selection metric, the other validation
    metrics every run has (one more at most) and the validation loss */
 function curvesOf(fm, cols, slots) {

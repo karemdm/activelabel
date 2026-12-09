@@ -315,6 +315,12 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .cmp-count { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-secondary); }
 .cmp-zero { margin-top: var(--space-2); }
 .cmp-zero summary { cursor: pointer; color: var(--text-secondary); }
+/* the configuration fields of the compared columns (#958): only those that differ, until "show all" */
+.cmp-config { margin-top: var(--space-4); }
+.cmp-config-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-2); }
+.cmp-config-title { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.cmp-config-bar .cmp-check { min-height: 44px; font-size: inherit; color: inherit; }
+.cmp-config-table th[scope="col"], .cmp-config-table td { text-align: left; overflow-wrap: anywhere; }
 .md-star { color: var(--accent-text); margin-left: var(--space-1); vertical-align: middle; }
 .md-mapping > summary, .md-map > summary { cursor: pointer; min-height: var(--control-h); display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .md-mapping > summary:focus-visible, .md-map > summary:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }

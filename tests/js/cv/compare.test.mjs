@@ -8,13 +8,16 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const imported = await import('../../../src/activelabel/web/static/js/cv/compare.js');
-const { LOWER_IS_BETTER, bestOf, isBestFold, mixedVersions, compareBar, compareCheck, compareTable, comparisonRows } = imported;
+const { LOWER_IS_BETTER, bestOf, isBestFold, compareBar, compareCheck, compareTable, comparisonRows } = imported;
 
 setMessages({
   'tr.val': 'Validation', 'tr.test': 'Test', 'tr.metric.f1': 'F1', 'tr.metric.accuracy': 'Accuracy', 'md.size': 'Size', 'md.metric': 'Metric',
   'cmp.per_class': 'Per class · {metric}', 'cmp.zero_classes_one': '{n} class with 0', 'cmp.zero_classes_other': '{n} classes with 0',
   'cmp.choose': 'Compare {name}', 'cmp.bar': 'Comparison', 'cmp.select_all': 'Select all ({n})',
-  'cmp.chosen_one': '{n} chosen', 'cmp.chosen_other': '{n} chosen', 'cmp.need_one_more': 'One more', 'cmp.need_two': 'Two or more', 'cmp.clear': 'Clear', 'cmp.mixed_splits': 'Different dataset versions: {versions}',
+  'cmp.chosen_one': '{n} chosen', 'cmp.chosen_other': '{n} chosen', 'cmp.need_one_more': 'One more', 'cmp.need_two': 'Two or more', 'cmp.clear': 'Clear', 'cmp.mixed_splits': 'Different dataset versions: {versions}', 'cmp.same_data': 'Same data: {version}', 'cmp.mixed_folds': 'Different folds: {folds}',
+  'cmp.stale_version_one': '{version}: {n} image changed', 'cmp.stale_version_other': '{version}: {n} images changed', 'ds.fold': 'fold {n}', 'tr.fold_all': 'all folds', 'cmp.no_fold': 'no fold',
+  'cmp.config': 'Configuration', 'cmp.field': 'Field', 'cmp.config_differs_one': '{n} differs', 'cmp.config_differs_other': '{n} differ', 'cmp.config_same': 'Same configuration',
+  'cmp.config_all_one': 'Show {n} equal', 'cmp.config_all_other': 'Show {n} equal', 'tr.model': 'Model', 'tr.start': 'Start',
   'cmp.kfold_note': 'K-fold values are the best fold', 'md.best_fold': 'best fold',
 }, 'en');
 
@@ -74,20 +77,30 @@ test('a card checkbox and the bar change the choice; the bar says how many are c
   assert.equal(compareBar({ prefix: 'r', chosen: 0, total: 3, onAll: () => {}, onClear: () => {} }).querySelector('[data-act="compare-clear"]'), null);
 });
 
-test('columns from different dataset versions are named; one version or unknown ones are not (#257)', () => {
-  const v = (c) => c.dataset;
-  assert.deepEqual(mixedVersions([{ dataset: 3 }, { dataset: 2 }, { dataset: 2 }], v), [2, 3]);
-  assert.deepEqual(mixedVersions([{ dataset: 2 }, { dataset: 2 }], v), []);
-  assert.deepEqual(mixedVersions([{ dataset: 2 }, {}], v), []);
-});
-
 test('the table warns about models of different dataset versions and only then (#257)', () => {
   const mk = (dataset) => compareTable({
     id: 'x', title: 'Comparison', help: 'help', cols: [{ ...A, dataset }, { ...B, dataset: 2 }], head: (c) => [`m${c.n}`],
     resultsOf: (c) => c.results, versionOf: (c) => c.dataset,
   });
   assert.equal(mk(3).querySelector('.cmp-mixed').textContent, 'Different dataset versions: v2, v3');
+  assert.equal(mk(3).querySelector('.cmp-same-data'), null);
   assert.equal(mk(2).querySelector('.cmp-mixed'), null);
+  assert.equal(mk(2).querySelector('.cmp-same-data').textContent.trim(), 'Same data: v2');
+});
+
+test('the table warns about different folds and a version changed after it was made (#958)', () => {
+  const cols = [{ ...A, dataset: 2, fold: 0 }, { ...B, dataset: 2, fold: 1 }];
+  const node = compareTable({ id: 'x', title: 'T', help: 'h', cols, head: (c) => [`m${c.n}`], resultsOf: (c) => c.results,
+    versionOf: (c) => c.dataset, foldOf: (c) => c.fold, staleOf: (v) => (v === 2 ? 3 : 0) });
+  assert.deepEqual([...node.querySelectorAll('.cmp-mixed li')].map((li) => li.textContent), ['Different folds: fold 1, fold 2', 'v2: 3 images changed']);
+});
+
+test('the configuration fields are shown under the table when asked for, the equal ones hidden (#958)', () => {
+  const fieldsOf = (c) => new Map([['model', { label: 'Model', value: 'ResNet' }], ['start', { label: 'Start', value: c.n === 1 ? 'transfer' : 'scratch' }]]);
+  const node = compareTable({ id: 'x', title: 'T', help: 'h', cols: [A, B], head: (c) => [`m${c.n}`], resultsOf: (c) => c.results, fieldsOf });
+  const rows = [...node.querySelectorAll('#x-config tbody tr')];
+  assert.deepEqual(rows.map((r) => r.hidden), [true, false]);
+  assert.equal(compareTable({ id: 'y', title: 'T', help: 'h', cols: [A, B], head: () => ['c'], resultsOf: (c) => c.results }).querySelector('.cmp-config'), null);
 });
 
 test('a K-fold column is labelled as the best fold and the table says so (#257)', () => {
