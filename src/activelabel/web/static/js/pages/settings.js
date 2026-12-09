@@ -12,6 +12,7 @@ import { fmtDate, num, t, tn } from '../shell/i18n.js';
 import { THEMES, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
 import { statusBadge } from '../shell/widgets.js';
+import { weightsCacheCard } from './weights_cache.js';
 
 /** The languages of the interface, each named in itself. */
 const LANGUAGES = [['pt', 'Português'], ['en', 'English']];
@@ -48,7 +49,8 @@ function partsSection() {
   return el('section', { class: 'settings-section', id: 'parts', 'aria-labelledby': 'parts-title' },
     el('h2', { id: 'parts-title' }, t('features.title')),
     el('p', { class: 'muted' }, t('features.intro')),
-    body);
+    body,
+    el('div', { class: 'feature-cards' }, weightsCacheCard()));
 }
 
 /**

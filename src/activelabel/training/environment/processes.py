@@ -22,7 +22,7 @@ from typing import IO, Any
 from activelabel import preannotate
 from activelabel.jobs.jobs import JobManager, Progress
 from activelabel.training.catalog.types import ModelSpec
-from activelabel.training.environment import downloads, orphans
+from activelabel.training.environment import downloads, orphans, weights_cache
 from activelabel.training.environment.setup import TrainingEnvironment, kill_tree, remove_tree
 from activelabel.training.runs.store import RunNotFound
 from activelabel.workspace.projects import ProjectStore
@@ -331,7 +331,7 @@ class ProcessRunner:
                 encoding="utf-8",
                 errors="replace",
                 cwd=tmp,
-                env={**os.environ, **download_env(tmp)},
+                env={**os.environ, **download_env(tmp), **weights_cache.env(tmp)},
                 creationflags=creation,
             )
             orphans.record_worker(proc, tmp)
@@ -369,7 +369,7 @@ class ProcessRunner:
             update: writes fields on the run or pre-annotation run.
             tmp: the temporary folder of the job.
         """
-        report = downloads.clean(tmp, remove_tree)
+        report = downloads.clean(tmp, remove_tree, weights_cache.added(tmp))
         try:
             update(downloads=report)
         except (KeyError, RunNotFound, preannotate.RunNotFound):
