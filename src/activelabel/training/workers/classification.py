@@ -42,6 +42,21 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
 try:
+    from activelabel.training.workers import (
+        fitting,
+        loss_functions,
+        resuming,
+        sampling_weights,
+        scheduling,
+    )
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import fitting  # type: ignore[no-redef]
+    import loss_functions  # type: ignore[no-redef]
+    import resuming  # type: ignore[no-redef]
+    import sampling_weights  # type: ignore[no-redef]
+    import scheduling  # type: ignore[no-redef]
+
+try:
     import timm
 except ImportError:  # timm is optional: only the timm families need it
     timm = None
@@ -322,7 +337,7 @@ def eval_transform(size: int, policy: str, mean: Any = MEAN, std: Any = STD) -> 
 
     Args:
         size: Side of the square input.
-        policy: The resize policy (one of ``options.RESIZE_POLICIES``).
+        policy: The resize policy (one of ``fitting.RESIZE_POLICIES``).
         mean: Per-channel mean the network's weights were trained with.
         std: Per-channel standard deviation the network's weights were trained with.
 
@@ -330,7 +345,7 @@ def eval_transform(size: int, policy: str, mean: Any = MEAN, std: Any = STD) -> 
         The composed transform (PIL image in, normalised tensor out).
     """
     return transforms.Compose(
-        [options.Fit(size, policy), transforms.ToTensor(), transforms.Normalize(tuple(mean), tuple(std))]
+        [fitting.Fit(size, policy), transforms.ToTensor(), transforms.Normalize(tuple(mean), tuple(std))]
     )
 
 
@@ -524,7 +539,7 @@ def run_epoch(
         device: Torch device name.
         torch: The torch module.
         loss_fn: Loss function ``(output, labels)``.
-        stepper: The training steps (``options.Stepper``: optimizer, schedule, mixed precision, gradient
+        stepper: The training steps (``scheduling.Stepper``: optimizer, schedule, mixed precision, gradient
             accumulation); ``None`` evaluates without gradients.
         on_step: Called with ``(step, steps)`` after each batch (optional).
         mixes: Mixup/cutmix ``(name, alpha)`` pairs for training batches (``augment.mix_settings``).
@@ -536,7 +551,7 @@ def run_epoch(
         RuntimeError: A training loss is not finite.
     """
     training = stepper is not None
-    amp = stepper.precision if training else options.Precision(False)
+    amp = stepper.precision if training else scheduling.Precision(False)
     total, count = 0.0, 0
     truth: list[int] = []
     predicted: list[int] = []
@@ -596,13 +611,13 @@ def make_loader(
         batch_size: images per batch.
         workers: loader processes (0 loads in the main process).
         generator: the seeded random generator used when shuffling.
-        weights: how often each image is drawn (``options.sample_weights``); only for the shuffled
+        weights: how often each image is drawn (``sampling_weights.sample_weights``); only for the shuffled
             training part, ``None`` shuffles every image once.
 
     Returns:
         A ``DataLoader``.
     """
-    sampler = options.weighted_sampler(weights, generator) if shuffle and weights else None
+    sampler = sampling_weights.weighted_sampler(weights, generator) if shuffle and weights else None
     return DataLoader(
         ImageDataset(items, transform),
         batch_size=batch_size,
@@ -611,7 +626,7 @@ def make_loader(
         num_workers=workers,
         worker_init_fn=options.seed_worker,
         generator=generator if shuffle else None,
-        drop_last=options.drop_last_batch(len(items), batch_size, shuffle),
+        drop_last=sampling_weights.drop_last_batch(len(items), batch_size, shuffle),
     )
 
 
@@ -629,9 +644,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     Raises:
         SpecError: A model or size the worker cannot use.
-        options.DeviceError: The device the run asked for is not available.
-        options.CodedFailure: Nothing to resume from, or the training changed since it stopped.
-        options.OutOfMemory: Not even a batch of 1 image fits in the GPU memory.
+        run_failures.DeviceError: The device the run asked for is not available.
+        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
+        run_failures.OutOfMemory: Not even a batch of 1 image fits in the GPU memory.
         augment.AugmentError: A technique the worker cannot apply.
         ImportError: A timm model was asked for and timm is not installed.
     """
@@ -644,10 +659,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     emit("setup", reproducibility=options.reproducibility(int(spec.get("seed", p["seed"])), deterministic))
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     emit("log", message=f"Device: {device}. {split_folds_note(spec)}")
-    use_amp, amp_note = options.amp_enabled(str(p["amp"]), device)
+    use_amp, amp_note = scheduling.amp_enabled(str(p["amp"]), device)
     if amp_note:
         emit("warning", message=amp_note, code="amp_needs_cuda", params={})
-    precision = options.Precision(use_amp)
+    precision = scheduling.Precision(use_amp)
     emit("setup", device=device, amp=use_amp)
     size, batch, policy = int(p["image_size"]), int(p["batch_size"]), str(p["resize"])
 
@@ -655,7 +670,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     emit("log", message=f"Augmentation: {augment.describe(techniques)}. Resize: {policy}.")
     model, head = build_model(spec, pretrained=spec["start"] != "scratch")
     mean, std = normalisation(model)
-    train_tf = augment.classification_transform(techniques, size, mean, std, options.Fit(size, policy))
+    train_tf = augment.classification_transform(techniques, size, mean, std, fitting.Fit(size, policy))
     mixes = augment.mix_settings(techniques)
     eval_tf = eval_transform(size, policy, mean, std)
     generator = torch.Generator().manual_seed(int(p["seed"]))
@@ -663,24 +678,24 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     parts = spec["parts"]
     # a resumed training goes on with the batch of the interrupted one (no new probe of the GPU)
     resumed = (
-        options.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
+        resuming.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
     )
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
 
     sampling = str(p.get("sampling", "uniform"))
-    draws = options.sample_weights([[item["label"]] for item in parts["train"]], sampling)
-    emit("log", message=options.describe_sampling(sampling, draws))
+    draws = sampling_weights.sample_weights([[item["label"]] for item in parts["train"]], sampling)
+    emit("log", message=sampling_weights.describe_sampling(sampling, draws))
     imbalance.warn(p, emit)  # balanced sampling and inverse class weights together favour rare classes twice
     loader = partial(make_loader, batch_size=batch, workers=workers, generator=generator, weights=draws)
     train_loader, val_loader = loader(parts["train"], train_tf, True), loader(parts["val"], eval_tf, False)
     model.to(device)
     optimizer = make_optimizer(spec, model, head, torch)
     counts = label_counts(parts["train"], len(classes))
-    weights = options.class_weights(counts, str(p.get("class_weights", "none")))
+    weights = sampling_weights.class_weights(counts, str(p.get("class_weights", "none")))
     if weights is not None:
         emit("log", message=f"Class weights (inverse frequency): {[round(w, 2) for w in weights]}.")
-    loss_fn = options.build_loss(
+    loss_fn = loss_functions.build_loss(
         str(p.get("loss", "cross_entropy")),
         weights,
         float(p.get("label_smoothing", 0.0)),
@@ -715,19 +730,19 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
-    updates = options.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
-    schedule = options.LrSchedule(
+    updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
+    schedule = scheduling.LrSchedule(
         optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
-    ema = options.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
+    ema = scheduling.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
     grad_clip = float(p.get("grad_clip", 0.0))
-    stepper = options.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
+    stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
-        loop = options.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
+        loop = resuming.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
         best, since_best, ran = loop["best"], int(loop["since_best"]), int(loop["epoch"])
         emit("resumed", epoch=ran)
         emit("log", message=f"Resumed after epoch {ran} of {int(p['epochs'])}.")
@@ -756,14 +771,14 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluation(truth, predicted, classes)
         schedule.end_epoch(scores[metric])
         ran = epoch
-        improved = options.improves(scores[metric], best["scores"][metric] if best else None, lower)
+        improved = scheduling.improves(scores[metric], best["scores"][metric] if best else None, lower)
         if improved:
             best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}
             since_best = 0
             save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
-        resume = options.resume_state(
+        resume = resuming.resume_state(
             optimizer,
             schedule,
             precision,

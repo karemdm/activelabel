@@ -18,9 +18,9 @@ import numpy
 import torch
 
 try:
-    from activelabel.training.workers import options
-except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
-    import options  # type: ignore[no-redef]
+    from activelabel.training.workers import run_failures
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import run_failures  # type: ignore[no-redef]
 
 
 class SpecError(ValueError):
@@ -130,7 +130,7 @@ def run(
         spec = load_spec(argv[1])
         results = train(spec)
     except Exception as exc:  # noqa: BLE001 - reported to the runner as an event
-        emit("error", message=str(exc) or type(exc).__name__, **options.coded(exc))
+        emit("error", message=str(exc) or type(exc).__name__, **run_failures.coded(exc))
         print(traceback.format_exc(), file=sys.stderr, flush=True)
         return 1
     emit("done", results=results)

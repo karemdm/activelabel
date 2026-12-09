@@ -7,6 +7,8 @@ from functools import partial
 import pytest
 from worker_loader import load_worker
 
+run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
+
 
 @pytest.fixture(scope="module")
 def common():
@@ -85,7 +87,7 @@ def test_run_ends_with_done_or_a_coded_error(common, capsys):
     out = capsys.readouterr()
     assert json.loads(out.out) == {"event": "error", "message": "bad spec"}
     assert "SpecError" in out.err
-    failure = common.options.CodedFailure("No checkpoint.", "resume_no_checkpoint")
+    failure = run_failures.CodedFailure("No checkpoint.", "resume_no_checkpoint")
     assert common.run(["w.py", "spec.json"], lambda path: {}, partial(raise_, failure)) == 1
     error = events(capsys)[0]
     assert error["event"] == "error" and error["code"] == "resume_no_checkpoint"

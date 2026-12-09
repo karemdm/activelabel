@@ -37,6 +37,14 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import options  # type: ignore[no-redef]
     from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
 
+try:
+    from activelabel.training.workers import fitting, resuming, sampling_weights, scheduling
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import fitting  # type: ignore[no-redef]
+    import resuming  # type: ignore[no-redef]
+    import sampling_weights  # type: ignore[no-redef]
+    import scheduling  # type: ignore[no-redef]
+
 METRICS = ("rmse", "mae", "r2")
 LOSSES = ("mse", "mae", "huber")
 MAX_POINTS = 2000  # predicted-vs-actual pairs kept in results.json, over all targets
@@ -347,7 +355,7 @@ def make_loader(
         num_workers=workers,
         worker_init_fn=options.seed_worker,
         generator=generator if shuffle else None,
-        drop_last=options.drop_last_batch(len(items), batch_size, shuffle),
+        drop_last=sampling_weights.drop_last_batch(len(items), batch_size, shuffle),
     )
 
 
@@ -368,7 +376,7 @@ def run_epoch(
         device: Torch device name.
         loss_fn: A :class:`MaskedLoss`.
         stats: ``(means, stds)`` of the targets, to give the values back in their own units.
-        stepper: The training steps (``options.Stepper``: optimizer, schedule, mixed precision, gradient
+        stepper: The training steps (``scheduling.Stepper``: optimizer, schedule, mixed precision, gradient
             accumulation); ``None`` evaluates without gradients.
         on_step: Called with ``(step, steps)`` after each batch (optional).
 
@@ -376,7 +384,7 @@ def run_epoch(
         ``(mean loss per image, real values per image (None where missing), predictions per image)``.
     """
     training = stepper is not None
-    amp = stepper.precision if training else options.Precision(False)
+    amp = stepper.precision if training else scheduling.Precision(False)
     means, stds = stats
     total, count = 0.0, 0
     truth: list[list[float | None]] = []
@@ -432,8 +440,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     Raises:
         SpecError: A model or size the worker cannot use.
-        options.DeviceError: The device the run asked for is not available.
-        options.CodedFailure: Nothing to resume from, or the training changed since it stopped.
+        run_failures.DeviceError: The device the run asked for is not available.
+        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
         augment.AugmentError: A technique the worker cannot apply.
         ImportError: A timm model was asked for and timm is not installed.
     """
@@ -447,10 +455,10 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     emit("setup", reproducibility=options.reproducibility(int(spec.get("seed", p["seed"])), deterministic))
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     emit("log", message=f"Device: {device}. {classification.split_folds_note(spec)}")
-    use_amp, amp_note = options.amp_enabled(str(p["amp"]), device)
+    use_amp, amp_note = scheduling.amp_enabled(str(p["amp"]), device)
     if amp_note:
         emit("warning", message=amp_note, code="amp_needs_cuda", params={})
-    precision = options.Precision(use_amp)
+    precision = scheduling.Precision(use_amp)
     emit("setup", device=device, amp=use_amp)
     size, batch, policy = int(p["image_size"]), int(p["batch_size"]), str(p["resize"])
     techniques = spec["augmentations"]
@@ -460,7 +468,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     except classification.SpecError as exc:
         raise SpecError(str(exc)) from exc
     mean, std = classification.normalisation(model)
-    train_tf = augment.classification_transform(techniques, size, mean, std, options.Fit(size, policy))
+    train_tf = augment.classification_transform(techniques, size, mean, std, fitting.Fit(size, policy))
     eval_tf = classification.eval_transform(size, policy, mean, std)
     parts = spec["parts"]
     stats = target_stats(parts["train"], len(targets))
@@ -477,7 +485,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     generator = torch.Generator().manual_seed(int(p["seed"]))
     workers = 4 if device.startswith("cuda") else 0
     resumed = (
-        options.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
+        resuming.load_resume(out / "last.pt", str(spec.get("digest") or "")) if spec.get("resume") else None
     )
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
@@ -513,19 +521,19 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     )
 
     epochs, patience = int(p["epochs"]), int(p["patience"])
-    updates = options.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
-    schedule = options.LrSchedule(
+    updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
+    schedule = scheduling.LrSchedule(
         optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
-    ema = options.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
+    ema = scheduling.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
     grad_clip = float(p.get("grad_clip", 0.0))
-    stepper = options.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
+    stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
     since_best, ran = 0, 0
     if resumed is not None:
         model.load_state_dict(resumed["state_dict"])
-        loop = options.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
+        loop = resuming.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
         best, since_best, ran = loop["best"], int(loop["since_best"]), int(loop["epoch"])
         emit("resumed", epoch=ran)
         emit("log", message=f"Resumed after epoch {ran} of {epochs}.")
@@ -555,14 +563,14 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluation(truth, predicted, targets, stats[1])
         schedule.end_epoch(scores[key])
         ran = epoch
-        improved = options.improves(scores[key], best["scores"].get(key) if best else None, lower)
+        improved = scheduling.improves(scores[key], best["scores"].get(key) if best else None, lower)
         if improved:
             best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}
             since_best = 0
             classification.save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
-        resume = options.resume_state(
+        resume = resuming.resume_state(
             optimizer,
             schedule,
             precision,

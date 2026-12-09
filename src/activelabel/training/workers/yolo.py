@@ -65,6 +65,13 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     from common import SpecError, emit, fill_rings, report_step, run  # type: ignore[no-redef]
     from rings import merge_rings  # type: ignore[no-redef]
 
+try:
+    from activelabel.training.workers import fitting, run_failures, scheduling
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import fitting  # type: ignore[no-redef]
+    import run_failures  # type: ignore[no-redef]
+    import scheduling  # type: ignore[no-redef]
+
 METRICS = ("map50_95", "map50", "accuracy", "macro_f1")
 TASKS = ("detection", "instance", "keypoints", "classification")
 #: Selection metrics of each task.
@@ -266,7 +273,7 @@ def move_point(x: float, y: float, layout: tuple[int, int, int, int], size: int)
     Args:
         x: relative abscissa in the photo.
         y: relative ordinate in the photo.
-        layout: ``(scaled width, scaled height, left, top)`` of ``options.fit_layout``.
+        layout: ``(scaled width, scaled height, left, top)`` of ``fitting.fit_layout``.
         size: side of the square input.
 
     Returns:
@@ -281,7 +288,7 @@ def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, s
 
     Args:
         obj: spec object (relative to the photo).
-        layout: ``(scaled width, scaled height, left, top)`` of ``options.fit_layout`` for the photo;
+        layout: ``(scaled width, scaled height, left, top)`` of ``fitting.fit_layout`` for the photo;
             ``None`` keeps the coordinates (the photo is not fitted).
         size: side of the square input.
 
@@ -551,8 +558,8 @@ def part_photo(item: dict[str, Any], size: int, policy: str) -> tuple[Image.Imag
         photo = ImageOps.exif_transpose(opened).convert("RGB")
     if policy == "letterbox":
         return photo, objects
-    layout = options.fit_layout(photo.width, photo.height, size, policy)
-    return options.fit_image(photo, size, policy), [move_object(o, layout, size) for o in objects]
+    layout = fitting.fit_layout(photo.width, photo.height, size, policy)
+    return fitting.fit_image(photo, size, policy), [move_object(o, layout, size) for o in objects]
 
 
 def ground_truth(
@@ -687,7 +694,7 @@ def prepare_dataset(spec: dict[str, Any], root: Path, flip_idx: list[int] | None
     """Write the Ultralytics dataset of a spec under ``root`` and return its ``data.yaml``.
 
     Photos are linked (or copied) unless the resize policy is ``stretch`` or ``center_crop``: those are
-    fitted to the square input here (``options.fit_image``) and their labels move with them. ``letterbox``
+    fitted to the square input here (``fitting.fit_image``) and their labels move with them. ``letterbox``
     is left to Ultralytics.
 
     Args:
@@ -716,8 +723,8 @@ def prepare_dataset(spec: dict[str, Any], root: Path, flip_idx: list[int] | None
             else:
                 with Image.open(source) as opened:
                     photo = ImageOps.exif_transpose(opened).convert("RGB")
-                    layout = options.fit_layout(photo.width, photo.height, size, policy)
-                    options.fit_image(photo, size, policy).save(
+                    layout = fitting.fit_layout(photo.width, photo.height, size, policy)
+                    fitting.fit_image(photo, size, policy).save(
                         root / "images" / name / f"{stem}.jpg", quality=95
                     )
                 objects = [move_object(o, layout, size) for o in objects]
@@ -758,7 +765,7 @@ def prepare_classification(
             else:
                 with Image.open(source) as opened:
                     photo = ImageOps.exif_transpose(opened).convert("RGB")
-                    options.fit_image(photo, size, policy).save(folder / f"{k:06d}.jpg", quality=95)
+                    fitting.fit_image(photo, size, policy).save(folder / f"{k:06d}.jpg", quality=95)
     return root
 
 
@@ -1013,15 +1020,15 @@ def resume_checkpoint(out: Path, digest: str, data: Path) -> Path:
         The path of the checkpoint to resume (``out/yolo/weights/last.pt``).
 
     Raises:
-        options.CodedFailure: no checkpoint (``resume_no_checkpoint``), or the training changed since it
+        run_failures.CodedFailure: no checkpoint (``resume_no_checkpoint``), or the training changed since it
             stopped (``resume_config_changed``).
     """
     last = out / "last.pt"
     state = read_state(out)
     if not last.exists() or not state:
-        raise options.CodedFailure("This run has no checkpoint to resume from.", "resume_no_checkpoint")
+        raise run_failures.CodedFailure("This run has no checkpoint to resume from.", "resume_no_checkpoint")
     if state.get("digest") != digest:
-        raise options.CodedFailure(
+        raise run_failures.CodedFailure(
             "The configuration or the data of this run changed since it stopped: start a new run.",
             "resume_config_changed",
         )
@@ -1051,9 +1058,9 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
 
     Raises:
         SpecError: ultralytics is not installed.
-        options.DeviceError: The device the run asked for is not available.
-        options.CodedFailure: Nothing to resume from, or the training changed since it stopped.
-        options.OutOfMemory: The GPU ran out of memory.
+        run_failures.DeviceError: The device the run asked for is not available.
+        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
+        run_failures.OutOfMemory: The GPU ran out of memory.
     """
     if YOLO is None:
         raise SpecError("The ultralytics package is not installed in the training environment.")
@@ -1064,7 +1071,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         settings.update({"sync": False})  # no telemetry
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
     emit("log", message=f"Device: {device}.")
-    use_amp, amp_note = options.amp_enabled(str(p["amp"]), device)
+    use_amp, amp_note = scheduling.amp_enabled(str(p["amp"]), device)
     if amp_note:
         emit("warning", message=amp_note, code="amp_needs_cuda", params={})
     accumulate = int(p.get("accumulate", 1))
@@ -1103,8 +1110,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         try:
             model.train(**args)
         except Exception as exc:
-            if options.is_out_of_memory(exc):
-                raise options.OutOfMemory(
+            if run_failures.is_out_of_memory(exc):
+                raise run_failures.OutOfMemory(
                     "The GPU ran out of memory: lower the batch size or the image size, or train on the CPU."
                 ) from None
             raise

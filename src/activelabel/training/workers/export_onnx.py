@@ -48,9 +48,9 @@ import torch
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
 try:
-    from activelabel.training.workers import options
-except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling file
-    import options  # type: ignore[no-redef]
+    from activelabel.training.workers import fitting
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    import fitting  # type: ignore[no-redef]
 
 try:
     import onnx
@@ -162,7 +162,7 @@ def onnx_metadata(checkpoint: dict[str, Any], size: int, policy: str, task: str 
     Args:
         checkpoint: The saved weights and their meta (``mean`` and ``std`` when the model normalises).
         size: Side of the square input.
-        policy: The resize policy (one of ``options.RESIZE_POLICIES``).
+        policy: The resize policy (one of ``fitting.RESIZE_POLICIES``).
         task: Kind of task (adds ``task`` and the output names when given).
 
     Returns:
@@ -358,7 +358,7 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     params = spec["build"]["params"]
     if spec["build"].get("family") == "ultralytics":
         size = int(params.get("image_size") or 640)
-        policy = str(params.get("resize") or options.LEGACY_RESIZE)
+        policy = str(params.get("resize") or fitting.LEGACY_RESIZE)
         emit(
             "log",
             message=f"exporting {spec['build']['model']} ({task}) to {fmt} with Ultralytics at {size}px",
@@ -371,7 +371,7 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     checkpoint = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
     model = load_network(spec, checkpoint)
     size = int(checkpoint.get("image_size") or params.get("image_size") or 224)
-    policy = str(checkpoint.get("resize") or options.LEGACY_RESIZE)
+    policy = str(checkpoint.get("resize") or fitting.LEGACY_RESIZE)
     emit("log", message=f"exporting {spec['build']['model']} ({task}) to {fmt} at {size}px, resize {policy}")
     module, example, axes = graph_of(model, task, size)
     metadata = onnx_metadata(checkpoint, size, policy, task)
