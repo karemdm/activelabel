@@ -68,6 +68,7 @@ class Plan:
     map_groups: int = 0
     keypoints: dict[str, Any] | None = None
     attributes: list[dict[str, Any]] = field(default_factory=list)
+    inherit: dict[str, Any] | None = None
 
     def empty_parts(self) -> list[str]:
         """Parts that were asked to have images (a share above 0) and have none (``fold`` for a fold).
@@ -113,8 +114,8 @@ class Plan:
 
         Returns:
             A JSON-ready dict with the type, options, sizes, stats, warnings, videos, empty parts,
-            number of groups, the largest K-fold, the leak report (#609) and the number of groups of the
-            similarity map (0 without a map).
+            number of groups, the largest K-fold, the leak report (#609), the number of groups of the
+            similarity map (0 without a map) and what came from the version it starts from (#975, or None).
         """
         return {
             "type": self.type,
@@ -129,6 +130,7 @@ class Plan:
             "max_kfold": self.max_kfold(),
             "leaks": self.leaks,
             "map_groups": self.map_groups,
+            "inherit": self.inherit,
         }
 
 

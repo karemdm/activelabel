@@ -2,6 +2,7 @@
 /* Step 4, Data split: the dialog that makes a new dataset version (ratios or k folds, the grouping, the seed, the live
  * preview of the split and its checks). The dialog keeps its state in one object (`nv`) that each function receives. */
 import { partBalance } from './distributions.js';
+import { baseBody, baseFields, baseVersion, inheritRows, inheritText, syncBase } from './inherit_ui.js';
 import { leakPanel } from './leaks.js';
 import { partName } from './names.js';
 import { GROUP_MODES, MAX_GROUP_CSV, MAX_SEED, MAX_NOTE, wholeNumber, kfoldSumText, realSumText } from './split_math.js';
@@ -99,6 +100,17 @@ function stage1(nv) {
       [nv.train.value, nv.val.value, nv.test.value] = [sp.train, sp.val, sp.test].map((x, i) => String(x != null ? x : [70, 20, 10][i]));
     }
   }
+  baseFields(nv);
+  applyBase(nv);
+}
+/* a version made from another one keeps its mode and its K (#975); the shares of a split stay the ones asked */
+function applyBase(nv) {
+  const o = (baseVersion(nv) || {}).options;
+  if (!o) return;
+  nv.st.mode = o.kfold ? 'kfold' : 'split';
+  if (!o.kfold) return;
+  nv.kInput.value = String(o.kfold);
+  nv.ktestInput.value = String(((o.split || {}).test) != null ? o.split.test : 10);
 }
 
 function stage2(nv) {
@@ -162,6 +174,7 @@ function stage3(nv) {
     el('div', { class: 'ds-form-grid' },
       el('div', { class: 'ds-opts' },
         el('fieldset', { class: 'field' }, el('legend', null, t('ds.tasks')), el('ul', { class: 'ds-tasks' }, ...nv.taskBoxes)),
+        nv.baseRow,
         el('fieldset', { class: 'field' }, el('legend', null, t('ds.split')),
           el('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('ds.split') }, modeOpt(nv, 'split', t('ds.mode_split')), modeOpt(nv, 'kfold', t('ds.mode_kfold'))),
           nv.modeBox),
@@ -179,6 +192,14 @@ function stage3(nv) {
   nv.dlg = el('dialog', { class: 'dialog wide ds-dialog', 'aria-label': t('ds.new_title') }, nv.form);
   [nv.seed, nv.kInput, nv.ktestInput, nv.train, nv.val, nv.test, nv.gapInput, nv.levelInput].forEach((i) => i.addEventListener('input', () => changed(nv)));
   nv.videosSel.addEventListener('change', () => changed(nv));
+  nv.lockBox.addEventListener('change', () => changed(nv));
+  nv.baseSel.addEventListener('change', () => {
+    applyBase(nv);
+    syncBase(nv);
+    nv.form.querySelector(`#ds-mode-${nv.st.mode}`).checked = true;
+    drawMode(nv);
+    changed(nv);
+  });
   /* the most folds depends on the test share: an older preview's limit must not clamp the new K (#636) */
   nv.ktestInput.addEventListener('input', () => { nv.st.maxK = null; nv.kInput.max = '10'; });
   nv.kInput.addEventListener('change', () => {
@@ -329,6 +350,7 @@ function options(nv) {
     body.split = { train: 100 - tp, val: 0, test: tp };
     body.kfold = k;
   }
+  baseBody(nv, body);
   return { body };
 }
 function showMsg(nv, text, cl = 'muted') {
@@ -393,6 +415,7 @@ function renderPreviewStage1(fm) {
     .filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code))   // said by the leak report
     .map((w) => el('li', { class: 'report-line ds-warn' }, icon('warning'), warnText(w, fm.items)));
   fm.infos = videoInfos(fm.d.warnings).map((w) => el('li', { class: 'report-line ds-info' }, icon('info'), videoText(fm.nv.fm, w, fm.d.videos)));
+  if (fm.d.inherit) fm.infos.unshift(el('li', { class: 'report-line ds-info' }, icon('info'), inheritText(fm.d.inherit)));
   fill(fm.nv.previewBox,
     el('h3', { class: 'section-title' }, t('ds.preview'), el('span', { class: 'muted' }, ` · ${tn('status.images_active', fm.total)}`)),
     partsBar(fm.items, barLabel(fm.items)),
@@ -421,6 +444,7 @@ function paint(fm) {
   fill(fm.body,
     row(fm.bgTotal > 0 ? t('ds.images_with_bg') : t('ds.images'), fm.items.map((x, i) => (fm.per[i].images != null ? fm.per[i].images : x.n)), 'strong'),
     fm.bgTotal > 0 ? row(t('ds.background'), fm.per.map((s) => s.background || 0)) : null,
+    ...inheritRows(fm.d.inherit, fm.items).map((r) => row(r.label, r.cells, 'ds-inherit')),
     fm.classRows.length ? el('tr', { class: 'sub' }, el('th', { scope: 'colgroup', colspan: String(fm.items.length + 1) }, fm.nv.cls ? t('ds.images_per_class') : t('ds.objects_per_class'))) : null,
     ...(fm.all ? fm.classRows : fm.classRows.slice(0, SHOWN)));
   const shown = (fm.all ? fm.classRows : fm.classRows.slice(0, SHOWN)).length;

@@ -117,3 +117,17 @@ def test_the_map_options_without_a_map_are_refused_with_a_code(tmp_path):
             plan(pdir, project, **options)
         assert caught.value.code == "split_no_map"
     assert plan(pdir, project).map_groups == 0
+
+
+def test_base_version_options_are_checked():
+    ok = parse_options(
+        {"split": {"train": 60, "val": 20, "test": 20}, "base_version": 2, "lock_test": False}, [1]
+    )
+    assert ok.base_version == 2 and ok.lock_test is False
+    for bad, code in (
+        ({"base_version": 0}, "base_version_range"),
+        ({"lock_test": "yes"}, "lock_test_not_bool"),
+    ):
+        with pytest.raises(CodedError) as wrong:
+            parse_options({"split": {"train": 60, "val": 20, "test": 20}, **bad}, [1])
+        assert wrong.value.code == code

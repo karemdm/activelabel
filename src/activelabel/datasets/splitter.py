@@ -13,18 +13,18 @@ from activelabel.core.storage import read_json
 from activelabel.curation.checks.issues import curation_path, load_duplicate_of
 from activelabel.curation.checks.leaks import find_leaks
 from activelabel.datasets.groups import Group, build_groups, group_bonds, map_groups
+from activelabel.datasets.inherit import Base, inherit_report, load_base, pin_groups
 from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import PARTS, DatasetOptions
 from activelabel.datasets.plan import Plan, _part_stats, _slot_warnings, regression_strata, usable_labels
 from activelabel.datasets.video_gaps import (
     _chunks,
-    _frame_no,
     _gap_ids,
     _pieces,
     _seconds,
-    _segments,
     _video_gaps,
     _video_meta,
+    video_report,
 )
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.model import is_preannotation, load_annotations
@@ -270,7 +270,12 @@ class _Placement:
 
 
 def assign(
-    groups: list[Group], fractions: dict[str, float], rng: random.Random, rest: str | None = None
+    groups: list[Group],
+    fractions: dict[str, float],
+    rng: random.Random,
+    rest: str | None = None,
+    pinned: dict[str, list[Group]] | None = None,
+    closed: tuple[str, ...] = (),
 ) -> dict[str, list[Group]]:
     """Give each group to a part: iterative stratification, rarest classes first.
 
@@ -292,11 +297,17 @@ def assign(
         rng: random generator for shuffling and for breaking ties.
         rest: the part that takes the segments of a split video that the others do not need (None, as
             in K-fold, shares every segment among the parts).
+        pinned: part name -> groups already in it (the images of a previous version, #975); the other groups
+            fill what the parts still lack.
+        closed: parts that take no other group than their pinned ones.
 
     Returns:
-        Part name -> the groups it got (every part of ``fractions`` is a key).
+        Part name -> the groups it got, pinned ones first (every part of ``fractions`` and ``pinned`` is a
+        key).
     """
-    parts = list(fractions)
+    pinned = pinned or {}
+    fractions = {**fractions, **{p: 0.0 for p in pinned if p not in fractions}}
+    parts = [p for p in fractions if p not in closed and (fractions[p] > 0 or not pinned)]
     by_video: dict[str, list[Group]] = {}
     regular: list[Group] = []
     for g in groups:
@@ -306,7 +317,10 @@ def assign(
             regular.append(g)
     for video in [v for v, segs in by_video.items() if len(segs) < 2]:
         regular += by_video.pop(video)
-    placement = _Placement(groups, fractions, rng, rest)
+    placement = _Placement(groups + [g for gs in pinned.values() for g in gs], fractions, rng, rest)
+    for part, held in pinned.items():
+        for g in held:
+            placement.put(g, part)
     for segs in sorted(by_video.values(), key=lambda s: (-sum(len(g.images) for g in s), s[0].video)):
         placement.place_video(sorted(segs, key=lambda g: g.index))
 
@@ -390,6 +404,7 @@ class _Attempt:
     foldable: int
     split: set[str]
     segment_of: dict[str, tuple[str, int]]
+    left_out: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -406,6 +421,7 @@ class _Splitter:
     shares: dict[str, float]
     test_share: float
     bonds: list[tuple[str, str]] = field(default_factory=list)
+    base: Base | None = None
 
     def smallest(self) -> float:
         """The smallest share a part asks for (a fold's with K-fold).
@@ -454,8 +470,15 @@ class _Splitter:
         folds: list[list[str]] | None = None
         foldable = len(groups)
         slots: list[tuple[dict[str, Any], list[str], float]]
+        pinned: dict[str, list[Group]] = {}
+        free: list[Group] = groups
+        left_out: list[str] = []
+        closed: tuple[str, ...] = ()
+        if self.base is not None:
+            pinned, free, left_out = pin_groups(groups, self.base, self.classes_of)
+            closed = ("test",) if self.base.lock_test else ()
         if options.kfold is None:
-            placed = assign(groups, shares, rng, rest="train")
+            placed = assign(free, shares, rng, rest="train", pinned=pinned, closed=closed)
             if test_share > 0:  # the groups K-fold would have left for its folds
                 foldable = len(
                     assign(
@@ -468,21 +491,27 @@ class _Splitter:
             parts = {p: _flatten(placed.get(p, []), position) for p in PARTS}
             slots = [({"part": p}, parts[p], options.split[p] / 100) for p in PARTS]
         else:
-            pool = groups
-            test_groups: list[Group] = []
-            if test_share > 0:
-                placed = assign(groups, {"pool": 1 - test_share, "test": test_share}, rng, rest="pool")
+            pool = free
+            test_groups: list[Group] = list(pinned.get("test", []))
+            held = [g for k, gs in pinned.items() if k.startswith("fold") for g in gs]
+            if test_share > 0 or test_groups:
+                into = {"pool": held, "test": test_groups}
+                placed = assign(free, {"pool": 1 - test_share, "test": test_share}, rng, "pool", into, closed)
                 pool, test_groups = placed["pool"], placed["test"]
-            foldable = len(pool)
-            if len(pool) < options.kfold:
+            pool = [g for g in pool if all(g is not h for h in held)]
+            foldable = len(pool) + len(held)  # the groups a previous version already put in the folds count
+            if foldable < options.kfold:
                 raise CodedError(
                     "kfold_too_few_groups",
-                    f"There are only {len(pool)} groups of images for {options.kfold} folds.",
-                    groups=len(pool),
+                    f"There are only {foldable} groups of images for {options.kfold} folds.",
+                    groups=foldable,
                     folds=options.kfold,
                 )
             k_share = (1 - test_share) / options.kfold
-            by_fold = assign(pool, {str(n): 1 / options.kfold for n in range(options.kfold)}, rng)
+            into = {str(n): pinned.get(f"fold{n}", []) for n in range(options.kfold)}
+            by_fold = assign(
+                pool, {str(n): 1 / options.kfold for n in range(options.kfold)}, rng, pinned=into
+            )
             folds = [_flatten(by_fold[str(n)], position) for n in range(options.kfold)]
             parts = {"test": _flatten(test_groups, position)}
             slots = [({"part": "test"}, parts["test"], test_share)]
@@ -500,6 +529,7 @@ class _Splitter:
             foldable,
             set(split_ids),
             segment_of,
+            left_out,
         )
 
 
@@ -572,6 +602,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
             {i: labels.get(i, []) for i in candidates}, project.classes
         )
     video_of = {i: manifest[i].video for i in manifest}
+    base = load_base(project_dir, options)
     duplicate_of = load_duplicate_of(project_dir)
     on_map = map_groups(project_dir)
     uses_map = options.group_by == "cluster" or options.balance_map
@@ -612,11 +643,23 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         ]
 
     big: set[str] = set()
-    grouped = options.group_by != "none"  # a task or a map group holds whole videos: none is cut
+    grouped = (
+        options.group_by != "none" or base is not None
+    )  # whole videos: a group, or the parts of a version
     if options.videos == "auto" and targets and not grouped:
         big = {v for v, ids in frames_of.items() if len(ids) >= MIN_SPLIT_FRAMES and len(ids) > min(targets)}
     splitter = _Splitter(
-        options, candidates, position, balance, video_of, duplicate_of, frames_of, shares, test_share, bonds
+        options,
+        candidates,
+        position,
+        balance,
+        video_of,
+        duplicate_of,
+        frames_of,
+        shares,
+        test_share,
+        bonds,
+        base,
     )
     final: _Attempt | None
     try:
@@ -680,52 +723,22 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     parts_wanted = sum(share > 0 for _, _, share in slots)
     for key, ids, share in slots:
         warnings += _slot_warnings(
-            key, ids, share, total - len(dropped), final.biggest, ordered, labels, on_images, parts_wanted
+            key,
+            ids,
+            share,
+            total - len(dropped) - len(final.left_out),
+            final.biggest,
+            ordered,
+            labels,
+            on_images,
+            parts_wanted,
         )
 
     where = {i: key for key, ids, _ in final.slots for i in ids}  # every image's part (before the gap)
-    videos: list[dict[str, Any]] = []
-    for video, ids in frames_of.items():
-        index = {i: n for n, i in enumerate(ids)}
-
-        segs = _segments(video, ids, final.segment_of, where)
-        parts_used = {tuple(key.items()) for _, key in segs}
-        cut = video in split and len(parts_used) >= 2
-        entry = {
-            "video": video,
-            "name": names.get(video, video),
-            "frames": len(ids),
-            "split": cut,
-            "segments": [
-                {
-                    **key,
-                    "first_frame": _frame_no(manifest[images[0]], index[images[0]]),
-                    "last_frame": _frame_no(manifest[images[-1]], index[images[-1]]),
-                }
-                for images, key in segs
-            ]
-            if cut
-            else [],
-            "gap": len(gap.get(video, ())),
-            "gap_seconds": round(gaps.get(video, 0.0), 3) if cut else 0.0,
-        }
-        videos.append(entry)
-        if cut:
-            spread = [p for p in ("val", "test", "fold") if any(key["part"] == p for _, key in segs)]
-            warnings.append(
-                {
-                    "code": "video_split",
-                    "video": video,
-                    "name": entry["name"],
-                    "segments": len(segs),
-                    "parts": spread,
-                    "gap": entry["gap"],
-                }
-            )
-
-    shared = [v["video"] for v in videos if v["split"]]
-    if shared:  # the same scene on both sides: the scores measure seen videos, not new ones
-        warnings.append({"code": "video_parts_shared", "videos": len(shared)})
+    videos, video_warnings = video_report(
+        frames_of, manifest, names, split, final.segment_of, where, gap, gaps
+    )
+    warnings += video_warnings
     analysed = read_json(curation_path(project_dir), {}).get("duplicate_of") is not None
     if not analysed:
         warnings.append({"code": "no_curation"})
@@ -751,6 +764,11 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     if any(v["split"] for v in videos):
         stats["gap"] = len(dropped)
     used = {i for ids in parts.values() for i in ids} | {i for f in folds or [] for i in f}
+    inherit: dict[str, Any] | None = None
+    if base is not None:  # what came from the previous version, and what left it (#975)
+        slots_now = {**parts, **{f"fold{n}": f for n, f in enumerate(folds or [])}}
+        inherit, inherited = inherit_report(base, slots_now, final.left_out, manifest, set(chosen))
+        warnings += inherited
     return Plan(
         options=options,
         type=project.task.value,
@@ -768,4 +786,5 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         map_groups=len(set(on_map.values())),
         keypoints=project.keypoint_schema() if project.task is Task.KEYPOINTS else None,
         attributes=[dict(a) for a in project.attributes],
+        inherit=inherit,
     )

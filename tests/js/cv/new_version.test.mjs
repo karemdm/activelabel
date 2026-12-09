@@ -49,3 +49,37 @@ test('openNewVersion: Cancel closes the dialog and leaves nothing in the page', 
   dialog.close();
   assert.equal(document.querySelector('dialog'), null);
 });
+
+/** Opens the dialog in a project that has versions; returns the bodies of the previews asked and the dialog. */
+async function openWithVersions(versions) {
+  const real = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/preview')) bodies.push(JSON.parse(init.body));
+    const body = String(url).endsWith('/tasks') ? { tasks: [{ id: 't1', name: 'Task 1', active: 5, images: 5, jobs: [] }] } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const fm = {
+    projectId: 3, ctx: { project: { id: 3, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [] }, versions,
+    reload: async () => {}, showTab: () => {}, page: {}, node: document.body,
+  };
+  try {
+    await openNewVersion(fm, document.body, null);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  } finally {
+    globalThis.fetch = real;
+  }
+  return { bodies, dialog: document.querySelector('dialog') };
+}
+
+test('openNewVersion: starts from the latest version, with its mode and K and the test locked (#975)', async () => {
+  const { bodies, dialog } = await openWithVersions([{ version: 2, options: { kfold: 4, split: { train: 80, val: 0, test: 20 } } }]);
+  assert.equal(dialog.querySelector('#ds-base').value, '2');
+  assert.equal(dialog.querySelector('#ds-mode-kfold').checked, true);
+  assert.equal(dialog.querySelector('#ds-k').value, '4');
+  const last = bodies[bodies.length - 1];
+  assert.equal(last.base_version, 2);
+  assert.equal(last.lock_test, true);
+  assert.equal(last.kfold, 4);
+  dialog.querySelector('form').parentElement.close();
+});

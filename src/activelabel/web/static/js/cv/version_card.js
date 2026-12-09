@@ -3,6 +3,7 @@
  * checks found (warnings in a few groups), the split it really got and the actions of the card. */
 import { partBalance } from './distributions.js';
 import { exportRow } from './export.js';
+import { inheritBadge, inheritText } from './inherit_ui.js';
 import { leakPanel } from './leaks.js';
 import { FOLD_COLOURS, partName, taskBadge } from './names.js';
 import { driftReason, staleCount, sharesOf, sharesRounded } from './split_math.js';
@@ -18,7 +19,7 @@ const WARN_GROUP = {
   labels_without_geometry: 'labels', multiple_classes: 'labels', keypoints_count_mismatch: 'labels',
   classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
   split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks',
-  group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups',
+  group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups', inherit_removed: 'size', inherit_left_out: 'size',
 };
 
 export function isClassification(fm) {
@@ -240,6 +241,12 @@ export function warnText(w, items, short = false) {
     const list = (w.examples || []).slice(0, 6).join(', ') + ((w.count || 0) > 6 ? ` (+${w.count - 6})` : '');
     return short ? tn('ds.b_group_csv_unknown', w.count || 0, { n: num(w.count || 0) }) : tn('ds.w_group_csv_unknown', w.count || 0, { n: num(w.count || 0), list });
   }
+  if (code === 'inherit_removed') {   // images of the previous version that left their part (#975)
+    const n = (w.excluded || 0) + (w.unlabelled || 0) + (w.other || 0);
+    const vars = { n: num(n), version: num(w.version), excluded: num(w.excluded || 0), unlabelled: num(w.unlabelled || 0), other: num(w.other || 0) };
+    return tn(`ds.${short ? 'b' : 'w'}_inherit_removed`, n, vars);
+  }
+  if (code === 'inherit_left_out') return tn(`ds.${short ? 'b' : 'w'}_inherit_left_out`, w.images || 0, { n: num(w.images || 0), version: num(w.version) });
   if (/drift|group/.test(code)) {
     const total = totalOf(items);
     const real = total > 0 ? pctsOf(items).join('/') : items.map(() => 0).join('/');
@@ -281,6 +288,7 @@ export function versionCard(fm, v, lead = false) {
   const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(fm, w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
   const grouping = (v.options || {}).group_by;
   if (grouping && grouping !== 'none') infoBadges.push(el('li', { class: 'ds-badge' }, t(`ds.b_group_${grouping}`)));
+  if (v.inherit) infoBadges.push(el('li', { class: 'ds-badge', title: inheritText(v.inherit) }, inheritBadge(v.inherit)));
   if ((v.options || {}).balance_map) infoBadges.push(el('li', { class: 'ds-badge' }, t('ds.b_balance_map')));
   if (v.leaks && !(v.leaks.pairs > 0) && !((v.leaks.groups || {}).count > 0)) infoBadges.push(el('li', { class: 'ds-badge', title: t('leaks.checked', { list: (v.leaks.checked || []).map((k) => t(`leaks.kind_${k}`)).join(', ') }) }, icon('check', 14), t('leaks.badge_none')));
   const id = `ds-v${v.version}`;
