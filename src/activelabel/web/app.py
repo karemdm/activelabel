@@ -63,6 +63,7 @@ from activelabel.web.errors import install_error_handlers
 from activelabel.web.guard import LocalOnly
 from activelabel.web.state import AppState
 from activelabel.workspace.migrations import migrate
+from activelabel.workspace.package_import import clear_imports
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -140,6 +141,7 @@ async def _running(state: AppState) -> AsyncIterator[None]:
         cleanup_staging(state.store.dir(project.id))
     state.store.purge_trash()  # projects whose deletion Windows could not finish
     clear_exports(state.settings.workspace)  # zips of exports a previous server left behind
+    clear_imports(state.settings.workspace)  # and the unpacking of a project import that was cut short
     yield
     state.jobs.shutdown()
     state.runner.shutdown()

@@ -13,6 +13,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtDateTime, fmtMetric, num, runName, t, tr } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
 import { toastError } from '../shell/toast.js';
+import { openPackageImport } from './package_import.js';
 import { emptyState, errorState, progressBar, statusBadge } from '../shell/widgets.js';
 
 /** How many cards read their details at the same time. */
@@ -20,6 +21,8 @@ const DETAIL_READS = 3;
 
 export async function initProjects() {
   const root = document.getElementById('projects-root');
+  const importPackage = document.getElementById('import-package-btn');
+  if (importPackage) importPackage.addEventListener('click', () => openPackageImport());
   let list;
   try {
     list = await api('GET', '/projects');
