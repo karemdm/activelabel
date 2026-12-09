@@ -1,7 +1,8 @@
 """Regression values from a CSV or a JSON file: one number per target and image (#619).
 
 CSV: a header row; one column names the image (``image``, ``file``, ``filename`` or ``path``, else the first
-column) and every other column is a target. The delimiter is a comma, a semicolon or a tab (read from the
+column), a ``split`` column (the part of the image in an exported version, #962) is ignored and every other
+column is a target. The delimiter is a comma, a semicolon or a tab (read from the
 header row); a decimal comma is read when the value is quoted or the delimiter is not a comma. An empty cell
 is "no value for this target".
 
@@ -24,6 +25,8 @@ from activelabel.annotations.context import ParseContext
 from activelabel.labels.model import Label
 
 IMAGE_COLUMNS = ("image", "file", "filename", "path")
+#: Column of a CSV that is not a target: the part of each image in an exported version (#962).
+SPLIT_COLUMN = "split"
 DELIMITERS = (",", ";", "\t")
 _NUMBER = re.compile(r"^[+-]?(\d+([.,]\d*)?|[.,]\d+)([eE][+-]?\d+)?$")
 
@@ -167,7 +170,7 @@ def _parse_csv(ctx: ParseContext, text: str) -> None:
         raise ValueError("the file is empty")
     header = [c.strip() for c in rows[0]]
     column = header.index(image_key(header) or header[0])
-    targets = [(i, h) for i, h in enumerate(header) if i != column and h]
+    targets = [(i, h) for i, h in enumerate(header) if i != column and h and h.lower() != SPLIT_COLUMN]
     if not targets:
         raise ValueError("no target column")
     for row in rows[1:]:

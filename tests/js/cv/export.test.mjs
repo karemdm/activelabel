@@ -18,12 +18,13 @@ test('each task has the formats that can hold it', () => {
   assert.deepEqual(exportFormats('detection'), ['yolo', 'coco']);
   assert.deepEqual(exportFormats('keypoints'), ['yolo', 'coco']);
   assert.deepEqual(exportFormats('classification'), ['yolo']);   // COCO has no label for a whole image
-  assert.deepEqual(exportFormats('regression'), []);
+  assert.deepEqual(exportFormats('regression'), ['csv']);   // a number per image: only the CSV manifest
   assert.equal(exportUrl(3, 2, 'ab12'), '/api/projects/3/datasets/2/export/ab12');
 });
 
-test('a regression version shows no export row; the others one button per format', () => {
-  assert.equal(exportRow({ projectId: 1 }, { version: 1, type: 'regression' }), null);
+test('each version shows one button per format: CSV for regression', () => {
+  const csv = exportRow({ projectId: 1 }, { version: 1, type: 'regression' });
+  assert.deepEqual([...csv.querySelectorAll('button')].map((b) => b.textContent), ['CSV']);
   const row = exportRow({ projectId: 1 }, { version: 4, type: 'detection' });
   const buttons = [...row.querySelectorAll('button')];
   assert.deepEqual(buttons.map((b) => b.dataset.format), ['yolo', 'coco']);

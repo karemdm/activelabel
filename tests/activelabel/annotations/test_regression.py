@@ -30,6 +30,15 @@ def test_csv_with_commas_and_a_named_image_column(env):
     assert task_of(res.all_labels()) is Task.REGRESSION
 
 
+def test_the_split_column_of_an_exported_version_is_not_a_target(env):
+    """#962: the manifest of a regression export has a split column; it is read back as no target."""
+    folder, images, recs = env
+    path = write(folder, "manifest.csv", "image,Split,age\na.png,train,3.0\nsub/c.png,fold_2,\n")
+    res = parse([path], "regression", images)
+    assert res.classes == ["age"] and not res.problems
+    assert values(res, recs, "a.png") == {"age": 3.0} and values(res, recs, "sub/c.png") == {}
+
+
 def test_csv_semicolon_and_decimal_comma(env):
     folder, images, recs = env
     path = write(folder, "v.csv", "name;grade;age\na.png;7,5;30\nb.png;8;31,25\n")

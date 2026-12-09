@@ -303,7 +303,7 @@ def check_dataset_export(
     Args:
         project_id: Id of the project.
         number: Number of the dataset version.
-        format: ``yolo`` or ``coco``.
+        format: ``yolo``, ``coco`` or ``csv``.
         images: Whether the image files would be in the zip.
         state: The shared state of the application.
 
@@ -325,7 +325,7 @@ class ExportBody(BaseModel):
 def start_dataset_export(
     project_id: int, number: int, body: ExportBody, state: AppState = STATE
 ) -> dict[str, Any]:
-    """Start writing the version as a zip in YOLO or COCO format (see docs/DATASETS.md).
+    """Start writing the version as a zip in YOLO, COCO or CSV format (see docs/DATASETS.md).
 
     The version is checked first, so a refusal (a format the task cannot have, images gone from the project)
     is answered here and no job starts. The job reports the images written and can be cancelled; when it is
@@ -334,7 +334,7 @@ def start_dataset_export(
     Args:
         project_id: Id of the project.
         number: Number of the dataset version.
-        body: ``format`` (``yolo`` or ``coco``) and ``images`` (``false``: only the labels).
+        body: ``format`` (``yolo``, ``coco`` or ``csv``) and ``images`` (``false``: only the labels).
         state: The shared state of the application.
 
     Returns:
@@ -359,7 +359,7 @@ def _check(project_dir: Path, number: int, fmt: str, images: bool) -> dict[str, 
     Args:
         project_dir: Folder of the project.
         number: Number of the dataset version.
-        fmt: ``yolo`` or ``coco``.
+        fmt: ``yolo``, ``coco`` or ``csv``.
         images: Whether the image files go into the zip.
 
     Returns:
@@ -384,7 +384,7 @@ def _export_job(
     Args:
         project_dir: Folder of the project.
         number: Number of the dataset version.
-        fmt: ``yolo`` or ``coco``.
+        fmt: ``yolo``, ``coco`` or ``csv``.
         images: Whether the image files go into the zip.
         target: The zip to write.
         filename: The name the download gets.

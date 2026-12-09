@@ -237,11 +237,68 @@ def test_check_reports_groups_and_size(tmp_path):
     }
 
 
+REGRESSION = {"idade": 34.5, "altura m": 1e-05}
+
+
+def test_regression_as_csv_round_trips_with_the_split_and_the_images(tmp_path):
+    """#962: the manifest names each image, its part and its values; importing it gives the same values."""
+    names = ["a b.png", "sub dir/cão.png", "x/c.png", "y/c.png"]  # two c.png in one part: kept apart
+    project_dir, manifest, ids = _setup(tmp_path, names)
+    labels = {
+        ids[0]: [Label(t, value=v) for t, v in REGRESSION.items()],
+        ids[1]: [Label("idade", value=3.0)],  # no value of the other target: an empty cell
+        ids[2]: [Label("altura m", value=-2.25)],
+    }
+    _version(
+        project_dir,
+        "regression",
+        {"train": ids[:1], "val": ids[1:2], "test": ids[2:]},
+        labels,
+        classes=list(REGRESSION),
+    )
+    archive = tmp_path / "out.zip"
+
+    summary = export_version(project_dir, 1, "csv", archive)
+
+    assert summary["format"] == "csv" and summary["groups"] == {"train": 1, "val": 1, "test": 2}
+    text = zipfile.ZipFile(archive).read("manifest.csv").decode()
+    assert text.splitlines() == [
+        "image,split,idade,altura m",
+        "a b.png,train,34.5,1e-05",
+        "sub dir/cão.png,val,3.0,",
+        "x/c.png,test,,-2.25",
+        "y/c.png,test,,",
+    ]
+    assert {"images/train/a b.png", "images/val/sub dir/cão.png", "images/test/y/c.png"} <= set(
+        _names(archive)
+    )
+    files = [p for p in _extract(archive, tmp_path / "x") if p.suffix == ".csv"]
+    result = parse(files, "regression", manifest.active())
+    assert result.classes == list(REGRESSION) and not result.problems
+    got = {i: {lb.label: lb.value for lb in result.labels.get(i, [])} for i in ids}
+    assert got == {i: {lb.label: lb.value for lb in labels.get(i, [])} for i in ids}
+
+
+def test_a_kfold_regression_manifest_names_the_folds(tmp_path):
+    project_dir, _, ids = _setup(tmp_path, ["a.png", "b.png", "c.png"])
+    labels = {i: [Label("idade", value=float(n))] for n, i in enumerate(ids)}
+    _version(
+        project_dir, "regression", {"test": ids[2:]}, labels, classes=["idade"], folds=[ids[:1], ids[1:2]]
+    )
+    archive = tmp_path / "out.zip"
+    export_version(project_dir, 1, "csv", archive, with_images=False)
+    assert _names(archive) == ["manifest.csv"]
+    rows = zipfile.ZipFile(archive).read("manifest.csv").decode().splitlines()[1:]
+    assert rows == ["a.png,fold_1,0.0", "b.png,fold_2,1.0", "c.png,test,2.0"]
+
+
 @pytest.mark.parametrize(
     ("task", "fmt", "code"),
     [
         ("regression", "yolo", "export_regression"),
         ("regression", "coco", "export_regression"),
+        ("detection", "csv", "export_csv_regression"),
+        ("classification", "csv", "export_csv_regression"),
         ("classification", "coco", "export_coco_classification"),
         ("detection", "voc", "export_format_invalid"),
     ],
