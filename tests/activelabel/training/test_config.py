@@ -339,6 +339,13 @@ def test_each_model_keeps_its_defaults_and_drops_what_its_library_has_not_got():
     assert batches == {m: get_model(m).param("batch_size").default for m in (detector, "yolo26l")}
 
 
+def test_a_grid_of_models_gives_each_one_its_own_learning_rate():
+    """#981: a grid that varies the model and leaves the learning rate out uses each model's default."""
+    cfg = validate(_models("vgg16", "resnet18", "vgg16_bn", grid={"epochs": [1, 2]}), "classification")
+    rates = {k.model: k.effective_params()["lr"] for k in cfg.expand()}
+    assert rates == {"resnet18": 0.001, "vgg16": 0.0001, "vgg16_bn": 0.001}
+
+
 def test_models_are_inside_each_combination_and_folds_inside_each_model():
     cfg = validate(_models("resnet34", "resnet18", grid={"lr": [0.1, 0.01]}, fold="all"), "classification", 2)
     kids = cfg.children(2)

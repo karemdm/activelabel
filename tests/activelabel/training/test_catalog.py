@@ -132,6 +132,26 @@ def test_image_size_per_family(model_id, size, low, high):
     assert (spec.default, spec.min, spec.max) == (size, low, high)
 
 
+@pytest.mark.parametrize(
+    ("model_id", "lr", "flag"),
+    [
+        ("vgg11", 0.0001, True),
+        ("vgg16", 0.0001, True),
+        ("vgg19", 0.0001, True),
+        ("alexnet", 0.0001, True),
+        ("vgg16_bn", 0.001, False),
+        ("vgg11_bn", 0.001, False),
+        ("resnet18", 0.001, False),
+        ("reg_vgg16", 0.0001, False),
+    ],
+)
+def test_networks_without_batch_norm_start_at_a_lower_learning_rate(model_id, lr, flag):
+    """#981: VGG without BN and AlexNet start at 1e-4 (as ViT) and the dialog is told to warn about them."""
+    model = get_model(model_id)
+    assert model.param("lr").default == lr
+    assert model.as_dict()["no_batch_norm"] is flag
+
+
 def test_family_defaults():
     yolo = {p.name: p.default for p in get_model("yolov8n").param_specs()}
     assert (yolo["optimizer"], yolo["lr"], yolo["weight_decay"]) == ("sgd", 0.01, 0.0005)

@@ -66,3 +66,27 @@ test('openNewRun: without a dataset version it opens no dialog', async () => {
   await open({ ...ANSWERS, '/api/projects/5/datasets': { versions: [] } });
   assert.equal(document.querySelector('dialog'), null);
 });
+
+test('openNewRun: a network without batch norm warns when the learning rate goes up to 1e-3 with AdamW (#981)', async () => {
+  const LR = { name: 'lr', kind: 'float', default: 0.0001, min: 1e-6, max: 1, help: 'Learning rate' };
+  const OPT = { name: 'optimizer', kind: 'choice', default: 'adamw', choices: ['sgd', 'adam', 'adamw'], help: 'Optimizer' };
+  const saved = catalog.models;
+  catalog.models = [{ ...model('alexnet', 'torchvision'), label: 'AlexNet', no_batch_norm: true, params: [EPOCHS, LR, OPT] }];
+  try {
+    await open();
+    const note = document.getElementById('tr-lr-note');
+    assert.equal(note.hidden, true, 'the default learning rate says nothing');
+    const lr = document.getElementById('tr-p-lr');
+    lr.value = '0.001';
+    lr.dispatchEvent(new window.Event('input'));
+    assert.equal(note.hidden, false);
+    assert.match(note.textContent, /AlexNet: .*single class/);
+    const opt = document.getElementById('tr-p-optimizer');
+    opt.value = 'sgd';
+    opt.dispatchEvent(new window.Event('change'));
+    assert.equal(note.hidden, true, 'SGD at the same rate is not concerned');
+    document.querySelector('dialog[open]').close();
+  } finally {
+    catalog.models = saved;
+  }
+});

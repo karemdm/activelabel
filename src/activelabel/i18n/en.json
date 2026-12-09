@@ -1658,6 +1658,7 @@
   "tr.trainings_max_other": "Over the limit of {n} trainings: remove some variations.",
   "tr.double_compensation": "Balanced sampling and inverse class weights are both on: rare classes are drawn more often and also weigh more in the loss, so they are favoured twice and the model leans towards them. Keep one of the two unless this is meant.",
   "tr.double_compensation_some": "{n} of the {total} trainings use rebalanced sampling and inverse class weights together: they favour rare classes twice.",
+  "tr.single_class_lr": "{models}: these networks have no batch normalisation and often end up predicting a single class with Adam or AdamW at this learning rate. Their default, 0.0001, is safer.",
   "tr.near_limit_one": "Close to the limit of {n} training.",
   "tr.near_limit_other": "Close to the limit of {n} trainings.",
   "tr.count_eq": "{total} = {parts}",

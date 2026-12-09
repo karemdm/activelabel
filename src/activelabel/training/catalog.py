@@ -303,6 +303,9 @@ class ModelSpec:
             "params_m": self.params_m,
             "file_mb": self._file_mb(),
             "export_formats": list(self.export_formats),
+            # the dialog warns about Adam/AdamW at a high learning rate on these networks (#981)
+            "no_batch_norm": self.task_kind == "classification"
+            and without_batch_norm(self.arch, self.variant),
         }
 
     def _file_mb(self) -> float | None:
@@ -665,19 +668,37 @@ _LOW_LR = (
     "CaiT",
     "CoAtNet",
 )
+#: Deep networks without batch normalisation: with Adam or AdamW at 1e-3 they often settle on predicting one
+#: class, so they start at 1e-4 too and the new-run dialog warns about a higher rate (#981).
+_NO_BATCH_NORM = ("VGG", "AlexNet")
 
 
-def _classifier_defaults(arch: str, millions: float) -> dict[str, Any]:
+def without_batch_norm(arch: str, variant: str) -> bool:
+    """Whether a classification network is one of the deep ones without batch normalisation (#981).
+
+    Args:
+        arch: the architecture (``VGG``, ``AlexNet``...).
+        variant: its variant (``16``, ``16 BN``...): a ``BN`` variant has batch normalisation.
+
+    Returns:
+        True for AlexNet and the VGG variants without ``BN``.
+    """
+    return arch in _NO_BATCH_NORM and "BN" not in variant.split()
+
+
+def _classifier_defaults(arch: str, millions: float, variant: str = "") -> dict[str, Any]:
     """Per-variant defaults of a classification network: learning rate by architecture, batch by size.
 
     Args:
         arch: the architecture (``ResNet``, ``ViT``...).
         millions: its parameters, in millions.
+        variant: its variant (``16 BN``...): VGG without batch normalisation starts at a lower rate.
 
     Returns:
         The replacements for the defaults of the common parameters.
     """
-    out: dict[str, Any] = dict(_TRANSFORMER) if arch in _LOW_LR else {}
+    low = arch in _LOW_LR or without_batch_norm(arch, variant)
+    out: dict[str, Any] = dict(_TRANSFORMER) if low else {}
     if millions > 300:
         out["batch_size"] = 2
     elif millions > 100:
@@ -724,7 +745,7 @@ def _classifier(entry: tuple[str, str, str, str, float, int]) -> ModelSpec:
         _TV,
         size,
         params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _SAMPLING, _CLS_LOSS, _FOCAL_GAMMA),
-        defaults=_classifier_defaults(arch, millions),
+        defaults=_classifier_defaults(arch, millions, variant),
         limits=_classifier_limits(arch, size),
         arch=arch,
         variant=variant,
@@ -864,7 +885,7 @@ def _timm_classifier(entry: tuple[str, str, str, str, float, int, bool], taken: 
         _TIMM,
         size,
         params=(_LABEL_SMOOTHING, _CLASS_WEIGHTS, _SAMPLING, _CLS_LOSS, _FOCAL_GAMMA),
-        defaults=_classifier_defaults(arch, millions),
+        defaults=_classifier_defaults(arch, millions, variant),
         limits={"image_size": (size, size)} if fixed else {},
         arch=arch,
         variant=variant,

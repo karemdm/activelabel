@@ -15,7 +15,7 @@ import { once, openModal, returnFocus } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
 import { fmtDateTime, listSeparator, nf1, lower, parseNumber, splitNumbers, num, t, tn, tr } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
-import { PLAN_DELAY_MS, scheduleClash, startHelpText } from './new_run_rules.js';
+import { PLAN_DELAY_MS, scheduleClash, singleClassRisk, startHelpText } from './new_run_rules.js';
 import { augEntries, carryValues, drawParams, fieldText, readParam, syncAug, valueText } from './new_run_params.js';
 
 /**
@@ -107,6 +107,8 @@ function stage1(fm) {
   fm.modelNote = el('p', { class: 'hint', id: 'tr-model-note' });
   /* what a change of model did to the hyperparameters, in one line; read out by screen readers */
   fm.modelChanges = el('p', { class: 'hint tr-model-changes', id: 'tr-model-changes', role: 'status' });
+  /* VGG without BN and AlexNet with Adam/AdamW at a high learning rate (#981) */
+  fm.lrNote = el('p', { class: 'hint warn', id: 'tr-lr-note', role: 'status', hidden: true });
 }
 
 function stage2(fm) {
@@ -212,7 +214,7 @@ function stage3(fm) {
         el('div', { class: 'field' }, el('label', { for: 'tr-family' }, t('tr.family')), fm.familySel, fm.familyNote),
         fm.picker.archField,
         fm.picker.variantField,
-        el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), fm.picker.summary, fm.cpuWarning, fm.modelNote, fm.modelChanges)),
+        el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), fm.picker.summary, fm.cpuWarning, fm.modelNote, fm.modelChanges, fm.lrNote)),
       el('div', { class: 'tr-col' },
         el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), fm.startBox, fm.startHelp),
         el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), fm.modeBox, fm.modeHelp, fm.summary, fm.estimate, fm.planError, fm.planNote),
@@ -467,6 +469,7 @@ function changed(fm) {
     else { fm.summary.textContent = countText(factors, (n) => lower(paramName(n))); fm.summary.classList.add('ok'); }
   } else if (grid) fm.summary.textContent = '';
   else if (folds > 1) { fm.summary.textContent = t('tr.folds_runs', { k: folds }); fm.summary.classList.add('ok'); }
+  drawLrNote(fm, bad);
   fm.planBlocked = false;
   if (grid && !bad && !blocked) askPlan(fm); else dropPlan(fm);
   if (!grid) fm.modeHelp.textContent = folds > 1 ? t('tr.mode_single_folds_help') : t('tr.mode_single_help');   // one run per fold, not one run
@@ -479,6 +482,13 @@ function changed(fm) {
   fm.formError.hidden = true;
   if (bad) fm.advBox.open = true;  // the field with the problem must be in view
   fm.advLine.textContent = bad ? `${changedLine(fm, true)} · ${tn('tr.params_invalid', bad, { n: bad })}` : changedLine(fm);
+}
+
+/* the networks without batch normalisation that the chosen optimizer and learning rate tend to make predict one class */
+function drawLrNote(fm, bad) {
+  const risky = bad ? [] : singleClassRisk(requestBody(fm), fm.models);
+  fm.lrNote.hidden = !risky.length;
+  fill(fm.lrNote, ...(risky.length ? [icon('warning', 14), t('tr.single_class_lr', { models: risky.map(modelName).join(listSeparator()) })] : []));
 }
 
 /* "epochs 20 · batch size 8": only what is not the default; the grid lists show as they are */
