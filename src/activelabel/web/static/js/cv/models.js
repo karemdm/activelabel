@@ -251,6 +251,7 @@ function card(fm, m) {
       ...(isOwn(m) ? ownActions(fm, m) : []),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(fm, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
+      isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: `/api/projects/${fm.projectId}/models/${m.number}/package`, download: '', 'data-act': 'package', title: t('md.download_package_help') }, icon('download', 14), t('md.download_package')),
       ...(isPublic(m) || isOwn(m) ? [] : exportBlocks(fm, m)),
       busy(m) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('md.delete_aria', { n: m.number }), title: t('md.delete'), onclick: () => removeModel(fm, m) }, icon('trash', 18))),
     evaluated);
