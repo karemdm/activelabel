@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 6, Models: the saved models (from training runs, public ones and own ones sent as a file, #728), comparing the
  * chosen ones, downloading, choosing the current one and pre-annotating with one. */
+import { openBatchPredict } from './batch_predict.js';
 import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
@@ -257,6 +258,7 @@ function card(fm, m) {
       busy(m) || m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: `btn small${m.current ? ' primary' : ''}`, 'data-act': 'preannotate', onclick: () => { fm.showTab('annotations'); fm.ctx.panels.annotations.preannotateWith(m.number); } }, icon('star', 14), t('md.preannotate')),
       busy(m) || m.blocker || m.can_predict === false ? null : evaluateControl(m, fm.evals),
       busy(m) || m.blocker || m.can_predict === false ? null : ttaControl(m, fm.evals),
+      busy(m) || m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: fm.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')),
       ...(isOwn(m) ? ownActions(fm, m) : []),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(fm, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),

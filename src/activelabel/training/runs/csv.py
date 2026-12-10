@@ -66,7 +66,7 @@ def _cell(value: Any, lang: str) -> str:
     return "'" + text if text.startswith(_FORMULA_STARTS) else text
 
 
-def _write(rows: list[list[Any]], lang: str) -> bytes:
+def write_rows(rows: list[list[Any]], lang: str) -> bytes:
     """Rows as a CSV file for the language.
 
     Args:
@@ -136,7 +136,7 @@ def runs_csv(rows: list[list[Any]], lang: str) -> bytes:
         The file content.
     """
     header = [translate(f"export.runs.{column}", lang) for column in RUN_COLUMNS]
-    return _write([header, *rows], lang)
+    return write_rows([header, *rows], lang)
 
 
 def _flat(line: dict[str, Any], prefix: str = "") -> dict[str, Any]:
@@ -170,4 +170,4 @@ def metrics_csv(lines: list[dict[str, Any]], lang: str) -> bytes:
     """
     flat = [_flat(line) for line in lines]
     columns = list(dict.fromkeys(key for line in flat for key in line))
-    return _write([columns, *[[line.get(c) for c in columns] for line in flat]] if columns else [], lang)
+    return write_rows([columns, *[[line.get(c) for c in columns] for line in flat]] if columns else [], lang)

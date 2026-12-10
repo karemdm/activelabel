@@ -318,7 +318,9 @@ test('an own model card offers its settings and check, no download, and pre-anno
     const second = panel.node.querySelector('#model-2');
     assert.ok(first.querySelector('[data-act="own-settings"]') && first.querySelector('[data-act="own-check"]'));
     assert.equal(first.querySelector('[data-act="preannotate"]'), null, 'not checked: no pre-annotation yet');
+    assert.equal(first.querySelector('[data-act="batch-predict"]'), null, 'not checked: no batch prediction yet');
     assert.ok(second.querySelector('[data-act="preannotate"]'));
+    assert.ok(second.querySelector('[data-act="batch-predict"]'));
     assert.equal(second.querySelector('[data-act="own-check"]').textContent, 'Check again');
     assert.equal(panel.node.querySelector('[data-act="pt"]'), null, 'nothing to download');
   } finally {
