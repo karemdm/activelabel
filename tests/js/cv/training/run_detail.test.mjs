@@ -61,3 +61,17 @@ test('openRunDetail: a run with results shows them with its curves; a damaged on
   assert.ok(broken.dialog.querySelector('#trd-config'));
   broken.dialog.close();
 });
+
+test('openRunDetail: a run over the folds says the mean is optimistic, and that its test value is the one to trust (#980)', async () => {
+  const kids = [0, 1].map((fold) => ({ id: `c${fold}`, combo: 0, fold, status: 'done', values: { lr: 0.001 }, best: { value: 0.8 + fold / 10 } }));
+  const folds = { ...RUN, config: { ...RUN.config, mode: 'single' }, children: kids, results: { metric: 'map', val: { map: 0.85 } } };
+  const { dialog } = await open(folds);
+  assert.equal(dialog.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), en['tr.folds_optimistic']);
+  dialog.close();
+  const withTest = await open({ ...folds, results: { ...folds.results, test: { map: 0.7 } } });
+  assert.equal(withTest.dialog.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), `${en['tr.folds_optimistic']} ${en['tr.folds_test_plain']}`);
+  withTest.dialog.close();
+  const single = await open({ ...folds, children: [kids[0]] });
+  assert.equal(single.dialog.querySelector('[data-testid="tr-folds-note"]'), null);
+  single.dialog.close();
+});

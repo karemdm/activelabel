@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
 const format = await import('../../../../src/activelabel/web/static/js/cv/training/run_format.js');
-const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, datasetText, fmtDuration, durationOf, deviceOf, phaseText, percentOf } = format;
+const { replicaText, paramName, choiceName, fmtVal, fmtScore, paramText, plain, foldCount, foldsNote, datasetText, fmtDuration, durationOf, deviceOf, phaseText, percentOf } = format;
 
 const en = JSON.parse(readFileSync(new URL('../../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -79,4 +79,9 @@ test('replicaText: the mean over the seeds with the half width of its interval, 
   assert.equal(replicaText(rep, 'loss'), '');
   assert.equal(replicaText(rep, 'f1'), '');
   assert.equal(replicaText(undefined, 'accuracy'), '');
+});
+
+test('foldsNote: the mean over the folds is optimistic, and the test value went through no choice (#980)', () => {
+  assert.equal(foldsNote(), en['tr.folds_optimistic']);
+  assert.equal(foldsNote(true), `${en['tr.folds_optimistic']} ${en['tr.folds_test_plain']}`);
 });
