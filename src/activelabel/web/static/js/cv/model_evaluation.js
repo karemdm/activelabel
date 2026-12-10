@@ -29,7 +29,7 @@ export function statusText(state) {
 /**
  * What the predictions of an evaluation had to reach to count: every one of them (a detector, as in its training
  * run), or a minimum confidence. Empty for a result saved before the threshold was recorded.
- * @param {{confidence?: number}} r The result of an evaluation.
+ * @param {{confidence?: number, kind?: string}} r The result of an evaluation.
  * @returns {string} The text, or ''.
  */
 export function confidenceText(r) {
