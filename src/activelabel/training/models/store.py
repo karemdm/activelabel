@@ -26,7 +26,7 @@ from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import EXPORT_FORMATS
-from activelabel.training.models.own_models import FILES as OWN_FILE_NAMES
+from activelabel.training.models.own_files import FILES as OWN_FILE_NAMES
 from activelabel.training.runs.store import DONE, ENVIRONMENT_FILE, RunStore
 
 FORMATS = EXPORT_FORMATS
