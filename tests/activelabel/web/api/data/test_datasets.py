@@ -62,6 +62,15 @@ def test_get_without_labels_and_not_found(tmp_path):
     assert client.post("/api/projects/9/datasets/preview", json={}).status_code == 404
 
 
+def test_sizes_of_a_version_come_from_the_manifest_and_its_boxes(tmp_path):
+    """#977: the photos are 64 x 48 and each box half of each side (32 x 24 pixels)."""
+    client, _, _ = _setup(tmp_path, n=6)
+    client.post(BASE, json={"allow_empty": True})
+    sizes = client.get(f"{BASE}/1/sizes").json()
+    assert sizes == {"images": 6, "short_side": 48, "objects": 6, "object_px": 24.0, "object_scale": 0.375}
+    assert client.get(f"{BASE}/9/sizes").status_code == 404
+
+
 def test_validation_errors_are_readable(tmp_path):
     client, _, _ = _setup(tmp_path)
     for body in (

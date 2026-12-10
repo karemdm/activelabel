@@ -16,9 +16,11 @@ from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.plan import Plan
+from activelabel.datasets.size_stats import size_stats
 from activelabel.datasets.splitter import plan_split
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.exporting.version import check_export, drop_old_exports, export_version, exports_dir
+from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.store import QUEUED, RUNNING, RunStore
@@ -251,6 +253,27 @@ def get_dataset(project_id: int, number: int, state: AppState = STATE) -> dict[s
         return _store(state, project_id).get(number)
     except DatasetNotFound:
         raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+
+
+@router.get("/projects/{project_id}/datasets/{number}/sizes")
+def dataset_sizes(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
+    """Median sizes of the images and objects of a version, for the size suggestions of training (#977).
+
+    Args:
+        project_id: Id of the project.
+        number: Number of the dataset version.
+        state: The shared state of the application.
+
+    Returns:
+        See :func:`activelabel.datasets.size_stats.size_stats`.
+    """
+    store = _store(state, project_id)
+    try:
+        labels = store.read(number).get("labels") or {}
+    except DatasetNotFound:
+        raise ApiError(404, "dataset_not_found", "This dataset version does not exist.") from None
+    records = Manifest(state.store.dir(project_id)).load()
+    return size_stats({i: (r.width, r.height) for i, r in records.items()}, labels)
 
 
 @router.delete("/projects/{project_id}/datasets/{number}")

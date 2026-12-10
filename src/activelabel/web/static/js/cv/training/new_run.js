@@ -20,6 +20,7 @@ import { reviewNodes } from './review_step.js';
 import { augEntries, carryValues, drawParams, fieldText, readParam, syncAug, valueText } from './new_run_params.js';
 import { drawDrawn, readSearch, searchFields, searchSpace } from './new_run_search.js';
 import { drawReplicas, presetReplicas, readReplicas, replicaFields } from './new_run_replicas.js';
+import { sizeHintNodes, sizeHints } from './new_run_size.js';
 
 /**
  * Opens the new-run dialog: reads the catalogue, the licences and the dataset versions, then builds the form in stages.
@@ -100,7 +101,7 @@ function stage1(fm) {
   /* a version freezes its labels: say so when the labels changed afterwards (training is not blocked) */
   fm.staleNote = el('p', { class: 'ds-stale-note', id: 'tr-dataset-stale', role: 'status', hidden: true });
   fm.datasetSel.setAttribute('aria-describedby', 'tr-dataset-stale');
-  fm.datasetSel.addEventListener('change', () => { fm.st.dataset = Number(fm.datasetSel.value); drawFolds(fm); drawStale(fm); changed(fm); });
+  fm.datasetSel.addEventListener('change', () => { fm.st.dataset = Number(fm.datasetSel.value); drawFolds(fm); drawStale(fm); loadSizes(fm); changed(fm); });
   fm.foldSel.addEventListener('change', () => { fm.st.fold = fm.foldSel.value; changed(fm); });
   // family, then model (#537): only the families with a model for this project type are listed (#601); one whose
   // licence waits to be accepted (Ultralytics, AGPL-3.0) stays in the list, disabled, with the reason
@@ -117,6 +118,8 @@ function stage1(fm) {
   fm.modelChanges = el('p', { class: 'hint tr-model-changes', id: 'tr-model-changes', role: 'status' });
   /* VGG without BN and AlexNet with Adam/AdamW at a high learning rate (#981) */
   fm.lrNote = el('p', { class: 'hint warn', id: 'tr-lr-note', role: 'status', hidden: true });
+  fm.sizes = {};   // the image and object sizes of each version, for the size suggestions (#977)
+  fm.sizeNote = el('div', { class: 'tr-size-hints', 'data-testid': 'tr-size-hints', role: 'status' });
 }
 
 function stage2(fm) {
@@ -238,7 +241,7 @@ function stage3(fm) {
         el('div', { class: 'field' }, el('label', { for: 'tr-family' }, t('tr.family')), fm.familySel, fm.familyNote),
         fm.picker.archField,
         fm.picker.variantField,
-        el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), fm.picker.summary, fm.cpuWarning, fm.modelNote, fm.modelChanges, fm.lrNote)),
+        el('div', { class: 'tr-model-box' }, el('span', { class: 'sr-only' }, `${t('tr.model')}: `), fm.picker.summary, fm.cpuWarning, fm.modelNote, fm.modelChanges, fm.lrNote, fm.sizeNote)),
       el('div', { class: 'tr-col' },
         el('fieldset', { class: 'field' }, el('legend', null, t('tr.start')), fm.startBox, fm.startHelp),
         el('fieldset', { class: 'field' }, el('legend', null, t('tr.mode')), fm.modeBox, fm.modeHelp, fm.searchBox, fm.replicaBox, fm.summary, fm.estimate, fm.drawnBox, fm.planError, fm.planNote),
@@ -271,6 +274,7 @@ function stage4(fm) {
   fm.dlg.addEventListener('close', () => { dropPlan(fm); fm.dlg.remove(); returnFocus(fm.trigger, fm.opener, fm.env.node.querySelector('.ds-empty-actions .btn')); });
   drawFolds(fm);
   drawStale(fm);
+  loadSizes(fm);
   drawModel(fm);
   if (fm.presetModel) applyPreset(fm);
   document.body.appendChild(fm.dlg);
@@ -547,6 +551,7 @@ function changed(fm) {
   } else if (grid) fm.summary.textContent = '';
   else if (folds > 1) { fm.summary.textContent = t('tr.folds_runs', { k: folds }); fm.summary.classList.add('ok'); }
   drawLrNote(fm, bad);
+  drawSizeNote(fm);
   fm.planBlocked = false;
   if (grid && !bad && !blocked) askPlan(fm); else dropPlan(fm);
   if (!grid) fm.modeHelp.textContent = folds > 1 ? t('tr.mode_single_folds_help') : t('tr.mode_single_help');   // one run per fold, not one run
@@ -566,6 +571,26 @@ function drawLrNote(fm, bad) {
   const risky = bad ? [] : singleClassRisk(requestBody(fm), fm.models);
   fm.lrNote.hidden = !risky.length;
   fill(fm.lrNote, ...(risky.length ? [icon('warning', 14), t('tr.single_class_lr', { models: risky.map(modelName).join(listSeparator()) })] : []));
+}
+
+/* the sizes of the chosen version, asked once per version; without them (an older server, an error) no suggestion */
+function loadSizes(fm) {
+  const n = fm.st.dataset;
+  if (n == null || n in fm.sizes) return;
+  fm.sizes[n] = null;
+  api('GET', `/projects/${fm.env.projectId}/datasets/${n}/sizes`).then((stats) => { fm.sizes[n] = stats; drawSizeNote(fm); }).catch(() => {});
+}
+
+/* a smaller input size or tiles from the sizes of the version (#977); "Apply" fills the field */
+function drawSizeNote(fm) {
+  const m = fm.modelNow();
+  const hints = m && fm.st.mode !== 'grid' && fm.st.mode !== 'random' ? sizeHints(fm.sizes[fm.st.dataset], m.params, fm.st.vals) : [];
+  fill(fm.sizeNote, ...sizeHintNodes(hints, (h) => {
+    fm.st.vals[h.name] = String(h.value);
+    const field = /** @type {HTMLInputElement|null} */ (document.getElementById(`tr-p-${h.name}`));
+    if (field) field.value = String(h.value);
+    changed(fm);
+  }));
 }
 
 /* "epochs 20 · batch size 8": only what is not the default; the grid lists show as they are */
