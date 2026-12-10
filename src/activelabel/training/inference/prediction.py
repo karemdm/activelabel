@@ -35,7 +35,7 @@ from activelabel.training.environment.processes import (
     RunnerError,
     send_message,
 )
-from activelabel.training.environment.setup import kill_tree, remove_tree
+from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.models.own_models import blocker, effective
 from activelabel.training.models.own_models import packages as own_packages
 from activelabel.training.models.store import ModelNotFound, ModelStore

@@ -9,13 +9,14 @@ from activelabel.datasets.store import DatasetStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import setup as environment
+from activelabel.training.environment.packages import PINNED_VERSIONS, GpuInfo
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import RunStore
 from activelabel.web.api.model.training import _tail
 
 CHECK_PATH = environment.TrainingEnvironment.check_path  # the real check, which conftest.py switches off
 
-PINS = environment.PINNED_VERSIONS  # torch and torchvision count as installed only at these versions
+PINS = PINNED_VERSIONS  # torch and torchvision count as installed only at these versions
 
 RUNS = "/api/projects/1/runs"
 
@@ -242,7 +243,7 @@ def test_the_environment_says_when_a_cpu_torch_has_a_gpu_to_use(tmp_path, monkey
     monkeypatch.setattr(environment.TrainingEnvironment, "exists", lambda self: True)
     monkeypatch.setattr(environment.TrainingEnvironment, "installed", lambda self: {"torch": "2.14.1+cpu"})
     monkeypatch.setattr(
-        environment.TrainingEnvironment, "gpu", lambda self: environment.GpuInfo("RTX", "561", "12.6", 12000)
+        environment.TrainingEnvironment, "gpu", lambda self: GpuInfo("RTX", "561", "12.6", 12000)
     )
     monkeypatch.setattr(environment.TrainingEnvironment, "gpu_count", lambda self: 1)
     monkeypatch.setattr(environment.sys, "platform", "linux")

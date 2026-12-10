@@ -30,12 +30,8 @@ from activelabel.training.environment.processes import (
     worker_key,
     worker_script,
 )
-from activelabel.training.environment.setup import (
-    TrainingEnvError,
-    TrainingEnvironment,
-    kill_tree,
-    remove_tree,
-)
+from activelabel.training.environment.setup import TrainingEnvError, TrainingEnvironment
+from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.inference import tiling
 from activelabel.training.inference.export import ModelExports
 from activelabel.training.inference.prediction import Predictions

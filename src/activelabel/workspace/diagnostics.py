@@ -29,7 +29,8 @@ from typing import Any
 
 from activelabel import __version__
 from activelabel.core.server_log import LOG_DIR
-from activelabel.training.environment.setup import TrainingEnvironment, capture
+from activelabel.training.environment.setup import TrainingEnvironment
+from activelabel.training.environment.shell import capture
 from activelabel.workspace.integrity import check_project
 from activelabel.workspace.migrations import WORKSPACE_FILE
 
