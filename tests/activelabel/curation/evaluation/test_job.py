@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import uuid
 from types import SimpleNamespace
@@ -26,9 +27,11 @@ class FakeEvaluate:
     def __init__(self):
         self.calls = []
         self.recorded = []
+        self.truth = []
 
-    def __call__(self, dataset, task, model, predictions):
+    def __call__(self, dataset, task, model, predictions, truth=None):
         self.calls.append((dataset, task, model, predictions))
+        self.truth.append(truth)
         return {
             "kind": "classification",
             "images": len(predictions),
@@ -241,14 +244,28 @@ def test_images_the_worker_cannot_read_are_listed(setup):
     assert done["result"]["unreadable"][0] not in evaluate.calls[0][3]
 
 
-def test_a_keypoints_project_is_refused(setup):
+def test_a_task_the_evaluation_does_not_know_is_refused(setup, monkeypatch):
     client, state, runner, _ = setup
-    for task in (Task.KEYPOINTS,):
-        with pytest.raises(CodedError) as caught:
-            evaluation_job.start(runner, SimpleNamespace(id=1, task=task), state.store.dir(1), 1)
-        assert caught.value.code == "evaluation_task_unsupported"
-        assert caught.value.params == {"task": task.value}
+    monkeypatch.setattr(evaluation_job.evaluation_fiftyone, "TASKS", (Task.CLASSIFICATION,))
+    with pytest.raises(CodedError) as caught:
+        evaluation_job.start(runner, SimpleNamespace(id=1, task=Task.KEYPOINTS), state.store.dir(1), 1)
+    assert caught.value.code == "evaluation_task_unsupported"
+    assert caught.value.params == {"task": "keypoints"}
     assert entry(state) == {}
+
+
+def test_a_keypoints_evaluation_gets_the_poses_a_person_drew(setup):
+    """#960: the poses are measured against the annotations, not against FiftyOne's ground truth."""
+    client, state, runner, evaluate = setup
+    project = dataclasses.replace(state.project(1), task=Task.KEYPOINTS)
+    evaluation_job.start(runner, project, state.store.dir(1), 1)
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert evaluate.calls[0][1] is Task.KEYPOINTS
+    assert set(evaluate.truth[0]) >= set(evaluate.calls[0][3])
+    start(state, runner)
+    wait_for(lambda: len(evaluate.truth) == 2 and finished(state)())
+    assert evaluate.truth[1] is None  # the other tasks read the dataset
 
 
 def test_an_unknown_model_does_not_start(setup):

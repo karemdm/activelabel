@@ -21,14 +21,14 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import F, fo
-from activelabel.curation.evaluation import regression
+from activelabel.curation.evaluation import keypoints, regression
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import fields
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 
-#: Tasks the evaluation handles (keypoints have no evaluation here yet).
-TASKS = (Task.CLASSIFICATION, Task.DETECTION, Task.SEGMENTATION, Task.REGRESSION)
+#: Tasks the evaluation handles.
+TASKS = (Task.CLASSIFICATION, Task.DETECTION, Task.SEGMENTATION, Task.REGRESSION, Task.KEYPOINTS)
 #: Classes shown in the confusion matrix (the most frequent ones; the rest are summed in one extra column).
 MATRIX_CLASSES = 20
 #: Classes listed with their own metrics.
@@ -85,7 +85,7 @@ def refuse(task: Task) -> None:
         task: Task of the project.
 
     Raises:
-        CodedError: ``evaluation_task_unsupported`` for keypoints projects;
+        CodedError: ``evaluation_task_unsupported`` for a task not in :data:`TASKS`;
             ``evaluation_needs_shapely`` for a segmentation project when ``shapely`` (which FiftyOne
             compares polygons with) is not installed.
     """
@@ -246,7 +246,13 @@ def worst_images(view: Any, key: str, field: str, objects: bool) -> list[str]:
     return [str(image_id) for _, image_id in scored[:WORST_IMAGES]]
 
 
-def evaluate(dataset: Any, task: Task, model: int, predictions: dict[str, list[Label]]) -> dict[str, Any]:
+def evaluate(
+    dataset: Any,
+    task: Task,
+    model: int,
+    predictions: dict[str, list[Label]],
+    truth: dict[str, list[Label]] | None = None,
+) -> dict[str, Any]:
     """Write the predictions to the dataset, evaluate them in FiftyOne and read the results back.
 
     Args:
@@ -256,12 +262,14 @@ def evaluate(dataset: Any, task: Task, model: int, predictions: dict[str, list[L
         predictions: Image id to the labels the model predicted (each with a ``score``), only the images
             of the evaluated part that a person reviewed (an image with no objects has no ground truth
             there, and every prediction on it is a false positive).
+        truth: Image id to the objects a person drew: the poses of a keypoints evaluation
+            (:func:`_keypoints`); the other tasks read the ground truth from the dataset.
 
     Returns:
         ``{"kind", "view", "images", "metrics", "classes", "confusion", "worst", "fields"}``; ``metrics`` has
         ``precision``, ``recall``, ``f1`` and ``map`` for objects (with the counts ``tp``, ``fp`` and ``fn``),
         ``accuracy``, ``macro_f1`` for a classification. A regression has ``targets`` instead of ``classes``
-        and ``confusion`` (:func:`_regression`).
+        and ``confusion`` (:func:`_regression`); keypoints have neither (:func:`_keypoints`).
 
     Raises:
         CodedError: ``no_images_in_part`` when none of the images is in the dataset.
@@ -273,6 +281,10 @@ def evaluate(dataset: Any, task: Task, model: int, predictions: dict[str, list[L
     values = {i: label for i, label in values.items() if i in present}
     if task is Task.REGRESSION:
         return _regression(dataset, model, predictions, present)
+    if task is Task.KEYPOINTS:
+        return _keypoints(
+            dataset, model, predictions, {i: lbs for i, lbs in (truth or {}).items() if i in present}
+        )
     if not values:
         raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
     _clean(dataset, key, field)
@@ -378,4 +390,43 @@ def _regression(
         "targets": rows,
         "worst": regression.worst(scores, WORST_IMAGES),
         "fields": [field, f"{key}_errors", key],
+    }
+
+
+def _keypoints(
+    dataset: Any, model: int, predictions: dict[str, list[Label]], truth: dict[str, list[Label]]
+) -> dict[str, Any]:
+    """Measure a keypoints model's poses against the ones a person drew and write the scores (#960).
+
+    Each evaluated image gets its mean OKS in the field ``eval_m<N>`` (:mod:`keypoints`).
+
+    Args:
+        dataset: The project's FiftyOne dataset.
+        model: Number of the saved model.
+        predictions: Image id to the poses the model predicted.
+        truth: Image id to the objects a person drew, only the evaluated images that are in the dataset.
+
+    Returns:
+        ``{"kind": "keypoints", "view", "images", "metrics", "worst", "fields"}``; ``metrics`` has ``oks``
+        (the mean OKS of the poses), ``found`` (the share at OKS 0.5 or more) and ``poses``.
+
+    Raises:
+        CodedError: ``no_images_in_part`` when no evaluated image has a pose.
+    """
+    key = key_of(model)
+    scores, metrics = keypoints.evaluate_poses({i: truth[i] for i in predictions if i in truth}, predictions)
+    if not scores:
+        raise CodedError("no_images_in_part", "None of the images of this part could be evaluated.")
+    _clean(dataset, key, key)
+    dataset.add_sample_field(key, fo.FloatField)
+    dataset.set_values(key, scores, key_field="image_id")
+    view = dataset.match(F("image_id").is_in(list(scores)))
+    dataset.save_view(view_name(model), view, overwrite=True)
+    return {
+        "kind": "keypoints",
+        "view": view_name(model),
+        "images": len(scores),
+        "metrics": metrics,
+        "worst": keypoints.worst(scores, WORST_IMAGES),
+        "fields": [key],
     }

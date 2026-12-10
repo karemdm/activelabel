@@ -52,6 +52,7 @@ export function mainMetrics(result) {
     const own = m.mae != null ? [[t('tr.metric.mae'), m.mae], [t('tr.metric.rmse'), m.rmse]] : [];
     return [...own, [t('tr.metric.mae_norm'), m.mae_norm], [t('tr.metric.r2'), m.r2]];
   }
+  if (result.kind === 'keypoints') return [[t('md.eval_oks'), m.oks], [t('md.eval_found'), m.found]];   // #960
   return [[t('tr.metric.precision'), m.precision], [t('tr.metric.recall'), m.recall], [t('tr.metric.f1'), m.f1], ['mAP', m.map]];
 }
 
@@ -199,7 +200,8 @@ export function evaluationResult(m, state, ways) {
       (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
     metricCards(r),
     r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) })) : null,
-    r.kind === 'regression'
+    r.kind === 'keypoints' && r.metrics ? el('p', { class: 'muted tr-note' }, tn('md.eval_poses', r.metrics.poses || 0, { n: num(r.metrics.poses || 0) })) : null,
+    r.kind === 'keypoints' ? null : r.kind === 'regression'
       ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))
       : el('div', { class: 'md-eval-grid' }, classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind)),
     el('div', { class: 'tr-actions md-eval-actions' },
@@ -207,8 +209,8 @@ export function evaluationResult(m, state, ways) {
         ? el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-worst', onclick: () => ways.worst(worst, m.number) }, t('md.eval_worst', { n: worst.length }))
         : el('span', { class: 'muted' }, t('md.eval_no_worst')),
       fiftyoneButton(el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-open', onclick: () => ways.openApp(r, m.number) }, t('md.eval_open_fo')))),
-    r.kind === 'regression' ? el('p', { class: 'muted tr-note' }, t('md.eval_worst_regression')) : null,
-    el('p', { class: 'hint' }, t(r.kind === 'regression' ? 'md.eval_fo_hint_regression' : 'md.eval_fo_hint', { key: `eval_m${m.number}` })));
+    ['regression', 'keypoints'].includes(r.kind) ? el('p', { class: 'muted tr-note' }, t(`md.eval_worst_${r.kind}`)) : null,
+    el('p', { class: 'hint' }, t(['regression', 'keypoints'].includes(r.kind) ? `md.eval_fo_hint_${r.kind}` : 'md.eval_fo_hint', { key: `eval_m${m.number}` })));
 }
 
 /** Opens the App on the images a model was evaluated on (the saved view the job made). `page` gives {ctx, projectId, jobStarted}. */
