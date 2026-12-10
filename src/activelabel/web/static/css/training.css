@@ -109,6 +109,12 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-aug .tr-aug-set-item.wide { flex-basis: 100%; }
 .tr-aug .tr-aug-set-item input.tr-aug-num { width: 7rem; }
 .tr-aug .tr-aug-set-item input.tr-aug-pairs { width: 100%; max-width: 16rem; }
+.tr-aug-preview { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-default); }   /* #966 */
+.tr-aug-preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.tr-aug-preview-bar strong { margin-right: auto; }
+.tr-aug-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr)); gap: var(--space-2); }
+.tr-aug-shot { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); }
+.tr-aug-shot img { width: 100%; height: auto; border-radius: var(--radius-md); border: 1px solid var(--border-default); background: var(--bg-surface); }
 @media (max-width: 480px) { .tr-aug { padding: var(--space-2) var(--space-3); } }   /* phone (#524): more room for the list inside the dialog */
 .tr-aug .tr-aug-set-item .hint { margin: var(--space-1) 0 0; }
 
