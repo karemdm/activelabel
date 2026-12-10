@@ -1,0 +1,622 @@
+"""The steps of applying a plan: checks, tasks created, images sent, removed and pulled, the link saved."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from activelabel.annotate import diff as diffing
+from activelabel.annotate.base import ToolSettings
+from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
+from activelabel.jobs.jobs import Progress
+from activelabel.labels.model import Label
+from activelabel.sync import links
+from activelabel.sync.compare import _local_labels, _theirs
+from activelabel.sync.constants import (
+    ADD,
+    CHANGED_LINK,
+    CHANGED_LOCAL,
+    CHANGED_REMOTE,
+    CONFLICT,
+    GONE,
+    PULL,
+    PUSH,
+    REMOVE_LOCAL,
+    REMOVE_REMOTE,
+    RESOLVE,
+    RESTORE_LOCAL,
+    RESTORE_REMOTE,
+    SAME,
+    RemoteChanged,
+    SyncError,
+)
+from activelabel.sync.plan import FrameCounter, _choice, _link_token
+from activelabel.sync.plan_files import load_plan
+from activelabel.sync.plan_read import remote_name
+from activelabel.sync.remote import RemoteItem, RemoteProject
+from activelabel.sync.remote_import import _import_remote_task, _key_frame, _key_task, _video_of
+from activelabel.sync.renames import _rename_classes, renamed_classes
+from activelabel.workspace.projects import Project, ProjectStore
+from activelabel.workspace.tasks_store import TaskStore
+
+
+def _check_unchanged(
+    decisions: dict[str, dict[str, Any]],
+    current: dict[str, RemoteItem],
+    project: Project,
+    local: dict[str, list[Label]],
+    records: dict[str, ImageRecord],
+    ids: list[str],
+    link_items: dict[str, dict[str, Any]],
+) -> None:
+    """Check that the images to carry out still match the plan (nothing changed on either side).
+
+    Args:
+        decisions: The decisions of the plan by image id (with the hashes seen then).
+        current: The remote items as they are now, by key.
+        project: The project.
+        local: The labels of the project now, by image id.
+        records: Every image of the project by id.
+        ids: Ids of the images to check.
+        link_items: The ``items`` of the link (labels at the last sync), as when the plan was made.
+
+    Raises:
+        RemoteChanged: the item or the image changed or appeared / disappeared since the plan.
+    """
+    for image_id in ids:
+        d = decisions[image_id]
+        item = current.get(d["key"])
+        if (item is not None) != d.get("there", item is not None):
+            raise RemoteChanged(CHANGED_REMOTE, "sync_remote_changed")
+        rec = records.get(image_id)
+        mine = local.get(image_id, []) if rec is not None else []
+        entry = link_items.get(image_id)
+        theirs = (
+            _theirs(project, item.labels, mine, links.base_labels(entry) if entry else None)
+            if item is not None
+            else []
+        )
+        if item is not None and links.label_hash(theirs) != d["remote_hash"]:
+            raise RemoteChanged(CHANGED_REMOTE, "sync_remote_changed")
+        here = rec is not None and rec.status == ACTIVE
+        if here != d.get("here", here):
+            raise RemoteChanged(CHANGED_LOCAL, "sync_local_changed")
+        if rec is not None and links.label_hash(local.get(image_id, [])) != d["local_hash"]:
+            raise RemoteChanged(CHANGED_LOCAL, "sync_local_changed")
+
+
+def _ids_of(final_action: dict[str, str], *actions: str) -> list[str]:
+    """Images whose final action is one of ``actions``.
+
+    Args:
+        final_action: The action carried out, by image id.
+        *actions: The actions to look for.
+
+    Returns:
+        The ids of the images with one of those actions.
+    """
+    return [i for i, a in final_action.items() if a in actions]
+
+
+class _Run:
+    """What the steps of :func:`apply_plan` share: the plan, the project and the tool.
+
+    Attributes:
+        store: projects.
+        project_id: the project.
+        project_dir: its folder.
+        tool: ``cvat``.
+        settings: login of the tool.
+        remote: the tool's remote adapter.
+        plan: the saved plan.
+        decisions: the decisions of the plan by image id.
+        final_action: the action carried out, by image id.
+        project: the project (read again after classes are renamed).
+        manifest: images of the project.
+        records: every image of the project by id, as when the run started.
+        local: the labels of the project by image id (read again after classes are renamed).
+        warnings: the warnings of the run.
+        videos_as_images: names of imported tasks kept as images.
+        rejected: frames of imported tasks that are not readable images.
+    """
+
+    def __init__(
+        self,
+        store: ProjectStore,
+        project_id: int,
+        tool: str,
+        settings: ToolSettings,
+        remote: RemoteProject,
+        plan: dict[str, Any],
+        final_action: dict[str, str],
+    ) -> None:
+        """Read the project, its images and its labels.
+
+        Args:
+            store: projects.
+            project_id: the project.
+            tool: ``cvat``.
+            settings: login of the tool.
+            remote: the tool's remote adapter.
+            plan: the saved plan.
+            final_action: the action carried out, by image id.
+        """
+        self.store, self.project_id, self.project_dir = store, project_id, store.dir(project_id)
+        self.tool, self.settings, self.remote = tool, settings, remote
+        self.plan, self.final_action = plan, final_action
+        self.decisions: dict[str, dict[str, Any]] = plan["decisions"]
+        self.project = store.get(project_id)
+        self.manifest = Manifest(self.project_dir)
+        self.records = self.manifest.load()
+        self.local = _local_labels(self.project_dir)
+        self.warnings: list[str] = []
+        self.videos_as_images: list[str] = []
+        self.rejected: list[dict[str, str]] = []
+
+
+class _Sent:
+    """What was sent to the tool for the first time.
+
+    Attributes:
+        created: tasks created whole.
+        images: images sent (in new tasks or added).
+        labels: labels sent with them.
+        new_keys: remote key of each image added to existing tasks.
+    """
+
+    def __init__(self) -> None:
+        """Nothing sent yet."""
+        self.created = 0
+        self.images = 0
+        self.labels = 0
+        self.new_keys: dict[str, str] = {}
+
+
+def _final_actions(
+    plan: dict[str, Any], resolutions: dict[str, str], default: str | None, delete_tasks: bool
+) -> tuple[dict[str, str], int]:
+    """The action carried out for each image: the plan's, a conflict resolved, or none.
+
+    Args:
+        plan: the saved plan.
+        resolutions: ``{image_id: "local" | "remote"}``, the side chosen for each conflict.
+        default: side for the conflicts not in ``resolutions`` (None leaves them as they are).
+        delete_tasks: whether tasks deleted here are also deleted in the tool (without it their remote frames
+            are left exactly as they are).
+
+    Returns:
+        The action by image id, and how many conflicts are left as they are.
+
+    Raises:
+        SyncError: an invalid choice.
+    """
+    fallback = _choice(default, "The default")
+    decisions: dict[str, dict[str, Any]] = plan["decisions"]
+    final_action: dict[str, str] = {}
+    conflicts_left = 0
+    for image_id, d in decisions.items():
+        action = d["action"]
+        if action == CONFLICT:
+            choice = _choice(resolutions.get(image_id), "A resolution") or fallback
+            if choice is None:
+                conflicts_left += 1
+                continue
+            action = RESOLVE[d.get("kind") or "labels"][choice]
+        final_action[image_id] = action
+    planned_drop = {str(t["remote_task"]) for t in plan.get("tasks_delete") or []}
+    if not delete_tasks:
+        for image_id in [
+            i
+            for i, a in final_action.items()
+            if a == REMOVE_REMOTE and _key_task(decisions[i]["key"]) in planned_drop
+        ]:
+            del final_action[image_id]
+    return final_action, conflicts_left
+
+
+def _check_plan_holds(run: _Run, rid: str, to_create: bool) -> None:
+    """Check, before anything is written, that neither side changed since the plan was made.
+
+    Args:
+        run: the run.
+        rid: id of the remote project ("" when it is to be created).
+        to_create: the remote project is created by this run.
+
+    Raises:
+        RemoteChanged: the remote project now exists, or an item or image changed since the plan.
+    """
+    current: dict[str, RemoteItem] = {}
+    if to_create:
+        if run.remote.find(run.settings, remote_name(run.project)) is not None:
+            raise RemoteChanged(CHANGED_REMOTE, "sync_remote_changed")
+    else:
+        wanted = sorted({_key_task(d["key"]) for d in run.decisions.values() if d["key"]})
+        if wanted:
+            current = {it.key: it for it in run.remote.items(run.settings, rid, run.project.task, wanted)}
+    checked = [i for i, a in run.final_action.items() if a not in (SAME, GONE, ADD)]
+    link_now = links.get_link(run.project_dir, run.tool) or {}
+    _check_unchanged(
+        run.decisions, current, run.project, run.local, run.records, checked, link_now.get("items", {})
+    )
+    for image_id in _ids_of(run.final_action, ADD):
+        if (
+            image_id not in run.records
+            or links.label_hash(run.local.get(image_id, [])) != run.decisions[image_id]["local_hash"]
+        ):
+            raise RemoteChanged(CHANGED_LOCAL, "sync_local_changed")
+
+
+def _create_tasks(
+    run: _Run, rid: str, items: dict[str, dict[str, Any]], tmap: dict[str, Any], progress: Progress
+) -> _Sent:
+    """Create the tasks never sent: whole, in order, with jobs of job_size; excluded images as deleted frames.
+
+    Args:
+        run: the run.
+        rid: id of the remote project.
+        items: the ``items`` of the link, completed here.
+        tmap: the tasks of the link, completed here.
+        progress: progress handle of the job (checked for cancellation).
+
+    Returns:
+        What was sent.
+    """
+    sent = _Sent()
+    tasks = TaskStore(run.project_dir)
+    records, local = run.records, run.local
+    for spec in run.plan.get("tasks_create") or []:
+        progress.check()
+        task = next((t for t in tasks.load() if t.id == spec["task"]), None)
+        if task is None:
+            continue
+        ordered = [i for i in task.images if i in records]
+        uploads = [(records[i], run.manifest.file_path(records[i]), local.get(i, [])) for i in ordered]
+        rtask, keys = run.remote.add_task(
+            run.settings,
+            rid,
+            run.project,
+            task.name,
+            task.job_size,
+            uploads,
+            _video_of(run.project_dir, task),
+        )
+        hidden = [_key_frame(keys[i]) for i in ordered if i in keys and records[i].status != ACTIVE]
+        if hidden:
+            run.remote.set_frames(run.settings, rtask.id, hidden, [])
+        tmap[str(task.id)] = {
+            "remote_task": rtask.id,
+            "name": task.name,
+            "jobs": {str(j.n): j.id for j in rtask.jobs},
+        }
+        for image_id in ordered:
+            if image_id in keys:
+                removed = records[image_id].status != ACTIVE
+                if not removed:
+                    sent.images += 1
+                    sent.labels += len(local.get(image_id, []))
+                items[image_id] = links.base_entry(keys[image_id], local.get(image_id, []), removed)
+        sent.created += 1
+    return sent
+
+
+def _add_and_push(run: _Run, rid: str, push_ids: list[str], sent: _Sent) -> dict[str, str]:
+    """Add the new images to the tool's tasks and push the labels changed here.
+
+    Args:
+        run: the run.
+        rid: id of the remote project.
+        push_ids: images whose labels are pushed.
+        sent: what was sent, completed here.
+
+    Returns:
+        The remote key of each image added.
+    """
+    new_keys: dict[str, str] = {}
+    add_ids = _ids_of(run.final_action, ADD)
+    if add_ids:
+        uploads = [
+            (run.records[i], run.manifest.file_path(run.records[i]), run.local.get(i, [])) for i in add_ids
+        ]
+        new_keys = run.remote.add(run.settings, rid, run.project, uploads)
+        sent.images += len(new_keys)
+        sent.labels += sum(len(run.local.get(i, [])) for i in new_keys)
+    if push_ids:
+        changed = {run.decisions[i]["key"]: run.local.get(i, []) for i in push_ids}
+        run.remote.write(run.settings, rid, run.project, changed)
+    return new_keys
+
+
+def _remove_and_restore(run: _Run, dropping: set[str], tmap: dict[str, Any]) -> int:
+    """Remove and restore frames in the tool (not for tasks deleted whole), then delete those tasks.
+
+    Args:
+        run: the run.
+        dropping: remote tasks deleted whole.
+        tmap: the tasks of the link (the deleted ones leave it).
+
+    Returns:
+        How many tasks were deleted in the tool.
+    """
+    frames: dict[str, tuple[list[int], list[int]]] = {}
+    for image_id in _ids_of(run.final_action, REMOVE_REMOTE):
+        key = run.decisions[image_id]["key"]
+        if _key_task(key) not in dropping:
+            frames.setdefault(_key_task(key), ([], []))[0].append(_key_frame(key))
+    for image_id in _ids_of(run.final_action, RESTORE_REMOTE):
+        key = run.decisions[image_id]["key"]
+        frames.setdefault(_key_task(key), ([], []))[1].append(_key_frame(key))
+    for rtask_id, (delete, restore) in frames.items():
+        run.remote.set_frames(run.settings, rtask_id, delete, restore)
+    deleted_tasks = 0
+    for spec in run.plan.get("tasks_delete") or []:
+        if str(spec["remote_task"]) in dropping:
+            run.remote.delete_task(run.settings, str(spec["remote_task"]))
+            deleted_tasks += 1
+            tmap.pop(str(spec["task"]), None)
+    return deleted_tasks
+
+
+def _import_new_tasks(
+    run: _Run, rid: str, items: dict[str, dict[str, Any]], tmap: dict[str, Any], progress: Progress
+) -> int:
+    """Import the tasks of the tool that the project does not have yet.
+
+    Args:
+        run: the run (its ``warnings``, ``videos_as_images`` and ``rejected`` are completed).
+        rid: id of the remote project.
+        items: the ``items`` of the link, completed here.
+        tmap: the tasks of the link, completed here.
+        progress: progress handle of the job (checked for cancellation).
+
+    Returns:
+        How many tasks were imported.
+    """
+    new_tasks = run.plan.get("tasks_new") or []
+    if not new_tasks:
+        return 0
+    remote_jobs = {rt.id: {str(j.n): j.id for j in rt.jobs} for rt in run.remote.tasks(run.settings, rid)}
+    new_items = run.plan["new_items"]
+    counter = FrameCounter(progress, sum(len(new_items.get(spec["remote_task"], [])) for spec in new_tasks))
+    imported = 0
+    for spec in new_tasks:
+        progress.check()
+        imported += _import_remote_task(
+            run.store,
+            run.project_id,
+            run.tool,
+            run.settings,
+            run.remote,
+            spec,
+            new_items.get(spec["remote_task"], []),
+            items,
+            tmap,
+            remote_jobs.get(str(spec["remote_task"]), {}),
+            run.warnings,
+            counter,
+            run.videos_as_images,
+            run.rejected,
+        )
+    return imported
+
+
+def _new_base(
+    run: _Run,
+    items: dict[str, dict[str, Any]],
+    tmap: dict[str, Any],
+    new_keys: dict[str, str],
+    refreshed: dict[str, list[Label]],
+    dropping: set[str],
+    delete_tasks: bool,
+) -> tuple[dict[str, dict[str, Any]], set[str]]:
+    """The labels each linked image has on both sides now: the base of the next comparison.
+
+    Args:
+        run: the run.
+        items: the ``items`` of the link.
+        tmap: the tasks of the link (the tasks deleted here and kept in the tool are marked ``kept_remote``).
+        new_keys: remote key of each image added.
+        refreshed: tracked frames read again after the push.
+        dropping: remote tasks deleted whole.
+        delete_tasks: whether tasks deleted here were also deleted in the tool.
+
+    Returns:
+        The new ``items`` and the remote tasks whose images leave the link.
+    """
+    final = _local_labels(run.project_dir)
+    records = run.manifest.load()
+    decisions = run.decisions
+    for image_id, action in run.final_action.items():
+        key = new_keys.get(image_id, "") if action == ADD else str(decisions[image_id]["key"])
+        if not key:
+            continue
+        rec = records.get(image_id)
+        if (
+            action == SAME
+            and rec is not None
+            and links.label_hash(final.get(image_id, [])) != decisions[image_id]["local_hash"]
+        ):
+            continue  # edited here after the comparison: the old base stays, so the next plan sends it
+        removed = action in (REMOVE_LOCAL, REMOVE_REMOTE, GONE) or (
+            action == SAME and bool((items.get(image_id) or {}).get("removed"))
+        )
+        labels = (
+            final.get(image_id, []) if rec is not None else links.base_labels(items.get(image_id, {})) or []
+        )
+        items[image_id] = links.base_entry(key, labels, removed)
+    for image_id in refreshed:  # tracked frames re-read after the push: their new base
+        if image_id not in run.final_action and (items.get(image_id) or {}).get("key"):
+            items[image_id] = links.base_entry(str(items[image_id]["key"]), final.get(image_id, []))
+    for image_id, d in decisions.items():  # conflicts left as they are keep their old base
+        if image_id not in run.final_action and d["key"]:
+            items.setdefault(image_id, {"key": d["key"]})
+    if not delete_tasks:  # tasks deleted here and kept in the tool: remembered, so the next plan leaves them
+        for spec in run.plan.get("tasks_delete") or []:
+            tid = str(spec["task"])
+            if tid in tmap:
+                tmap[tid] = {**tmap[tid], "kept_remote": True}
+                dropping = {*dropping, str(spec["remote_task"])}
+    return items, dropping
+
+
+def _follow_class_renames(run: _Run, rid: str) -> list[dict[str, str]]:
+    """Rename here the classes renamed in the tool (checked again now), so they are not created again.
+
+    Args:
+        run: the run (its ``project`` and ``local`` are read again after a rename).
+        rid: id of the remote project.
+
+    Returns:
+        The renames, ``[{from, to}]``.
+    """
+    old_link = links.get_link(run.project_dir, run.tool) or {}
+    if not old_link.get("classes"):
+        return []
+    renames = renamed_classes(run.project, old_link["classes"], run.remote.classes(run.settings, rid))
+    if renames:
+        _rename_classes(run.store, run.project_id, renames)
+        run.project = run.store.get(run.project_id)
+        run.local = _local_labels(run.project_dir)
+    return renames
+
+
+def _pulled_labels(run: _Run, pull_ids: list[str]) -> dict[str, list[Label]]:
+    """The labels pulled from the tool for each image, with the predictions kept here carried over.
+
+    Args:
+        run: the run.
+        pull_ids: images whose labels are pulled.
+
+    Returns:
+        The new labels by image id.
+    """
+    remote_labels = run.plan["remote_labels"]
+    return {
+        i: links.carry_predictions(
+            run.local.get(i, []),
+            [Label.from_dict(x) for x in remote_labels.get(run.decisions[i]["key"], [])],
+        )
+        for i in pull_ids
+    }
+
+
+def _update_here(
+    run: _Run, pull_ids: list[str], new_labels: dict[str, list[Label]]
+) -> tuple[dict[str, Any], list[str], list[str]]:
+    """Write the pulled labels, exclude the images deleted in the tool and restore those restored there.
+
+    Args:
+        run: the run.
+        pull_ids: images whose labels are pulled.
+        new_labels: their new labels.
+
+    Returns:
+        The counts of the label update (``new_classes``, ``backup``, ``skipped``), the images excluded and
+        the images restored.
+    """
+    counts: dict[str, Any] = {"new_classes": [], "backup": "", "skipped": 0}
+    if pull_ids:
+        counts = diffing.apply(run.store, run.project_id, run.manifest, pull_ids, new_labels, "sync")
+    removed_here = _ids_of(run.final_action, REMOVE_LOCAL)
+    if removed_here:
+        run.manifest.set_status(removed_here, EXCLUDED, f"deleted in {run.tool}")
+    restored_here = [i for i in _ids_of(run.final_action, RESTORE_LOCAL) if i in run.records]
+    if restored_here:
+        run.manifest.set_status(restored_here, ACTIVE)
+    return counts, removed_here, restored_here
+
+
+def _save_link(
+    run: _Run,
+    info: Any,
+    rid: str,
+    kept: dict[str, Any] | None,
+    items: dict[str, dict[str, Any]],
+    tmap: dict[str, Any],
+    recorded_name: str,
+    names_open: bool,
+) -> None:
+    """Save the link of the project to the remote project, the base of the next comparison.
+
+    Args:
+        run: the run.
+        info: the remote project (``url``, ``name``).
+        rid: id of the remote project.
+        kept: the link before the run, when it was to the same remote project (else None).
+        items: the ``items`` of the link.
+        tmap: the tasks of the link.
+        recorded_name: the remote name the names were compared with ("" when they were not).
+        names_open: the names were not compared, or are still to settle: the old local name is kept.
+    """
+    if not recorded_name:  # a comparison of one task or job leaves the recorded name as it was
+        recorded_name = str(kept.get("remote_name") or "") if kept else ""
+    record = links.new_link(info.url, rid, recorded_name or info.name, items)
+    if kept and names_open:
+        if kept.get("local_name") is not None:
+            record["local_name"] = kept["local_name"]
+    else:
+        record["local_name"] = run.store.get(run.project_id).name
+    record["tasks"] = tmap
+    record["classes"] = run.remote.classes(run.settings, rid)  # to notice a class renamed there next time
+    if kept:
+        record["created"] = kept.get("created", record["created"])
+    links.save_link(run.project_dir, run.tool, record)
+
+
+def _saved_plan(project_dir: Path, plan_id: str, tool: str) -> dict[str, Any]:
+    """The saved plan, when it is still the comparison of the current link.
+
+    Args:
+        project_dir: folder of the project.
+        plan_id: the saved plan.
+        tool: ``cvat``.
+
+    Returns:
+        The plan.
+
+    Raises:
+        SyncError: ``plan_not_found``.
+        RemoteChanged: another synchronisation (or a send) ran after this comparison.
+    """
+    plan = load_plan(project_dir, plan_id)
+    if plan is None or plan.get("tool") != tool:
+        raise SyncError("This comparison no longer exists. Synchronise again.", "plan_not_found")
+    if "link" in plan and plan["link"] != _link_token(links.get_link(project_dir, tool)):
+        raise RemoteChanged(CHANGED_LINK, "sync_link_changed")
+    return plan
+
+
+def _action_counts(final_action: dict[str, str]) -> dict[str, int]:
+    """How many images each kind of action touched.
+
+    Args:
+        final_action: the action carried out, by image id.
+
+    Returns:
+        ``pulled``, ``pushed``, ``removed_remote``, ``restored_remote`` and ``unchanged``.
+    """
+    return {
+        "pulled": len(_ids_of(final_action, PULL)),
+        "pushed": len(_ids_of(final_action, PUSH)),
+        "removed_remote": len(_ids_of(final_action, REMOVE_REMOTE)),
+        "restored_remote": len(_ids_of(final_action, RESTORE_REMOTE)),
+        "unchanged": len(_ids_of(final_action, SAME, GONE)),
+    }
+
+
+def _kept_link(
+    run: _Run, rid: str
+) -> tuple[dict[str, Any] | None, dict[str, dict[str, Any]], dict[str, Any]]:
+    """The link before the run, when it is to the same remote project, and copies of its items and tasks.
+
+    Args:
+        run: the run.
+        rid: id of the remote project.
+
+    Returns:
+        The old link (None when there is none or it was to another remote project), its ``items`` and its
+        ``tasks`` (empty without it).
+    """
+    old = links.get_link(run.project_dir, run.tool)
+    if old is None or str(old["remote_id"]) != rid:
+        return None, {}, {}
+    return old, dict(old["items"]), dict(old.get("tasks", {}))
