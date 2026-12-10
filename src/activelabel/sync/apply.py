@@ -11,6 +11,7 @@ from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import links
+from activelabel.sync.compare import _local_labels, _theirs
 from activelabel.sync.constants import (
     ADD,
     CHANGED_LINK,
@@ -29,17 +30,9 @@ from activelabel.sync.constants import (
     RemoteChanged,
     SyncError,
 )
-from activelabel.sync.plan import (
-    FrameCounter,
-    _choice,
-    _info_obj,
-    _link_token,
-    _local_labels,
-    _theirs,
-    load_plan,
-    plan_file,
-    remote_name,
-)
+from activelabel.sync.plan import FrameCounter, _choice, _info_obj, _link_token
+from activelabel.sync.plan_files import load_plan, plan_file
+from activelabel.sync.plan_read import remote_name
 from activelabel.sync.remote import RemoteItem, RemoteProject
 from activelabel.sync.remote_import import _import_remote_task, _key_frame, _key_task, _video_of
 from activelabel.sync.renames import _apply_project_rename, _apply_renames, _rename_classes, renamed_classes

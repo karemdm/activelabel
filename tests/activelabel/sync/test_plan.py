@@ -10,8 +10,7 @@ from engine_cases import (
     set_remote,
 )
 
-from activelabel.sync import constants, links
-from activelabel.sync import plan as sync_plan
+from activelabel.sync import constants, links, plan_files
 
 
 def test_first_sync_creates_link_with_bases(env):
@@ -25,13 +24,13 @@ def test_first_sync_creates_link_with_bases(env):
 def test_unknown_plan(env):
     with pytest.raises(constants.SyncError):
         apply(env, "abcdef12")
-    assert sync_plan.load_plan(env.dir, "../../x") is None
+    assert plan_files.load_plan(env.dir, "../../x") is None
 
 
 def test_plan_is_saved_and_consumed(env):
     set_remote(env, "img1.png", CAT2)
     p = plan(env)
-    saved = sync_plan.load_plan(env.dir, p["plan_id"])
+    saved = plan_files.load_plan(env.dir, p["plan_id"])
     assert saved["remote_labels"] and saved["decisions"][env.ids[1]]["action"] == "pull"
     apply(env, p["plan_id"])
-    assert sync_plan.load_plan(env.dir, p["plan_id"]) is None
+    assert plan_files.load_plan(env.dir, p["plan_id"]) is None

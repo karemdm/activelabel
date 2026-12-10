@@ -20,6 +20,7 @@ from activelabel.sync import apply as sync_apply
 from activelabel.sync import links
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.cvat.remote import CvatRemote
+from activelabel.sync.plan_read import remote_name
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask
 
@@ -539,7 +540,7 @@ def video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     names = [f"clip_frame_{10 + 5 * i:06d}.jpg" for i in range(6)]
     env = make_env(tmp_path, monkeypatch, count=6, names=names, job_size=3)
     srv = env.server
-    info = srv.add_project(sync_plan.remote_name(env.project), ["cat", "dog"])
+    info = srv.add_project(remote_name(env.project), ["cat", "dog"])
     env.rid = str(info["id"])
     env.tid = srv.add_task(
         info["id"], "clip", [("clip.mp4", W, H)], segment_size=3, video={"size": 6, "start": 10, "step": 5}
@@ -687,7 +688,7 @@ def tracked_dog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parts: list[lis
     names = [f"clip_frame_{i:06d}.jpg" for i in range(6)]
     env = make_env(tmp_path, monkeypatch, Task.SEGMENTATION, count=6, names=names)
     srv = env.server
-    info = srv.add_project(sync_plan.remote_name(env.project), ["cat", "dog"])
+    info = srv.add_project(remote_name(env.project), ["cat", "dog"])
     env.rid = str(info["id"])
     env.tid = srv.add_task(info["id"], "clip", [("clip.mp4", W, H)], video={"size": 6, "start": 0, "step": 1})
     dog = env.label_id("dog")
