@@ -24,7 +24,6 @@ LONG_MODULES: set[str] = {
     "classification.py",
     "detection.py",
     "setup.py",
-    "own_models.py",
     "predict.py",
     "runner.py",
     "segmentation.py",

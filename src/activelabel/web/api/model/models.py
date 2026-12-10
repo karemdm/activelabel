@@ -25,7 +25,7 @@ from activelabel.training.catalog.public_models import (
     suggest_names,
 )
 from activelabel.training.environment.processes import RunnerError
-from activelabel.training.models import own_checks, own_models, package, package_import
+from activelabel.training.models import own_checks, own_files, own_models, package, package_import
 from activelabel.training.models.store import EXPORT_FILES, WEIGHTS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.store import RunNotFound
 from activelabel.web.core.errors import ApiError, bad_request
@@ -287,7 +287,7 @@ def add_own_model(
     try:
         name = file.filename if file is not None and file.filename else ""
         if file is not None and name:
-            fields = own_models.stage_upload(file.file, name, staging)
+            fields = own_files.stage_upload(file.file, name, staging)
             files: Path | None = staging / "files"
         elif hub.strip():
             fields, files = {"format": "hf", "hub": own_models.check_hub_id(hub)}, None
