@@ -17,7 +17,7 @@ from activelabel.labels.attributes import AttributeSpec
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.sync.cvat import api as cvat_api
-from activelabel.sync.cvat import attributes, remote
+from activelabel.sync.cvat import attributes, media, upload
 from activelabel.sync.cvat.remote import CvatRemote
 from activelabel.workspace.projects import Project
 
@@ -252,7 +252,8 @@ def cvat(monkeypatch: pytest.MonkeyPatch) -> FakeCvat:
     fake = FakeCvat()
     monkeypatch.setattr(requests, "Session", lambda: fake)
     monkeypatch.setattr(cvat_api, "_sleep", lambda s: None)
-    monkeypatch.setattr(remote, "_sleep", lambda s: None)
+    monkeypatch.setattr(media, "_sleep", lambda s: None)
+    monkeypatch.setattr(upload, "_sleep", lambda s: None)
     return fake
 
 
