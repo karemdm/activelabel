@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, HTMLElement: window.HTMLElement, FormData: window.FormData })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
+window.HTMLDialogElement.prototype.close = function close() { this.open = false; this.dispatchEvent(new window.Event('close')); };
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const mod = await import('../../../src/activelabel/web/static/js/cv/batch_predict.js');
+const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+setMessages(en, 'en');
+
+/** Replace fetch: answer each call with the next response (the last one again when none is left). */
+const fakeFetch = (answers, calls) => {
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || 'GET', body: init.body });
+    const [status, data] = answers.length > 1 ? answers.shift() : answers[0];
+    return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+  };
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const choose = (bx, count) => {
+  const files = Array.from({ length: count }, (_, k) => new window.File(['x'], `p${k}.png`, { type: 'image/png' }));
+  Object.defineProperty(bx.file, 'files', { value: files, configurable: true });
+};
+
+test('statusText: waiting, queued, running, done with the unreadable, failed and interrupted', () => {
+  assert.equal(mod.statusText(null), '');
+  assert.equal(mod.statusText({ waiting: 2 }), '2 images waiting to start.');
+  assert.equal(mod.statusText({ status: 'queued' }), en['bp.queued']);
+  assert.equal(mod.statusText({ status: 'running', done: 3, total: 9 }), 'Predicting: 3 of 9…');
+  assert.equal(mod.statusText({ status: 'running', message: 'train_env_install:torch' }), 'Installing torch…');
+  assert.equal(mod.statusText({ status: 'done', images: 1, rows: 4, unreadable: 1 }), '1 image predicted (4 rows). 1 could not be read.');
+  assert.equal(mod.statusText({ status: 'failed', error: 'boom' }), 'The prediction failed: boom');
+  assert.equal(mod.statusText({ status: 'failed', error: 'interrupted' }), en['bp.interrupted']);
+  assert.equal(mod.statusText({ status: 'cancelled' }), en['bp.cancelled']);
+});
+
+test('chunks splits the files and isActive knows the running states', () => {
+  assert.deepEqual(mod.chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  assert.equal(mod.isActive({ status: 'running' }), true);
+  assert.equal(mod.isActive({ status: 'done' }), false);
+  assert.equal(mod.isActive(null), false);
+});
+
+test('a classifier has no confidence field; a detector has one', async () => {
+  const calls = [];
+  fakeFetch([[200, { waiting: 0 }]], calls);
+  const cls = mod.openBatchPredict({ projectId: 1, model: { number: 2, task_kind: 'classification' } });
+  assert.equal(cls.dlg.querySelector('#bp-confidence'), null);
+  assert.match(cls.dlg.querySelector('h2').textContent, /model 2/);
+  cls.dlg.close();
+  const det = mod.openBatchPredict({ projectId: 1, model: { number: 3, task_kind: 'detection' } });
+  assert.ok(det.dlg.querySelector('#bp-confidence'));
+  det.dlg.close();
+  await settle();
+  assert.equal(document.querySelector('dialog'), null);
+});
+
+test('starting without files says so; with files they go in chunks, then the model and confidence', async () => {
+  const calls = [];
+  fakeFetch([[200, { waiting: 0 }]], calls);
+  const bx = mod.openBatchPredict({ projectId: 4, model: { number: 1, task_kind: 'detection' } });
+  await settle();
+  await mod.send(bx);
+  assert.equal(bx.status.textContent, en['bp.need_files']);
+  choose(bx, mod.CHUNK + 1);
+  bx.confidence.value = '0.4';
+  fakeFetch([[200, { files: 20, rejected: [] }], [200, { files: 21, rejected: ['x.txt'] }], [200, { status: 'queued', model: 1 }]], calls);
+  calls.length = 0;
+  await mod.send(bx);
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), [
+    'POST /api/projects/4/batch-predict/files', 'POST /api/projects/4/batch-predict/files', 'POST /api/projects/4/batch-predict',
+  ]);
+  assert.deepEqual(JSON.parse(calls[2].body), { model: 1, confidence: 0.4 });
+  assert.match(bx.status.textContent, /Waiting in the queue… 1 file is not an image: x.txt/);
+  assert.ok(bx.actions.querySelector('[data-act="cancel"]'));
+  assert.equal(bx.actions.querySelector('[data-act="start"]'), null);
+  assert.equal(bx.file.disabled, true);
+  bx.poller.stop();
+  bx.dlg.remove();
+});
+
+test('a finished batch offers the CSV and the delete; another model running is named', async () => {
+  const calls = [];
+  fakeFetch([[200, { status: 'done', images: 2, rows: 2, result: true }]], calls);
+  const bx = mod.openBatchPredict({ projectId: 4, model: { number: 1, task_kind: 'classification' } });
+  await settle();
+  assert.equal(bx.actions.querySelector('[data-act="csv"]').getAttribute('href'), '/api/projects/4/batch-predict/csv');
+  fakeFetch([[200, { waiting: 0, result: false }]], calls);
+  bx.actions.querySelector('[data-act="discard"]').click();
+  await settle();
+  assert.equal(calls.at(-1).method, 'DELETE');
+  assert.equal(bx.actions.querySelector('[data-act="csv"]'), null);
+  bx.state = { status: 'running', model: 5, done: 0, total: 3 };
+  mod.draw(bx);
+  assert.match(bx.actions.textContent, /Model 5 is predicting a batch/);
+  fakeFetch([[200, { status: 'cancelled', model: 5 }]], calls);
+  bx.actions.querySelector('[data-act="cancel"]').click();
+  await settle();
+  assert.equal(calls.at(-1).url, '/api/projects/4/batch-predict/cancel');
+  bx.poller.stop();
+  bx.dlg.remove();
+});
+
+test('closing with images sent but never started deletes them and focuses the button again', async () => {
+  const calls = [];
+  fakeFetch([[200, { waiting: 3 }]], calls);
+  const trigger = document.body.appendChild(document.createElement('button'));
+  const bx = mod.openBatchPredict({ projectId: 4, model: { number: 1, task_kind: 'classification' }, trigger });
+  await settle();
+  bx.dlg.close();
+  await settle();
+  assert.equal(calls.at(-1).method, 'DELETE');
+  assert.equal(document.activeElement, trigger);
+});
+
+test('an error while sending is shown', async () => {
+  const calls = [];
+  fakeFetch([[200, { waiting: 0 }]], calls);
+  const bx = mod.openBatchPredict({ projectId: 4, model: { number: 1, task_kind: 'classification' } });
+  await settle();
+  choose(bx, 1);
+  fakeFetch([[409, { code: 'batch_prediction_running', message: 'busy' }]], calls);
+  await mod.send(bx);
+  assert.equal(bx.sending, false);
+  assert.ok(bx.status.classList.contains('warn'));
+  assert.notEqual(bx.error, '');
+  bx.poller.stop();
+  bx.dlg.remove();
+});
+
+test('images sent before a refused start are deleted when the dialog closes', async () => {
+  const calls = [];
+  fakeFetch([[200, { waiting: 0 }]], calls);
+  const bx = mod.openBatchPredict({ projectId: 4, model: { number: 9, task_kind: 'classification' } });
+  await settle();
+  choose(bx, 1);
+  fakeFetch([[200, { files: 1, rejected: [] }], [404, { code: 'model_not_found', message: 'gone' }], [200, { waiting: 0 }]], calls);
+  await mod.send(bx);
+  assert.match(bx.status.textContent, /1 image waiting to start/);
+  bx.dlg.close();
+  await settle();
+  assert.equal(calls.at(-1).method, 'DELETE');
+});

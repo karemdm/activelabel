@@ -24,6 +24,11 @@ SERVER_KEYS: dict[str, str] = {
         "number name tags note status created started finished duration model start mode dataset "
         "fingerprint fold metric val test device"
     ).split()
+} | {
+    f"export.batch.{column}": "title of a column of the batch prediction CSV, written by the server"
+    for column in (
+        "file class confidence class_2 confidence_2 class_3 confidence_3 x_min y_min x_max y_max pixels"
+    ).split()
 }
 
 QUOTED = re.compile(r"['\"`]([A-Za-z0-9_]+(?:\.[A-Za-z0-9_\-]+)+)['\"`]")

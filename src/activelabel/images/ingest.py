@@ -183,7 +183,7 @@ def _is_hidden(name: str) -> bool:
     return any(p.startswith(".") or p == "__MACOSX" for p in parts) or parts[-1].lower() in IGNORED_NAMES
 
 
-def _read_image(path: Path) -> tuple[int, int, str]:
+def read_image(path: Path) -> tuple[int, int, str]:
     """Check a file with Pillow and return its displayed (EXIF-oriented) width and height and its extension.
 
     The extension comes from the content (a PNG sent as ``photo.jpg`` is stored as ``.png``).
@@ -365,7 +365,7 @@ class _Ingester:
                 self.aliases.setdefault(image_id, []).append(name)
                 return size
             try:
-                width, height, ext = _read_image(tmp)
+                width, height, ext = read_image(tmp)
             except ValueError as exc:
                 self.last_id = None
                 self.reject(name, str(exc))
