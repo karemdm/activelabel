@@ -329,3 +329,22 @@ test('a regression evaluation shows the errors of each target and its worst imag
   assert.deepEqual(shown, [[['c', 'a'], 3]]);
   assert.equal(ev.targetTable([]), null);
 });
+
+test('a keypoints evaluation shows the mean OKS, the poses and its worst images (#960)', () => {
+  setMessages({
+    'md.eval_oks': 'Mean OKS', 'md.eval_found': 'Poses found', 'md.eval_poses_other': '{n} poses',
+    'md.eval_worst_keypoints': 'Lowest OKS first', 'md.eval_fo_hint_keypoints': 'Sort by {key} (OKS)', 'md.eval_worst': 'See the worst images ({n})',
+  }, 'en');
+  const r = { ...REGRESSION, kind: 'keypoints', metrics: { oks: 0.72, found: 0.8, poses: 5 }, worst: ['b'] };
+  delete r.targets;
+  assert.deepEqual(ev.mainMetrics(r), [['Mean OKS', 0.72], ['Poses found', 0.8]]);
+  const shown = [];
+  const node = ev.evaluationResult({ number: 4 }, { status: 'done', result: r }, { worst: (ids, n) => shown.push([ids, n]) });
+  assert.match(text(node), /5 poses/);
+  assert.match(text(node), /Lowest OKS first/);
+  assert.match(text(node.querySelector('.hint')), /Sort by eval_m4 \(OKS\)/);
+  assert.equal(node.querySelector('.md-eval-classes'), null);
+  assert.equal(node.querySelector('.md-eval-matrix'), null);
+  node.querySelector('[data-act="eval-worst"]').click();
+  assert.deepEqual(shown, [[['b'], 4]]);
+});

@@ -332,7 +332,7 @@ def start(
         The model's entry in ``evaluations.json``, queued.
 
     Raises:
-        CodedError: ``evaluation_task_unsupported`` (keypoints), ``evaluation_running``,
+        CodedError: ``evaluation_task_unsupported``, ``evaluation_running``,
             ``no_dataset_version``, ``no_images_in_part``, a part or fold that does not fit the version.
         DatasetNotFound: the version does not exist.
         ModelNotFound: unknown model.
@@ -461,8 +461,10 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, model: int,
         )
         progress.check()
         _patch(project_dir, model, phase="fiftyone", done=len(items))
-        dataset = push.sync_dataset(project, Manifest(project_dir), load_annotations(project_dir))
-        result = evaluation_fiftyone.evaluate(dataset, project.task, model, events.predictions)
+        annotations = load_annotations(project_dir)
+        dataset = push.sync_dataset(project, Manifest(project_dir), annotations)
+        drawn = annotations.images if annotations and project.task is Task.KEYPOINTS else None  # poses (#960)
+        result = evaluation_fiftyone.evaluate(dataset, project.task, model, events.predictions, drawn)
         result.update(
             version=version,
             part=part,

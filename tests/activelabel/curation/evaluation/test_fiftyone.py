@@ -37,13 +37,14 @@ def test_the_names_of_the_evaluation_of_a_model():
     assert ef.prediction_field(Task.CLASSIFICATION, 3) == "eval_m3_pred"  # eval_m3 is FiftyOne's own field
 
 
-@pytest.mark.parametrize("task", [Task.KEYPOINTS])
-def test_keypoints_are_refused(task):
+def test_a_task_not_listed_is_refused(monkeypatch):
+    monkeypatch.setattr(ef, "TASKS", (Task.CLASSIFICATION,))
     with pytest.raises(CodedError) as caught:
-        ef.refuse(task)
-    assert caught.value.code == "evaluation_task_unsupported" and caught.value.params == {"task": task.value}
+        ef.refuse(Task.KEYPOINTS)
+    assert caught.value.code == "evaluation_task_unsupported" and caught.value.params == {"task": "keypoints"}
     with pytest.raises(CodedError):
-        ef.evaluate(None, task, 1, {})
+        ef.evaluate(None, Task.KEYPOINTS, 1, {})
+    ef.refuse(Task.CLASSIFICATION)
 
 
 def test_polygons_need_shapely(monkeypatch):
@@ -252,3 +253,34 @@ def test_a_deleted_model_leaves_nothing_in_the_dataset(classification):
     assert "activelabel_evaluation_m4" not in classification.list_runs()
     assert not classification.has_saved_view("evaluation m4")
     ef.forget(classification, 4)  # nothing left: no error
+
+
+POSE = [[0.2, 0.2, 2], [0.3, 0.2, 2], [0.25, 0.3, 2]]
+SHIFTED = [[x + 0.05, y, v] for x, y, v in POSE]
+
+
+@pytest.fixture
+def poses(tmp_path):
+    truth = [[Label("person", bbox=BOX, keypoints=POSE)], [Label("person", bbox=BOX, keypoints=POSE)], []]
+    dataset = make_dataset(tmp_path, Task.KEYPOINTS, truth)
+    yield dataset, {f"i{k}": labels for k, labels in enumerate(truth)}
+    dataset.delete()
+
+
+@pytest.mark.integration
+def test_poses_are_scored_by_their_mean_oks_and_the_worst_listed(poses):
+    """#960: one field with the mean OKS of each image, the lowest first among the worst."""
+    dataset, truth = poses
+    predictions = {
+        "i0": [Label("person", bbox=BOX, keypoints=POSE, score=0.9)],
+        "i1": [Label("person", bbox=BOX, keypoints=SHIFTED, score=0.9)],
+        "i2": [],
+    }
+    result = ef.evaluate(dataset, Task.KEYPOINTS, 6, predictions, truth)
+    assert result["kind"] == "keypoints" and result["images"] == 2 and result["fields"] == ["eval_m6"]
+    assert result["worst"] == ["i1"] and result["metrics"]["poses"] == 2
+    scores = dict(zip(*dataset.values(["image_id", "eval_m6"]), strict=True))
+    assert scores["i0"] == pytest.approx(1.0) and 0 < scores["i1"] < 1 and scores["i2"] is None
+    assert dataset.has_saved_view("evaluation m6")
+    with pytest.raises(CodedError):
+        ef.evaluate(dataset, Task.KEYPOINTS, 6, {"i2": []}, truth)
