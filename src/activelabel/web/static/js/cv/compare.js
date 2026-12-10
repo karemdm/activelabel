@@ -124,7 +124,7 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
   return el('section', { class: 'tr-section md-compare', id, 'aria-labelledby': `${id}-t` },
     el('h3', { id: `${id}-t`, class: 'section-title' }, title),
     groups.length ? el('p', { class: 'muted tr-note' }, help) : null,
-    cols.some(isBestFold) ? el('p', { class: 'muted tr-note cmp-kfold' }, icon('info', 14), ` ${t('cmp.kfold_note')} ${foldsNote(cols.some((c) => Object.values((resultsOf(c) || {}).test || {}).some((v) => typeof v === 'number')))}`) : null,
+    cols.some(isBestFold) ? el('p', { class: 'muted tr-note cmp-kfold' }, icon('info', 14), ` ${t('cmp.kfold_note')} ${foldsNote(cols.some((c) => Object.values((resultsOf(c) || {}).test || {}).some((v) => typeof v === 'number')), cols.filter(isBestFold).every((c) => (resultsOf(c) || {}).fold_epoch === 'last'))}`) : null,
     verdict.same ? el('p', { class: 'muted tr-note cmp-same-data' }, icon('check', 14), ` ${verdict.same}`) : null,
     warnings.length
       ? el('ul', { class: 'tr-warnings cmp-mixed' }, ...warnings.map((text) => el('li', null, icon('warning', 14), el('span', null, text))))

@@ -420,6 +420,18 @@ def test_the_best_epoch_follows_the_direction_of_the_metric(worker, tmp_path, mo
     assert worker.train(spec)["best_epoch"] == best
 
 
+def test_fold_epoch_last_keeps_the_last_epoch_with_its_values(worker, tmp_path, monkeypatch):
+    """#980: no choice by the validation; the results say which epoch was kept."""
+    pytest.importorskip("torch")
+    monkeypatch.setattr(worker, "emit", Events())
+    monkeypatch.setattr(worker, "evaluation", Scripted([0.5, 0.9, 0.4, 0.3]))
+    spec = small_spec(tmp_path, "last")
+    spec["params"] = {**spec["params"], "fold_epoch": "last"}
+    results = worker.train(spec)
+    assert results["best_epoch"] == results["epochs_run"] == spec["params"]["epochs"]
+    assert results["fold_epoch"] == "last" and results["val"]["accuracy"] == 0.4
+
+
 def test_the_training_loader_never_ends_with_one_image(worker):
     """#998: 5 images in batches of 4 left a batch of 1, which batch norm cannot train on."""
     items = [{"path": "x.png", "label": 0}] * 5

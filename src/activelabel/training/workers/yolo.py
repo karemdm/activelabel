@@ -959,7 +959,12 @@ class EpochRecorder:
             return
         scores, epoch = self._scores, trainer.epoch + 1
         self._scores, self._saved = None, False
-        improved = not self.best or scores[self.metric] > self.best["scores"][self.metric]
+        improved = scheduling.keeps(
+            scores[self.metric],
+            (self.best or {}).get("scores", {}).get(self.metric),
+            False,
+            self.spec["params"],
+        )
         shutil.copy2(trainer.last, self.out / "last.pt")
         if improved:
             self.best = {"epoch": epoch, "scores": scores}
@@ -1131,6 +1136,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         results: dict[str, Any] = {
             "metric": spec["metric"],
             "best_epoch": recorder.best["epoch"],
+            "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
             "epochs_run": recorder.ran,
             "stopped_early": recorder.ran < epochs,
             "val": {**recorder.best["scores"], "classes": classes},

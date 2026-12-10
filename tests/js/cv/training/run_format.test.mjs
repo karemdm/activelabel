@@ -84,4 +84,5 @@ test('replicaText: the mean over the seeds with the half width of its interval, 
 test('foldsNote: the mean over the folds is optimistic, and the test value went through no choice (#980)', () => {
   assert.equal(foldsNote(), en['tr.folds_optimistic']);
   assert.equal(foldsNote(true), `${en['tr.folds_optimistic']} ${en['tr.folds_test_plain']}`);
+  assert.equal(foldsNote(true, true), en['tr.folds_last']);   // each fold kept its last epoch: nothing was chosen
 });

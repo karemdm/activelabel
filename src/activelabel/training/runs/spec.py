@@ -35,7 +35,15 @@ TOP_FIELDS = ("phase", "epoch", "step", "steps", "message")
 DIGEST_SKIPS = ("output_dir", "device", "resume", "digest")
 #: Options added after runs could be resumed: at the model's default they stay out of the digest, so a run
 #: stopped before they existed still resumes.
-LATER_OPTIONS = ("accumulate", "grad_clip", "ema", "sampling", "deterministic", *TILE_PARAM_NAMES)
+LATER_OPTIONS = (
+    "accumulate",
+    "grad_clip",
+    "ema",
+    "sampling",
+    "deterministic",
+    "fold_epoch",
+    *TILE_PARAM_NAMES,
+)
 #: Statuses of a run that can be resumed.
 RESUMABLE = (FAILED, CANCELLED)
 #: Failure codes every child of a grid would meet the same way (missing or changed data, the device, no

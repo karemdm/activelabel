@@ -158,7 +158,7 @@ def test_grid_search_ranks_and_keeps_best_weights(setup):
     assert isinstance(run["alerts"], list)  # the alerts are those of the best child (see quality.py)
     assert (
         run["best_child"] == "c2"
-        and run["best"] == {"epoch": 2, "value": 0.9, "best_fold_value": 0.9}
+        and run["best"] == {"epoch": 2, "value": 0.9, "best_fold_value": 0.9, "fold_epoch": "best"}
         and run["current"] is None
     )
     results = store.results(n)

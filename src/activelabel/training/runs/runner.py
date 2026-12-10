@@ -1021,6 +1021,7 @@ class TrainingRunner(ModelExports, Predictions):
                 "epoch": best_results.get("best_epoch"),
                 "value": summary["best_value"],
                 "best_fold_value": summary["best_fold_value"],
+                "fold_epoch": best_results.get("fold_epoch", "best"),  # the epoch each training kept (#980)
             },
             best_child=best_id,
         )

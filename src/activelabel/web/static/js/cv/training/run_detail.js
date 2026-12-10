@@ -196,7 +196,7 @@ function trainingsBlock(d, r) {
     el('h3', { id: 'trd-children', class: 'section-title' }, ranked ? t('tr.ranking') : t('tr.trainings_title'),
       res.partial ? el('span', { class: 'tr-badge partial', 'data-testid': 'tr-partial' }, icon('warning', 14), t('tr.partial')) : null),
     el('p', { class: 'muted tr-note' }, ranked ? t(perCombo > 1 ? 'tr.ranking_help_folds' : 'tr.ranking_help', { k: perCombo }) : tn('tr.trainings', kids.length)),
-    perCombo > 1 ? el('p', { class: 'muted tr-note', 'data-testid': 'tr-folds-note' }, icon('info', 14), ` ${foldsNote(Object.keys(res.test || {}).length > 0)}`) : null,
+    perCombo > 1 ? el('p', { class: 'muted tr-note', 'data-testid': 'tr-folds-note' }, icon('info', 14), ` ${foldsNote(Object.keys(res.test || {}).length > 0, res.fold_epoch === 'last')}`) : null,
     res.partial ? el('p', { class: 'tr-note', 'data-testid': 'tr-partial-help' }, t('tr.partial_help')) : null,
     stopped ? el('p', { class: 'tr-form-error', role: 'status', 'data-testid': 'tr-stopped' }, icon('error', 16),
       el('span', null, tn('tr.stopped_at', notStarted, { name: childLabel(d, stopped), n: notStarted }), stopped.error ? ` ${jobFailure(stopped)}` : '')) : null,
