@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from activelabel.annotations.duplicates import add_labels
 from activelabel.annotations.models import ParseResult
 from activelabel.annotations.parsing import detect_format, parse
 from activelabel.annotations.staging import discard_staged, get_target, load_staged
-from activelabel.annotations.target import build_target
+from activelabel.annotations.target import VideoTarget, build_target
 from activelabel.annotations.validation import (
     CHANGE_TASK,
     CONVERT,
     DISCARD,
     IMPORT,
+    ValidationReport,
     to_detection,
     validate,
     without_shapes,
@@ -261,6 +263,106 @@ def apply(
     if action == DISCARD:
         discard_staged(project_dir, token)
         return {"action": DISCARD, "project_id": project_id}
+    staged = _read_staged(project_dir, manifest, token, project, action)
+    task, result = staged.task, staged.result
+    labels, converted = _converted(action, staged)
+    dropped = _drop_unusable(task, labels, project.keypoint_count() if task is project.task else None)
+    reduced = _one_per_image(task, labels)
+    canon = {c.lower(): c for c in project.classes}
+    for items in labels.values():
+        for lb in items:
+            lb.label = canon.get(lb.label.lower(), lb.label)
+    attributes = _attribute_changes(project, task, result)
+    specs = specs_of(attributes)  # the values that fit them are kept, the others dropped
+    labels = {k: [clean_label(specs, lb) for lb in v] for k, v in labels.items()}
+    new_classes = _with_new_classes(project.classes, labels.values(), result.classes)
+    check_classes(new_classes)  # before anything is written: a list the project would refuse stops the import
+
+    # read, merge and write under one lock: a review, sync or pre-annotation saved meanwhile is kept
+    with annotations_lock(project_dir):
+        existing = load_annotations(project_dir)
+        if mode in ("merge", "add") and existing is not None:
+            merged = _completed(mode, task, labels, existing)
+            # only classes of the labels that were added: a skipped image must not add its class
+            used = {lb.label.lower() for items in merged.imported for lb in items}
+            declared = [c for c in result.classes if c.lower() in used]
+            new_classes = _with_new_classes(project.classes, merged.imported, declared)
+            check_classes(new_classes)
+        else:
+            merged = _replaced(task, labels, existing, staged.target, manifest)
+        backup = make_backup(project_dir, mode) if mode != "merge" else ""
+        source = {"format": staged.fmt, "files": result.files, "imported": now(), "mode": mode}
+        save_annotations(project_dir, AnnotationSet(task, new_classes, merged.final, source))
+        changes: dict[str, Any] = {}
+        if task != project.task:
+            changes["task"] = task
+        if new_classes != project.classes:
+            changes["classes"] = new_classes
+        changes.update(_schema_changes(project, task, result, labels))
+        if attributes != project.attributes:
+            changes["attributes"] = attributes
+        updated = store.update(project_id, **changes) if changes else project
+    discard_staged(project_dir, token)
+    return {
+        "action": action,
+        "mode": mode,
+        "project_id": project_id,
+        "format": staged.fmt,
+        "task": task.value,
+        "images_imported": merged.added,  # the same number as images_added (the old name)
+        "labels_imported": merged.n_labels,
+        "images_kept": merged.kept,
+        "labels_skipped": merged.skipped,
+        "images_added": merged.added,
+        "converted": converted,
+        "classes_reduced": reduced,
+        "labels_dropped": dropped,
+        "backup": backup,
+        "classes_added": [c for c in updated.classes if c not in project.classes],
+        "class_map": _class_map(updated.classes, result.class_ids),
+        "attributes_added": [
+            a["name"] for a in attributes if a["name"] not in {b["name"] for b in project.attributes}
+        ],
+        "problems": [p.as_dict() for p in staged.report.problems],
+    }
+
+
+@dataclass
+class _Staged:
+    """The staged files of an import, parsed and validated again.
+
+    Attributes:
+        fmt: the format of the files.
+        target: the video task the files are for (None: the active images of the project).
+        result: what the files hold.
+        report: the validation of ``result`` against the project.
+        task: the task the labels are imported as.
+    """
+
+    fmt: str
+    target: VideoTarget | None
+    result: ParseResult
+    report: ValidationReport
+    task: Task
+
+
+def _read_staged(project_dir: Path, manifest: Manifest, token: str, project: Project, action: str) -> _Staged:
+    """Parse and validate the staged files again, and check that the action is one of their options.
+
+    Args:
+        project_dir: folder of the project.
+        manifest: images of the project.
+        token: staging token.
+        project: the target project.
+        action: import, change_task_and_import or convert_and_import.
+
+    Returns:
+        The parsed files, their validation and the task they are imported as.
+
+    Raises:
+        ValueError: an unknown format or task, or an action the files do not allow
+            (:class:`~activelabel.core.errors.CodedError`).
+    """
     files = load_staged(project_dir, token)
     fmt = detect_format(files)
     if fmt is None:
@@ -283,9 +385,22 @@ def apply(
     if report.inferred_task is None:
         raise ValueError("The type of these annotations could not be recognised.")
     task = Task(report.inferred_task) if action == CHANGE_TASK else project.task
+    return _Staged(fmt, target, result, report, task)
 
+
+def _converted(action: str, staged: _Staged) -> tuple[dict[str, list[Label]], int]:
+    """Copies of the labels of the files, without the ignored shapes, turned into boxes for a conversion.
+
+    Args:
+        action: the import action (``convert_and_import`` turns the labels into boxes).
+        staged: the parsed files and their validation.
+
+    Returns:
+        The labels per image and how many were converted into boxes.
+    """
     labels = {
-        k: [replace(lb) for lb in v] for k, v in without_shapes(result.labels, report.shapes_ignored).items()
+        k: [replace(lb) for lb in v]
+        for k, v in without_shapes(staged.result.labels, staged.report.shapes_ignored).items()
     }
     converted = 0
     if action == CONVERT:
@@ -293,7 +408,19 @@ def apply(
             boxes = [to_detection(lb) for lb in items]
             converted += sum(1 for b in boxes if b)
             labels[key] = [b for b in boxes if b]
-    dropped = _drop_unusable(task, labels, project.keypoint_count() if task is project.task else None)
+    return labels, converted
+
+
+def _one_per_image(task: Task, labels: dict[str, list[Label]]) -> int:
+    """Keep the first class of a classification image and the first value of each regression target.
+
+    Args:
+        task: the task of the import.
+        labels: labels per image, changed in place.
+
+    Returns:
+        How many images had more and kept only the first.
+    """
     reduced = 0
     if task is Task.CLASSIFICATION:  # one class per image: keep the first
         for key, items in labels.items():
@@ -308,104 +435,108 @@ def apply(
             if len(first) < len(items):
                 reduced += 1
             labels[key] = list(first.values())
-    canon = {c.lower(): c for c in project.classes}
-    for items in labels.values():
-        for lb in items:
-            lb.label = canon.get(lb.label.lower(), lb.label)
-    attributes = _attribute_changes(project, task, result)
-    specs = specs_of(attributes)  # the values that fit them are kept, the others dropped
-    labels = {k: [clean_label(specs, lb) for lb in v] for k, v in labels.items()}
-    new_classes = _with_new_classes(project.classes, labels.values(), result.classes)
-    check_classes(new_classes)  # before anything is written: a list the project would refuse stops the import
+    return reduced
 
-    # read, merge and write under one lock: a review, sync or pre-annotation saved meanwhile is kept
-    with annotations_lock(project_dir):
-        existing = load_annotations(project_dir)
-        kept = added = n_labels = 0
-        final: dict[str, list[Label]]
-        skipped = 0
-        if mode in ("merge", "add") and existing is not None:
-            if existing.task != task and any(existing.images.values()):
-                raise ValueError(f"Existing labels are of another task; use replace instead of {mode}.")
-            final = dict(existing.images)
-            imported: list[list[Label]] = []
-            for key, items in labels.items():
-                if final.get(key) and mode == "add":
-                    entering, left_out = add_labels(task, final[key], items)
-                    skipped += left_out
-                    if entering:
-                        final[key] = final[key] + entering
-                        added += 1
-                        n_labels += len(entering)
-                        imported.append(entering)
-                    else:
-                        kept += 1
-                elif final.get(key):
-                    kept += 1
-                elif items:
-                    final[key] = items
-                    added += 1
-                    n_labels += len(items)
-                    imported.append(items)
-                else:
-                    final.setdefault(key, [])
-            # only classes of the labels that were added: a skipped image must not add its class
-            used = {lb.label.lower() for items in imported for lb in items}
-            declared = [c for c in result.classes if c.lower() in used]
-            new_classes = _with_new_classes(project.classes, imported, declared)
-            check_classes(new_classes)
-        elif target is not None and existing is not None:
-            # the files are for one video task: only the images of that task are replaced
-            mine = {r.id for r in target.frames.values()}
-            if existing.task != task and any(v for k, v in existing.images.items() if k not in mine):
-                raise ValueError(
-                    "Other images have labels of another task; change the task of the project first."
-                )
-            final = {k: v for k, v in existing.images.items() if k not in mine}
-            final.update(labels)
-            added = sum(1 for v in labels.values() if v)
-            n_labels = sum(len(v) for v in labels.values())
+
+@dataclass
+class _Merged:
+    """The labels an import leaves, and its counts.
+
+    Attributes:
+        final: the labels of every image after the import.
+        added: images that received labels.
+        n_labels: labels imported.
+        kept: images whose labels stayed as they were (merge, add).
+        skipped: labels the images already had (add).
+        imported: the lists of labels that entered (merge, add).
+    """
+
+    final: dict[str, list[Label]]
+    added: int = 0
+    n_labels: int = 0
+    kept: int = 0
+    skipped: int = 0
+    imported: list[list[Label]] = field(default_factory=list)
+
+
+def _completed(mode: str, task: Task, labels: dict[str, list[Label]], existing: AnnotationSet) -> _Merged:
+    """The labels of a merge (images without labels only) or an add (also new labels of annotated images).
+
+    Args:
+        mode: ``merge`` or ``add``.
+        task: the task of the import.
+        labels: the labels of the files, per image.
+        existing: the labels of the project.
+
+    Returns:
+        The labels after the import and its counts.
+
+    Raises:
+        ValueError: the project has labels of another task.
+    """
+    if existing.task != task and any(existing.images.values()):
+        raise ValueError(f"Existing labels are of another task; use replace instead of {mode}.")
+    merged = _Merged(dict(existing.images))
+    final = merged.final
+    for key, items in labels.items():
+        if final.get(key) and mode == "add":
+            entering, left_out = add_labels(task, final[key], items)
+            merged.skipped += left_out
+            if entering:
+                final[key] = final[key] + entering
+                merged.added += 1
+                merged.n_labels += len(entering)
+                merged.imported.append(entering)
+            else:
+                merged.kept += 1
+        elif final.get(key):
+            merged.kept += 1
+        elif items:
+            final[key] = items
+            merged.added += 1
+            merged.n_labels += len(items)
+            merged.imported.append(items)
         else:
-            # excluded images are out of the import: they keep their labels (unless those are of another task)
-            final = {}
-            if existing is not None and existing.task == task:
-                inactive = {r.id for r in manifest.all() if r.status != ACTIVE}
-                final = {k: v for k, v in existing.images.items() if k in inactive}
-            final.update(labels)
-            added = sum(1 for v in labels.values() if v)
-            n_labels = sum(len(v) for v in labels.values())
-        backup = make_backup(project_dir, mode) if mode != "merge" else ""
-        source = {"format": fmt, "files": result.files, "imported": now(), "mode": mode}
-        save_annotations(project_dir, AnnotationSet(task, new_classes, final, source))
-        changes: dict[str, Any] = {}
-        if task != project.task:
-            changes["task"] = task
-        if new_classes != project.classes:
-            changes["classes"] = new_classes
-        changes.update(_schema_changes(project, task, result, labels))
-        if attributes != project.attributes:
-            changes["attributes"] = attributes
-        updated = store.update(project_id, **changes) if changes else project
-    discard_staged(project_dir, token)
-    return {
-        "action": action,
-        "mode": mode,
-        "project_id": project_id,
-        "format": fmt,
-        "task": task.value,
-        "images_imported": added,  # the same number under both names (``images_imported`` is the old one)
-        "labels_imported": n_labels,
-        "images_kept": kept,
-        "labels_skipped": skipped,
-        "images_added": added,
-        "converted": converted,
-        "classes_reduced": reduced,
-        "labels_dropped": dropped,
-        "backup": backup,
-        "classes_added": [c for c in updated.classes if c not in project.classes],
-        "class_map": _class_map(updated.classes, result.class_ids),
-        "attributes_added": [
-            a["name"] for a in attributes if a["name"] not in {b["name"] for b in project.attributes}
-        ],
-        "problems": [p.as_dict() for p in report.problems],
-    }
+            final.setdefault(key, [])
+    return merged
+
+
+def _replaced(
+    task: Task,
+    labels: dict[str, list[Label]],
+    existing: AnnotationSet | None,
+    target: VideoTarget | None,
+    manifest: Manifest,
+) -> _Merged:
+    """The labels of a replace: those of the files, plus the labels the import leaves alone.
+
+    For the files of one video task only the images of that task are replaced; otherwise the excluded images
+    keep their labels (unless those are of another task).
+
+    Args:
+        task: the task of the import.
+        labels: the labels of the files, per image.
+        existing: the labels of the project (None when it has none).
+        target: the video task the files are for (None: the active images).
+        manifest: images of the project.
+
+    Returns:
+        The labels after the import and its counts.
+
+    Raises:
+        ValueError: other images of a video import have labels of another task.
+    """
+    if target is not None and existing is not None:
+        mine = {r.id for r in target.frames.values()}
+        if existing.task != task and any(v for k, v in existing.images.items() if k not in mine):
+            raise ValueError(
+                "Other images have labels of another task; change the task of the project first."
+            )
+        final = {k: v for k, v in existing.images.items() if k not in mine}
+    else:
+        final = {}
+        if existing is not None and existing.task == task:
+            inactive = {r.id for r in manifest.all() if r.status != ACTIVE}
+            final = {k: v for k, v in existing.images.items() if k in inactive}
+    final.update(labels)
+    return _Merged(final, sum(1 for v in labels.values() if v), sum(len(v) for v in labels.values()))
