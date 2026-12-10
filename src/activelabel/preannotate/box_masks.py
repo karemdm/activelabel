@@ -46,7 +46,7 @@ from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import run as preannotate
-from activelabel.training.environment.setup import remove_tree
+from activelabel.training.environment.shell import remove_tree
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask, TaskStore

@@ -29,8 +29,9 @@ from activelabel.training.environment.licences import (
     LicenceStore,
     licence_of_model,
 )
+from activelabel.training.environment.packages import torch_build_mismatch
 from activelabel.training.environment.processes import EXTRA_PACKAGES, RunnerError
-from activelabel.training.environment.setup import TrainingEnvError, TrainingEnvironment, torch_build_mismatch
+from activelabel.training.environment.setup import TrainingEnvError, TrainingEnvironment
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs import plan, review
 from activelabel.training.runs.config import (

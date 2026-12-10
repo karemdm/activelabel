@@ -23,7 +23,8 @@ from activelabel.jobs.jobs import JobManager, Progress
 from activelabel.preannotate import run as preannotate
 from activelabel.training.catalog.types import ModelSpec
 from activelabel.training.environment import downloads, orphans, weights_cache
-from activelabel.training.environment.setup import TrainingEnvironment, kill_tree, remove_tree
+from activelabel.training.environment.setup import TrainingEnvironment
+from activelabel.training.environment.shell import kill_tree, remove_tree
 from activelabel.training.runs.store import RunNotFound
 from activelabel.workspace.projects import ProjectStore
 

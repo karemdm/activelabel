@@ -25,7 +25,7 @@ from activelabel.training.environment.processes import (
     send_message,
     worker_key,
 )
-from activelabel.training.environment.setup import remove_tree
+from activelabel.training.environment.shell import remove_tree
 from activelabel.training.models.store import EXPORT_FILES, FORMATS, ModelError, ModelNotFound, ModelStore
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RUNNING

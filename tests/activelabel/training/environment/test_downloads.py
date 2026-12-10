@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from activelabel.training.environment.downloads import clean, downloaded, readable_name
-from activelabel.training.environment.setup import remove_tree
+from activelabel.training.environment.shell import remove_tree
 
 
 def test_downloaded_lists_weight_files_only(tmp_path: Path) -> None:

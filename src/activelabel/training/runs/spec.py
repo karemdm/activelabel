@@ -17,8 +17,8 @@ from activelabel.labels.tasks import Task
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import TILE_PARAM_NAMES, ModelSpec, lower_is_better
+from activelabel.training.environment.packages import PINNED_VERSIONS, normalize
 from activelabel.training.environment.processes import COMES_LATER, RunnerError
-from activelabel.training.environment.setup import PINNED_VERSIONS, normalize
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.store import CANCELLED, FAILED, RunStore
 
