@@ -32,7 +32,6 @@ LONG_MODULES: set[str] = {
 
 LONG_FUNCTIONS: set[str] = {
     "classification.py:train",
-    "splitter.py:plan_split",
     "detection.py:train",
     "apply.py:apply_plan",
     "predict.py:predict",

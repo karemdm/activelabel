@@ -1,4 +1,4 @@
-"""The split itself: the seeded, deterministic iterative stratification of groups into parts."""
+"""The split plan: the images to place, the attempts (whole or cut videos), the gap, warnings, statistics."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from activelabel.datasets.inherit import Base, inherit_report, load_base, pin_gr
 from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import PARTS, DatasetOptions
 from activelabel.datasets.pixel_stats import pixel_stats, pixel_warnings, slots_of
+from activelabel.datasets.placement import _flatten, _missing_pairs, assign
 from activelabel.datasets.plan import Plan, _part_stats, _slot_warnings, regression_strata, usable_labels
 from activelabel.datasets.target_stats import target_stats, target_warnings
 from activelabel.datasets.video_gaps import (
@@ -28,343 +29,13 @@ from activelabel.datasets.video_gaps import (
     _video_meta,
     video_report,
 )
-from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.labels.model import is_preannotation, load_annotations
+from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
+from activelabel.labels.model import Label, is_preannotation, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project
-from activelabel.workspace.tasks_store import TaskStore
+from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 MIN_SPLIT_FRAMES = 4  # a video with fewer frames always stays whole
-
-
-class _Placement:
-    """The state of one ``assign`` call: what every part has got so far, and how to choose the next part."""
-
-    def __init__(
-        self, groups: list[Group], fractions: dict[str, float], rng: random.Random, rest: str | None
-    ) -> None:
-        """Compute the class totals and the image targets of every part.
-
-        Args:
-            groups: every group that will be placed.
-            fractions: part name -> share of the images it should get (0..1).
-            rng: random generator that breaks ties.
-            rest: the part that keeps the segments of a video not given to the others (None = none).
-        """
-        self.parts = list(fractions)
-        self.fractions = fractions
-        self.rng = rng
-        self.rest = rest
-        self.out: dict[str, list[Group]] = {p: [] for p in self.parts}
-        total_images = sum(len(g.images) for g in groups)
-        self.totals: Counter[str] = Counter()
-        for g in groups:
-            self.totals.update(g.classes)
-        self.want_images = {p: total_images * fractions[p] for p in self.parts}
-        self.got_images = dict.fromkeys(self.parts, 0)
-        self.got: dict[str, Counter[str]] = {p: Counter() for p in self.parts}
-
-    def score(self, p: str, names: list[str]) -> tuple[int, float, float, float]:
-        """How much part ``p`` needs a group: presence of its rarest class, then the deficits.
-
-        A part that has none of the group's rarest class comes first, so a rare class reaches every part
-        when it has as many groups as there are parts (its share may then differ from the requested one).
-
-        Args:
-            p: the part to score.
-            names: the classes of the group, rarest first.
-
-        Returns:
-            1 when the part lacks the rarest class (else 0), then three deficits (rounded, higher = further
-            below target): the rarest class, the sum of the other classes, and the images.
-        """
-        deficits = [self.totals[c] * self.fractions[p] - self.got[p][c] for c in names]
-        return (
-            int(bool(names) and self.got[p][names[0]] == 0),
-            round(deficits[0], 6) if deficits else 0.0,
-            round(sum(deficits[1:]), 6),
-            round(self.want_images[p] - self.got_images[p], 6),
-        )
-
-    def pick(self, g: Group, candidates: list[str]) -> str:
-        """The candidate part furthest below its targets for ``g`` (ties broken with the random generator).
-
-        Args:
-            g: the group to place.
-            candidates: the parts it may go to.
-
-        Returns:
-            The chosen part.
-        """
-        names = sorted(g.classes, key=lambda c: (self.totals[c], c))
-        best = max(self.score(p, names) for p in candidates)
-        return self.rng.choice([p for p in candidates if self.score(p, names) == best])
-
-    def put(self, g: Group, p: str) -> None:
-        """Give group ``g`` to part ``p``.
-
-        Args:
-            g: the group to place.
-            p: the part that gets it.
-        """
-        self.out[p].append(g)
-        self.got_images[p] += len(g.images)
-        self.got[p].update(g.classes)
-
-    def place_video(self, segs: list[Group]) -> None:
-        """Share the segments of one video (in time order) among the parts.
-
-        With a ``rest`` part, every other part gets its share of the segments (at most what it still
-        needs, at least one when it has nothing yet), placed by :meth:`place_spread`; without one
-        (K-fold), every segment goes to a part in time order, neighbours to different parts.
-
-        Args:
-            segs: the segments of the video, sorted by ``index``.
-        """
-        rest, parts, want_images, got_images = self.rest, self.parts, self.want_images, self.got_images
-        m = len(segs)
-        movable = [p for p in parts if p != rest]
-        if not movable:
-            for g in segs:
-                self.put(g, parts[0])
-            return
-        need = {p: max(0.0, want_images[p] - got_images[p]) for p in movable}
-        if rest is None:  # every segment goes to some part
-            weights = need if sum(need.values()) > 0 else dict.fromkeys(movable, 1.0)
-            raw = {p: m * weights[p] / sum(weights.values()) for p in movable}
-            quota = {p: int(raw[p]) for p in movable}
-            by_remainder = sorted(movable, key=lambda p: (quota[p] - raw[p], movable.index(p)))
-            for p in by_remainder[: m - sum(quota.values())]:
-                quota[p] += 1
-            chosen = list(range(m))
-        else:
-            length = sum(len(g.images) for g in segs) / m
-            # what the part still needs, but no more than its share of this video: every cut video
-            # gives train its share too (a class living in one video reaches every part)
-            quota = {
-                p: min(int(need[p] / length + 0.5), max(1, round(self.fractions[p] * m))) for p in movable
-            }
-            for p in movable:  # a requested part is never left empty when it can have a segment
-                if quota[p] == 0 and need[p] > 0 and got_images[p] == 0:
-                    quota[p] = 1
-            while sum(quota.values()) > m - 1:  # the rest keeps at least one segment
-                quota[max(movable, key=lambda p: (quota[p], movable.index(p)))] -= 1
-            self.place_spread(segs, quota, rest)
-            return
-        remaining = dict(quota)
-        last: tuple[int, str] | None = None
-        taken: set[int] = set()
-        for pos in chosen:
-            candidates = [p for p in movable if remaining[p] > 0]
-            if not candidates:
-                break
-            if last and segs[pos].index - last[0] == 1 and len(candidates) > 1:
-                candidates = [p for p in candidates if p != last[1]] or candidates
-            p = self.pick(segs[pos], candidates)
-            remaining[p] -= 1
-            self.put(segs[pos], p)
-            taken.add(pos)
-            last = (segs[pos].index, p)
-        for pos, g in enumerate(segs):
-            if pos not in taken:
-                self.put(g, movable[0])
-
-    def lacking(self, g: Group, candidates: list[str]) -> int:
-        """How many classes of ``g`` some candidate part does not have yet.
-
-        Args:
-            g: a segment.
-            candidates: the parts that still take segments of the video.
-
-        Returns:
-            The number of the group's classes missing from at least one candidate part.
-        """
-        return sum(1 for c in g.classes if any(self.got[p][c] == 0 for p in candidates))
-
-    def last_for(self, segs: list[Group], pos: int, taken: dict[int, str], rest: str) -> int:
-        """How many classes ``rest`` would never get from this video if segment ``pos`` were taken.
-
-        Args:
-            segs: the segments of the video.
-            pos: the segment considered.
-            taken: positions already given to other parts.
-            rest: the part that keeps the segments not taken (train).
-
-        Returns:
-            The classes of the segment that ``rest`` lacks and no other free segment of the video holds.
-        """
-        others = [g for q, g in enumerate(segs) if q != pos and q not in taken]
-        return sum(
-            1 for c in segs[pos].classes if self.got[rest][c] == 0 and not any(c in g.classes for g in others)
-        )
-
-    def place_spread(self, segs: list[Group], quota: dict[str, int], rest: str) -> None:
-        """Give ``quota[p]`` segments of a cut video to each part ``p``, spread in time; the rest to ``rest``.
-
-        Slot ``k`` of the ``n`` wanted aims at position ``(k + 0.5) * m / n`` (beginning, middle and end,
-        never one contiguous end). A segment that holds the last frames of a class ``rest`` lacks is
-        avoided (training keeps every class); then a segment holding a class that a part still lacks is
-        preferred over the aimed position (classes that live only in one stretch of the video still
-        reach every part); then a segment not next to one already taken; then the closest to the aim.
-        The part of each chosen segment follows the class stratification (:meth:`pick`), avoiding the
-        parts of its neighbours.
-
-        Args:
-            segs: the segments of the video, sorted by ``index``.
-            quota: part -> number of segments it gets (parts other than ``rest``).
-            rest: the part that takes the segments nobody else needs.
-        """
-        m, total = len(segs), sum(quota.values())
-        remaining = dict(quota)
-        taken: dict[int, str] = {}
-        for k in range(total):
-            candidates = [p for p in quota if remaining[p] > 0]
-            aim = (k + 0.5) * m / total
-            free = [pos for pos in range(m) if pos not in taken]
-            pos = max(
-                free,
-                key=lambda q: (
-                    -self.last_for(segs, q, taken, rest),
-                    self.lacking(segs[q], candidates),
-                    q - 1 not in taken and q + 1 not in taken,
-                    -abs(q + 0.5 - aim),
-                    -q,
-                ),
-            )
-            near = {taken[q] for q in (pos - 1, pos + 1) if q in taken}
-            p = self.pick(segs[pos], [p for p in candidates if p not in near] or candidates)
-            remaining[p] -= 1
-            self.put(segs[pos], p)
-            taken[pos] = p
-        self.top_up(segs, taken, list(quota), rest)
-        for pos, g in enumerate(segs):
-            if pos not in taken:
-                self.put(g, rest)
-
-    def top_up(self, segs: list[Group], taken: dict[int, str], movable: list[str], rest: str) -> None:
-        """Give a part one more segment for each class of the video it still lacks (beyond its quota).
-
-        Only classes held by at least as many segments as there are parts, and never a segment with the
-        last frames of a class ``rest`` lacks; ``rest`` keeps at least one segment. The part's share
-        of the video grows a little in exchange for holding every class (as for rare classes, #347).
-
-        Args:
-            segs: the segments of the video, sorted by ``index``.
-            taken: position -> part of the segments given so far (updated).
-            movable: the parts other than ``rest``.
-            rest: the part that keeps the segments not taken.
-        """
-        held = Counter(c for g in segs for c in g.classes)
-        for p in movable:
-            for c in sorted(held, key=lambda name: (held[name], name)):
-                if held[c] < len(self.parts) or self.got[p][c]:
-                    continue
-                free = [
-                    q
-                    for q in range(len(segs))
-                    if q not in taken and c in segs[q].classes and not self.last_for(segs, q, taken, rest)
-                ]
-                if not free or len(segs) - len(taken) <= 1:
-                    continue
-                pos = max(free, key=lambda q: (q - 1 not in taken and q + 1 not in taken, -q))
-                self.put(segs[pos], p)
-                taken[pos] = p
-
-
-def assign(
-    groups: list[Group],
-    fractions: dict[str, float],
-    rng: random.Random,
-    rest: str | None = None,
-    pinned: dict[str, list[Group]] | None = None,
-    closed: tuple[str, ...] = (),
-) -> dict[str, list[Group]]:
-    """Give each group to a part: iterative stratification, rarest classes first.
-
-    A group goes to the part furthest below its target for the group's rarest class, then below its
-    targets for the group's other classes, then below its image target; remaining ties are broken
-    with ``rng``. Groups without classes (background) come last and are spread by image count.
-
-    Segments of split videos (groups with ``video``) are placed first, video by video: each part
-    other than ``rest`` gets its share of the video's segments (no more than it still needs, plus one
-    per class it would otherwise lack), spread over the video's timeline and never adjacent when
-    avoidable, never taking the last frames of a class ``rest`` lacks (see ``_Placement.place_spread``);
-    the other segments go to ``rest``. With ``rest=None`` (K-fold) every segment is shared among the parts the
-    same way, neighbours going to different parts. Which part gets which chosen segment follows the
-    class stratification.
-
-    Args:
-        groups: the groups to place.
-        fractions: part name -> share of the images it should get (0..1).
-        rng: random generator for shuffling and for breaking ties.
-        rest: the part that takes the segments of a split video that the others do not need (None, as
-            in K-fold, shares every segment among the parts).
-        pinned: part name -> groups already in it (the images of a previous version, #975); the other groups
-            fill what the parts still lack.
-        closed: parts that take no other group than their pinned ones.
-
-    Returns:
-        Part name -> the groups it got, pinned ones first (every part of ``fractions`` and ``pinned`` is a
-        key).
-    """
-    pinned = pinned or {}
-    fractions = {**fractions, **{p: 0.0 for p in pinned if p not in fractions}}
-    parts = [p for p in fractions if p not in closed and (fractions[p] > 0 or not pinned)]
-    by_video: dict[str, list[Group]] = {}
-    regular: list[Group] = []
-    for g in groups:
-        if g.video:
-            by_video.setdefault(g.video, []).append(g)
-        else:
-            regular.append(g)
-    for video in [v for v, segs in by_video.items() if len(segs) < 2]:
-        regular += by_video.pop(video)
-    placement = _Placement(groups + [g for gs in pinned.values() for g in gs], fractions, rng, rest)
-    for part, held in pinned.items():
-        for g in held:
-            placement.put(g, part)
-    for segs in sorted(by_video.values(), key=lambda s: (-sum(len(g.images) for g in s), s[0].video)):
-        placement.place_video(sorted(segs, key=lambda g: g.index))
-
-    order = list(regular)
-    rng.shuffle(order)
-    inf = float("inf")
-    totals = placement.totals
-    order.sort(key=lambda g: (min((totals[c] for c in g.classes), default=inf), -len(g.images)))
-    for g in order:
-        placement.put(g, placement.pick(g, parts))
-    return placement.out
-
-
-def _flatten(groups: list[Group], position: dict[str, int]) -> list[str]:
-    """Image ids of some groups, in candidate order.
-
-    Args:
-        groups: the groups to flatten.
-        position: image id -> its place in the candidate order.
-
-    Returns:
-        The ids of all the groups, sorted by ``position``.
-    """
-    return sorted((i for g in groups for i in g.images), key=position.__getitem__)
-
-
-def _missing_pairs(
-    slots: list[tuple[dict[str, Any], list[str], float]], classes_of: dict[str, set[str]]
-) -> int:
-    """How many (part, class) pairs are empty: a part with a share above 0 that lacks a class of the split.
-
-    Args:
-        slots: ``(part key, image ids, requested share)`` of every part.
-        classes_of: image id -> its classes.
-
-    Returns:
-        The number of classes missing, summed over the parts.
-    """
-    every = {c for found in classes_of.values() for c in found}
-    return sum(
-        len(every - {c for i in ids for c in classes_of.get(i, ())}) for _, ids, share in slots if share > 0
-    )
 
 
 def _too_few(slots: list[tuple[dict[str, Any], list[str], float]], total: int) -> bool:
@@ -556,44 +227,7 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     tasks = TaskStore(project_dir).load()
     wanted = set(options.tasks) if options.tasks else {t.id for t in tasks}
     manifest = Manifest(project_dir).load()
-    annotations = load_annotations(project_dir)
-    people = {
-        k: [lb for lb in v if not is_preannotation(lb)]
-        for k, v in (annotations.images if annotations else {}).items()
-    }
-    labelled_only = project.task in (Task.CLASSIFICATION, Task.REGRESSION)  # no background images
-    chosen: list[str] = list(
-        dict.fromkeys(
-            i
-            for task in tasks
-            if task.id in wanted
-            for i in task.images
-            if i in manifest and manifest[i].status == ACTIVE
-        )
-    )
-    labels, problems = usable_labels(
-        project.task, {i: people[i] for i in chosen if people.get(i)}, project.keypoint_count()
-    )
-    candidates = [i for i in chosen if labels.get(i) or (options.background and not people.get(i))]
-    if labelled_only:
-        candidates = [i for i in candidates if labels.get(i)]
-    if not candidates:
-        if problems["unusable"]:
-            raise CodedError(
-                "no_usable_labels",
-                f"None of the labels has the shape a {project.task.value} project needs.",
-                task=project.task.value,
-            )
-        excluded = sum(1 for record in manifest.values() if record.status != ACTIVE)
-        if excluded and excluded == len(manifest):
-            raise CodedError(
-                "all_images_excluded",
-                "Every image of the project is excluded: restore some first (step 3, Excluded tab).",
-                count=excluded,
-            )
-        raise CodedError(
-            "nothing_to_split", "There are no images to split: choose tasks with annotated images."
-        )
+    chosen, labels, problems, candidates = _candidates(project_dir, project, options, tasks, wanted, manifest)
     total = len(candidates)
     position = {i: n for n, i in enumerate(candidates)}
     classes_of = {i: {lb.label for lb in labels.get(i, [])} for i in candidates}
@@ -608,48 +242,16 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     duplicate_of = load_duplicate_of(project_dir)
     on_map = map_groups(project_dir)
     uses_map = options.group_by == "cluster" or options.balance_map
-    if uses_map and not on_map:
-        raise CodedError(
-            "split_no_map", "The groups of the similarity map are needed: compute the map in Curation first."
-        )
-    balance = strata
-    if options.balance_map:  # every group of the map spread over the parts like a class (#609)
-        balance = {i: strata[i] | ({f"map #{on_map[i]}"} if i in on_map else set()) for i in candidates}
+    balance = _balance(options, uses_map, strata, on_map)
     bonds = group_bonds(options.group_by, [t for t in tasks if t.id in wanted], candidates, video_of, on_map)
     named, named_warnings = named_bonds(
         options.group_by, manifest, candidates, options.folder_level, options.group_csv
     )
     bonds += named
     names, fps = _video_meta(project_dir, tasks)
-    inf = float("inf")
-    frames_of: dict[str, list[str]] = {}
-    for i in candidates:
-        if manifest[i].video:
-            frames_of.setdefault(manifest[i].video, []).append(i)
-    for ids in frames_of.values():  # frame order = time order
-        ids.sort(
-            key=lambda i: (
-                inf if manifest[i].frame is None else manifest[i].frame,
-                inf if manifest[i].time is None else manifest[i].time,
-                position[i],
-            )
-        )
-
+    frames_of = _frames_by_video(candidates, manifest, position)
     test_share = options.split["test"] / 100
     shares = {p: options.split[p] / 100 for p in PARTS if options.split[p] > 0}
-    if options.kfold is None:
-        targets = [total * s for p, s in shares.items() if p != "train"]
-    else:
-        targets = ([total * test_share] if test_share > 0 else []) + [
-            total * (1 - test_share) / options.kfold
-        ]
-
-    big: set[str] = set()
-    grouped = (
-        options.group_by != "none" or base is not None
-    )  # whole videos: a group, or the parts of a version
-    if options.videos == "auto" and targets and not grouped:
-        big = {v for v, ids in frames_of.items() if len(ids) >= MIN_SPLIT_FRAMES and len(ids) > min(targets)}
     splitter = _Splitter(
         options,
         candidates,
@@ -663,6 +265,203 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
         bonds,
         base,
     )
+    grouped = (
+        options.group_by != "none" or base is not None
+    )  # whole videos: a group, or the parts of a version
+    final = _best_attempt(splitter, options, grouped, strata, frames_of, _targets(options, shares, total))
+    split = final.split
+
+    gap, gaps = _gap(final, frames_of, manifest, fps, duplicate_of, options.gap_seconds)
+    dropped = set().union(*gap.values())
+    parts = {p: [i for i in ids if i not in dropped] for p, ids in final.parts.items()}
+    folds = None if final.folds is None else [[i for i in f if i not in dropped] for f in final.folds]
+    slots = [(key, [i for i in ids if i not in dropped], share) for key, ids, share in final.slots]
+
+    found = sorted({c for s in classes_of.values() for c in s})
+    ordered = [c for c in project.classes if c in found] + [c for c in found if c not in project.classes]
+    warnings: list[dict[str, Any]] = list(problems["warnings"]) + value_warnings + named_warnings
+    warnings += _part_warnings(final, slots, total - len(dropped), ordered, labels, classes_of)
+
+    where = {i: key for key, ids, _ in final.slots for i in ids}  # every image's part (before the gap)
+    videos, video_warnings = video_report(
+        frames_of, manifest, names, split, final.segment_of, where, gap, gaps
+    )
+    warnings += video_warnings
+    analysed = _curation_warnings(project_dir, candidates, on_map, uses_map, warnings)
+    leaks = _leaks(project_dir, manifest, parts, folds, bonds, warnings)
+    unused = [c for c in project.classes if c not in found]
+    if unused:  # a class of the project that no image of the split has: the model cannot learn it (#636)
+        warnings.append({"code": "classes_unused", "classes": unused})
+    stats = _stats(project, parts, folds, labels, manifest, warnings)
+    if any(v["split"] for v in videos):
+        stats["gap"] = len(dropped)
+    used = {i for ids in parts.values() for i in ids} | {i for f in folds or [] for i in f}
+    inherit: dict[str, Any] | None = None
+    if base is not None:  # what came from the previous version, and what left it (#975)
+        slots_now = {**parts, **{f"fold{n}": f for n, f in enumerate(folds or [])}}
+        inherit, inherited = inherit_report(base, slots_now, final.left_out, manifest, set(chosen))
+        warnings += inherited
+    return Plan(
+        options=options,
+        type=project.task.value,
+        classes=list(project.classes) + [c for c in found if c not in project.classes],
+        parts=parts,
+        folds=folds,
+        labels={i: [lb.as_dict() for lb in labels[i]] for i in candidates if i in used and labels.get(i)},
+        stats=stats,
+        warnings=warnings,
+        duplicates_analysed=analysed,
+        videos=videos,
+        groups=final.groups,
+        foldable=final.foldable,
+        leaks=leaks,
+        map_groups=len(set(on_map.values())),
+        keypoints=project.keypoint_schema() if project.task is Task.KEYPOINTS else None,
+        attributes=[dict(a) for a in project.attributes],
+        inherit=inherit,
+    )
+
+
+def _candidates(
+    project_dir: Path,
+    project: Project,
+    options: DatasetOptions,
+    tasks: list[ImageTask],
+    wanted: set[int],
+    manifest: dict[str, ImageRecord],
+) -> tuple[list[str], dict[str, list[Label]], dict[str, Any], list[str]]:
+    """The images a split places: the active images of the chosen tasks with usable labels (or background).
+
+    Args:
+        project_dir: folder of the project.
+        project: the project (its type and keypoint count).
+        options: the options of the version (``background``: keep images without labels).
+        tasks: the tasks of the project.
+        wanted: ids of the chosen tasks.
+        manifest: the images of the project, by id.
+
+    Returns:
+        The chosen image ids, the usable labels per image, the label problems (``unusable``, ``warnings``)
+        and the ids to place.
+
+    Raises:
+        CodedError: nothing to place (``no_usable_labels``, ``all_images_excluded`` or ``nothing_to_split``).
+    """
+    annotations = load_annotations(project_dir)
+    people = {
+        k: [lb for lb in v if not is_preannotation(lb)]
+        for k, v in (annotations.images if annotations else {}).items()
+    }
+    chosen: list[str] = list(
+        dict.fromkeys(
+            i
+            for task in tasks
+            if task.id in wanted
+            for i in task.images
+            if i in manifest and manifest[i].status == ACTIVE
+        )
+    )
+    labels, problems = usable_labels(
+        project.task, {i: people[i] for i in chosen if people.get(i)}, project.keypoint_count()
+    )
+    candidates = [i for i in chosen if labels.get(i) or (options.background and not people.get(i))]
+    if project.task in (Task.CLASSIFICATION, Task.REGRESSION):  # labelled images only: no background images
+        candidates = [i for i in candidates if labels.get(i)]
+    if candidates:
+        return chosen, labels, problems, candidates
+    if problems["unusable"]:
+        raise CodedError(
+            "no_usable_labels",
+            f"None of the labels has the shape a {project.task.value} project needs.",
+            task=project.task.value,
+        )
+    excluded = sum(1 for record in manifest.values() if record.status != ACTIVE)
+    if excluded and excluded == len(manifest):
+        raise CodedError(
+            "all_images_excluded",
+            "Every image of the project is excluded: restore some first (step 3, Excluded tab).",
+            count=excluded,
+        )
+    raise CodedError("nothing_to_split", "There are no images to split: choose tasks with annotated images.")
+
+
+def _frames_by_video(
+    candidates: list[str], manifest: dict[str, ImageRecord], position: dict[str, int]
+) -> dict[str, list[str]]:
+    """The frames of each video among the images to place, in time order.
+
+    Args:
+        candidates: the images to place.
+        manifest: the images of the project, by id.
+        position: the position of each candidate (the last tie-break of the order).
+
+    Returns:
+        ``{video: frame ids}``, ordered by frame number, then time, then position.
+    """
+    inf = float("inf")
+    frames_of: dict[str, list[str]] = {}
+    for i in candidates:
+        if manifest[i].video:
+            frames_of.setdefault(manifest[i].video, []).append(i)
+    for ids in frames_of.values():  # frame order = time order
+        ids.sort(
+            key=lambda i: (
+                inf if manifest[i].frame is None else manifest[i].frame,
+                inf if manifest[i].time is None else manifest[i].time,
+                position[i],
+            )
+        )
+    return frames_of
+
+
+def _targets(options: DatasetOptions, shares: dict[str, float], total: int) -> list[float]:
+    """The image counts of the parts other than train (K-fold: the test part and one fold).
+
+    Args:
+        options: the options of the version.
+        shares: the share of each part asked for (0 to 1).
+        total: the number of images to place.
+
+    Returns:
+        The counts; a video longer than the smallest of them may be cut.
+    """
+    if options.kfold is None:
+        return [total * s for p, s in shares.items() if p != "train"]
+    test_share = options.split["test"] / 100
+    return ([total * test_share] if test_share > 0 else []) + [total * (1 - test_share) / options.kfold]
+
+
+def _best_attempt(
+    splitter: _Splitter,
+    options: DatasetOptions,
+    grouped: bool,
+    strata: dict[str, set[str]],
+    frames_of: dict[str, list[str]],
+    targets: list[float],
+) -> _Attempt:
+    """The split with whole videos, or with some videos cut when that places the classes better.
+
+    With ``videos`` set to ``auto`` and no grouping, a video bigger than a part, or with a class a part lacks,
+    may be cut into segments; the attempt with cut videos is kept when its quality is better.
+
+    Args:
+        splitter: the splitter of the images to place.
+        options: the options of the version.
+        grouped: the images are grouped (a group rule, or the parts of a base version): videos stay whole.
+        strata: what the split balances, per image.
+        frames_of: the frames of each video, in time order.
+        targets: the image counts of the parts other than train (:func:`_targets`).
+
+    Returns:
+        The attempt kept.
+
+    Raises:
+        ValueError: no attempt worked.
+    """
+    total = len(splitter.candidates)
+    big: set[str] = set()
+    if options.videos == "auto" and targets and not grouped:
+        big = {v for v, ids in frames_of.items() if len(ids) >= MIN_SPLIT_FRAMES and len(ids) > min(targets)}
     final: _Attempt | None
     try:
         final = splitter.attempt(set())
@@ -695,58 +494,47 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
             if final is None or _quality(trial, strata, total) < _quality(final, strata, total):
                 final = trial
     assert final is not None
-    split = final.split
+    return final
 
-    # frames right next to a segment of a more protected part are left out: train (or the folds) near
-    # val/test, and val near test
+
+def _guards(final: _Attempt) -> list[tuple[set[str], set[str]]]:
+    """The pairs (protected images, images that lose their frames next to them) of the gap of cut videos.
+
+    Args:
+        final: the attempt kept.
+
+    Returns:
+        Without folds: val and test protected from train, and test from val; with folds: test from the folds.
+    """
     if final.folds is None:
-        guards = [
+        return [
             (set(final.parts["val"]) | set(final.parts["test"]), set(final.parts["train"])),
             (set(final.parts["test"]), set(final.parts["val"])),
         ]
-    else:
-        guards = [(set(final.parts["test"]), {i for f in final.folds for i in f})]
-    cut_frames = {v: frames_of[v] for v in split}
-    times = {i: _seconds(manifest[i], fps) for i in candidates if manifest[i].video in split}
-    gaps = _video_gaps(cut_frames, times, duplicate_of, options.gap_seconds)
-    gap: dict[str, set[str]] = {}
-    for kept, losing in guards:
-        for video, near in _gap_ids(cut_frames, times, kept, losing, gaps).items():
-            gap.setdefault(video, set()).update(near)
-    dropped = set().union(*gap.values())
-    parts = {p: [i for i in ids if i not in dropped] for p, ids in final.parts.items()}
-    folds = None if final.folds is None else [[i for i in f if i not in dropped] for f in final.folds]
-    slots = [(key, [i for i in ids if i not in dropped], share) for key, ids, share in final.slots]
+    return [(set(final.parts["test"]), {i for f in final.folds for i in f})]
 
-    found = sorted({c for s in classes_of.values() for c in s})
-    ordered = [c for c in project.classes if c in found] + [c for c in found if c not in project.classes]
-    warnings: list[dict[str, Any]] = list(problems["warnings"]) + value_warnings + named_warnings
-    on_images = Counter(c for i in candidates for c in classes_of[i])
-    parts_wanted = sum(share > 0 for _, _, share in slots)
-    for key, ids, share in slots:
-        warnings += _slot_warnings(
-            key,
-            ids,
-            share,
-            total - len(dropped) - len(final.left_out),
-            final.biggest,
-            ordered,
-            labels,
-            on_images,
-            parts_wanted,
-        )
 
-    where = {i: key for key, ids, _ in final.slots for i in ids}  # every image's part (before the gap)
-    videos, video_warnings = video_report(
-        frames_of, manifest, names, split, final.segment_of, where, gap, gaps
-    )
-    warnings += video_warnings
-    analysed = read_json(curation_path(project_dir), {}).get("duplicate_of") is not None
-    if not analysed:
-        warnings.append({"code": "no_curation"})
-    off_map = sum(1 for i in candidates if i not in on_map)
-    if uses_map and off_map:  # images added after the map, or of no group: they follow no map group
-        warnings.append({"code": "map_incomplete", "images": off_map})
+def _leaks(
+    project_dir: Path,
+    manifest: dict[str, ImageRecord],
+    parts: dict[str, list[str]],
+    folds: list[list[str]] | None,
+    bonds: list[Any],
+    warnings: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Near-identical images and groups on both sides of the split.
+
+    Args:
+        project_dir: folder of the project.
+        manifest: the images of the project, by id.
+        parts: the images of each part.
+        folds: the images of each fold (None without K-fold).
+        bonds: the groups that must stay together.
+        warnings: the warnings of the plan, completed here.
+
+    Returns:
+        The leaks (:func:`~activelabel.curation.checks.leaks.find_leaks`) with ``groups``.
+    """
     part_of = {i: p for p, ids in parts.items() for i in ids}
     part_of.update({i: f"fold{n}" for n, f in enumerate(folds or []) for i in f})
     order = list(PARTS) if folds is None else ["test", *[f"fold{n}" for n in range(len(folds))]]
@@ -756,43 +544,166 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     leaks["groups"] = group_leaks(bonds, part_of)
     if leaks["groups"]["count"]:  # one group on both sides: the parts are not independent
         warnings.append({"code": "split_group_leaks", "groups": leaks["groups"]["count"]})
-    unused = [c for c in project.classes if c not in found]
-    if unused:  # a class of the project that no image of the split has: the model cannot learn it (#636)
-        warnings.append({"code": "classes_unused", "classes": unused})
+    return leaks
+
+
+def _stats(
+    project: Project,
+    parts: dict[str, list[str]],
+    folds: list[list[str]] | None,
+    labels: dict[str, list[Label]],
+    manifest: dict[str, ImageRecord],
+    warnings: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """The statistics of each part or fold, with the targets of regression or the pixels of segmentation.
+
+    Args:
+        project: the project.
+        parts: the images of each part.
+        folds: the images of each fold (None without K-fold).
+        labels: the usable labels per image.
+        manifest: the images of the project, by id (the masks of segmentation).
+        warnings: the warnings of the plan, completed with those of the targets or the pixels.
+
+    Returns:
+        ``{part: stats}``, or ``{"test": stats, "folds": [stats]}``, plus ``targets`` (regression)
+        or ``pixels`` (segmentation).
+    """
     if folds is None:
         stats: dict[str, Any] = {p: _part_stats(parts[p], labels) for p in PARTS}
     else:
         stats = {"test": _part_stats(parts["test"], labels), "folds": [_part_stats(f, labels) for f in folds]}
-    if any(v["split"] for v in videos):
-        stats["gap"] = len(dropped)
     if project.task is Task.REGRESSION:  # the values of the targets, part by part (#961)
         stats["targets"] = target_stats(slots_of(parts, folds), labels, project.classes)
         warnings += target_warnings(stats["targets"])
     if project.task is Task.SEGMENTATION:  # the pixels of each class, part by part (#978)
         stats["pixels"] = pixel_stats(slots_of(parts, folds), labels, manifest, project.classes)
         warnings += pixel_warnings(stats["pixels"])
-    used = {i for ids in parts.values() for i in ids} | {i for f in folds or [] for i in f}
-    inherit: dict[str, Any] | None = None
-    if base is not None:  # what came from the previous version, and what left it (#975)
-        slots_now = {**parts, **{f"fold{n}": f for n, f in enumerate(folds or [])}}
-        inherit, inherited = inherit_report(base, slots_now, final.left_out, manifest, set(chosen))
-        warnings += inherited
-    return Plan(
-        options=options,
-        type=project.task.value,
-        classes=list(project.classes) + [c for c in found if c not in project.classes],
-        parts=parts,
-        folds=folds,
-        labels={i: [lb.as_dict() for lb in labels[i]] for i in candidates if i in used and labels.get(i)},
-        stats=stats,
-        warnings=warnings,
-        duplicates_analysed=analysed,
-        videos=videos,
-        groups=final.groups,
-        foldable=final.foldable,
-        leaks=leaks,
-        map_groups=len(set(on_map.values())),
-        keypoints=project.keypoint_schema() if project.task is Task.KEYPOINTS else None,
-        attributes=[dict(a) for a in project.attributes],
-        inherit=inherit,
-    )
+    return stats
+
+
+def _gap(
+    final: _Attempt,
+    frames_of: dict[str, list[str]],
+    manifest: dict[str, ImageRecord],
+    fps: dict[str, float],
+    duplicate_of: dict[str, str],
+    gap_seconds: float,
+) -> tuple[dict[str, set[str]], dict[str, Any]]:
+    """The frames of cut videos left out next to a segment of a more protected part.
+
+    Train (or the folds) loses its frames near val and test, and val near test.
+
+    Args:
+        final: the attempt kept.
+        frames_of: the frames of each video, in time order.
+        manifest: the images of the project, by id.
+        fps: frames per second of each video.
+        duplicate_of: the near-duplicate each image repeats.
+        gap_seconds: the gap asked for, in seconds.
+
+    Returns:
+        ``{video: frame ids left out}`` and the gaps of each cut video.
+    """
+    cut_frames = {v: frames_of[v] for v in final.split}
+    times = {i: _seconds(manifest[i], fps) for ids in cut_frames.values() for i in ids}
+    gaps = _video_gaps(cut_frames, times, duplicate_of, gap_seconds)
+    gap: dict[str, set[str]] = {}
+    for kept, losing in _guards(final):
+        for video, near in _gap_ids(cut_frames, times, kept, losing, gaps).items():
+            gap.setdefault(video, set()).update(near)
+    return gap, gaps
+
+
+def _part_warnings(
+    final: _Attempt,
+    slots: list[tuple[dict[str, Any], list[str], float]],
+    placed: int,
+    ordered: list[str],
+    labels: dict[str, list[Label]],
+    classes_of: dict[str, set[str]],
+) -> list[dict[str, Any]]:
+    """The warnings of each part or fold: too small, or without some classes.
+
+    Args:
+        final: the attempt kept.
+        slots: ``(part or fold, image ids, share)`` after the gap.
+        placed: the images placed, gap left aside.
+        ordered: the classes found, in the order of the project.
+        labels: the usable labels per image.
+        classes_of: the classes of each image.
+
+    Returns:
+        The warnings.
+    """
+    on_images = Counter(c for classes in classes_of.values() for c in classes)
+    parts_wanted = sum(share > 0 for _, _, share in slots)
+    warnings: list[dict[str, Any]] = []
+    for key, ids, share in slots:
+        warnings += _slot_warnings(
+            key,
+            ids,
+            share,
+            placed - len(final.left_out),
+            final.biggest,
+            ordered,
+            labels,
+            on_images,
+            parts_wanted,
+        )
+    return warnings
+
+
+def _balance(
+    options: DatasetOptions, uses_map: bool, strata: dict[str, set[str]], on_map: dict[str, int]
+) -> dict[str, set[str]]:
+    """What the split balances: the strata, plus the group of the similarity map when asked (#609).
+
+    Args:
+        options: the options of the version (``balance_map``).
+        uses_map: the options need the groups of the similarity map.
+        strata: the classes, or bins of values, of each image.
+        on_map: the group of each image on the similarity map.
+
+    Returns:
+        The labels to balance, per image.
+
+    Raises:
+        CodedError: ``split_no_map`` when the map is needed and there is none.
+    """
+    if uses_map and not on_map:
+        raise CodedError(
+            "split_no_map", "The groups of the similarity map are needed: compute the map in Curation first."
+        )
+    if not options.balance_map:
+        return strata
+    # every group of the map spread over the parts like a class
+    return {i: s | ({f"map #{on_map[i]}"} if i in on_map else set()) for i, s in strata.items()}
+
+
+def _curation_warnings(
+    project_dir: Path,
+    candidates: list[str],
+    on_map: dict[str, int],
+    uses_map: bool,
+    warnings: list[dict[str, Any]],
+) -> bool:
+    """Warn when the near-duplicates were never analysed, or images are missing from the map the split uses.
+
+    Args:
+        project_dir: folder of the project.
+        candidates: the images placed.
+        on_map: the group of each image on the similarity map.
+        uses_map: the split follows the groups of the map.
+        warnings: the warnings of the plan, completed here.
+
+    Returns:
+        Whether the near-duplicates were analysed.
+    """
+    analysed = read_json(curation_path(project_dir), {}).get("duplicate_of") is not None
+    if not analysed:
+        warnings.append({"code": "no_curation"})
+    off_map = sum(1 for i in candidates if i not in on_map)
+    if uses_map and off_map:  # images added after the map, or of no group: they follow no map group
+        warnings.append({"code": "map_incomplete", "images": off_map})
+    return analysed

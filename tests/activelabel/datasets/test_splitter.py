@@ -1,27 +1,16 @@
-"""The split: stratification of groups into parts."""
-
-import random
-from collections import Counter
+"""The split plan: the images placed, the gap of cut videos, the warnings and statistics."""
 
 import pytest
 from dataset_cases import (
-    KINDS,
-    SHARES,
     balanced,
     build,
     build_with,
-    class_counts,
     codes,
-    kl_divergence,
     plan,
-    random_assign,
-    synthetic,
     video_case,
 )
 
 from activelabel.core.errors import CodedError
-from activelabel.datasets.groups import Group, build_groups
-from activelabel.datasets.splitter import assign
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label
 from activelabel.workspace.projects import ProjectStore
@@ -174,122 +163,6 @@ def test_kfold_with_too_few_groups_says_how_many(tmp_path):
     with pytest.raises(CodedError) as caught:
         plan(pdir, project, kfold=3)
     assert caught.value.code == "kfold_too_few_groups" and caught.value.params == {"groups": 2, "folds": 3}
-
-
-@pytest.mark.parametrize("kind", KINDS)
-def test_split_is_deterministic_and_never_breaks_a_group(kind):
-    for seed in range(25):
-        images, classes_of, videos, duplicate_of = synthetic(kind, random.Random(seed))
-        groups = build_groups(images, videos, duplicate_of, classes_of)
-        out = assign(groups, SHARES, random.Random(seed))
-        again = assign(build_groups(images, videos, duplicate_of, classes_of), SHARES, random.Random(seed))
-        assert {p: [g.images for g in gs] for p, gs in out.items()} == {
-            p: [g.images for g in gs] for p, gs in again.items()
-        }
-        where = {i: p for p, gs in out.items() for g in gs for i in g.images}
-        placed = [i for gs in out.values() for g in gs for i in g.images]
-        assert len(placed) == len(set(placed)) == len(images)  # disjoint and covering
-        for video in set(videos.values()):  # a whole video in one part: no leakage between its frames
-            assert len({where[i] for i in images if videos.get(i) == video}) == 1
-        for dup, kept in duplicate_of.items():  # near duplicates together
-            assert where[dup] == where[kept]
-
-
-@pytest.mark.parametrize("kind", ("imbalanced", "longtail"))
-def test_single_label_classes_follow_the_requested_shares(kind):
-    """Classes with n * share >= 1 in every part get each share within one image; rarer may deviate (#347)."""
-    for seed in range(25):
-        images, classes_of, videos, duplicate_of = synthetic(kind, random.Random(seed))
-        groups = build_groups(images, videos, duplicate_of, classes_of)
-        out = assign(groups, SHARES, random.Random(seed))
-        totals = class_counts(groups)
-        got = {p: class_counts(gs) for p, gs in out.items()}
-        for c, n in totals.items():
-            if n * min(SHARES.values()) >= 1:
-                for p, share in SHARES.items():
-                    assert abs(got[p][c] - n * share) <= 1.0, (seed, c, p)
-
-
-@pytest.mark.parametrize("kind", KINDS)
-def test_split_beats_a_random_split(kind):
-    """Worst-part KL divergence well below a random split's (half; 0.8 with whole videos); shares close."""
-    ours, baseline = [], []
-    for seed in range(25):
-        images, classes_of, videos, duplicate_of = synthetic(kind, random.Random(seed))
-        groups = build_groups(images, videos, duplicate_of, classes_of)
-        totals = class_counts(groups)
-        out = assign(groups, SHARES, random.Random(seed))
-        ours.append(max(kl_divergence(class_counts(gs), totals) for gs in out.values()))
-        baseline.append(
-            max(kl_divergence(class_counts(gs), totals) for gs in random_assign(groups, seed).values())
-        )
-        sizes = {p: sum(len(g.images) for g in gs) / len(images) for p, gs in out.items()}
-        if kind != "videos":  # whole videos of up to 40 frames move the shares more
-            # rare classes placed in every part first (#347) cost a few points on small sets
-            assert max(abs(sizes[p] - s) for p, s in SHARES.items()) < 0.08
-    assert sum(ours) <= (0.8 if kind == "videos" else 0.5) * sum(baseline)  # whole videos limit the balance
-
-
-@pytest.mark.parametrize("k", (3, 5, 10))
-def test_kfold_folds_hold_every_class_with_enough_groups(k):
-    shares = {str(n): 1 / k for n in range(k)}
-    for kind in ("imbalanced", "multilabel"):
-        for seed in range(15):
-            images, classes_of, videos, duplicate_of = synthetic(kind, random.Random(seed))
-            groups = build_groups(images, videos, duplicate_of, classes_of)
-            folds = assign(groups, shares, random.Random(seed))
-            placed = [i for gs in folds.values() for g in gs for i in g.images]
-            assert len(placed) == len(set(placed)) == len(images)  # disjoint and covering
-            if kind == "imbalanced":
-                for c, n in Counter(c for g in groups for c in g.classes).items():
-                    if n >= k:
-                        assert all(class_counts(gs)[c] for gs in folds.values()), (seed, c)
-
-
-def test_rare_class_shares():
-    """A class of n single images with 70/20/10: one in every part first (#347), then the requested shares."""
-    common = [Group([f"c{k}"], Counter({"common": 1})) for k in range(200)]
-    expected = {
-        1: (1, 0, 0),
-        2: (1, 1, 0),
-        3: (1, 1, 1),
-        5: (3, 1, 1),
-        6: (4, 1, 1),
-        10: (7, 2, 1),
-        20: (14, 4, 2),
-    }
-    for n, shares in expected.items():
-        rare = [Group([f"r{k}"], Counter({"rare": 1})) for k in range(n)]
-        out = assign(rare + common, SHARES, random.Random(0))
-        assert tuple(class_counts(out[p])["rare"] for p in SHARES) == shares, n
-
-
-def test_rare_class_reaches_every_part_when_it_has_enough_groups():
-    common = [Group([f"c{k}"], Counter({"common": 1})) for k in range(200)]
-    for n in (3, 4, 5):
-        rare = [Group([f"r{k}"], Counter({"rare": 1})) for k in range(n)]
-        for seed in range(20):
-            out = assign(rare + common, SHARES, random.Random(seed))
-            assert all(class_counts(out[p])["rare"] for p in SHARES), (n, seed)
-
-
-@pytest.mark.parametrize("kind", ("imbalanced", "longtail", "multilabel"))
-def test_classes_in_enough_groups_reach_every_part(kind):
-    """A class in at least as many groups as parts is in every part (#347).
-
-    Always for one class per image; with several classes per image a class that is never the rarest of
-    its images follows the others, so a few may still miss a part (at most 1%).
-    """
-    eligible = missed = 0
-    for seed in range(25):
-        images, classes_of, videos, duplicate_of = synthetic(kind, random.Random(seed))
-        groups = build_groups(images, videos, duplicate_of, classes_of)
-        out = assign(groups, SHARES, random.Random(seed))
-        for c, n in Counter(c for g in groups for c in g.classes).items():
-            if n >= len(SHARES):
-                eligible += 1
-                missed += not all(class_counts(gs)[c] for gs in out.values())
-    assert missed <= (0.01 * eligible if kind == "multilabel" else 0), (missed, eligible)
 
 
 def test_poses_with_another_number_of_points_than_the_project_names_are_left_out(tmp_path):
