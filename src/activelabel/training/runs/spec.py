@@ -273,22 +273,87 @@ def build_spec(
     """
     if config.fold == "all" or config.mode != "single":
         raise RunnerError("A grid or all-folds run is trained one child at a time.")
-    folds = version.get("folds")
-    parts: dict[str, list[str]] = {k: list(v) for k, v in (version.get("parts") or {}).items()}
-    if folds:
-        fold = config.fold if isinstance(config.fold, int) else 0
-        parts["val"] = list(folds[fold])
-        parts["train"] = [i for k, f in enumerate(folds) if k != fold for i in f]
     classes: list[str] = list(version["classes"])
-    manifest = Manifest(project_dir)
-    records = manifest.load()
     labels = version.get("labels") or {}
-    out_parts: dict[str, list[dict[str, Any]]] = {}
     expected_points = (
         common_count(len(lb.get("keypoints") or []) for own in labels.values() for lb in own)
         if model.task_kind == "keypoints"
         else None
     )
+    parts = _version_parts(config, version)
+    out_parts = _spec_parts(project_dir, parts, labels, classes, model, expected_points)
+    extra = _object_extra(out_parts, model, version, expected_points)
+    params = config.effective_params(model)
+    spec = {
+        **extra,
+        "augmentations": _techniques(params, config, model, version, extra.get("num_keypoints", 0)),
+        "task": model.task_kind,
+        "model": model.library_name,
+        "family": model.family,
+        "start": config.start,
+        "params": params,
+        "seed": params["seed"],
+        "metric": config.metric or model.default_metric(),
+        "lower_is_better": lower_is_better(config.metric or model.default_metric()),
+        "classes": classes,
+        "type": version["type"],
+        "fold": config.fold if isinstance(config.fold, int) else None,
+        "parts": out_parts,
+        "output_dir": str(run_dir.resolve()),
+        "device": device,
+    }
+    later = {name: model.param(name) for name in LATER_OPTIONS}
+    spec["digest"] = spec_digest(spec, {k: v.default for k, v in later.items() if v is not None})
+    return spec
+
+
+def _version_parts(config: RunConfig, version: dict[str, Any]) -> dict[str, list[str]]:
+    """The image ids of each part of the version, the folds of a cross-validation version resolved.
+
+    Args:
+        config: configuration of the single training (its ``fold`` picks the validation fold).
+        version: the dataset version (``parts``, and ``folds`` when it has folds).
+
+    Returns:
+        ``{part name: image ids}``; with folds, ``val`` is the chosen fold and ``train`` the others.
+    """
+    parts: dict[str, list[str]] = {k: list(v) for k, v in (version.get("parts") or {}).items()}
+    folds = version.get("folds")
+    if folds:
+        fold = config.fold if isinstance(config.fold, int) else 0
+        parts["val"] = list(folds[fold])
+        parts["train"] = [i for k, f in enumerate(folds) if k != fold for i in f]
+    return parts
+
+
+def _spec_parts(
+    project_dir: Path,
+    parts: dict[str, list[str]],
+    labels: dict[str, list[dict[str, Any]]],
+    classes: list[str],
+    model: ModelSpec,
+    expected_points: int | None,
+) -> dict[str, list[dict[str, Any]]]:
+    """The items of the train, validation and test parts, checked against the files of the project.
+
+    Args:
+        project_dir: folder of the project.
+        parts: image ids of each part (:func:`_version_parts`).
+        labels: labels of the version, per image id.
+        classes: class names of the version (their index is the class index).
+        model: catalogue entry of the model.
+        expected_points: keypoints per object of a keypoint model (None for other kinds).
+
+    Returns:
+        ``{part name: items}``, the items as :func:`build_spec` describes them.
+
+    Raises:
+        RunnerError: images no longer in the project or changed on disk, labels without the shape the model
+            trains on, or an empty train or validation part.
+    """
+    manifest = Manifest(project_dir)
+    records = manifest.load()
+    out_parts: dict[str, list[dict[str, Any]]] = {}
     unusable: list[str] = []
     missing = 0
     changed = 0
@@ -305,23 +370,65 @@ def build_spec(
             if problem == "changed":
                 changed += 1
                 continue
-            path = manifest.file_path(record)
-            own = labels.get(image_id) or []
-            if model.task_kind in OBJECT_KINDS:
-                objects = _objects(own, classes, model.task_kind, expected_points)
-                if own and not objects:
-                    unusable.append(image_id)
-                items.append({"path": str(path.resolve()), "objects": objects})
-                continue
-            if model.task_kind == "regression":
-                values = _values(own, classes)
-                if any(v is not None for v in values):
-                    items.append({"path": str(path.resolve()), "values": values})
-                continue
-            if not own or own[0].get("label") not in classes:
-                continue
-            items.append({"path": str(path.resolve()), "label": classes.index(own[0]["label"])})
+            path = str(manifest.file_path(record).resolve())
+            item = _item(path, labels.get(image_id) or [], classes, model, expected_points)
+            if item is not None:
+                items.append(item)
+            elif model.task_kind in OBJECT_KINDS:
+                unusable.append(image_id)
         out_parts[name] = items
+    _check_items(out_parts, missing, changed, unusable, model)
+    return out_parts
+
+
+def _item(
+    path: str, own: list[dict[str, Any]], classes: list[str], model: ModelSpec, expected_points: int | None
+) -> dict[str, Any] | None:
+    """The spec item of one image, or None when the image is left out.
+
+    Args:
+        path: absolute path of the image file.
+        own: labels of the image.
+        classes: class names of the version.
+        model: catalogue entry of the model.
+        expected_points: keypoints per object of a keypoint model (None for other kinds).
+
+    Returns:
+        The item, or None for an image without a usable label. An object image without labels is kept
+        (a background image); one whose labels give no object is None.
+    """
+    if model.task_kind in OBJECT_KINDS:
+        objects = _objects(own, classes, model.task_kind, expected_points)
+        if own and not objects:
+            return None
+        return {"path": path, "objects": objects}
+    if model.task_kind == "regression":
+        values = _values(own, classes)
+        return {"path": path, "values": values} if any(v is not None for v in values) else None
+    if not own or own[0].get("label") not in classes:
+        return None
+    return {"path": path, "label": classes.index(own[0]["label"])}
+
+
+def _check_items(
+    out_parts: dict[str, list[dict[str, Any]]],
+    missing: int,
+    changed: int,
+    unusable: list[str],
+    model: ModelSpec,
+) -> None:
+    """Refuse a version with images gone, changed or unusable, or an empty train or validation part.
+
+    Args:
+        out_parts: the items of each part.
+        missing: images no longer in the project or on disk.
+        changed: images changed on disk after they were imported.
+        unusable: ids of images whose labels have no shape the model trains on.
+        model: catalogue entry of the model.
+
+    Raises:
+        RunnerError: the first problem found.
+    """
     if missing:
         raise RunnerError(
             f"{missing} image(s) of this dataset version are no longer in the project or on disk.",
@@ -344,19 +451,61 @@ def build_spec(
         raise RunnerError("The training part has no labelled images.")
     if not out_parts["val"]:
         raise RunnerError("The validation part has no labelled images: make a version with validation.")
+
+
+def _object_extra(
+    out_parts: dict[str, list[dict[str, Any]]],
+    model: ModelSpec,
+    version: dict[str, Any],
+    expected_points: int | None,
+) -> dict[str, Any]:
+    """The spec fields of an object model: the keypoint count and sigmas of a keypoint model.
+
+    Args:
+        out_parts: the items of each part.
+        model: catalogue entry of the model.
+        version: the dataset version (``keypoints``: the schema of a pose version).
+        expected_points: keypoints per object of a keypoint model (None for other kinds).
+
+    Returns:
+        ``num_keypoints`` and ``keypoint_sigmas`` for a keypoint model, else nothing.
+
+    Raises:
+        RunnerError: a train or validation part without objects, or keypoint labels without points.
+    """
     extra: dict[str, Any] = {}
-    if model.task_kind in OBJECT_KINDS:
-        for name in ("train", "val"):
-            if not any(i["objects"] for i in out_parts[name]):
-                raise RunnerError(f"The {name} part has no labelled objects.")
-        if model.task_kind == "keypoints":
-            extra["num_keypoints"] = expected_points or 0
-            if not extra["num_keypoints"]:
-                raise RunnerError("The labels have no keypoints.")
-            # the OKS tolerance of each point in the keypoint mAP (#878)
-            extra["keypoint_sigmas"] = sigmas_for(version.get("keypoints"), extra["num_keypoints"])
-    params = config.effective_params(model)
-    points = extra.get("num_keypoints", 0)
+    if model.task_kind not in OBJECT_KINDS:
+        return extra
+    for name in ("train", "val"):
+        if not any(i["objects"] for i in out_parts[name]):
+            raise RunnerError(f"The {name} part has no labelled objects.")
+    if model.task_kind == "keypoints":
+        extra["num_keypoints"] = expected_points or 0
+        if not extra["num_keypoints"]:
+            raise RunnerError("The labels have no keypoints.")
+        # the OKS tolerance of each point in the keypoint mAP (#878)
+        extra["keypoint_sigmas"] = sigmas_for(version.get("keypoints"), extra["num_keypoints"])
+    return extra
+
+
+def _techniques(
+    params: dict[str, Any], config: RunConfig, model: ModelSpec, version: dict[str, Any], points: int
+) -> list[Any]:
+    """The augmentation techniques the worker applies, with the keypoint flip pairs checked.
+
+    Args:
+        params: the effective parameters of the run (``augmentation``: the preset level).
+        config: configuration of the run (its chosen ``augmentations``).
+        model: catalogue entry of the model.
+        version: the dataset version (``keypoints``: the schema whose left/right pairs are the default flip).
+        points: keypoints per object (0 for other kinds).
+
+    Returns:
+        The resolved list of techniques.
+
+    Raises:
+        RunnerError: flip pairs that name a point the labels do not have.
+    """
     default_pairs = schema_for(version.get("keypoints"), points)["flip_pairs"] if points else None
     techniques = augmentations.resolve(
         params["augmentation"], config.augmentations, model.task_kind, default_pairs
@@ -367,27 +516,7 @@ def build_spec(
             f"The keypoint flip pairs name point {highest}, but the labels have {points} points "
             "(numbered from 0)."
         )
-    spec = {
-        **extra,
-        "augmentations": techniques,
-        "task": model.task_kind,
-        "model": model.library_name,
-        "family": model.family,
-        "start": config.start,
-        "params": params,
-        "seed": params["seed"],
-        "metric": config.metric or model.default_metric(),
-        "lower_is_better": lower_is_better(config.metric or model.default_metric()),
-        "classes": classes,
-        "type": version["type"],
-        "fold": config.fold if isinstance(config.fold, int) else None,
-        "parts": out_parts,
-        "output_dir": str(run_dir.resolve()),
-        "device": device,
-    }
-    later = {name: model.param(name) for name in LATER_OPTIONS}
-    spec["digest"] = spec_digest(spec, {k: v.default for k, v in later.items() if v is not None})
-    return spec
+    return techniques
 
 
 def check_resume(project_dir: Path, store: RunStore, number: int) -> dict[str, Any]:

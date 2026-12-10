@@ -40,7 +40,6 @@ LONG_FUNCTIONS: set[str] = {
     "predict.py:predict",
     "regression.py:train",
     "runner.py:TrainingRunner._run_children",
-    "spec.py:build_spec",
     "segmentation.py:train",
 }
 
