@@ -35,7 +35,6 @@ LONG_FUNCTIONS: set[str] = {
     "splitter.py:plan_split",
     "detection.py:train",
     "apply.py:apply_plan",
-    "images.py:list_images",
     "importer.py:apply",
     "predict.py:predict",
     "regression.py:train",

@@ -34,6 +34,7 @@ from activelabel.web.api.data import annotate_tools as annotate_tools_api
 from activelabel.web.api.data import annotations as annotations_api
 from activelabel.web.api.data import datasets as datasets_api
 from activelabel.web.api.data import fiftyone as fiftyone_api
+from activelabel.web.api.data import image_list as image_list_api
 from activelabel.web.api.data import images as images_api
 from activelabel.web.api.data import importing as import_api
 from activelabel.web.api.data import labels as labels_api
@@ -179,6 +180,7 @@ def create_app(
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
     app.include_router(projects_api.router)
     app.include_router(images_api.router)
+    app.include_router(image_list_api.router)
     app.include_router(integrity_api.router)
     app.include_router(jobs_api.router)
     app.include_router(annotations_api.router)
