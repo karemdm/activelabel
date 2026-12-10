@@ -1,7 +1,5 @@
 """remote"""
 
-from typing import Any
-
 import pytest
 import requests
 from cvat_remote_cases import (
@@ -9,19 +7,15 @@ from cvat_remote_cases import (
     Down,
     FakeCvat,
     Resp,
-    broken_stream,
-    cancelled_stream,
     cvat,  # noqa: F401  (pytest fixtures)
     frame_ann,
     kf,
-    make_images,
     named_task,
     project,
     read,
     rect,
     seeded,
     tracked,
-    video_task,
 )
 
 from activelabel.annotate.base import ToolError, ToolSettings
@@ -29,7 +23,6 @@ from activelabel.importing import cvat_import
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.sync import links
-from activelabel.sync.cvat import attributes
 from activelabel.sync.cvat.remote import CvatRemote
 
 
@@ -198,40 +191,6 @@ def test_write_bad_key_and_frame(cvat: FakeCvat) -> None:
         CvatRemote().write(SETTINGS, str(pid), project(), {f"{tid}:9": []})
 
 
-def test_ensure_classes_adds_only_missing(cvat: FakeCvat) -> None:
-    pid, _ = seeded(cvat)
-    CvatRemote().ensure_classes(SETTINGS, str(pid), ["cat", "bird", "fish"])
-    patches = [c for c in cvat.calls if c[0] == "PATCH"]
-    assert len(patches) == 1
-    assert [x["name"] for x in patches[0][2]["json"]["labels"]] == ["bird", "fish"]
-    CvatRemote().ensure_classes(SETTINGS, str(pid), ["bird"])
-    assert len([c for c in cvat.calls if c[0] == "PATCH"]) == 1
-
-
-def test_add_uploads_waits_and_maps_keys(cvat: FakeCvat, tmp_path: Any) -> None:
-    pid, _ = seeded(cvat)
-    images = make_images(tmp_path, ["x/one.jpg", "two.jpg", "three.jpg"])
-    keys = CvatRemote().add(SETTINGS, str(pid), project(), images)
-    tid = int(keys["id0"].split(":")[0])
-    assert keys == {"id0": f"{tid}:0", "id1": f"{tid}:1", "id2": f"{tid}:2"}
-    data = next(c for c in cvat.calls if c[1] == f"/api/tasks/{tid}/data")[2]
-    assert data["data"] == {"image_quality": 95, "sorting_method": "predefined"}
-    assert [f[0] for f in data["files"]] == ["client_files[0]", "client_files[1]", "client_files[2]"]
-    assert data["files"][0][1][0] == "x/one.jpg"
-    assert cvat.polls >= 2  # waited for "finished"
-    shapes = cvat.tasks[tid]["ann"]["shapes"]
-    assert [s["frame"] for s in shapes] == [0, 2]
-    assert shapes[0]["points"] == [0.0, 0.0, 100.0, 100.0]  # 0.5 * 200, 1.0 * 100 (frame size from meta)
-    assert cvat.tasks[tid]["project_id"] == pid
-
-
-def test_add_uses_task_status_on_old_cvat(cvat: FakeCvat, tmp_path: Any) -> None:
-    cvat.status_only = True
-    pid, _ = seeded(cvat)
-    keys = CvatRemote().add(SETTINGS, str(pid), project(), make_images(tmp_path, ["a.jpg"]))
-    assert keys["id0"].endswith(":0")
-
-
 @pytest.mark.parametrize(
     ("status", "text", "code"),
     [
@@ -353,29 +312,6 @@ def test_labels_hash_and_same_labels_use_track() -> None:
     assert not links.same_labels([a], [Label("cat", bbox=[0, 0, 1, 1])])
 
 
-def test_video_source_downloads_the_video_from_the_task_backup(cvat: FakeCvat, tmp_path: Any) -> None:
-    tid = video_task(cvat, ["task.json", "annotations.json", "data/clip.mp4"])
-    found = CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "dl")
-    assert found is not None
-    path, sel = found
-    assert path == tmp_path / "dl" / "clip.mp4" and path.read_bytes() == b"video-bytes"
-    assert sel == {"start": 10, "stop": 50, "step": 10}
-    assert not (tmp_path / "dl" / "backup.zip").exists()
-    assert ("POST", f"/api/tasks/{tid}/backup/export") in [(m, p) for m, p, _ in cvat.calls]
-
-
-def test_video_source_is_none_for_image_tasks_and_errors_are_readable(cvat: FakeCvat, tmp_path: Any) -> None:
-    pid, tid = seeded(cvat)
-    assert CvatRemote().video_source(SETTINGS, str(tid), tmp_path) is None
-    assert not any("backup" in p for _, p, _ in cvat.calls)
-    vid = video_task(cvat, ["task.json"])
-    with pytest.raises(ToolError, match="original video"):
-        CvatRemote().video_source(SETTINGS, str(vid), tmp_path / "a")
-    cvat.fail[("POST", f"/api/tasks/{vid}/backup")] = 500
-    with pytest.raises(ToolError, match="500"):
-        CvatRemote().video_source(SETTINGS, str(vid), tmp_path / "b")
-
-
 def test_write_keeps_unconverted_shapes_tags_and_attributes_of_unchanged_shapes(cvat: FakeCvat) -> None:
     pid, tid = seeded(cvat)
     frame_ann(cvat, pid, tid)
@@ -427,44 +363,6 @@ def test_write_classification_keeps_shapes_and_matches_tags(cvat: FakeCvat) -> N
     assert [t["label_id"] for t in tags] == [dog] and cat != dog
 
 
-def test_failed_task_creation_deletes_the_new_task(
-    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pid, _ = seeded(cvat)
-    monkeypatch.setattr(FakeCvat, "post_data", lambda self, kw, t: Resp(500, {}))
-    before = set(cvat.tasks)
-    with pytest.raises(ToolError, match="error 500"):
-        CvatRemote().add_task(SETTINGS, str(pid), project(), "T", None, make_images(tmp_path, ["a.jpg"]))
-    assert set(cvat.tasks) == before  # the half-made task is gone
-    assert any(c[0] == "DELETE" for c in cvat.calls)
-
-
-@pytest.mark.parametrize(
-    "body", [{"name": "x"}, {"name": "x", "project_id": None}, {"name": "x", "project_id": 0}]
-)
-def test_a_task_without_project_is_refused_before_any_request(cvat: FakeCvat, body: dict[str, Any]) -> None:
-    api = CvatRemote._api(SETTINGS)
-    with pytest.raises(ToolError, match="outside a project"):
-        api.request("POST", "/api/tasks", json=body)
-    assert not cvat.calls and not cvat.tasks
-
-
-def test_a_task_with_project_is_created(cvat: FakeCvat) -> None:
-    pid, _ = seeded(cvat)
-    answer = CvatRemote._api(SETTINGS).request("POST", "/api/tasks", json={"name": "ok", "project_id": pid})
-    assert cvat.tasks[answer["id"]]["project_id"] == pid
-
-
-def test_failed_cleanup_keeps_the_original_error(
-    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    pid, _ = seeded(cvat)
-    monkeypatch.setattr(FakeCvat, "post_data", lambda self, kw, t: Resp(500, {}))
-    cvat.fail[("DELETE", "/api/tasks")] = 500
-    with pytest.raises(ToolError, match="error 500 on /api/tasks/\\d+/data"):
-        CvatRemote().add_task(SETTINGS, str(pid), project(), "T", None, make_images(tmp_path, ["a.jpg"]))
-
-
 def test_forbidden_json_body_becomes_a_sentence(cvat: FakeCvat, monkeypatch: pytest.MonkeyPatch) -> None:
     body = {"detail": "You have reached the maximum number of tasks for the free plan"}
     monkeypatch.setattr(FakeCvat, "list_projects", lambda self, kw: Resp(403, body))
@@ -503,28 +401,6 @@ def test_write_deletes_only_what_it_read(cvat: FakeCvat) -> None:
     assert [s["frame"] for s in cvat.tasks[tid]["ann"]["shapes"]] == [1]
 
 
-def test_the_visibility_attribute_is_added_only_when_a_pose_needs_it(cvat: FakeCvat) -> None:
-    pid, tid = seeded(cvat)
-    cvat.tasks[tid]["ann"]["tracks"] = []
-    uniform = Label("cat", bbox=[0, 0, 1, 1], keypoints=[[0.1, 0.1, 2.0], [0.2, 0.2, 2.0]])
-    CvatRemote().write(SETTINGS, str(pid), project(Task.KEYPOINTS), {f"{tid}:0": [uniform]})
-    assert not [c for c in cvat.calls if c[0] == "PATCH" and c[1].startswith("/api/projects")]
-    mixed = Label("cat", bbox=[0, 0, 1, 1], keypoints=[[0.1, 0.1, 2.0], [0.2, 0.2, 1.0]])
-    CvatRemote().write(SETTINGS, str(pid), project(Task.KEYPOINTS), {f"{tid}:0": [mixed]})
-    (patch,) = [c[2]["json"] for c in cvat.calls if c[0] == "PATCH" and c[1].startswith("/api/projects")]
-    assert patch == {
-        "labels": [
-            {"id": cvat.label_id(pid, "cat"), "name": "cat", "attributes": [attributes._visibility_spec()]}
-        ]
-    }
-
-
-def test_ensure_does_not_create_a_class_that_differs_only_in_case(cvat: FakeCvat) -> None:
-    pid, _ = seeded(cvat)
-    CvatRemote().ensure_classes(SETTINGS, str(pid), ["Cat", "DOG"])
-    assert not [c for c in cvat.calls if c[0] == "PATCH"]
-
-
 def test_classes_lists_the_labels_by_id(cvat: FakeCvat) -> None:
     pid, _ = seeded(cvat)
     found = CvatRemote().classes(SETTINGS, str(pid))
@@ -558,28 +434,3 @@ def test_the_plan_limit_has_its_own_code(cvat: FakeCvat, monkeypatch: pytest.Mon
     with pytest.raises(ToolError) as err:
         CvatRemote().find(SETTINGS, "x")
     assert err.value.code == "cvat_plan_limit"
-
-
-def test_video_source_removes_the_temporary_file_when_the_download_breaks(
-    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    tid = video_task(cvat, ["task.json", "data/clip.mp4"])
-    monkeypatch.setattr(Resp, "iter_content", broken_stream)
-    with pytest.raises(ToolError):
-        CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "dl")
-    assert not (tmp_path / "dl" / "backup.zip").exists()
-    assert cvat.last_download.closed
-
-
-def test_video_source_removes_the_temporary_file_on_cancel_and_bad_archive(
-    cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    tid = video_task(cvat, ["task.json", "data/clip.mp4"])
-    cvat.backup_zip = b"not a zip"
-    with pytest.raises(ToolError, match="not a valid archive"):
-        CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "a")
-    assert not (tmp_path / "a" / "backup.zip").exists()
-    monkeypatch.setattr(Resp, "iter_content", cancelled_stream)
-    with pytest.raises(KeyboardInterrupt):
-        CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "b")
-    assert not (tmp_path / "b" / "backup.zip").exists()

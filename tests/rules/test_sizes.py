@@ -22,7 +22,6 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 LONG_MODULES: set[str] = {
     "classification.py",
-    "remote.py",
     "detection.py",
     "setup.py",
     "own_models.py",

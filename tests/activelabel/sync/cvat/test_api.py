@@ -30,7 +30,7 @@ from activelabel.annotate.base import ToolError
 from activelabel.jobs.jobs import JobManager
 from activelabel.labels.tasks import Task
 from activelabel.sync.cvat import api as cvat_api
-from activelabel.sync.cvat import remote
+from activelabel.sync.cvat import media, upload
 from activelabel.sync.cvat.api import _meta_frames
 from activelabel.sync.cvat.remote import CvatRemote
 
@@ -39,7 +39,7 @@ def test_add_batches_and_duplicate_names(
     cvat: FakeCvat, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(cvat_api, "BATCH", 2)
-    monkeypatch.setattr(remote, "BATCH", 2)
+    monkeypatch.setattr(upload, "BATCH", 2)
     pid, _ = seeded(cvat)
     images = make_images(tmp_path, ["same.jpg", "same.jpg", "c.jpg"])
     keys = CvatRemote().add(SETTINGS, str(pid), project(), images)
@@ -54,7 +54,7 @@ def test_add_times_out_and_reports_failure(
 ) -> None:
     pid, _ = seeded(cvat)
     monkeypatch.setattr(cvat_api, "MAX_POLLS", 3)
-    monkeypatch.setattr(remote, "MAX_POLLS", 3)
+    monkeypatch.setattr(upload, "MAX_POLLS", 3)
     monkeypatch.setattr(FakeCvat, "get_request", lambda self, kw, rq: Resp(200, {"status": "started"}))
     with pytest.raises(ToolError, match="too long"):
         CvatRemote().add(SETTINGS, str(pid), project(), make_images(tmp_path, ["a.jpg"]))
@@ -69,9 +69,9 @@ def test_cancel_stops_a_job_that_waits_for_cvat(
 ) -> None:
     pid, _ = seeded(cvat)
     monkeypatch.setattr(cvat_api, "_sleep", REAL_SLEEP)
-    monkeypatch.setattr(remote, "_sleep", REAL_SLEEP)
+    monkeypatch.setattr(upload, "_sleep", REAL_SLEEP)
     monkeypatch.setattr(cvat_api, "POLL_INTERVAL", 30.0)  # a long pause: only the cancel ends it
-    monkeypatch.setattr(remote, "POLL_INTERVAL", 30.0)
+    monkeypatch.setattr(upload, "POLL_INTERVAL", 30.0)
     monkeypatch.setattr(FakeCvat, "get_request", still_processing)
     cvat.polls = 0
     jobs = JobManager()
@@ -95,7 +95,7 @@ def test_a_cancelled_job_does_not_poll_cvat_again(
     known = threading.Event()
     cancel_on_pause = lambda seconds: known.wait(5) and jobs.cancel(submitted["job"].id)  # noqa: E731
     monkeypatch.setattr(cvat_api, "_sleep", cancel_on_pause)
-    monkeypatch.setattr(remote, "_sleep", cancel_on_pause)
+    monkeypatch.setattr(upload, "_sleep", cancel_on_pause)
     cvat.polls = 0
     jobs = JobManager()
     job = jobs.submit(7, "sync_apply", partial(add_in_a_job, pid, make_images(tmp_path, ["a.jpg"])))
@@ -110,11 +110,11 @@ def test_waits_outside_a_job_still_end_after_max_polls(
 ) -> None:
     pid, _ = seeded(cvat)
     monkeypatch.setattr(cvat_api, "_sleep", REAL_SLEEP)
-    monkeypatch.setattr(remote, "_sleep", REAL_SLEEP)
+    monkeypatch.setattr(upload, "_sleep", REAL_SLEEP)
     monkeypatch.setattr(cvat_api, "POLL_INTERVAL", 0.0)
-    monkeypatch.setattr(remote, "POLL_INTERVAL", 0.0)
+    monkeypatch.setattr(upload, "POLL_INTERVAL", 0.0)
     monkeypatch.setattr(cvat_api, "MAX_POLLS", 2)
-    monkeypatch.setattr(remote, "MAX_POLLS", 2)
+    monkeypatch.setattr(upload, "MAX_POLLS", 2)
     monkeypatch.setattr(FakeCvat, "get_request", still_processing)
     with pytest.raises(ToolError, match="too long"):
         CvatRemote().add(SETTINGS, str(pid), project(), make_images(tmp_path, ["a.jpg"]))
@@ -176,7 +176,7 @@ def test_failed_upload_of_a_later_batch_deletes_only_that_task(
 ) -> None:
     pid, _ = seeded(cvat)
     monkeypatch.setattr(cvat_api, "BATCH", 1)
-    monkeypatch.setattr(remote, "BATCH", 1)
+    monkeypatch.setattr(upload, "BATCH", 1)
     real = FakeCvat.post_data
     uploads: list[str] = []
 
@@ -202,7 +202,7 @@ def test_video_source_streams_the_backup_to_disk_in_chunks(
         zf.writestr("data/clip.mp4", big)
     cvat.backup_zip = buf.getvalue()
     monkeypatch.setattr(cvat_api, "DOWNLOAD_CHUNK", 64 * 1024)
-    monkeypatch.setattr(remote, "DOWNLOAD_CHUNK", 64 * 1024)
+    monkeypatch.setattr(media, "DOWNLOAD_CHUNK", 64 * 1024)
     found = CvatRemote().video_source(SETTINGS, str(tid), tmp_path / "dl")
     assert found is not None and found[0].read_bytes() == big
     sent = [kw for _, p, kw in cvat.calls if p.startswith("/api/backup/")]
