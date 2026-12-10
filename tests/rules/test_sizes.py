@@ -26,7 +26,6 @@ LONG_MODULES: set[str] = {
     "predict.py",
     "runner.py",
     "segmentation.py",
-    "training.py",
     "yolo.py",
 }
 
