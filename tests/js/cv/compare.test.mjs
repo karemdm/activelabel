@@ -19,6 +19,7 @@ setMessages({
   'cmp.config': 'Configuration', 'cmp.field': 'Field', 'cmp.config_differs_one': '{n} differs', 'cmp.config_differs_other': '{n} differ', 'cmp.config_same': 'Same configuration',
   'cmp.config_all_one': 'Show {n} equal', 'ci.range': '{level}% CI: {low}–{high}', 'ci.within': 'difference within the interval', 'ci.within_help': 'overlap', 'cmp.config_all_other': 'Show {n} equal', 'tr.model': 'Model', 'tr.start': 'Start',
   'cmp.kfold_note': 'K-fold values are the best fold', 'md.best_fold': 'best fold',
+  'tr.folds_optimistic': 'The mean is optimistic.', 'tr.folds_test_plain': 'Trust the test.',
 }, 'en');
 
 const A = { n: 1, results: { val: { accuracy: 0.8, loss: 0.5, images: 10, per_class: { cat: { f1: 0.9 }, dog: { f1: 0 }, owl: { f1: 0 } } }, test: { accuracy: 0.7 } }, size: 2048 };
@@ -110,7 +111,10 @@ test('a K-fold column is labelled as the best fold and the table says so (#257)'
   assert.equal(isBestFold(null), false);
   const mk = (fold) => compareTable({ id: 'x', title: 'T', help: 'h', cols: [{ ...A, fold }, B], head: (c) => [`m${c.n}`], resultsOf: (c) => c.results });
   const node = mk('all');
-  assert.equal(node.querySelector('.cmp-kfold').textContent.trim(), 'K-fold values are the best fold');
+  // the mean over the folds is optimistic, and A has a test part, the number without that choice (#980)
+  assert.equal(node.querySelector('.cmp-kfold').textContent.trim(), 'K-fold values are the best fold The mean is optimistic. Trust the test.');
+  const noTest = compareTable({ id: 'y', title: 'T', help: 'h', cols: [{ ...B, fold: 'all' }], head: (c) => [`m${c.n}`], resultsOf: (c) => c.results });
+  assert.equal(noTest.querySelector('.cmp-kfold').textContent.trim(), 'K-fold values are the best fold The mean is optimistic.');
   assert.equal(node.querySelectorAll('.cmp-fold-tag').length, 1);
   assert.match(node.querySelector('.cmp-fold-tag').textContent, /best fold/);
   assert.equal(mk(null).querySelector('.cmp-kfold'), null);

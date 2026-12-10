@@ -13,6 +13,9 @@ export const paramText = (v) => (typeof v === 'string' ? choiceName(v) : typeof 
 export const plain = (v) => nfExact.format(Number(v));   // hyperparameters are shown exactly (no rounding of 0.0001), with the decimal sign of the language
 export const foldCount = (v) => Number((v.options || {}).kfold) || (Array.isArray(v.folds) ? v.folds.length : 0) || (v.sizes && Array.isArray(v.sizes.folds) ? v.sizes.folds.length : 0);
 const foldText = (f) => (f == null ? '' : f === 'all' ? t('tr.fold_all') : t('ds.fold', { n: Number(f) + 1 }));
+/** Why the mean over the folds of a K-fold run is optimistic (#980): each fold kept the epoch its own validation
+ *  liked best. `hasTest` adds that the test value went through no such choice. */
+export const foldsNote = (hasTest = false) => [t('tr.folds_optimistic'), hasTest ? t('tr.folds_test_plain') : null].filter(Boolean).join(' ');
 export const datasetText = (r) => (r.dataset == null ? '' : [t('tr.dataset_short', { n: r.dataset }), foldText(r.fold)].filter(Boolean).join(' · '));
 
 export function fmtDuration(ms) {

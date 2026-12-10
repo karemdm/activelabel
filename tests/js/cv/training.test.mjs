@@ -485,6 +485,29 @@ test('#866: the runs show as a table by default, filtered by tag, with the CSV o
   }
 });
 
+test('#980: the card of a run over the folds says why its mean is optimistic', async () => {
+  window.localStorage.setItem('al-runs-view', 'cards');
+  setMessages({ 'tr.mean_of_folds': 'mean over the folds', 'tr.folds_optimistic': 'Optimistic.' }, 'en');
+  const runs = [{ number: 1, status: 'done', model: 'yolo', fold: 'all', tags: [], best: { value: 0.5 } }, { number: 2, status: 'done', model: 'yolo', tags: [], best: { value: 0.6 } }];
+  const saved = ANSWERS['/api/projects/5/runs'];
+  ANSWERS['/api/projects/5/runs'] = { runs };
+  try {
+    await withApi(async () => {
+      const panel = trainingPanel({ ctx, projectId: 5, renderStepper: () => {} });
+      document.body.replaceChildren(panel.node);
+      panel.mount();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const best = (n) => panel.node.querySelector(`#run-${n} .tr-facts strong`);
+      assert.match(best(1).textContent, /mean over the folds/);
+      assert.equal(best(1).title, 'Optimistic.');
+      assert.equal(best(2).title, '');
+      panel.node.remove();
+    });
+  } finally {
+    ANSWERS['/api/projects/5/runs'] = saved;
+  }
+});
+
 test('#1045: the strip and the table name the metric the runs used, with the same decimals on every row', async () => {
   window.localStorage.setItem('al-runs-view', 'table');
   setMessages({ 'rs.best': 'Best {metric}', 'rt.best': 'Best result', 'tr.metric.map': 'mAP50-95', 'tr.metric.map50': 'mAP50', 'rt.run': 'Run', 'run.name': 'run-{n}' }, 'en');

@@ -273,12 +273,12 @@ test('a model card offers each export format it has and downloads the finished o
 });
 
 test('a K-fold model card says its value is the best fold and shows the mean over the folds (#257)', async () => {
-  setMessages({ 'md.best_fold': 'best fold', 'md.mean_folds_value': 'mean {v}', 'tr.metric.accuracy': 'Accuracy', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}' }, 'en');
+  setMessages({ 'md.best_fold': 'best fold', 'md.mean_folds_value': 'mean {v}', 'tr.metric.accuracy': 'Accuracy', 'tr.dataset_short': 'v{n}', 'md.from_run': 'run {n}', 'md.test_value': 'test {v}', 'md.test_no_selection': 'no selection', 'tr.folds_optimistic': 'Optimistic.', 'tr.folds_test_plain': 'Trust the test.' }, 'en');
   const ctx = { project: { id: 6, task: 'classification' }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 6, renderStepper: () => {}, showTab: () => {} });
   const base = { model: 'resnet18', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'accuracy', size: 10, classes: ['a'] };
   const models = [
-    { ...base, number: 1, fold: 'all', value: 0.897, results: { val: { accuracy: 0.912 } } },
+    { ...base, number: 1, fold: 'all', value: 0.897, results: { val: { accuracy: 0.912 }, test: { accuracy: 0.85 } } },
     { ...base, number: 2, fold: null, value: 0.9, results: { val: { accuracy: 0.9 } } },
   ];
   const real = globalThis.fetch;
@@ -287,7 +287,9 @@ test('a K-fold model card says its value is the best fold and shows the mean ove
     document.body.appendChild(panel.node);
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 40));
-    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy 0\.912 \(best fold\) · mean 0\.897/);
+    assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /Accuracy 0\.912 \(best fold\) · mean 0\.897 · test 0\.850 \(no selection\)/);
+    // the mean says why it is optimistic, and that the test value is the one to trust (#980)
+    assert.equal(panel.node.querySelector('#model-1 [data-testid="md-folds-mean"]').title, 'Optimistic. Trust the test.');
     assert.doesNotMatch(panel.node.querySelector('#model-2 .tr-facts').textContent, /best fold|mean/);
   } finally {
     panel.node.hidden = true;

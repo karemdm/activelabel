@@ -7,7 +7,7 @@ import { modelName } from '../model_picker.js';
 import { metricName, startName } from '../names.js';
 import { runLabels } from '../run_labels.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
-import { choiceName, datasetText, deviceOf, durationOf, effectiveBatch, paramName, paramText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
+import { choiceName, datasetText, deviceOf, durationOf, effectiveBatch, foldsNote, paramName, paramText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
 import { api, jobFailure } from '../../shell/api.js';
 import { openModal } from '../../shell/dialogs.js';
 import { add, el, fill, icon } from '../../shell/dom.js';
@@ -196,6 +196,7 @@ function trainingsBlock(d, r) {
     el('h3', { id: 'trd-children', class: 'section-title' }, ranked ? t('tr.ranking') : t('tr.trainings_title'),
       res.partial ? el('span', { class: 'tr-badge partial', 'data-testid': 'tr-partial' }, icon('warning', 14), t('tr.partial')) : null),
     el('p', { class: 'muted tr-note' }, ranked ? t(perCombo > 1 ? 'tr.ranking_help_folds' : 'tr.ranking_help', { k: perCombo }) : tn('tr.trainings', kids.length)),
+    perCombo > 1 ? el('p', { class: 'muted tr-note', 'data-testid': 'tr-folds-note' }, icon('info', 14), ` ${foldsNote(Object.keys(res.test || {}).length > 0)}`) : null,
     res.partial ? el('p', { class: 'tr-note', 'data-testid': 'tr-partial-help' }, t('tr.partial_help')) : null,
     stopped ? el('p', { class: 'tr-form-error', role: 'status', 'data-testid': 'tr-stopped' }, icon('error', 16),
       el('span', null, tn('tr.stopped_at', notStarted, { name: childLabel(d, stopped), n: notStarted }), stopped.error ? ` ${jobFailure(stopped)}` : '')) : null,

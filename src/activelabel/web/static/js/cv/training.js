@@ -11,7 +11,7 @@ import { staleCount } from './split_math.js';
 import { openNewRun } from './training/new_run.js';
 import { openRunDetail } from './training/run_detail.js';
 import { REPLICAS } from './training/new_run_replicas.js';
-import { datasetText, deviceOf, durationOf, fmtDuration, fmtScore, fmtVal, percentOf, phaseText } from './training/run_format.js';
+import { datasetText, deviceOf, durationOf, fmtDuration, fmtScore, fmtVal, foldsNote, percentOf, phaseText } from './training/run_format.js';
 import { api, errorParams, jobFailure } from '../shell/api.js';
 import { confirmDialog, once, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
@@ -247,7 +247,7 @@ function runCard(fm, r, lead = false) {
     alertsBadge(fm, r),
     noWeights ? el('p', { class: 'muted tr-msg tr-noweights', id: `${id}-noweights` }, icon('info', 14), t('md.no_weights')) : null,
     best || facts.length
-      ? el('p', { class: 'tr-facts' }, best ? el('strong', null, best) : null, best && facts.length ? ' · ' : null, el('span', { class: 'muted' }, facts.join(' · ')))
+      ? el('p', { class: 'tr-facts' }, best ? el('strong', { title: isBestFold(r) ? foldsNote() : null }, best) : null, best && facts.length ? ' · ' : null, el('span', { class: 'muted' }, facts.join(' · ')))
       : null,
     el('div', { class: 'tr-actions' },
       act('detail', t('tr.details'), () => fm.openDetail(r.number)),
