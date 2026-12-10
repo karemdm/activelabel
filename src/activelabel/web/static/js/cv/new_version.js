@@ -5,6 +5,7 @@ import { partBalance } from './distributions.js';
 import { baseBody, baseFields, baseVersion, inheritRows, inheritText, syncBase } from './inherit_ui.js';
 import { leakPanel } from './leaks.js';
 import { partName } from './names.js';
+import { pixelPanel } from './pixel_stats.js';
 import { GROUP_MODES, MAX_GROUP_CSV, MAX_SEED, MAX_NOTE, wholeNumber, kfoldSumText, realSumText } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { api } from '../shell/api.js';
@@ -425,6 +426,7 @@ function renderPreviewStage1(fm) {
     fm.more,
     fm.balanceBox,
     targetPanel(fm.d.stats && fm.d.stats.targets, fm.items, fm.nv.fm.projectId),
+    pixelPanel(fm.d.stats && fm.d.stats.pixels, fm.items),
     sharedAlert(sharedVideos(fm.d.warnings)),
     leakPanel(fm.d.leaks, fm.nv.fm.projectId),
     fm.warns.length || fm.emptyNote ? el('ul', { class: 'ds-warns', 'aria-label': t('ds.warnings') }, fm.emptyNote, ...fm.warns) : el('p', { class: 'report-line ds-ok' }, icon('check'), t('ds.no_warnings')),
