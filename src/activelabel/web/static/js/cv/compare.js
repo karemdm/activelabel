@@ -8,6 +8,7 @@ import { fmtBytes, fmtMetric, num, t, tn } from '../shell/i18n.js';
 import { configTable, dataVerdict, verdictTexts } from './compare_config.js';
 import { ciOf, ciText, withinInterval } from './metric_ci.js';
 import { metricName } from './names.js';
+import { pairedPanel } from './paired.js';
 import { foldsNote } from './training/run_format.js';
 
 const PER_CLASS_KEYS = ['f1', 'ap50_95', 'iou'];
@@ -139,6 +140,7 @@ export function compareTable({ id, title, help, cols, head, resultsOf, sizeOf = 
           el('summary', null, tn('cmp.zero_classes', zeroClasses.length)),
           el('p', { class: 'muted' }, zeroClasses.join(', ')))
       : null,
+    pairedPanel(cols, resultsOf, head),   // two replicas runs, seed by seed (#965)
     fieldsOf ? configTable({ id: `${id}-config`, cols, head, fieldsOf }) : null);
 }
 
