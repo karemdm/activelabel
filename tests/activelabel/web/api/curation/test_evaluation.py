@@ -2,8 +2,10 @@ import pytest
 from training_fakes import saved_model_project, wait_for
 
 from activelabel.core import optional
+from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.evaluation import job as evaluation_job
 from activelabel.labels.model import load_annotations, save_annotations
+from activelabel.labels.tasks import Task
 
 URL = "/api/projects/1/models/1/evaluation"
 FINISHED = ("done", "failed", "cancelled")
@@ -88,13 +90,14 @@ def test_without_fiftyone_the_evaluation_is_not_offered(client, monkeypatch):
     assert code(test_client.post(URL, json={}), 501) == "fiftyone_not_installed"
 
 
-@pytest.mark.parametrize("task", ["keypoints"])
-def test_a_project_that_fiftyone_cannot_evaluate_here_is_refused(client, task):
+def test_a_project_that_fiftyone_cannot_evaluate_here_is_refused(client, monkeypatch):
     test_client, state = client
-    state.store.update(1, task=task)
+    state.store.update(1, task="keypoints")
+    # every project type is evaluated now (keypoints by OKS): one taken out of the list stands for a new type
+    monkeypatch.setattr(evaluation_fiftyone, "TASKS", (Task.CLASSIFICATION,))
     response = test_client.post(URL, json={})
     assert code(response, 400) == "evaluation_task_unsupported" and response.json()["params"] == {
-        "task": task
+        "task": "keypoints"
     }
 
 
