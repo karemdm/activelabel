@@ -16,6 +16,7 @@ from activelabel.datasets.groups import Group, build_groups, group_bonds, map_gr
 from activelabel.datasets.inherit import Base, inherit_report, load_base, pin_groups
 from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import PARTS, DatasetOptions
+from activelabel.datasets.pixel_stats import pixel_stats, pixel_warnings, slots_of
 from activelabel.datasets.plan import Plan, _part_stats, _slot_warnings, regression_strata, usable_labels
 from activelabel.datasets.target_stats import target_stats, target_warnings
 from activelabel.datasets.video_gaps import (
@@ -765,13 +766,11 @@ def plan_split(project_dir: Path, project: Project, options: DatasetOptions) -> 
     if any(v["split"] for v in videos):
         stats["gap"] = len(dropped)
     if project.task is Task.REGRESSION:  # the values of the targets, part by part (#961)
-        target_slots = (
-            dict(parts)
-            if folds is None
-            else {**{f"fold{n}": f for n, f in enumerate(folds)}, "test": parts["test"]}
-        )
-        stats["targets"] = target_stats(target_slots, labels, project.classes)
+        stats["targets"] = target_stats(slots_of(parts, folds), labels, project.classes)
         warnings += target_warnings(stats["targets"])
+    if project.task is Task.SEGMENTATION:  # the pixels of each class, part by part (#978)
+        stats["pixels"] = pixel_stats(slots_of(parts, folds), labels, manifest, project.classes)
+        warnings += pixel_warnings(stats["pixels"])
     used = {i for ids in parts.values() for i in ids} | {i for f in folds or [] for i in f}
     inherit: dict[str, Any] | None = None
     if base is not None:  # what came from the previous version, and what left it (#975)

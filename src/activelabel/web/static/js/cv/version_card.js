@@ -6,6 +6,7 @@ import { exportRow } from './export.js';
 import { inheritBadge, inheritText } from './inherit_ui.js';
 import { leakPanel } from './leaks.js';
 import { FOLD_COLOURS, partName, taskBadge } from './names.js';
+import { pixelPanel, shareText } from './pixel_stats.js';
 import { driftReason, staleCount, sharesOf, sharesRounded } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { once } from '../shell/dialogs.js';
@@ -21,7 +22,7 @@ const WARN_GROUP = {
   classes_unused: 'classes', few_images_folds: 'size', no_curation: 'curation', target_constant: 'labels',
   split_leaks: 'leaks', map_incomplete: 'curation', split_group_leaks: 'leaks',
   group_folder_missing: 'groups', group_csv_missing: 'groups', group_csv_unknown: 'groups', inherit_removed: 'size', inherit_left_out: 'size',
-  target_out_of_range: 'balance',
+  target_out_of_range: 'balance', background_heavy: 'balance',
 };
 
 export function isClassification(fm) {
@@ -102,6 +103,17 @@ function cardTargets(items, stats, projectId) {
   return panel ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('tg.title')), panel) : null;
 }
 
+/**
+ * The pixels of each class of a segmentation version, closed by default (#978).
+ * @param {Array<{key: string, label: string, cls: string}>} items The parts of the version.
+ * @param {object} stats The version's stats (`pixels` for a segmentation version).
+ * @returns {HTMLElement | null} The closed section, or null without pixels.
+ */
+function cardPixels(items, stats) {
+  const panel = pixelPanel((stats || {}).pixels, items, false);
+  return panel ? el('details', { class: 'ds-card-balance' }, el('summary', null, t('px.title')), panel) : null;
+}
+
 export function partsBar(items, label) {
   return el('div', { class: 'ds-bar', role: 'img', 'aria-label': label },
     ...items.filter((x) => x.n > 0).map((x) => el('span', { class: `ds-seg ds-${x.cls}`, style: `flex-grow:${x.n}`, title: `${x.label}: ${num(x.n)}` })));
@@ -119,8 +131,12 @@ export function barLabel(items) {
 }
 
 /* background images of a stats object {part: {images, background, objects}} */
-function statsList(stats) {
-  return (stats ? (Array.isArray(stats.folds) ? [...stats.folds, stats.test] : Object.values(stats)).filter((s) => s && typeof s === 'object') : []);
+/** Keys of a version's stats that are reports about the whole split, not parts (#961, #978). */
+const REPORT_KEYS = new Set(['targets', 'pixels']);
+
+export function statsList(stats) {
+  const parts = stats && !Array.isArray(stats.folds) ? Object.entries(stats).filter(([k]) => !REPORT_KEYS.has(k)).map(([, s]) => s) : [];
+  return (stats ? (Array.isArray(stats.folds) ? [...stats.folds, stats.test] : parts).filter((s) => s && typeof s === 'object') : []);
 }
 
 function backgroundOf(stats) {
@@ -266,6 +282,10 @@ export function warnText(w, items, short = false) {
     const real = total > 0 ? pctsOf(items).join('/') : items.map(() => 0).join('/');
     return short ? t('ds.b_group_drift', { real }) : t(`ds.w_group_drift${driftReason(w.cause)}`, { real });   // only frames of a video talk about videos
   }
+  if (code === 'background_heavy') {   // #978: a model that predicts only background already scores well
+    const share = shareText(w.share);
+    return short ? t('ds.b_background_heavy', { share }) : t('ds.w_background_heavy', { share, weights: t('tr.p.class_weights'), inverse: t('tr.opt.inverse'), loss: t('tr.p.loss'), dice: t('tr.opt.cross_entropy_dice') });
+  }
   if (code === 'target_out_of_range') return tn(`ds.${short ? 'b' : 'w'}_target_out_of_range`, w.count || 0, { n: num(w.count || 0), target: w.target, part });   // #961
   if (code === 'map_incomplete') return tn(short ? 'ds.b_map_incomplete' : 'ds.w_map_incomplete', w.images || 0, { n: num(w.images || 0) });
   if (code === 'split_leaks') return tn(short ? 'ds.b_split_leaks' : 'ds.w_split_leaks', w.pairs || 0, { n: num(w.pairs || 0), images: num(w.images || 0) });
@@ -322,6 +342,7 @@ export function versionCard(fm, v, lead = false) {
     legend(items),
     cardBalance(items, v.stats),
     cardTargets(items, v.stats, fm.projectId),
+    cardPixels(items, v.stats),
     warns.length ? el('details', { class: 'ds-warn-group' },
       el('summary', null, icon('warning', 14), warnSummary(cleaned)),
       el('ul', { class: 'ds-badges', 'aria-label': t('ds.warnings') }, ...warns)) : null,

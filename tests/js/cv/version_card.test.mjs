@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, warnText, cleanWarnings } = await import('../../../src/activelabel/web/static/js/cv/version_card.js');
+const { normSizes, partItems, totalOf, pctOf, videoInfos, isClassification, trainBlockReason, warnText, cleanWarnings, statsList } = await import('../../../src/activelabel/web/static/js/cv/version_card.js');
 const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
 
@@ -85,4 +85,17 @@ test('warnText says which values are off the training range, one warning per tar
   const w = { code: 'target_out_of_range', target: 'age', count: 2, part: 'val' };
   assert.equal(warnText(w, items, true), 'age: 2 values off the training range');
   assert.equal(cleanWarnings([w, { ...w, target: 'height' }], items).length, 2);
+});
+
+test('warnText suggests a weighted loss when the background holds nearly every pixel (#978)', () => {
+  const w = { code: 'background_heavy', share: 0.975 };
+  assert.equal(warnText(w, [], true), 'Background 97.5% of the pixels');
+  const long = warnText(w, []);
+  assert.ok(long.includes('Class weights') && long.includes('Inverse frequency') && long.includes('Cross-entropy + Dice'));
+});
+
+test('statsList: the parts only, not the reports about the whole split (#978)', () => {
+  const stats = { train: { background: 2 }, test: { background: 1 }, pixels: { background: 0.97 }, targets: { targets: [] } };
+  assert.deepEqual(statsList(stats), [{ background: 2 }, { background: 1 }]);
+  assert.deepEqual(statsList({ folds: [{ n: 1 }], test: { n: 2 }, pixels: {} }), [{ n: 1 }, { n: 2 }]);
 });
