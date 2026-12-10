@@ -46,7 +46,9 @@ from activelabel.web.api.model import augment_preview as augment_preview_api
 from activelabel.web.api.model import box_masks as box_masks_api
 from activelabel.web.api.model import models as models_api
 from activelabel.web.api.model import preannotate as preannotate_api
+from activelabel.web.api.model import run_detail as run_detail_api
 from activelabel.web.api.model import training as training_api
+from activelabel.web.api.model import training_catalog as training_catalog_api
 from activelabel.web.api.model import weights_cache as weights_cache_api
 from activelabel.web.api.workspace import backups as backups_api
 from activelabel.web.api.workspace import client_errors as client_errors_api
@@ -196,6 +198,8 @@ def create_app(
     app.include_router(sync_api.router)
     app.include_router(tasks_api.router)
     app.include_router(training_api.router)
+    app.include_router(training_catalog_api.router)
+    app.include_router(run_detail_api.router)
     app.include_router(models_api.router)
     app.include_router(package_api.router)
     app.include_router(evaluation_api.router)
