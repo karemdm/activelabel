@@ -247,7 +247,7 @@ function runCard(fm, r, lead = false) {
     alertsBadge(fm, r),
     noWeights ? el('p', { class: 'muted tr-msg tr-noweights', id: `${id}-noweights` }, icon('info', 14), t('md.no_weights')) : null,
     best || facts.length
-      ? el('p', { class: 'tr-facts' }, best ? el('strong', { title: isBestFold(r) ? foldsNote() : null }, best) : null, best && facts.length ? ' · ' : null, el('span', { class: 'muted' }, facts.join(' · ')))
+      ? el('p', { class: 'tr-facts' }, best ? el('strong', { title: isBestFold(r) ? foldsNote(false, r.best.fold_epoch === 'last') : null }, best) : null, best && facts.length ? ' · ' : null, el('span', { class: 'muted' }, facts.join(' · ')))
       : null,
     el('div', { class: 'tr-actions' },
       act('detail', t('tr.details'), () => fm.openDetail(r.number)),

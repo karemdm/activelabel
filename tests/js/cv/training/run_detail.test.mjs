@@ -71,6 +71,9 @@ test('openRunDetail: a run over the folds says the mean is optimistic, and that 
   const withTest = await open({ ...folds, results: { ...folds.results, test: { map: 0.7 } } });
   assert.equal(withTest.dialog.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), `${en['tr.folds_optimistic']} ${en['tr.folds_test_plain']}`);
   withTest.dialog.close();
+  const last = await open({ ...folds, results: { ...folds.results, fold_epoch: 'last' } });
+  assert.equal(last.dialog.querySelector('[data-testid="tr-folds-note"]').textContent.trim(), en['tr.folds_last']);
+  last.dialog.close();
   const single = await open({ ...folds, children: [kids[0]] });
   assert.equal(single.dialog.querySelector('[data-testid="tr-folds-note"]'), null);
   single.dialog.close();

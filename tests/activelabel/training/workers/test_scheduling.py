@@ -222,6 +222,14 @@ def test_improves_follows_the_direction_of_the_metric(scheduling):
     assert scheduling.improves(0.4, 0.5, lower=True) and not scheduling.improves(0.6, 0.5, lower=True)
 
 
+def test_keeps_the_best_epoch_or_every_one_with_fold_epoch_last(scheduling):
+    """#980: ``last`` keeps every epoch (the last is the result); an older run keeps the best one."""
+    best, last = {"fold_epoch": "best"}, {"fold_epoch": "last"}
+    assert scheduling.keeps(0.6, 0.5, False, {}) and not scheduling.keeps(0.4, 0.5, False, best)
+    assert scheduling.keeps(0.4, 0.5, False, last)
+    assert scheduling.keeps(0.6, 0.5, True, last) and not scheduling.keeps(0.6, 0.5, True, {})
+
+
 def test_plateau_waits_on_an_error_metric_that_stops_falling(scheduling):
     schedule = scheduling.LrSchedule(_Optimizer(), "plateau", epochs=10, steps_per_epoch=1, lower=True)
     schedule.end_epoch(1.0)

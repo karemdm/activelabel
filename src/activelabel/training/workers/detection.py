@@ -948,7 +948,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluate(scored, val_loader, spec, device, torch)
         schedule.end_epoch(scores[metric])
         ran = epoch
-        improved = scheduling.improves(scores[metric], best["scores"][metric] if best else None, lower)
+        improved = scheduling.keeps(scores[metric], best["scores"][metric] if best else None, lower, p)
         if improved:
             best = {"epoch": epoch, "scores": scores}
             since_best = 0
@@ -986,6 +986,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     results: dict[str, Any] = {
         "metric": metric,
         "best_epoch": best["epoch"],
+        "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
         "epochs_run": ran,
         "stopped_early": ran < epochs,
         "val": {**best["scores"], "classes": classes},

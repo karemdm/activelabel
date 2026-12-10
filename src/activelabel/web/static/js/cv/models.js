@@ -243,7 +243,7 @@ function card(fm, m) {
         val != null ? el('strong', null, `${metricName(m.metric)} `, el('span', { class: 'md-metric-v' }, fmtMetric(val))) : null,
         val != null && isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.best_fold')})`) : null,
         val != null && replicaText(res.replicas, m.metric) ? el('span', { class: 'muted' }, ` (${t('md.best_seed')})`) : null,
-        isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted', title: foldsNote(test != null), 'data-testid': 'md-folds-mean' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
+        isBestFold(m) && typeof m.value === 'number' ? el('span', { class: 'muted', title: foldsNote(test != null, res.fold_epoch === 'last'), 'data-testid': 'md-folds-mean' }, ` · ${t('md.mean_folds_value', { v: fmtMetric(m.value) })}`) : null,
         replicaText(res.replicas, m.metric) ? el('span', { class: 'muted', 'data-testid': 'md-replicas' }, ` · ${replicaText(res.replicas, m.metric)}`) : null,
         test != null ? el('span', null, ` · ${t('md.test_value', { v: fmtMetric(test) })}`, isBestFold(m) ? el('span', { class: 'muted' }, ` (${t('md.test_no_selection')})`) : null) : null,
         el('span', { class: 'muted' }, ` · ${fmtBytes(m.size || 0)}`),

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import math
+from collections.abc import Mapping
 from typing import Any
 
 import torch
@@ -96,6 +97,23 @@ def improves(score: float, best: float | None, lower: bool = False) -> bool:
     if best is None:
         return True
     return score < best if lower else score > best
+
+
+def keeps(score: float, best: float | None, lower: bool, params: Mapping[str, Any]) -> bool:
+    """Whether a training keeps this epoch as its result: the best so far, or every one with ``last`` (#980).
+
+    Args:
+        score: the value of this epoch.
+        best: the best value so far, or None before the first epoch.
+        lower: the metric is an error, where lower is better.
+        params: the run's parameters; their ``fold_epoch`` is ``best`` (chosen by the validation, also for a
+            run made before the option) or ``last`` (no choice: the last epoch is the result, and early
+            stopping never comes).
+
+    Returns:
+        True when the epoch becomes the kept one.
+    """
+    return params.get("fold_epoch") == "last" or improves(score, best, lower)
 
 
 class LrSchedule:

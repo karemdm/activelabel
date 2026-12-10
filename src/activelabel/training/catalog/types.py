@@ -412,6 +412,14 @@ COMMON_PARAMS: tuple[ParamSpec, ...] = (
         "on the same computer (slower on a GPU; on the CPU training is already repeatable) (#327).",
     ),
     ParamSpec(
+        "fold_epoch",
+        "choice",
+        "best",
+        choices=("best", "last"),
+        help="The epoch a training keeps: best (by its own validation) or last (no choice by the validation, "
+        "so the mean over the folds of a K-fold run is not optimistic) (#980).",
+    ),
+    ParamSpec(
         "start",
         "choice",
         "transfer",

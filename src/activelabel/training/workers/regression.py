@@ -633,7 +633,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         scores = evaluation(truth, predicted, targets, stats[1])
         schedule.end_epoch(scores[key])
         ran = epoch
-        improved = scheduling.improves(scores[key], best["scores"].get(key) if best else None, lower)
+        improved = scheduling.keeps(scores[key], best["scores"].get(key) if best else None, lower, p)
         if improved:
             best = {"epoch": epoch, "scores": scores, "val_loss": val_loss}
             since_best = 0
@@ -675,6 +675,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         "metric": metric,
         "selection": key,
         "best_epoch": best["epoch"],
+        "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
         "epochs_run": ran,
         "stopped_early": ran < epochs,
         "val": {"loss": best["val_loss"], **best["scores"], "targets": targets},
