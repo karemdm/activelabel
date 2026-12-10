@@ -17,6 +17,7 @@ import { fmtDateTime, listSeparator, nf1, lower, parseNumber, splitNumbers, num,
 import { toast, toastError } from '../../shell/toast.js';
 import { PLAN_DELAY_MS, scheduleClash, singleClassRisk, startHelpText } from './new_run_rules.js';
 import { reviewNodes } from './review_step.js';
+import { drawPreview } from './new_run_aug_preview.js';
 import { augEntries, carryValues, drawParams, fieldText, readParam, syncAug, valueText } from './new_run_params.js';
 import { drawDrawn, readSearch, searchFields, searchSpace } from './new_run_search.js';
 import { drawReplicas, presetReplicas, readReplicas, replicaFields } from './new_run_replicas.js';
@@ -199,6 +200,7 @@ function stage3(fm) {
     if (fm.shownModel) drawModelNote(fm, fm.modelNow());
     if (env.default_size) fm.picker.setSuggested(env.default_size, !fm.touched);
     drawCpuWarning(fm);
+    if (fm.preview) drawPreview(fm, () => augEntries(fm));   // the button says when the environment is missing
   }).catch(() => {});
   // parameters
   fm.paramsBox = el('div', { class: 'tr-params' });

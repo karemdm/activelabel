@@ -2,6 +2,7 @@
 /* The Training step, the new-run dialog: the hyperparameter fields (one value, a list for a grid, a list or a range
  * for a random search, #968), the augmentation block, and the reading and carrying over of the values. Each function receives the state of the
  * dialog (`fm`); `fm.onChange()` tells the dialog that something changed. */
+import { drawPreview } from './new_run_aug_preview.js';
 import { listExample, listWithoutSeparator } from './new_run_rules.js';
 import { choiceName, paramName, plain } from './run_format.js';
 import { el, fill } from '../../shell/dom.js';
@@ -217,7 +218,8 @@ function drawAug(fm) {
   if (fm.augBox.hidden) { fill(fm.augBox); return; }
   fill(fm.augBox, el('legend', null, t('tr.aug_title')),
     el('p', { class: 'hint' }, augEntries(fm).length ? t('tr.aug_help') : t('tr.aug_none')),
-    el('div', { class: 'tr-aug-list' }, ...kind.techniques.map((...args) => augItem(fm, ...args))));
+    el('div', { class: 'tr-aug-list' }, ...kind.techniques.map((...args) => augItem(fm, ...args))),
+    drawPreview(fm, () => augEntries(fm)));
 }
 
 /* a preset level (re)fills the list for the model now shown; a custom list keeps what this model offers */

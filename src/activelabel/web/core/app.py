@@ -42,6 +42,7 @@ from activelabel.web.api.data import package as package_api
 from activelabel.web.api.data import sync as sync_api
 from activelabel.web.api.data import values as values_api
 from activelabel.web.api.data import video as video_api
+from activelabel.web.api.model import augment_preview as augment_preview_api
 from activelabel.web.api.model import box_masks as box_masks_api
 from activelabel.web.api.model import models as models_api
 from activelabel.web.api.model import preannotate as preannotate_api
@@ -199,6 +200,7 @@ def create_app(
     app.include_router(package_api.router)
     app.include_router(evaluation_api.router)
     app.include_router(preannotate_api.router)
+    app.include_router(augment_preview_api.router)
     app.include_router(box_masks_api.router)
     app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
