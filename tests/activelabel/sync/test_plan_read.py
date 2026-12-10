@@ -1,0 +1,47 @@
+"""What a plan reads before comparing: the scope, the remote tasks to read and the task mapping."""
+
+import pytest
+
+from activelabel.labels.tasks import Task
+from activelabel.sync import links, plan_read
+from activelabel.sync.constants import SyncError
+from activelabel.workspace.projects import Project
+from activelabel.workspace.tasks_store import ImageTask
+
+TASKS = [
+    ImageTask(1, "A", "", job_size=2, images=["a", "b", "c"]),
+    ImageTask(2, "B", "", images=["d"]),
+]
+
+
+def request(scope="project", remote_tasks=None):
+    return plan_read._Request(scope, 1, 2, "both", remote_tasks=remote_tasks)
+
+
+def test_the_remote_project_is_named_after_the_project():
+    assert plan_read.remote_name(Project(3, "Pets", "", Task.DETECTION)) == "ActiveLabel 3 - Pets"
+
+
+def test_the_scope_gives_its_tasks_and_images():
+    assert plan_read._scope(TASKS, "project", None, None) == (TASKS, ["a", "b", "c", "d"])
+    assert plan_read._scope(TASKS, "task", 2, None) == ([TASKS[1]], ["d"])
+    assert plan_read._scope(TASKS, "job", 1, 2) == ([TASKS[0]], ["c"])
+    for scope, task, job in (("nope", None, None), ("task", 9, None), ("job", 1, 9)):
+        with pytest.raises(SyncError):
+            plan_read._scope(TASKS, scope, task, job)
+
+
+def test_the_task_mapping_comes_from_the_link_or_the_keys_of_its_images():
+    items = {"d": links.base_entry("8:0", [])}
+    assert plan_read._task_mapping(TASKS, {"1": {"remote_task": 7}}, items) == {"1": "7", "2": "8"}
+
+
+def test_the_remote_tasks_read_depend_on_the_scope():
+    mapping, items = {"1": "7"}, {"d": links.base_entry("8:0", [])}
+    remote = {"7", "8", "9"}
+    assert plan_read._tasks_to_read(request(), TASKS, [], mapping, items, remote) is None
+    assert plan_read._tasks_to_read(request(remote_tasks=["9", "5"]), TASKS, [], mapping, items, remote) == {
+        "9"
+    }
+    scoped = plan_read._tasks_to_read(request("task"), TASKS, ["a", "d"], mapping, items, remote)
+    assert scoped == {"7", "8"}

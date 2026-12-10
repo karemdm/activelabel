@@ -13,7 +13,7 @@ from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs.jobs import Progress
 from activelabel.sync import apply as sync_apply
-from activelabel.sync import constants, links
+from activelabel.sync import constants, links, plan_files
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
@@ -308,7 +308,7 @@ def discard(project_id: int, tool: str, plan_id: str, state: AppState = STATE) -
     """
     state.project(project_id)
     _tool(tool)
-    if not sync_plan.discard_plan(state.store.dir(project_id), plan_id):
+    if not plan_files.discard_plan(state.store.dir(project_id), plan_id):
         raise ApiError(
             404, "plan_not_found", "This comparison does not exist (it may be old). Synchronise again."
         )
@@ -333,7 +333,7 @@ def apply(
     """
     state.project(project_id)
     _tool(tool)
-    if sync_plan.load_plan(state.store.dir(project_id), plan_id) is None:
+    if plan_files.load_plan(state.store.dir(project_id), plan_id) is None:
         raise ApiError(
             404, "plan_not_found", "This comparison does not exist (it may be old). Synchronise again."
         )
