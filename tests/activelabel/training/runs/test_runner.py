@@ -1,7 +1,6 @@
 """runner"""
 
 import json
-import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -11,16 +10,13 @@ from runner_cases import (  # noqa: F401  (pytest fixtures)
     Flag,
     Hold,
     LicensedEnv,
-    Recorder,
     _broken_store,
     _deleted_run,
     add_own_model,
     check_done,
-    child_weights,
     composite,
     crashed_run,
     detection_version,
-    finished_model,
     fresh,
     new_run,
     new_run_on,
@@ -33,19 +29,15 @@ from training_fakes import finished, tmp_dirs, wait_for
 
 from activelabel.core.storage import now
 from activelabel.datasets.store import DatasetStore
-from activelabel.jobs.jobs import CANCELLED, QUEUED
-from activelabel.jobs.scheduler import Scheduler
+from activelabel.jobs.jobs import CANCELLED
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.catalog.registry import get_model
-from activelabel.training.environment import orphans
-from activelabel.training.environment.licences import LICENCES, LicenceNotAccepted, LicenceStore
-from activelabel.training.environment.processes import RunnerError, worker_key
-from activelabel.training.environment.setup import TrainingEnvError
+from activelabel.training.environment.licences import LicenceStore
+from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs import runner as queue_runner
 from activelabel.training.runs.config import RunConfig
-from activelabel.training.runs.runner import failure_fields, warning_entry
 from activelabel.training.runs.store import RunStore
 
 
@@ -145,112 +137,6 @@ def test_yolo_run_needs_the_accepted_licence_before_anything_is_installed(setup)
     assert runner.environment.ensured[0][0] == "ultralytics"
 
 
-def test_grid_search_ranks_and_keeps_best_weights(setup):
-    client, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", params={"epochs": 2}, grid={"score": [0.3, 0.9, 0.5]})
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "done", run
-    assert [c["id"] for c in run["children"]] == ["c1", "c2", "c3"] and run["trainings"] == 3
-    assert [c["values"] for c in run["children"]] == [{"score": 0.3}, {"score": 0.9}, {"score": 0.5}]
-    assert all(c["status"] == "done" and c["best"]["epoch"] == 2 for c in run["children"])
-    assert isinstance(run["alerts"], list)  # the alerts are those of the best child (see quality.py)
-    assert (
-        run["best_child"] == "c2"
-        and run["best"] == {"epoch": 2, "value": 0.9, "best_fold_value": 0.9, "fold_epoch": "best"}
-        and run["current"] is None
-    )
-    results = store.results(n)
-    assert [r["combo"] for r in results["ranking"]] == [2, 3, 1] and results["best_combo"] == 2
-    assert results["ranking"][0]["rank"] == 1 and results["ranking"][0]["std"] == 0.0
-    assert (
-        results["val"] == {"accuracy": 0.9} and results["metric"] == "accuracy" and "replicas" not in results
-    )
-    assert (store.path(n) / "best.pt").exists() and (store.path(n) / "last.pt").exists()
-    assert not list(store.path(n).glob("c*/*.pt"))
-    assert [m["epoch"] for m in store.metrics(n)] == [1, 2] == [m["epoch"] for m in store.metrics(n, "c1")]
-    assert store.child_config(n, "c3").params == {"epochs": 2, "score": 0.5}
-    assert store.child_config(n, "c3").mode == "single" and store.results(n, "c1")["val"]["accuracy"] == 0.3
-    log = (store.path(n) / "log.txt").read_text()
-    assert "== c1: score=0.3 ==" in log and "== c3: score=0.5 ==" in log
-    assert len(runner.environment.ensured) == 1
-    wait_for(lambda: tmp_dirs(runner) == [])  # removed right after the status is written
-    child = client.get(f"/api/projects/1/runs/{n}/children/c3").json()
-    assert child["values"] == {"score": 0.5} and child["config"]["params"]["score"] == 0.5
-    assert [m["epoch"] for m in child["metrics"]] == [1, 2] and child["results"]["val"]["accuracy"] == 0.5
-    assert client.get(f"/api/projects/1/runs/{n}/children/c9").status_code == 404
-    assert client.get(f"/api/projects/1/runs/{n}/children/cx").status_code == 404
-    detail = client.get(f"/api/projects/1/runs/{n}").json()
-    assert detail["results"]["best_child"] == "c2" and len(detail["metrics"]) == 2
-
-
-def test_all_folds_with_grid_mean_and_std(setup):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, dataset=2, fold="all", mode="grid", grid={"score": [0.8, 0.4]})
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "done", run
-    assert [(c["combo"], c["fold"]) for c in run["children"]] == [(1, 0), (1, 1), (2, 0), (2, 1)]
-    results = store.results(n)
-    top = results["ranking"][0]
-    assert top["combo"] == 1 and top["children"] == ["c1", "c2"] and results["folds"] == 2
-    assert top["mean"] == pytest.approx(0.805) and top["std"] == pytest.approx(0.005)
-    assert run["best_child"] == "c2" and run["best"]["value"] == pytest.approx(0.805)
-    folded = composite(state, dataset=2, fold="all")
-    runner.enqueue(1, folded)
-    run = wait_for(finished(store, folded))
-    assert run["status"] == "done" and [c["fold"] for c in run["children"]] == [0, 1]
-    assert run["children"][1]["values"] == {} and "fold 2" in (store.path(folded) / "log.txt").read_text()
-
-
-def test_grid_child_failure(setup):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", grid={"fake": ["fail", "ok"]})
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "done" and run["best_child"] == "c2"
-    assert run["children"][0]["status"] == "failed" and run["children"][0]["error"] == "boom"
-    assert store.results(n)["ranking"][-1]["mean"] is None
-    n = composite(state, mode="grid", grid={"fake": ["fail"], "epochs": [1, 2]})
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "failed" and "Every training" in run["error"] and "boom" in run["error"]
-
-
-def test_cancel_grid(setup):
-    client, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", grid={"fake": ["sleep"], "epochs": [1, 2]})
-    runner.enqueue(1, n)
-    wait_for(lambda: (store.path(n) / "c1" / "metrics.jsonl").exists() and store.metrics(n, "c1"))
-    assert store.get(n)["current"] == "c1" and store.get(n)["epoch"] == 1
-    assert client.get(f"/api/projects/1/runs/{n}").json()["metrics"][0]["epoch"] == 1  # live child
-    assert client.post(f"/api/projects/1/runs/{n}/cancel").json()["status"] == "cancelled"
-    assert [c["status"] for c in store.get(n)["children"]] == ["cancelled", "cancelled"]
-    wait_for(lambda: tmp_dirs(runner) == [])  # removed right after the status is written
-
-
-def test_cancel_between_two_children(setup, monkeypatch):
-    client, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", grid={"fake": ["ok"], "epochs": [1, 2, 3]})
-    real_train = runner._train
-
-    def train_then_cancel(*args, **kwargs):
-        real_train(*args, **kwargs)  # the first child ends normally...
-        client.post(f"/api/projects/1/runs/{n}/cancel")  # ...and the run is cancelled before the next
-
-    monkeypatch.setattr(runner, "_train", train_then_cancel)
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "cancelled"
-    assert [c["status"] for c in run["children"]] == ["done", "cancelled", "cancelled"]
-    wait_for(lambda: tmp_dirs(runner) == [])
-
-
 def test_cancel_running(setup):
     client, state, runner = setup
     n = new_run(state, fake="sleep")
@@ -285,63 +171,6 @@ def test_one_at_a_time_and_queue_position(setup, tmp_path):
     assert store.get(second)["started"] >= store.get(first)["finished"]
 
 
-def test_recover_marks_interrupted(setup):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = new_run(state)
-    store.update(n, status="running")
-    runner.recover()
-    assert store.get(n)["status"] == "failed" and store.get(n)["error"] == "interrupted"
-    assert store.get(n)["error_code"] == "server_restarted"
-
-
-def test_recover_stops_a_worker_left_running_before_removing_its_folder(setup):
-    """#812: after a crash the worker kept running and recover() deleted its folder under it."""
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = new_run(state)
-    store.update(n, status="running")
-    folder = runner.tmp_root / f"r{n}-left"
-    folder.mkdir(parents=True)
-    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], cwd=folder)
-    try:
-        orphans.record_worker(worker, folder)
-        marker = json.loads((folder / orphans.MARKER).read_text(encoding="utf-8"))
-        marker["server"]["started"] -= 3600  # the server that started it ended (crash)
-        (folder / orphans.MARKER).write_text(json.dumps(marker), encoding="utf-8")
-        runner.recover()
-        assert worker.wait(5) is not None  # stopped, so resuming never puts two workers on one device
-        assert not folder.exists() and store.get(n)["error"] == "interrupted"
-    finally:
-        if worker.poll() is None:
-            worker.kill()
-        worker.wait()
-
-
-def test_recover_leaves_alone_the_worker_of_another_live_server(setup):
-    """#846: a second server on the same workspace killed the running training of the first."""
-    _, _, runner = setup
-    folder = runner.tmp_root / "r8-live"
-    folder.mkdir(parents=True)
-    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], cwd=folder)
-    try:
-        orphans.record_worker(worker, folder)  # started by this process, which is alive
-        runner.recover()
-        assert worker.poll() is None and folder.exists()
-    finally:
-        worker.kill()
-        worker.wait()
-
-
-def test_recover_keeps_the_folder_of_a_worker_it_could_not_stop(setup, monkeypatch):
-    _, _, runner = setup
-    folder = runner.tmp_root / "r9-left"
-    folder.mkdir(parents=True)
-    monkeypatch.setattr(orphans, "free_folder", lambda path: False)
-    runner.recover()
-    assert folder.exists()
-
-
 def test_jobs_carry_the_number_of_their_run(setup):
     client, state, runner = setup
     n = new_run(state)
@@ -359,29 +188,6 @@ def test_run_store_keeps_the_device_choice(setup):
     assert store.create(config)["device_choice"] == "auto"
     assert store.create(config, "cpu")["device_choice"] == "cpu"
     assert store.get(2)["device_choice"] == "cpu"
-
-
-def test_failures_and_warnings_keep_their_code_and_params():
-    coded = RunnerError("no memory", "out_of_memory", {"smallest": 1})
-    assert failure_fields(coded) == {
-        "error": "no memory",
-        "error_code": "out_of_memory",
-        "error_params": {"smallest": 1},
-    }
-    assert failure_fields(ValueError("x")) == {"error": "x", "error_code": "", "error_params": {}}
-    long = failure_fields(TrainingEnvError("too long", "path_too_long", path="C:/x", max=90))
-    assert (long["error_code"], long["error_params"]) == ("path_too_long", {"path": "C:/x", "max": 90})
-    licence = failure_fields(LicenceNotAccepted(LICENCES["ultralytics"]))
-    assert (
-        licence["error_code"] == "licence_not_accepted"
-        and licence["error_params"]["licence"] == "ultralytics"
-    )
-    assert warning_entry({"message": "m", "code": "batch_halved", "params": {"from": 4, "to": 2}}) == {
-        "code": "batch_halved",
-        "params": {"from": 4, "to": 2},
-        "message": "m",
-    }
-    assert warning_entry({"message": "m", "params": "bad"}) == {"code": "", "params": {}, "message": "m"}
 
 
 def test_a_failed_run_resumes_from_its_checkpoint(resumable):
@@ -552,110 +358,6 @@ def test_the_job_of_a_run_waits_on_the_lane_of_its_device(setup, tmp_path):
     wait_for(finished(RunStore(state.store.dir(1)), n))
 
 
-def test_recover_queues_again_in_the_saved_order_across_projects(setup, fresh, tmp_path):
-    client, state, _ = setup
-    created = client.post("/api/projects", json={"name": "Q", "task": "classification", "classes": ["a"]})
-    assert created.status_code < 300
-    a1, a2, a3 = (new_run_on(state, "auto") for _ in range(3))
-    b1 = new_run_on(state, "auto", project=2)
-    done = new_run_on(state, "auto")
-    RunStore(state.store.dir(1)).update(done, status="done")
-    saved = [
-        {"id": "x1", "project_id": 2, "kind": "training", "status": "queued", "params": {"number": b1}},
-        {"id": "x2", "project_id": 1, "kind": "analyze", "status": "queued", "params": {"k": 1}},
-        {"id": "x3", "project_id": 1, "kind": "training", "status": "running", "params": {"number": a1}},
-        {"id": "x4", "project_id": 1, "kind": "training", "status": "queued", "params": {"number": a2}},
-        {"id": "x5", "project_id": 1, "kind": "training", "status": "queued", "params": {"number": done}},
-        {"id": "x6", "project_id": 1, "kind": "training", "status": "queued", "params": {"number": 999}},
-        {"id": "x7", "project_id": 1, "kind": "training", "status": "queued", "params": {}},
-    ]
-    queue = tmp_path / "queue.json"
-    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
-    runner = fresh(Scheduler(queue))
-    calls: list = []
-    restored: list = []
-    runner.enqueue = Recorder(calls, "training")
-    runner.recover({"analyze": restored.append})
-    # file order first (b1, then a2), then what the file does not list, oldest first (a1, a3)
-    assert calls == [("training", 2, b1), ("training", 1, a2), ("training", 1, a1), ("training", 1, a3)]
-    assert [e["id"] for e in restored] == ["x2"]  # the rest of the app queues its own jobs again
-    # the running job, and the queued one that nothing can queue again (a damaged entry), are listed
-    assert [e["id"] for e in runner.scheduler.snapshot()["interrupted"]] == ["x3", "x7"]
-
-
-def test_recover_lists_a_saved_job_nobody_restores_as_interrupted(setup, fresh, tmp_path, caplog):
-    saved = [{"id": "s1", "project_id": 1, "kind": "sync_apply", "status": "queued", "params": {}}]
-    queue = tmp_path / "queue.json"
-    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
-    runner = fresh(Scheduler(queue))
-    with caplog.at_level("WARNING"):
-        runner.recover({})
-    (entry,) = runner.scheduler.snapshot()["interrupted"]
-    assert (entry["id"], entry["status"], entry["kind"]) == ("s1", "interrupted", "sync_apply")
-    assert "s1" in caplog.text
-
-
-def test_recover_without_a_queue_file_queues_every_queued_run_oldest_first(setup, fresh):
-    _, state, _ = setup
-    runs = [new_run_on(state, "auto") for _ in range(3)]
-    runner = fresh()
-    calls: list = []
-    runner.enqueue = Recorder(calls, "training")
-    runner.recover()
-    assert calls == [("training", 1, n) for n in runs]
-
-
-def test_a_failing_requeue_does_not_stop_the_others(setup, fresh):
-    _, state, _ = setup
-    first, second = new_run_on(state, "auto"), new_run_on(state, "auto")
-    runner = fresh()
-    calls: list = []
-    runner.enqueue = Recorder(calls, "training", fail=True)
-    runner.recover()
-    assert calls == [("training", 1, first), ("training", 1, second)]
-
-
-def test_queued_preannotations_and_exports_are_queued_again_and_running_ones_are_interrupted(setup, fresh):
-    client, state, runner = setup
-    model = finished_model(client, state, runner)
-    pre = PreannotationStore(state.store.dir(1))
-    queued_pre = pre.create(model=model, task=1, device="cpu")["number"]
-    running_pre = pre.create(model=model, task=1, device="cpu", status="running")["number"]
-    models = ModelStore(state.store.dir(1))
-    models.set_export(model, "onnx", status="queued")
-    models.set_export(model, "other", status="running")
-    again = fresh()
-    calls: list = []
-    again.enqueue_preannotation = Recorder(calls, "preannotate")
-    again._submit_export = Recorder(calls, "export")
-    again.recover()
-    assert calls == [("preannotate", 1, queued_pre), ("export", 1, model, "onnx")]
-    assert pre.get(queued_pre)["status"] == "queued"  # not failed: it goes back in line
-    assert pre.get(running_pre)["status"] == "failed" and pre.get(running_pre)["error"] == "interrupted"
-    assert pre.get(running_pre)["error_code"] == "server_restarted"
-    exports = models.get(model)["exports"]
-    assert exports["onnx"]["status"] == "queued" and exports["other"]["status"] == "failed"
-    assert exports["other"]["error"] == "interrupted" and exports["other"]["error_code"] == "server_restarted"
-
-
-def test_a_queued_preannotation_and_export_submit_their_jobs_on_the_right_lane(setup, fresh):
-    client, state, runner = setup
-    model = finished_model(client, state, runner)
-    pre = PreannotationStore(state.store.dir(1))
-    number = pre.create(model=model, task=1, device="cpu")["number"]
-    ModelStore(state.store.dir(1)).set_export(model, "onnx", status="queued")
-    again = fresh()
-    hold = Hold()
-    again._jobs.submit(1, "hold", hold, device="cpu")  # keeps the cpu lane busy: nothing below starts
-    assert hold.started.wait(2)
-    again.recover()
-    kinds = {j.kind: j for j in again._jobs.list(1)}
-    assert kinds["preannotate"].device == "cpu" and kinds["preannotate"].params == {"number": number}
-    assert kinds["export"].device == "cpu" and kinds["export"].params == {"number": model, "format": "onnx"}
-    assert kinds["preannotate"].status == QUEUED and kinds["export"].status == QUEUED
-    hold.release.set()
-
-
 def test_a_run_interrupted_with_a_checkpoint_can_be_resumed(resumable):
     client, state, runner = resumable
     store, n = crashed_run(state, runner)
@@ -736,24 +438,6 @@ def test_downloaded_weights_are_deleted_and_recorded(setup, fake):
     assert tmp_dirs(runner) == []
     if fake == "ok":  # the trained weights stay in the run's own folder
         assert (store.path(n) / "best.pt").exists() and (store.path(n) / "last.pt").exists()
-
-
-def test_a_grid_downloads_the_pretrained_weights_once_for_all_its_children(setup):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", params={"epochs": 2, "download": 64}, grid={"score": [0.3, 0.9, 0.5]})
-    runner.enqueue(1, n)
-    assert wait_for(finished(store, n))["status"] == "done"
-    run = wait_for(lambda: store.get(n) if store.get(n).get("downloads") else None)
-    # one copy in the run's cache, not one per child (c1/torch/..., c2/torch/...)
-    assert [f["name"] for f in run["downloads"]["files"]] == [
-        "torch/hub/checkpoints/fake-backbone.pth",
-        "yolo-fake.pt",
-    ]
-    assert run["downloads"]["bytes"] == 128 and run["downloads"]["deleted"] is True
-    cwds = {json.loads((store.path(n) / c / "env.json").read_text())["cwd"] for c in ("c1", "c2", "c3")}
-    assert len(cwds) == 1  # every child works in the run's temporary folder
-    assert tmp_dirs(runner) == []
 
 
 def test_cancelled_run_deletes_its_downloads(setup):
@@ -925,25 +609,6 @@ def test_a_run_with_tiles_trains_on_tiles_and_its_model_keeps_them(setup):
     assert size["default"] == 32 and size["trained"] is True
 
 
-def test_the_children_of_a_grid_over_tile_sizes_record_their_tiles(setup):
-    client, state, runner = setup
-    version = detection_version(client, state)
-    store = RunStore(state.store.dir(1))
-    config = RunConfig(
-        dataset=version,
-        model="fasterrcnn_mobilenet_v3_large_fpn",
-        mode="grid",
-        grid={"tile_size": [0, 32]},
-        metric="accuracy",  # what the fake worker reports, to rank the children
-    )
-    n = store.create(config)["number"]
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "done", run
-    first, second = run["children"]
-    assert "tiling" not in first and second["tiling"]["size"] == 32
-
-
 def test_an_open_vocabulary_model_looks_for_the_classes_kept_by_name(setup):
     """#625: the spec's queries are the project's classes to keep; transformers is installed for it."""
     _, state, runner = setup
@@ -966,18 +631,6 @@ def test_an_open_vocabulary_model_looks_for_the_classes_kept_by_name(setup):
         runner.predictor(1, number)
 
 
-def test_a_grid_reports_its_epochs_over_every_child_to_the_queue(setup, monkeypatch):
-    """The job's done/total are epochs of the whole run, never the steps of one epoch of one child."""
-    _, state, runner = setup
-    seen = record_progress(monkeypatch)
-    store = RunStore(state.store.dir(1))
-    # the fake trains 2 epochs: the child given 3 ends early and its third epoch leaves the total
-    n = composite(state, mode="grid", grid={"epochs": [3, 2]})
-    runner.enqueue(1, n)
-    assert wait_for(finished(store, n))["status"] == "done"
-    assert seen == [(0, 5), (1, 5), (2, 5), (3, 4), (4, 4)]
-
-
 def test_a_single_run_reports_its_epochs_to_the_queue(setup, monkeypatch):
     _, state, runner = setup
     seen = record_progress(monkeypatch)
@@ -985,178 +638,3 @@ def test_a_single_run_reports_its_epochs_to_the_queue(setup, monkeypatch):
     runner.enqueue(1, n)
     assert wait_for(finished(RunStore(state.store.dir(1)), n))["status"] == "done"
     assert seen == [(0, 2), (1, 2), (2, 2)]
-
-
-@pytest.mark.parametrize(
-    ("code", "statuses"),
-    [
-        ("weights_download_failed", ["failed", "skipped", "skipped"]),  # systematic: stops at the first
-        ("boom_code", ["failed", "failed", "skipped"]),  # the first two fail the same way
-        ("out_of_memory", ["failed", "failed", "failed"]),  # another child may fit: never stops
-    ],
-)
-def test_a_failure_that_would_repeat_in_every_child_stops_the_grid(setup, code, statuses):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", params={"fake": "fail", "code": code}, grid={"epochs": [1, 2, 3]})
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "failed" and run["error_code"] == code
-    assert [c["status"] for c in run["children"]] == statuses
-    stopped = "skipped" in statuses
-    assert ("The grid stopped at" in run["error"]) is stopped
-    assert run.get("stopped_at") == (f"c{statuses.index('skipped')}" if stopped else None)
-    assert ("trainings not started" in (store.path(n) / "log.txt").read_text()) is stopped
-
-
-def test_a_grid_keeps_only_the_weights_of_its_best_child_so_far(setup, monkeypatch):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", params={"epochs": 2}, grid={"score": [0.3, 0.9, 0.5]})
-    seen = []
-    real_train = runner._train
-
-    def train(*args, **kwargs):
-        seen.append(child_weights(store, n))
-        real_train(*args, **kwargs)
-
-    monkeypatch.setattr(runner, "_train", train)
-    runner.enqueue(1, n)
-    assert wait_for(finished(store, n))["status"] == "done"
-    assert seen == [[], ["c1/best.pt", "c1/last.pt"], ["c2/best.pt", "c2/last.pt"]]
-    assert child_weights(store, n) == [] and (store.path(n) / "best.pt").exists()
-
-
-def test_the_folds_of_a_combination_keep_their_weights_until_it_closes(setup, monkeypatch):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, dataset=2, fold="all", mode="grid", grid={"score": [0.4, 0.8]})
-    seen = []
-    real_train = runner._train
-
-    def train(*args, **kwargs):
-        seen.append(child_weights(store, n))
-        real_train(*args, **kwargs)
-
-    monkeypatch.setattr(runner, "_train", train)
-    runner.enqueue(1, n)
-    assert wait_for(finished(store, n))["status"] == "done"
-    # c2 closes combination 1: only its best fold (c2, score 0.41) keeps weights; c3 is in combination 2
-    assert seen[2] == ["c2/best.pt", "c2/last.pt"]
-    assert seen[3] == ["c2/best.pt", "c2/last.pt", "c3/best.pt", "c3/last.pt"]
-
-
-def test_a_cancelled_grid_ranks_the_children_that_finished_and_keeps_the_best_weights(setup, monkeypatch):
-    client, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", params={"epochs": 2}, grid={"score": [0.3, 0.9, 0.5]})
-    real_train = runner._train
-    calls = []
-
-    def train_then_cancel(*args, **kwargs):
-        calls.append(1)
-        real_train(*args, **kwargs)
-        if len(calls) == 2:  # c1 and c2 finished: cancel before c3
-            client.post(f"/api/projects/1/runs/{n}/cancel")
-
-    monkeypatch.setattr(runner, "_train", train_then_cancel)
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "cancelled"
-    assert [c["status"] for c in run["children"]] == ["done", "done", "cancelled"]
-    results = store.results(n)
-    assert results["partial"] is True and results["best_child"] == "c2" and results["best_combo"] == 2
-    assert [(r["combo"], r["closed"]) for r in results["ranking"]] == [(2, True), (1, True), (3, False)]
-    assert run["best_child"] == "c2" and run["best"]["value"] == 0.9
-    assert child_weights(store, n) == [] and (store.path(n) / "best.pt").exists()
-
-
-def test_a_grid_cancelled_in_its_first_child_has_no_best_and_no_weights(setup):
-    client, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="grid", grid={"fake": ["sleep"], "epochs": [1, 2]})
-    runner.enqueue(1, n)
-    wait_for(lambda: (store.path(n) / "c1" / "metrics.jsonl").exists() and store.metrics(n, "c1"))
-    client.post(f"/api/projects/1/runs/{n}/cancel")
-    run = wait_for(finished(store, n))
-    assert run["status"] == "cancelled" and run.get("best_child") is None
-    results = store.results(n)
-    assert results["partial"] is True and results["best_child"] is None
-    assert child_weights(store, n) == [] and not (store.path(n) / "best.pt").exists()
-
-
-def test_a_grid_over_models_trains_each_child_with_its_model(setup):
-    client, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    grid = {"score": [0.3, 0.9]}
-    n = composite(state, models=["resnet18", "resnet34"], mode="grid", params={"epochs": 2}, grid=grid)
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "done", run
-    assert [(c["model"], c["values"]) for c in run["children"]] == [
-        ("resnet18", {"model": "resnet18", "score": 0.3}),
-        ("resnet34", {"model": "resnet34", "score": 0.3}),
-        ("resnet18", {"model": "resnet18", "score": 0.9}),
-        ("resnet34", {"model": "resnet34", "score": 0.9}),
-    ]
-    assert [c["combo"] for c in run["children"]] == [1, 2, 3, 4] and run["trainings"] == 4
-    assert [store.child_config(n, f"c{k}").model for k in (1, 2)] == ["resnet18", "resnet34"]
-    ranking = store.results(n)["ranking"]
-    assert [(r["combo"], r["model"], r["params_m"]) for r in ranking[:2]] == [
-        (3, "resnet18", 11.7),
-        (4, "resnet34", 21.8),
-    ]
-    assert run["best_child"] == "c3" and len(runner.environment.ensured) == 1
-    log = (store.path(n) / "log.txt").read_text()
-    assert "== c2: model=resnet34, score=0.3 ==" in log
-    detail = client.get(f"/api/projects/1/runs/{n}").json()
-    assert detail["models"] == ["resnet18", "resnet34"] and detail["config"]["models"] == [
-        "resnet18",
-        "resnet34",
-    ]
-    assert client.get("/api/projects/1/runs").json()["runs"][0]["models"] == ["resnet18", "resnet34"]
-    card = ModelStore(state.store.dir(1)).save_run(n)
-    assert card["model"] == "resnet18" and card["child"] == "c3"
-
-
-def test_a_grid_runs_each_model_with_its_own_worker_and_installs_every_package_once(setup):
-    _, state, runner = setup
-    script = runner._scripts("classification")
-    kinds = []
-    runner._scripts = lambda kind: kinds.append(kind) or script
-    store = RunStore(state.store.dir(1))
-    n = composite(state, models=["resnet18", "efficientnet_b0"], mode="grid", params={"epochs": 1})
-    runner.enqueue(1, n)
-    assert wait_for(finished(store, n))["status"] == "done"
-    assert sorted(set(kinds)) == sorted({worker_key(get_model(m)) for m in ("resnet18", "efficientnet_b0")})
-    packages = runner.environment.ensured[0]
-    assert len(packages) == len(set(packages))
-    for model in ("resnet18", "efficientnet_b0"):
-        assert set(get_model(model).packages) <= set(packages)
-
-
-def test_a_grid_whose_model_left_the_catalogue_fails(setup):
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, models=["resnet18", "gone-model"], mode="grid", params={"epochs": 1})
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "failed" and "gone-model" in run["error"]
-
-
-def test_replicas_keep_the_best_seed_and_summarise_every_seed(setup):
-    """#965: one combination of three seeds; its mean and 95 % interval are in the run's results."""
-    _, state, runner = setup
-    store = RunStore(state.store.dir(1))
-    n = composite(state, mode="replicas", params={"epochs": 1, "score": 0.6}, grid={"seed": [4, 5, 6]})
-    runner.enqueue(1, n)
-    run = wait_for(finished(store, n))
-    assert run["status"] == "done", run
-    assert [c["combo"] for c in run["children"]] == [1, 1, 1] and run["best_child"] in ("c1", "c2", "c3")
-    results = store.results(n)
-    assert results["replicas"]["seeds"] == [4, 5, 6] and len(results["ranking"]) == 1
-    accuracy = results["replicas"]["val"]["accuracy"]
-    assert (
-        accuracy["n"] == 3 and accuracy["mean"] == pytest.approx(0.6) and accuracy["sd"] == pytest.approx(0.0)
-    )
-    assert (store.path(n) / "best.pt").exists() and not list(store.path(n).glob("c*/*.pt"))

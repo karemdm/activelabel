@@ -24,7 +24,6 @@ LONG_MODULES: set[str] = {
     "classification.py",
     "detection.py",
     "predict.py",
-    "runner.py",
     "segmentation.py",
     "yolo.py",
 }
@@ -34,7 +33,6 @@ LONG_FUNCTIONS: set[str] = {
     "detection.py:train",
     "predict.py:predict",
     "regression.py:train",
-    "runner.py:TrainingRunner._run_children",
     "segmentation.py:train",
 }
 

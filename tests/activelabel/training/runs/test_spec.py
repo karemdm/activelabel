@@ -16,7 +16,7 @@ from activelabel.labels.tasks import Task
 from activelabel.training.catalog.augmentations import AugmentationError, preset
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.environment.processes import RunnerError
-from activelabel.training.runs import runner as queue_runner
+from activelabel.training.runs import children as run_children
 from activelabel.training.runs import spec as runs_spec
 from activelabel.training.runs.config import RunConfig, validate
 from activelabel.training.runs.spec import _objects, build_spec, pose_box, val_image_count
@@ -334,7 +334,7 @@ def test_a_child_that_cannot_be_prepared_stops_the_grid(setup, monkeypatch):
     def missing(*_args, **_kwargs):
         raise RunnerError("Images are missing.", "dataset_images_missing", {"count": 2})
 
-    monkeypatch.setattr(queue_runner, "build_spec", missing)
+    monkeypatch.setattr(run_children, "build_spec", missing)
     n = composite(state, mode="grid", grid={"score": [0.3, 0.9]})
     runner.enqueue(1, n)
     run = wait_for(finished(store, n))

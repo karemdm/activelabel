@@ -33,7 +33,8 @@ from activelabel.jobs.tool_job import ToolJob
 from activelabel.preannotate import options as preannotate_options
 from activelabel.training.models.own_models import CHECK_IMAGES, detected_fields, effective, run_digest
 from activelabel.training.models.store import ModelStore
-from activelabel.training.runs.runner import TrainingRunner, failure_fields
+from activelabel.training.runs.runner import TrainingRunner
+from activelabel.training.runs.worker_run import failure_fields
 from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
