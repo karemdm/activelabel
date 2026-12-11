@@ -834,13 +834,13 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
         classes = [public["mapping"].get(c) for c in public["categories"]]
     elif public and public.get("task") == "semantic":
         # a semantic network of the catalogue with torchvision's COCO-VOC weights (#728): built by the
-        # segmentation worker, which downloads them; the photo is letterboxed (its shape kept) with the
-        # ImageNet normalisation, and channel 0 is the background, so the categories after it become project
-        # classes
-        worker = importlib.import_module("segmentation")
-        model = worker.voc_network(public["build"])
+        # segmentation worker (segmentation_model.py), which downloads them; the photo is letterboxed (its
+        # shape kept) with the ImageNet normalisation, and channel 0 is the background, so the categories
+        # after it become project classes
+        data = importlib.import_module("segmentation_data")
+        model = importlib.import_module("segmentation_model").voc_network(public["build"])
         size = int(public["build"]["image_size"])
-        checkpoint = {"image_size": size, "resize": "letterbox", "mean": worker.MEAN, "std": worker.STD}
+        checkpoint = {"image_size": size, "resize": "letterbox", "mean": data.MEAN, "std": data.STD}
         classes = [public["mapping"].get(c) for c in public["categories"][1:]]
     elif public:
         # a public pretrained detector (also keypoints, instance masks): torchvision downloads its weights

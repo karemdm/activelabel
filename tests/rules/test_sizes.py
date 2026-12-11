@@ -23,7 +23,6 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 LONG_MODULES: set[str] = {
     "classification.py",
     "predict.py",
-    "segmentation.py",
     "yolo.py",
 }
 
@@ -31,7 +30,6 @@ LONG_FUNCTIONS: set[str] = {
     "classification.py:train",
     "predict.py:predict",
     "regression.py:train",
-    "segmentation.py:train",
 }
 
 

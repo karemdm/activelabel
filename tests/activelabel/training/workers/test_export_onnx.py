@@ -329,8 +329,7 @@ def test_segformer_export_round_trip_through_the_segmentation_worker(
 
 def test_smp_unet_export_matches_pytorch(module, seg, ort, tmp_path):
     """#661: a U-Net of segmentation_models_pytorch (random weights) exported to both formats."""
-    if seg.smp is None:
-        pytest.skip("smp is not installed")
+    pytest.importorskip("segmentation_models_pytorch", reason="smp is not installed")
     torch = seg.torch
     torch.manual_seed(0)
     model = seg.build_model({"model": "Unet:resnet34", "family": "smp", "classes": CLASSES}, False).eval()
