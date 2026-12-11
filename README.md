@@ -53,6 +53,12 @@ python -m pip install -e ".[fiftyone]"  # the core plus FiftyOne (".[all]" is th
 python -m pip install -e ".[dev]"       # to develop: FiftyOne plus the test and lint tools
 ```
 
+`requirements-constraints.txt` lists the versions of the dependencies that the tests ran with. Installing with
+it (`python -m pip install -e . -c requirements-constraints.txt`, and the same with `".[fiftyone]"`) gives
+those versions, so a newer, incompatible release of a dependency does not break a new installation. Without
+`-c`, pip takes the newest version that `pyproject.toml` allows. How the file is made is in
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), *Constraints of the dependencies*.
+
 The core is a light install: projects, images, curation measures and the similarity map, annotations,
 tasks, videos, CVAT synchronisation, datasets, training and pre-annotation. The extra adds FiftyOne:
 
