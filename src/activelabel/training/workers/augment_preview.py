@@ -35,13 +35,13 @@ try:
     from activelabel.training.workers import augment, fitting
     from activelabel.training.workers.common import SpecError, run
     from activelabel.training.workers.detection_data import build_target
-    from activelabel.training.workers.segmentation import rasterize_mask
+    from activelabel.training.workers.segmentation_data import rasterize_mask
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
     import fitting  # type: ignore[no-redef]
     from common import SpecError, run  # type: ignore[no-redef]
     from detection_data import build_target  # type: ignore[no-redef]
-    from segmentation import rasterize_mask  # type: ignore[no-redef]
+    from segmentation_data import rasterize_mask  # type: ignore[no-redef]
 
 Array = Any
 KINDS = ("classification", "regression", "detection", "instance", "keypoints", "semantic")

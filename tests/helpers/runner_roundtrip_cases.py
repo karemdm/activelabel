@@ -99,8 +99,8 @@ def det() -> Any:
 
 @pytest.fixture(scope="module")
 def seg() -> Any:
-    """The semantic segmentation worker."""
-    return load_worker("segmentation")
+    """The images and masks of the semantic segmentation worker."""
+    return load_worker("segmentation_data")
 
 
 def image_name(index: int) -> str:
@@ -509,7 +509,7 @@ def check_semantic(seg: Any, scene: Scene, spec: dict[str, Any], truth: Truth) -
     """The class mask of every image of a semantic spec (later objects paint over earlier ones).
 
     Args:
-        seg: the segmentation worker.
+        seg: the images and masks of the segmentation worker.
         scene: the project.
         spec: the spec of a ``deeplabv3`` run.
         truth: expected objects per image index.

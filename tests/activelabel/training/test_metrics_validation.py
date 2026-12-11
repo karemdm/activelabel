@@ -30,7 +30,7 @@ def cls():
 
 @pytest.fixture(scope="module")
 def seg():
-    return load_worker("segmentation")
+    return load_worker("segmentation_eval")
 
 
 @pytest.fixture(scope="module")
