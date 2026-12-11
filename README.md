@@ -72,6 +72,9 @@ command, and the rest works. *GET /api/features* tells what is installed and how
 environment takes; *DELETE /api/training/environment* removes that environment (the next run installs what
 it needs again). See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), *Light install*.
 
+If the install or the training environment fails (a Python below 3.12, a proxy, a busy port, no GPU, a long path on
+Windows), see [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
 *Settings*, in the sidebar, holds the language and the theme (light, dark or the system's), *Installed parts*
 and the workspace tools. The server log is in `<workspace>/logs/activelabel.log`; *Download diagnostics* gives a
 zip with the log, the versions, the queue, the jobs, the integrity check of the projects and the training
@@ -95,6 +98,8 @@ the Python of the `.venv` folder next to it: `activelabel.cmd serve --open` (Win
 `./activelabel.sh serve --open` (Linux, macOS). The interface opens at `http://127.0.0.1:8090`.
 
 The service has no login: keep the default host `127.0.0.1` unless you are on a trusted network.
+
+A busy port, a workspace already in use, the access token and where the log is: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## How it works
 
