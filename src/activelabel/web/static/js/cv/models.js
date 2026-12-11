@@ -6,6 +6,7 @@ import { mappingEditor } from './class_mapping.js';
 import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
+import { offersMaps, openGradcam } from './model_gradcam.js';
 import { modelName } from './model_picker.js';
 import { metricName, startName } from './names.js';
 import { importPackageDialog, isImported, originText } from './model_package.js';
@@ -274,6 +275,7 @@ function card(fm, m) {
       busy(m) || m.blocker || m.can_predict === false ? null : evaluateControl(m, fm.evals),
       busy(m) || m.blocker || m.can_predict === false ? null : ttaControl(m, fm.evals),
       busy(m) || m.blocker || m.can_predict === false ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'batch-predict', title: t('md.batch_predict_help'), onclick: (e) => openBatchPredict({ projectId: fm.projectId, model: m, trigger: e.currentTarget }) }, icon('upload', 14), t('md.batch_predict')),
+      busy(m) || m.blocker || !offersMaps(m) ? null : el('button', { type: 'button', class: 'btn small', 'data-act': 'gradcam', title: t('md.gradcam_help'), onclick: (e) => openGradcam({ projectId: fm.projectId, model: m, trigger: e.currentTarget }) }, icon('search', 14), t('md.gradcam')),
       ...(isOwn(m) ? ownActions(fm, m) : []),
       isPublic(m) ? el('span', { class: 'muted md-export' }, t('md.public_weights')) : null,
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(fm, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),

@@ -169,7 +169,7 @@ test('a model card offers Evaluate and shows the result across the row, with the
     let body = { models: [] };
     if (m && init && init.method === 'POST') body = { status: 'queued', job: 'j', active: Number(m[1]) };
     else if (m) body = evaluations[m[1]];
-    else if (String(url).endsWith('/models')) body = { models: [{ number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }, { number: 2, model: 'resnet18', source: 'run', run: 2, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }], current: 1 };
+    else if (String(url).endsWith('/models')) body = { models: [{ number: 1, model: 'resnet18', source: 'run', run: 1, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }, { number: 2, model: 'resnet18', task_kind: 'classification', source: 'run', run: 2, dataset: 2, start: 'transfer', metric: 'accuracy', size: 10 }], current: 1 };
     else if (String(url).includes('public-catalog')) body = { models: [] };
     else if (String(url).includes('/training/catalog')) body = { models: [] };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
@@ -183,6 +183,8 @@ test('a model card offers Evaluate and shows the result across the row, with the
     assert.ok(first.classList.contains('has-eval') && !second.classList.contains('has-eval'));
     assert.match(first.textContent, /Evaluation of m1/);
     assert.equal(second.querySelector('[data-act="evaluate"]').textContent, 'Evaluate');
+    assert.ok(second.querySelector('[data-act="gradcam"]'), 'a classifier trained here offers heat maps (#959)');
+    assert.equal(first.querySelector('[data-act="gradcam"]'), null, 'no task kind: no heat maps');
     first.querySelector('[data-act="eval-worst"]').click();
     assert.deepEqual(shown, [[['x', 'y'], 1]]);
     assert.deepEqual(tabs, ['images']);
@@ -321,6 +323,7 @@ test('an own model card offers its settings and check, no download, and pre-anno
     assert.equal(first.querySelector('[data-act="batch-predict"]'), null, 'not checked: no batch prediction yet');
     assert.ok(second.querySelector('[data-act="preannotate"]'));
     assert.ok(second.querySelector('[data-act="batch-predict"]'));
+    assert.equal(second.querySelector('[data-act="gradcam"]'), null, 'own models have no heat maps');
     assert.equal(second.querySelector('[data-act="own-check"]').textContent, 'Check again');
     assert.equal(panel.node.querySelector('[data-act="pt"]'), null, 'nothing to download');
   } finally {

@@ -157,6 +157,33 @@ FAKE_PREDICT = textwrap.dedent(
 )
 
 
+#: Stands in for workers/gradcam.py: one picture per item; slow when the model has a ``slow`` file.
+FAKE_GRADCAM = textwrap.dedent(
+    """
+    import json, sys, time
+    from pathlib import Path
+
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    (Path(spec["checkpoint"]).parent / "gradcam_spec.json").write_text(json.dumps(spec))
+    if spec["layer"] != "layer4":
+        print(json.dumps({"event": "error", "message": "bad layer"}), flush=True)
+        sys.exit(1)
+    out = Path(spec["output_dir"])
+    out.mkdir(parents=True)
+    images = []
+    for step, item in enumerate(spec["items"], start=1):
+        name = item["id"] + "_predicted.jpg"
+        (out / name).write_bytes(b"jpeg")
+        images.append({"id": item["id"], "predicted": "a", "score": 0.6, "truth": item["truth"],
+                       "files": {"predicted": name}})
+        print(json.dumps({"event": "progress", "step": step, "steps": len(spec["items"])}), flush=True)
+        if (Path(spec["checkpoint"]).parent / "slow").exists():
+            time.sleep(60)
+    print(json.dumps({"event": "done", "results": {"images": images, "unreadable": 0}}), flush=True)
+    """
+)
+
+
 class FakeEnv(TrainingEnvironment):
     ensured: list[list[str]]
 
