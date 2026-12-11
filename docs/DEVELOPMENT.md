@@ -242,6 +242,36 @@ the fast tests, or patch `optional.FIFTYONE` to `False`
 (and the names to `None`) in a test, as the tests of the 501 answers do. The CI job that checks the built
 wheel installs it with no extras, so it also proves that the server starts without FiftyOne.
 
+## Constraints of the dependencies
+
+`pyproject.toml` gives the core dependencies only a minimum version (and an upper bound where a break is known,
+as `fiftyone<2`). `requirements-constraints.txt`, at the root of the repository, holds the exact versions of every
+package that `pip install -e ".[dev]"` brings (the core, FiftyOne and the development tools), the ones the tests
+passed with. A user installs with `pip install -e . -c requirements-constraints.txt`; the jobs `checks`,
+`FiftyOne tests`, `training workers (torch CPU)` and `ui (node + playwright)` of `.github/workflows/ci.yml` install
+with the same file, so CI reproduces that environment. The packages of the training environment are not in it:
+they are pinned by `PINNED_VERSIONS` ([TRAINING.md](TRAINING.md)).
+
+To regenerate it, create a new virtual environment, run `pip install -e ".[dev]"` (no `-c`), run the tests until
+they pass, and write the file from that environment:
+
+```bash
+python tests/package/make_constraints.py > requirements-constraints.txt
+```
+
+`tests/package/make_constraints.py` reads the metadata of the installed packages (it does not resolve again), so
+the file is exactly the environment that was tested; it lists only what `activelabel[fiftyone]` and
+`activelabel[dev]` need, and writes the header with these instructions. Commit the new file in a pull request of
+its own.
+
+The workflow `.github/workflows/latest-deps.yml` runs every Monday (and by hand from the Actions tab, *Run
+workflow*). It installs `".[dev]"` without the constraints file, so with the newest versions, lists in the run
+summary the packages whose version differs from `requirements-constraints.txt`, and runs mypy and the whole
+test suite. When it fails it opens an issue titled "The weekly run with the newest dependencies failed" (or comments on the one
+that is still open) with the link to the run and that list. To react: install the same way, reproduce the
+failure, and either fix the code for the new release or add an upper bound for that package in `pyproject.toml`;
+then regenerate the constraints file as above when the tested versions should move.
+
 ## Testing tips
 
 - `tests/activelabel/web/conftest.py` and `tests/helpers/api_client.py` build an app with a temporary
