@@ -2,8 +2,9 @@
 
 Standalone, like ``classification.py``: it imports the standard library, numpy, torch, torchvision and PIL
 at the top of the module, so it runs in the training environment (which has no ActiveLabel) and its pure
-helpers (target conversion, spec parsing) can be tested without torch. IoU, OKS and the COCO-style AP are
-in ``coco_metrics.py``, shared with the YOLO worker.
+helpers (spec parsing) can be tested without torch. The images and targets are in ``detection_data.py``,
+the validation in ``detection_eval.py``; IoU, OKS and the COCO-style AP are in ``coco_metrics.py``, shared
+with the YOLO worker.
 
 Spec ``parts`` items are ``{"path", "objects": [{"label", "bbox", "polygons", "keypoints"}]}`` with
 relative coordinates (ActiveLabel labels, ``labels.py``); ``label`` is the 0-based class index (the model
@@ -28,60 +29,53 @@ from typing import Any
 import numpy as np
 import torch
 import torchvision
-from PIL import Image, ImageOps
-from torch.utils.data import DataLoader
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 from torchvision.models.detection.keypoint_rcnn import KeypointRCNNPredictor
 from torchvision.models.detection.mask_rcnn import MaskRCNNPredictor
-from torchvision.transforms.functional import pil_to_tensor
 
 try:
-    from activelabel.training.workers import augment, curves, hf_models, metric_ci, options
-    from activelabel.training.workers.coco_metrics import DetectionEvaluation, box_iou, oks_convention
+    from activelabel.training.workers import augment, hf_models, metric_ci, options
+    from activelabel.training.workers.coco_metrics import oks_convention
     from activelabel.training.workers.common import (
         SpecError,
         emit,
-        fill_rings,
         report_step,
         run,
         save_checkpoint,
         seed_everything,
     )
-    from activelabel.training.workers.scores import EVAL_SCORE_THRESH
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import augment  # type: ignore[no-redef]
-    import curves  # type: ignore[no-redef]
     import hf_models  # type: ignore[no-redef]
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from coco_metrics import DetectionEvaluation, box_iou, oks_convention  # type: ignore[no-redef]
-    from common import (  # type: ignore[no-redef]
-        SpecError,
-        emit,
-        fill_rings,
-        report_step,
-        run,
-        save_checkpoint,
-        seed_everything,
-    )
-    from scores import EVAL_SCORE_THRESH  # type: ignore[no-redef]
+    from coco_metrics import oks_convention  # type: ignore[no-redef]
+    from common import SpecError, emit, report_step, run, save_checkpoint, seed_everything  # type: ignore[no-redef]
 
 try:
-    from activelabel.training.workers import fitting, resuming, sampling_weights, scheduling
+    from activelabel.training.workers import resuming, sampling_weights, scheduling
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
-    import fitting  # type: ignore[no-redef]
     import resuming  # type: ignore[no-redef]
     import sampling_weights  # type: ignore[no-redef]
     import scheduling  # type: ignore[no-redef]
 
+try:
+    from activelabel.training.workers.detection_data import make_loader
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from detection_data import make_loader  # type: ignore[no-redef]
+
+try:
+    from activelabel.training.workers.detection_eval import epoch_scores, evaluate, set_score_thresh
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from detection_eval import epoch_scores, evaluate, set_score_thresh  # type: ignore[no-redef]
+
 METRICS = ("map50_95", "map50")
 TASKS = ("detection", "instance", "keypoints")
 MAX_SIDE_FACTOR = 1.667  # torchvision's default max_size / min_size (1333 / 800)
-Array = Any
 
 
 # ---------------------------------------------------------------------------
-# Pure helpers (no torch)
+# Spec
 
 
 def load_spec(path: str | Path) -> dict[str, Any]:
@@ -125,195 +119,6 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     return dict(spec)
 
 
-def polygon_mask(polygons: list[list[list[float]]] | None, width: int, height: int) -> Array:
-    """``(height, width)`` uint8 mask, 1 inside the rings (relative points, pixel-edge convention).
-
-    Args:
-        polygons: Rings of relative ``[x, y]`` points (``None`` or empty gives an empty mask).
-        width: Mask width in pixels.
-        height: Mask height in pixels.
-
-    Returns:
-        The mask array, the pixels pycocotools would fill (see ``common.fill_rings``).
-    """
-    return fill_rings(polygons, width, height).astype(np.uint8)
-
-
-def keypoints_array(keypoints: list[list[float]] | None, count: int, width: int, height: int) -> Array:
-    """``(count, 3)`` array of absolute ``[x, y, visibility]``; missing points are ``[0, 0, 0]``.
-
-    Args:
-        keypoints: Relative ``[x, y]`` or ``[x, y, visibility]`` points (visibility defaults to 2).
-        count: Number of points per object.
-        width: Image width in pixels.
-        height: Image height in pixels.
-
-    Returns:
-        The float32 array.
-    """
-    out = np.zeros((count, 3), dtype=np.float32)
-    for i, point in enumerate((keypoints or [])[:count]):
-        visibility = point[2] if len(point) > 2 else 2
-        if visibility > 0:
-            out[i] = (point[0] * width, point[1] * height, visibility)
-    return out
-
-
-def object_box(obj: dict[str, Any], width: int, height: int) -> list[float] | None:
-    """Absolute ``[x1, y1, x2, y2]`` of an object (its box, else the extent of polygons or points).
-
-    Args:
-        obj: Spec object with a relative ``bbox``, ``polygons`` or ``keypoints``.
-        width: Image width in pixels.
-        height: Image height in pixels.
-
-    Returns:
-        The box clipped to the image, or None when it has no area (less than one pixel on a side).
-    """
-    box: list[float] | None = None
-    if obj.get("bbox"):
-        x, y, w, h = obj["bbox"]
-        box = [x * width, y * height, (x + w) * width, (y + h) * height]
-    elif obj.get("polygons"):
-        points = [p for ring in obj["polygons"] for p in ring]
-        if points:
-            xs, ys = [p[0] * width for p in points], [p[1] * height for p in points]
-            box = [min(xs), min(ys), max(xs), max(ys)]
-    elif obj.get("keypoints"):
-        points = [p for p in obj["keypoints"] if (p[2] if len(p) > 2 else 2) > 0]
-        if points:
-            xs, ys = [p[0] * width for p in points], [p[1] * height for p in points]
-            box = [min(xs), min(ys), max(xs), max(ys)]
-    if box is None:
-        return None
-    box = [min(max(box[0], 0.0), width), min(max(box[1], 0.0), height)] + [
-        min(max(box[2], 0.0), width),
-        min(max(box[3], 0.0), height),
-    ]
-    if box[2] - box[0] < 1.0 or box[3] - box[1] < 1.0:
-        return None
-    return box
-
-
-def build_target(
-    item: dict[str, Any], width: int, height: int, task: str, num_keypoints: int
-) -> dict[str, Array]:
-    """Numpy target of an image.
-
-    ``boxes`` (N, 4) xyxy in pixels, ``labels`` (N,) = class + 1 and, by task,
-    ``masks`` (N, H, W) uint8 or ``keypoints`` (N, K, 3).
-
-    Args:
-        item: Spec item with its ``objects``.
-        width: Image width in pixels.
-        height: Image height in pixels.
-        task: ``detection``, ``instance`` or ``keypoints``.
-        num_keypoints: Points per object (used by the ``keypoints`` task).
-
-    Returns:
-        The target dict of numpy arrays; objects without a usable box are left out.
-    """
-    boxes: list[list[float]] = []
-    labels: list[int] = []
-    masks: list[Array] = []
-    points: list[Array] = []
-    for obj in item.get("objects", []):
-        box = object_box(obj, width, height)
-        if box is None:
-            continue
-        boxes.append(box)
-        labels.append(int(obj["label"]) + 1)
-        if task == "instance":
-            if obj.get("polygons"):
-                mask = polygon_mask(obj["polygons"], width, height)
-            else:
-                mask = np.zeros((height, width), dtype=np.uint8)
-                mask[int(box[1]) : int(np.ceil(box[3])), int(box[0]) : int(np.ceil(box[2]))] = 1
-            masks.append(mask)
-        if task == "keypoints":
-            points.append(keypoints_array(obj.get("keypoints"), num_keypoints, width, height))
-    target: dict[str, Array] = {
-        "boxes": np.array(boxes, dtype=np.float32).reshape(-1, 4),
-        "labels": np.array(labels, dtype=np.int64),
-    }
-    if task == "instance":
-        target["masks"] = np.stack(masks) if masks else np.zeros((0, height, width), dtype=np.uint8)
-    if task == "keypoints":
-        target["keypoints"] = (
-            np.stack(points) if points else np.zeros((0, num_keypoints, 3), dtype=np.float32)
-        )
-    return target
-
-
-def match_pairs(
-    pred_boxes: Array,
-    pred_scores: Array,
-    pred_labels: Array,
-    gt_boxes: Array,
-    gt_labels: Array,
-    threshold: float = 0.5,
-) -> list[tuple[int, int]]:
-    """Greedy ``(prediction, ground truth)`` pairs of the same class with IoU at least ``threshold``.
-
-    Args:
-        pred_boxes: Predicted boxes, xyxy.
-        pred_scores: Confidence of each prediction (higher scores pick first).
-        pred_labels: Class of each prediction.
-        gt_boxes: Ground-truth boxes, xyxy.
-        gt_labels: Class of each ground-truth object.
-        threshold: Lowest IoU for a pair.
-
-    Returns:
-        The ``(prediction index, ground-truth index)`` pairs.
-    """
-    ious = box_iou(pred_boxes, gt_boxes)
-    used: set[int] = set()
-    pairs = []
-    for i in np.argsort(-np.asarray(pred_scores), kind="stable"):
-        best, best_iou = -1, threshold
-        for j in range(len(gt_labels)):
-            if j in used or pred_labels[i] != gt_labels[j] or ious[i, j] < best_iou:
-                continue
-            best, best_iou = j, ious[i, j]
-        if best >= 0:
-            used.add(best)
-            pairs.append((int(i), best))
-    return pairs
-
-
-def pck_counts(
-    pred: dict[str, Array], gt: dict[str, Array], min_score: float = 0.5, alpha: float = 0.1
-) -> tuple[int, int]:
-    """``(correct, total)`` keypoints of an image for PCK@alpha.
-
-    A labelled point is correct when the matching prediction (same class, box IoU of 0.5) has it
-    within ``alpha`` times the longer side of the ground-truth box; unmatched objects count as wrong.
-
-    Args:
-        pred: Predictions of the image: ``boxes``, ``scores``, ``labels`` and ``keypoints``.
-        gt: Ground truth of the image: ``boxes``, ``labels`` and ``keypoints``.
-        min_score: Predictions below this score are ignored.
-        alpha: Fraction of the longer box side allowed as distance.
-
-    Returns:
-        ``(correct, total)`` counts of labelled points.
-    """
-    gt_kps = gt["keypoints"]
-    visible = gt_kps[..., 2] > 0
-    total = int(visible.sum())
-    keep = np.asarray(pred["scores"]) >= min_score
-    if not total or not keep.any():
-        return 0, total
-    boxes, labels, kps = pred["boxes"][keep], pred["labels"][keep], pred["keypoints"][keep]
-    pairs = match_pairs(boxes, pred["scores"][keep], labels, gt["boxes"], gt["labels"])
-    correct = 0
-    for i, j in pairs:
-        side = max(gt["boxes"][j][2] - gt["boxes"][j][0], gt["boxes"][j][3] - gt["boxes"][j][1])
-        distance = np.linalg.norm(kps[i][:, :2] - gt_kps[j][:, :2], axis=1)
-        correct += int(((distance <= alpha * side) & visible[j]).sum())
-    return correct, total
-
-
 def split_note(spec: dict[str, Any]) -> str:
     """One-line description of the data, for the log.
 
@@ -331,94 +136,7 @@ def split_note(spec: dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Torch side
-
-
-class DetectionDataset:
-    """Map-style dataset of spec items: ``(image tensor 0..1, target dict of tensors)``."""
-
-    def __init__(
-        self,
-        items: list[dict[str, Any]],
-        task: str,
-        num_keypoints: int,
-        augmentations: list[dict[str, Any]] | None = None,
-        size: int = 0,
-        resize: str = "",
-    ) -> None:
-        """Keep the items, the augmentation techniques and the resize policy.
-
-        Args:
-            items: The images of one part (``path`` and ``objects`` each).
-            task: ``detection``, ``instance`` or ``keypoints``.
-            num_keypoints: Points per object (0 when the task has none).
-            augmentations: The techniques applied to each image (training); ``None`` or empty reads as is.
-            size: Side of the square input; 0 keeps the photo's size (the network resizes it).
-            resize: The resize policy (one of ``fitting.RESIZE_POLICIES``), used when ``size`` is given.
-        """
-        self.items, self.task, self.num_keypoints = items, task, num_keypoints
-        self.augmentations = augmentations or []
-        self.size, self.resize = size, resize
-
-    def __len__(self) -> int:
-        """Number of images.
-
-        Returns:
-            The number of items in the part.
-        """
-        return len(self.items)
-
-    def __getitem__(self, index: int) -> tuple[Any, dict[str, Any]]:
-        """The image tensor and the target tensors at ``index``.
-
-        Args:
-            index: Position in the part.
-
-        Returns:
-            ``(image tensor 0..1, target dict of tensors)``, after the augmentation and the resize policy
-            (boxes, masks and keypoints move with the image).
-        """
-        with Image.open(self.items[index]["path"]) as opened:
-            # labels are drawn on the photo as shown (EXIF rotation applied)
-            image = (ImageOps.exif_transpose(opened) or opened).convert("RGB")
-        width, height = image.size
-        target = build_target(self.items[index], width, height, self.task, self.num_keypoints)
-        if self.augmentations:
-            image, target = augment.augment_objects(image, target, self.augmentations)
-        visible = image.size
-        if self.size:
-            target = fitting.fit_target(target, width, height, self.size, self.resize)
-            image = fitting.fit_image(image, self.size, self.resize)
-            visible = visible_size(fitting.fit_layout(width, height, self.size, self.resize), self.size)
-        target["content_size"] = np.array(visible, dtype=np.int64)  # the photo without letterbox bands (#886)
-        tensor = pil_to_tensor(image).float() / 255.0
-        return tensor, {k: torch.from_numpy(np.ascontiguousarray(v)) for k, v in target.items()}
-
-
-def visible_size(layout: tuple[int, int, int, int], size: int) -> tuple[int, int]:
-    """The part of the square input the photo covers (letterbox leaves bands; center_crop cuts the photo).
-
-    Args:
-        layout: ``(scaled width, scaled height, left, top)`` of ``fitting.fit_layout``.
-        size: side of the square input.
-
-    Returns:
-        ``(width, height)`` in pixels of the photo inside the input.
-    """
-    width, height, left, top = layout
-    return min(left + width, size) - max(left, 0), min(top + height, size) - max(top, 0)
-
-
-def collate(batch: list[Any]) -> tuple[Any, ...]:
-    """Detection batches are lists (images differ in size).
-
-    Args:
-        batch: The ``(image, target)`` pairs of a batch.
-
-    Returns:
-        ``(images, targets)`` as tuples.
-    """
-    return tuple(zip(*batch, strict=True))
+# Model and training
 
 
 def _new_conv(old: Any, out_channels: int, torch: Any, kernel: int, padding: int, prior: float | None) -> Any:
@@ -481,33 +199,6 @@ def replace_heads(
     # RetinaNet and FCOS: a new final convolution keeps the pretrained tower
     head.cls_logits = _new_conv(head.cls_logits, head.num_anchors * n, torch, 3, 1, 0.01)
     head.num_classes = n
-
-
-def get_score_thresh(model: Any) -> float | None:
-    """Lowest score a detection needs to be returned (see :func:`set_score_thresh`).
-
-    Args:
-        model: The torchvision detection model.
-
-    Returns:
-        The model's current score threshold, or None when the model has none.
-    """
-    holder = model.roi_heads if hasattr(model, "roi_heads") else model
-    value = getattr(holder, "score_thresh", None)
-    return None if value is None else float(value)
-
-
-def set_score_thresh(model: Any, value: float) -> None:
-    """Lowest score a detection needs to be returned.
-
-    Args:
-        model: The torchvision detection model, changed in place.
-        value: The score threshold.
-    """
-    if hasattr(model, "roi_heads"):
-        model.roi_heads.score_thresh = value
-    else:
-        model.score_thresh = value
 
 
 def build_model(spec: dict[str, Any], pretrained: bool) -> Any:
@@ -636,125 +327,6 @@ def train_epoch(model: Any, loader: Any, stepper: Any, device: str, torch: Any, 
     return total / count if count else 0.0
 
 
-def evaluate(
-    model: Any,
-    loader: Any,
-    spec: dict[str, Any],
-    device: str,
-    torch: Any,
-    threshold: float | None = None,
-    keep_hits: bool = False,
-) -> dict[str, Any]:
-    """Box mAP (plus mask mAP for instance; keypoint OKS mAP and PCK@0.1 for keypoints) of a loader.
-
-    The model returns every detection while it is evaluated (score threshold ``EVAL_SCORE_THRESH``, at
-    most its ``detections_per_img``, 100 by default, per image), as in the COCO protocol: the user's
-    ``score_thresh`` is put back afterwards and only limits what a saved model shows or pre-annotates.
-
-    Args:
-        model: The detection model (put in eval mode here).
-        loader: Data loader of ``(images, targets)`` batches.
-        spec: The job spec (``task``, ``classes`` and, for keypoints, ``keypoint_sigmas``).
-        device: Torch device name.
-        torch: The torch module.
-        threshold: The confidence suggested by the validation part, when this is another part (the test);
-            ``None`` for the validation part, which suggests its own.
-        keep_hits: also give the detections and objects of each image (``image_hits``, see
-            ``DetectionEvaluation.image_hits``), for the interval of the test mAP (#964).
-
-    Returns:
-        ``map50``, ``map50_95``, ``per_class`` and ``curves`` (precision x recall and F1 x confidence of each
-        class) plus, by task, the ``mask_*`` or ``kp_*`` and ``pck`` fields; without ``threshold``, also
-        ``suggested_threshold`` and ``suggested_thresholds`` (``curves.suggestions``); and the ``confusion``
-        matrix of objects at the suggested threshold (``curves.ConfusionAccumulator``).
-    """
-    task, classes = spec["task"], spec["classes"]
-    evaluation = DetectionEvaluation(len(classes), task, spec.get("keypoint_sigmas"))
-    model.eval()
-    kept = get_score_thresh(model)
-    if kept is None:  # not a torchvision detector (a stand-in): nothing to lower
-        result, confusion = _evaluate_batches(model, loader, task, evaluation, classes, device, torch)
-    else:
-        set_score_thresh(model, EVAL_SCORE_THRESH)
-        try:
-            result, confusion = _evaluate_batches(model, loader, task, evaluation, classes, device, torch)
-        finally:
-            set_score_thresh(model, kept)
-    if threshold is None:
-        result.update(curves.suggestions(result["curves"]))
-    result["confusion"] = confusion.report(classes, result.get("suggested_threshold", threshold))
-    if keep_hits:
-        result["image_hits"] = evaluation.image_hits(classes)
-    return result
-
-
-def _evaluate_batches(
-    model: Any,
-    loader: Any,
-    task: str,
-    evaluation: DetectionEvaluation,
-    classes: list[str],
-    device: str,
-    torch: Any,
-) -> tuple[dict[str, Any], Any]:
-    """The metrics of :func:`evaluate`, computed over the loader with the model as it is.
-
-    Args:
-        model: The detection model, in eval mode.
-        loader: Data loader of ``(images, targets)`` batches.
-        task: ``detection``, ``instance`` or ``keypoints``.
-        evaluation: an empty evaluator for the part (it holds the keypoint tolerances).
-        classes: The project's class names.
-        device: Torch device name.
-        torch: The torch module.
-
-    Returns:
-        The dict of :func:`evaluate` without the suggestions and the matrix, and the images of the part as a
-        ``curves.ConfusionAccumulator`` (the matrix needs the suggested threshold, known only at the end).
-    """
-    correct = total = 0
-    with torch.no_grad():
-        for images, targets in loader:
-            outputs = model([i.to(device) for i in images])
-            for image, out, tgt in zip(images, outputs, targets, strict=True):
-                pred = {
-                    "boxes": out["boxes"].cpu().numpy(),
-                    "scores": out["scores"].cpu().numpy(),
-                    "labels": out["labels"].cpu().numpy() - 1,
-                }
-                gt = {k: v.numpy() for k, v in tgt.items()}
-                gt["labels"] = gt["labels"] - 1
-                if task == "instance":
-                    pred["masks"] = (out["masks"][:, 0] > 0.5).cpu().numpy()
-                if task == "keypoints":
-                    pred["keypoints"] = out["keypoints"].cpu().numpy()
-                    hit, seen = pck_counts(pred, gt)
-                    correct, total = correct + hit, total + seen
-                content = tgt.get("content_size")
-                size = tuple(int(v) for v in content) if content is not None else image.shape[:0:-1]
-                evaluation.add(pred, gt, (int(size[0]), int(size[1])))
-    result = evaluation.result(classes)
-    if task == "keypoints":
-        result["pck"] = correct / total if total else 0.0
-    return result, evaluation.confusion
-
-
-def epoch_scores(result: dict[str, Any]) -> dict[str, float]:
-    """Metrics of an evaluation as the ``val_*`` fields of an ``epoch`` event.
-
-    Args:
-        result: The dict returned by ``evaluate``.
-
-    Returns:
-        The ``val_`` prefixed scores.
-    """
-    fields = {"val_map50": result["map50"], "val_map50_95": result["map50_95"]}
-    for key in ("mask_map50", "mask_map50_95", "kp_map50", "kp_map50_95", "pck"):
-        if key in result:
-            fields[f"val_{key}"] = result[key]
-    return fields
-
-
 def batch_loss(model: Any, batch: Any, device: str) -> Any:
     """Summed training losses of one ``(images, targets)`` batch (to find the batch size that fits the GPU).
 
@@ -772,50 +344,194 @@ def batch_loss(model: Any, batch: Any, device: str) -> Any:
     return sum(model(images, targets).values())
 
 
-def make_loader(
-    items: list[dict[str, Any]],
-    train_mode: bool,
-    task: str,
-    keypoints: int,
-    augmentations: list[dict[str, Any]],
-    size: int,
-    resize: str,
-    batch_size: int,
-    workers: int,
-    generator: Any,
-    weights: list[float] | None = None,
-) -> Any:
-    """A data loader over ``items``.
+def _prepare(spec: dict[str, Any]) -> tuple[str, Any]:
+    """Seed the training, pick its device and mixed precision, and report them (``setup`` events).
 
     Args:
-        items: the images of one part.
-        train_mode: shuffle and augment (the training part) instead of only reading.
-        task: ``detection``, ``instance`` or ``keypoints``.
-        keypoints: points per object (0 when the task has none).
-        augmentations: the techniques applied in train mode.
-        size: side of the square input.
-        resize: the resize policy (one of ``fitting.RESIZE_POLICIES``).
-        batch_size: images per batch.
-        workers: loader processes (0 loads in the main process).
-        generator: the seeded random generator used when shuffling.
-        weights: how often each image is drawn (``sampling_weights.sample_weights``); only for the shuffled
-            training part, ``None`` shuffles every image once.
+        spec: The checked job spec.
 
     Returns:
-        A ``DataLoader`` yielding ``(images, targets)`` batches.
+        The device and the precision (``scheduling.Precision``).
+
+    Raises:
+        run_failures.DeviceError: The device the run asked for is not available.
     """
-    sampler = sampling_weights.weighted_sampler(weights, generator) if train_mode and weights else None
-    return DataLoader(
-        DetectionDataset(items, task, keypoints, augmentations if train_mode else None, size, resize),
-        batch_size=batch_size,
-        shuffle=train_mode and sampler is None,
-        sampler=sampler,
-        num_workers=workers,
-        worker_init_fn=options.seed_worker,
-        collate_fn=collate,
-        generator=generator if train_mode else None,
-        drop_last=sampling_weights.drop_last_batch(len(items), batch_size, train_mode),
+    p = spec["params"]
+    seed_everything(int(spec.get("seed", p["seed"])), torch)
+    deterministic = bool(p.get("deterministic", False))
+    options.make_deterministic(deterministic)
+    emit("setup", reproducibility=options.reproducibility(int(spec.get("seed", p["seed"])), deterministic))
+    device = options.pick_device(torch, str(spec.get("device") or "auto"))
+    emit("log", message=f"Device: {device}. {split_note(spec)}")
+    use_amp, amp_note = scheduling.amp_enabled(str(p["amp"]), device)
+    if amp_note:
+        emit("warning", message=amp_note, code="amp_needs_cuda", params={})
+    emit("setup", device=device, amp=use_amp)
+    return device, scheduling.Precision(use_amp)
+
+
+def _loader_of(spec: dict[str, Any], batch: int, workers: int, generator: Any) -> Any:
+    """The loader factory of the training: ``loader(items, train)`` with the spec's sampling of the images.
+
+    Args:
+        spec: The checked job spec.
+        batch: images per batch.
+        workers: loader processes.
+        generator: random generator of the shuffling.
+
+    Returns:
+        :func:`make_loader` with everything but the items and the training flag.
+    """
+    p = spec["params"]
+    sampling = str(p.get("sampling", "uniform"))
+    groups = [sorted({o["label"] for o in item["objects"]}) for item in spec["parts"]["train"]]
+    draws = sampling_weights.sample_weights(groups, sampling)
+    emit("log", message=sampling_weights.describe_sampling(sampling, draws))
+    return partial(
+        make_loader,
+        task=spec["task"],
+        keypoints=int(spec.get("num_keypoints") or 0),
+        augmentations=spec["augmentations"],
+        size=int(p["image_size"]),
+        resize=str(p["resize"]),
+        batch_size=batch,
+        workers=workers,
+        generator=generator,
+        weights=draws,
     )
+
+
+def _fit_batch(
+    spec: dict[str, Any], model: Any, optimizer: Any, loader: Any, precision: Any, device: str, batch: int
+) -> int:
+    """The largest batch up to the one asked for that fits in the GPU memory (then the seed again).
+
+    Args:
+        spec: The checked job spec.
+        model: the model on its device.
+        optimizer: its optimizer.
+        loader: the loader factory (:func:`_loader_of`).
+        precision: the mixed precision of the training.
+        device: the CUDA device.
+        batch: the batch asked for.
+
+    Returns:
+        The batch that fits.
+
+    Raises:
+        run_failures.OutOfMemory: Not even a batch of 1 image fits in the GPU memory.
+    """
+    try_batch = partial(
+        options.probe,
+        model=model,
+        loader_of=partial(loader, spec["parts"]["train"], False),
+        loss_of=partial(batch_loss, device=device),
+        precision=precision,
+        optimizer=optimizer,
+    )
+    batch = options.fit_batch(try_batch, batch, emit, 1, torch.cuda.empty_cache)
+    seed_everything(int(spec.get("seed", spec["params"]["seed"])), torch)  # the probe drew random numbers
+    return batch
+
+
+def _report_batch(p: dict[str, Any], batch: int) -> None:
+    """Report the batch, accumulation, EMA, gradient clipping and sampling of the training (``setup``).
+
+    Args:
+        p: the parameters of the spec.
+        batch: images per batch.
+    """
+    accumulate = int(p.get("accumulate", 1))
+    emit(
+        "setup",
+        batch_size=batch,
+        accumulate=accumulate,
+        effective_batch=batch * accumulate,
+        ema=bool(p.get("ema", False)),
+        grad_clip=float(p.get("grad_clip", 0.0)),
+        sampling=str(p.get("sampling", "uniform")),
+    )
+
+
+def _save_last(
+    spec: dict[str, Any], model: Any, meta: dict[str, Any], state: dict[str, Any], loop: tuple[Any, ...]
+) -> None:
+    """Write ``last.pt``: the weights of the epoch and what a resumed training needs to go on.
+
+    Args:
+        spec: The checked job spec.
+        model: the model.
+        meta: what the checkpoint records about its model (:func:`_meta`).
+        state: ``epoch``, ``best``, ``since_best`` and ``batch``.
+        loop: optimizer, schedule, precision, generator and EMA (None without it).
+    """
+    resume = resuming.resume_state(*loop, **state, digest=str(spec.get("digest") or ""))
+    save_checkpoint(Path(spec["output_dir"]) / "last.pt", model, {**meta, "resume": resume}, state["epoch"])
+
+
+def _meta(spec: dict[str, Any]) -> dict[str, Any]:
+    """What a checkpoint records about its model.
+
+    Args:
+        spec: The checked job spec.
+
+    Returns:
+        Classes, model, family, task, keypoints, image size and resize policy.
+    """
+    p = spec["params"]
+    return {
+        "classes": spec["classes"],
+        "model": spec["model"],
+        "family": spec["family"],
+        "task": spec["task"],
+        "num_keypoints": int(spec.get("num_keypoints") or 0),
+        "image_size": int(p["image_size"]),
+        "resize": str(p["resize"]),
+    }
+
+
+def _results(
+    spec: dict[str, Any], best: dict[str, Any], ran: int, model: Any, loader: Any, device: str
+) -> dict[str, Any]:
+    """The results of the training, with the test part evaluated on the best weights; ``results.json``.
+
+    Args:
+        spec: The checked job spec.
+        best: the best epoch and its scores.
+        ran: epochs trained.
+        model: the model (its best weights are loaded for the test part).
+        loader: the loader factory (:func:`_loader_of`).
+        device: the device.
+
+    Returns:
+        ``metric``, ``best_epoch``, ``fold_epoch``, ``epochs_run``, ``stopped_early``, ``val`` and ``test``
+        (``None`` without a test part), plus ``oks`` for keypoints.
+    """
+    p, classes, parts, out = spec["params"], spec["classes"], spec["parts"], Path(spec["output_dir"])
+    epochs = int(p["epochs"])
+    results: dict[str, Any] = {
+        "metric": spec["metric"],
+        "best_epoch": best["epoch"],
+        "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
+        "epochs_run": ran,
+        "stopped_early": ran < epochs,
+        "val": {**best["scores"], "classes": classes},
+        "test": None,
+    }
+    if spec["task"] == "keypoints":
+        results["oks"] = oks_convention(spec.get("keypoint_sigmas"), int(spec.get("num_keypoints") or 0))
+    if parts.get("test"):
+        emit("progress", phase="evaluating", epoch=ran, epochs=epochs)
+        state = torch.load(out / "best.pt", map_location=device)
+        model.load_state_dict(state["state_dict"])
+        suggested = results["val"].get("suggested_threshold")
+        results["test"] = {
+            **evaluate(model, loader(parts["test"], False), spec, device, torch, suggested, keep_hits=True),
+            "classes": classes,
+        }
+        metric_ci.add_detection_ci(out, results["test"])
+    (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
+    return results
 
 
 def train(spec: dict[str, Any]) -> dict[str, Any]:
@@ -838,27 +554,15 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         augment.AugmentError: A technique the worker cannot apply.
         RuntimeError: The loss is not finite.
     """
-    p, classes, metric, task = spec["params"], spec["classes"], spec["metric"], spec["task"]
+    p, metric = spec["params"], spec["metric"]
     out = Path(spec["output_dir"])
     out.mkdir(parents=True, exist_ok=True)
-    seed_everything(int(spec.get("seed", p["seed"])), torch)
-    deterministic = bool(p.get("deterministic", False))
-    options.make_deterministic(deterministic)
-    emit("setup", reproducibility=options.reproducibility(int(spec.get("seed", p["seed"])), deterministic))
-    device = options.pick_device(torch, str(spec.get("device") or "auto"))
-    emit("log", message=f"Device: {device}. {split_note(spec)}")
-    use_amp, amp_note = scheduling.amp_enabled(str(p["amp"]), device)
-    if amp_note:
-        emit("warning", message=amp_note, code="amp_needs_cuda", params={})
-    precision = scheduling.Precision(use_amp)
-    emit("setup", device=device, amp=use_amp)
-    batch, keypoints = int(p["batch_size"]), int(spec.get("num_keypoints") or 0)
+    device, precision = _prepare(spec)
+    batch = int(p["batch_size"])
     techniques = spec["augmentations"]
     augment.check_objects(techniques)
-    size, policy = int(p["image_size"]), str(p["resize"])
-    emit("log", message=f"Augmentation: {augment.describe(techniques)}. Resize: {policy}.")
+    emit("log", message=f"Augmentation: {augment.describe(techniques)}. Resize: {p['resize']}.")
     generator = torch.Generator().manual_seed(int(p["seed"]))
-    workers = 4 if device.startswith("cuda") else 0
     parts = spec["parts"]
     # a resumed training goes on with the batch of the interrupted one (no new probe of the GPU)
     resumed = (
@@ -866,50 +570,17 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
     )
     if resumed is not None:
         batch = int(resumed["resume"]["batch"])
-
-    sampling = str(p.get("sampling", "uniform"))
-    groups = [sorted({o["label"] for o in item["objects"]}) for item in parts["train"]]
-    draws = sampling_weights.sample_weights(groups, sampling)
-    emit("log", message=sampling_weights.describe_sampling(sampling, draws))
-    loader = partial(
-        make_loader,
-        task=task,
-        keypoints=keypoints,
-        augmentations=techniques,
-        size=size,
-        resize=policy,
-        batch_size=batch,
-        workers=workers,
-        generator=generator,
-        weights=draws,
-    )
+    loader = _loader_of(spec, batch, 4 if device.startswith("cuda") else 0, generator)
     train_loader, val_loader = loader(parts["train"], True), loader(parts["val"], False)
     model = build_model(spec, pretrained=spec["start"] != "scratch")
     model.to(device)
     optimizer = make_optimizer(spec, model, torch)
     if device.startswith("cuda") and resumed is None:  # the largest batch up to the one asked for that fits
-        try_batch = partial(
-            options.probe,
-            model=model,
-            loader_of=partial(loader, parts["train"], False),
-            loss_of=partial(batch_loss, device=device),
-            precision=precision,
-            optimizer=optimizer,
-        )
-        batch = options.fit_batch(try_batch, batch, emit, 1, torch.cuda.empty_cache)
-        seed_everything(int(spec.get("seed", p["seed"])), torch)  # the probe drew random numbers
+        batch = _fit_batch(spec, model, optimizer, loader, precision, device, batch)
         loader = partial(loader, batch_size=batch)
         train_loader, val_loader = loader(parts["train"], True), loader(parts["val"], False)
-    accumulate = int(p.get("accumulate", 1))
-    emit(
-        "setup",
-        batch_size=batch,
-        accumulate=accumulate,
-        effective_batch=batch * accumulate,
-        ema=bool(p.get("ema", False)),
-        grad_clip=float(p.get("grad_clip", 0.0)),
-        sampling=sampling,
-    )
+    accumulate, grad_clip = int(p.get("accumulate", 1)), float(p.get("grad_clip", 0.0))
+    _report_batch(p, batch)
     epochs, patience = int(p["epochs"]), int(p["patience"])
     lower = bool(spec.get("lower_is_better"))  # an error metric (#619)
     updates = scheduling.updates_per_epoch(len(train_loader), accumulate)  # the schedule counts updates
@@ -917,7 +588,6 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         optimizer, str(p["scheduler"]), epochs, updates, int(p["warmup_epochs"]), lower=lower
     )
     ema = scheduling.Ema(model) if bool(p.get("ema", False)) else None  # evaluated and saved (#330)
-    grad_clip = float(p.get("grad_clip", 0.0))
     stepper = scheduling.Stepper(optimizer, precision, schedule, accumulate, grad_clip, ema)
     scored = ema.module if ema is not None else model  # the weights that are evaluated and saved
     best: dict[str, Any] = {}
@@ -927,47 +597,25 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         loop = resuming.restore(resumed["resume"], optimizer, schedule, precision, generator, ema)
         best, since_best, ran = loop["best"], int(loop["since_best"]), int(loop["epoch"])
         emit("resumed", epoch=ran)
-        emit("log", message=f"Resumed after epoch {ran} of {int(p['epochs'])}.")
-
-    meta = {
-        "classes": classes,
-        "model": spec["model"],
-        "family": spec["family"],
-        "task": task,
-        "num_keypoints": keypoints,
-        "image_size": size,
-        "resize": policy,
-    }
-
+        emit("log", message=f"Resumed after epoch {ran} of {epochs}.")
+    meta = _meta(spec)
     for epoch in range(ran + 1, epochs + 1):
         started = time.monotonic()
-
         model.train()
-        on_step = partial(report_step, epoch, epochs)
-        train_loss = train_epoch(model, train_loader, stepper, device, torch, on_step)
+        train_loss = train_epoch(
+            model, train_loader, stepper, device, torch, partial(report_step, epoch, epochs)
+        )
         scores = evaluate(scored, val_loader, spec, device, torch)
         schedule.end_epoch(scores[metric])
         ran = epoch
         improved = scheduling.keeps(scores[metric], best["scores"][metric] if best else None, lower, p)
         if improved:
-            best = {"epoch": epoch, "scores": scores}
-            since_best = 0
+            best, since_best = {"epoch": epoch, "scores": scores}, 0
             save_checkpoint(out / "best.pt", scored, meta, epoch)
         else:
             since_best += 1
-        resume = resuming.resume_state(
-            optimizer,
-            schedule,
-            precision,
-            generator,
-            ema,
-            epoch=epoch,
-            best=best,
-            since_best=since_best,
-            batch=batch,
-            digest=str(spec.get("digest") or ""),
-        )
-        save_checkpoint(out / "last.pt", model, {**meta, "resume": resume}, epoch)
+        state = {"epoch": epoch, "best": best, "since_best": since_best, "batch": batch}
+        _save_last(spec, model, meta, state, (optimizer, schedule, precision, generator, ema))
         emit(
             "epoch",
             epoch=epoch,
@@ -982,30 +630,7 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         if patience and since_best >= patience:
             emit("log", message=f"Early stopping: no improvement for {patience} epoch(s).")
             break
-
-    results: dict[str, Any] = {
-        "metric": metric,
-        "best_epoch": best["epoch"],
-        "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
-        "epochs_run": ran,
-        "stopped_early": ran < epochs,
-        "val": {**best["scores"], "classes": classes},
-        "test": None,
-    }
-    if task == "keypoints":
-        results["oks"] = oks_convention(spec.get("keypoint_sigmas"), int(spec.get("num_keypoints") or 0))
-    if parts.get("test"):
-        emit("progress", phase="evaluating", epoch=ran, epochs=epochs)
-        state = torch.load(out / "best.pt", map_location=device)
-        model.load_state_dict(state["state_dict"])
-        suggested = results["val"].get("suggested_threshold")
-        results["test"] = {
-            **evaluate(model, loader(parts["test"], False), spec, device, torch, suggested, keep_hits=True),
-            "classes": classes,
-        }
-        metric_ci.add_detection_ci(out, results["test"])
-    (out / "results.json").write_text(json.dumps(results), encoding="utf-8")
-    return results
+    return _results(spec, best, ran, model, loader, device)
 
 
 def main(argv: list[str]) -> int:

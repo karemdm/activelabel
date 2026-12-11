@@ -93,8 +93,8 @@ def load_worker(name: str) -> Any:
 
 @pytest.fixture(scope="module")
 def det() -> Any:
-    """The detection worker (also trains instance segmentation and keypoints)."""
-    return load_worker("detection")
+    """The images and targets of the detection worker (also used for instance segmentation and keypoints)."""
+    return load_worker("detection_data")
 
 
 @pytest.fixture(scope="module")
@@ -461,7 +461,7 @@ def check_boxes(det: Any, scene: Scene, spec: dict[str, Any], truth: Truth) -> N
     """Class indexes, relative boxes (spec) and pixel boxes (worker target) of every image.
 
     Args:
-        det: the detection worker.
+        det: the images and targets of the detection worker.
         scene: the project.
         spec: the spec of a ``fasterrcnn`` run.
         truth: expected objects per image index.
@@ -487,7 +487,7 @@ def check_instance(det: Any, scene: Scene, spec: dict[str, Any], truth: Truth) -
     """Boxes, class indexes and masks of every image of an instance segmentation spec.
 
     Args:
-        det: the detection worker.
+        det: the images and targets of the detection worker.
         scene: the project.
         spec: the spec of a ``maskrcnn`` run.
         truth: expected objects per image index.
@@ -533,7 +533,7 @@ def check_pose(det: Any, scene: Scene, spec: dict[str, Any], truth: Truth) -> No
     """Class indexes, relative points (spec) and pixel points and boxes (worker target).
 
     Args:
-        det: the detection worker.
+        det: the images and targets of the detection worker.
         scene: the project.
         spec: the spec of a ``keypointrcnn`` run.
         truth: expected objects per image index.
