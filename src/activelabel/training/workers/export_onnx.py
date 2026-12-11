@@ -4,7 +4,8 @@ Usage: ``python export_onnx.py spec.json``. The spec has ``checkpoint`` (``best.
 (``model.onnx`` or ``model.torchscript``), ``format`` (``onnx`` or ``torchscript``; ``onnx`` when absent),
 ``worker`` (the training worker module that builds the network: ``classification``, ``detection``,
 ``segmentation`` or ``yolo``), ``task`` (kind of task) and ``build`` (the spec that worker's ``build_model``
-reads: ``model``, ``family``, ``classes``, ``params``, ``start`` and, for keypoints, ``num_keypoints``).
+reads: ``model``, ``family``, ``classes``, ``params``, ``start`` and, for keypoints, ``num_keypoints``);
+``check_image``, optional, is a validation image an ONNX file is checked on against PyTorch (``onnx_check``).
 
 The network is rebuilt without its pretrained weights (a ``transformers`` model reads its configuration
 from the Hugging Face Hub, as in training) and the saved weights are loaded into it. Inputs and outputs
@@ -48,9 +49,10 @@ import torch
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
 
 try:
-    from activelabel.training.workers import fitting
+    from activelabel.training.workers import fitting, onnx_check
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
     import fitting  # type: ignore[no-redef]
+    import onnx_check  # type: ignore[no-redef]
 
 try:
     import onnx
@@ -341,8 +343,9 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     Returns:
         ``{"size", "inputs", "outputs", "opset", "image_size", "resize"}``: file size in bytes, the input
         shape and output names of the graph, the ONNX opset (``None`` for TorchScript), the input image side
-        and the resize policy that makes a photo that input. An Ultralytics export gives what
-        ``yolo.export_weights`` gives instead of ``inputs`` and ``outputs``.
+        and the resize policy that makes a photo that input; an ONNX file adds ``onnx_check`` and
+        ``onnx_ms`` (:mod:`onnx_check`: compared with PyTorch on ``check_image``, and timed). An Ultralytics
+        export gives what ``yolo.export_weights`` gives instead of ``inputs`` and ``outputs``.
 
     Raises:
         ValueError: The task or format is not exportable, or the weights do not match the network.
@@ -375,9 +378,13 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
     emit("log", message=f"exporting {spec['build']['model']} ({task}) to {fmt} at {size}px, resize {policy}")
     module, example, axes = graph_of(model, task, size)
     metadata = onnx_metadata(checkpoint, size, policy, task)
+    checked: dict[str, Any] = {}
     if fmt == "onnx":
         write_onnx(module, example, axes, task, tmp)
         finish_onnx(tmp, metadata)
+        names = list(OUTPUTS[task])
+        checked = onnx_check.verify(module, tmp, task, names, spec.get("check_image"), size, checkpoint)
+        emit("log", message=f"checked against PyTorch: {json.dumps(checked)}")
     else:
         write_torchscript(module, example, metadata, tmp)
     os.replace(tmp, out)
@@ -388,6 +395,7 @@ def export(spec: dict[str, Any]) -> dict[str, Any]:
         "opset": OPSET if fmt == "onnx" else None,
         "image_size": size,
         "resize": policy,
+        **checked,
     }
 
 

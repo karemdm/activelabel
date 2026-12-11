@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.storage import file_sha256, now
+from activelabel.datasets.store import DatasetStore
+from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.jobs.scheduler import CPU
 from activelabel.training.catalog.registry import get_model
@@ -32,7 +34,33 @@ from activelabel.training.runs.store import CANCELLED, DONE, FAILED, QUEUED, RUN
 
 EXPORT_SCRIPT = WORKERS_DIR / "export_onnx.py"
 #: Packages an export format needs besides the model's (installed only when a model is exported).
-EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx",), "torchscript": ()}
+EXPORT_PACKAGES: dict[str, tuple[str, ...]] = {"onnx": ("onnx", "onnxruntime"), "torchscript": ()}
+
+
+def check_image(project_dir: Path, config: RunConfig) -> str | None:
+    """A validation image of the model's dataset version, the one an ONNX file is checked on (#979).
+
+    Args:
+        project_dir: Folder of the project.
+        config: The training configuration of the model (its version and fold).
+
+    Returns:
+        The path of the first validation image whose file exists, or None (the version or its images are
+        gone: the check then uses a fixed random picture).
+    """
+    fold = config.fold if isinstance(config.fold, int) else None
+    try:
+        ids = DatasetStore(project_dir).image_ids(config.dataset, "val", fold)
+    except (KeyError, OSError, ValueError):
+        return None
+    manifest = Manifest(project_dir)
+    active = {record.id: record for record in manifest.active()}
+    for image_id in ids:
+        record = active.get(image_id)
+        path = manifest.file_path(record) if record is not None else None
+        if path is not None and path.exists():
+            return str(path.resolve())
+    return None
 
 
 class ModelExports(ProcessRunner):
@@ -151,6 +179,7 @@ class ModelExports(ProcessRunner):
                     "params": config.effective_params(model),
                     "start": config.start,
                 },
+                "check_image": check_image(self._project_dir(project_id), config) if fmt == "onnx" else None,
             }
             spec_file = tmp / "spec.json"
             spec_file.write_text(json.dumps(spec), encoding="utf-8")
