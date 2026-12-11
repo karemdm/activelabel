@@ -184,6 +184,19 @@ async function removeModel(fm, m) {
 function exportFormats(fm, m) {
   return [...new Set([...(m.export_formats || []), ...Object.keys(m.exports || {}).filter((f) => FORMAT_NAMES[f] && m.exports[f].status === 'done')])];
 }
+/* how an ONNX file compares with PyTorch on a validation image, and its time per image (#979); older
+   exports have no check and show nothing */
+export function onnxNote(e) {
+  const check = e.onnx_check;
+  if (!check) return null;
+  const ms = e.onnx_ms != null ? t('md.onnx_ms', { ms: nf3.format(e.onnx_ms) }) : '';
+  if (check.passed) return el('span', { class: 'muted md-onnx-check', 'data-check': 'passed' }, icon('check', 14), ` ${[t('md.onnx_checked'), ms].filter(Boolean).join(' · ')}`);
+  if (check.passed == null) return el('span', { class: 'muted md-onnx-check', 'data-check': 'unchecked' }, icon('info', 14), ` ${t('md.onnx_unchecked', { error: check.error || '' })}`);
+  const text = check.max_diff == null
+    ? t('md.onnx_differs_shape', { output: check.output })
+    : t('md.onnx_differs', { output: check.output, diff: Number(check.max_diff).toPrecision(2), tolerance: Number(check.tolerance).toPrecision(2) });
+  return el('span', { class: 'tr-fail md-onnx-check', 'data-check': 'failed', role: 'note' }, icon('warning', 14), el('span', null, text));
+}
 function exportBlock(fm, m, fmt) {
   const e = (m.exports || {})[fmt] || {};
   const format = FORMAT_NAMES[fmt] || fmt;
@@ -192,7 +205,9 @@ function exportBlock(fm, m, fmt) {
     return el('span', { class: 'md-export busy', 'data-format': fmt }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), text);
   }
   if (e.status === 'done') {
-    return el('a', { class: 'btn small', href: download(fm, m, fmt), download: '', 'data-act': fmt, title: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : null }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
+    const link = el('a', { class: 'btn small', href: download(fm, m, fmt), download: '', 'data-act': fmt, title: e.sha256 ? t('md.sha256', { hash: e.sha256 }) : null }, icon('download', 14), format, el('span', { class: 'muted' }, ` · ${fmtBytes(e.size || 0)}`));
+    const note = onnxNote(e);
+    return note ? el('span', { class: 'md-export', 'data-format': fmt }, link, note) : link;
   }
   return el('span', { class: 'md-export', 'data-format': fmt },
     el('button', { type: 'button', class: 'btn small', 'data-act': `export-${fmt}`, onclick: () => exportModel(fm, m, fmt) }, t(e.status === 'failed' ? 'md.retry_export' : 'md.export_as', { format })),

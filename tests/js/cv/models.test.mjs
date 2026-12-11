@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { modelsPanel, publicLicenceKey, publicStats } = await import('../../../src/activelabel/web/static/js/cv/models.js');
+const { modelsPanel, onnxNote, publicLicenceKey, publicStats } = await import('../../../src/activelabel/web/static/js/cv/models.js');
 
 setMessages({ 'step.models': 'Models' }, 'en');
 
@@ -234,7 +234,7 @@ test('a model card offers each export format it has and downloads the finished o
   const panel = modelsPanel({ ctx, projectId: 5, renderStepper: () => {}, showTab: () => {} });
   const trained = { model: 'maskrcnn_resnet50_fpn', source: 'run', run: 1, dataset: 1, start: 'transfer', metric: 'map50', size: 10 };
   const models = [
-    { ...trained, number: 1, export_formats: ['onnx', 'torchscript'], exports: { onnx: { status: 'done', size: 2048 }, torchscript: { status: 'failed', error: 'boom' } } },
+    { ...trained, number: 1, export_formats: ['onnx', 'torchscript'], exports: { onnx: { status: 'done', size: 2048, onnx_check: { passed: true }, onnx_ms: 5 }, torchscript: { status: 'failed', error: 'boom' } } },
     { ...trained, number: 2, model: 'reg_resnet18', export_formats: [], exports: {} },
     { ...trained, number: 3, export_formats: ['onnx', 'torchscript'], exports: { torchscript: { status: 'queued' } } },
   ];
@@ -442,4 +442,20 @@ test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA bu
     globalThis.fetch = real;
     panel.node.remove();
   }
+});
+
+test('onnxNote: checked with its time, a difference as a warning, a check that could not run, nothing on old exports (#979)', () => {
+  setMessages({
+    'md.onnx_checked': 'Checked', 'md.onnx_ms': '{ms} ms', 'md.onnx_unchecked': 'Not checked: {error}',
+    'md.onnx_differs': 'Differs ({output}: {diff}, tolerance {tolerance})', 'md.onnx_differs_shape': 'Differs ({output}: count)',
+  }, 'en');
+  assert.equal(onnxNote({ status: 'done', size: 10 }), null);
+  const passed = onnxNote({ onnx_check: { passed: true, max_diff: 0.0001 }, onnx_ms: 12.345 });
+  assert.equal(passed.dataset.check, 'passed');
+  assert.equal(passed.textContent.trim(), 'Checked · 12.345 ms');
+  const failed = onnxNote({ onnx_check: { passed: false, output: 'boxes', max_diff: 0.4567, tolerance: 0.1 } });
+  assert.equal(failed.dataset.check, 'failed');
+  assert.equal(failed.textContent, 'Differs (boxes: 0.46, tolerance 0.10)');
+  assert.equal(onnxNote({ onnx_check: { passed: false, output: 'scores', max_diff: null, tolerance: 0.01 } }).textContent, 'Differs (scores: count)');
+  assert.equal(onnxNote({ onnx_check: { passed: null, error: 'no onnxruntime' } }).textContent.trim(), 'Not checked: no onnxruntime');
 });

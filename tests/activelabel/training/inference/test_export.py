@@ -1,8 +1,14 @@
-import pytest
+from pathlib import Path
 
-from activelabel.training.inference.export import EXPORT_PACKAGES, EXPORT_SCRIPT, ModelExports
+import pytest
+from training_fakes import saved_model_project
+
+from activelabel.datasets.store import DatasetStore
+from activelabel.images.manifest import Manifest
+from activelabel.training.inference.export import EXPORT_PACKAGES, EXPORT_SCRIPT, ModelExports, check_image
 from activelabel.training.models.own_models import new_card
 from activelabel.training.models.store import ModelError, ModelNotFound, ModelStore
+from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
 
 
@@ -16,7 +22,7 @@ def own_model(project):
 
 def test_the_export_script_and_packages_of_each_format():
     assert EXPORT_SCRIPT.name == "export_onnx.py" and EXPORT_SCRIPT.exists()
-    assert EXPORT_PACKAGES == {"onnx": ("onnx",), "torchscript": ()}
+    assert EXPORT_PACKAGES == {"onnx": ("onnx", "onnxruntime"), "torchscript": ()}
     assert issubclass(TrainingRunner, ModelExports)
 
 
@@ -51,3 +57,20 @@ def test_the_export_job_of_a_deleted_model_does_nothing(tmp_path):
     runner = TrainingRunner(tmp_path, lambda project_id: tmp_path / "project")
     runner._export(1, 1, "onnx", None)  # the model was deleted while waiting: nothing to record
     assert not (tmp_path / "training" / "tmp").exists()
+
+
+def test_an_onnx_file_is_checked_on_a_validation_image_of_the_model_version(tmp_path):
+    client, state, runner = saved_model_project(tmp_path, images=6)
+    try:
+        project_dir = state.store.dir(1)
+        config = RunConfig(dataset=1, model="resnet18")
+        val = DatasetStore(project_dir).image_ids(1, "val")
+        path = check_image(project_dir, config)
+        assert path is not None and Path(path).exists()
+        assert Path(path) == Manifest(project_dir).file_path(Manifest(project_dir).get(val[0])).resolve()
+        assert check_image(project_dir, RunConfig(dataset=9, model="resnet18")) is None
+        for record in Manifest(project_dir).active():
+            Manifest(project_dir).file_path(record).unlink()
+        assert check_image(project_dir, config) is None
+    finally:
+        runner.shutdown()
