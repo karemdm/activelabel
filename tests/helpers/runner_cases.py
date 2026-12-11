@@ -16,6 +16,7 @@ from activelabel.labels.tasks import Task
 from activelabel.training.environment.licences import LicenceStore, licences_of_packages
 from activelabel.training.models.own_models import effective, new_card, run_digest
 from activelabel.training.models.store import ModelStore
+from activelabel.training.runs import children as run_children
 from activelabel.training.runs import runner as queue_runner
 from activelabel.training.runs.config import RunConfig
 from activelabel.training.runs.runner import TrainingRunner
@@ -45,7 +46,7 @@ def store_status(state, n):
 
 
 def record_devices(monkeypatch):
-    """Make build_spec note the device it is given (the real one still runs)."""
+    """Make build_spec note the device it is given, single or composite run (the real one still runs)."""
     seen = []
     real = queue_runner.build_spec
 
@@ -55,6 +56,7 @@ def record_devices(monkeypatch):
         return spec
 
     monkeypatch.setattr(queue_runner, "build_spec", spy)
+    monkeypatch.setattr(run_children, "build_spec", spy)
     return seen
 
 

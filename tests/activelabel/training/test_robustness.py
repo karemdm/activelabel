@@ -15,7 +15,6 @@ from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.catalog.types import ParamSpec
 from activelabel.training.models.store import ModelNotFound, ModelStore
-from activelabel.training.runs import runner as queue_runner
 from activelabel.training.runs.config import ConfigError, RunConfig, validate
 from activelabel.training.runs.store import RunStore
 
@@ -171,15 +170,6 @@ def test_recover_survives_failing_cleanup(setup, monkeypatch):
     monkeypatch.setattr(type(runner.tmp_root), "iterdir", bad_iterdir)
     runner.recover()
     assert store.get(n)["status"] == "failed"
-
-
-def test_remove_tree_never_raises(tmp_path, monkeypatch):
-    stuck = tmp_path / "stuck"
-    stuck.mkdir()
-    monkeypatch.setattr(queue_runner.shutil, "rmtree", lambda *a, **k: None)
-    monkeypatch.setattr(queue_runner.time, "sleep", lambda s: None)
-    queue_runner._remove_tree(stuck)  # still there, silently
-    assert stuck.exists()
 
 
 # -- dataset version deleted, classes recorded ------------------------------------------------

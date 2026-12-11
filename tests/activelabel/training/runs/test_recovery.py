@@ -1,0 +1,182 @@
+"""Recovery at startup: interrupted runs, children, tools and exports; the saved order of the queue."""
+
+import json
+import subprocess
+import sys
+
+from runner_cases import (  # noqa: F401  (pytest fixtures)
+    Hold,
+    Recorder,
+    finished_model,
+    fresh,
+    new_run,
+    new_run_on,
+)
+
+from activelabel.jobs.jobs import QUEUED
+from activelabel.jobs.scheduler import Scheduler
+from activelabel.preannotate.run import PreannotationStore
+from activelabel.training.environment import orphans
+from activelabel.training.models.store import ModelStore
+from activelabel.training.runs.store import RunStore
+
+
+def test_recover_marks_interrupted(setup):
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    store.update(n, status="running")
+    runner.recover()
+    assert store.get(n)["status"] == "failed" and store.get(n)["error"] == "interrupted"
+    assert store.get(n)["error_code"] == "server_restarted"
+
+
+def test_recover_stops_a_worker_left_running_before_removing_its_folder(setup):
+    """#812: after a crash the worker kept running and recover() deleted its folder under it."""
+    _, state, runner = setup
+    store = RunStore(state.store.dir(1))
+    n = new_run(state)
+    store.update(n, status="running")
+    folder = runner.tmp_root / f"r{n}-left"
+    folder.mkdir(parents=True)
+    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], cwd=folder)
+    try:
+        orphans.record_worker(worker, folder)
+        marker = json.loads((folder / orphans.MARKER).read_text(encoding="utf-8"))
+        marker["server"]["started"] -= 3600  # the server that started it ended (crash)
+        (folder / orphans.MARKER).write_text(json.dumps(marker), encoding="utf-8")
+        runner.recover()
+        assert worker.wait(5) is not None  # stopped, so resuming never puts two workers on one device
+        assert not folder.exists() and store.get(n)["error"] == "interrupted"
+    finally:
+        if worker.poll() is None:
+            worker.kill()
+        worker.wait()
+
+
+def test_recover_leaves_alone_the_worker_of_another_live_server(setup):
+    """#846: a second server on the same workspace killed the running training of the first."""
+    _, _, runner = setup
+    folder = runner.tmp_root / "r8-live"
+    folder.mkdir(parents=True)
+    worker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], cwd=folder)
+    try:
+        orphans.record_worker(worker, folder)  # started by this process, which is alive
+        runner.recover()
+        assert worker.poll() is None and folder.exists()
+    finally:
+        worker.kill()
+        worker.wait()
+
+
+def test_recover_keeps_the_folder_of_a_worker_it_could_not_stop(setup, monkeypatch):
+    _, _, runner = setup
+    folder = runner.tmp_root / "r9-left"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(orphans, "free_folder", lambda path: False)
+    runner.recover()
+    assert folder.exists()
+
+
+def test_recover_queues_again_in_the_saved_order_across_projects(setup, fresh, tmp_path):
+    client, state, _ = setup
+    created = client.post("/api/projects", json={"name": "Q", "task": "classification", "classes": ["a"]})
+    assert created.status_code < 300
+    a1, a2, a3 = (new_run_on(state, "auto") for _ in range(3))
+    b1 = new_run_on(state, "auto", project=2)
+    done = new_run_on(state, "auto")
+    RunStore(state.store.dir(1)).update(done, status="done")
+    saved = [
+        {"id": "x1", "project_id": 2, "kind": "training", "status": "queued", "params": {"number": b1}},
+        {"id": "x2", "project_id": 1, "kind": "analyze", "status": "queued", "params": {"k": 1}},
+        {"id": "x3", "project_id": 1, "kind": "training", "status": "running", "params": {"number": a1}},
+        {"id": "x4", "project_id": 1, "kind": "training", "status": "queued", "params": {"number": a2}},
+        {"id": "x5", "project_id": 1, "kind": "training", "status": "queued", "params": {"number": done}},
+        {"id": "x6", "project_id": 1, "kind": "training", "status": "queued", "params": {"number": 999}},
+        {"id": "x7", "project_id": 1, "kind": "training", "status": "queued", "params": {}},
+    ]
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
+    runner = fresh(Scheduler(queue))
+    calls: list = []
+    restored: list = []
+    runner.enqueue = Recorder(calls, "training")
+    runner.recover({"analyze": restored.append})
+    # file order first (b1, then a2), then what the file does not list, oldest first (a1, a3)
+    assert calls == [("training", 2, b1), ("training", 1, a2), ("training", 1, a1), ("training", 1, a3)]
+    assert [e["id"] for e in restored] == ["x2"]  # the rest of the app queues its own jobs again
+    # the running job, and the queued one that nothing can queue again (a damaged entry), are listed
+    assert [e["id"] for e in runner.scheduler.snapshot()["interrupted"]] == ["x3", "x7"]
+
+
+def test_recover_lists_a_saved_job_nobody_restores_as_interrupted(setup, fresh, tmp_path, caplog):
+    saved = [{"id": "s1", "project_id": 1, "kind": "sync_apply", "status": "queued", "params": {}}]
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"jobs": saved}), encoding="utf-8")
+    runner = fresh(Scheduler(queue))
+    with caplog.at_level("WARNING"):
+        runner.recover({})
+    (entry,) = runner.scheduler.snapshot()["interrupted"]
+    assert (entry["id"], entry["status"], entry["kind"]) == ("s1", "interrupted", "sync_apply")
+    assert "s1" in caplog.text
+
+
+def test_recover_without_a_queue_file_queues_every_queued_run_oldest_first(setup, fresh):
+    _, state, _ = setup
+    runs = [new_run_on(state, "auto") for _ in range(3)]
+    runner = fresh()
+    calls: list = []
+    runner.enqueue = Recorder(calls, "training")
+    runner.recover()
+    assert calls == [("training", 1, n) for n in runs]
+
+
+def test_a_failing_requeue_does_not_stop_the_others(setup, fresh):
+    _, state, _ = setup
+    first, second = new_run_on(state, "auto"), new_run_on(state, "auto")
+    runner = fresh()
+    calls: list = []
+    runner.enqueue = Recorder(calls, "training", fail=True)
+    runner.recover()
+    assert calls == [("training", 1, first), ("training", 1, second)]
+
+
+def test_queued_preannotations_and_exports_are_queued_again_and_running_ones_are_interrupted(setup, fresh):
+    client, state, runner = setup
+    model = finished_model(client, state, runner)
+    pre = PreannotationStore(state.store.dir(1))
+    queued_pre = pre.create(model=model, task=1, device="cpu")["number"]
+    running_pre = pre.create(model=model, task=1, device="cpu", status="running")["number"]
+    models = ModelStore(state.store.dir(1))
+    models.set_export(model, "onnx", status="queued")
+    models.set_export(model, "other", status="running")
+    again = fresh()
+    calls: list = []
+    again.enqueue_preannotation = Recorder(calls, "preannotate")
+    again._submit_export = Recorder(calls, "export")
+    again.recover()
+    assert calls == [("preannotate", 1, queued_pre), ("export", 1, model, "onnx")]
+    assert pre.get(queued_pre)["status"] == "queued"  # not failed: it goes back in line
+    assert pre.get(running_pre)["status"] == "failed" and pre.get(running_pre)["error"] == "interrupted"
+    assert pre.get(running_pre)["error_code"] == "server_restarted"
+    exports = models.get(model)["exports"]
+    assert exports["onnx"]["status"] == "queued" and exports["other"]["status"] == "failed"
+    assert exports["other"]["error"] == "interrupted" and exports["other"]["error_code"] == "server_restarted"
+
+
+def test_a_queued_preannotation_and_export_submit_their_jobs_on_the_right_lane(setup, fresh):
+    client, state, runner = setup
+    model = finished_model(client, state, runner)
+    pre = PreannotationStore(state.store.dir(1))
+    number = pre.create(model=model, task=1, device="cpu")["number"]
+    ModelStore(state.store.dir(1)).set_export(model, "onnx", status="queued")
+    again = fresh()
+    hold = Hold()
+    again._jobs.submit(1, "hold", hold, device="cpu")  # keeps the cpu lane busy: nothing below starts
+    assert hold.started.wait(2)
+    again.recover()
+    kinds = {j.kind: j for j in again._jobs.list(1)}
+    assert kinds["preannotate"].device == "cpu" and kinds["preannotate"].params == {"number": number}
+    assert kinds["export"].device == "cpu" and kinds["export"].params == {"number": model, "format": "onnx"}
+    assert kinds["preannotate"].status == QUEUED and kinds["export"].status == QUEUED
+    hold.release.set()
