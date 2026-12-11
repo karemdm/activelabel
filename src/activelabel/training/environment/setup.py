@@ -38,6 +38,8 @@ from activelabel.training.environment.packages import (
 )
 from activelabel.training.environment.shell import IS_WINDOWS, CheckFn, capture, remove_tree, run_logged
 
+#: The troubleshooting guide (in the repository), named in the errors of the environment.
+TROUBLESHOOTING_GUIDE = "docs/TROUBLESHOOTING.md"
 MAX_PATH_LENGTH = 90  # longer environment paths break the 260-character limit on Windows
 
 _DUMP_SCRIPT = (
@@ -253,7 +255,7 @@ class TrainingEnvironment:
         Returns:
             The error to raise.
         """
-        return TrainingEnvError(f"{what}. Details in {self.log}")
+        return TrainingEnvError(f"{what}. Details in {self.log}. Help: {TROUBLESHOOTING_GUIDE}")
 
     def _too_long(self) -> TrainingEnvError:
         """The error of an environment folder too long for Windows (#991).

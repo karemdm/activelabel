@@ -432,3 +432,24 @@ def test_offline_mode_without_a_folder_of_wheels_is_a_clear_error_before_pip_run
 def test_without_the_offline_mode_pip_uses_the_network_as_before(env, monkeypatch):
     monkeypatch.delenv("ACTIVELABEL_OFFLINE", raising=False)
     assert env.offline_wheels() is None
+
+
+def test_failure_messages_name_the_troubleshooting_guide(env, monkeypatch):
+    """#895: a failed step names the log and the guide, and so do the texts of the setup errors."""
+    monkeypatch.setattr(envmod, "run_logged", lambda *a, **k: 1)
+    with pytest.raises(TrainingEnvError) as caught:
+        env.create(nothing, lambda s: None)
+    assert envmod.TROUBLESHOOTING_GUIDE in str(caught.value) and str(env.log) in str(caught.value)
+    guide = Path(__file__).parents[4] / "docs" / "TROUBLESHOOTING.md"
+    assert envmod.TROUBLESHOOTING_GUIDE == "docs/TROUBLESHOOTING.md" and guide.is_file()
+    for lang in ("en", "pt"):
+        texts = json.loads(
+            (Path(envmod.__file__).parents[2] / "i18n" / f"{lang}.json").read_text(encoding="utf-8")
+        )
+        for key in (
+            "path_too_long",
+            "train_env_no_space",
+            "offline_wheels_missing",
+            "weights_download_failed",
+        ):
+            assert envmod.TROUBLESHOOTING_GUIDE in texts[f"error.{key}"]

@@ -561,6 +561,7 @@ falta, ou quando começa) e *Cancelar*.
 
 Mais: [ARCHITECTURE.md](ARCHITECTURE.md) (arquitetura, modelo de dados e fluxos, em inglês),
 [DESIGN.md](DESIGN.md) (dados em disco e API HTTP, em inglês),
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md) (solução de problemas, em inglês; a versão em português é a seção [Solução de problemas](#solução-de-problemas) deste guia),
 [DEVELOPMENT.md](DEVELOPMENT.md) (guia de quem desenvolve, em inglês) e
 [RELEASING.md](../RELEASING.md) (como uma versão é publicada, em inglês).
 
@@ -585,6 +586,266 @@ navegador só é aceita se vier das páginas dele mesmo. O resto recebe HTTP 403
 `origin_not_allowed`). Um script (`curl`, Python `requests`) não envia `Origin` nem `Referer` e funciona
 normalmente usando o endereço do servidor, por exemplo `http://127.0.0.1:8090/api/projects`. Para usar
 outro nome, inclua-o em `ACTIVELABEL_ALLOWED_HOSTS`.
+
+## Solução de problemas
+
+Cada item é um sintoma, a causa e o que fazer. Um erro da API HTTP traz um `code` (a interface mostra o texto
+traduzido); o código aparece onde existe. A versão em inglês, com os mesmos casos, é
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md). As variáveis `ACTIVELABEL_*` estão em [Configuração](#configuração).
+
+### Instalar e iniciar
+
+#### `pip` recusa instalar ("requires a different Python")
+
+*Causa:* o ActiveLabel precisa de Python 3.12 ou mais
+novo. *Solução:* confira com `python --version`, instale o Python 3.12+, crie o ambiente virtual com ele
+(`python -m venv .venv`) e instale de novo.
+
+#### `pip` não baixa (atrás de proxy, ou sem internet)
+
+*Solução:* o `pip` lê as variáveis padrão do shell: defina
+`HTTPS_PROXY` (e `HTTP_PROXY`) com o endereço do proxy, ou `PIP_INDEX_URL` com o índice da sua rede, e instale de
+novo. O ambiente de treino também é instalado pelo servidor com `pip`, a partir do ambiente em que o servidor
+roda: inicie o servidor num shell com as mesmas variáveis. `PIP_INDEX_URL` não muda de onde vem o PyTorch (sempre o
+índice do PyTorch, ou a pasta de wheels no modo offline). Sem internet: [Modo offline](#modo-offline).
+
+#### A instalação pegou versões que não funcionam juntas
+
+*Causa:* sem `-c`, o `pip` toma as versões mais novas que o
+`pyproject.toml` permite. *Solução:* `python -m pip install -e . -c requirements-constraints.txt`.
+
+#### O comando `activelabel` não é encontrado
+
+*Causa:* o ambiente virtual não está ativo. *Solução:* ative-o, ou use
+o lançador do repositório (`activelabel.cmd serve --open` ou `./activelabel.sh serve --open`).
+
+#### A porta 8090 está ocupada
+
+*Causa:* outro programa (ou outro ActiveLabel) escuta nela, e o servidor para ao
+iniciar com o erro de endereço em uso do sistema. *Solução:* `activelabel serve --port 8091`, ou pare o programa que
+usa a 8090 (confira o que ele é antes de pará-lo).
+
+#### "O workspace … já está em uso" (`workspace_in_use`)
+
+*Causa:* um servidor por workspace: um segundo
+`activelabel serve` no mesmo workspace sobrescreveria os arquivos do primeiro e pararia os treinos dele. A mensagem
+traz a pasta, o endereço e o processo do servidor que o segura, e o `serve` sai com código 1. *Solução:* abra o
+endereço da mensagem (o servidor já está rodando), ou pare esse servidor, ou inicie este em outro workspace
+(`ACTIVELABEL_WORKSPACE=<pasta> activelabel serve`). O bloqueio é o arquivo `<workspace>/server.lock`, mantido pelo
+sistema operacional enquanto o servidor roda: é liberado quando ele termina, mesmo depois de uma queda, então um
+arquivo que sobrou não impede o próximo início e não deve ser apagado à mão.
+
+#### "O workspace foi escrito por uma versão mais nova" (`workspace_newer`)
+
+*Causa:* o workspace foi usado por um
+ActiveLabel mais novo; este perderia os campos que não conhece, então recusa abri-lo, sem alterar nada. *Solução:*
+atualize o ActiveLabel, ou use outro workspace.
+
+#### A página responde 403 (`host_not_allowed`, `origin_not_allowed`)
+
+*Causa:* o servidor só responde no próprio
+endereço (`127.0.0.1`, `localhost`, `[::1]` ou o de `--host`, com a porta); outro nome recebe `host_not_allowed`, e
+uma alteração enviada por página de outro site recebe `origin_not_allowed`. *Solução:* abra
+`http://127.0.0.1:<porta>`; para outro nome, inclua-o em `ACTIVELABEL_ALLOWED_HOSTS`.
+
+#### Outras máquinas não abrem o servidor, ou recebem 401 `token_required`
+
+*Causa:* por padrão o servidor escuta
+só em `127.0.0.1`. Com outro `--host` (`0.0.0.0`, o endereço de uma placa de rede) ele escuta na rede e cria um token
+de acesso para aquela execução; um pedido de outra máquina sem o token recebe HTTP 401 `token_required`. O serviço
+não tem login. *Solução:* inicie com `activelabel serve --host 0.0.0.0` e abra, na outra máquina, o endereço
+mostrado ao iniciar: `http://<máquina>:<porta>/?token=...`. A primeira visita grava um cookie `HttpOnly` e
+`SameSite=Strict` e tira o token do endereço. O token fica só na memória: uma nova execução cria outro, e o
+endereço antigo deixa de valer. Este computador não precisa de token. Se o nome da máquina receber
+`host_not_allowed`, inclua-o em `ACTIVELABEL_ALLOWED_HOSTS`. Use `--host` só numa rede confiável.
+
+#### Um envio falha: 413 `body_too_large`, 507 `not_enough_disk`
+
+*Causa:* um corpo de pedido acima de
+`ACTIVELABEL_MAX_UPLOAD_MB` (padrão 20480) recebe 413; um maior que o espaço livre do workspace ou da pasta
+temporária (menos uma reserva para o sistema) recebe 507; ambos respondem antes de gravar. *Solução:* envie menos
+arquivos por vez, aumente `ACTIVELABEL_MAX_UPLOAD_MB` ou [libere espaço](#liberar-espaço-em-disco).
+
+#### Importar uma pasta pelo caminho responde `import_path_off`
+
+*Solução:* defina `ACTIVELABEL_IMPORT_ROOT` com a
+pasta cujas subpastas podem ser importadas e reinicie o servidor. Envios pelo navegador não precisam disso.
+
+### O ambiente de treino
+
+Treino, pré-anotação, exportações e outros jobs pesados rodam num ambiente Python separado, criado no primeiro uso em
+`<workspace>/training/env` (no Windows, numa pasta curta em `%LOCALAPPDATA%` quando o caminho do workspace é longo;
+a escolha fica em `<workspace>/training/env.json`). Ele precisa de internet na primeira vez (ou do
+[modo offline](#modo-offline)).
+
+#### O ambiente não é criado, ou um pacote não instala
+
+*Causa:* o erro nomeia o passo que falhou e termina com
+`Details in <workspace>/training/install.log`; os motivos usuais são falta de conexão, proxy, disco cheio ou caminho
+longo. *Solução:* abra `<workspace>/training/install.log`: ele tem a saída completa de cada comando, e as últimas
+linhas dizem o que o `pip` não conseguiu fazer. Passando de 2 MB ele vira `install.log.1` e começa outro, então olhe
+nos dois. Sem conexão ou com proxy: inicie o servidor num shell com `HTTPS_PROXY` (e `HTTP_PROXY`) ou
+`PIP_INDEX_URL` definidos (o servidor repassa o ambiente dele ao `pip`) e rode de novo. Sem conexão nenhuma:
+[Modo offline](#modo-offline). Um ambiente pela metade é removido quando a criação falha, e a próxima execução tenta
+de novo.
+
+#### Sem espaço para os pacotes de treino (`train_env_no_space`)
+
+*Causa:* antes de criar o ambiente ou instalar
+algo, o espaço livre onde ele fica é comparado com uma estimativa dos pacotes que faltam (vários GB para o PyTorch
+com CUDA); pouco espaço para a execução antes de qualquer download, e a mensagem dá os MB necessários e livres.
+*Solução:* [libere espaço](#liberar-espaço-em-disco) ou mova o workspace para outro disco.
+
+#### Caminho longo demais no Windows (`path_too_long`)
+
+*Causa:* o Windows recusa caminhos de mais de 260
+caracteres. O ambiente vai para uma pasta curta em `%LOCALAPPDATA%` quando o caminho do workspace é longo, mas se
+esse também for longo, ou o Windows recusar um caminho ao instalar ou baixar (`WinError 206`), a execução falha com
+`path_too_long`. *Solução:* mova o workspace para um caminho mais curto (por exemplo `C:\activelabel`, com
+`ACTIVELABEL_WORKSPACE`) ou ative os caminhos longos no Windows, e rode de novo.
+
+#### Modo offline
+
+Para um computador sem internet ou uma rede que bloqueia downloads: inicie o servidor com
+`ACTIVELABEL_OFFLINE=1` (`1`, `true`, `yes` ou `on`). Os workers passam a não usar a rede (o Hugging Face e o
+Ultralytics ficam offline) e o `pip` instala só de uma pasta de wheels (`--no-index --find-links`):
+`<workspace>/training/wheels`, ou a pasta de `ACTIVELABEL_WHEELS`. Coloque ali, antes da primeira execução, os wheels
+dos pacotes de treino com as dependências deles, para o Python e o sistema daquele computador. Os pesos
+pré-treinados já precisam estar no [cache de pesos](#os-pesos-não-baixam-weights_download_failed); um modelo cujos
+pesos não estão lá não pode ser usado. Erro `offline_wheels_missing`: o modo offline está ligado e a pasta de wheels
+não existe; crie-a e coloque os wheels, ou aponte `ACTIVELABEL_WHEELS` para a pasta deles. *Configurações*, seção
+*Componentes instalados*, cartão *Pesos pré-treinados*, avisa quando o modo offline está ligado.
+
+#### Os pesos não baixam (`weights_download_failed`)
+
+*Causa:* cada run, pré-anotação ou exportação baixa os pesos
+pré-treinados do modelo, e o download falhou (sem internet, proxy ou servidor recusou); por padrão os pesos são
+apagados ao fim do job, e o próximo baixa de novo. *Solução:* confira a conexão e as variáveis de proxy e rode de
+novo, ou comece do zero (sem pesos pré-treinados). Para baixar uma vez e guardar, ligue *Guardar os pesos
+pré-treinados que forem baixados* em *Configurações*, *Componentes instalados*, cartão *Pesos pré-treinados*
+(desligado por padrão): os pesos vão para `<workspace>/training/weights-cache`, o cartão mostra o tamanho, e *Limpar
+o cache* os apaga (a API recusa com 409 `busy_training` enquanto um treino, pré-anotação, exportação ou mapa de
+similaridade espera ou roda). Rode cada modelo uma vez com conexão; as execuções seguintes, também no modo offline,
+não baixam nada.
+
+#### A GPU não é usada
+
+Confira nesta ordem: (1) o dispositivo é escolhido no campo *Dispositivo* do diálogo *Novo treino* (*Automático*, *CPU*, *GPU n*, *GPU da Apple (MPS)*), que lista só os dispositivos deste computador;
+*Automático* usa uma GPU CUDA se houver, senão a MPS da Apple, senão a CPU; um dispositivo que o computador não tem
+é recusado (400 `device_unavailable`; um nome que não é dispositivo: `device_invalid`). (2) As GPUs NVIDIA são
+encontradas com `nvidia-smi`: rode-o num terminal; se falhar, instale ou atualize o driver da NVIDIA. (3) O PyTorch
+com GPU só é instalado quando o driver tem um build CUDA do PyTorch fixado; com um driver mais antigo vem o build de
+CPU: atualize o driver. (4) Um build de CPU que sobrou de quando não havia GPU é trocado pelo de GPU na próxima
+execução, assim que uma GPU com CUDA suportada for encontrada (um download de vários GB): o diálogo avisa, e
+`GET /api/training/environment` informa com `build_mismatch`; para refazer do começo,
+[remova o ambiente](#recriar-o-ambiente-de-treino). (5) O `run.json` de um run guarda o dispositivo pedido
+(`device_choice`) e o que o worker encontrou (`device`). Erro "Nem um batch de 1 imagem cabe na memória da GPU"
+(`out_of_memory`): diminua o tamanho da imagem ou treine na CPU.
+
+#### Pedem uma licença (`licence_not_accepted`)
+
+*Causa:* um modelo do catálogo usa um pacote com licença que precisa
+do seu aceite (Ultralytics, AGPL-3.0) antes de ser instalado ou usado. *Solução:* aceite quando o diálogo pedir, ou em
+*Configurações*, *Licenças aceitas*, onde também dá para revogar.
+
+#### Recriar o ambiente de treino
+
+Para um ambiente quebrado, um pacote na versão errada ou espaço necessário:
+*Configurações*, *Componentes instalados*, *Ambiente de treino*, *Remover o ambiente* (API:
+`DELETE /api/training/environment` com `{"confirm": true}`; sem isso, 400 `confirm_required`; enquanto um treino,
+pré-anotação, exportação ou mapa de similaridade espera ou roda, 409 `busy_training`: espere ou cancele). Runs,
+modelos e projetos não são apagados; o próximo treino, pré-anotação ou exportação cria o ambiente de novo e instala
+o que precisa. Apagar a pasta à mão, com o servidor parado, também funciona.
+
+### FiftyOne
+
+#### "O FiftyOne não está instalado" (501 `fiftyone_not_installed`)
+
+*Causa:* o FiftyOne é um extra do pacote; sem
+ele o resto funciona, e o que depende dele avisa. *Solução:* `python -m pip install -e ".[fiftyone]"` (a mensagem
+mostra o comando; *Configurações*, *Componentes instalados*, mostra e copia), e reinicie o servidor.
+
+#### O banco do FiftyOne não responde (503 `fiftyone_unavailable`)
+
+*Causa:* o FiftyOne guarda os dados num MongoDB
+que ele mesmo inicia, um por máquina, e ele não respondeu; outro programa que usa o FiftyOne na mesma máquina pode
+estar com ele. *Solução:* tente de novo; se continuar, feche o outro programa que usa o FiftyOne e reinicie o
+ActiveLabel. Os detalhes estão no [log do servidor](#onde-fica-o-log-e-como-relatar-um-problema).
+
+#### O App do FiftyOne não abre
+
+*Causa:* o App usa a porta 5161 (ou a de `ACTIVELABEL_FIFTYONE_PORT`), passando para a
+próxima livre quando está ocupada; uma porta onde o App de outro programa já responde é pulada. Iniciar o App espera
+no máximo 2 minutos, e um App que não responde a tempo é descartado e a atividade falha com uma mensagem.
+*Solução:* tente de novo; defina `ACTIVELABEL_FIFTYONE_PORT` com uma porta livre; veja o log do servidor. Os links
+apontam para `http://localhost:<porta>`: abra-os no computador onde o servidor roda.
+
+### Dados, log e disco
+
+#### Onde ficam os dados e como fazer backup
+
+Tudo fica na pasta do workspace: `~/.activelabel`, ou a de
+`ACTIVELABEL_WORKSPACE`. Cada projeto é `<workspace>/projects/<id>/` (imagens, anotações, tasks, versões da divisão
+dos dados, runs, modelos), `training/` guarda o ambiente de treino e o log dele, `logs/` o log do servidor (as pastas
+estão em [DESIGN.md](DESIGN.md#data-on-disk)). Senhas e tokens não estão nela: ficam no chaveiro do sistema e
+precisam ser informados de novo em outro computador. *Backup:* pare o servidor e copie a pasta inteira do workspace
+(ou a de um projeto); `training/env` pode ficar de fora, pois é instalado de novo; um servidor rodando está
+gravando, então não copie um workspace em uso. *Um projeto para outro workspace:* use [Exportar e importar um
+projeto](#exportar-e-importar-um-projeto). *Anotações:* cada alteração que remove ou reescreve anotações faz antes
+uma cópia de segurança (as 20 mais novas ficam); elas aparecem em *Cópias de segurança*, no passo *Anotações*, e
+qualquer uma pode ser restaurada.
+
+#### Onde fica o log e como relatar um problema
+
+O log do servidor é `<workspace>/logs/activelabel.log` (partes mais
+antigas em `.1` a `.4`, viradas aos 5 MB); guarda as mensagens do ActiveLabel, os erros do servidor com o traceback e
+os pedidos que alteram dados e as respostas com erro; continua lá depois que o console é fechado. O log do ambiente
+de treino é `<workspace>/training/install.log`, e cada run tem o seu `log.txt`. *Baixar diagnóstico*, em
+*Configurações*, seção *Workspace*, cartão *Diagnóstico*: um `.zip` com o log do servidor, as versões, a fila, as
+atividades, a verificação de integridade dos projetos e o ambiente de treino (log de instalação, registro e
+`pip freeze`, e os dados do dispositivo); senhas, tokens e a pasta pessoal ficam de fora. Anexe-o ao relato do
+problema (`GET /api/diagnostics`). *Verificar integridade*, também em *Configurações*, confere cada projeto, um de
+cada vez, e lista imagens sem arquivo, versões com imagens que saíram e anotações de imagens que não existem; *Ver e
+corrigir* abre a aba *Integridade* do passo *Imagens* daquele projeto, onde ficam as correções. Um erro inesperado
+do servidor (500 `internal_error`) tem o traceback no log.
+
+#### Liberar espaço em disco
+
+*No projeto:* o botão *Editar*, seção *Armazenamento*, mostra o que o projeto ocupa
+(imagens, versões da divisão dos dados, runs, checkpoints, modelos, exportações, cópias de segurança, análises).
+*Remover checkpoints de runs terminados* apaga o `last.pt` dos runs não salvos como modelo (eles mantêm o `best.pt`
+e só perdem o *Retomar*); *Excluir runs não salvos com mais de N dias* (1 a 3650; fora disso, `invalid_days`) apaga os
+runs terminados não salvos como modelo, depois de uma confirmação que não pode ser desfeita (`confirm_required` pela
+API). Runs na fila, rodando ou salvos como modelo nunca são tocados. A API é `GET /api/projects/{id}/storage`,
+`GET …/storage/old-runs?days=N`, `POST …/storage/remove-checkpoints` e `POST …/storage/delete-old-runs`. *No
+workspace inteiro:* [remova o ambiente de treino](#recriar-o-ambiente-de-treino) e [limpe o cache de
+pesos](#os-pesos-não-baixam-weights_download_failed).
+
+#### Exportar e importar um projeto
+
+*Exportar:* *Editar* do projeto, *Exportar projeto*. Roda como atividade (pode
+ser cancelada) e o zip baixa quando fica pronto. O zip tem `format.json`, `package.json` e `project/` (imagens,
+anotações, tasks, versões da divisão dos dados, curadoria, o endereço do vínculo com o CVAT e, opcionalmente, os
+modelos salvos e os runs terminados); nunca tem cópias de segurança, logs, análises que podem ser refeitas,
+checkpoints, um run na fila ou rodando, nem credenciais. O arquivo fica no servidor por algumas horas: depois, 404
+`export_gone` (exporte de novo); 409 `export_not_ready` antes de terminar; 404 `export_not_found` quando o servidor
+reiniciou. *Importar:* *Importar pacote*, na página *Projetos*. Tudo é conferido antes de gravar, e nasce um projeto
+novo (id novo; o nome ganha um número se já existir). Erros (HTTP 400): `package_invalid` (não é um pacote do
+ActiveLabel), `package_newer` (feito por uma versão mais nova: atualize o ActiveLabel), `package_path_unsafe` (um
+caminho do zip que não é permitido), `package_too_large` (maior do que uma importação aceita) e `not_enough_disk`. Um
+pacote de formato mais antigo é migrado. Depois de importar, informe o usuário e a senha do CVAT de novo se o projeto
+tinha vínculo: eles não vão no pacote.
+
+#### Exportar e importar um modelo
+
+*Exportar:* passo *Modelos*, *Pacote do modelo (.zip)*, para um modelo treinado no
+app (um modelo público ou próprio não pode ser empacotado: 400 `model_not_packable`; sem o arquivo de pesos, 400
+`model_file_missing`). *Importar:* passo *Modelos*, *Importar pacote*, com o zip de outro projeto. Erros (HTTP 400):
+`package_no_file`, `package_not_a_model` (não é um pacote de modelo), `package_newer`, `package_path_unsafe`,
+`not_enough_disk`, `package_model_unknown` (este ActiveLabel não tem esse modelo no catálogo), `package_wrong_task`
+(o modelo é de outro tipo de tarefa que o do projeto), `package_classes_mismatch` (faltam classes do modelo no
+projeto; a mensagem lista as que faltam e as do modelo: adicione-as ou importe num projeto que as tenha) e
+`package_hash_mismatch` (um arquivo não confere com o SHA-256: o pacote está danificado ou foi alterado).
 
 ## Licença
 
