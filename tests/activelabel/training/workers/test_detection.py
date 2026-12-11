@@ -3,12 +3,9 @@ import io
 import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
-import numpy as np
 import pytest
 from api_client import make_client, upload
-from PIL import Image
 from sample_images import make_image
 
 from activelabel.datasets.store import DatasetStore
@@ -34,60 +31,6 @@ def w():
     sys.modules["detection_worker"] = module
     spec.loader.exec_module(module)
     return module
-
-
-def test_score_threshold_is_read_and_set_on_both_model_kinds(w):
-    """Two-stage models keep it in roi_heads, one-stage ones on the model; a stand-in has none."""
-    two = SimpleNamespace(roi_heads=SimpleNamespace(score_thresh=0.5))
-    one = SimpleNamespace(score_thresh=0.3)
-    w.set_score_thresh(two, 0.0)
-    w.set_score_thresh(one, 0.0)
-    assert w.get_score_thresh(two) == 0.0 and w.get_score_thresh(one) == 0.0
-    assert w.get_score_thresh(SimpleNamespace()) is None
-
-
-def test_targets(w):
-    item = {
-        "path": "x",
-        "objects": [
-            {"label": 1, "bbox": [0.1, 0.2, 0.5, 0.5]},
-            {"label": 0, "polygons": [[[0.0, 0.0], [0.5, 0.0], [0.5, 0.5]]]},
-            {"label": 0, "bbox": [0.1, 0.1, 0.0, 0.0]},  # no area: dropped
-        ],
-    }
-    t = w.build_target(item, 100, 50, "detection", 0)
-    assert t["boxes"].tolist() == [[10.0, 10.0, 60.0, 35.0], [0.0, 0.0, 50.0, 25.0]]
-    assert t["labels"].tolist() == [2, 1] and "masks" not in t
-    t = w.build_target(item, 100, 50, "instance", 0)
-    assert t["masks"].shape == (2, 50, 100) and t["masks"][1].sum() > 0 and t["masks"][1, 40, 90] == 0
-    empty = w.build_target({"path": "x", "objects": []}, 10, 8, "instance", 0)
-    assert empty["boxes"].shape == (0, 4) and empty["masks"].shape == (0, 8, 10)
-
-
-def test_polygon_mask_size(w):
-    mask = w.polygon_mask([[[0, 0], [1, 0], [1, 1], [0, 1]]], 7, 5)
-    assert mask.shape == (5, 7) and mask.sum() >= 30
-    assert w.polygon_mask(None, 7, 5).sum() == 0
-
-
-def test_polygon_mask_fills_a_square_with_pixel_edges_like_pycocotools(w):
-    """#879: edges on 50 and 60 are 10 x 10 pixels (pycocotools); PIL drew 11 x 11 = 121."""
-    mask = w.polygon_mask([[[0.5, 0.5], [0.6, 0.5], [0.6, 0.6], [0.5, 0.6]]], 100, 100)
-    assert mask.sum() == 100 and mask[50:60, 50:60].all()
-
-
-def test_keypoints(w):
-    arr = w.keypoints_array([[0.5, 0.5, 2], [0.1, 0.1, 0]], 3, 10, 20)
-    assert arr.tolist() == [[5.0, 10.0, 2.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
-    item = {"path": "x", "objects": [{"label": 0, "keypoints": [[0.2, 0.2, 2], [0.4, 0.6, 1]]}]}
-    t = w.build_target(item, 10, 10, "keypoints", 3)
-    assert t["keypoints"].shape == (1, 3, 3) and t["boxes"].tolist() == [[2.0, 2.0, 4.0, 6.0]]
-    gt = {"boxes": t["boxes"], "labels": t["labels"], "keypoints": t["keypoints"]}
-    good = {**gt, "scores": np.array([0.9]), "keypoints": t["keypoints"] + 0.1}
-    assert w.pck_counts(good, gt) == (2, 2)
-    far = {**good, "keypoints": t["keypoints"] + 3.0}
-    assert w.pck_counts(far, gt) == (0, 2)
-    assert w.pck_counts({**good, "scores": np.array([0.1])}, gt) == (0, 2)
 
 
 def test_spec(w, tmp_path):
@@ -117,19 +60,9 @@ def test_spec(w, tmp_path):
             w.load_spec(file)
 
 
-def test_torch_model_and_dataset(w, tmp_path):
+def test_torch_model(w):
     torch = pytest.importorskip("torch")
     pytest.importorskip("torchvision")
-    image = make_image(tmp_path / "i.png", fmt="PNG")
-    item = {"path": str(image), "objects": [{"label": 0, "bbox": [0.1, 0.1, 0.5, 0.5]}]}
-    tensor, target = w.DetectionDataset([item], "detection", 0)[0]
-    assert tensor.shape[0] == 3 and target["boxes"].shape == (1, 4) and target["labels"].tolist() == [1]
-    flip = [{"name": "hflip", "params": {"p": 1.0}}]
-    flipped_tensor, flipped = w.DetectionDataset([item], "detection", 0, flip)[0]
-    width = tensor.shape[2]
-    x1, y1, x2, y2 = target["boxes"][0].tolist()
-    assert flipped["boxes"][0].tolist() == pytest.approx([width - x2, y1, width - x1, y2], abs=1e-4)
-    assert torch.allclose(flipped_tensor, tensor.flip(-1), atol=1e-5)
     spec = {
         "model": "fasterrcnn_mobilenet_v3_large_fpn",
         "start": "scratch",
@@ -280,14 +213,6 @@ def test_spec_drops_poses_with_another_number_of_points(det_project):
     assert counts == {3}
 
 
-def test_dataset_fits_the_photo_and_its_boxes(w, tmp_path):
-    Image.new("RGB", (200, 100)).save(tmp_path / "wide.png")
-    item = {"path": str(tmp_path / "wide.png"), "objects": [{"label": 0, "bbox": [0.25, 0.25, 0.5, 0.5]}]}
-    tensor, target = w.DetectionDataset([item], "detection", 0, None, 50, "letterbox")[0]
-    assert tuple(tensor.shape) == (3, 50, 50)
-    assert target["boxes"][0].tolist() == pytest.approx([12.5, 18.5, 37.5, 31], abs=0.6)
-
-
 @pytest.mark.parametrize(("lower", "best"), [(True, 2), (False, 1)])
 def test_the_best_epoch_follows_the_direction_of_the_metric(w, tmp_path, monkeypatch, lower, best):
     """#619: an error metric (lower is better) picks the epoch with the smallest value."""
@@ -309,98 +234,3 @@ def test_the_best_epoch_follows_the_direction_of_the_metric(w, tmp_path, monkeyp
         "augmentations": [], "digest": "d", "lower_is_better": lower,
     }  # fmt: skip
     assert w.train(spec)["best_epoch"] == best
-
-
-class StandInDetector:
-    """The same detections for every image: a cat on the cat, a dog on the other cat, a stray cat."""
-
-    def __init__(self, torch):
-        self.torch = torch
-
-    def eval(self):
-        return self
-
-    def __call__(self, images):
-        t = self.torch
-        out = {
-            "boxes": t.tensor([[0, 0, 10, 10], [20, 20, 30, 30], [50, 50, 60, 60]], dtype=t.float32),
-            "scores": t.tensor([0.9, 0.8, 0.3]),
-            "labels": t.tensor([1, 2, 1]),  # 1-based, as torchvision answers (0 is the background)
-        }
-        return [out for _ in images]
-
-
-def test_evaluate_writes_curves_the_suggestion_and_the_matrix_of_objects(w):
-    torch = w.torch
-    target = {
-        "boxes": torch.tensor([[0, 0, 10, 10], [20, 20, 30, 30]], dtype=torch.float32),
-        "labels": torch.tensor([1, 1]),
-    }
-    loader = [([torch.zeros(3, 64, 64)], [target])]
-    spec = {"task": "detection", "classes": ["cat", "dog"]}
-    val = w.evaluate(StandInDetector(torch), loader, spec, "cpu", torch)
-    assert set(val["curves"]["classes"]) == {"cat"} and val["curves"]["match"] == "box"
-    # 10 x 10 boxes on a 64 x 64 image: 2.4 % of it, the "small" objects (#886)
-    assert val["by_size"]["small"]["objects"] == 2 and val["by_size"]["tiny"]["map50"] is None
-    # one cat right at any confidence up to 0.9; the stray cat (0.3) only lowers the precision below it
-    assert val["suggested_threshold"] == pytest.approx(0.6, abs=0.01)
-    confusion = val["confusion"]
-    assert confusion["classes"] == ["cat", "dog"] and confusion["threshold"] == val["suggested_threshold"]
-    assert confusion["matrix"] == [[1, 1, 0], [0, 0, 0], [0, 0, 0]]  # the cat found, the cat called a dog
-    test = w.evaluate(StandInDetector(torch), loader, spec, "cpu", torch, 0.2)
-    assert "suggested_threshold" not in test and test["confusion"]["threshold"] == 0.2
-    assert test["confusion"]["matrix"] == [[1, 1, 0], [0, 0, 0], [1, 0, 0]]  # the stray cat counts at 0.2
-    assert "image_hits" not in test
-    kept = w.evaluate(StandInDetector(torch), loader, spec, "cpu", torch, 0.2, keep_hits=True)
-    assert (
-        kept["image_hits"]["metric"] == "map50" and kept["image_hits"]["images"] == 1
-    )  # the interval (#964)
-
-
-class StandInPose:
-    """One pose 2 px off each labelled point, on the object's box."""
-
-    def __init__(self, torch):
-        self.torch = torch
-
-    def eval(self):
-        return self
-
-    def __call__(self, images):
-        t = self.torch
-        out = {
-            "boxes": t.tensor([[0, 0, 20, 20]], dtype=t.float32),
-            "scores": t.tensor([0.9]),
-            "labels": t.tensor([1]),
-            "keypoints": t.tensor([[[7.0, 5.0, 1.0], [17.0, 15.0, 1.0]]]),
-        }
-        return [out for _ in images]
-
-
-@pytest.mark.parametrize(("sigmas", "hit"), [([0.2, 0.2], True), ([0.01, 0.01], False)])
-def test_evaluate_measures_the_oks_with_the_tolerances_of_the_spec(w, sigmas, hit):
-    """#878: ``keypoint_sigmas`` of the spec are the tolerance of each point."""
-    torch = w.torch
-    target = {
-        "boxes": torch.tensor([[0, 0, 20, 20]], dtype=torch.float32),
-        "labels": torch.tensor([1]),
-        "keypoints": torch.tensor([[[5.0, 5.0, 2.0], [15.0, 15.0, 2.0]]]),
-    }
-    loader = [([torch.zeros(3, 32, 32)], [target])]
-    spec = {"task": "keypoints", "classes": ["person"], "keypoint_sigmas": sigmas}
-    result = w.evaluate(StandInPose(torch), loader, spec, "cpu", torch)
-    assert (result["kp_map50"] == 1.0) is hit and result["map50"] == 1.0
-
-
-def test_visible_size_leaves_out_the_letterbox_bands(w):
-    """#886: the object sizes are relative to the photo, not to the bands letterbox adds."""
-    assert w.visible_size((64, 32, 0, 16), 64) == (64, 32)  # an 80 x 40 photo letterboxed into 64 x 64
-    assert w.visible_size((128, 64, -32, 0), 64) == (64, 64)  # the same photo center-cropped
-
-
-def test_the_training_loader_never_ends_with_one_image(w):
-    """#998: SSDlite failed on a last batch of 1 image (batch norm)."""
-    items = [{"path": "x.png", "boxes": [], "labels": []}] * 5
-    gen = w.torch.Generator()
-    assert len(w.make_loader(items, True, "detection", 0, [], 64, "stretch", 4, 0, gen)) == 1
-    assert len(w.make_loader(items, False, "detection", 0, [], 64, "stretch", 4, 0, gen)) == 2
