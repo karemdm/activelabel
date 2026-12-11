@@ -553,3 +553,11 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .pc-panel { margin-top: var(--space-4); }
 .pc-panel .tr-warnings { margin: var(--space-2) 0; }
 .pc-significant td:last-child { font-weight: 600; }
+
+/* Grad-CAM heat maps */
+.gc-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+.gc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-3); }
+.gc-figure { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.gc-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); gap: var(--space-1); }
+.gc-shot { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm, 0.85rem); }
+.gc-shot img { width: 100%; max-width: 100%; height: auto; border-radius: var(--radius-sm, 4px); }

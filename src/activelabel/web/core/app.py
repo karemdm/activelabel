@@ -45,6 +45,7 @@ from activelabel.web.api.data import video as video_api
 from activelabel.web.api.model import augment_preview as augment_preview_api
 from activelabel.web.api.model import batch_predict as batch_predict_api
 from activelabel.web.api.model import box_masks as box_masks_api
+from activelabel.web.api.model import gradcam as gradcam_api
 from activelabel.web.api.model import models as models_api
 from activelabel.web.api.model import preannotate as preannotate_api
 from activelabel.web.api.model import run_detail as run_detail_api
@@ -207,6 +208,7 @@ def create_app(
     app.include_router(preannotate_api.router)
     app.include_router(augment_preview_api.router)
     app.include_router(batch_predict_api.router)
+    app.include_router(gradcam_api.router)
     app.include_router(box_masks_api.router)
     app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
