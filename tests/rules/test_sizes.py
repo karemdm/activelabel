@@ -29,7 +29,6 @@ LONG_MODULES: set[str] = {
 LONG_FUNCTIONS: set[str] = {
     "classification.py:train",
     "predict.py:predict",
-    "regression.py:train",
 }
 
 
