@@ -823,12 +823,12 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
             [classes.index(c) for c in owners],
         )
     elif public and public.get("task") == "classification":
-        # an ImageNet network of the catalogue (#728): built by the classification worker, which downloads its
-        # weights; it sees the photo as ImageNet is evaluated (centre crop), and its 1000 categories become
-        # project classes through the mapping
-        worker = importlib.import_module("classification")
-        model = worker.imagenet_network(public["build"])
-        mean, std = worker.normalisation(model)
+        # an ImageNet network of the catalogue (#728): built by the classification worker
+        # (classification_model.py), which downloads its weights; it sees the photo as ImageNet is evaluated
+        # (centre crop), and its 1000 categories become project classes through the mapping
+        networks = importlib.import_module("classification_model")
+        model = networks.imagenet_network(public["build"])
+        mean, std = networks.normalisation(model)
         size = int(public["build"]["image_size"])
         checkpoint = {"image_size": size, "resize": "center_crop", "mean": mean, "std": std}
         classes = [public["mapping"].get(c) for c in public["categories"]]
