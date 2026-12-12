@@ -113,7 +113,10 @@ def test_the_map_reaches_the_interface_and_fiftyone(client, monkeypatch):
         assert set(dataset.values(similarity_fiftyone.GROUP_FIELD)) <= {1, 2, 3}
         extra = make_image(tmp_path / "more" / "new.png", seed=99, fmt="PNG")
         assert upload(test_client, 1, [extra]).status_code == 200  # a new image: the map is outdated
-        assert test_client.get(URL).json()["outdated"] is True
+        shown = test_client.get(URL).json()
+        assert shown["outdated"] is True and shown["provisional"] is True and shown["method"] == "pca"
+        assert shown["points_version"].startswith("provisional-")
+        assert len(shown["points"]["ids"]) == 6  # the embedded images; the new one has no embedding yet
     finally:
         if fo.dataset_exists(name):
             fo.delete_dataset(name)

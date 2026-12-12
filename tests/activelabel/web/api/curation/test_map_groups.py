@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 from api_client import make_client, upload
 from sample_images import make_image
 
@@ -92,3 +93,15 @@ def test_the_summary_of_a_group_says_the_clusters_its_images_come_from(tmp_path)
     assert out["typical_image"]["id"] == out["typical"]
     missing = test_client.get(f"{URL}/nope/summary")
     assert missing.status_code == 404 and missing.json()["code"] == "group_not_found"
+
+
+def test_a_provisional_map_does_not_outdate_the_drawn_groups(tmp_path):
+    test_client, state, ids = mapped(tmp_path)
+    group = test_client.post(URL, json={"name": "G", "polygon": SQUARE}).json()
+    similarity.SimilarityStore(state.store.dir(1)).save_vectors(ids, np.eye(4), "resnet18")
+    shown = test_client.get("/api/projects/1/curation/similarity?model=dinov2").json()
+    assert shown["outdated"] is True  # another network: outdated, and the map is the instant one
+    assert shown["provisional"] is True
+    assert shown["points_version"].startswith("provisional-")
+    listed = {g["id"]: g for g in test_client.get(URL).json()["groups"]}
+    assert listed[group["id"]]["status"] == "ok"

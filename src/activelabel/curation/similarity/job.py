@@ -143,7 +143,9 @@ def start(
     )
 
 
-def state(runner: TrainingRunner, project_dir: Path, active_ids: set[str]) -> dict[str, Any]:
+def state(
+    runner: TrainingRunner, project_dir: Path, active_ids: set[str], model: str | None = None
+) -> dict[str, Any]:
     """The state of the map as the interface shows it.
 
     A computation left queued or running by a previous start of the app (its job is unknown) is reported as
@@ -153,14 +155,16 @@ def state(runner: TrainingRunner, project_dir: Path, active_ids: set[str]) -> di
         runner: The training runner.
         project_dir: Folder of the project.
         active_ids: Ids of the active images now.
+        model: The network asked for now (None: the one of the map).
 
     Returns:
-        The saved state (``{}`` without a map) with ``outdated`` (the images changed since the map was made).
+        The saved state (``{}`` without a map) with ``outdated`` (the images or the network changed since the
+        map was made).
     """
     data = lifecycle(project_dir).state(runner)
     if not data:
         return {}
-    return {**data, "outdated": similarity.is_outdated(data, active_ids)}
+    return {**data, "outdated": similarity.is_outdated(data, active_ids, model)}
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:

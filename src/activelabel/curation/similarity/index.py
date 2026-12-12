@@ -17,6 +17,9 @@ PyTorch. Files of a project:
 
 from __future__ import annotations
 
+import hashlib
+import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -46,8 +49,30 @@ NOISE = -1
 PAIR_LIMIT = 0.1
 PAIR_NEIGHBOURS = 5  # nearest neighbours of each image looked at for near pairs
 PAIR_BLOCK = 4_000_000  # distances computed at once (rows x images), to bound the memory
+INSTANT_KEPT = 4  # provisional layouts kept in memory (one per map key)
+INSTANT_MAX_GROUPS = 8  # most groups of a provisional layout (k-means, no search for the best number)
 
 _lock = folder_lock_registry()
+_instant: OrderedDict[str, tuple[np.ndarray, np.ndarray]] = OrderedDict()
+_instant_guard = threading.Lock()
+
+
+def map_key(backbone: str, ids: Any) -> str:
+    """The key of a map: a hash of the network that made the embeddings and of the images on the map.
+
+    Two maps have the same key only when the same network embedded the same images, whatever their order.
+
+    Args:
+        backbone: The network (a key of ``embedding_models``).
+        ids: Image ids on the map.
+
+    Returns:
+        A hexadecimal digest.
+    """
+    digest = hashlib.sha256(str(backbone).encode())
+    for image_id in sorted(str(i) for i in ids):
+        digest.update(b"\0" + image_id.encode())
+    return digest.hexdigest()[:32]
 
 
 def project_points(vectors: np.ndarray) -> tuple[np.ndarray, str]:
@@ -80,6 +105,75 @@ def project_points(vectors: np.ndarray) -> tuple[np.ndarray, str]:
     low, high = points.min(axis=0), points.max(axis=0)
     span = np.where(high > low, high - low, 1.0)
     return (points - low) / span, method
+
+
+def instant_layout(key: str, vectors: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """A quick provisional map: PCA with k-means groups, remembered for the same map key.
+
+    It is what is shown while the saved map is missing or outdated and the t-SNE job runs; it is never saved.
+
+    Args:
+        key: The map key of these embeddings (see :func:`map_key`).
+        vectors: Embeddings, one row per image.
+
+    Returns:
+        The points (``N x 2``, each axis scaled to 0..1) and the group of each image.
+    """
+    with _instant_guard:
+        kept = _instant.get(key)
+        if kept is not None:
+            _instant.move_to_end(key)
+            return kept
+    count = len(vectors)
+    points = np.full((count, 2), 0.5)
+    if count >= 2:
+        raw = PCA(n_components=min(2, vectors.shape[1]), random_state=SEED).fit_transform(vectors)
+        points[:, : raw.shape[1]] = raw
+        low, high = points.min(axis=0), points.max(axis=0)
+        points = (points - low) / np.where(high > low, high - low, 1.0)
+    labels = np.zeros(count, dtype=int)
+    if count >= 4 and not np.allclose(vectors, vectors[0]):
+        k = int(min(INSTANT_MAX_GROUPS, max(2, round((count / 2) ** 0.5)), count - 1))
+        labels = _by_size(KMeans(n_clusters=k, n_init=1, random_state=SEED).fit_predict(_reduced(vectors)))
+    with _instant_guard:
+        _instant[key] = (points, labels)
+        while len(_instant) > INSTANT_KEPT:
+            _instant.popitem(last=False)
+    return points, labels
+
+
+def provisional_map(store: SimilarityStore, active_ids: set[str]) -> dict[str, Any] | None:
+    """The instant map of the active images, from the embeddings kept for the map (None without them).
+
+    Args:
+        store: The similarity files of the project.
+        active_ids: Ids of the active images now.
+
+    Returns:
+        ``{"method": "pca", "provisional": True, "fresh": False, "points", "groups"}`` (the points as in the
+        saved state, without typical images: the groups are only colours), or None when there are fewer than
+        two embedded active images.
+    """
+    saved = store.load_map_vectors()
+    if saved is None:
+        return None
+    ids, vectors, backbone = saved
+    rows = [k for k, image_id in enumerate(ids) if image_id in active_ids]
+    if len(rows) < 2:
+        return None
+    kept = [ids[k] for k in rows]
+    xy, labels = instant_layout(map_key(backbone, kept), vectors[rows])
+    return {
+        "method": "pca",
+        "provisional": True,
+        "fresh": False,
+        "points": {
+            "ids": kept,
+            "xy": [[round(float(x), 4), round(float(y), 4)] for x, y in xy],
+            "group": [int(g) for g in labels],
+        },
+        "groups": [],
+    }
 
 
 def find_groups(vectors: np.ndarray) -> np.ndarray:
@@ -385,17 +479,25 @@ class SimilarityStore:
         self.vectors_path.unlink(missing_ok=True)
 
 
-def is_outdated(state: dict[str, Any], active_ids: set[str]) -> bool:
-    """Whether the images changed since the map was made (an image added, excluded or deleted).
+def is_outdated(state: dict[str, Any], active_ids: set[str], backbone: str | None = None) -> bool:
+    """Whether the map no longer matches the images or the network.
+
+    An image added, excluded or deleted, or another network chosen, makes it outdated:
+    the map key (:func:`map_key`) of the saved map is compared with the one it would have now.
 
     Args:
         state: The saved state (see :class:`SimilarityStore`).
         active_ids: Ids of the active images of the project now.
+        backbone: The network asked for now (None: the one of the saved map).
 
     Returns:
-        True when a finished map does not cover exactly the active images (``False`` without a map).
+        True when a finished map was not made by that network from exactly the active images (``False``
+        without a map).
     """
     points = state.get("points") or {}
     if not points.get("ids"):
         return False
-    return set(points["ids"]) != active_ids - set(state.get("unreadable") or [])
+    made_by = str(state.get("backbone") or "")
+    wanted = made_by if backbone is None else backbone
+    expected = active_ids - set(state.get("unreadable") or [])
+    return map_key(made_by, points["ids"]) != map_key(wanted, expected)

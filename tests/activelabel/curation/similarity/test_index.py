@@ -92,6 +92,40 @@ def test_a_map_is_outdated_when_the_active_images_change():
     assert not similarity.is_outdated({}, {"a"})
 
 
+def test_a_map_is_outdated_when_the_network_changes():
+    state = {"points": {"ids": ["a", "b"]}, "backbone": "resnet18"}
+    assert not similarity.is_outdated(state, {"a", "b"}, "resnet18")
+    assert similarity.is_outdated(state, {"a", "b"}, "dinov2")
+
+
+def test_the_map_key_ignores_the_order_and_follows_the_network_and_images():
+    key = similarity.map_key("resnet18", ["a", "b"])
+    assert key == similarity.map_key("resnet18", ["b", "a"])
+    assert key != similarity.map_key("dinov2", ["a", "b"])
+    assert key != similarity.map_key("resnet18", ["a", "b", "c"])
+
+
+def test_the_instant_layout_is_scaled_grouped_and_kept_by_key():
+    vectors, _ = blobs([12, 8, 5])
+    points, labels = similarity.instant_layout("k1", vectors)
+    assert points.shape == (25, 2) and points.min() >= 0 and points.max() <= 1
+    assert len(set(labels.tolist())) >= 2
+    again = similarity.instant_layout("k1", vectors[:3])  # same key: the remembered answer
+    assert again[0] is points
+
+
+def test_the_provisional_map_covers_the_embedded_active_images(tmp_path):
+    store = similarity.SimilarityStore(tmp_path)
+    assert similarity.provisional_map(store, {"a", "b"}) is None
+    vectors, _ = blobs([4, 4])
+    ids = [f"i{k}" for k in range(8)]
+    store.save_vectors(ids, vectors, "resnet18")
+    found = similarity.provisional_map(store, set(ids[:6]) | {"new"})
+    assert found["provisional"] is True and found["fresh"] is False and found["method"] == "pca"
+    assert found["points"]["ids"] == ids[:6] and found["groups"] == []
+    assert similarity.provisional_map(store, {"i0"}) is None
+
+
 def test_cluster_auto_is_find_groups():
     vectors, _ = blobs([12, 8, 5])
     assert similarity.cluster(vectors).tolist() == similarity.find_groups(vectors).tolist()
