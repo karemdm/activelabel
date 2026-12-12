@@ -2,7 +2,7 @@
 /* The summary beside the similarity map (#1289): the cluster picked (its size, share of the dataset, annotated
  * share, class mix or range of values, typical image and a few images) with the way to its images; without a pick,
  * the whole map. Each cluster is read from the server once per version of the points of the map. */
-import { ALL, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
+import { ALL, drawnOf, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
 import { groupColour } from './map_canvas.js';
 import { api } from '../shell/api.js';
 import { el, fill } from '../shell/dom.js';
@@ -26,6 +26,8 @@ async function show(sm, scope, info, version) {
   const key = scope === ALL ? `${version}|${scope}|${info.total}|${info.noise}` : `${version}|${scope}`;
   if (key === sm.key) return;   // drawn already (the map is drawn again as the pointer moves)
   if (scope === ALL) { sm.key = key; fill(sm.node, wholeMap(info)); return; }
+  const drawn = drawnOf(scope, info);
+  if (drawn) { sm.key = ''; fill(sm.node, drawnSummary(sm.o, scope, info)); return; }
   sm.key = key;
   try {
     const data = await api('GET', `/projects/${sm.o.projectId}/curation/similarity/clusters/${scopeGroup(scope)}`);
@@ -47,6 +49,22 @@ export function wholeMap(info) {
     el('div', { class: 'sim-sum-head' }, el('h3', { id: 'sim-sum-title' }, scopeName(ALL))),
     stats([[t('sim.sum.images'), num(info.total)], [t('scope.clusters'), num(info.clusters.length)], [t('scope.none'), num(info.noise)]]),
     el('p', { class: 'muted' }, t('sim.sum.empty')));
+}
+
+/**
+ * The summary of a drawn group: its images and their share of the map.
+ * @param {{onView: (scope: string) => void}} o What "View the N images" does.
+ * @param {string} scope The scope of the group.
+ * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map, with the group.
+ * @returns {HTMLElement} The content of the panel.
+ */
+export function drawnSummary(o, scope, info) {
+  const size = drawnOf(scope, info)?.size ?? 0;
+  return el('div', { class: 'sim-sum' },
+    el('div', { class: 'sim-sum-head' }, scopeSwatch(scope, info), el('h3', { id: 'sim-sum-title' }, scopeName(scope, info))),
+    stats([[t('sim.sum.images'), num(size)], [t('sim.sum.share'), pct(info.total ? size / info.total : 0)]]),
+    el('div', { class: 'sim-sum-actions' },
+      el('button', { type: 'button', class: 'btn primary', disabled: !size, onclick: () => o.onView(scope) }, tn('sim.sum.view', size))));
 }
 
 /**

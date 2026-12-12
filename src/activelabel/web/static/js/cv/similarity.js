@@ -12,7 +12,7 @@ import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { ALL, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
-import { clusterList, markRows } from './map_groups.js';
+import { clusterList, drawnList, loadDrawn, markRows } from './map_groups.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
 import { deviceName } from './names.js';
@@ -164,10 +164,11 @@ function similarityBlockStage1(fm) {
   fm.device = 'auto';
   fm.picked = null; // the embedding model the person chose (#627); null: the map's own, else the default
   fm.canvas = mapCanvas();
-  fm.list = null; // the list of the clusters (map_groups.js), drawn with the map
+  fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
+  fm.drawn = []; // the groups drawn on the map (#1290)
   fm.summary = summaryPanel({ projectId: fm.projectId, onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image) });
   fm.picker = mapPicker({
-    canvas: fm.canvas, points: fm.mapPointsFn, info: () => scopeInfo(fm.state), scope: () => scopeOf(fm),
+    canvas: fm.canvas, points: fm.mapPointsFn, info: () => infoOf(fm), scope: () => scopeOf(fm),
     onPick: (scope) => pick(fm, scope), draw: () => showMap(fm),
   });
   fm.poller = poll(fm.readFn, { every: 2000, node: fm.node });
@@ -200,6 +201,16 @@ function takeState(fm, answer) {
 function mapPoints(fm) {
   return (fm.map && fm.map.points) || { ids: [], xy: [], group: [] };
 }
+/** The sizes on the map, with the groups drawn on it. */
+function infoOf(fm) {
+  return { ...scopeInfo(fm.state), drawn: fm.drawn };
+}
+/** Reads the drawn groups (a toast says when some of their images left the project). */
+async function readDrawn(fm) {
+  const answer = await loadDrawn(fm.projectId);
+  fm.drawn = answer.groups;
+  if (answer.gone) toast(tn('groups.gone', answer.gone), 'info', 6000);
+}
 function scopeOf(fm) {
   return fm.page.scope ? fm.page.scope() : ALL;
 }
@@ -208,7 +219,7 @@ function showMap(fm) {
   if (!hasMap(fm)) return;
   fm.canvas.show(mapPoints(fm), null, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover() });
   if (fm.list) markRows(fm.list, scopeOf(fm), fm.picker.hover());
-  fm.summary.show(scopeOf(fm), scopeInfo(fm.state), String(fm.state.points_version || ''));
+  fm.summary.show(scopeOf(fm), infoOf(fm), String(fm.state.points_version || ''));
 }
 function hasMap(fm) {
   return mapPoints(fm).ids.length > 0;
@@ -223,6 +234,7 @@ async function read(fm) {
   try {
     fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0`)) || {};   // while it runs: the state only
     await loadPoints(fm);
+    if (hasMap(fm)) await readDrawn(fm);
   } catch (err) {
     if (err.status !== 404) toastError(err);
     return false;
@@ -298,10 +310,12 @@ async function openApp(fm) {
     if (fm.jobStarted) await fm.jobStarted(job);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** The list of the clusters, drawn again with the map; the scope and the pointer are marked on it by showMap. */
+/** The lists of the clusters and of the drawn groups, drawn again with the map; showMap marks the scope on them. */
 function groupList(fm) {
   const typical = new Map((fm.state.groups || []).map((g) => [g.group, g.typical]));
-  fm.list = clusterList({ projectId: fm.projectId, info: scopeInfo(fm.state), typical, onPick: (scope) => pick(fm, scope) });
+  const onPick = (scope) => pick(fm, scope);
+  fm.list = el('div', { class: 'sim-lists' }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, onPick }),
+    fm.drawn.length ? drawnList({ info: infoOf(fm), onPick }) : null);
   return fm.list;
 }
 function pick(fm, scope) {
@@ -311,7 +325,7 @@ function draw(fm) {
   const active = isActiveJob(fm.state);
   const regrouping = isActiveJob(fm.cluster);
   const done = hasMap(fm);
-  if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [] });
+  if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? fm.drawn : [] });
   /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */
   const startBtn = el('button', { type: 'button', class: 'btn', disabled: active || regrouping, onclick: (e) => start(fm, e.currentTarget) },
     done ? t('sim.recompute') : t('sim.compute'));

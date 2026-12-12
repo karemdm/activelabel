@@ -10,7 +10,7 @@ import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/feat
 import { ISSUES, issueName } from './names.js';
 import { mapCanvas, markedPoints } from './map_canvas.js';
 import { similarityBlock } from './similarity.js';
-import { ALL, NONE, scopeExists, scopeGroup, scopeRow } from './cluster_scope.js';
+import { ALL, NONE, scopeExists, scopeGroup, scopeQuery, scopeRow } from './cluster_scope.js';
 import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
 import { uniquenessBlock } from './uniqueness.js';
@@ -113,10 +113,10 @@ function stage1(fm) {
     onScope: (scope) => setScope(fm, scope),
     onView: (scope) => { setScope(fm, scope); fm.sections.select('problems'); },
     onOpen: (image) => openLightbox(fm.projectId, [image], 0),
-    onMap: ({ ready, noise, model, total, clusters }) => {
+    onMap: ({ ready, noise, model, total, clusters, drawn }) => {
       fm.uniq.setMap(ready);
       if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
-      takeMap(fm, { total, clusters, noise });
+      takeMap(fm, { total, clusters, noise, drawn });
       queueMicrotask(() => drawSide(fm));   // the block calls this while it is built, before `sim` exists
     },
   });
@@ -128,9 +128,9 @@ function stage2(fm) {
     projectId: fm.projectId,
     selectable: true,
     query: () => (fm.similar && fm.view === 'active'
-      ? { status: 'active', group: scopeGroup(fm.scope), ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
-      : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, group: scopeGroup(fm.scope), emptyText: t('cur.no_match') }
-      : { ...fm.uniq.query(), group: scopeGroup(fm.scope), status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+      ? { status: 'active', ...scopeQuery(fm.scope), ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
+      : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, ...scopeQuery(fm.scope), emptyText: t('cur.no_match') }
+      : { ...fm.uniq.query(), ...scopeQuery(fm.scope), status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { fm.countText.textContent = sel.size ? tn('cur.selected', sel.size) : ''; drawToolbar(fm); },
     onLoad: (total) => { fm.filterTotal = total; fm.scopeRow.shown(total); drawToolbar(fm); },
     onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: fm.sim.ready() ? (img) => showSimilar(fm, img) : null, changed: () => after(fm) }),

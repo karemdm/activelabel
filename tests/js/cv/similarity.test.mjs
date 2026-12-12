@@ -93,7 +93,8 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
   globalThis.fetch = async (url, opts) => {
     asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
     if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
-    const answer = url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster : asServer(body, url, opts);
+    const answer = url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
+      : url.endsWith('/curation/groups') ? { groups: body.drawn || [], gone: body.gone || 0 } : asServer(body, url, opts);
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
   try { await fn(asked); } finally { globalThis.fetch = real; }
@@ -131,7 +132,7 @@ test('a finished map shows its summary, groups and actions', async () => {
   const asked = await withApi(state, () => block.load());
   assert.deepEqual(asked.map((a) => a.slice(0, 2)), [
     ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity?points=0'],
-    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
+    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/groups'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
   const text = block.node.textContent;
   assert.match(text, /3 images; groups: 2 \(t-SNE\)/);
   assert.match(text, /Outdated/);
@@ -204,7 +205,7 @@ test('#667: the images without a group have a neutral colour, a row of their own
   const seen = [];
   const block = similarityBlock({ projectId: 3, onMap: (m) => seen.push(m) });
   await withApi(DONE, () => block.load());
-  assert.deepEqual(seen.at(-1), { ready: true, noise: 1, model: '', total: 3, clusters: [{ group: 0, size: 2, typical: 'a' }] });
+  assert.deepEqual(seen.at(-1), { ready: true, noise: 1, model: '', total: 3, clusters: [{ group: 0, size: 2, typical: 'a' }], drawn: [] });
   await withApi({ ...DONE, backbone: 'clip_vit_b32' }, () => block.load());
   assert.equal(seen.at(-1).model, 'clip_vit_b32');   // the text search depends on the model of the map (#624)
   const row = block.node.querySelector('.sim-row[data-scope="none"]');

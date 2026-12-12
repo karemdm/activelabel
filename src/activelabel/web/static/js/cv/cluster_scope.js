@@ -1,7 +1,8 @@
 // @ts-check
-/* The scope of the similarity map (#1288): every image, one cluster of the map, or the images the map left without a
- * cluster. One scope at a time; it filters the grid with `group=` and combines with the other filters. A scope is a
- * string: `all`, `none` or `cluster:N` (N numbered from 0, as the server numbers the clusters). */
+/* The scope of the similarity map (#1288): every image, one cluster of the map, the images the map left without a
+ * cluster, or a group drawn on the map (#1290). One scope at a time; it filters the grid with `group=` (or `drawn=`)
+ * and combines with the other filters. A scope is a string: `all`, `none`, `cluster:N` (N numbered from 0, as the
+ * server numbers the clusters) or `group:ID` (the id of a drawn group). */
 import { NO_GROUP, groupColour } from './map_canvas.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
@@ -12,9 +13,51 @@ export const ALL = 'all';
 export const NONE = 'none';
 
 /**
- * @typedef {{total: number, clusters: {group: number, size: number}[], noise: number}} ScopeInfo
- *   The sizes on the map: every image, each cluster and the images without a cluster.
+ * @typedef {{id: string, name: string, color_index: number, size: number, status: string}} DrawnInfo
+ *   A group drawn on the map: its id, name, colour (0 to 7), images and state (`ok`, `outdated` or `ids_only`).
+ * @typedef {{total: number, clusters: {group: number, size: number}[], noise: number, drawn?: DrawnInfo[]}} ScopeInfo
+ *   The sizes on the map: every image, each cluster, the images without a cluster and the groups drawn on it.
  */
+
+/**
+ * The scope of one drawn group.
+ * @param {string} id The id of the group.
+ * @returns {string} The scope.
+ */
+export function drawnScope(id) {
+  return `group:${id}`;
+}
+
+/**
+ * The drawn group of a scope.
+ * @param {string} scope The scope.
+ * @returns {string|null} The id of the group, or null when the scope is not a drawn group.
+ */
+export function scopeDrawn(scope) {
+  const found = /^group:(.+)$/.exec(scope || '');
+  return found ? found[1] : null;
+}
+
+/**
+ * The drawn group of a scope, as the map knows it.
+ * @param {string} scope The scope.
+ * @param {ScopeInfo|null|undefined} info The sizes on the map.
+ * @returns {DrawnInfo|null} The group, or null.
+ */
+export function drawnOf(scope, info) {
+  const id = scopeDrawn(scope);
+  return (id && info && (info.drawn || []).find((g) => g.id === id)) || null;
+}
+
+/**
+ * The filter of the grid for a scope.
+ * @param {string} scope The scope.
+ * @returns {{group: number|null, drawn: string|null}} `group=` for a cluster or the images without one, `drawn=` for
+ *   a drawn group.
+ */
+export function scopeQuery(scope) {
+  return { group: scopeGroup(scope), drawn: scopeDrawn(scope) };
+}
 
 /**
  * The scope of one cluster.
@@ -65,6 +108,7 @@ export function scopeInfo(state) {
 export function scopeExists(scope, info) {
   if (scope === ALL) return true;
   if (scope === NONE) return info.noise > 0;
+  if (scopeDrawn(scope)) return drawnOf(scope, info) != null;
   const n = scopeCluster(scope);
   return n != null && info.clusters.some((c) => c.group === n);
 }
@@ -72,10 +116,12 @@ export function scopeExists(scope, info) {
 /**
  * The name of a scope as the person reads it.
  * @param {string} scope The scope.
- * @returns {string} "Cluster 3", "No group" or "All".
+ * @param {ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).
+ * @returns {string} "Cluster 3", "No group", "All" or the name of a drawn group.
  */
-export function scopeName(scope) {
+export function scopeName(scope, info = null) {
   if (scope === NONE) return t('scope.none');
+  if (scopeDrawn(scope)) return drawnOf(scope, info)?.name ?? t('scope.group_unknown');
   const n = scopeCluster(scope);
   return n == null ? t('scope.all') : t('scope.cluster', { n: n + 1 });
 }
@@ -89,33 +135,38 @@ export function scopeName(scope) {
 export function scopeSize(scope, info) {
   if (scope === ALL) return info.total;
   if (scope === NONE) return info.noise;
+  if (scopeDrawn(scope)) return drawnOf(scope, info)?.size ?? 0;
   const found = info.clusters.find((c) => c.group === scopeCluster(scope));
   return found ? found.size : 0;
 }
 
 /**
- * The scopes a person can pick, in the order of the list: every image, the clusters, then the images without a cluster
- * (only when there are some).
+ * The scopes a person can pick, in the order of the list: every image, the clusters, the images without a cluster
+ * (only when there are some), then the drawn groups.
  * @param {ScopeInfo} info The sizes on the map.
  * @returns {{value: string, label: string, count: number, kind: string}[]} The scopes, with their sizes.
  */
 export function scopeChoices(info) {
-  const choice = (value, kind) => ({ value, label: scopeName(value), count: scopeSize(value, info), kind });
+  const choice = (value, kind) => ({ value, label: scopeName(value, info), count: scopeSize(value, info), kind });
   return [
     choice(ALL, 'all'),
     ...info.clusters.map((c) => choice(clusterScope(c.group), 'cluster')),
     ...(info.noise > 0 ? [choice(NONE, 'none')] : []),
+    ...(info.drawn || []).map((g) => choice(drawnScope(g.id), 'drawn')),
   ];
 }
 
 /**
- * The swatch of a scope: the colour of its cluster, a hollow dot for the images without a cluster.
+ * The swatch of a scope: the colour of its cluster, a hollow dot for the images without a cluster, a square outlined
+ * in its colour for a drawn group (the shape tells the two apart, not only the colour).
  * @param {string} scope The scope.
+ * @param {ScopeInfo|null} [info] The sizes on the map (the colour of a drawn group is there).
  * @returns {HTMLElement|null} The swatch, or null for every image.
  */
-export function scopeSwatch(scope) {
+export function scopeSwatch(scope, info = null) {
   if (scope === ALL) return null;
   if (scope === NONE) return el('span', { class: 'sim-swatch is-hollow', 'aria-hidden': 'true' });
+  if (scopeDrawn(scope)) return el('span', { class: 'sim-swatch is-square', style: `--c:${groupColour(drawnOf(scope, info)?.color_index ?? 0)}`, 'aria-hidden': 'true' });
   return el('span', { class: 'sim-swatch', style: `background:${groupColour(scopeCluster(scope) ?? 0)}`, 'aria-hidden': 'true' });
 }
 
@@ -129,22 +180,25 @@ export function scopeSelect(o) {
   const option = (c) => el('option', { value: c.value, selected: c.value === o.scope }, `${c.label} (${num(c.count)})`);
   const choices = scopeChoices(o.info);
   const clusters = choices.filter((c) => c.kind === 'cluster');
+  const drawn = choices.filter((c) => c.kind === 'drawn');
   return /** @type {HTMLSelectElement} */ (el('select', { id: o.id, onchange: (e) => o.onChange(e.target.value) },
     ...choices.filter((c) => c.kind === 'all').map(option),
     clusters.length ? el('optgroup', { label: t('scope.clusters') }, ...clusters.map(option)) : null,
-    ...choices.filter((c) => c.kind === 'none').map(option)));
+    ...choices.filter((c) => c.kind === 'none').map(option),
+    drawn.length ? el('optgroup', { label: t('groups.title') }, ...drawn.map(option)) : null));
 }
 
 /**
  * The chip of the scope in use, with its × (also Delete or Backspace on the ×).
  * @param {string} scope The scope (not every image).
  * @param {() => void} onRemove What the × does.
+ * @param {ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).
  * @returns {HTMLElement} The chip.
  */
-export function scopeChip(scope, onRemove) {
-  const name = scopeName(scope);
+export function scopeChip(scope, onRemove, info = null) {
+  const name = scopeDrawn(scope) ? t('scope.chip_group', { name: scopeName(scope, info) }) : scopeName(scope);
   const remove = (e) => { if (e.type === 'click' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onRemove(); } };
-  return el('span', { class: 'chip filter-chip', 'data-scope': scope }, scopeSwatch(scope), name,
+  return el('span', { class: 'chip filter-chip', 'data-scope': scope }, scopeSwatch(scope, info), name,
     el('button', { type: 'button', class: 'chip-x', 'aria-label': t('scope.remove', { name }), title: t('scope.remove', { name }), onclick: remove, onkeydown: remove }, icon('close', 14)));
 }
 
@@ -173,7 +227,7 @@ function drawRow(fm) {
   const select = scopeSelect({ id: fm.o.id, info: fm.info, scope: fm.scope, onChange: fm.o.onChange });
   fill(fm.node,
     el('label', { class: 'sim-scope', for: fm.o.id }, t('scope.label'), select),
-    fm.scope === ALL || fm.o.bar ? null : scopeChip(fm.scope, () => { fm.o.onChange(ALL); focusSelect(fm); }),
+    fm.scope === ALL || fm.o.bar ? null : scopeChip(fm.scope, () => { fm.o.onChange(ALL); focusSelect(fm); }, fm.info),
     fm.o.bar ? null : fm.status);
   drawTotal(fm);
   if (had) focusSelect(fm);

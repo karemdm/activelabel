@@ -31,6 +31,7 @@ function filterParams(q, offset, limit) {
   if (q.sort) params.set('sort', q.sort);                          // uniqueness_desc | uniqueness_asc (#667)
   if (q.uniqueBelow != null) params.set('unique_below', String(q.uniqueBelow));
   if (q.group != null) params.set('group', String(q.group));       // a group of the similarity map; -1: no group
+  if (q.drawn) params.set('drawn', q.drawn);       // a group drawn on the similarity map (#1290)
   if (q.annotated) params.set('annotated', q.annotated);          // the side filters of the gallery (#863)
   if (q.classes && q.classes.length) params.set('classes', q.classes.join(','));
   if (q.size && q.size.length) params.set('size', q.size.join(','));

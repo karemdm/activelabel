@@ -42,7 +42,14 @@
 .sim-sum { display: grid; gap: var(--space-3); padding: var(--space-3); }
 .sim-sum-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .sim-sum-head h3 { margin: 0; font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
-.sim-sum-head .sim-swatch { width: 14px; height: 14px; }
+.sim-sum-head /* the groups drawn on the map (#1290): a square outlined in the colour of the group, a state on the row */
+.sim-lists { display: grid; gap: var(--space-3); min-width: 0; }
+.sim-swatch.is-square { border-radius: 2px; background: color-mix(in srgb, var(--c) 22%, transparent); border: 2px solid var(--c); }
+.sim-filter { width: 100%; margin-bottom: var(--space-2); }
+.sim-row.is-outdated { background: var(--warning-soft); }
+.sim-row .badge { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.badge.warn { background: var(--warning-soft); color: var(--warning-text); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
+.sim-swatch { width: 14px; height: 14px; }
 .sim-sum p { margin: 0; }
 .sim-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
 .sim-stat { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface-2); min-width: 0; }

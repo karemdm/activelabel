@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { classMix, clusterSummary, summaryPanel, wholeMap } = await import('../../../src/activelabel/web/static/js/cv/map_summary.js');
+const { classMix, clusterSummary, drawnSummary, summaryPanel, wholeMap } = await import('../../../src/activelabel/web/static/js/cv/map_summary.js');
 
 setMessages({
   'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
@@ -17,7 +17,7 @@ setMessages({
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
   'sim.sum.values': 'Values', 'sim.sum.range': '{min} to {max} · mean {mean}',
-  'sim.sum.empty': 'Pick a cluster or a group to see its summary.',
+  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'scope.group_unknown': 'Drawn group',
 }, 'en');
 
 const INFO = { total: 60, clusters: [{ group: 0, size: 15 }, { group: 1, size: 30 }], noise: 15 };
@@ -105,4 +105,18 @@ test('#1289: a cluster that left the map leaves the panel as it was and is read 
     await panel.show('cluster:5', INFO, 'v1');
   });
   assert.equal(asked.length, 2);
+});
+
+test('#1290: a drawn group shows its images and their share, without asking the server', async () => {
+  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, status: 'ok' }] };
+  const views = [];
+  const node = drawnSummary({ onView: (s) => views.push(s) }, 'group:g1', info);
+  assert.equal(node.querySelector('h3').textContent, 'Night');
+  assert.deepEqual([...node.querySelectorAll('.sim-stat dd')].map((d) => d.textContent), ['6', '10%']);
+  node.querySelector('.btn.primary').click();
+  assert.deepEqual(views, ['group:g1']);
+  const panel = summaryPanel({ projectId: 3, onView: () => {}, onOpen: () => {} });
+  const asked = await withApi(SUMMARY, () => panel.show('group:g1', info, 'v1'));
+  assert.deepEqual(asked, []);
+  assert.match(panel.node.textContent, /Night/);
 });
