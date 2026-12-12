@@ -65,11 +65,10 @@ from __future__ import annotations
 
 import importlib
 import json
-import math
 import os
 import sys
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -101,15 +100,37 @@ except ImportError:  # run as a script in the training environment (no ActiveLab
     import fitting  # type: ignore[no-redef]
     import run_failures  # type: ignore[no-redef]
 
+try:
+    from activelabel.training.workers.predict_labels import (
+        MASK_THRESHOLD,
+        SIGNAL_DIGITS,
+        SIGNAL_FLOOR,
+        classification_labels,
+        classification_signals,
+        detection_labels,
+        detection_signals,
+        regression_labels,
+        select_detections,
+        semantic_labels,
+    )
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from predict_labels import (  # type: ignore[no-redef]
+        MASK_THRESHOLD,
+        SIGNAL_DIGITS,
+        SIGNAL_FLOOR,
+        classification_labels,
+        classification_signals,
+        detection_labels,
+        detection_signals,
+        regression_labels,
+        select_detections,
+        semantic_labels,
+    )
+
 KINDS = ("classification", "detection", "keypoints", "instance", "obb", "semantic", "regression")
 MAX_MASK_SIDE = tiles.MAX_MASK_SIDE
 #: Subsampling step that brings the longer side of a mask to at most ``MAX_MASK_SIDE`` (``tiles.mask_step``).
 mask_step = tiles.mask_step
-MASK_THRESHOLD = 0.5  # instance mask probability that counts as inside the object
-SIGNAL_FLOOR = (
-    0.5  # the confidence summary keeps candidate objects down to this share of the minimum confidence
-)
-SIGNAL_DIGITS = 4
 TILE_OVERLAP = 0.2  # overlap of the tiles when the run does not say (the option's default)
 
 
@@ -121,325 +142,6 @@ def emit(event: str, **fields: Any) -> None:
         **fields: Extra fields of the JSON object.
     """
     print(json.dumps({"event": event, **fields}), flush=True)
-
-
-def _clamp(value: float) -> float:
-    """``value`` limited to the range 0..1.
-
-    Args:
-        value: Any number.
-
-    Returns:
-        The number clamped to 0..1.
-    """
-    return min(1.0, max(0.0, value))
-
-
-def classification_labels(
-    probabilities: list[float], classes: list[str], threshold: float, model: str, margin: float = 0.0
-) -> list[dict[str, Any]]:
-    """The most likely class when it reaches ``threshold`` and beats the next by ``margin`` (else no label).
-
-    The image stays without a label when the model is unsure, and also when its most likely class was not
-    chosen (an empty name): the second most likely class is never written in its place.
-
-    Args:
-        probabilities: Probability of each class, in the order of ``classes``.
-        classes: Class names, in the order of the network's outputs (``""``: a class not to write).
-        threshold: Lowest confidence kept.
-        model: Name of the saved model, stored in the label.
-        margin: Lowest difference between the two most likely classes.
-
-    Returns:
-        A list with one label (``label``, ``score``, ``model``), or an empty list.
-    """
-    best = max(range(len(probabilities)), key=lambda i: probabilities[i])
-    score = float(probabilities[best])
-    second = max((float(p) for i, p in enumerate(probabilities) if i != best), default=0.0)
-    if score < threshold or score - second < margin or best >= len(classes) or not classes[best]:
-        return []
-    return [{"label": classes[best], "score": round(score, 4), "model": model}]
-
-
-def classification_signals(probabilities: list[float]) -> dict[str, float]:
-    """The confidence summary of a classification: the two highest probabilities and the normalised entropy.
-
-    Args:
-        probabilities: Probability of each class of the network (they add up to 1).
-
-    Returns:
-        ``{"p1", "p2", "entropy"}``: ``entropy`` is divided by its largest possible value (``log`` of the
-        number of classes), so it goes from 0 (one class is certain) to 1 (every class as likely).
-    """
-    ordered = sorted((float(p) for p in probabilities), reverse=True)
-    p1 = ordered[0] if ordered else 0.0
-    p2 = ordered[1] if len(ordered) > 1 else 0.0
-    entropy = -sum(p * math.log(p) for p in ordered if p > 0)
-    spread = entropy / math.log(len(ordered)) if len(ordered) > 1 else 0.0
-    return {
-        "p1": round(_clamp(p1), SIGNAL_DIGITS),
-        "p2": round(_clamp(p2), SIGNAL_DIGITS),
-        "entropy": round(_clamp(spread), SIGNAL_DIGITS),
-    }
-
-
-def detection_signals(
-    boxes: list[list[float]],
-    labels: list[int],
-    scores: list[float],
-    width: int,
-    height: int,
-    classes: list[str | None],
-    threshold: float,
-    opts: dict[str, Any] | None = None,
-) -> dict[str, list[float]]:
-    """The confidence summary of a detection: the confidence of the candidate objects, weaker ones included.
-
-    The candidates are chosen like the labels (:func:`select_detections`: chosen classes, smallest size, NMS,
-    the most per image) but down to ``SIGNAL_FLOOR`` times the minimum confidence, so the summary also sees
-    the objects the model hesitated about.
-
-    Args:
-        boxes: Boxes ``[x1, y1, x2, y2]`` in pixels.
-        labels: Class index of each box (0 is background).
-        scores: Confidence of each box.
-        width: Image width in pixels.
-        height: Image height in pixels.
-        classes: Project class names (index 0 of the list is class 1); ``None`` marks a class not to write.
-        threshold: Minimum confidence of the run.
-        opts: The inference parameters of the run (see :func:`select_detections`).
-
-    Returns:
-        ``{"scores": [...]}``, the highest first.
-    """
-    picked = select_detections(boxes, labels, scores, width, height, classes, threshold * SIGNAL_FLOOR, opts)
-    return {"scores": [round(float(scores[i]), SIGNAL_DIGITS) for i in picked]}
-
-
-def regression_labels(
-    outputs: list[float], targets: list[str], means: list[float], stds: list[float], model: str
-) -> list[dict[str, Any]]:
-    """The value of each target from the outputs of a regression network (#712).
-
-    The network was trained on targets normalised with the mean and standard deviation of the training part
-    (kept in its checkpoint): the value is ``output * std + mean``. A regression value has no confidence, so
-    the label has no ``score``; the ``model`` tells it is a prediction waiting for review.
-
-    Args:
-        outputs: One output per target, in the order of ``targets``.
-        targets: Target names, in the order of the network's outputs (``""``: a target not to write).
-        means: Mean of each target in the training part.
-        stds: Standard deviation of each target in the training part.
-        model: Name of the saved model, stored in the label.
-
-    Returns:
-        One label (``label``, ``value``, ``model``) per target written; a value that is not a finite number
-        is left out.
-    """
-    labels = []
-    for output, target, mean, std in zip(outputs, targets, means, stds, strict=True):
-        value = float(output) * float(std) + float(mean)
-        if target and math.isfinite(value):
-            labels.append({"label": target, "value": value, "model": model})
-    return labels
-
-
-def encode_mask(mask: Any) -> dict[str, Any]:
-    """Run-length form of a 2-D boolean array: ``{"size": [h, w], "counts": [...]}``.
-
-    ``counts`` are the lengths of the alternating runs of the flattened (row by row) mask, the first
-    one of zeros (possibly 0 long).
-
-    Args:
-        mask: 2-D boolean array (anything ``numpy`` converts to one; needs a ``shape``).
-
-    Returns:
-        ``{"size": [h, w], "counts": [...]}``.
-    """
-    flat = np.asarray(mask, dtype=bool).reshape(-1)
-    changes = np.flatnonzero(flat[1:] != flat[:-1]) + 1
-    bounds = np.concatenate(([0], changes, [len(flat)]))
-    counts = np.diff(bounds).tolist()
-    if len(flat) and flat[0]:
-        counts.insert(0, 0)
-    return {"size": [int(mask.shape[0]), int(mask.shape[1])], "counts": counts}
-
-
-def semantic_labels(
-    classes_map: Any, confidence: Any, classes: list[str | None], threshold: float, model: str
-) -> list[dict[str, Any]]:
-    """One label per class found in a per-pixel class map (0 is background, then the project's classes).
-
-    The score of a class is the mean confidence of its pixels; classes below ``threshold`` are left
-    out. The label has only a mask: ActiveLabel splits it into one polygon object per region.
-
-    Args:
-        classes_map: 2-D array with the class index of each pixel.
-        confidence: 2-D array, same shape, with the confidence of each pixel.
-        classes: Project class names (index 0 of the list is class 1 of the map); ``None`` marks a
-            category the project does not use.
-        threshold: Lowest mean confidence kept.
-        model: Name of the saved model, stored in each label.
-
-    Returns:
-        A list of labels (``label``, ``score``, ``model``, ``mask``).
-    """
-    out = []
-    for index in np.unique(classes_map):
-        if index < 1 or index > len(classes) or classes[int(index) - 1] is None:
-            continue
-        inside = classes_map == index
-        score = float(confidence[inside].mean())
-        if score >= threshold:
-            out.append(
-                {
-                    "label": classes[int(index) - 1],
-                    "score": round(score, 4),
-                    "model": model,
-                    "mask": encode_mask(inside),
-                }
-            )
-    return out
-
-
-def detection_labels(
-    boxes: list[list[float]],
-    labels: list[int],
-    scores: list[float],
-    width: int,
-    height: int,
-    classes: list[str | None],
-    threshold: float,
-    model: str,
-    keypoints: list[list[list[float]]] | None = None,
-    masks: list[Any] | None = None,
-    polygons: list[list[list[float]]] | None = None,
-) -> list[dict[str, Any]]:
-    """Objects at or above ``threshold``: relative box ``[x, y, w, h]``, class name (0 is background).
-
-    Args:
-        boxes: Boxes ``[x1, y1, x2, y2]`` in pixels.
-        labels: Class index of each box (0 is background).
-        scores: Confidence of each box.
-        width: Image width in pixels.
-        height: Image height in pixels.
-        classes: Project class names (index 0 of the list is class 1); ``None`` marks a category the
-            project does not use.
-        threshold: Lowest confidence kept.
-        model: Name of the saved model, stored in each label.
-        keypoints: Per detection, a list of ``[x, y, visibility]`` points in pixels (optional).
-        masks: One boolean 2-D array per detection, any resolution; adds a ``mask`` to each object
-            (optional).
-        polygons: Per detection, the ``[x, y]`` corners of its oriented box in pixels; adds them as the
-            object's one ring of ``polygons`` (optional).
-
-    Returns:
-        A list of labels with ``label``, ``bbox``, ``score``, ``model`` and, when given, ``keypoints``,
-        ``mask`` and ``polygons``.
-    """
-    out = []
-    for i, (box, label, score) in enumerate(zip(boxes, labels, scores, strict=True)):
-        if score < threshold or not 1 <= int(label) <= len(classes) or classes[int(label) - 1] is None:
-            continue  # below the threshold, background, or a category the project does not use
-        x1, y1, x2, y2 = (float(v) for v in box)
-        x, y = _clamp(x1 / width), _clamp(y1 / height)
-        w, h = _clamp(x2 / width) - x, _clamp(y2 / height) - y
-        if w <= 0 or h <= 0:
-            continue
-        item: dict[str, Any] = {
-            "label": classes[int(label) - 1],
-            "bbox": [round(x, 6), round(y, 6), round(w, 6), round(h, 6)],
-            "score": round(float(score), 4),
-            "model": model,
-        }
-        if keypoints is not None:
-            item["keypoints"] = [
-                [
-                    round(_clamp(p[0] / width), 6),
-                    round(_clamp(p[1] / height), 6),
-                    2 if (p[2] if len(p) > 2 else 1) > 0 else 0,
-                ]
-                for p in keypoints[i]
-            ]
-        if masks is not None:
-            item["mask"] = encode_mask(masks[i])
-        if polygons is not None:
-            item["polygons"] = [
-                [[round(_clamp(p[0] / width), 6), round(_clamp(p[1] / height), 6)] for p in polygons[i]]
-            ]
-        out.append(item)
-    return out
-
-
-def _iou(box: Any, others: Any) -> Any:
-    """Intersection over union of one box with several.
-
-    Args:
-        box: ``[x1, y1, x2, y2]``.
-        others: ``(N, 4)`` array of boxes.
-
-    Returns:
-        ``(N,)`` array of IoU values.
-    """
-    x1 = np.maximum(box[0], others[:, 0])
-    y1 = np.maximum(box[1], others[:, 1])
-    x2 = np.minimum(box[2], others[:, 2])
-    y2 = np.minimum(box[3], others[:, 3])
-    inter = np.clip(x2 - x1, 0, None) * np.clip(y2 - y1, 0, None)
-    area = (box[2] - box[0]) * (box[3] - box[1])
-    areas = (others[:, 2] - others[:, 0]) * (others[:, 3] - others[:, 1])
-    return inter / np.maximum(area + areas - inter, 1e-9)
-
-
-def select_detections(
-    boxes: list[list[float]],
-    labels: list[int],
-    scores: list[float],
-    width: int,
-    height: int,
-    classes: list[str | None],
-    threshold: float,
-    opts: dict[str, Any] | None = None,
-) -> list[int]:
-    """Which detections to keep: confidence, chosen class, smallest size, NMS and the most per image.
-
-    Args:
-        boxes: Boxes ``[x1, y1, x2, y2]`` in pixels.
-        labels: Class index of each box (0 is background).
-        scores: Confidence of each box.
-        width: Image width in pixels.
-        height: Image height in pixels.
-        classes: Project class names (index 0 of the list is class 1); ``None`` marks a class not to write.
-        threshold: Lowest confidence kept.
-        opts: ``nms_iou`` (boxes overlapping more than this become one), ``class_agnostic_nms`` (also across
-            classes), ``min_size`` (shorter side, as a share of the image's) and ``max_detections``.
-
-    Returns:
-        Indices of the kept detections, highest confidence first.
-    """
-    opts = opts or {}
-    iou = float(opts.get("nms_iou", 1.0))
-    agnostic = bool(opts.get("class_agnostic_nms", False))
-    min_size = float(opts.get("min_size", 0.0))
-    most = int(opts.get("max_detections", len(scores) or 1))
-    candidates = []
-    for i, (box, label, score) in enumerate(zip(boxes, labels, scores, strict=True)):
-        if score < threshold or not 1 <= int(label) <= len(classes) or classes[int(label) - 1] is None:
-            continue
-        if min((box[2] - box[0]) / width, (box[3] - box[1]) / height) < min_size:
-            continue
-        candidates.append(i)
-    candidates.sort(key=lambda i: -scores[i])
-    array = np.asarray(boxes, dtype="float64").reshape(-1, 4)
-    kept: list[int] = []
-    for i in candidates:
-        if len(kept) >= most:
-            break
-        rivals = [k for k in kept if agnostic or labels[k] == labels[i]]
-        if rivals and iou < 1.0 and float(_iou(array[i], array[rivals]).max()) > iou:
-            continue
-        kept.append(i)
-    return kept
 
 
 def tune_detector(model: Any, threshold: float, opts: dict[str, Any] | None = None) -> None:
@@ -776,6 +478,228 @@ def detection_answer(
     return written, detection_signals(boxes, labels, scores, width, height, classes, threshold, opts)
 
 
+@dataclass
+class Loaded:
+    """A model ready to predict: its kind, network or engine, classes and what its checkpoint records."""
+
+    task: str
+    classes: list[str | None]
+    model: Any = None
+    engine: Any = None
+    worker: Any = None
+    checkpoint: dict[str, Any] = field(default_factory=dict)
+
+
+def _public_model(spec: dict[str, Any], device: str, threshold: float) -> Loaded:
+    """A public model of the catalogue: open-vocabulary, ImageNet, COCO-VOC semantic or a detector.
+
+    Args:
+        spec: The job spec (``public`` is set).
+        device: Torch device.
+        threshold: The lowest confidence kept.
+
+    Returns:
+        The model; its categories become project classes through the mapping.
+    """
+    task, public = str(spec.get("task") or ""), spec["public"]
+    if public.get("queries") is not None:
+        # an open-vocabulary model (#625): the texts of the project classes are what it looks for, and each
+        # text's objects go to its class; it keeps candidates down to the floor of the confidence summary
+        owners = list(public.get("query_classes") or public["queries"])
+        classes: list[str | None] = list(dict.fromkeys(owners))
+        engine = open_vocab.open_engine(
+            public["builder"],
+            public["queries"],
+            device,
+            threshold * SIGNAL_FLOOR,
+            [classes.index(c) for c in owners],
+        )
+        return Loaded(task, classes, engine=engine)
+    if public.get("task") == "classification":
+        # an ImageNet network of the catalogue (#728): built by the classification worker
+        # (classification_model.py), which downloads its weights; it sees the photo as ImageNet is evaluated
+        # (centre crop), and its 1000 categories become project classes through the mapping
+        networks = importlib.import_module("classification_model")
+        model = networks.imagenet_network(public["build"])
+        mean, std = networks.normalisation(model)
+        size = int(public["build"]["image_size"])
+        checkpoint = {"image_size": size, "resize": "center_crop", "mean": mean, "std": std}
+        worker = importlib.import_module("classification")  # it gives the transform of the photo
+        classes = [public["mapping"].get(c) for c in public["categories"]]
+        return Loaded(task, classes, model, None, worker, checkpoint)
+    if public.get("task") == "semantic":
+        # a semantic network of the catalogue with torchvision's COCO-VOC weights (#728): built by the
+        # segmentation worker (segmentation_model.py), which downloads them; the photo is letterboxed (its
+        # shape kept) with the ImageNet normalisation, and channel 0 is the background, so the categories
+        # after it become project classes
+        data = importlib.import_module("segmentation_data")
+        model = importlib.import_module("segmentation_model").voc_network(public["build"])
+        size = int(public["build"]["image_size"])
+        checkpoint = {"image_size": size, "resize": "letterbox", "mean": data.MEAN, "std": data.STD}
+        classes = [public["mapping"].get(c) for c in public["categories"][1:]]
+        return Loaded(task, classes, model, None, None, checkpoint)
+    # a public pretrained detector (also keypoints, instance masks): torchvision downloads its weights (into
+    # the run's temporary folder, removed afterwards); its categories become project classes through the
+    # mapping
+    model = getattr(torchvision.models.detection, public["builder"])(weights="DEFAULT")
+    return Loaded(task, [public["mapping"].get(c) for c in public["categories"][1:]], model)
+
+
+def _trained_model(spec: dict[str, Any]) -> Loaded:
+    """A model trained by ActiveLabel: its worker builds the network, ``best.pt`` gives the weights.
+
+    Args:
+        spec: The job spec (``checkpoint``, ``worker``, ``build`` and ``classes``).
+
+    Returns:
+        The model.
+
+    Raises:
+        ValueError: The weights do not match the network, or a regression model has no mean and spread of
+            its targets.
+    """
+    task = str(spec.get("task") or "")
+    # a regression network is a classification network with one output per target (#619)
+    worker = importlib.import_module("classification" if task == "regression" else spec["worker"])
+    # weights_only=False: best.pt is written by ActiveLabel's own training (never a downloaded file)
+    checkpoint = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
+    build = {**spec["build"], "num_keypoints": checkpoint.get("num_keypoints") or 0}
+    built = worker.build_model(build, False)
+    model = built[0] if isinstance(built, tuple) else built
+    result = model.load_state_dict(checkpoint["state_dict"], strict=False)
+    bad = [k for k in result.missing_keys if not k.endswith("num_batches_tracked")]
+    if bad or [k for k in result.unexpected_keys if not k.startswith("aux_classifier.")]:
+        raise ValueError("The weights do not match the network.")
+    if task == "regression" and not (checkpoint.get("target_mean") and checkpoint.get("target_std")):
+        raise ValueError("This regression model has no mean and spread of its targets: train it again.")
+    return Loaded(task, list(spec["classes"]), model, None, worker, checkpoint)
+
+
+def _load(spec: dict[str, Any], device: str, threshold: float) -> Loaded | None:
+    """The model of the run: one trained elsewhere, a public one or one trained by ActiveLabel.
+
+    Args:
+        spec: The job spec.
+        device: Torch device.
+        threshold: The lowest confidence kept.
+
+    Returns:
+        The model, with the classes not chosen for the run dropped; None when a model trained elsewhere
+        needs more answers first (nothing runs).
+
+    Raises:
+        ValueError: The task is not supported, or the model cannot be used (see :func:`_trained_model`).
+    """
+    own, public = spec.get("own"), spec.get("public")
+    if own:  # a model trained elsewhere (#728): read safely, then run by its engine or a training worker
+        opened = own_model.open_model(own, device, threshold)
+        emit("inspected", found=opened.found, needs=opened.needs)
+        if opened.needs:  # the person must say more about the model first: nothing runs
+            return None
+        mapping = own.get("mapping")  # none while the model is checked: its own category names
+        classes: list[str | None] = [c if mapping is None else mapping.get(c) for c in opened.categories]
+        loaded = Loaded(opened.kind, classes, opened.network, opened.engine, opened.worker, opened.meta)
+        if loaded.task not in KINDS:
+            raise ValueError(f"Pre-annotation with {loaded.task} models is not available yet.")
+    elif public:
+        loaded = _public_model(spec, device, threshold)
+    else:
+        loaded = _trained_model(spec)
+    keep = spec.get("keep")
+    if (
+        keep is not None
+    ):  # classes not chosen for the run are dropped like categories the project does not use
+        loaded.classes = [c if c in keep else None for c in loaded.classes]
+    return loaded
+
+
+def _inference(spec: dict[str, Any], loaded: Loaded, device: str, opts: dict[str, Any]) -> Inference:
+    """How the photos go through the model: size, resize policy, normalisation, flips, tiles and masks.
+
+    Args:
+        spec: The job spec.
+        loaded: The model.
+        device: Torch device.
+        opts: The inference options of the run.
+
+    Returns:
+        The inference settings.
+
+    Raises:
+        ValueError: A keypoint model's test-time augmentation has no left/right pairs, or tiles were asked
+            for a model that is not a detector or an instance segmentation model.
+    """
+    task, engine, checkpoint, threshold = (
+        loaded.task,
+        loaded.engine,
+        loaded.checkpoint,
+        float(spec["threshold"]),
+    )
+    if engine is None:
+        loaded.model.to(device).eval()
+        if task in DETECTION_KINDS:
+            tune_detector(loaded.model, threshold, opts)
+    # the resize policy saved with the weights; a model saved before it existed has none
+    policy = str(checkpoint.get("resize") or "")
+    size = int(checkpoint.get("image_size") or 0) if policy else 0
+    run = Inference(task, None if engine is not None else loaded.model, engine, device, size, policy)
+    if engine is None and task not in DETECTION_KINDS:
+        worker = loaded.worker
+        run.size = int(checkpoint.get("image_size") or spec["build"]["params"]["image_size"])
+        run.policy = policy or fitting.LEGACY_RESIZE
+        run.mean, run.std = checkpoint.get("mean") or worker.MEAN, checkpoint.get("std") or worker.STD
+        if task in ("classification", "regression"):
+            run.transform = worker.eval_transform(run.size, run.policy, run.mean, run.std)
+    run.mask_threshold = float(opts.get("mask_threshold", MASK_THRESHOLD))
+    if hasattr(engine, "mask_threshold"):  # an own segmentation model draws its masks itself
+        engine.mask_threshold = run.mask_threshold
+    run.iou, run.pairs = float(opts.get("nms_iou", 0.5)), spec.get("flip_pairs")
+    run.flip = flips(bool(opts.get("tta")), task, engine, run.pairs)
+    tile_setup(run, opts, threshold * SIGNAL_FLOOR)
+    return run
+
+
+def _answer(
+    spec: dict[str, Any], run: Inference, loaded: Loaded, image: Any, opts: dict[str, Any]
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The labels of one photo, and what goes with them (signals, logits).
+
+    Args:
+        spec: The job spec.
+        run: The inference settings.
+        loaded: The model.
+        image: The photo (RGB, EXIF rotation applied).
+        opts: The inference options of the run.
+
+    Returns:
+        The labels and the extra fields of the ``prediction`` event.
+    """
+    task, classes, threshold, name = loaded.task, loaded.classes, float(spec["threshold"]), str(spec["model"])
+    extra: dict[str, Any] = {}
+    # with TTA: the merged answer (a detector's is made by detection_answer, also by tiles)
+    found = {} if task in DETECTION_KINDS else infer_views(run, image)
+    if task == "semantic":
+        labels = semantic_labels(found["classes_map"], found["confidence"], classes, threshold, name)
+        extra["signals"] = {"confidence": round(float(np.mean(found["confidence"])), SIGNAL_DIGITS)}
+    elif task in DETECTION_KINDS:  # the signals summarise the merged answer too
+        labels, extra["signals"] = detection_answer(run, image, classes, threshold, name, opts)
+    elif task == "regression":
+        checkpoint = loaded.checkpoint
+        names = [c or "" for c in classes]
+        labels = regression_labels(
+            found["outputs"], names, checkpoint["target_mean"], checkpoint["target_std"], name
+        )
+    else:
+        margin = float(opts.get("margin", 0.0))
+        labels = classification_labels(
+            found["probabilities"], [c or "" for c in classes], threshold, name, margin
+        )
+        extra["signals"] = classification_signals(found["probabilities"])
+        if spec.get("logits"):  # the label checks (mistakenness, hardness) read the raw outputs
+            extra["logits"] = [float(x) for x in found["logits"]]
+    return labels, extra
+
+
 def predict(spec: dict[str, Any]) -> dict[str, int]:
     """Run the model over every item, emitting one ``prediction`` per image.
 
@@ -792,108 +716,19 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
             left/right pairs, or tiles were asked for a model that is not a detector or an instance
             segmentation model.
     """
-    task, own, public = str(spec.get("task") or ""), spec.get("own"), spec.get("public")
+    task, own = str(spec.get("task") or ""), spec.get("own")
     if not own and task not in KINDS:
         raise ValueError(f"Pre-annotation with {task} models is not available yet.")
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
-    threshold, name = float(spec["threshold"]), str(spec["model"])
-    checkpoint: dict[str, Any] = {}
-    engine: Any = None
-    if own:  # a model trained elsewhere (#728): read safely, then run by its engine or a training worker
-        loaded = own_model.open_model(own, device, threshold)
-        emit("inspected", found=loaded.found, needs=loaded.needs)
-        if loaded.needs:  # the person must say more about the model first: nothing runs
-            return {"images": 0, "objects": 0, "unreadable": 0}
-        task, engine, worker = loaded.kind, loaded.engine, loaded.worker
-        model, checkpoint = loaded.network, loaded.meta
-        mapping = own.get("mapping")  # none while the model is checked: its own category names
-        classes: list[str | None] = [c if mapping is None else mapping.get(c) for c in loaded.categories]
-        if task not in KINDS:
-            raise ValueError(f"Pre-annotation with {task} models is not available yet.")
-    elif public and public.get("queries") is not None:
-        # an open-vocabulary model (#625): the texts of the project classes are what it looks for, and each
-        # text's objects go to its class; it keeps candidates down to the floor of the confidence summary
-        owners = list(public.get("query_classes") or public["queries"])
-        classes = list(dict.fromkeys(owners))
-        engine = open_vocab.open_engine(
-            public["builder"],
-            public["queries"],
-            device,
-            threshold * SIGNAL_FLOOR,
-            [classes.index(c) for c in owners],
-        )
-    elif public and public.get("task") == "classification":
-        # an ImageNet network of the catalogue (#728): built by the classification worker
-        # (classification_model.py), which downloads its weights; it sees the photo as ImageNet is evaluated
-        # (centre crop), and its 1000 categories become project classes through the mapping
-        networks = importlib.import_module("classification_model")
-        model = networks.imagenet_network(public["build"])
-        mean, std = networks.normalisation(model)
-        size = int(public["build"]["image_size"])
-        checkpoint = {"image_size": size, "resize": "center_crop", "mean": mean, "std": std}
-        classes = [public["mapping"].get(c) for c in public["categories"]]
-    elif public and public.get("task") == "semantic":
-        # a semantic network of the catalogue with torchvision's COCO-VOC weights (#728): built by the
-        # segmentation worker (segmentation_model.py), which downloads them; the photo is letterboxed (its
-        # shape kept) with the ImageNet normalisation, and channel 0 is the background, so the categories
-        # after it become project classes
-        data = importlib.import_module("segmentation_data")
-        model = importlib.import_module("segmentation_model").voc_network(public["build"])
-        size = int(public["build"]["image_size"])
-        checkpoint = {"image_size": size, "resize": "letterbox", "mean": data.MEAN, "std": data.STD}
-        classes = [public["mapping"].get(c) for c in public["categories"][1:]]
-    elif public:
-        # a public pretrained detector (also keypoints, instance masks): torchvision downloads its weights
-        # (into the run's temporary folder, removed afterwards); its categories become project classes through
-        # the mapping
-        model = getattr(torchvision.models.detection, public["builder"])(weights="DEFAULT")
-        classes = [public["mapping"].get(c) for c in public["categories"][1:]]
-    else:
-        # a regression network is a classification network with one output per target (#619)
-        worker = importlib.import_module("classification" if task == "regression" else spec["worker"])
-        # weights_only=False: best.pt is written by ActiveLabel's own training (never a downloaded file)
-        checkpoint = torch.load(spec["checkpoint"], map_location="cpu", weights_only=False)
-        build = {**spec["build"], "num_keypoints": checkpoint.get("num_keypoints") or 0}
-        built = worker.build_model(build, False)
-        model = built[0] if isinstance(built, tuple) else built
-        result = model.load_state_dict(checkpoint["state_dict"], strict=False)
-        bad = [k for k in result.missing_keys if not k.endswith("num_batches_tracked")]
-        if bad or [k for k in result.unexpected_keys if not k.startswith("aux_classifier.")]:
-            raise ValueError("The weights do not match the network.")
-        classes = list(spec["classes"])
-        if task == "regression" and not (checkpoint.get("target_mean") and checkpoint.get("target_std")):
-            raise ValueError("This regression model has no mean and spread of its targets: train it again.")
-    keep = spec.get("keep")
-    if (
-        keep is not None
-    ):  # classes not chosen for the run are dropped like categories the project does not use
-        classes = [c if c in keep else None for c in classes]
+    loaded = _load(spec, device, float(spec["threshold"]))
+    if loaded is None:
+        return {"images": 0, "objects": 0, "unreadable": 0}
     opts = dict(spec.get("options") or {})
-    if engine is None:
-        model.to(device).eval()
-        if task in DETECTION_KINDS:
-            tune_detector(model, threshold, opts)
-    # the resize policy saved with the weights; a model saved before it existed has none
-    policy = str(checkpoint.get("resize") or "")
-    size = int(checkpoint.get("image_size") or 0) if policy else 0
-    run = Inference(task, None if engine is not None else model, engine, device, size, policy)
-    if engine is None and task not in DETECTION_KINDS:
-        run.size = int(checkpoint.get("image_size") or spec["build"]["params"]["image_size"])
-        run.policy = policy or fitting.LEGACY_RESIZE
-        run.mean, run.std = checkpoint.get("mean") or worker.MEAN, checkpoint.get("std") or worker.STD
-        if task in ("classification", "regression"):
-            run.transform = worker.eval_transform(run.size, run.policy, run.mean, run.std)
-    run.mask_threshold = float(opts.get("mask_threshold", MASK_THRESHOLD))
-    if hasattr(engine, "mask_threshold"):  # an own segmentation model draws its masks itself
-        engine.mask_threshold = run.mask_threshold
-    run.iou, run.pairs = float(opts.get("nms_iou", 0.5)), spec.get("flip_pairs")
-    run.flip = flips(bool(opts.get("tta")), task, engine, run.pairs)
-    tile_setup(run, opts, threshold * SIGNAL_FLOOR)
+    run = _inference(spec, loaded, device, opts)
     items = spec["items"]
     totals = {"images": 0, "objects": 0, "unreadable": 0}
     with torch.no_grad():
         for step, item in enumerate(items, start=1):
-            extra: dict[str, Any] = {}
             try:
                 with Image.open(item["path"]) as opened:
                     # boxes must fit the photo as shown (EXIF rotation applied), like the labels
@@ -903,32 +738,7 @@ def predict(spec: dict[str, Any]) -> dict[str, int]:
                 emit("skipped", id=item["id"], message=str(exc) or type(exc).__name__)
                 emit("progress", step=step, steps=len(items))
                 continue
-            # with TTA: the merged answer (a detector's is made by detection_answer, also by tiles)
-            found = {} if task in DETECTION_KINDS else infer_views(run, image)
-            if task == "semantic":
-                labels = semantic_labels(found["classes_map"], found["confidence"], classes, threshold, name)
-                extra["signals"] = {"confidence": round(float(np.mean(found["confidence"])), SIGNAL_DIGITS)}
-            elif task in DETECTION_KINDS:  # the signals summarise the merged answer too
-                labels, extra["signals"] = detection_answer(run, image, classes, threshold, name, opts)
-            elif task == "regression":
-                labels = regression_labels(
-                    found["outputs"],
-                    [c or "" for c in classes],
-                    checkpoint["target_mean"],
-                    checkpoint["target_std"],
-                    name,
-                )
-            else:
-                labels = classification_labels(
-                    found["probabilities"],
-                    [c or "" for c in classes],
-                    threshold,
-                    name,
-                    float(opts.get("margin", 0.0)),
-                )
-                extra["signals"] = classification_signals(found["probabilities"])
-                if spec.get("logits"):  # the label checks (mistakenness, hardness) read the raw outputs
-                    extra["logits"] = [float(x) for x in found["logits"]]
+            labels, extra = _answer(spec, run, loaded, image, opts)
             totals["images"] += 1 if labels else 0
             totals["objects"] += len(labels)
             emit("prediction", id=item["id"], labels=labels, **extra)

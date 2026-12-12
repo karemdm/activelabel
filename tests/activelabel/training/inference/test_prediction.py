@@ -49,7 +49,7 @@ def pre(setup, tmp_path):
 
 
 def worker_module():
-    return load_worker("predict")
+    return load_worker("predict_labels")
 
 
 def test_worker_label_conversion():

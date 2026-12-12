@@ -21,13 +21,10 @@ MAX_FUNCTION_LINES = 120
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 LONG_MODULES: set[str] = {
-    "predict.py",
     "yolo.py",
 }
 
-LONG_FUNCTIONS: set[str] = {
-    "predict.py:predict",
-}
+LONG_FUNCTIONS: set[str] = set()
 
 
 def _long_modules() -> set[str]:

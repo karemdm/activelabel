@@ -39,11 +39,11 @@ import torch
 from PIL import Image, ImageOps
 
 try:
-    from activelabel.training.workers import hf_models, options, predict, tiles
+    from activelabel.training.workers import hf_models, options, predict_labels, tiles
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
     import hf_models  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    import predict  # type: ignore[no-redef]
+    import predict_labels  # type: ignore[no-redef]
     import tiles  # type: ignore[no-redef]
 
 #: Most boxes sent through the network at once (the image is encoded again for the next ones).
@@ -162,7 +162,7 @@ def segment(
                     "label": box["label"],
                     "bbox": box["bbox"],
                     "score": round(min(max(float(score), 0.0), 1.0), 4),
-                    "mask": predict.encode_mask(mask[0].numpy()[::step, ::step]),
+                    "mask": predict_labels.encode_mask(mask[0].numpy()[::step, ::step]),
                 }
             )
     return out
@@ -235,7 +235,7 @@ def track_frame(
             "label": labels[int(track)],
             "track": int(track),
             "score": round(float(score), 4),
-            "mask": predict.encode_mask(mask[0].numpy()[::step, ::step]),
+            "mask": predict_labels.encode_mask(mask[0].numpy()[::step, ::step]),
         }
         for track, mask, score in zip(answer.object_ids, masks, scores, strict=True)
     ]
