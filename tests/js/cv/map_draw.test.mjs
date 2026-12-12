@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { colourPicker, drawTool, freeColour, groupOutlines, idsInside, insidePolygon, nameProblem, suggestedName } = await import('../../../src/activelabel/web/static/js/cv/map_draw.js');
+const { colourPicker, drawTool, freeColour, nameProblem, suggestedName } = await import('../../../src/activelabel/web/static/js/cv/map_draw.js');
 
 setMessages({
   'groups.suggest': 'Group {n}', 'groups.select': 'Select', 'groups.draw': 'Draw group', 'groups.mode': 'Map mode',
@@ -23,16 +23,6 @@ setMessages({
 const SQUARE = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6]];
 const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
 
-test('#1290: the images inside an outline follow the even-odd rule, as the server counts them', () => {
-  assert.ok(insidePolygon(SQUARE, 0.4, 0.4));
-  assert.ok(!insidePolygon(SQUARE, 0.7, 0.4));
-  const bow = [[0, 0], [1, 1], [1, 0], [0, 1]];   // crosses itself in the middle
-  assert.ok(insidePolygon(bow, 0.9, 0.5));
-  assert.ok(!insidePolygon(bow, 0.5, 0.9));
-  assert.deepEqual(idsInside(POINTS, SQUARE), ['a', 'b']);
-  assert.deepEqual(idsInside(POINTS, SQUARE.slice(0, 2)), []);   // fewer than 3 points: no outline yet
-});
-
 test('#1290: a new group is offered a free name and the first colour no group uses', () => {
   assert.equal(suggestedName([]), 'Group 1');
   assert.equal(suggestedName([{ name: 'group 2' }]), 'Group 3');
@@ -46,17 +36,6 @@ test('#1290: a name is refused empty, too long or taken by another group (case a
   assert.equal(nameProblem('x'.repeat(61), groups), 'At most 60 characters.');
   assert.equal(nameProblem('NIGHT', groups), 'A group with this name already exists.');
   assert.equal(nameProblem('Night', groups, 'g1'), '');   // its own name
-});
-
-test('#1290: the outlines of the groups are drawn in their colour; past 3 groups only the picked one is named', () => {
-  const g = (id, status = 'ok') => ({ id, name: id, color_index: 1, status, polygon: SQUARE, size: 1 });
-  const few = groupOutlines([g('a'), g('b', 'outdated')], 'a');
-  assert.equal(few.querySelectorAll('.sim-outline').length, 1);   // an outdated outline is of another map
-  assert.ok(few.querySelector('.sim-outline').classList.contains('is-picked'));
-  assert.match(few.querySelector('.sim-outline').getAttribute('style'), /--group-2/);
-  assert.equal(few.querySelector('text').textContent, 'a');
-  const many = groupOutlines([g('a'), g('b'), g('c'), g('d')], 'c');
-  assert.deepEqual([...many.querySelectorAll('text')].map((n) => n.textContent), ['c']);
 });
 
 test('#1290: the colours are eight radio buttons', () => {

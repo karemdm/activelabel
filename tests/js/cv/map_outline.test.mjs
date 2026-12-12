@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { groupOutlines, idsInside, insidePolygon, pointerOn } = await import('../../../src/activelabel/web/static/js/cv/map_outline.js');
+
+const SQUARE = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6]];
+const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
+
+test('#1290: the images inside an outline follow the even-odd rule, as the server counts them', () => {
+  assert.ok(insidePolygon(SQUARE, 0.4, 0.4));
+  assert.ok(!insidePolygon(SQUARE, 0.7, 0.4));
+  const bow = [[0, 0], [1, 1], [1, 0], [0, 1]];   // crosses itself in the middle
+  assert.ok(insidePolygon(bow, 0.9, 0.5));
+  assert.ok(!insidePolygon(bow, 0.5, 0.9));
+  assert.deepEqual(idsInside(POINTS, SQUARE), ['a', 'b']);
+  assert.deepEqual(idsInside(POINTS, SQUARE.slice(0, 2)), []);   // fewer than 3 points: no outline yet
+});
+
+test('#1290: the outlines of the groups are drawn in their colour; past 3 groups only the picked one is named', () => {
+  const g = (id, status = 'ok') => ({ id, name: id, color_index: 1, status, polygon: SQUARE, size: 1 });
+  const few = groupOutlines([g('a'), g('b', 'outdated')], 'a');
+  assert.equal(few.querySelectorAll('.sim-outline').length, 1);   // an outdated outline is of another map
+  assert.ok(few.querySelector('.sim-outline').classList.contains('is-picked'));
+  assert.match(few.querySelector('.sim-outline').getAttribute('style'), /--group-2/);
+  assert.equal(few.querySelector('text').textContent, 'a');
+  const many = groupOutlines([g('a'), g('b'), g('c'), g('d')], 'c');
+  assert.deepEqual([...many.querySelectorAll('text')].map((n) => n.textContent), ['c']);
+});
+
+test('#1290: a pointer on the overlay is a point of the map (jsdom lays nothing out: the overlay counts as 400 px)', () => {
+  const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  assert.deepEqual(pointerOn(overlay, { clientX: 8, clientY: 392 }), [0, 0]);
+  assert.deepEqual(pointerOn(overlay, { clientX: 392, clientY: 8 }), [1, 1]);
+});

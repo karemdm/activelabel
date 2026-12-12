@@ -73,6 +73,9 @@
 .sim-draft circle { fill: var(--bg-surface); stroke: var(--accent); stroke-width: 2; }
 .sim-draft circle.is-first { fill: var(--accent); }
 .sim-aim line { stroke: var(--text-primary); stroke-width: 1.5; }
+.sim-draft circle.is-handle { cursor: move; outline: none; }
+.sim-draft circle.is-handle:focus-visible { stroke: var(--border-focus); stroke-width: 4; }
+.sim-draft circle.is-mid { fill: var(--accent); stroke: var(--bg-surface); stroke-width: 1.5; opacity: 0.8; cursor: copy; }
 .sim-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .sim-mode .tabs { margin: 0; }
 .sim-mode-status, .sim-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); flex: 1 1 auto; min-width: 0; }
