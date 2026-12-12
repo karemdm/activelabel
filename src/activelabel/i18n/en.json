@@ -328,6 +328,7 @@
   "cpair.none": "At least two classes with images on the map are needed (images with exactly one class: {images}).",
   "cpair.failed": "The class pairs could not be read.",
   "error.class_pairs_classification_only": "Only classification projects have class pairs.",
+  "error.cluster_not_found": "That cluster is not on the map.",
   "error.image_not_on_map": "This image is not on the similarity map: compute the map again.",
   "lightbox.prev": "Previous image",
   "lightbox.next": "Next image",

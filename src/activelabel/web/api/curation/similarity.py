@@ -11,6 +11,7 @@ from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import class_pairs, clustering_job, embedding_models
 from activelabel.curation.similarity import index as similarity
 from activelabel.curation.similarity import job as similarity_job
+from activelabel.curation.similarity import summary as cluster_summary
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
@@ -122,6 +123,37 @@ def similarity_state(project_id: int, points: bool = True, state: AppState = STA
     if not points:
         data.pop("points", None)
     return data
+
+
+@router.get("/projects/{project_id}/curation/similarity/clusters/{group}")
+def cluster_summary_of(project_id: int, group: int, state: AppState = STATE) -> dict[str, Any]:
+    """The summary of one cluster of the map (#1289): size, share, annotations, typical image and a sample.
+
+    Args:
+        project_id: Id of the project.
+        group: The cluster (``-1``: the images without one).
+        state: The shared state of the application.
+
+    Returns:
+        ``{"ready": False}`` without a finished map, else ``{"ready": True, ...}`` with the summary (see
+        :func:`activelabel.curation.similarity.summary.cluster_summary`), worked out once per version of the
+        points of the map.
+
+    Raises:
+        ApiError: 404 ``cluster_not_found`` for a cluster that is not on the map.
+    """
+    project = state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    data = similarity_job.state(state.runner, project_dir, set())
+    if not (data.get("points") or {}).get("ids"):
+        return {"ready": False}
+    known = {int(g.get("group", -2)) for g in data.get("groups") or []} | {cluster_summary.NO_GROUP}
+    if group not in known:
+        raise ApiError(404, "cluster_not_found", "That cluster is not on the map.")
+    active = _active_ids(state, project_id)
+    annotations = load_annotations_readonly(project_dir)
+    found = cluster_summary.cached_summary(str(project_dir), data, group, active, annotations, project.task)
+    return {"ready": True, **found}
 
 
 @router.get("/projects/{project_id}/curation/similarity/class-pairs")

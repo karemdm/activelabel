@@ -328,6 +328,7 @@
   "cpair.none": "É preciso ao menos duas classes com imagens no mapa (imagens com exatamente uma classe: {images}).",
   "cpair.failed": "Não foi possível ler os pares de classes.",
   "error.class_pairs_classification_only": "Os pares de classes existem só em projetos de classificação.",
+  "error.cluster_not_found": "Esse cluster não está no mapa.",
   "error.image_not_on_map": "Esta imagem não está no mapa de semelhança: calcule o mapa de novo.",
   "lightbox.prev": "Imagem anterior",
   "lightbox.next": "Próxima imagem",

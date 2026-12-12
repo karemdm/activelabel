@@ -1,3 +1,4 @@
+import json
 import uuid
 
 import fiftyone as fo
@@ -301,3 +302,31 @@ def test_class_pairs_are_for_classification_projects(tmp_path):
     answer = test_client.get("/api/projects/1/curation/similarity/class-pairs")
     assert answer.status_code == 400 and answer.json()["code"] == "class_pairs_classification_only"
     assert test_client.get("/api/projects/9/curation/similarity/class-pairs").status_code == 404
+
+
+def test_the_summary_of_a_cluster(tmp_path):
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a", "b"]})
+    add_images(test_client, tmp_path, count=4)
+    url = "/api/projects/1/curation/similarity/clusters"
+    assert test_client.get(f"{url}/0").json() == {"ready": False}  # no map yet
+    ids = [item["id"] for item in test_client.get("/api/projects/1/images").json()["items"]]
+    project_dir = state.store.dir(1)
+    saved = {
+        "status": "done",
+        "groups": [{"group": 0, "size": 3, "typical": ids[0]}],
+        "points": {"ids": ids, "xy": [[0, 0], [0.1, 0], [0, 0.1], [1, 1]], "group": [0, 0, 0, -1]},
+        "points_version": "v1",
+    }
+    similarity.SimilarityStore(project_dir).state_path.write_text(json.dumps(saved))
+    images = {ids[0]: [Label("a")], ids[1]: [Label("b")]}
+    save_annotations(project_dir, AnnotationSet(Task.CLASSIFICATION, ["a", "b"], images, {}))
+    answer = test_client.get(f"{url}/0").json()
+    assert answer["ready"] and (answer["size"], answer["share"], answer["typical"]) == (3, 3 / 4, ids[0])
+    assert answer["annotated"] == 2 / 3 and [c["name"] for c in answer["mix"]["classes"]] == ["a", "b"]
+    assert test_client.get(f"{url}/-1").json()["size"] == 1
+    test_client.post("/api/projects/1/images/exclude", json={"ids": [ids[0]], "reason": "x"})
+    left = test_client.get(f"{url}/0").json()  # only the active images count; the typical image moves on
+    assert left["size"] == 2 and left["typical"] in ids[1:3]
+    missing = test_client.get(f"{url}/7")
+    assert missing.status_code == 404 and missing.json()["code"] == "cluster_not_found"
