@@ -6,19 +6,15 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image
-from sample_images import make_image
 from worker_loader import load_worker
+from yolo_cases import CLASSES, fake_metrics, make_spec
 
-from activelabel.training.catalog.augmentations import preset
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.workers.coco_metrics import DetectionEvaluation
 
 run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
 
 torch = pytest.importorskip("torch", reason="the YOLO worker needs torch (CI job 'training workers')")
-
-CLASSES = ["a", "b"]
 
 
 @pytest.fixture(scope="module")
@@ -27,25 +23,6 @@ def w():
 
 
 # -- a fake of the parts of ultralytics the worker uses ----------------------------------------
-
-
-def fake_metric(map50, map_, indexes=(0, 1)):
-    return SimpleNamespace(
-        map50=map50,
-        map=map_,
-        ap_class_index=list(indexes),
-        ap50=[map50 for _ in indexes],
-        ap=[map_ for _ in indexes],
-    )
-
-
-def fake_metrics(value, task="detection"):
-    metrics = SimpleNamespace(box=fake_metric(value + 0.1, value), nt_per_class=[5, 7])
-    if task == "instance":
-        metrics.seg = fake_metric(value + 0.2, value + 0.05)
-    if task == "keypoints":
-        metrics.pose = fake_metric(value + 0.3, value + 0.06)
-    return metrics
 
 
 def fake_result(boxes=(), scores=(), labels=(), masks=None, keypoints=None):
@@ -148,38 +125,6 @@ def fake(w, monkeypatch, tmp_path):
     return settings
 
 
-def make_spec(tmp_path, model="yolov8n", task="detection", **params):
-    """A spec with real images, the catalogue defaults and the given parameter changes."""
-    defaults = {p.name: p.default for p in get_model(model).param_specs()}
-    defaults.update({"epochs": 5, "image_size": 64, "batch_size": 2, **params})
-    items = []
-    for k in range(4):
-        image = make_image(tmp_path / "src" / f"{k}.png", seed=k, size=(80, 40), fmt="PNG")
-        objects = [{"label": k % 2, "bbox": [0.1, 0.2, 0.5, 0.5]}]
-        if task == "instance":
-            objects = [{"label": k % 2, "polygons": [[[0.1, 0.2], [0.6, 0.2], [0.6, 0.7]]]}]
-        if task == "keypoints":
-            points = [[0.2, 0.3, 2], [0.4, 0.5, 1]]
-            objects = [{"label": 0, "bbox": [0.1, 0.2, 0.5, 0.5], "keypoints": points}]
-        items.append({"path": str(image), "objects": objects})
-    return {
-        "task": task,
-        "model": model,
-        "family": "ultralytics",
-        "start": "transfer",
-        "params": defaults,
-        "seed": defaults["seed"],
-        "metric": "map50_95",
-        "classes": CLASSES,
-        "parts": {"train": items[:2], "val": items[2:]},
-        "output_dir": str(tmp_path / "out"),
-        "device": "cpu",
-        "augmentations": preset("light", task),
-        "digest": "d1",
-        "num_keypoints": 2 if task == "keypoints" else 0,
-    }
-
-
 def events(capsys):
     return [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
 
@@ -249,164 +194,7 @@ def test_pose_flip_pairs_become_the_flip_index(w):
     assert w.augmentation_args([], False, "keypoints", 3)[1] == [0, 1, 2]
 
 
-def test_object_extent_and_label_lines(w):
-    assert w.object_extent({"bbox": [0.1, 0.2, 0.3, 0.4]}) == pytest.approx([0.1, 0.2, 0.4, 0.6])
-    assert w.object_extent({"polygons": [[[0.1, 0.2], [0.5, 0.2], [0.5, 0.9]]]}) == [0.1, 0.2, 0.5, 0.9]
-    assert w.object_extent({"keypoints": [[0.2, 0.2, 2], [0.8, 0.9, 0], [0.4, 0.6, 1]]}) == [
-        0.2,
-        0.2,
-        0.4,
-        0.6,
-    ]
-    assert w.object_extent({}) is None and w.object_extent({"keypoints": [[0.5, 0.5, 0]]}) is None
-    box = {"label": 1, "bbox": [0.1, 0.2, 0.4, 0.6]}
-    assert w.label_lines([box], "detection", 0) == ["1 0.300000 0.500000 0.400000 0.600000"]
-    poly = {"label": 0, "polygons": [[[0.1, 0.1], [0.5, 0.1], [0.5, 0.5]], [[0, 0], [1, 1]]]}
-    assert w.label_lines([poly], "instance", 0) == ["0 0.100000 0.100000 0.500000 0.100000 0.500000 0.500000"]
-    # #880: an object in two parts is one line (one instance), its rings joined at their closest points
-    two = {
-        "label": 1,
-        "polygons": [[[0.1, 0.1], [0.2, 0.1], [0.2, 0.2]], [[0.5, 0.5], [0.6, 0.5], [0.6, 0.6]]],
-    }
-    (line,) = w.label_lines([two], "instance", 0)
-    assert line == (
-        "1 0.100000 0.100000 0.200000 0.100000 0.200000 0.200000 0.500000 0.500000 0.600000 0.500000"
-        " 0.600000 0.600000 0.500000 0.500000 0.200000 0.200000"
-    )
-    pose = {"label": 0, "bbox": [0.1, 0.1, 0.4, 0.4], "keypoints": [[0.2, 0.2, 2], [0.3, 0.4, 1]]}
-    assert w.label_lines([pose], "keypoints", 2) == [
-        "0 0.300000 0.300000 0.400000 0.400000 0.200000 0.200000 2 0.300000 0.400000 1"
-    ]
-    assert w.label_lines([pose], "keypoints", 3) == []  # a pose with another number of points is left out
-    assert w.label_lines([{"label": 0, "bbox": [0.1, 0.1, 0, 0.4]}, {"label": 0}], "detection", 0) == []
-
-
-def test_move_object_follows_the_fit(w):
-    layout = (100, 50, 0, 25)  # letterbox of a 2:1 photo in a 100 input
-    moved = w.move_object({"label": 0, "bbox": [0.0, 0.0, 1.0, 1.0]}, layout, 100)
-    assert moved["bbox"] == pytest.approx([0.0, 0.25, 1.0, 0.5])
-    assert w.move_object({"label": 0}, None, 100) == {"label": 0}
-    crop = (200, 100, -50, 0)  # a center crop of a 2:1 photo cuts a quarter on each side
-    out = w.move_object(
-        {
-            "label": 0,
-            "bbox": [0.0, 0.0, 0.5, 1.0],
-            "keypoints": [[0.05, 0.5, 2], [0.5, 0.5, 1]],
-            "polygons": [[[0.0, 0.0], [0.5, 0.0], [0.5, 1.0]]],
-        },
-        crop,
-        100,
-    )
-    assert out["bbox"][0] == 0.0 and out["bbox"][2] == pytest.approx(0.5)  # cut at the left edge
-    assert out["keypoints"][0] == [0.0, 0.0, 0]  # outside the crop: not labelled
-    assert out["keypoints"][1] == pytest.approx([0.5, 0.5, 1])
-    assert all(0.0 <= v <= 1.0 for ring in out["polygons"] for p in ring for v in p)
-
-
-def test_data_yaml(w, tmp_path):
-    text = w.data_yaml(tmp_path, ["a", "b c"], ["train", "val"], 0, None)
-    assert "train: images/train" in text and "val: images/val" in text and "\ntest:" not in text
-    assert '  0: "a"' in text and '  1: "b c"' in text and "kpt_shape" not in text
-    pose = w.data_yaml(tmp_path, ["a"], ["train", "val", "test"], 2, [1, 0])
-    assert "test: images/test" in pose and "kpt_shape: [2, 3]" in pose and "flip_idx: [1, 0]" in pose
-
-
-def test_scores_have_the_shape_of_the_other_workers(w):
-    scores = w.scores_of(fake_metrics(0.4, "instance"), CLASSES, "instance")
-    assert scores["map50_95"] == 0.4 and scores["map50"] == pytest.approx(0.5)
-    assert scores["mask_map50"] == pytest.approx(0.6) and scores["mask_map50_95"] == pytest.approx(0.45)
-    assert scores["per_class"]["b"] == {"ap50": pytest.approx(0.5), "ap50_95": 0.4, "support": 7}
-    assert w.epoch_scores(scores) == {
-        "val_map50": scores["map50"],
-        "val_map50_95": 0.4,
-        "val_mask_map50": scores["mask_map50"],
-        "val_mask_map50_95": scores["mask_map50_95"],
-    }
-    pose = w.scores_of(fake_metrics(0.4, "keypoints"), CLASSES, "keypoints")
-    assert "kp_map50" in pose and "kp_map50_95" in pose and "mask_map50" not in pose
-    short = w.per_class_scores(fake_metric(0.5, 0.4, indexes=(1, 5)), CLASSES)
-    assert (
-        list(short) == ["b"] and short["b"]["support"] == 0
-    )  # an index the project does not have is skipped
-
-
-def curved_metric(indexes=(0, 1)):
-    """A fake ``Metric`` with Ultralytics' curves on 1000 confidences (precision 1, recall falling)."""
-    px = np.linspace(0, 1, 1000)
-    rows = len(indexes)
-    return SimpleNamespace(
-        **vars(fake_metric(0.5, 0.4, indexes)),
-        px=px,
-        p_curve=np.ones((rows, 1000)),
-        r_curve=np.tile(1 - px, (rows, 1)),
-        f1_curve=np.tile(2 * (1 - px) / (2 - px), (rows, 1)),
-    )
-
-
-def test_curves_come_from_ultralytics_on_the_grid_of_the_other_workers(w):
-    metrics = SimpleNamespace(box=curved_metric(), nt_per_class=[5, 7])
-    scores = w.scores_of(metrics, CLASSES, "detection")
-    curves = scores["curves"]
-    assert curves["match"] == "box" and len(curves["confidence"]) == 101
-    assert curves["classes"]["b"]["support"] == 7
-    assert curves["classes"]["a"]["recall"][50] == pytest.approx(0.5, abs=1e-3)
-    assert "val_curves" not in w.epoch_scores(scores)  # epoch rows keep only the metrics
-    assert scores["suggested_threshold"] == 0.0  # F1 falls as the confidence grows: best with everything
-    assert "val_suggested_threshold" not in w.epoch_scores(scores)
-    assert "suggested_threshold" not in w.scores_of(metrics, CLASSES, "detection", suggest=False)
-    instance = SimpleNamespace(box=fake_metric(0.5, 0.4), seg=curved_metric(), nt_per_class=[5, 7])
-    assert w.scores_of(instance, CLASSES, "instance")["curves"]["match"] == "mask"
-    assert "curves" not in w.scores_of(fake_metrics(0.4), CLASSES, "detection")  # Ultralytics gave none
-
-
 # -- the dataset ----------------------------------------
-
-
-def test_letterbox_links_the_photos_and_writes_one_label_file_each(w, tmp_path):
-    spec = make_spec(tmp_path, resize="letterbox")
-    spec["parts"]["test"] = spec["parts"]["val"][:1]
-    root = tmp_path / "ds"
-    yaml = w.prepare_dataset(spec, root, None)
-    assert yaml == root / "data.yaml" and "test: images/test" in yaml.read_text()
-    assert len(list((root / "images" / "train").iterdir())) == 2
-    assert len(list((root / "images" / "test").iterdir())) == 1
-    assert (root / "labels" / "train" / "000000.txt").read_text() == "0 0.350000 0.450000 0.500000 0.500000\n"
-    with Image.open(next((root / "images" / "train").iterdir())) as image:
-        assert image.size == (80, 40)  # not resized: Ultralytics letterboxes itself
-
-
-@pytest.mark.parametrize("policy", ["stretch", "center_crop"])
-def test_stretch_and_center_crop_fit_the_photo_and_its_labels(w, tmp_path, policy):
-    spec = make_spec(tmp_path, resize=policy)
-    root = tmp_path / "ds"
-    w.prepare_dataset(spec, root, None)
-    with Image.open(root / "images" / "train" / "000000.jpg") as image:
-        assert image.size == (64, 64)
-    _, cx, cy, bw, bh = (float(v) for v in (root / "labels" / "train" / "000000.txt").read_text().split())
-    if policy == "stretch":
-        assert (cx, cy, bw, bh) == pytest.approx((0.35, 0.45, 0.5, 0.5), abs=1e-5)
-    else:  # a 2:1 photo cropped to its middle square: the box keeps its height and is cut at the edges
-        assert 0.0 <= cx - bw / 2 and cx + bw / 2 <= 1.0 and bh == pytest.approx(0.5, abs=1e-5)
-
-
-def test_images_without_objects_get_an_empty_label_file(w, tmp_path):
-    spec = make_spec(tmp_path, resize="letterbox")
-    spec["parts"]["train"][0]["objects"] = []
-    root = tmp_path / "ds"
-    w.prepare_dataset(spec, root, None)
-    assert (root / "labels" / "train" / "000000.txt").read_text() == ""
-
-
-def test_link_or_copy_falls_back_to_a_copy(w, tmp_path, monkeypatch):
-    source = tmp_path / "a.txt"
-    source.write_text("x")
-
-    def refuse(*args):
-        raise OSError("another disk")
-
-    monkeypatch.setattr(w.os, "link", refuse)
-    w.link_or_copy(source, tmp_path / "b.txt")
-    assert (tmp_path / "b.txt").read_text() == "x"
 
 
 # -- training with the fake ----------------------------------------
@@ -593,16 +381,6 @@ def test_exact_masks_and_points_score_one(w, fake, tmp_path, task):
     assert scores["map50_95"] == 1.0 and scores[f"{prefix}_map50_95"] == 1.0
 
 
-def test_the_evaluation_fits_the_photo_as_the_dataset_does(w, tmp_path):
-    spec = make_spec(tmp_path, resize="stretch")
-    item = {**spec["parts"]["val"][0]}
-    item["objects"] = [*item["objects"], {"label": 1}]  # an object without a shape is not in the labels
-    photo, objects = w.part_photo(item, 64, "stretch")
-    gt = w.ground_truth(objects, "detection", 0, *photo.size)
-    assert photo.size == (64, 64) and gt["labels"].tolist() == [0]
-    np.testing.assert_allclose(gt["boxes"], [[6.4, 12.8, 38.4, 44.8]])
-
-
 def test_unsupported_options_are_reported_as_warnings(w, fake, tmp_path, capsys):
     spec = make_spec(tmp_path, epochs=1, scheduler="onecycle")
     spec["start"] = "finetune"
@@ -706,29 +484,6 @@ def test_main_reports_done_or_a_coded_error(w, fake, tmp_path, capsys):
     assert w.main(["yolo.py", str(file)]) == 1
     error = next(e for e in events(capsys) if e["event"] == "error")
     assert error["code"] == "device_unavailable"
-
-
-def test_classification_scores_come_from_ultralytics_confusion_matrix(w):
-    """Ultralytics counts ``matrix[predicted][true]``; the scores use ``[true][predicted]``."""
-    matrix = [[3, 1], [0, 2]]  # predicted a: 3 true a, 1 true b; predicted b: 2 true b
-    scores = w.classification_scores(matrix, ["a", "b"])
-    assert scores["confusion_matrix"] == [[3, 0], [1, 2]] and scores["images"] == 6
-    assert scores["accuracy"] == pytest.approx(5 / 6) and 0 < scores["macro_f1"] < 1
-    assert set(scores["per_class"]) == {"a", "b"}
-    assert w.scores_of(None, ["a", "b"], "classification", matrix)["accuracy"] == pytest.approx(5 / 6)
-    with pytest.raises(ValueError, match="confusion matrix"):
-        w.scores_of(object(), ["a", "b"], "classification")
-
-
-def test_a_classification_dataset_has_one_folder_per_class_in_each_part(w, tmp_path):
-    spec = make_spec(tmp_path, model="yolo11n-cls", task="classification", resize="stretch")
-    for part in spec["parts"].values():
-        for k, item in enumerate(part):
-            item["label"] = k % 2
-    root = tmp_path / "data"
-    assert w.prepare_classification(spec, root, ["train", "val"], 64, "stretch") == root
-    assert sorted(p.name for p in (root / "train").iterdir()) == ["0000", "0001"]
-    assert len(list((root / "val" / "0001").iterdir())) == 1
 
 
 def test_accumulate_becomes_the_nominal_batch_of_ultralytics(w, fake, tmp_path, capsys):

@@ -299,7 +299,7 @@ def add_detection_ci(out: Path, test: dict[str, Any]) -> None:
 
     Args:
         out: the output folder of the training.
-        test: the test scores of ``detection.evaluate`` or ``yolo.evaluate_part`` called with
+        test: the test scores of ``detection.evaluate`` or ``yolo_eval.evaluate_part`` called with
             ``keep_hits=True`` (``image_hits`` is taken out of them); ``ci`` is added when there is one.
     """
     hits = test.pop("image_hits", None)

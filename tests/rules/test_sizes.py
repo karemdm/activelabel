@@ -20,9 +20,7 @@ MAX_MODULE_LINES = 800
 MAX_FUNCTION_LINES = 120
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
-LONG_MODULES: set[str] = {
-    "yolo.py",
-}
+LONG_MODULES: set[str] = set()
 
 LONG_FUNCTIONS: set[str] = set()
 
