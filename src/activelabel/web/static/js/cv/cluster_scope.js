@@ -207,8 +207,10 @@ export function scopeChip(scope, onRemove, info = null) {
 /**
  * The scope line of the Curation step: the select, the chip of the scope in use and how many images the grid shows;
  * as the `bar` of the map, the select only. Hidden without a map.
- * @param {{id: string, onChange: (scope: string) => void, bar?: boolean}} o The id of the select, what runs when the
- *   scope changes (the step keeps the scope and draws the line again) and whether it is the bar of the map.
+ * @param {{id: string, onChange: (scope: string) => void, bar?: boolean,
+ *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o The id of the select, what runs when the
+ *   scope changes (the step keeps the scope and draws the line again), whether it is the bar of the map and the
+ *   "Group actions" menu of the scope in use (#1291).
  * @returns {{node: HTMLElement, draw: (info: ScopeInfo, scope: string) => void, shown: (n: number|null) => void}} The
  *   line: `draw` with the sizes on the map and the scope in use, `shown` with the images the grid has now.
  */
@@ -230,7 +232,9 @@ function drawRow(fm) {
   fill(fm.node,
     el('label', { class: 'sim-scope', for: fm.o.id }, t('scope.label'), select),
     fm.scope === ALL || fm.o.bar ? null : scopeChip(fm.scope, () => { fm.o.onChange(ALL); focusSelect(fm); }, fm.info),
-    fm.o.bar ? null : fm.status);
+    fm.o.bar ? null : fm.status,
+    fm.scope === ALL || fm.o.bar || !fm.o.actions ? null
+      : fm.o.actions({ scope: fm.scope, n: scopeSize(fm.scope, fm.info), name: scopeName(fm.scope, fm.info), label: t('scopeact.button_group') }));
   drawTotal(fm);
   if (had) focusSelect(fm);
 }

@@ -15,6 +15,7 @@ import { similarityBlock } from './similarity.js';
 import { ALL, NONE, scopeExists, scopeQuery, scopeRow } from './cluster_scope.js';
 import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
+import { scopeActions } from './map_actions.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
@@ -91,7 +92,8 @@ function stage1(fm) {
   fm.countText = el('span', { class: 'muted', 'aria-live': 'polite' });
   fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
   fm.mapInfo = { total: 0, clusters: [], noise: 0 };
-  fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope) });
+  fm.scopeActions = scopeActions({ projectId: fm.projectId, onDone: () => after(fm), onCheck: (scope) => { setScope(fm, scope); fm.sections.select('labelcheck'); } });
+  fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope), actions: fm.scopeActions });
   fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
   fm.filterTotal = 0; // the images of the filter now shown
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
@@ -115,6 +117,7 @@ function stage1(fm) {
   fm.sim = similarityBlock({
     ...fm.page,
     tools: fm.mapScope.node,
+    actions: fm.scopeActions,
     scope: () => fm.scope,
     onScope: (scope) => setScope(fm, scope),
     onView: (scope) => { setScope(fm, scope); fm.sections.select('problems'); },

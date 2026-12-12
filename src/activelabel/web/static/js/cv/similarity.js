@@ -130,10 +130,12 @@ export function regroupDialog({ images, current = /** @type {{method?: string, g
 }
 
 
-/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools, scope, onScope, onView, onOpen}:
+/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools, scope, onScope, onView, onOpen,
+ *  actions}:
  *  `tools` is a bar the step puts above the map (the scope of the map, #1288), `scope()` the scope in use,
  *  `onScope(scope)` what a pick on the map does (#1289), `onView(scope)` what "View the N images" of the summary does
- *  and `onOpen(image)` what a click on its typical image does; `onMap({ready, noise, model, total, clusters})`
+ *  and `onOpen(image)` what a click on its typical image does, `actions` the "Actions" menu of the summary (#1291);
+ *  `onMap({ready, noise, model, total, clusters})`
  *  tells the step whether a map exists, how many images have no group, which model made it, how many images the map
  *  has and its clusters (`{group, size}`). Returns {node, load, ready,
  *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
@@ -169,7 +171,7 @@ function similarityBlockStage1(fm) {
   fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
   fm.drawn = []; // the groups drawn on the map (#1290)
   fm.limit = GROUP_LIMIT; // the most groups a project has
-  fm.summary = summaryPanel({ projectId: fm.projectId, onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image) });
+  fm.summary = summaryPanel({ projectId: fm.projectId, onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image), actions: fm.page.actions });
   fm.picker = mapPicker({
     canvas: fm.canvas, points: fm.mapPointsFn, info: () => infoOf(fm), scope: () => scopeOf(fm),
     onPick: (scope) => pick(fm, scope), draw: () => showMap(fm),

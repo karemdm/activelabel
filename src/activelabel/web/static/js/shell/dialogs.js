@@ -100,11 +100,14 @@ export const once = (fn, stillBusy = () => false) => async (e) => {
 let closeOpenMenu = null;  // the menu that is open, closed when another one opens
 
 /** An icon button that opens a small menu. `getItems()` is read each time it opens and gives
- *  `{label, reason?, disabled?, href?, onclick?}` (an href that is not http(s) makes it disabled, #903): a disabled item stays in the list (and in the keyboard
+ *  `{label, reason?, disabled?, href?, onclick?}` (an href that is not http(s) makes it disabled, #903) or
+ *  `{separator: true}`: a disabled item stays in the list (and in the keyboard
  *  order) with its `reason` written under it. Enter, Space or ArrowDown open it on the first item; the arrows,
- *  Home and End move; Escape closes it and gives the focus back to the button; Tab or a click outside close it. */
-export function menuButton(iconName, label, getItems, extraClass = '') {
-  const fm = { iconName, label, getItems, extraClass };
+ *  Home and End move; Escape closes it and gives the focus back to the button; Tab or a click outside close it.
+ *  `opts.text` makes it a button with that text instead of the icon; `opts.head()`, read when it opens, is a line
+ *  written above the items. */
+export function menuButton(iconName, label, getItems, extraClass = '', opts = {}) {
+  const fm = { iconName, label, getItems, extraClass, text: opts.text || '', head: opts.head || null };
   fm.onOutsideFn = (e) => onOutside(fm, e);
   fm.closeFn = (refocus) => close(fm, refocus);
   fm.itemFn = (it) => item(fm, it);
@@ -115,7 +118,10 @@ export function menuButton(iconName, label, getItems, extraClass = '') {
 }
 
 function menuButtonStage1(fm) {
-  fm.trigger = el('button', { type: 'button', class: `icon-btn small${fm.extraClass ? ` ${fm.extraClass}` : ''}`, 'aria-label': fm.label, title: fm.label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(fm.iconName, 16));
+  const extra = fm.extraClass ? ` ${fm.extraClass}` : '';
+  fm.trigger = fm.text
+    ? el('button', { type: 'button', class: `btn small${extra}`, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, fm.text)
+    : el('button', { type: 'button', class: `icon-btn small${extra}`, 'aria-label': fm.label, title: fm.label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, icon(fm.iconName, 16));
   fm.wrap = el('span', { class: 'menu-wrap' }, fm.trigger);
   fm.menu = null;
   fm.trigger.addEventListener('click', () => (fm.menu ? close(fm, true) : open(fm)));
@@ -148,6 +154,7 @@ function onKey(fm, e) {
   else if (e.key === ' ' && document.activeElement.tagName === 'A') { e.preventDefault(); /** @type {HTMLElement} */ (document.activeElement).click(); }
 }
 function item(fm, it) {
+  if (it.separator) return el('div', { class: 'menu-sep', role: 'separator' });
   const body = [el('span', { class: 'menu-label' }, it.label), it.reason ? el('span', { class: 'menu-reason' }, it.reason) : null];
   if (it.disabled || (it.href && !safeHref(it.href))) return el('span', { class: 'menu-item', role: 'menuitem', 'aria-disabled': 'true', tabindex: '-1' }, ...body);
   if (it.href) return el('a', { class: 'menu-item', role: 'menuitem', tabindex: '-1', href: it.href, target: '_blank', rel: 'noopener', onclick: () => close(fm, false) }, ...body);
@@ -155,7 +162,9 @@ function item(fm, it) {
 }
 function open(fm) {
   if (closeOpenMenu) closeOpenMenu(false);
-  fm.menu = el('div', { class: 'menu', role: 'menu', 'aria-label': fm.label }, ...fm.getItems().map(fm.itemFn));
+  const head = fm.head ? fm.head() : '';
+  fm.menu = el('div', { class: 'menu', role: 'menu', 'aria-label': head || fm.label },
+    head ? el('div', { class: 'menu-head', 'aria-hidden': 'true' }, head) : null, ...fm.getItems().map(fm.itemFn));
   fm.menu.addEventListener('keydown', fm.onKeyFn);
   fm.wrap.appendChild(fm.menu);
   fm.trigger.setAttribute('aria-expanded', 'true');

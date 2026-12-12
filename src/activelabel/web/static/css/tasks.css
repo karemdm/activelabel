@@ -28,6 +28,8 @@
 .menu .menu-item:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -2px; }
 .menu .menu-label { font-weight: 600; }
 .menu .menu-reason { color: var(--text-secondary); font-size: 0.8rem; }
+.menu .menu-head { padding: 0.4rem 0.7rem 0.3rem; color: var(--text-secondary); font-size: 0.8rem; font-weight: 600; }
+.menu .menu-sep { height: 1px; margin: 0.25rem 0; background: var(--border-default); }
 .menu [aria-disabled="true"] { cursor: not-allowed; }
 .menu [aria-disabled="true"] .menu-label { color: var(--text-secondary); font-weight: 500; }
 .menu [aria-disabled="true"]:hover { background: transparent; }
