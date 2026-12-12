@@ -1,0 +1,100 @@
+"""HTTP API of the actions on a scope of the similarity map (#1291).
+
+They tag or exclude every image of a cluster or of a drawn group, not only the ones on the page of the
+gallery; each action is the one the gallery runs on a selection.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from activelabel.images.tags import add_tag
+from activelabel.web.api.data.image_list import scope_ids
+from activelabel.web.api.data.images import ImageIds, exclude_images
+from activelabel.web.core.errors import ApiError
+from activelabel.web.core.state import AppState, get_state
+
+router = APIRouter(prefix="/api")
+STATE = Depends(get_state)
+TAG_MAX = 50  # characters of a tag
+
+
+class Scope(BaseModel):
+    """A scope of the map: a cluster (``group``, ``-1`` for the images left without one) or a drawn group."""
+
+    group: int | None = Field(None, ge=-1)
+    drawn: str = ""
+
+
+class TagBody(Scope):
+    """Body of POST /projects/{id}/curation/scope/tag."""
+
+    tag: str = Field(max_length=TAG_MAX)
+
+
+def _ids(state: AppState, project_id: int, scope: Scope) -> list[str]:
+    """The images of a scope.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        scope: The cluster or the drawn group.
+
+    Returns:
+        Their ids.
+
+    Raises:
+        ApiError: 400 ``scope_missing`` without a cluster or a group, 409 ``scope_empty`` when it has
+            no image.
+    """
+    if scope.group is None and not scope.drawn:
+        raise ApiError(400, "scope_missing", "Choose a cluster or a group of the map.")
+    state.project(project_id)  # 404 for a project that does not exist
+    ids = scope_ids(state, project_id, scope.group, scope.drawn)
+    if not ids:
+        raise ApiError(409, "scope_empty", "This cluster or group has no image.")
+    return ids
+
+
+@router.post("/projects/{project_id}/curation/scope/tag")
+def tag_scope(project_id: int, body: TagBody, state: AppState = STATE) -> dict[str, Any]:
+    """Add a tag to every image of a cluster or drawn group.
+
+    Args:
+        project_id: Id of the project.
+        body: The scope and the tag.
+        state: The shared state of the application.
+
+    Returns:
+        ``{total, changed}``: the images of the scope and how many got the tag (the others had it).
+
+    Raises:
+        ApiError: 400 ``tag_invalid`` for an empty or reserved tag (plus the errors of the scope).
+    """
+    ids = _ids(state, project_id, body)
+    try:
+        changed = add_tag(state.store.dir(project_id), ids, body.tag)
+    except ValueError:
+        raise ApiError(400, "tag_invalid", "Type a tag (not excluded or exclude).") from None
+    return {"total": len(ids), "changed": changed}
+
+
+@router.post("/projects/{project_id}/curation/scope/exclude")
+def exclude_scope(project_id: int, body: Scope, state: AppState = STATE) -> dict[str, Any]:
+    """Exclude every image of a cluster or drawn group from the dataset, as "Exclude" does on a selection.
+
+    Args:
+        project_id: Id of the project.
+        body: The scope.
+        state: The shared state of the application.
+
+    Returns:
+        ``{total, changed}``: the images of the scope and how many were excluded now (the others were
+        already).
+    """
+    ids = _ids(state, project_id, body)
+    changed = exclude_images(project_id, ImageIds(ids=ids, reason="manual"), state)["changed"]
+    return {"total": len(ids), "changed": changed}

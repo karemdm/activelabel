@@ -81,6 +81,28 @@ def set_tags(project_dir: Path, tags: dict[str, list[str]]) -> int:
     return changed
 
 
+def add_tag(project_dir: Path, image_ids: list[str], tag: str) -> int:
+    """Add one tag to some images; their other tags stay.
+
+    Args:
+        project_dir: the project folder.
+        image_ids: the images to tag.
+        tag: the tag (cleaned as :func:`image_tags` does).
+
+    Returns:
+        How many images got the tag (the ones that had it already are not counted).
+
+    Raises:
+        ValueError: the tag is empty or a system tag.
+    """
+    cleaned = image_tags([tag])
+    if not cleaned:
+        raise ValueError(tag)
+    with _lock:
+        current = load_tags(project_dir)
+        return set_tags(project_dir, {i: [*current.get(i, []), cleaned[0]] for i in dict.fromkeys(image_ids)})
+
+
 def forget_images(project_dir: Path, image_ids: list[str] | set[str]) -> None:
     """Remove the tags of deleted images.
 

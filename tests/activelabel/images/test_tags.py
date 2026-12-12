@@ -3,7 +3,7 @@ import json
 import pytest
 
 from activelabel.core.storage import DamagedFile
-from activelabel.images.tags import TAGS_FILE, forget_images, image_tags, load_tags, set_tags
+from activelabel.images.tags import TAGS_FILE, add_tag, forget_images, image_tags, load_tags, set_tags
 
 
 def test_image_tags_cleans_dedupes_and_drops_system_tags():
@@ -83,3 +83,11 @@ def test_forget_images_removes_only_those(tmp_path):
 def test_forget_images_without_a_file_writes_nothing(tmp_path):
     forget_images(tmp_path, ["a"])
     assert not (tmp_path / TAGS_FILE).exists()
+
+
+def test_add_tag_keeps_the_other_tags_and_counts_the_images_that_changed(tmp_path):
+    set_tags(tmp_path, {"a": ["blurry"], "b": ["night"]})
+    assert add_tag(tmp_path, ["a", "b", "c", "a"], " night ") == 2
+    assert load_tags(tmp_path) == {"a": ["blurry", "night"], "b": ["night"], "c": ["night"]}
+    with pytest.raises(ValueError):
+        add_tag(tmp_path, ["a"], "excluded")
