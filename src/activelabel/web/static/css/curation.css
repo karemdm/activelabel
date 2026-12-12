@@ -47,6 +47,9 @@
 .sim-swatch.is-square { border-radius: 2px; background: color-mix(in srgb, var(--c) 22%, transparent); border: 2px solid var(--c); }
 .sim-filter { width: 100%; margin-bottom: var(--space-2); }
 .sim-row.is-outdated { background: var(--warning-soft); }
+.sim-row-fix { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding: 0 var(--space-2) var(--space-2); }
+.sim-alert { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-text); }
+.sim-alert p { flex: 1 1 20rem; min-width: 0; margin: 0; }
 .sim-row .badge { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .badge.warn { background: var(--warning-soft); color: var(--warning-text); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
 .sim-sum-head .sim-swatch { width: 14px; height: 14px; }
