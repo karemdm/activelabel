@@ -3,6 +3,7 @@
  * share, class mix or range of values, typical image and a few images) with the way to its images; without a pick,
  * the whole map. A drawn group (#1290) says the same and the clusters its images come from. Each cluster is read
  * from the server once per version of the points of the map; a group, once per version of it. */
+import { taskParam } from './map_task.js';
 import { ALL, NONE, clusterScope, drawnOf, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
 import { groupColour } from './map_canvas.js';
 import { api } from '../shell/api.js';
@@ -12,9 +13,10 @@ import { toastError } from '../shell/toast.js';
 
 /**
  * The panel of the summary.
- * @param {{projectId: number, onView: (scope: string) => void, onOpen: (image: object) => void,
+ * @param {{projectId: number, onView: (scope: string) => void, onOpen: (image: object) => void, task?: () => number|null,
  *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o The project, what "View the N images" does
- *   (with the scope), what a click on the typical image does (with its image) and the "Actions" menu of a scope.
+ *   (with the scope), what a click on the typical image does (with its image), the task whose map is shown (#1293) and
+ *   the "Actions" menu of a scope.
  * @returns {{node: HTMLElement, show: (scope: string, info: import('./cluster_scope.js').ScopeInfo, version: string) => void}}
  *   The panel and how to show a scope (read again only when the scope or the version of the map changes).
  */
@@ -39,7 +41,7 @@ async function show(sm, scope, info, version) {
   if (scope === ALL) { fill(sm.node, wholeMap(info)); return; }
   const drawn = drawnOf(scope, info);
   if (drawn) fill(sm.node, drawnSummary(sm.o, scope, info));
-  const path = drawn ? `/curation/groups/${encodeURIComponent(drawn.id)}/summary` : `/curation/similarity/clusters/${scopeGroup(scope)}`;
+  const path = drawn ? `/curation/groups/${encodeURIComponent(drawn.id)}/summary` : `/curation/similarity/clusters/${scopeGroup(scope)}${taskParam(sm.o.task ? sm.o.task() : null, '?')}`;
   try {
     const data = await api('GET', `/projects/${sm.o.projectId}${path}`);
     if (sm.key !== key) return;

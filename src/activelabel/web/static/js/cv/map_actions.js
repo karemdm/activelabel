@@ -13,9 +13,11 @@ import { toast, toastError } from '../shell/toast.js';
 export const TAG_MAX = 50;
 
 /**
- * @typedef {{projectId: number, onDone: () => void, onCheck: (scope: string, name: string) => void}} ActionsEnv
- *   The project, what runs after images were excluded (the step reads its counts again) and what "Check labels"
- *   does with the scope and its name (it checks only the images of the scope, #1339).
+ * @typedef {{projectId: number, onDone: () => void, onCheck: (scope: string, name: string) => void,
+ *   task?: () => number|null}} ActionsEnv
+ *   The project, what runs after images were excluded (the step reads its counts again), what "Check labels"
+ *   does with the scope and its name (it checks only the images of the scope, #1339) and the task whose map is
+ *   shown (the actions then act only on its images, #1293).
  * @typedef {{scope: string, n: number, name: string, label: string}} ActionsOf
  *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button.
  */
@@ -50,19 +52,23 @@ export function actionItems(env, o) {
 /**
  * The body of a request on a scope.
  * @param {string} scope The scope.
- * @returns {{group: number|null, drawn: string}} The cluster or the drawn group.
+ * @param {number|null} [task] The task whose images count (#1293); none: every image.
+ * @returns {{group: number|null, drawn: string, task?: number}} The cluster or the drawn group, and the task.
  */
-export function scopeBody(scope) {
+export function scopeBody(scope, task = null) {
   const q = scopeQuery(scope);
-  return { group: q.group, drawn: q.drawn || '' };
+  return task == null ? { group: q.group, drawn: q.drawn || '' } : { group: q.group, drawn: q.drawn || '', task };
 }
+
+/** The task of the actions (null: every image). */
+const taskOf = (env) => (env.task ? env.task() : null);
 
 /** Asks for the tag, then adds it to every image of the scope. */
 async function askTag(env, o) {
   const tag = await tagDialog(o);
   if (!tag) return;
   try {
-    const r = await api('POST', `/projects/${env.projectId}/curation/scope/tag`, { json: { ...scopeBody(o.scope), tag } });
+    const r = await api('POST', `/projects/${env.projectId}/curation/scope/tag`, { json: { ...scopeBody(o.scope, taskOf(env)), tag } });
     toast(tn('scopeact.tagged', r.total, { tag }), 'success', 5000);
   } catch (err) { toastError(err); }
 }
@@ -74,7 +80,7 @@ async function askExclude(env, o) {
   });
   if (!ok) return;
   try {
-    const r = await api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: scopeBody(o.scope) });
+    const r = await api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: scopeBody(o.scope, taskOf(env)) });
     toast(tn('cur.excluded_n', r.changed), 'success', 8000);
     env.onDone();
   } catch (err) { toastError(err); }
