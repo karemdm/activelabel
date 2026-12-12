@@ -212,6 +212,7 @@ def test_map_links_reads_the_pairs_within_the_distance(tmp_path):
     assert map_links(tmp_path, 0.05) == [("a", "b")]
     assert map_links(tmp_path, 0.1) == [("a", "b"), ("a", "c")]
     assert map_links(tmp_path, 0) == []
+    assert map_links(tmp_path, 0.1, above=0.01) == [("a", "c")]
 
 
 def test_group_duplicates_joins_the_extra_links_of_known_ids():
