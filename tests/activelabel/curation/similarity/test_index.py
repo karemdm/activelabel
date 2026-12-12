@@ -25,6 +25,23 @@ def test_the_groups_follow_the_blobs_largest_first():
     assert labels[truth == 0][0] == 0 and labels[truth == 2][0] == 2
 
 
+def test_many_well_separated_blobs_are_all_found():
+    vectors, truth = blobs([6] * 14, dims=16)  # more than the 8 groups the search used to stop at
+    labels = similarity.find_groups(vectors)
+    assert len(set(labels.tolist())) == 14
+    assert all(len(set(labels[truth == g].tolist())) == 1 for g in range(14))
+
+
+def test_the_silhouette_uses_a_small_sample(monkeypatch):
+    calls = []
+    real = similarity.silhouette_score
+    monkeypatch.setattr(
+        similarity, "silhouette_score", lambda *a, **k: (calls.append(k["sample_size"]), real(*a, **k))[1]
+    )
+    similarity.find_groups(blobs([300, 300, 300])[0])
+    assert calls and set(calls) == {similarity.SILHOUETTE_SAMPLE} and similarity.SILHOUETTE_SAMPLE < 900
+
+
 def test_tiny_or_identical_sets_are_one_group():
     assert similarity.find_groups(np.ones((3, 4))).tolist() == [0, 0, 0]
     assert similarity.find_groups(np.ones((10, 4))).tolist() == [0] * 10
