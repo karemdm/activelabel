@@ -2948,6 +2948,7 @@
   "sim.method.pca": "PCA",
   "sim.method.none": "a single position",
   "sim.outdated": "The images changed since this map: compute it again to include the new ones.",
+  "sim.provisional": "Provisional map: a quick layout of the images, without the t-SNE. It is replaced when the map is computed.",
   "sim.fo_failed": "The map did not reach FiftyOne: {error}",
   "sim.fo_hint": "In FiftyOne, open the Embeddings panel, choose activelabel_similarity and colour by similarity_group.",
   "sim.too_few": "A similarity map needs at least {min} active images (this project has {n}).",

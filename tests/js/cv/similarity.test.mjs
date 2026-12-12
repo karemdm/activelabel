@@ -30,6 +30,7 @@ setMessages({
   'sim.summary_one': '{n} image; groups: {groups} ({method})', 'sim.summary_other': '{n} images; groups: {groups} ({method})',
   'sim.method.tsne': 't-SNE',
   'sim.outdated': 'Outdated',
+  'sim.provisional': 'Provisional map',
   'sim.group': 'Group {n}',
   'sim.images_n_one': '{n} image',
   'sim.images_n_other': '{n} images',
@@ -140,6 +141,17 @@ test('a finished map shows its summary, groups and actions', async () => {
   assert.match(text, /Compute again/);
   assert.match(text, /Open in FiftyOne/);
   assert.equal(block.node.querySelectorAll('.sim-row-thumb')[1].getAttribute('src'), '/api/projects/3/images/c/thumb');
+});
+
+test('#1294: a provisional map says so, in place of the outdated note', async () => {
+  const state = {
+    status: 'running', method: 'pca', outdated: true, provisional: true, groups: [],
+    points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [0, 1] },
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi(state, () => block.load());
+  assert.match(block.node.textContent, /Provisional map/);
+  assert.doesNotMatch(block.node.textContent, /Outdated/);
 });
 
 test('without a map the block offers to compute it, and starting posts the request', async () => {
