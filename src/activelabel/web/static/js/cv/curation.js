@@ -8,9 +8,10 @@ import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { ISSUES, issueName } from './names.js';
-import { mapCanvas, markedPoints } from './map_canvas.js';
+import { mapCanvas } from './map_canvas.js';
+import { sideView } from './map_side.js';
 import { similarityBlock } from './similarity.js';
-import { ALL, NONE, scopeExists, scopeGroup, scopeQuery, scopeRow } from './cluster_scope.js';
+import { ALL, NONE, scopeExists, scopeQuery, scopeRow } from './cluster_scope.js';
 import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
 import { uniquenessBlock } from './uniqueness.js';
@@ -512,19 +513,18 @@ function drawLimits(fm) {
   });
   fill(fm.limitsBox, form);
 }
-/** The compact similarity map beside the problems (#865): the images of the chosen problem stand out on it. */
+/** The compact similarity map beside the problems (#865): the images of the chosen problem and the drawn group of the
+ *  scope stand out on it (map_side.js). */
 function drawSide(fm) {
   if (!fm.sim.ready()) {
     fill(fm.sideMap, el('p', { class: 'muted cur-side-empty' }, t('cur.side_map_empty')));
     return;
   }
-  const marked = fm.similar || fm.textFilter || fm.view !== 'active' ? null : markedIds(fm.summary, fm.issue);
-  const points = fm.sim.points();
-  const n = markedPoints(points, marked).length;
-  fm.sideCanvas.show(points, marked, { scope: scopeGroup(fm.scope) });
+  const problem = fm.similar || fm.textFilter || fm.view !== 'active' ? null : markedIds(fm.summary, fm.issue);
+  const view = sideView(fm.sim.points(), fm.scope, fm.mapInfo, problem);
+  fm.sideCanvas.show(fm.sim.points(), view.marked, view.look);
   fill(fm.sideMap, fm.sideCanvas, el('p', { class: 'cur-side-legend' },
-    n ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null,
-    n ? tn('cur.side_map_marked', n) : t('cur.side_map_legend')));
+    view.count ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null, view.legend));
 }
 /** Keeps the sizes of a new map; a scope it no longer has goes back to every image (a cluster with a toast). */
 function takeMap(fm, info) {

@@ -567,6 +567,7 @@
   "cur.side_map_open": "Open map",
   "cur.side_map_empty": "There is no map yet. Compute it in the Similarity map tab.",
   "cur.side_map_legend": "Each colour is a group of similar images.",
+  "cur.side_map_group": "Group \"{name}\" highlighted",
   "cur.side_map_marked_one": "{n} image of the filter highlighted",
   "cur.side_map_marked_other": "{n} images of the filter highlighted",
   "cur.only_issues": "Only with issues",
