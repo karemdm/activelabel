@@ -3609,7 +3609,6 @@
   "ann.review_n_other": "Revisar {n} pré-anotadas",
   "ann.tile_review_open": "A revisar: {n}. Abre a aba Pré-anotar",
   "cur.exclude_suggested": "Excluir sugeridas ({n})",
-  "cur.more": "Mais ações da curadoria",
   "ts.title": "Busca por texto e classificação sem treino",
   "ts.intro": "Com o mapa de semelhança feito por um modelo de imagem e texto (OpenCLIP ou SigLIP), ache imagens descrevendo o que elas mostram e sugira uma classe do projeto para cada imagem, sem treinar. Esses modelos leem melhor em inglês.",
   "ts.needs_map": "Calcule antes o mapa de semelhança com OpenCLIP ou SigLIP (escolha em Modelo, acima).",

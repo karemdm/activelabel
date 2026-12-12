@@ -108,10 +108,9 @@ def test_curation_actions_come_before_the_image_grid():
     tabs = panel[panel.index("fm.sections = fm.tabsView(") :]
     assert tabs.index("id: 'problems'") < tabs.index("grid.node") < tabs.index("id: 'map'")
     assert "fo-box" not in panel and "fo-box" not in CSS
-    # "reset analysis" waits in the "…" menu, apart from the safe actions (#336, B6 of #235)
-    reset = "{ label: t('cur.reset'), onclick: () => resetAnalysis(fm) }"
-    menu = f"menuButton('more', t('cur.more'), () => [{reset}],"
-    assert f"{menu} 'cur-reset')" in panel
+    # "reset analysis" is a danger-outline button ending the row, with no "…" menu for one item (#1331)
+    assert "class: 'btn danger-outline cur-reset'" in panel
+    assert "menuButton" not in panel
 
 
 def test_every_dialog_opens_through_the_one_pattern():
