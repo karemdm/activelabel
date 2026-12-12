@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import Field
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.label_check import estimate_job as label_estimate_job
@@ -14,6 +14,7 @@ from activelabel.curation.label_check import job as mistakenness_job
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound
+from activelabel.web.api.curation.scope_actions import Scope, scope_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -21,12 +22,37 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-class StartBody(BaseModel):
-    """Body of POST /projects/{id}/curation/mistakenness (``model`` None: the automatic mode)."""
+SCOPE_NAME_MAX = 100  # characters of the name of a scope
+
+
+class StartBody(Scope):
+    """Body of POST /projects/{id}/curation/mistakenness (``model`` None: the automatic mode).
+
+    Without ``group`` and ``drawn`` the whole project is checked; with one, only the images of that cluster or
+    drawn group of the map, and ``scope_name`` is how the interface names it in the result.
+    """
 
     model: int | None = None
     device: str = "auto"
     out_of_fold: bool = False
+    scope_name: str = Field("", max_length=SCOPE_NAME_MAX)
+
+
+def _scope(state: AppState, project_id: int, body: StartBody) -> dict[str, Any] | None:
+    """The scope of the check as the job keeps it.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        body: The body of the request.
+
+    Returns:
+        ``{group, drawn, name, ids}``, or None to check the whole project.
+    """
+    if body.group is None and not body.drawn:
+        return None
+    ids = scope_image_ids(state, project_id, body)
+    return {"group": body.group, "drawn": body.drawn, "name": body.scope_name, "ids": ids}
 
 
 @router.get("/projects/{project_id}/curation/mistakenness")
@@ -79,7 +105,8 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
     Args:
         project_id: Id of the project.
         body: The number of the saved model (None: automatic), the device (``auto``, ``cpu``, ``cuda:N`` or
-            ``mps``) and whether to score out-of-fold (every image by the model of its validation fold).
+            ``mps``), whether to score out-of-fold (every image by the model of its validation fold) and the
+            optional scope (a cluster or drawn group of the map, see :class:`StartBody`).
         state: The shared state of the application.
 
     Returns:
@@ -91,9 +118,10 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
             ``no_labelled_images`` without labelled images, 409 ``out_of_fold_unavailable`` without a K-fold
             version and a model of every fold; for the estimate, 409 ``label_check_needs_model`` (not a
             classification), ``similarity_map_needed`` or ``label_estimate_not_enough`` (``classes`` and
-            ``groups`` needed).
+            ``groups`` needed); 409 ``scope_empty`` for a scope without images.
     """
     project = state.project(project_id)
+    scope = _scope(state, project_id, body)
     project_dir = state.store.dir(project_id)
     model = body.model if body.model is not None else label_estimate_job.trained_model(project_dir)
     try:
@@ -104,8 +132,10 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
         raise ApiError(409, "mistakenness_running", "The labels are already being checked.")
     try:
         if model is None:
-            return label_estimate_job.start(state.runner, project, project_dir)
-        return mistakenness_job.start(state.runner, project, project_dir, model, device, body.out_of_fold)
+            return label_estimate_job.start(state.runner, project, project_dir, scope)
+        return mistakenness_job.start(
+            state.runner, project, project_dir, model, device, body.out_of_fold, scope
+        )
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:

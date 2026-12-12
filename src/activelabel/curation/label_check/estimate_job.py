@@ -5,7 +5,8 @@ The automatic mode of the check: with a saved model the check uses it
 with the embeddings of the similarity map and the near-duplicate groups of the curation
 (:mod:`activelabel.curation.label_check.estimate`, ``source`` ``estimate``). Both keep their state and rows in
 the same ``mistakenness.json``, with the same shape; the estimate has no model, no device and no data split
-part. It runs in the CPU lane of the global queue. The labels are never changed.
+part. It runs in the CPU lane of the global queue. The labels are never changed. Limited to a scope of the map
+(#1339), the estimate still compares every labelled image but keeps the rows of the scope only.
 """
 
 from __future__ import annotations
@@ -113,23 +114,30 @@ def check_enough(labels: list[str], groups: list[str]) -> None:
         )
 
 
-def start(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[str, Any]:
+def start(
+    runner: TrainingRunner, project: Project, project_dir: Path, scope: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Queue the estimate (CPU lane).
 
     Args:
         runner: The training runner (its queue holds the heavy jobs of every project).
         project: The project.
         project_dir: Folder of the project.
+        scope: Keep the rows of these images of the map (``{group, drawn, name, ids}``); None keeps all.
 
     Returns:
         The state saved in ``mistakenness.json``, with ``source`` ``estimate``.
 
     Raises:
-        CodedError: see :func:`inputs` and :func:`check_enough`.
+        CodedError: see :func:`inputs` and :func:`check_enough`; ``no_labelled_images`` also when no image of
+            the scope is compared.
         JobRunning: ``mistakenness_running`` when a check is already queued or running.
     """
-    _, _, labels, groups = inputs(project, project_dir)
+    ids, _, labels, groups = inputs(project, project_dir)
     check_enough(labels, groups)
+    only = label_check_job.scope_of({"scope": scope})
+    if only is not None and not only.intersection(ids):
+        raise CodedError("no_labelled_images", "Label some images first: the check compares labels.")
     enqueue = partial(
         runner.enqueue_tool,
         project.id,
@@ -146,6 +154,7 @@ def start(runner: TrainingRunner, project: Project, project_dir: Path) -> dict[s
         model=None,
         device=CPU,
         out_of_fold=False,
+        scope=scope,
         created=now(),
         started="",
         finished="",
@@ -165,13 +174,17 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
     """
     state = label_check_job.store(project_dir)
     with state.lock:
-        if state.read().get("status") != QUEUED:  # cancelled while waiting
+        data = state.read()
+        if data.get("status") != QUEUED:  # cancelled while waiting
             return
         state.update(status=RUNNING, started=now(), phase="scoring", done=0, total=0, message="")
     try:
         ids, vectors, labels, groups = inputs(project, project_dir)
         check_enough(labels, groups)
         result = estimate.estimate_rows(ids, vectors, labels, groups) or {}
+        only = label_check_job.scope_of(data)
+        if only is not None:
+            result = {image_id: row for image_id, row in result.items() if image_id in only}
         progress.check()
         if optional.FIFTYONE:
             state.update(phase="fiftyone")

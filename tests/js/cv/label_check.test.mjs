@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { labelCheckBlock, needsEmbeddings, isEstimate, isSuspect, suspects, modelLabel, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
+const { labelCheckBlock, needsEmbeddings, isEstimate, isSuspect, suspects, modelLabel, startBody, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
 
 setMessages({
   'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
@@ -171,4 +171,11 @@ test('without a model and without the map embeddings the block says it is not co
     assert.ok(block.node.querySelector('#lc-start'));
     block.node.remove();
   });
+});
+
+test('the check of a scope of the map sends its cluster or drawn group and its name (#1339)', () => {
+  assert.deepEqual(startBody({ model: null, outOfFold: false }), {});
+  assert.deepEqual(startBody({ model: 2, outOfFold: true }), { model: 2, device: 'auto', out_of_fold: true });
+  assert.deepEqual(startBody({ model: null, outOfFold: false }, { scope: 'cluster:1', name: 'Cluster 2' }), { group: 1, drawn: '', scope_name: 'Cluster 2' });
+  assert.deepEqual(startBody({ model: null, outOfFold: false }, { scope: 'group:g7', name: 'Night' }), { group: null, drawn: 'g7', scope_name: 'Night' });
 });

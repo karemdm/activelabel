@@ -93,7 +93,7 @@ function stage1(fm) {
   fm.countText = el('span', { class: 'muted', 'aria-live': 'polite' });
   fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
   fm.mapInfo = { total: 0, clusters: [], noise: 0 };
-  fm.scopeActions = scopeActions({ projectId: fm.projectId, onDone: () => after(fm), onCheck: (scope) => { setScope(fm, scope); fm.sections.select('labelcheck'); } });
+  fm.scopeActions = scopeActions({ projectId: fm.projectId, onDone: () => after(fm), onCheck: (scope, name) => { setScope(fm, scope); fm.sections.select('labelcheck'); fm.labelCheck.checkScope(scope, name); } });
   fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope), actions: fm.scopeActions });
   fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
   fm.filterTotal = 0; // the images of the filter now shown

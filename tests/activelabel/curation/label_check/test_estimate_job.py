@@ -140,3 +140,15 @@ def test_a_check_saved_before_the_estimate_is_from_a_model(setup):
     assert label_check_job.state_of(runner, state.store.dir(1)) == {}
     store.update(status="done", scores={})
     assert label_check_job.state_of(runner, state.store.dir(1))["source"] == "model"
+
+
+def test_an_estimate_limited_to_a_scope_keeps_its_rows_only(setup):
+    state, runner, ids = setup
+    scope = {"group": 0, "drawn": "", "name": "Cluster 1", "ids": ids[:2]}
+    assert estimate_job.start(runner, state.project(1), state.store.dir(1), scope)["scope"] == scope
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert sorted(done["scores"]) == sorted(ids[:2]) and done["checked"] == 2
+    assert done["scores"][ids[0]]["issue"] is True
+    with pytest.raises(CodedError):
+        estimate_job.start(runner, state.project(1), state.store.dir(1), {**scope, "ids": ["nope"]})

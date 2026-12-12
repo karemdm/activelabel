@@ -1,8 +1,11 @@
+import json
+
 import pytest
 from label_estimate_cases import estimate_project
 from training_fakes import save_fold_model, saved_model_project, wait_for
 
 from activelabel.core import optional
+from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.labels.model import load_annotations, save_annotations
 
 URL = "/api/projects/1/curation/mistakenness"
@@ -158,3 +161,17 @@ def test_the_out_of_fold_mode_is_offered_when_every_fold_has_a_model(client):
     }
     assert test_client.post(URL, json={"model": models[0], "out_of_fold": True}).json()["out_of_fold"] is True
     assert wait_for(finished(test_client))["status"] == "done"
+
+
+def test_a_check_limited_to_a_cluster_of_the_map_says_so(no_model):
+    test_client, state, ids = no_model
+    points = {"ids": ids, "xy": [[0.0, 0.0]] * 8, "group": [0] * 3 + [1] * 5}
+    saved = {"status": "done", "groups": [], "points_version": "v1", "points": points}
+    SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(saved))
+    queued = test_client.post(URL, json={"group": 0, "scope_name": "Cluster 1"}).json()
+    assert queued["scope"] == {"group": 0, "drawn": "", "name": "Cluster 1", "ids": ids[:3]}
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and sorted(done["scores"]) == sorted(ids[:3]) and done["checked"] == 3
+    assert done["scores"][ids[0]]["issue"] is True  # still compared with every labelled image
+    assert code(test_client.post(URL, json={"drawn": "nope"}), 409) == "scope_empty"
+    assert test_client.post(URL, json={}).json()["scope"] is None

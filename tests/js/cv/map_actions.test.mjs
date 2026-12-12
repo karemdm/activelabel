@@ -20,8 +20,8 @@ const { actionItems, scopeActions, scopeBody, tagDialog } = await import('../../
 
 setMessages({
   'common.cancel': 'Cancel', 'common.close': 'Close', 'scopeact.head_one': 'On the {n} image of {name}', 'scopeact.head_other': 'On the {n} images of {name}',
-  'scopeact.tag': 'Apply tag…', 'scopeact.exclude': 'Exclude from the dataset version…', 'scopeact.send': 'Send to a task…',
-  'scopeact.send_none': 'No open task takes images already imported.', 'scopeact.check': 'Check labels', 'scopeact.empty': 'No image in this scope.',
+  'scopeact.tag': 'Apply tag…', 'scopeact.exclude': 'Exclude from the dataset version…',
+  'scopeact.check': 'Check labels', 'scopeact.empty': 'No image in this scope.',
   'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag',
 }, 'en');
 
@@ -29,7 +29,7 @@ const ENV = { projectId: 1, onDone: () => {}, onCheck: () => {} };
 
 test('the menu is headed by the size of the scope, has a separator and opens with the keyboard', () => {
   const checked = [];
-  const wrap = scopeActions({ ...ENV, onCheck: (s) => checked.push(s) })({ scope: 'cluster:2', n: 175, name: 'Cluster 3', label: 'Actions' });
+  const wrap = scopeActions({ ...ENV, onCheck: (s, name) => checked.push([s, name]) })({ scope: 'cluster:2', n: 175, name: 'Cluster 3', label: 'Actions' });
   document.body.appendChild(wrap);
   const trigger = wrap.querySelector('button');
   assert.equal(trigger.textContent, 'Actions');
@@ -39,12 +39,12 @@ test('the menu is headed by the size of the scope, has a separator and opens wit
   assert.equal(menu.querySelector('.menu-head').textContent, 'On the 175 images of Cluster 3');
   assert.equal(menu.querySelectorAll('[role="separator"]').length, 1);
   const items = [...menu.querySelectorAll('[role="menuitem"]')];
-  assert.deepEqual(items.map((i) => i.querySelector('.menu-label').textContent), ['Apply tag…', 'Exclude from the dataset version…', 'Send to a task…', 'Check labels']);
+  assert.deepEqual(items.map((i) => i.querySelector('.menu-label').textContent), ['Apply tag…', 'Exclude from the dataset version…', 'Check labels']);
   assert.equal(document.activeElement, items[0]);
   items[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-  assert.equal(document.activeElement, items[3]);
-  items[3].click();
-  assert.deepEqual(checked, ['cluster:2']);
+  assert.equal(document.activeElement, items[2]);
+  items[2].click();
+  assert.deepEqual(checked, [['cluster:2', 'Cluster 3']]);
   assert.equal(document.activeElement, trigger);
   wrap.remove();
 });
@@ -53,8 +53,8 @@ test('every item of an empty scope says why it cannot run', () => {
   const items = actionItems(ENV, { scope: 'group:g1', n: 0, name: 'Night', label: 'Group actions' }).filter((i) => !i.separator);
   assert.ok(items.every((i) => i.disabled && i.reason === 'No image in this scope.'));
   const full = actionItems(ENV, { scope: 'group:g1', n: 4, name: 'Night', label: 'Group actions' });
-  assert.deepEqual(full.map((i) => !!i.disabled), [false, false, true, false, false]);
-  assert.equal(full[2].reason, 'No open task takes images already imported.');
+  assert.deepEqual(full.map((i) => !!i.disabled), [false, false, false, false]);
+  assert.ok(!full.some((i) => /task/i.test(i.label || '')));  // no "Send to a task" (#1339)
 });
 
 test('the body names the cluster, the images without one or the drawn group', () => {
