@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
+from activelabel.curation.label_check import estimate_job as label_estimate_job
 from activelabel.curation.label_check import folds as label_check_folds
 from activelabel.curation.label_check import job as mistakenness_job
 from activelabel.training.environment import devices
@@ -21,9 +22,9 @@ STATE = Depends(get_state)
 
 
 class StartBody(BaseModel):
-    """Body of POST /projects/{id}/curation/mistakenness."""
+    """Body of POST /projects/{id}/curation/mistakenness (``model`` None: the automatic mode)."""
 
-    model: int
+    model: int | None = None
     device: str = "auto"
     out_of_fold: bool = False
 
@@ -37,7 +38,8 @@ def mistakenness_state(project_id: int, state: AppState = STATE) -> dict[str, An
         state: The shared state of the application.
 
     Returns:
-        The saved state (``{}`` when it was never run); the ``scores`` stay in it.
+        The saved state (``{}`` when it was never run); the ``scores`` stay in it and ``source`` says whether
+        they came from a model (``model``) or from the initial estimate without one (``estimate``).
     """
     state.project(project_id)  # 404 for an unknown project
     return mistakenness_job.state_of(state.runner, state.store.dir(project_id))
@@ -68,12 +70,16 @@ def out_of_fold_offer(project_id: int, model: int, state: AppState = STATE) -> d
 
 @router.post("/projects/{project_id}/curation/mistakenness")
 def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
-    """Queue the label check with a saved model (the lane of the chosen device in the global queue).
+    """Queue the label check (the lane of the chosen device in the global queue).
+
+    Without a model in the body the mode is automatic: the project's trained model
+    (:func:`label_estimate_job.trained_model`) when it has one, else, for a classification, the initial
+    estimate from the similarity map (``source`` ``estimate``, CPU lane, device and out-of-fold ignored).
 
     Args:
         project_id: Id of the project.
-        body: The number of the saved model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``) and
-            whether to score out-of-fold (every image by the model of its validation fold).
+        body: The number of the saved model (None: automatic), the device (``auto``, ``cpu``, ``cuda:N`` or
+            ``mps``) and whether to score out-of-fold (every image by the model of its validation fold).
         state: The shared state of the application.
 
     Returns:
@@ -83,10 +89,13 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
         ApiError: 404 ``model_not_found``; 400 for a device that is not here or a model that cannot predict
             on this project; 409 ``mistakenness_running`` when one is queued or running, 409
             ``no_labelled_images`` without labelled images, 409 ``out_of_fold_unavailable`` without a K-fold
-            version and a model of every fold.
+            version and a model of every fold; for the estimate, 409 ``label_check_needs_model`` (not a
+            classification), ``similarity_map_needed`` or ``label_estimate_not_enough`` (``classes`` and
+            ``groups`` needed).
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
+    model = body.model if body.model is not None else label_estimate_job.trained_model(project_dir)
     try:
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:
@@ -94,9 +103,9 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
     if mistakenness_job.state_of(state.runner, project_dir).get("status") in mistakenness_job.ACTIVE:
         raise ApiError(409, "mistakenness_running", "The labels are already being checked.")
     try:
-        return mistakenness_job.start(
-            state.runner, project, project_dir, body.model, device, body.out_of_fold
-        )
+        if model is None:
+            return label_estimate_job.start(state.runner, project, project_dir)
+        return mistakenness_job.start(state.runner, project, project_dir, model, device, body.out_of_fold)
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:
