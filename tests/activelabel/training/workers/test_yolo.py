@@ -11,6 +11,7 @@ from yolo_cases import CLASSES, fake_metrics, make_spec
 
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.workers.coco_metrics import DetectionEvaluation
+from activelabel.training.workers.common import fill_rings
 
 run_failures = pytest.importorskip("activelabel.training.workers.run_failures")
 
@@ -370,7 +371,7 @@ def test_exact_masks_and_points_score_one(w, fake, tmp_path, task):
     for item in spec["parts"]["val"]:
         obj = item["objects"][0]
         if task == "instance":
-            masks = [w.fill_rings(obj["polygons"], 80, 40)]
+            masks = [fill_rings(obj["polygons"], 80, 40)]
             answers.append(fake_result([VAL_BOX], [0.9], [obj["label"]], masks=masks))
         else:
             points = [[[p[0] * 80, p[1] * 40, 1.0] for p in obj["keypoints"]]]
