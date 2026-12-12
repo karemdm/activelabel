@@ -3,6 +3,7 @@
  * the thresholds of the checks. */
 import { HIST_LIMITS, LOW_UNIQUENESS, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip } from './curation_tiles.js';
 import { borderText, classPairsBlock } from './class_pairs.js';
+import { limitField, mountLimitCounts } from './limit_counts.js';
 import { similarBandBlock } from './similar_band.js';
 import { distributionsBlock } from './distributions.js';
 import { imageGrid } from './grid.js';
@@ -462,11 +463,6 @@ function histogram(metric, data, thresholds) {
     el('div', { html: `<svg viewBox="0 0 ${w} ${hgt}" width="100%" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${bars}${lines}</svg>` }),
     el('div', { class: 'hist-axis', 'aria-hidden': 'true' }, el('span', null, fmt(lo)), el('span', null, lo != null ? fmt((lo + hi) / 2) : ''), el('span', null, fmt(hi))));
 }
-function limitField(k, v) {
-  const id = `th-${k}`;
-  return el('div', { class: 'field inline' }, el('label', { for: id }, tr(`threshold.${k}`, k)),
-    el('input', { id, name: k, type: 'number', inputmode: 'decimal', step: 'any', value: String(v) }));
-}
 /** The histograms, each with the limits of its metric under it (a line on the chart marks them), then the other
  *  limits, and one Apply button (#340), all in the folded Thresholds panel (#865). Drawn again only when the data
  *  changed. */
@@ -493,6 +489,7 @@ function drawLimits(fm) {
     others.length ? el('div', { class: 'th-grid' }, ...others.map(([k, v]) => limitField(k, v))) : null, formError,
     el('div', { class: 'form-actions' }, apply, el('span', { class: 'muted' }, t('cur.thresholds_help'))));
   form.addEventListener('input', () => { apply.disabled = false; });
+  mountLimitCounts(form, fm.projectId);
   const fail = (message) => { formError.textContent = message; formError.hidden = false; };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

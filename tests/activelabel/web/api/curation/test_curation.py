@@ -102,6 +102,24 @@ def test_curation_analyze_thresholds_and_suggestions(tmp_path):
     assert small["total"] == 2
 
 
+def test_limit_counts_try_a_limit_without_saving_it(tmp_path):
+    client, _ = setup_project(tmp_path)
+    job = client.post("/api/projects/1/curation/analyze", json={}).json()
+    assert wait_job(client, 1, job["id"])["status"] == "done"
+    base = client.get("/api/projects/1/curation/limit-counts").json()
+    assert set(base) == {"dark", "bright", "low_contrast", "blur_floor", "blur_relative", "blur_ceiling"}
+    assert (
+        client.get("/api/projects/1/curation/limit-counts", params={"dark": 255, "bright": 255}).json()[
+            "dark"
+        ]
+        == 2
+    )
+    saved = client.get("/api/projects/1/curation").json()["thresholds"]["dark"]
+    assert saved != 255  # trying a value saves nothing
+    bad = client.get("/api/projects/1/curation/limit-counts", params={"dark": -5})
+    assert bad.status_code == 400 and bad.json()["code"] == "curation_threshold_range"
+
+
 def test_asking_for_the_analysis_again_while_it_waits_gives_the_same_job(tmp_path, monkeypatch):
     """#603: the API queued the same analysis again (41 jobs for 6 projects); now it gives the waiting one."""
     client, _ = setup_project(tmp_path)
