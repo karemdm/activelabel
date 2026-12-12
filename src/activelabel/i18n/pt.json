@@ -567,6 +567,7 @@
   "cur.side_map_open": "Abrir mapa",
   "cur.side_map_empty": "Ainda não há mapa. Calcule-o na aba Mapa de semelhança.",
   "cur.side_map_legend": "Cada cor é um grupo de imagens parecidas.",
+  "cur.side_map_group": "Grupo \"{name}\" em destaque",
   "cur.side_map_marked_one": "{n} imagem do filtro em destaque",
   "cur.side_map_marked_other": "{n} imagens do filtro em destaque",
   "cur.only_issues": "Só com problemas",
