@@ -31,10 +31,10 @@ from activelabel.core.storage import read_json, write_json
 
 STATE_FILE = "similarity.json"
 VECTORS_FILE = "similarity.npz"
-MAX_GROUPS = 8  # more groups than this are hard to read on a map
+MAX_GROUPS = 20  # most groups the automatic grouping tries (k-means with k from 2 to this)
 TSNE_LIMIT = 3000  # above this many images t-SNE is slow on a CPU: the map uses PCA
 REDUCED_DIMS = 50  # the groups are found on the embeddings reduced to this many dimensions
-SILHOUETTE_SAMPLE = 2000  # images used to compare the numbers of groups
+SILHOUETTE_SAMPLE = 500  # images used to compare the numbers of groups (the silhouette costs n squared)
 SEED = 0
 #: Ways to regroup the map (#614): ``auto`` (k-means, best silhouette), ``kmeans`` (a given number of
 #: groups) and ``hdbscan`` (groups of free size; images that fit no group are noise, group -1).
@@ -84,6 +84,9 @@ def project_points(vectors: np.ndarray) -> tuple[np.ndarray, str]:
 
 def find_groups(vectors: np.ndarray) -> np.ndarray:
     """Groups of similar images: k-means, with the number of groups (2 to ``MAX_GROUPS``) of best silhouette.
+
+    The silhouette is computed on a sample of :data:`SILHOUETTE_SAMPLE` images (the same one for every number
+    of groups), so a wide range of group counts costs little more than a narrow one.
 
     Args:
         vectors: Embeddings, one row per image.
