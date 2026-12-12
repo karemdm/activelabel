@@ -16,6 +16,7 @@ from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
+from activelabel.web.api.data.image_list import task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -94,9 +95,36 @@ def similarity_requirements(
     }
 
 
+def of_task(data: dict[str, Any], task: int, keep: set[str]) -> dict[str, Any]:
+    """The map of one task: the same coordinates and clusters, only the points of its images (#1293).
+
+    Args:
+        data: The saved state of a finished map.
+        task: Id of the task.
+        keep: The ids of its images.
+
+    Returns:
+        The state with the points of the task, each cluster's ``size`` counted in the task (a cluster with
+        none stays, with size 0), ``task`` and a ``points_version`` of its own.
+    """
+    shown = data.get("points") or {}
+    rows = [n for n, image_id in enumerate(shown.get("ids") or []) if image_id in keep]
+    points = {key: [shown[key][n] for n in rows] for key in ("ids", "xy", "group") if key in shown}
+    sizes: dict[int, int] = {}
+    for group in points.get("group") or []:
+        sizes[int(group)] = sizes.get(int(group), 0) + 1
+    groups = [{**g, "size": sizes.get(int(g.get("group", -2)), 0)} for g in data.get("groups") or []]
+    version = f"{data.get('points_version') or ''}:task{task}"
+    return {**data, "points": points, "groups": groups, "task": task, "points_version": version}
+
+
 @router.get("/projects/{project_id}/curation/similarity")
 def similarity_state(
-    project_id: int, points: bool = True, model: str | None = None, state: AppState = STATE
+    project_id: int,
+    points: bool = True,
+    model: str | None = None,
+    task: int | None = None,
+    state: AppState = STATE,
 ) -> dict[str, Any]:
     """The similarity map of a project: state of the computation and, once done, the map and its groups.
 
@@ -111,14 +139,19 @@ def similarity_state(
         project_id: Id of the project.
         points: ``False`` leaves ``points`` out of the answer.
         model: The embedding model chosen now; the map is outdated when it was made by another one.
+        task: Show the map of this task (see :func:`of_task`); None shows every image.
         state: The shared state of the application.
 
     Returns:
         The saved state (``{}`` when there is nothing to show) with ``outdated``, ``points_count`` (images
-        on the map), ``points_version`` (changes when the points do: a new map or a regrouping) and
-        ``provisional`` (the points are the instant layout, ``method`` ``pca``).
+        on the map), ``points_version`` (changes when the points do: a new map, a regrouping or another
+        task) and ``provisional`` (the points are the instant layout, ``method`` ``pca``).
+
+    Raises:
+        ApiError: 404 ``task_not_found``.
     """
     active = _active_ids(state, project_id)
+    keep = task_image_ids(state, project_id, task) if task is not None else set()
     project_dir = state.store.dir(project_id)
     data = similarity_job.state(state.runner, project_dir, active, model)
     version = str(data.get("points_version") or "")
@@ -131,6 +164,9 @@ def similarity_state(
             version = "provisional-" + similarity.map_key(data.get("backbone") or "", shown["ids"])
     if not data:
         return data
+    if task is not None:
+        data = of_task({**data, "points": shown, "points_version": version}, task, keep)
+        shown, version = data["points"], data["points_version"]
     data = {**data, "points_count": len(shown.get("ids") or []), "points_version": version}
     if not points:
         data.pop("points", None)
@@ -138,12 +174,15 @@ def similarity_state(
 
 
 @router.get("/projects/{project_id}/curation/similarity/clusters/{group}")
-def cluster_summary_of(project_id: int, group: int, state: AppState = STATE) -> dict[str, Any]:
+def cluster_summary_of(
+    project_id: int, group: int, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """The summary of one cluster of the map (#1289): size, share, annotations, typical image and a sample.
 
     Args:
         project_id: Id of the project.
         group: The cluster (``-1``: the images without one).
+        task: Sum up the cluster in the map of this task (see :func:`of_task`); None: every image.
         state: The shared state of the application.
 
     Returns:
@@ -153,11 +192,13 @@ def cluster_summary_of(project_id: int, group: int, state: AppState = STATE) -> 
         for the lightbox; None without one).
 
     Raises:
-        ApiError: 404 ``cluster_not_found`` for a cluster that is not on the map.
+        ApiError: 404 ``cluster_not_found`` for a cluster that is not on the map, 404 ``task_not_found``.
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
     data = similarity_job.state(state.runner, project_dir, set())
+    if task is not None and data:
+        data = of_task(data, task, task_image_ids(state, project_id, task))
     if not (data.get("points") or {}).get("ids"):
         return {"ready": False}
     known = {int(g.get("group", -2)) for g in data.get("groups") or []} | {cluster_summary.NO_GROUP}

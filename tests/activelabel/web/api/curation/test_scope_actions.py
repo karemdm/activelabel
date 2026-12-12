@@ -49,3 +49,21 @@ def test_a_drawn_group_is_tagged_and_the_scope_is_checked(tmp_path):
         (400, "scope_missing"),
         (409, "scope_empty"),
     ]
+
+
+def test_a_scope_in_a_task_counts_only_the_images_of_the_task(tmp_path):
+    test_client, state, ids = mapped(tmp_path)
+    more = [make_image(tmp_path / "more" / f"{k}.png", seed=k + 20, fmt="PNG") for k in range(2)]
+    assert upload(test_client, 1, more).status_code == 200
+    tasks = [t["id"] for t in test_client.get("/api/projects/1/tasks").json()["tasks"]]
+    added = [i["id"] for i in test_client.get(f"/api/projects/1/images?task={tasks[-1]}").json()["items"]]
+    points = {"ids": ids + added, "xy": [[0.1, 0.1]] * 6, "group": [0, 0, 1, 1, 1, 1]}
+    saved = {"status": "done", "groups": [], "points_version": "v2", "points": points}
+    similarity.SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(saved))
+    assert test_client.post(f"{URL}/tag", json={"group": 1, "tag": "x"}).json()["total"] == 4
+    in_task = test_client.post(f"{URL}/tag", json={"group": 1, "task": tasks[-1], "tag": "y"})
+    assert in_task.json() == {"total": 2, "changed": 2}
+    empty = test_client.post(f"{URL}/exclude", json={"group": 0, "task": tasks[-1]})
+    assert (empty.status_code, empty.json()["code"]) == (409, "scope_empty")
+    unknown = test_client.post(f"{URL}/exclude", json={"group": 0, "task": 99})
+    assert (unknown.status_code, unknown.json()["code"]) == (404, "task_not_found")
