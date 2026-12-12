@@ -17,6 +17,7 @@ from activelabel.curation.checks.issues import (
     save_thresholds,
 )
 from activelabel.curation.label_check import job as mistakenness_job
+from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
@@ -264,3 +265,11 @@ def test_the_counts_of_the_tiles_come_from_the_saved_analyses_without_their_scor
     state.manifest(1).set_status([first], "excluded")  # excluded images are not counted
     counts = client.get("/api/projects/1/curation").json()["counts"]
     assert (counts["low_uniqueness"], counts["suspicious_annotations"]) == (1, 1)
+
+
+def test_the_overview_lists_the_band_of_similar_images(tmp_path):
+    client, state, (first, second, alone) = duplicate_project(tmp_path)
+    assert client.get("/api/projects/1/curation").json()["similar"] == {"groups": [], "skipped": 0}
+    SimilarityStore(state.store.dir(1)).update(near_pairs=[[second, alone, 0.06]])
+    similar = client.get("/api/projects/1/curation").json()["similar"]
+    assert similar == {"groups": [sorted([second, alone])], "skipped": 0}

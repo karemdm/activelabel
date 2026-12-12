@@ -514,12 +514,14 @@ def reviewed_objects(project_dir: Path) -> dict[str, int]:
     return {i: n for i, n in counts.items() if n}
 
 
-def map_links(project_dir: Path, max_distance: float) -> list[tuple[str, str]]:
+def map_links(project_dir: Path, max_distance: float, above: float | None = None) -> list[tuple[str, str]]:
     """Pairs of images the similarity map found almost the same, within ``max_distance``.
 
     Args:
         project_dir: folder of the project.
         max_distance: the largest cosine distance kept; 0 keeps none.
+        above: when given, only pairs farther apart than this distance (the band of similar images that
+            are not copies, see :mod:`.similar`); None keeps every pair within ``max_distance``.
 
     Returns:
         ``(id, id)`` per pair; empty without a similarity map (or one made before #608).
@@ -527,7 +529,11 @@ def map_links(project_dir: Path, max_distance: float) -> list[tuple[str, str]]:
     if max_distance <= 0:
         return []
     pairs = SimilarityStore(project_dir).read().get("near_pairs") or []
-    return [(str(p[0]), str(p[1])) for p in pairs if len(p) == 3 and float(p[2]) <= max_distance]
+    return [
+        (str(p[0]), str(p[1]))
+        for p in pairs
+        if len(p) == 3 and float(p[2]) <= max_distance and (above is None or float(p[2]) > above)
+    ]
 
 
 def flag_issues(manifest: Manifest, thresholds: Thresholds | None = None) -> dict[str, int]:
