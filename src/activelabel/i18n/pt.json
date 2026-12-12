@@ -2968,6 +2968,8 @@
   "error.out_of_fold_unavailable": "A verificação fora do fold precisa de uma divisão K-fold e de um modelo salvo de cada fold.",
   "error.mistakenness_model_unusable": "Este modelo não pode verificar os rótulos deste projeto.",
   "error.no_labelled_images": "Rotule algumas imagens antes: a verificação compara rótulos.",
+  "error.label_check_needs_model": "Sem um modelo treinado, só uma classificação pode ser verificada.",
+  "error.label_estimate_not_enough": "A estimativa precisa de pelo menos {classes} classes com {groups} imagens diferentes cada.",
   "error.clustering_running": "O mapa já está sendo reagrupado.",
   "error.cluster_method_unknown": "Forma de agrupar desconhecida (use: {methods}).",
   "error.cluster_groups_range": "O número de grupos vai de {min} a {max}.",

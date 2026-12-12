@@ -2968,6 +2968,8 @@
   "error.out_of_fold_unavailable": "The out-of-fold check needs a K-fold data split and a saved model of every fold.",
   "error.mistakenness_model_unusable": "This model cannot check the labels of this project.",
   "error.no_labelled_images": "Label some images first: the check compares labels.",
+  "error.label_check_needs_model": "Without a trained model, only a classification can be checked.",
+  "error.label_estimate_not_enough": "The estimate needs at least {classes} classes with {groups} different images each.",
   "error.clustering_running": "The map is already being regrouped.",
   "error.cluster_method_unknown": "Unknown way to group (use: {methods}).",
   "error.cluster_groups_range": "The number of groups goes from {min} to {max}.",
