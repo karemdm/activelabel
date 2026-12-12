@@ -6,8 +6,8 @@
 import { scopeQuery } from './cluster_scope.js';
 import { api } from '../shell/api.js';
 import { el, fill } from '../shell/dom.js';
-import { num, t, tn } from '../shell/i18n.js';
-import { toast, toastError } from '../shell/toast.js';
+import { num, t } from '../shell/i18n.js';
+import { toastError } from '../shell/toast.js';
 
 /** Every task: the map of the whole project. */
 export const ALL_TASKS = '';
@@ -89,12 +89,13 @@ export function taskSelect(o) {
  * The task picker of the bar of the map; hidden while the project has a single task.
  * @param {{projectId: number, task: () => number|null, onChange: (task: number|null) => void}} o The project, the
  *   task in use and what runs when another is picked.
- * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void}} The picker: `load` reads the tasks,
- *   `draw` shows the task in use.
+ * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void, name: () => string}} The picker: `load`
+ *   reads the tasks, `draw` shows the task in use and `name` gives its name ('' for every task).
  */
 export function taskPicker(o) {
   const tp = { o, tasks: /** @type {TaskInfo[]} */ ([]), node: el('div', { class: 'sim-task', hidden: true }) };
-  return { node: tp.node, load: () => loadTasks(tp), draw: () => drawPicker(tp) };
+  const name = () => tp.tasks.find((k) => k.id === tp.o.task())?.name || '';
+  return { node: tp.node, load: () => loadTasks(tp), draw: () => drawPicker(tp), name };
 }
 
 /** Reads the tasks of the project, then draws the picker. */
@@ -112,11 +113,11 @@ function drawPicker(tp) {
 }
 
 /**
- * Shows another task: the selection keeps only its images (a toast says how many left), then the map and the grid
- * are read again.
+ * Shows another task: the map and the grid are read again, then the selection keeps only the images of the task.
  * @param {{projectId: number, grid: {selected: Set<string>, setSelected: (ids: string[]) => void},
- *   setTask: (task: number|null) => void, reload: () => Promise<void>}} env The project, the grid, what keeps the
- *   task and what reads the map and the grid again.
+ *   setTask: (task: number|null) => void, reload: () => Promise<void>, onKept?: (dropped: number) => void}} env The
+ *   project, the grid, what keeps the task, what reads the map and the grid again and what learns, just before the
+ *   selection is set again, how many images left it (the selection line says so).
  * @param {number|null} task The task, or null for every image.
  * @returns {Promise<number>} How many images left the selection.
  */
@@ -126,7 +127,7 @@ export async function changeTask(env, task) {
   const { kept, dropped } = keepInTask(env.grid.selected, inTask);
   env.setTask(task);
   await env.reload();
+  if (env.onKept) env.onKept(dropped);
   env.grid.setSelected(kept);
-  if (dropped) toast(tn('maptask.dropped', dropped), 'info', 6000);
   return dropped;
 }

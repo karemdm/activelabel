@@ -171,6 +171,8 @@
 .sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
 .sim-bar > .sim-tools { margin: 0; }
 .sim-task[hidden] { display: none; }
+/* the scope and selection line above the grid of the step (#1293) */
+.sel-line { margin: var(--space-2) 0; font-size: var(--text-sm); }
 .sim-scope { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-semibold); font-size: var(--text-sm); }
 .sim-scope select { min-width: 12rem; }
 .sim-swatch.is-hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--group-none); }

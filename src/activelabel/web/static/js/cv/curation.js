@@ -15,6 +15,7 @@ import { sideView } from './map_side.js';
 import { similarityBlock } from './similarity.js';
 import { ALL, NONE, scopeExists, scopeRow } from './cluster_scope.js';
 import { changeTask, gridScope, taskPicker } from './map_task.js';
+import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } from './selection_line.js';
 import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
 import { scopeActions } from './map_actions.js';
@@ -91,14 +92,14 @@ function stage1(fm) {
   fm.lastSelected = false; // whether the toolbar had a selection when the actions were drawn
   fm.toolbar = el('div', { class: 'toolbar' });
   fm.tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
-  fm.countText = el('span', { class: 'muted', 'aria-live': 'polite' });
+  fm.selLine = selectionLine({ scope: () => scopeLabel(fm.taskPicker.name(), fm.scope, fm.mapInfo) }); // above the grid (#1293)
   fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
   fm.task = null; // the task whose map and images are shown (#1293; null: every image), see map_task.js
   fm.mapInfo = { total: 0, clusters: [], noise: 0 };
   fm.scopeActions = scopeActions({ projectId: fm.projectId, task: () => fm.task, onDone: () => after(fm), onCheck: (scope, name) => { setScope(fm, scope); fm.sections.select('labelcheck'); fm.labelCheck.checkScope(scope, name, fm.task); } });
   fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope), actions: fm.scopeActions });
   fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
-  fm.taskPicker = taskPicker({ projectId: fm.projectId, task: () => fm.task, onChange: (task) => changeTask({ projectId: fm.projectId, grid: fm.grid, setTask: (k) => { fm.task = k; fm.taskPicker.draw(); }, reload: () => { fm.sim.load(); return fm.grid.reload(); } }, task) });
+  fm.taskPicker = taskPicker({ projectId: fm.projectId, task: () => fm.task, onChange: (task) => changeTask({ projectId: fm.projectId, grid: fm.grid, setTask: (k) => { fm.task = k; fm.taskPicker.draw(); }, reload: () => { fm.sim.load(); return fm.grid.reload(); }, onKept: (n) => fm.selLine.from('task', n) }, task) });
   fm.filterTotal = 0; // the images of the filter now shown
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
   fm.labelCheck = labelCheckBlock({
@@ -144,7 +145,7 @@ function stage2(fm) {
       ? { status: 'active', ...gridScope(fm.scope, fm.task), ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
       : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, ...gridScope(fm.scope, fm.task), emptyText: t('cur.no_match') }
       : { ...fm.uniq.query(), ...gridScope(fm.scope, fm.task), status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
-    onSelect: (sel) => { fm.countText.textContent = sel.size ? tn('cur.selected', sel.size) : ''; drawToolbar(fm); },
+    onSelect: (sel) => { fm.selLine.selected(sel.size); drawToolbar(fm); },
     onLoad: (total) => { fm.filterTotal = total; fm.scopeRow.shown(total); drawToolbar(fm); },
     onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: fm.sim.ready() ? (img) => showSimilar(fm, img) : null, changed: () => after(fm) }),
     targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
@@ -171,7 +172,7 @@ function stage2(fm) {
      uniqueness that needs it */
   fm.sections = fm.tabsView('curation', t('cur.sections'), [
     { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-split' },
-      el('div', { class: 'cur-main' }, fm.tabs, fm.similarBox, fm.txt.filterLine, fm.chipsBox, fm.uniq.controls, fm.scopeRow.node, fm.groupsBox, fm.toolbar, fm.grid.node),
+      el('div', { class: 'cur-main' }, fm.tabs, fm.similarBox, fm.txt.filterLine, fm.chipsBox, fm.uniq.controls, fm.scopeRow.node, fm.groupsBox, fm.toolbar, fm.selLine.node, fm.grid.node),
       el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
@@ -603,15 +604,15 @@ function drawToolbar(fm) {
   /* the actions on a selection appear once something is selected (no greyed-out buttons) */
   if (fm.view === 'active') {
     buttons.push(
-      el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !fm.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(fm) }, t('cur.select_all_n', { n: num(fm.filterTotal) })),
-      el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(fm) || fm.suggestedCount === 0, 'aria-describedby': analyzed(fm) ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: () => selectSuggested(fm) }, fm.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(fm.suggestedCount) })));
+      el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !fm.filterTotal, title: t('cur.select_all'), onclick: () => selectAll(fm.grid, fm.selLine) }, t('cur.select_all_n', { n: num(fm.filterTotal) })),
+      el('button', { type: 'button', class: 'btn', 'data-act': 'suggested', disabled: !analyzed(fm) || fm.suggestedCount === 0, 'aria-describedby': analyzed(fm) ? null : 'cur-suggested-hint', title: t('cur.select_suggested'), onclick: () => selectSuggested(fm.projectId, fm.grid, fm.selLine) }, fm.suggestedCount == null ? t('cur.select_suggested') : t('cur.select_suggested_n', { n: num(fm.suggestedCount) })));
     if (n) {
       buttons.push(
         el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => fm.grid.setSelected([]) }, t('cur.clear')),
         el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude', onclick: once(() => exclude(fm)) }, t('cur.exclude')));
     }
   } else {
-    buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !fm.filterTotal, onclick: () => selectAll(fm) }, t('cur.select_all_n', { n: num(fm.filterTotal) })));
+    buttons.push(el('button', { type: 'button', class: 'btn', 'data-act': 'all', disabled: !fm.filterTotal, onclick: () => selectAll(fm.grid, fm.selLine) }, t('cur.select_all_n', { n: num(fm.filterTotal) })));
     if (n) {
       buttons.push(
         el('button', { type: 'button', class: 'btn', 'data-act': 'clear', onclick: () => fm.grid.setSelected([]) }, t('cur.clear')),
@@ -622,23 +623,7 @@ function drawToolbar(fm) {
   const needsAnalysis = fm.view === 'active' && !analyzed(fm);  // "suggested" comes from the analysis
   const hint = n && !needsAnalysis ? null : el('span', { class: 'muted cur-select-hint', id: needsAnalysis ? 'cur-suggested-hint' : null },
     t(needsAnalysis ? 'cur.suggested_needs_analysis' : fm.view === 'active' ? 'cur.select_hint' : 'cur.select_hint_excluded'));
-  redraw(fm.toolbar, ...buttons, hint, fm.countText);
-}
-async function selectAll(fm) {
-  try {
-    const ids = await fm.grid.allIds();
-    if (ids) fm.grid.setSelected(ids);   // null: the filter changed meanwhile, its selection is dropped
-  } catch (err) { toastError(err); }
-}
-function suggestedIds(data) {
-  return (Array.isArray(data) ? data : (data && data.ids) || []);
-}
-async function selectSuggested(fm) {
-  try {
-    const ids = suggestedIds(await api('GET', `/projects/${fm.projectId}/curation/suggested`));
-    fm.grid.setSelected(ids);
-    toast(ids.length ? tn('cur.suggested_n', ids.length) : t('cur.suggested_none'), 'info', 4000);
-  } catch (err) { toastError(err); }
+  redraw(fm.toolbar, ...buttons, hint);
 }
 async function after(fm) { await fm.refreshProject(); await load(fm); }
 /** Excludes every image the analysis suggests (#336): the same as "Select suggested" then "Exclude selected". */
