@@ -1,5 +1,5 @@
 // @ts-check
-/* The label check in the Curation step (#881, #900): a saved model predicts on the labelled images and the
+/* The label check in the Curation step (#881, #900): a saved model (or, without one, an initial estimate) predicts on the labelled images and the
  * predictions are compared with the labels, which marks the images whose labels may be wrong (the "Suspicious
  * annotations" tile counts them). The block starts the check (a job of the global queue), offers the
  * out-of-fold mode when the model's data split has a model for every fold, and says how many images were checked,
@@ -29,11 +29,14 @@ export const isSuspect = (row) => !!row && ((row.mistakenness || 0) >= SUSPICIOU
 /** How many of the checked images are under suspicion. */
 export const suspects = (scores) => Object.values(scores || {}).filter(isSuspect).length;
 
+/** Whether the numbers come from the initial estimate (no trained model) and not from a model's predictions. */
+export const isEstimate = (state) => !!state && state.source === 'estimate';
+
 /** The name of a saved model in the list: its number and its note. */
 export const modelLabel = (m) => `m${m.number}${m.note ? ` - ${m.note}` : ''}`;
 
 /** @typedef {object} CheckBlock What the block keeps: the page's `projectId` and `onChange`, its nodes, the server's
- *  `state`, the saved `models` and the number chosen (`model`), the out-of-fold `offer` and whether it is `outOfFold`. */
+ *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer` and whether it is `outOfFold`. */
 
 /** Asks whether the out-of-fold mode is possible with the model chosen. */
 async function readOffer(lc) {
@@ -57,23 +60,21 @@ async function read(lc) {
   return isActiveJob(lc.state);
 }
 
-/** Reads the saved models (the one of the last check, else the latest, is chosen), the offer and the state. */
+/** Reads the saved models (the automatic mode stays chosen until one is picked), the offer and the state. */
 async function load(lc) {
   try { lc.models = (await api('GET', `/projects/${lc.projectId}/models`)).models || []; } catch (err) { lc.models = []; }
-  if (!lc.models.some((m) => m.number === lc.model)) {
-    const last = lc.models.some((m) => m.number === lc.state.model) ? lc.state.model : null;
-    lc.model = last ?? (lc.models.length ? lc.models[lc.models.length - 1].number : null);
-  }
+  if (!lc.models.some((m) => m.number === lc.model)) lc.model = null;
   await readOffer(lc);
   draw(lc);
   return lc.poller.start();
 }
 
-/** Queues the check with the model chosen. */
+/** Queues the check: with the model chosen, or with an empty body in the automatic mode (the server uses the
+ *  trained model if there is one, else the initial estimate). */
 async function start(lc, button) {
   button.disabled = true;
   try {
-    lc.state = await api('POST', `/projects/${lc.projectId}/curation/mistakenness`, { json: { model: lc.model, device: 'auto', out_of_fold: lc.outOfFold } });
+    lc.state = await api('POST', `/projects/${lc.projectId}/curation/mistakenness`, { json: lc.model == null ? {} : { model: lc.model, device: 'auto', out_of_fold: lc.outOfFold } });
     toast(t('lc.started'), 'info', 4000);
     draw(lc);
     lc.poller.start(1000);
@@ -93,7 +94,7 @@ async function cancel(lc) {
 
 /** Another model was chosen: the offer depends on it. */
 async function choose(lc, value) {
-  lc.model = Number(value);
+  lc.model = value === '' ? null : Number(value);
   await readOffer(lc);
   draw(lc);
 }
@@ -101,6 +102,7 @@ async function choose(lc, value) {
 /** The model list and the out-of-fold box. */
 function controls(lc, active) {
   const select = el('select', { id: 'lc-model', class: 'tr-select', disabled: active, onchange: (e) => choose(lc, e.target.value) },
+    el('option', { value: '', selected: lc.model == null }, t('lc.model_auto')),
     ...lc.models.map((m) => el('option', { value: String(m.number), selected: m.number === lc.model }, modelLabel(m))));
   const fold = el('input', {
     id: 'lc-fold', type: 'checkbox', checked: lc.outOfFold, disabled: active || !lc.offer.available, 'aria-describedby': 'lc-fold-help',
@@ -119,7 +121,8 @@ function summary(lc) {
   const { state } = lc;
   if (state.status !== 'done' || !state.scores) return [];
   const rows = [el('p', null, tn('lc.summary', state.checked || 0, { found: num(suspects(state.scores)) }))];
-  if (state.out_of_fold) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.is_out_of_fold')));
+  if (isEstimate(state)) rows.push(el('p', { class: 'sim-note', id: 'lc-estimate' }, icon('info'), t('lc.estimate')));
+  else if (state.out_of_fold) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.is_out_of_fold')));
   else if (state.seen_in_training) rows.push(el('p', { class: 'sim-note' }, icon('info'), tn('lc.seen', state.seen_in_training)));
   if (state.fiftyone_error) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.fo_failed', { error: state.fiftyone_error })));
   return rows;
@@ -128,16 +131,16 @@ function summary(lc) {
 /** Draws the block. */
 function draw(lc) {
   const active = isActiveJob(lc.state);
-  const blocked = lc.model == null;
   const startBtn = el('button', {
-    type: 'button', class: 'btn', id: 'lc-start', disabled: active || blocked, onclick: (e) => start(lc, e.currentTarget),
+    type: 'button', class: 'btn', id: 'lc-start', disabled: active, onclick: (e) => start(lc, e.currentTarget),
   }, lc.state.status === 'done' ? t('lc.recheck') : t('lc.check'));
   const status = statusText(lc.state);
   lc.live.textContent = status;
   fill(lc.node,
     el('h3', { id: 'h-lc' }, t('lc.title')),
     el('p', { class: 'muted' }, t('lc.intro')),
-    blocked ? el('p', { class: 'hint' }, t('lc.no_models')) : el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
+    el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
+    lc.models.length ? null : el('p', { class: 'hint' }, t('lc.no_models')),
     el('div', { class: 'cur-actions' }, startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     ...summary(lc),
