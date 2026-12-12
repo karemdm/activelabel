@@ -1,9 +1,14 @@
 // @ts-check
-/* The list of the clusters beside the similarity map (#1289): one button per cluster, then the images without one,
- * each picking its scope, as the map does. One Tab stop; the arrow keys move between the rows. */
-import { ALL, NONE, clusterScope, scopeChoices, scopeGroup, scopeSwatch } from './cluster_scope.js';
-import { el } from '../shell/dom.js';
+/* The lists beside the similarity map: the clusters (#1289), one button per cluster, then the images without one,
+ * and the groups drawn on the map (#1290); each row picks its scope, as the map does. One Tab stop per list; the
+ * arrow keys move between its rows. */
+import { ALL, NONE, clusterScope, drawnScope, scopeChoices, scopeGroup, scopeSwatch } from './cluster_scope.js';
+import { api } from '../shell/api.js';
+import { el, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
+
+/** Past this many groups, a field filters them by name. */
+export const FILTER_FROM = 8;
 
 /**
  * The panel of the clusters: its title and one row per cluster (with the thumbnail of its typical image), then the
@@ -14,7 +19,7 @@ import { num, t, tn } from '../shell/i18n.js';
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
 export function clusterList(o) {
-  const choices = scopeChoices(o.info).filter((c) => c.value !== ALL);
+  const choices = scopeChoices(o.info).filter((c) => c.kind === 'cluster' || c.kind === 'none');
   const list = el('ul', { class: 'sim-rows', 'aria-label': t('scope.clusters'), onkeydown: moveFocus },
     ...choices.map((c) => el('li', { class: `sim-row${c.count === 0 ? ' is-zero' : ''}`, 'data-scope': c.value },
       el('button', {
@@ -38,15 +43,78 @@ function thumb(o, scope) {
 }
 
 /**
+ * The groups drawn on the map of a project, without the images that left it.
+ * @param {number} projectId The project.
+ * @returns {Promise<{groups: import('./cluster_scope.js').DrawnInfo[], gone: number}>} The groups and how many of
+ *   their images left the project since the last reading (none when they cannot be read).
+ */
+export async function loadDrawn(projectId) {
+  try {
+    const answer = await api('GET', `/projects/${projectId}/curation/groups`);
+    return { groups: (answer && answer.groups) || [], gone: (answer && answer.gone) || 0 };
+  } catch {
+    return { groups: [], gone: 0 };   // an older server, or the project went away: the map works without groups
+  }
+}
+
+/**
+ * The panel of the drawn groups: a square in the colour of each, its name, its images and its state; a field filters
+ * them by name past FILTER_FROM groups.
+ * @param {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void}} o The sizes on the map
+ *   (with the groups) and what a row does (as in clusterList).
+ * @returns {HTMLElement} The panel (draw its state with markRows).
+ */
+export function drawnList(o) {
+  const groups = o.info.drawn || [];
+  const list = el('ul', { class: 'sim-rows', 'aria-label': t('groups.title'), onkeydown: moveFocus }, ...groups.map((g) => drawnRow(o, g)));
+  const filter = groups.length > FILTER_FROM
+    ? el('input', { type: 'search', class: 'sim-filter', 'aria-label': t('groups.filter'), placeholder: t('groups.filter'), oninput: (e) => filterRows(list, e.currentTarget.value) })
+    : null;
+  return el('section', { class: 'sim-panel sim-drawn' },
+    el('div', { class: 'sim-panel-head' }, el('h4', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length))),
+    el('div', { class: 'sim-panel-body' }, filter, list));
+}
+
+/** One row of the drawn groups. */
+function drawnRow(o, g) {
+  const value = drawnScope(g.id);
+  const badge = g.status === 'outdated' ? el('span', { class: 'badge warn' }, icon('warning', 12), t('groups.outdated_badge'))
+    : g.status === 'ids_only' ? el('span', { class: 'badge', title: t('groups.ids_only_help') }, t('groups.ids_only_badge')) : null;
+  return el('li', { class: `sim-row${g.status === 'outdated' ? ' is-outdated' : ''}`, 'data-scope': value },
+    el('button', {
+      type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',
+      'aria-label': `${g.name}, ${tn('sim.images_n', g.size)}`,
+      onclick: (e) => o.onPick(e.currentTarget.getAttribute('aria-pressed') === 'true' ? ALL : value),
+    },
+    scopeSwatch(value, o.info),
+    el('span', { class: 'sim-row-name', title: g.name }, g.name),
+    badge,
+    el('span', { class: 'sim-row-count' }, num(g.size))));
+}
+
+/** Hides the rows whose name does not have the text typed (case is not looked at). */
+function filterRows(list, text) {
+  const wanted = text.trim().toLocaleLowerCase();
+  for (const row of list.querySelectorAll('.sim-row')) {
+    row.hidden = Boolean(wanted) && !row.querySelector('.sim-row-name').textContent.toLocaleLowerCase().includes(wanted);
+  }
+}
+
+/**
  * Marks the scope picked and the group under the pointer of the map on the rows (without drawing them again, so the
- * focus stays). The picked row, else the first, is the Tab stop.
- * @param {HTMLElement} panel The panel of clusterList.
+ * focus stays). In each list, the picked row, else the first, is the Tab stop.
+ * @param {HTMLElement} panel The panel of clusterList or drawnList, or an element holding both.
  * @param {string} scope The scope in use.
  * @param {number|null} hover The group under the pointer (-1: without a group; null: none).
  */
 export function markRows(panel, scope, hover) {
   const hovered = hover == null ? '' : hover === -1 ? NONE : clusterScope(hover);
-  const rows = [...panel.querySelectorAll('.sim-row')];
+  for (const list of panel.querySelectorAll('.sim-rows')) markList(list, scope, hovered);
+}
+
+/** markRows on one list. */
+function markList(list, scope, hovered) {
+  const rows = [...list.querySelectorAll('.sim-row')];
   const stop = rows.find((r) => r.getAttribute('data-scope') === scope) || rows[0];
   for (const row of rows) {
     const value = row.getAttribute('data-scope');
@@ -58,9 +126,9 @@ export function markRows(panel, scope, hover) {
   }
 }
 
-/** The arrow keys move the focus between the rows (and the Tab stop with it); Home and End go to the ends. */
+/** The arrow keys move the focus between the rows shown (and the Tab stop with it); Home and End go to the ends. */
 function moveFocus(e) {
-  const buttons = /** @type {HTMLElement[]} */ ([.../** @type {HTMLElement} */ (e.currentTarget).querySelectorAll('.sim-row-main')]);
+  const buttons = /** @type {HTMLElement[]} */ ([.../** @type {HTMLElement} */ (e.currentTarget).querySelectorAll('.sim-row:not([hidden]) .sim-row-main')]);
   const at = buttons.indexOf(/** @type {HTMLElement} */ (document.activeElement));
   const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: buttons.length - 1 }[e.key];
   if (next == null || at < 0 || !buttons[next]) return;

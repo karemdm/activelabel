@@ -8,11 +8,12 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const {
-  ALL, NONE, clusterScope, scopeChip, scopeChoices, scopeCluster, scopeExists, scopeGroup, scopeInfo, scopeName, scopeRow,
+  ALL, NONE, clusterScope, drawnOf, drawnScope, scopeChip, scopeDrawn, scopeQuery, scopeChoices, scopeCluster, scopeExists, scopeGroup, scopeInfo, scopeName, scopeRow,
   scopeSelect, scopeSize, scopeSwatch,
 } = await import('../../../src/activelabel/web/static/js/cv/cluster_scope.js');
 
 setMessages({
+  'scope.chip_group': 'Group {name}', 'scope.group_unknown': 'Drawn group', 'groups.title': 'Drawn groups',
   'scope.label': 'Cluster', 'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'scope.total': '{n} of {total} images', 'scope.remove': 'Remove the filter {name}',
 }, 'en');
@@ -109,4 +110,32 @@ test('#1288: as the bar of the map, the line has the select only', () => {
   assert.equal(bar.node.querySelector('#sim-scope').value, 'cluster:0');
   assert.equal(bar.node.querySelector('.filter-chip'), null);
   assert.equal(bar.node.querySelector('[role="status"]'), null);
+});
+
+const DRAWN = { total: 10, clusters: [{ group: 0, size: 6 }], noise: 4, drawn: [{ id: 'g1', name: 'Night', color_index: 2, size: 3, status: 'ok' }] };
+
+test('#1290: a drawn group is a scope of its own, filtered with drawn=', () => {
+  const scope = drawnScope('g1');
+  assert.equal(scope, 'group:g1');
+  assert.equal(scopeDrawn(scope), 'g1');
+  assert.equal(scopeDrawn('cluster:1'), null);
+  assert.deepEqual(scopeQuery(scope), { group: null, drawn: 'g1' });
+  assert.deepEqual(scopeQuery(clusterScope(2)), { group: 2, drawn: null });
+  assert.equal(drawnOf(scope, DRAWN).name, 'Night');
+  assert.ok(scopeExists(scope, DRAWN));
+  assert.ok(!scopeExists('group:gone', DRAWN));
+  assert.equal(scopeName(scope, DRAWN), 'Night');
+  assert.equal(scopeName(scope), 'Drawn group');
+  assert.equal(scopeSize(scope, DRAWN), 3);
+});
+
+test('#1290: the drawn groups come last in the choices and in an option group of the select, with a square swatch', () => {
+  assert.deepEqual(scopeChoices(DRAWN).map((c) => c.kind), ['all', 'cluster', 'none', 'drawn']);
+  const select = scopeSelect({ id: 's', info: DRAWN, scope: 'group:g1', onChange: () => {} });
+  assert.equal(select.querySelectorAll('optgroup')[1].getAttribute('label'), 'Drawn groups');
+  assert.equal(select.value, 'group:g1');
+  const swatch = scopeSwatch('group:g1', DRAWN);
+  assert.ok(swatch.classList.contains('is-square'));
+  assert.match(swatch.getAttribute('style'), /--group-3/);
+  assert.match(scopeChip('group:g1', () => {}, DRAWN).textContent, /Group Night/);
 });

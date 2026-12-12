@@ -4,7 +4,7 @@
  * The groups combine with AND and the values inside a group with OR, as the server reads them. The parts of a dataset
  * version (train, validation, test or the folds) are one more group, when the project has a version; the clusters of
  * the similarity map another (one at a time, #1288), when the project has a map. */
-import { ALL, NONE, scopeChoices, scopeCluster, scopeExists, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
+import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName, scopeQuery, scopeSwatch } from './cluster_scope.js';
 import { groupColour } from './map_canvas.js';
 import { partName } from './names.js';
 import { classColour } from './viewer_labels.js';
@@ -59,23 +59,24 @@ export function filterQuery(f) {
     size: [...f.size],
     objectsMin: bucket ? bucket.min : null,
     objectsMax: bucket ? bucket.max : null,
-    group: scopeGroup(f.scope),
+    ...scopeQuery(f.scope),
   };
 }
 
 /**
  * The chips of the filters in use, in the order of the panel.
  * @param {ReturnType<typeof noFilters>} f The filters in use.
+ * @param {import('./cluster_scope.js').ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).
  * @returns {{group: string, value: string, label: string}[]} One chip per value.
  */
-export function activeChips(f) {
+export function activeChips(f, info = null) {
   return [
     ...f.annotated.map((v) => ({ group: 'annotated', value: v, label: t(STATUS_LABEL[v]) })),
     ...(f.issue ? [{ group: 'issue', value: 'any', label: t('gal.issue') }] : []),
     ...f.classes.map((v) => ({ group: 'classes', value: v, label: v })),
     ...f.size.map((v) => ({ group: 'size', value: v, label: t(SIZE_LABEL[v]) })),
     ...(f.objects != null ? [{ group: 'objects', value: f.objects, label: t(OBJECTS_LABEL[f.objects]) }] : []),
-    ...(f.scope && f.scope !== ALL ? [{ group: 'scope', value: f.scope, label: scopeName(f.scope) }] : []),
+    ...(f.scope && f.scope !== ALL ? [{ group: 'scope', value: f.scope, label: drawnOf(f.scope, info) ? t('scope.chip_group', { name: scopeName(f.scope, info) }) : scopeName(f.scope, info) }] : []),
   ];
 }
 
@@ -175,7 +176,8 @@ function splitGroup(s) {
  */
 function scopeGroupBox(f, info, choose) {
   const id = (value) => `gf-scope-${value.replace(':', '-')}`;
-  const dot = (value) => (value === NONE ? el('span', { class: 'gf-dot is-hollow', 'aria-hidden': 'true' }) : null);
+  const dot = (value) => (value === NONE ? el('span', { class: 'gf-dot is-hollow', 'aria-hidden': 'true' })
+    : drawnOf(value, info) ? scopeSwatch(value, info) : null);
   return group('gf-h-scope', t('scope.label'), f.scope !== ALL, () => choose(ALL), [
     el('div', { class: 'gf-scroll' }, ...scopeChoices(info).map((c) => option({
       type: 'radio', name: 'gf-scope', id: id(c.value), checked: f.scope === c.value, label: c.label, count: c.count, dot: dot(c.value),
@@ -298,9 +300,9 @@ function draw(fm) {
   const focused = document.activeElement && fm.panel.contains(document.activeElement) ? document.activeElement.id : null;
   fill(fm.panel, ...groups);
   if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
-  const inUse = activeChips(fm.f);
+  const inUse = activeChips(fm.f, fm.map);
   fill(fm.toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);
-  fill(fm.chips, ...inUse.map((c) => el('li', null, el('span', { class: 'chip filter-chip' }, c.group === 'scope' ? scopeSwatch(c.value) : null, c.label,
+  fill(fm.chips, ...inUse.map((c) => el('li', null, el('span', { class: 'chip filter-chip' }, c.group === 'scope' ? scopeSwatch(c.value, fm.map) : null, c.label,
     el('button', {
       type: 'button', class: 'chip-x', 'aria-label': t('gal.remove', { name: c.label }), title: t('gal.remove', { name: c.label }),
       onclick: () => removeChip(fm, c), onkeydown: (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeChip(fm, c); } },

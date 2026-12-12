@@ -2,6 +2,7 @@
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
 import { scopeInfo } from './cluster_scope.js';
+import { loadDrawn } from './map_groups.js';
 import { galleryFilters } from './gallery_filters.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -255,7 +256,8 @@ async function loadVersions(fm) {
 /** Reads the clusters of the similarity map (#1288): the Cluster group of the filters, while the project has a map. */
 async function loadMap(fm) {
   try {
-    fm.side.setMap(scopeInfo(await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0`)));
+    const [state, drawn] = await Promise.all([api('GET', `/projects/${fm.projectId}/curation/similarity?points=0`), loadDrawn(fm.projectId)]);
+    fm.side.setMap({ ...scopeInfo(state), drawn: drawn.groups });
   } catch (err) {
     fm.side.setMap(null);   // no map, or it cannot be read now: the gallery works without the group
   }
