@@ -10,9 +10,10 @@ import { confirmDialog, openModal, returnFocus } from '../shell/dialogs.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
-import { ALL, scopeGroup, scopeInfo } from './cluster_scope.js';
+import { ALL, drawnOf, drawnScope, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
-import { clusterList, drawnList, loadDrawn, markRows } from './map_groups.js';
+import { GROUP_LIMIT, clusterList, drawnList, loadDrawn, markRows } from './map_groups.js';
+import { drawTool } from './map_draw.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
 import { deviceName } from './names.js';
@@ -166,10 +167,19 @@ function similarityBlockStage1(fm) {
   fm.canvas = mapCanvas();
   fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
   fm.drawn = []; // the groups drawn on the map (#1290)
+  fm.limit = GROUP_LIMIT; // the most groups a project has
   fm.summary = summaryPanel({ projectId: fm.projectId, onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image) });
   fm.picker = mapPicker({
     canvas: fm.canvas, points: fm.mapPointsFn, info: () => infoOf(fm), scope: () => scopeOf(fm),
     onPick: (scope) => pick(fm, scope), draw: () => showMap(fm),
+  });
+  fm.drawTool = drawTool({
+    points: fm.mapPointsFn, groups: () => fm.drawn, limit: () => fm.limit, onDraft: () => showMap(fm),
+    onSave: (body) => saveGroup(fm, body), onMode: (on) => { fm.list?.toggleAttribute('inert', on); showMap(fm); },
+  });
+  fm.picker.node.append(fm.drawTool.overlay);
+  fm.canvas.addEventListener('keydown', (e) => {   // D draws a group, as the spec of the map keys says
+    if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fm.drawTool.start(); }
   });
   fm.poller = poll(fm.readFn, { every: 2000, node: fm.node });
   draw(fm);
@@ -209,15 +219,20 @@ function infoOf(fm) {
 async function readDrawn(fm) {
   const answer = await loadDrawn(fm.projectId);
   fm.drawn = answer.groups;
+  fm.limit = answer.limit;
   if (answer.gone) toast(tn('groups.gone', answer.gone), 'info', 6000);
 }
 function scopeOf(fm) {
   return fm.page.scope ? fm.page.scope() : ALL;
 }
-/** Draws the map with the scope standing out (and the group under the pointer while nothing is picked). */
+/** Draws the map with the scope standing out (and the group under the pointer while nothing is picked); the images of
+ *  a drawn group, or inside the outline being drawn, are marked on a faded map. */
 function showMap(fm) {
   if (!hasMap(fm)) return;
-  fm.canvas.show(mapPoints(fm), null, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover() });
+  const group = drawnOf(scopeOf(fm), infoOf(fm));
+  const marked = fm.drawTool.draft() || (group ? new Set(group.ids || []) : null);
+  fm.canvas.show(mapPoints(fm), marked, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover(), dim: !!marked });
+  fm.drawTool.outline(fm.drawn, group ? group.id : '');
   if (fm.list) markRows(fm.list, scopeOf(fm), fm.picker.hover());
   fm.summary.show(scopeOf(fm), infoOf(fm), String(fm.state.points_version || ''));
 }
@@ -233,7 +248,9 @@ async function read(fm) {
   }
   try {
     fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0`)) || {};   // while it runs: the state only
+    const before = fm.map && fm.map.version;
     await loadPoints(fm);
+    if (fm.drawTool.active() && fm.map && fm.map.version !== before) fm.drawTool.cancel(t('groups.draft_dropped'));
     if (hasMap(fm)) await readDrawn(fm);
   } catch (err) {
     if (err.status !== 404) toastError(err);
@@ -314,9 +331,18 @@ async function openApp(fm) {
 function groupList(fm) {
   const typical = new Map((fm.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(fm, scope);
-  fm.list = el('div', { class: 'sim-lists' }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, onPick }),
-    fm.drawn.length ? drawnList({ info: infoOf(fm), onPick }) : null);
+  fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, onPick }),
+    drawnList({ info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), limit: fm.limit }));
   return fm.list;
+}
+/** Saves a group drawn on the map and picks it. */
+async function saveGroup(fm, body) {
+  const group = await api('POST', `/projects/${fm.projectId}/curation/groups`, { json: body });
+  await readDrawn(fm);
+  draw(fm);   // the step learns of the new group before it is picked
+  pick(fm, drawnScope(group.id));
+  toast(t('groups.saved', { name: group.name }), 'success', 4000);
+  return group;
 }
 function pick(fm, scope) {
   if (fm.page.onScope) fm.page.onScope(scope);
@@ -345,6 +371,7 @@ function draw(fm) {
     done && !regrouping ? el('button', { type: 'button', class: 'btn', id: 'sim-regroup', disabled: active, 'aria-describedby': active ? 'sim-regroup-reason' : null, onclick: (e) => regroup(fm, e.currentTarget) }, t('sim.regroup')) : null,
     regrouping ? el('button', { type: 'button', class: 'btn', onclick: fm.cancelRegroupFn }, t('sim.regroup.cancel')) : null,
     done && !active ? fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: fm.openAppFn }, t('sim.open_fo'))) : null);
+  fm.drawTool.allow(!active && !regrouping);   // no drawing while the map is computed
   const status = statusText(fm.state) || clusterStatusText(fm.cluster);
   fm.live.textContent = status;
   const chosen = models.find((m) => m.key === modelKey);
@@ -362,7 +389,7 @@ function draw(fm) {
     if (fm.cluster.status === 'done' && fm.cluster.method) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
     if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
-    body.push(fm.page.tools || null, el('div', { class: 'sim-stage' }, fm.picker.node, fm.list, fm.summary.node));
+    body.push(fm.page.tools || null, fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, fm.list, fm.summary.node));
     body.push(el('p', { class: 'muted' }, t('sim.fo_hint')));
   }
   fill(fm.node,

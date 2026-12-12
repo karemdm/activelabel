@@ -88,13 +88,15 @@ export function markedPoints(points, marked) {
 const sameMarks = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && (!a || [...a].every((id) => b.has(id)));
 
 /**
- * How opaque the dots of a group are: the scope chosen stands out (the rest fades), else the group under the pointer.
+ * How opaque the dots of a group are: the scope chosen stands out (the rest fades), else the group under the pointer;
+ * every dot fades while marked images stand out instead (a drawn group or an outline being drawn, #1290).
  * @param {number} group The group of the dots.
- * @param {{scope?: number|null, hover?: number|null}} look The group of the scope (-1: without a group; null: every
- *   image) and the group under the pointer or the keyboard (null: none).
+ * @param {{scope?: number|null, hover?: number|null, dim?: boolean}} look The group of the scope (-1: without a group;
+ *   null: every image), the group under the pointer or the keyboard (null: none) and whether every dot fades.
  * @returns {number} The alpha of the dots.
  */
 export function groupAlpha(group, look) {
+  if (look.dim) return 0.3;
   if (look.scope != null) return group === look.scope ? 0.95 : 0.16;
   if (look.hover != null) return group === look.hover ? 1 : 0.5;
   return 0.85;
@@ -189,7 +191,7 @@ export function drawMap(canvas, points, marked = null, look = {}) {
 }
 
 /** Whether two looks of the map are the same (see groupAlpha). */
-const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null);
+const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim;
 
 /** The canvas of the map. `canvas.show(points, marked, look)` draws a map, with the `marked` ids on top and `look`
  *  saying what stands out (see groupAlpha); the canvas

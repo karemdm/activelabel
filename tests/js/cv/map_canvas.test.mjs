@@ -93,6 +93,7 @@ test('#1289: the scope stands out and the rest fades; without a scope, the group
   assert.equal(groupAlpha(1, { hover: 1 }), 1);
   assert.equal(groupAlpha(0, { hover: 1 }), 0.5);
   assert.equal(groupAlpha(0, {}), 0.85);
+  assert.equal(groupAlpha(2, { scope: 2, dim: true }), 0.3);   // #1290: marked images stand out on a faded map
 });
 
 test('#1289: the outline of a cluster is its convex hull; fewer than 3 corners give none', () => {

@@ -42,14 +42,43 @@
 .sim-sum { display: grid; gap: var(--space-3); padding: var(--space-3); }
 .sim-sum-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .sim-sum-head h3 { margin: 0; font-size: var(--text-lg); min-width: 0; overflow-wrap: anywhere; }
-.sim-sum-head /* the groups drawn on the map (#1290): a square outlined in the colour of the group, a state on the row */
+/* the groups drawn on the map (#1290): a square outlined in the colour of the group, a state on the row */
 .sim-lists { display: grid; gap: var(--space-3); min-width: 0; }
 .sim-swatch.is-square { border-radius: 2px; background: color-mix(in srgb, var(--c) 22%, transparent); border: 2px solid var(--c); }
 .sim-filter { width: 100%; margin-bottom: var(--space-2); }
 .sim-row.is-outdated { background: var(--warning-soft); }
 .sim-row .badge { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .badge.warn { background: var(--warning-soft); color: var(--warning-text); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
-.sim-swatch { width: 14px; height: 14px; }
+.sim-sum-head .sim-swatch { width: 14px; height: 14px; }
+.sim-lists[inert] { opacity: 0.55; }
+.sim-panel-head .sim-new { margin-left: auto; }
+.sim-empty { margin: var(--space-2); }
+/* drawing a group (#1290): an SVG over the canvas with the outlines; while drawing it takes the pointer and the keys */
+.sim-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.sim-overlay.is-drawing { pointer-events: auto; cursor: crosshair; }
+.sim-overlay:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+.sim-outline polygon { fill: color-mix(in srgb, var(--c) 8%, transparent); stroke: var(--c); stroke-width: 1.5; }
+.sim-outline.is-picked polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke-width: 3; }
+.sim-outline text, .sim-draft text { fill: var(--text-primary); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--bg-surface); stroke-width: 3px; }
+.sim-draft polygon, .sim-draft polyline { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
+.sim-draft circle { fill: var(--bg-surface); stroke: var(--accent); stroke-width: 2; }
+.sim-draft circle.is-first { fill: var(--accent); }
+.sim-aim line { stroke: var(--text-primary); stroke-width: 1.5; }
+.sim-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
+.sim-mode .tabs { margin: 0; }
+.sim-mode-status, .sim-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); flex: 1 1 auto; min-width: 0; }
+.sim-mode-status:not(:empty) { padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-md); background: var(--accent-soft); }
+.sim-mode-count { font-variant-numeric: tabular-nums; }
+.sim-mode-status .hint { flex: 1 1 100%; margin: 0; order: 9; }
+.sim-name-field { display: inline-flex; align-items: center; gap: var(--space-2); }
+.sim-name-field input { width: 14rem; max-width: 100%; }
+.sim-name-form .tr-form-error { flex: 1 1 100%; margin: 0; }
+.sim-colours { display: inline-flex; gap: var(--space-1); }
+.sim-colour { position: relative; display: inline-flex; }
+.sim-colour input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sim-colour span { width: 24px; height: 24px; border-radius: 3px; background: var(--c); border: 2px solid var(--bg-surface); box-shadow: 0 0 0 1px var(--border-default); cursor: pointer; }
+.sim-colour input:checked + span { box-shadow: 0 0 0 2px var(--text-primary); }
+.sim-colour input:focus-visible + span { outline: 3px solid var(--border-focus); outline-offset: 3px; }
 .sim-sum p { margin: 0; }
 .sim-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
 .sim-stat { padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface-2); min-width: 0; }

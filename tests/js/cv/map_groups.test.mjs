@@ -7,12 +7,12 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { FILTER_FROM, clusterList, drawnList, loadDrawn, markRows } = await import('../../../src/activelabel/web/static/js/cv/map_groups.js');
+const { FILTER_FROM, GROUP_LIMIT, clusterList, drawnList, loadDrawn, markRows } = await import('../../../src/activelabel/web/static/js/cv/map_groups.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
   'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name', 'groups.outdated_badge': 'Outdated',
-  'groups.ids_only_badge': 'Images only', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
+  'groups.ids_only_badge': 'Images only', 'groups.new': 'New group', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
 }, 'en');
 
 const INFO = { total: 4, clusters: [{ group: 0, size: 3 }, { group: 1, size: 0 }], noise: 1 };
@@ -80,7 +80,7 @@ const GROUPS = [
 
 test('#1290: the drawn groups list their name, images and state, and a row picks the group', () => {
   const picked = [];
-  const panel = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: (s) => picked.push(s) });
+  const panel = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: (s) => picked.push(s), onNew: () => {}, limit: 50 });
   document.body.replaceChildren(panel);
   const rows = [...panel.querySelectorAll('.sim-row')];
   assert.deepEqual(rows.map((r) => r.getAttribute('data-scope')), ['group:g1', 'group:g2', 'group:g3']);
@@ -96,7 +96,7 @@ test('#1290: the drawn groups list their name, images and state, and a row picks
 
 test('#1290: each list keeps its own Tab stop when both are marked', () => {
   const both = document.createElement('div');
-  both.append(clusterList({ projectId: 3, info: INFO, typical: new Map(), onPick: () => {} }), drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {} }));
+  both.append(clusterList({ projectId: 3, info: INFO, typical: new Map(), onPick: () => {} }), drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, onNew: () => {}, limit: 50 }));
   markRows(both, 'group:g2', null);
   const stops = [...both.querySelectorAll('.sim-row-main[tabindex="0"]')].map((b) => b.closest('.sim-row').getAttribute('data-scope'));
   assert.deepEqual(stops, ['cluster:0', 'group:g2']);
@@ -104,7 +104,7 @@ test('#1290: each list keeps its own Tab stop when both are marked', () => {
 
 test('#1290: past FILTER_FROM groups a field filters them by name and the arrows skip the hidden rows', () => {
   const many = Array.from({ length: FILTER_FROM + 1 }, (_, k) => ({ id: `g${k}`, name: k === 3 ? 'Night rain' : `G${k}`, color_index: k, size: 1, status: 'ok' }));
-  const panel = drawnList({ info: { ...INFO, drawn: many }, onPick: () => {} });
+  const panel = drawnList({ info: { ...INFO, drawn: many }, onPick: () => {}, onNew: () => {}, limit: 50 });
   document.body.replaceChildren(panel);
   const field = panel.querySelector('.sim-filter');
   field.value = 'RAIN';
@@ -118,9 +118,21 @@ test('#1290: past FILTER_FROM groups a field filters them by name and the arrows
 test('#1290: the groups are read from the server, and an error leaves the map without them', async () => {
   const real = globalThis.fetch;
   try {
-    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ groups: GROUPS, gone: 2 }) });
-    assert.deepEqual(await loadDrawn(3), { groups: GROUPS, gone: 2 });
+    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ groups: GROUPS, gone: 2, limit: 7 }) });
+    assert.deepEqual(await loadDrawn(3), { groups: GROUPS, gone: 2, limit: 7 });
     globalThis.fetch = async () => ({ ok: false, status: 500, text: async () => '{}' });
-    assert.deepEqual(await loadDrawn(3), { groups: [], gone: 0 });
+    assert.deepEqual(await loadDrawn(3), { groups: [], gone: 0, limit: GROUP_LIMIT });
   } finally { globalThis.fetch = real; }
+});
+
+test('#1290: "New group" draws one, is off at the limit, and the panel without groups says so', () => {
+  let asked = 0;
+  const empty = drawnList({ info: { ...INFO, drawn: [] }, onPick: () => {}, onNew: () => { asked += 1; }, limit: 50 });
+  assert.match(empty.textContent, /No drawn groups\./);
+  assert.equal(empty.querySelector('.sim-rows'), null);
+  empty.querySelector('.sim-new').click();
+  assert.equal(asked, 1);
+  const full = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, onNew: () => {}, limit: 3 });
+  assert.equal(full.querySelector('.sim-new').disabled, true);
+  assert.equal(full.querySelector('.sim-new').title, 'Limit of 3 groups per project.');
 });
