@@ -14,6 +14,7 @@ const { chosenModel, clusterStatusText, modelLabel, modelOptionText, noiseCount,
 const { NO_GROUP, groupColour } = await import('../../../src/activelabel/web/static/js/cv/map_canvas.js');
 
 setMessages({
+  'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'sim.title': 'Similarity map',
   'sim.compute': 'Compute map',
   'sim.recompute': 'Compute again',
@@ -134,10 +135,10 @@ test('a finished map shows its summary, groups and actions', async () => {
   const text = block.node.textContent;
   assert.match(text, /3 images; groups: 2 \(t-SNE\)/);
   assert.match(text, /Outdated/);
-  assert.match(text, /Group 1.*2 images/);
+  assert.match(text, /Cluster 1\s*2/);
   assert.match(text, /Compute again/);
   assert.match(text, /Open in FiftyOne/);
-  assert.equal(block.node.querySelectorAll('.sim-group img')[1].getAttribute('src'), '/api/projects/3/images/c/thumb');
+  assert.equal(block.node.querySelectorAll('.sim-row-thumb')[1].getAttribute('src'), '/api/projects/3/images/c/thumb');
 });
 
 test('without a map the block offers to compute it, and starting posts the request', async () => {
@@ -206,9 +207,10 @@ test('#667: the images without a group have a neutral colour, a row of their own
   assert.deepEqual(seen.at(-1), { ready: true, noise: 1, model: '', total: 3, clusters: [{ group: 0, size: 2, typical: 'a' }] });
   await withApi({ ...DONE, backbone: 'clip_vit_b32' }, () => block.load());
   assert.equal(seen.at(-1).model, 'clip_vit_b32');   // the text search depends on the model of the map (#624)
-  const row = block.node.querySelector('.sim-nogroup');
-  assert.match(row.textContent, /No group.*1 image/);
-  assert.match(row.querySelector('.sim-swatch').getAttribute('style'), /--group-none/);
+  const row = block.node.querySelector('.sim-row[data-scope="none"]');
+  assert.match(row.textContent, /No group\s*1/);
+  assert.equal(row.querySelector('button').getAttribute('aria-label'), 'No group, 1 image');
+  assert.ok(row.querySelector('.sim-swatch').classList.contains('is-hollow'));   // the neutral ring of the images without a group
 });
 
 test('#667: the regroup button appears with a map, is off while the map computes, and Cancel replaces it while regrouping', async () => {

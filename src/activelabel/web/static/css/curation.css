@@ -17,11 +17,25 @@
 /* the tip of the cluster under the pointer (#1289) */
 .sim-tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 12px)); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); box-shadow: var(--shadow-md); font-size: var(--text-xs); white-space: nowrap; pointer-events: none; }
 .sim-tip[hidden] { display: none; }
-.sim-groups { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2); }
-.sim-group { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
-.sim-group img { width: 64px; height: 64px; object-fit: cover; border-radius: var(--radius-sm); background: var(--bg-media); }
+/* the list of the clusters (#1289): one button per row; the cluster picked and the one under the pointer stand out */
+.sim-panel { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); min-width: 0; }
+.sim-panel-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); min-height: 44px; }
+.sim-panel-head h4 { margin: 0; font-size: var(--text-md); }
+.sim-panel-head .count { color: var(--text-secondary); font-size: var(--text-xs); }
+.sim-panel-body { padding: var(--space-2); }
+.sim-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); max-height: 22rem; overflow: auto; }
+.sim-row { display: flex; align-items: center; gap: var(--space-1); border: 1px solid transparent; border-radius: var(--radius-sm); }
+.sim-row:hover { background: var(--bg-hover); }
+.sim-row.is-selected { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.sim-row.is-hover { background: var(--bg-hover); border-color: var(--border-default); }
+.sim-row.is-zero .sim-row-main { color: var(--text-tertiary); }
+.sim-row-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-2); border: 0; background: none; color: inherit; font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
+.sim-row-main:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -2px; }
+.sim-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
+.sim-row.is-selected .sim-row-name { font-weight: var(--weight-semibold); }
+.sim-row-count { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.sim-row-thumb { width: 28px; height: 28px; flex: none; border-radius: var(--radius-xs); object-fit: cover; background: var(--bg-media); }
 .sim-swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-.sim-nogroup { border-style: dashed; }
 .cpair-table { width: 100%; }
 .cpair-table .cpair-shares, .cpair-table thead th:nth-child(2) { text-align: left; white-space: normal; min-width: 16rem; }
 .rg-options { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
