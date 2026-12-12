@@ -2,7 +2,7 @@
 /* The scope of the similarity map (#1288): every image, one cluster of the map, or the images the map left without a
  * cluster. One scope at a time; it filters the grid with `group=` and combines with the other filters. A scope is a
  * string: `all`, `none` or `cluster:N` (N numbered from 0, as the server numbers the clusters). */
-import { NO_GROUP, groupColour } from './similarity.js';
+import { NO_GROUP, groupColour } from './map_canvas.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
 

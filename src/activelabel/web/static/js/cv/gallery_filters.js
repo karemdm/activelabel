@@ -5,7 +5,7 @@
  * version (train, validation, test or the folds) are one more group, when the project has a version; the clusters of
  * the similarity map another (one at a time, #1288), when the project has a map. */
 import { ALL, NONE, scopeChoices, scopeCluster, scopeExists, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
-import { groupColour } from './similarity.js';
+import { groupColour } from './map_canvas.js';
 import { partName } from './names.js';
 import { classColour } from './viewer_labels.js';
 import { el, fill, icon } from '../shell/dom.js';
