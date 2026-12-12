@@ -354,8 +354,9 @@ test('#336: once analysed, "Exclude suggested (N)" is the one primary, "reset" w
     const filled = [...panel.node.querySelectorAll('.btn.primary')];
     assert.deepEqual(filled.map((b) => b.textContent), ['Exclude suggested (2)']);
     assert.equal(panel.node.querySelector('.quiet-danger'), null, 'no red "reset" next to the safe actions');
-    const menu = panel.node.querySelector('.cur-actions .cur-reset');
-    assert.ok(menu && menu.getAttribute('aria-label') === 'More');
+    const reset = panel.node.querySelector('.cur-actions .cur-reset');
+    assert.ok(reset && reset.tagName === 'BUTTON' && reset.classList.contains('danger-outline'));
+    assert.equal(panel.node.querySelector('.cur-actions [aria-label="More"]'), null, 'no "…" menu for one item');
     const next = panel.node.querySelector('[data-act="next-step"]');
     assert.ok(next && !next.classList.contains('primary'));
     next.click();

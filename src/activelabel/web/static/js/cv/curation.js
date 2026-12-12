@@ -19,7 +19,7 @@ import { scopeActions } from './map_actions.js';
 import { uniquenessBlock } from './uniqueness.js';
 import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
-import { confirmDialog, menuButton, once } from '../shell/dialogs.js';
+import { confirmDialog, once } from '../shell/dialogs.js';
 import { add, el, esc, fill, icon, redraw } from '../shell/dom.js';
 import { LOCALE, fmt, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
@@ -312,7 +312,7 @@ function drawNotice(fm) {
   }
 }
 /* the actions of the step, at the top (#336): "Exclude suggested" is the one primary while nothing is selected
-   (a selection has its own primary in the toolbar), the safe ones are outlined and "reset" waits in the "…" menu */
+   (a selection has its own primary in the toolbar), the safe ones are outlined and "reset" (asks first) ends the row */
 function drawActions(fm) {
   const lead = analyzed(fm) && fm.view === 'active' && !fm.grid.selected.size && fm.suggestedCount > 0
     ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'exclude-suggested', onclick: once(() => excludeSuggested(fm)) }, t('cur.exclude_suggested', { n: num(fm.suggestedCount) }))
@@ -320,7 +320,7 @@ function drawActions(fm) {
   /* before the analysis only what works without it is offered (#340) */
   redraw(fm.actionsBar,
     lead, analyzed(fm) ? analyzeBtn(fm, true) : null, fm.openFoBtn, analyzed(fm) ? fm.pullFoBtn : null,
-    analyzed(fm) ? menuButton('more', t('cur.more'), () => [{ label: t('cur.reset'), onclick: () => resetAnalysis(fm) }], 'cur-reset') : null);
+    analyzed(fm) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(fm) }, t('cur.reset')) : null);
   fill(fm.nextBox, analyzed(fm) ? nextStep(t('step.datasets'), () => fm.page.showTab('datasets', true)) : null);
 }
 function drawChips(fm) {

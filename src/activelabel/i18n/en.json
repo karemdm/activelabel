@@ -3609,7 +3609,6 @@
   "ann.review_n_other": "Review {n} pre-annotated images",
   "ann.tile_review_open": "To review: {n}. Opens the Pre-annotate tab",
   "cur.exclude_suggested": "Exclude suggested ({n})",
-  "cur.more": "More curation actions",
   "ts.title": "Text search and zero-shot classification",
   "ts.intro": "With a similarity map made by an image-text model (OpenCLIP or SigLIP), find images by describing what they show, and suggest a class of the project for each image without training. These models read English best.",
   "ts.needs_map": "Compute the similarity map with OpenCLIP or SigLIP first (choose it in Model, above).",
