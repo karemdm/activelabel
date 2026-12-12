@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { labelCheckBlock, isSuspect, suspects, modelLabel, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
+const { labelCheckBlock, isEstimate, isSuspect, suspects, modelLabel, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
 
 setMessages({
   'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
@@ -17,7 +17,7 @@ setMessages({
   'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
   'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
   'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
-  'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
+  'lc.model_auto': 'Automatic', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
 }, 'en');
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -70,7 +70,10 @@ test('the block starts the check with the chosen model and offers out-of-fold on
     await block.load();
     await wait();
     const select = block.node.querySelector('#lc-model');
-    assert.equal(select.value, '2');   // the latest model is chosen
+    assert.equal(select.value, '');   // the automatic mode is chosen
+    select.value = '2';
+    select.dispatchEvent(new window.Event('change'));
+    await wait();
     const fold = block.node.querySelector('#lc-fold');
     assert.equal(fold.disabled, false);
     fold.checked = true;
@@ -106,13 +109,43 @@ test('without folds the out-of-fold box is off, a finished check is summarised a
   });
 });
 
-test('without a saved model the check cannot start and says why', async () => {
-  await withServer({ [`GET ${BASE}/models`]: { models: [] } }, async () => {
+test('without a saved model the check starts in the automatic mode with an empty body', async () => {
+  let state = {};
+  const routes = {
+    [`GET ${BASE}/models`]: { models: [] },
+    [`GET ${BASE}/curation/mistakenness`]: () => state,
+    [`POST ${BASE}/curation/mistakenness`]: () => { state = { status: 'queued', source: 'estimate' }; return state; },
+  };
+  await withServer(routes, async (calls) => {
     const block = labelCheckBlock({ projectId: 4 });
     document.body.append(block.node);
     await block.load();
     assert.match(block.node.textContent, /Save a model first/);
-    assert.ok(block.node.querySelector('#lc-start').disabled);
+    assert.equal(block.node.querySelector('#lc-start').disabled, false);
+    block.node.querySelector('#lc-start').click();
+    await wait();
+    assert.deepEqual(calls.find((c) => c.method === 'POST').body, {});
     block.node.remove();
   });
+});
+
+test('a finished estimate carries the initial-estimate mark and a model check does not', async () => {
+  const scores = { a: { mistakenness: 0.9 } };
+  assert.equal(isEstimate({ source: 'estimate' }), true);
+  assert.equal(isEstimate({ source: 'model' }), false);
+  for (const [source, shown] of [['estimate', true], ['model', false]]) {
+    const routes = {
+      [`GET ${BASE}/models`]: { models: [] },
+      [`GET ${BASE}/curation/mistakenness`]: { status: 'done', source, checked: 1, scores },
+    };
+    await withServer(routes, async () => {
+      const block = labelCheckBlock({ projectId: 4 });
+      document.body.append(block.node);
+      await block.load();
+      await wait();
+      assert.equal(!!block.node.querySelector('#lc-estimate'), shown);
+      assert.match(block.node.textContent, /1 image checked/);
+      block.node.remove();
+    });
+  }
 });
