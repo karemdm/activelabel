@@ -46,10 +46,11 @@ test('changing the task reads its images, then the map and the grid, and keeps t
   const order = [];
   const grid = { selected: new Set(['a', 'b']), setSelected: (ids) => order.push(['selected', ids]) };
   try {
-    const dropped = await changeTask({ projectId: 1, grid, setTask: (k) => order.push(['task', k]), reload: async () => { order.push(['reload']); } }, 5);
+    const env = { projectId: 1, grid, setTask: (k) => order.push(['task', k]), reload: async () => { order.push(['reload']); }, onKept: (n) => order.push(['kept', n]) };
+    const dropped = await changeTask(env, 5);
     assert.equal(dropped, 1);
     assert.ok(server.asked[0].includes('task=5') && server.asked[0].includes('ids_only=true'));
-    assert.deepEqual(order, [['task', 5], ['reload'], ['selected', ['b']]]);
+    assert.deepEqual(order, [['task', 5], ['reload'], ['kept', 1], ['selected', ['b']]]);
   } finally { server.restore(); }
 });
 
@@ -70,6 +71,7 @@ test('the picker lists every task with its images and hides with a single task',
     select.value = '';
     select.dispatchEvent(new window.Event('change'));
     assert.equal(chosen, null);
+    assert.equal(picker.name(), '');
     tasks = [tasks[0]];
     await picker.load();
     assert.equal(picker.node.hidden, true);

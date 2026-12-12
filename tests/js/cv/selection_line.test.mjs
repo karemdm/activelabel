@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { lineText, scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } = await import('../../../src/activelabel/web/static/js/cv/selection_line.js');
+
+setMessages({
+  'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.group_unknown': 'Group',
+  'sel.scope': 'Scope: {scope}.', 'sel.everything': 'every image', 'sel.none': 'Nothing selected.',
+  'sel.from.grid_one': 'Selection: {n} image picked on the grid.', 'sel.from.grid_other': 'Selection: {n} images picked on the grid.',
+  'sel.from.all_other': 'Selection: {n} images, all of this filter.', 'sel.from.suggested_other': 'Selection: {n} images suggested by the analysis.',
+  'sel.from.task_one': 'Selection: {n} image kept when the task changed.', 'sel.from.task_other': 'Selection: {n} images kept when the task changed.',
+  'maptask.dropped_one': '{n} image outside the task left the selection.', 'maptask.dropped_other': '{n} images outside the task left the selection.',
+  'cur.suggested_n_other': '{n} suggested.', 'cur.suggested_none': 'None suggested.',
+}, 'en');
+
+const INFO = { total: 9, clusters: [{ group: 0, size: 5 }], noise: 4, drawn: [{ id: 'g', name: 'Night', color_index: 0, size: 2, status: 'ok' }] };
+
+test('the scope names the task and the cluster or drawn group', () => {
+  assert.equal(scopeLabel('', 'all', INFO), 'every image');
+  assert.equal(scopeLabel('Task 2', 'all', INFO), 'Task 2');
+  assert.equal(scopeLabel('Task 2', 'cluster:0', INFO), 'Task 2 · Cluster 1');
+  assert.equal(scopeLabel('', 'group:g', INFO), 'Night');
+});
+
+test('the line says what is selected and where it came from, in singular or plural', () => {
+  assert.equal(lineText({ scope: 'Cluster 1', n: 0, source: 'grid', dropped: 0 }), 'Scope: Cluster 1. Nothing selected.');
+  assert.equal(lineText({ scope: 'Cluster 1', n: 1, source: 'grid', dropped: 0 }), 'Scope: Cluster 1. Selection: 1 image picked on the grid.');
+  assert.equal(lineText({ scope: 'Task 2', n: 3, source: 'task', dropped: 1 }),
+    'Scope: Task 2. Selection: 3 images kept when the task changed. 1 image outside the task left the selection.');
+});
+
+test('a selection keeps its source until the next one is picked on the grid', () => {
+  const line = selectionLine({ scope: () => 'Task 2' });
+  line.from('task', 2);
+  line.selected(1);
+  assert.equal(line.node.textContent, 'Scope: Task 2. Selection: 1 image kept when the task changed. 2 images outside the task left the selection.');
+  line.selected(2);
+  assert.equal(line.node.textContent, 'Scope: Task 2. Selection: 2 images picked on the grid.');
+  assert.equal(line.node.getAttribute('role'), 'status');
+});
+
+test('selecting every image of the filter or the suggested ones names the source', async () => {
+  const line = selectionLine({ scope: () => 'every image' });
+  const grid = { allIds: async () => ['a', 'b'], setSelected: (ids) => line.selected(ids.length) };
+  await selectAll(grid, line);
+  assert.equal(line.node.textContent, 'Scope: every image. Selection: 2 images, all of this filter.');
+  await selectAll({ ...grid, allIds: async () => null }, line);   // the filter changed meanwhile: nothing happens
+  assert.match(line.node.textContent, /all of this filter/);
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ ids: ['a', 'b', 'c'] }) });
+  try {
+    await selectSuggested(1, grid, line);
+    assert.equal(line.node.textContent, 'Scope: every image. Selection: 3 images suggested by the analysis.');
+  } finally { globalThis.fetch = real; }
+  assert.deepEqual(suggestedIds(['x']), ['x']);
+  assert.deepEqual(suggestedIds(null), []);
+});
