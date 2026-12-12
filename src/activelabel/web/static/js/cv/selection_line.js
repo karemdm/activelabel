@@ -1,0 +1,93 @@
+// @ts-check
+/* The scope and selection line above the grid of the Curation step (#1293): it names what the grid shows (the task
+ * and the cluster or drawn group of the map) and how many images are selected and where they came from (picked on
+ * the grid, every image of the filter, the images the analysis suggests, or the ones kept when the task changed,
+ * with how many left the selection then). It also holds the two ways to select many images at once. */
+import { ALL, scopeName } from './cluster_scope.js';
+import { api } from '../shell/api.js';
+import { el } from '../shell/dom.js';
+import { t, tn } from '../shell/i18n.js';
+import { toast, toastError } from '../shell/toast.js';
+
+/** Where a selection came from: picked on the grid, every image of the filter, the analysis, a change of task. */
+export const SOURCES = ['grid', 'all', 'suggested', 'task'];
+
+/**
+ * The name of what the grid shows.
+ * @param {string} task The name of the task ('' for every task).
+ * @param {string} scope The scope of the map.
+ * @param {import('./cluster_scope.js').ScopeInfo|null} info The sizes on the map (a drawn group is named there).
+ * @returns {string} "Task 2 · Cluster 1", "Cluster 1", "Task 2" or "every image".
+ */
+export function scopeLabel(task, scope, info) {
+  const parts = [task, scope === ALL ? '' : scopeName(scope, info)].filter(Boolean);
+  return parts.length ? parts.join(' · ') : t('sel.everything');
+}
+
+/**
+ * The text of the line.
+ * @param {{scope: string, n: number, source: string, dropped: number}} o What the grid shows, the images selected,
+ *   where they came from and how many left the selection at the last change of task.
+ * @returns {string} The line.
+ */
+export function lineText(o) {
+  const head = t('sel.scope', { scope: o.scope });
+  const chosen = o.n ? tn(`sel.from.${o.source}`, o.n) : t('sel.none');
+  const left = o.source === 'task' && o.dropped ? ` ${tn('maptask.dropped', o.dropped)}` : '';
+  return `${head} ${chosen}${left}`;
+}
+
+/**
+ * The line.
+ * @param {{scope: () => string}} o What the grid shows now (see {@link scopeLabel}).
+ * @returns {{node: HTMLElement, from: (source: string, dropped?: number) => void, selected: (n: number) => void}}
+ *   The line: `from` says where the next selection comes from (else it was picked on the grid), `selected` draws it
+ *   with the images selected now.
+ */
+export function selectionLine(o) {
+  const sl = { o, next: '', dropped: 0, source: 'grid', node: el('p', { class: 'muted sel-line', role: 'status', 'aria-live': 'polite' }) };
+  return {
+    node: sl.node,
+    from: (source, dropped = 0) => { sl.next = source; sl.dropped = dropped; },
+    selected: (n) => {
+      if (sl.next) { sl.source = sl.next; sl.next = ''; } else if (sl.source !== 'grid') { sl.source = 'grid'; sl.dropped = 0; }
+      sl.node.textContent = lineText({ scope: o.scope(), n, source: sl.source, dropped: sl.dropped });
+    },
+  };
+}
+
+/**
+ * Selects every image of the filter of the grid.
+ * @param {{allIds: () => Promise<string[]|null>, setSelected: (ids: string[]) => void}} grid The grid.
+ * @param {{from: (source: string) => void}} line The selection line.
+ */
+export async function selectAll(grid, line) {
+  try {
+    const ids = await grid.allIds();
+    if (ids) { line.from('all'); grid.setSelected(ids); }   // null: the filter changed meanwhile, its selection is dropped
+  } catch (err) { toastError(err); }
+}
+
+/**
+ * The ids of the images the analysis suggests excluding, as the server answers them.
+ * @param {unknown} data The answer (a list, or `{ids}`).
+ * @returns {string[]} The ids.
+ */
+export function suggestedIds(data) {
+  return /** @type {string[]} */ (Array.isArray(data) ? data : (data && /** @type {{ids?: string[]}} */ (data).ids) || []);
+}
+
+/**
+ * Selects the images the analysis suggests excluding.
+ * @param {number} projectId The project.
+ * @param {{setSelected: (ids: string[]) => void}} grid The grid.
+ * @param {{from: (source: string) => void}} line The selection line.
+ */
+export async function selectSuggested(projectId, grid, line) {
+  try {
+    const ids = suggestedIds(await api('GET', `/projects/${projectId}/curation/suggested`));
+    line.from('suggested');
+    grid.setSelected(ids);
+    toast(ids.length ? tn('cur.suggested_n', ids.length) : t('cur.suggested_none'), 'info', 4000);
+  } catch (err) { toastError(err); }
+}
