@@ -260,8 +260,9 @@ export function mapCanvas() {
   return canvas;
 }
 
-/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise, model})` tells the
- *  step whether a map exists, how many images have no group and which model made it. Returns {node, load, ready,
+/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise, model, total, clusters})`
+ *  tells the step whether a map exists, how many images have no group, which model made it, how many images the map
+ *  has and its clusters (`{group, size}`). Returns {node, load, ready,
  *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
  *  (#865); `compute(button)` starts a map as its own button does (the class pairs offer it, #969). */
 export function similarityBlock(page) {
@@ -425,7 +426,7 @@ function draw(fm) {
   const active = isActiveJob(fm.state);
   const regrouping = isActiveJob(fm.cluster);
   const done = hasMap(fm);
-  if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '' });
+  if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [] });
   /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */
   const startBtn = el('button', { type: 'button', class: 'btn', disabled: active || regrouping, onclick: (e) => start(fm, e.currentTarget) },
     done ? t('sim.recompute') : t('sim.compute'));

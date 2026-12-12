@@ -1,0 +1,189 @@
+// @ts-check
+/* The scope of the similarity map (#1288): every image, one cluster of the map, or the images the map left without a
+ * cluster. One scope at a time; it filters the grid with `group=` and combines with the other filters. A scope is a
+ * string: `all`, `none` or `cluster:N` (N numbered from 0, as the server numbers the clusters). */
+import { NO_GROUP, groupColour } from './similarity.js';
+import { el, fill, icon } from '../shell/dom.js';
+import { num, t } from '../shell/i18n.js';
+
+/** Every image of the map. */
+export const ALL = 'all';
+/** The images the map left without a cluster. */
+export const NONE = 'none';
+
+/**
+ * @typedef {{total: number, clusters: {group: number, size: number}[], noise: number}} ScopeInfo
+ *   The sizes on the map: every image, each cluster and the images without a cluster.
+ */
+
+/**
+ * The scope of one cluster.
+ * @param {number} n The cluster, numbered from 0.
+ * @returns {string} The scope.
+ */
+export function clusterScope(n) {
+  return `cluster:${n}`;
+}
+
+/**
+ * The cluster of a scope.
+ * @param {string} scope The scope.
+ * @returns {number|null} The cluster, numbered from 0, or null when the scope is not a cluster.
+ */
+export function scopeCluster(scope) {
+  const found = /^cluster:(\d+)$/.exec(scope || '');
+  return found ? Number(found[1]) : null;
+}
+
+/**
+ * The value of `group=` in the query of the grid.
+ * @param {string} scope The scope.
+ * @returns {number|null} The cluster, -1 for the images without a cluster, or null for every image.
+ */
+export function scopeGroup(scope) {
+  return scope === NONE ? NO_GROUP : scopeCluster(scope);
+}
+
+/**
+ * The sizes on the map, from the state of the similarity map (each image is in one cluster or in none).
+ * @param {{points_count?: number, groups?: {group: number, size: number}[]}|null} state The state, with or without
+ *   its points.
+ * @returns {ScopeInfo} The sizes.
+ */
+export function scopeInfo(state) {
+  const clusters = ((state && state.groups) || []).map((c) => ({ group: c.group, size: c.size }));
+  const total = (state && state.points_count) || 0;
+  return { total, clusters, noise: Math.max(0, total - clusters.reduce((sum, c) => sum + c.size, 0)) };
+}
+
+/**
+ * Whether a scope is still on the map (a new map may have fewer clusters, or no image without one).
+ * @param {string} scope The scope.
+ * @param {ScopeInfo} info The sizes on the map.
+ * @returns {boolean} Whether it can stay.
+ */
+export function scopeExists(scope, info) {
+  if (scope === ALL) return true;
+  if (scope === NONE) return info.noise > 0;
+  const n = scopeCluster(scope);
+  return n != null && info.clusters.some((c) => c.group === n);
+}
+
+/**
+ * The name of a scope as the person reads it.
+ * @param {string} scope The scope.
+ * @returns {string} "Cluster 3", "No group" or "All".
+ */
+export function scopeName(scope) {
+  if (scope === NONE) return t('scope.none');
+  const n = scopeCluster(scope);
+  return n == null ? t('scope.all') : t('scope.cluster', { n: n + 1 });
+}
+
+/**
+ * The images of a scope on the map.
+ * @param {string} scope The scope.
+ * @param {ScopeInfo} info The sizes on the map.
+ * @returns {number} The number of images.
+ */
+export function scopeSize(scope, info) {
+  if (scope === ALL) return info.total;
+  if (scope === NONE) return info.noise;
+  const found = info.clusters.find((c) => c.group === scopeCluster(scope));
+  return found ? found.size : 0;
+}
+
+/**
+ * The scopes a person can pick, in the order of the list: every image, the clusters, then the images without a cluster
+ * (only when there are some).
+ * @param {ScopeInfo} info The sizes on the map.
+ * @returns {{value: string, label: string, count: number, kind: string}[]} The scopes, with their sizes.
+ */
+export function scopeChoices(info) {
+  const choice = (value, kind) => ({ value, label: scopeName(value), count: scopeSize(value, info), kind });
+  return [
+    choice(ALL, 'all'),
+    ...info.clusters.map((c) => choice(clusterScope(c.group), 'cluster')),
+    ...(info.noise > 0 ? [choice(NONE, 'none')] : []),
+  ];
+}
+
+/**
+ * The swatch of a scope: the colour of its cluster, a hollow dot for the images without a cluster.
+ * @param {string} scope The scope.
+ * @returns {HTMLElement|null} The swatch, or null for every image.
+ */
+export function scopeSwatch(scope) {
+  if (scope === ALL) return null;
+  if (scope === NONE) return el('span', { class: 'sim-swatch is-hollow', 'aria-hidden': 'true' });
+  return el('span', { class: 'sim-swatch', style: `background:${groupColour(scopeCluster(scope) ?? 0)}`, 'aria-hidden': 'true' });
+}
+
+/**
+ * The select of the scope: every image, the clusters (an option group) and the images without a cluster.
+ * @param {{id: string, info: ScopeInfo, scope: string, onChange: (scope: string) => void}} o Its id, the sizes on the
+ *   map, the scope in use and what runs when another is picked.
+ * @returns {HTMLSelectElement} The select.
+ */
+export function scopeSelect(o) {
+  const option = (c) => el('option', { value: c.value, selected: c.value === o.scope }, `${c.label} (${num(c.count)})`);
+  const choices = scopeChoices(o.info);
+  const clusters = choices.filter((c) => c.kind === 'cluster');
+  return /** @type {HTMLSelectElement} */ (el('select', { id: o.id, onchange: (e) => o.onChange(e.target.value) },
+    ...choices.filter((c) => c.kind === 'all').map(option),
+    clusters.length ? el('optgroup', { label: t('scope.clusters') }, ...clusters.map(option)) : null,
+    ...choices.filter((c) => c.kind === 'none').map(option)));
+}
+
+/**
+ * The chip of the scope in use, with its × (also Delete or Backspace on the ×).
+ * @param {string} scope The scope (not every image).
+ * @param {() => void} onRemove What the × does.
+ * @returns {HTMLElement} The chip.
+ */
+export function scopeChip(scope, onRemove) {
+  const name = scopeName(scope);
+  const remove = (e) => { if (e.type === 'click' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); onRemove(); } };
+  return el('span', { class: 'chip filter-chip', 'data-scope': scope }, scopeSwatch(scope), name,
+    el('button', { type: 'button', class: 'chip-x', 'aria-label': t('scope.remove', { name }), title: t('scope.remove', { name }), onclick: remove, onkeydown: remove }, icon('close', 14)));
+}
+
+/**
+ * The scope line of the Curation step: the select, the chip of the scope in use and how many images the grid shows.
+ * Hidden without a map.
+ * @param {{id: string, onChange: (scope: string) => void}} o The id of the select and what runs when the scope changes
+ *   (the step keeps the scope and draws the line again).
+ * @returns {{node: HTMLElement, draw: (info: ScopeInfo, scope: string) => void, shown: (n: number|null) => void}} The
+ *   line: `draw` with the sizes on the map and the scope in use, `shown` with the images the grid has now.
+ */
+export function scopeRow(o) {
+  const fm = { o, info: /** @type {ScopeInfo} */ ({ total: 0, clusters: [], noise: 0 }), scope: ALL, n: /** @type {number|null} */ (null) };
+  fm.status = el('span', { class: 'scope-total', role: 'status' });
+  fm.node = el('div', { class: 'cur-scope', hidden: true });
+  return {
+    node: fm.node,
+    draw: (info, scope) => { fm.info = info; fm.scope = scope; drawRow(fm); },
+    shown: (n) => { fm.n = n; drawTotal(fm); },
+  };
+}
+
+function drawRow(fm) {
+  const had = document.activeElement && fm.node.contains(document.activeElement);
+  fm.node.hidden = fm.info.total === 0;
+  const select = scopeSelect({ id: fm.o.id, info: fm.info, scope: fm.scope, onChange: fm.o.onChange });
+  fill(fm.node,
+    el('label', { class: 'sim-scope', for: fm.o.id }, t('scope.label'), select),
+    fm.scope === ALL ? null : scopeChip(fm.scope, () => { fm.o.onChange(ALL); focusSelect(fm); }),
+    fm.status);
+  drawTotal(fm);
+  if (had) focusSelect(fm);
+}
+
+function drawTotal(fm) {
+  fm.status.textContent = fm.scope === ALL || fm.n == null ? '' : t('scope.total', { n: num(fm.n), total: num(fm.info.total) });
+}
+
+function focusSelect(fm) {
+  const select = fm.node.querySelector('select');
+  if (select) select.focus();
+}
