@@ -1,4 +1,4 @@
-"""HTTP API of the groups drawn on the similarity map (#1290): list, create, change and delete them."""
+"""HTTP API of the groups drawn on the similarity map (#1290): list, create, change, sum up, delete them."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from pydantic import BaseModel
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import drawn_groups
 from activelabel.curation.similarity import job as similarity_job
+from activelabel.curation.similarity import summary as map_summary
+from activelabel.labels.model import load_annotations_readonly
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -155,6 +157,38 @@ def change_group(
         return store.change(group_id, version, **body.model_dump(), points=points)
     except (CodedError, drawn_groups.GroupNotFound) as exc:
         raise _refused(exc) from exc
+
+
+@router.get("/projects/{project_id}/curation/groups/{group_id}/summary")
+def group_summary_of(project_id: int, group_id: str, state: AppState = STATE) -> dict[str, Any]:
+    """The summary of a drawn group, as the one of a cluster, with the clusters its images come from.
+
+    Args:
+        project_id: Id of the project.
+        group_id: The group.
+        state: The shared state of the application.
+
+    Returns:
+        The summary (see :func:`activelabel.curation.similarity.summary.group_summary`) with ``id`` and
+        ``typical_image`` (``{id, name, status, width, height}`` of the typical image, for the lightbox; None
+        without one).
+
+    Raises:
+        ApiError: 404 ``group_not_found``.
+    """
+    project = state.project(project_id)
+    project_dir = state.store.dir(project_id)
+    try:
+        group = drawn_groups.GroupStore(project_dir).get(group_id)
+    except drawn_groups.GroupNotFound as exc:
+        raise _refused(exc) from exc
+    data = similarity_job.state(state.runner, project_dir, set())
+    active = {r.id for r in state.manifest(project_id).active()}
+    annotations = load_annotations_readonly(project_dir)
+    found = map_summary.group_summary(data, group.ids, active, annotations, project.task)
+    record = state.manifest(project_id).load().get(found["typical"] or "")
+    image = {k: getattr(record, k) for k in ("id", "name", "status", "width", "height")} if record else None
+    return {"id": group.id, **found, "typical_image": image}
 
 
 @router.post("/projects/{project_id}/curation/groups/keep-all")

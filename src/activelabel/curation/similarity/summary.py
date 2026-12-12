@@ -1,4 +1,7 @@
-"""Summary of one cluster of the similarity map (#1289): its size, its annotations and a few of its images.
+"""Summary of one cluster of the similarity map (#1289), or of a group drawn on it (#1290).
+
+Its size, its annotations and a few of its images; a drawn group also says which clusters its images
+come from.
 
 Worked out from the saved map (``points``: ids, 2-D positions and groups) and the annotations, over the active
 images only. The mix of classes counts images in a classification project (one class each) and objects in the
@@ -73,6 +76,20 @@ def typical_image(data: dict[str, Any], group: int, found: Members) -> str | Non
     saved = next((g.get("typical") for g in data.get("groups") or [] if g.get("group") == group), None)
     if saved in found.ids:
         return str(saved)
+    return central(found)
+
+
+def central(found: Members) -> str | None:
+    """The image closest to the centre of some images on the map.
+
+    Args:
+        found: The images and their positions.
+
+    Returns:
+        Its id; None without images.
+    """
+    if not found.ids:
+        return None
     cx = sum(x for x, _ in found.xy) / len(found.xy)
     cy = sum(y for _, y in found.xy) / len(found.xy)
     closest = min(
@@ -177,22 +194,72 @@ def cluster_summary(
         active images, ``annotated`` the fraction of the cluster with a reviewed label.
     """
     found = members(data, group, active)
-    images = annotations.images if annotations else {}
-    labels = {i: reviewed(images.get(i, [])) for i in found.ids}
-    size = len(found.ids)
     typical = typical_image(data, group, found)
+    return {"group": group, **_summary(found.ids, typical, active, annotations, task)}
+
+
+def group_summary(
+    data: dict[str, Any], ids: list[str], active: set[str], annotations: AnnotationSet | None, task: Task
+) -> dict[str, Any]:
+    """The summary of a group drawn on the map, as the one of a cluster, with the clusters of its images.
+
+    Args:
+        data: The saved state of the map (``points``).
+        ids: The images of the group.
+        active: Ids of the active images of the project.
+        annotations: The annotations of the project (None: none yet).
+        task: The task of the project.
+
+    Returns:
+        ``{"size", "share", "annotated", "typical", "sample", "origin"}`` plus ``mix`` or ``values`` (see
+        :func:`cluster_summary`), over the active images of the group. ``typical`` is the image closest to
+        their centre on the map; ``origin`` lists ``{"group", "count"}``, the clusters of the map (``-1``:
+        none) with the images of the group in each, the largest first. Images not on the map count in
+        ``size`` only.
+    """
+    wanted = {str(i) for i in ids} & active
+    points = data.get("points") or {}
+    rows = zip(points.get("ids") or [], points.get("xy") or [], points.get("group") or [], strict=False)
+    on_map = [(str(i), (float(p[0]), float(p[1])), int(g)) for i, p, g in rows if str(i) in wanted]
+    found = Members([i for i, _, _ in on_map], [p for _, p, _ in on_map])
+    seen = set(found.ids)
+    every = found.ids + sorted(wanted - seen)
+    origin = Counter(g for _, _, g in on_map)
+    out = _summary(every, central(found), active, annotations, task)
+    ranked = sorted(origin.items(), key=lambda kv: (-kv[1], kv[0]))
+    out["origin"] = [{"group": g, "count": n} for g, n in ranked]
+    return out
+
+
+def _summary(
+    ids: list[str], typical: str | None, active: set[str], annotations: AnnotationSet | None, task: Task
+) -> dict[str, Any]:
+    """The numbers, labels and images of a summary.
+
+    Args:
+        ids: The active images summed up, in the order of the map.
+        typical: The image that stands for them.
+        active: Ids of the active images of the project.
+        annotations: The annotations of the project (None: none yet).
+        task: The task of the project.
+
+    Returns:
+        See :func:`cluster_summary` (without ``group``).
+    """
+    images = annotations.images if annotations else {}
+    labels = {i: reviewed(images.get(i, [])) for i in ids}
+    size = len(ids)
     out: dict[str, Any] = {
-        "group": group,
         "size": size,
         "share": size / len(active) if active else 0.0,
-        "annotated": sum(1 for i in found.ids if labels[i]) / size if size else 0.0,
+        "annotated": sum(1 for i in ids if labels[i]) / size if size else 0.0,
         "typical": typical,
-        "sample": sample_ids(found.ids, typical),
+        "sample": sample_ids(ids, typical),
     }
     if task is Task.REGRESSION:
-        out["values"] = value_ranges(labels, found.ids, annotations.classes if annotations else [])
+        out["values"] = value_ranges(labels, ids, annotations.classes if annotations else [])
     else:
-        out["mix"] = class_mix(task, labels, found.ids)
+        out["mix"] = class_mix(task, labels, ids)
     return out
 
 

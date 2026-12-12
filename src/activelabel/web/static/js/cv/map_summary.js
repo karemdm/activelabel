@@ -1,8 +1,9 @@
 // @ts-check
 /* The summary beside the similarity map (#1289): the cluster picked (its size, share of the dataset, annotated
  * share, class mix or range of values, typical image and a few images) with the way to its images; without a pick,
- * the whole map. Each cluster is read from the server once per version of the points of the map. */
-import { ALL, drawnOf, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
+ * the whole map. A drawn group (#1290) says the same and the clusters its images come from. Each cluster is read
+ * from the server once per version of the points of the map; a group, once per version of it. */
+import { ALL, NONE, clusterScope, drawnOf, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
 import { groupColour } from './map_canvas.js';
 import { api } from '../shell/api.js';
 import { el, fill } from '../shell/dom.js';
@@ -21,18 +22,28 @@ export function summaryPanel(o) {
   return { node: sm.node, show: (scope, info, version) => show(sm, scope, info, version) };
 }
 
-/** Draws the whole map at once; a cluster is drawn when its summary is read (an older answer is dropped). */
+/** The key of what the panel shows: a group changes when renamed, coloured or drawn again. */
+function keyOf(scope, info, version) {
+  if (scope === ALL) return `${version}|${scope}|${info.total}|${info.noise}`;
+  const g = drawnOf(scope, info);
+  return g ? `${version}|${scope}|${g.name}|${g.color_index}|${g.status}|${g.size}|${(g.ids || []).join(',')}` : `${version}|${scope}`;
+}
+
+/** Draws the whole map at once; a cluster is drawn when its summary is read (an older answer is dropped); a group
+ *  shows its numbers at once, then the rest of its summary when it is read. */
 async function show(sm, scope, info, version) {
-  const key = scope === ALL ? `${version}|${scope}|${info.total}|${info.noise}` : `${version}|${scope}`;
+  const key = keyOf(scope, info, version);
   if (key === sm.key) return;   // drawn already (the map is drawn again as the pointer moves)
-  if (scope === ALL) { sm.key = key; fill(sm.node, wholeMap(info)); return; }
-  const drawn = drawnOf(scope, info);
-  if (drawn) { sm.key = ''; fill(sm.node, drawnSummary(sm.o, scope, info)); return; }
   sm.key = key;
+  if (scope === ALL) { fill(sm.node, wholeMap(info)); return; }
+  const drawn = drawnOf(scope, info);
+  if (drawn) fill(sm.node, drawnSummary(sm.o, scope, info));
+  const path = drawn ? `/curation/groups/${encodeURIComponent(drawn.id)}/summary` : `/curation/similarity/clusters/${scopeGroup(scope)}`;
   try {
-    const data = await api('GET', `/projects/${sm.o.projectId}/curation/similarity/clusters/${scopeGroup(scope)}`);
+    const data = await api('GET', `/projects/${sm.o.projectId}${path}`);
     if (sm.key !== key) return;
-    fill(sm.node, data && data.ready ? clusterSummary(sm.o, scope, data) : null);
+    if (drawn) fill(sm.node, drawnSummary(sm.o, scope, info, data));
+    else fill(sm.node, data && data.ready ? clusterSummary(sm.o, scope, data) : null);
   } catch (err) {
     if (sm.key === key) sm.key = '';   // read again next time
     if (err.status !== 404) toastError(err);   // 404: the cluster left the map, the step says so
@@ -52,19 +63,36 @@ export function wholeMap(info) {
 }
 
 /**
- * The summary of a drawn group: its images and their share of the map.
- * @param {{onView: (scope: string) => void}} o What "View the N images" does.
+ * The summary of a drawn group: its images and their share of the map; once read from the server, also the share
+ * annotated, the clusters its images come from, the class mix or the values, its typical image and a few images.
+ * @param {{onView: (scope: string) => void, onOpen?: (image: object) => void, projectId?: number}} o What the
+ *   buttons do.
  * @param {string} scope The scope of the group.
  * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map, with the group.
+ * @param {any} [data] The summary the server worked out (none yet: the numbers the list has).
  * @returns {HTMLElement} The content of the panel.
  */
-export function drawnSummary(o, scope, info) {
-  const size = drawnOf(scope, info)?.size ?? 0;
+export function drawnSummary(o, scope, info, data = null) {
+  const group = drawnOf(scope, info);
+  const size = data ? data.size : group?.size ?? 0;
+  const numbers = [[t('sim.sum.images'), num(size)], [t('sim.sum.share'), pct(data ? data.share : info.total ? size / info.total : 0)]];
+  if (data) numbers.push([t('sim.sum.annotated'), pct(data.annotated)]);
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, scopeSwatch(scope, info), el('h3', { id: 'sim-sum-title' }, scopeName(scope, info))),
-    stats([[t('sim.sum.images'), num(size)], [t('sim.sum.share'), pct(info.total ? size / info.total : 0)]]),
+    stats(numbers),
+    ...(data ? [origin(data.origin || [], info), ...details(o, data, groupColour(group?.color_index ?? 0), t('sim.sum.typical_help_group'))] : []),
     el('div', { class: 'sim-sum-actions' },
       el('button', { type: 'button', class: 'btn primary', disabled: !size, onclick: () => o.onView(scope) }, tn('sim.sum.view', size))));
+}
+
+/** The clusters the images of a group come from, the largest first. */
+function origin(from, info) {
+  if (!from.length) return null;
+  return el('div', null, el('h4', null, t('sim.sum.from')),
+    el('ul', { class: 'sim-from' }, ...from.map((f) => {
+      const scope = f.group < 0 ? NONE : clusterScope(f.group);
+      return el('li', null, scopeSwatch(scope, info), el('span', null, scopeName(scope)), el('span', { class: 'muted' }, num(f.count)));
+    })));
 }
 
 /**
@@ -79,12 +107,19 @@ export function clusterSummary(o, scope, data) {
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, scopeSwatch(scope), el('h3', { id: 'sim-sum-title' }, scopeName(scope))),
     stats([[t('sim.sum.images'), num(data.size)], [t('sim.sum.share'), pct(data.share)], [t('sim.sum.annotated'), pct(data.annotated)]]),
-    data.values ? valueRanges(data.values) : classMix(data.mix, colour),
-    typicalImage(o, data.typical_image),
-    data.sample && data.sample.length ? el('div', null, el('h4', null, t('sim.sum.sample')),
-      el('div', { class: 'sim-strip', 'aria-hidden': 'true' }, ...data.sample.map((id) => el('span', null, thumb(o.projectId, id))))) : null,
+    ...details(o, data, colour, t('sim.sum.typical_help')),
     el('div', { class: 'sim-sum-actions' },
       el('button', { type: 'button', class: 'btn primary', disabled: !data.size, onclick: () => o.onView(scope) }, tn('sim.sum.view', data.size))));
+}
+
+/** The class mix or the values, the typical image and a few images of a summary. */
+function details(o, data, colour, typicalHelp) {
+  return [
+    data.values ? valueRanges(data.values) : classMix(data.mix, colour),
+    typicalImage(o, data.typical_image, typicalHelp),
+    data.sample && data.sample.length ? el('div', null, el('h4', null, t('sim.sum.sample')),
+      el('div', { class: 'sim-strip', 'aria-hidden': 'true' }, ...data.sample.map((id) => el('span', null, thumb(o.projectId, id))))) : null,
+  ];
 }
 
 /** A share as a percentage with one decimal at most. */
@@ -127,14 +162,14 @@ function valueRanges(values) {
       t('sim.sum.range', { min: nf1.format(v.min), mean: nf1.format(v.mean), max: nf1.format(v.max) })))));
 }
 
-/** The typical image, which opens in the lightbox. */
-function typicalImage(o, image) {
+/** The typical image, which opens in the lightbox, and how it was chosen. */
+function typicalImage(o, image, help) {
   if (!image) return null;
   return el('div', null, el('h4', null, t('sim.sum.typical')),
     el('div', { class: 'sim-typical' },
       el('button', { type: 'button', class: 'thumb-img', 'aria-label': t('sim.sum.open_typical', { name: image.name }), onclick: () => o.onOpen(image) },
         thumb(o.projectId, image.id)),
-      el('p', null, el('span', { class: 'thumb-name' }, image.name), t('sim.sum.typical_help'))));
+      el('p', null, el('span', { class: 'thumb-name' }, image.name), help)));
 }
 
 /** A decorative thumbnail. */

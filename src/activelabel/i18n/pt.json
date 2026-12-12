@@ -3268,6 +3268,8 @@
   "sim.sum.share": "Do dataset",
   "sim.sum.typical": "Imagem típica",
   "sim.sum.typical_help": "A mais próxima do centro do cluster.",
+  "sim.sum.from": "Vem de",
+  "sim.sum.typical_help_group": "A mais próxima do centro do grupo.",
   "sim.sum.values": "Valores",
   "sim.sum.view_one": "Ver a {n} imagem",
   "sim.sum.view_other": "Ver as {n} imagens",

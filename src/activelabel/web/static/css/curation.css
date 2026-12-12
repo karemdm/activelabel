@@ -53,6 +53,9 @@
 .sim-row .badge { flex: none; display: inline-flex; align-items: center; gap: 2px; }
 .badge.warn { background: var(--warning-soft); color: var(--warning-text); border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
 .sim-sum-head .sim-swatch { width: 14px; height: 14px; }
+.sim-from { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+.sim-from li { display: flex; align-items: center; gap: var(--space-2); }
+.sim-from .muted { margin-left: auto; }
 .sim-lists[inert] { opacity: 0.55; }
 .sim-panel-head .sim-new { margin-left: auto; }
 .sim-drawn .sim-row { flex-wrap: wrap; }
