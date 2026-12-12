@@ -109,6 +109,13 @@ test('#667, #1288: the step sorts and filters the grid by uniqueness and by the 
     assert.equal(last().group, '-1');
     assert.equal(last().sort, 'uniqueness_desc');   // the scope combines with the other filters
     assert.ok(panel.node.querySelector('.cur-scope .filter-chip'));
+    const bar = panel.node.querySelector('.sim-tools #sim-scope');
+    assert.equal(bar.value, 'none', 'the bar of the map shows the same scope');
+    bar.value = 'cluster:0';
+    bar.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.equal(last().group, '0');
+    assert.equal(panel.node.querySelector('#cur-scope').value, 'cluster:0');
     panel.node.querySelector('.cur-scope .chip-x').click();
     await wait();
     assert.equal(panel.node.querySelector('.cur-scope .filter-chip'), null);
