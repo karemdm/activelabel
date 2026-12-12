@@ -1,60 +1,22 @@
 // @ts-check
 /* Drawing a group on the similarity map (#1290): a polygon marked point by point over the map (a click, or the arrow
  * keys and Space), closed on its first point, with a double click or Enter; the images inside it (even-odd rule, as
- * the server counts them) stand out while it grows. A name and a colour then save it. The outlines of the groups
- * drawn are shown on an SVG laid over the canvas of the map. */
-import { GROUP_COLOURS, groupColour, mapPoint, mapPosition } from './map_canvas.js';
+ * the server counts them) stand out while it grows. A name and a colour then save it. The same SVG laid over the
+ * canvas shows the outlines of the groups (map_outline.js) and edits one (map_edit.js). */
+import { GROUP_COLOURS, groupColour } from './map_canvas.js';
+import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg } from './map_outline.js';
+import { editDown, editKey, editMove, editUp, paintEdit, startEdit } from './map_edit.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { returnFocus } from '../shell/dialogs.js';
 import { toast, toastError } from '../shell/toast.js';
 
-export const MIN_POINTS = 3;     // corners of an outline
 export const NAME_MAX = 60;      // characters of a name
-export const LABELS_UP_TO = 3;   // more groups than this: only the picked one has its name on the map
-const VIEW = 400;                // the side of the overlay, as the square the map is laid out on
 const CLOSE_PX = 10;             // a click this close to the first point closes the outline (CSS pixels)
 const STEP = 0.01;               // an arrow key moves the aim this much (Shift: BIG_STEP)
 const BIG_STEP = 0.05;
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** @typedef {import('./cluster_scope.js').DrawnInfo} DrawnGroup */
-
-/**
- * Whether a point is inside an outline, by the even-odd rule (where the outline crosses itself, the area crossed
- * twice is outside), as the server works it out.
- * @param {number[][]} polygon The corners of the outline.
- * @param {number} x The point.
- * @param {number} y The point.
- * @returns {boolean} True inside.
- */
-export function insidePolygon(polygon, x, y) {
-  let found = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
-    const [xi, yi] = polygon[i];
-    const [xj, yj] = polygon[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) found = !found;
-  }
-  return found;
-}
-
-/**
- * The images of the map inside an outline (every point, not the sample drawn).
- * @param {{ids?: string[], xy?: number[][]}|null} points The points of the map.
- * @param {number[][]} polygon The corners of the outline.
- * @returns {string[]} Their ids, in the order of the map (none below MIN_POINTS corners).
- */
-export function idsInside(points, polygon) {
-  if (polygon.length < MIN_POINTS) return [];
-  const xs = polygon.map((p) => p[0]);
-  const ys = polygon.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const xy = (points && points.xy) || [];
-  return ((points && points.ids) || []).filter((_, i) => {
-    const p = xy[i];
-    return !!p && p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 && insidePolygon(polygon, p[0], p[1]);
-  });
-}
 
 /**
  * The name offered for a new group: "Group N", N the first number from the count of groups + 1 not taken.
@@ -96,61 +58,36 @@ export function nameProblem(name, groups, id = '') {
   return '';
 }
 
-/** An SVG element (attributes left out when null). */
-function svg(tag, attrs = {}, ...kids) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) node.setAttribute(k, String(v));
-  node.append(...kids.filter((k) => k != null));
-  return node;
-}
-
-/** A point of the map on the overlay. */
-const onView = (p) => mapPosition(p, VIEW);
-
-/** The `points` attribute of a polygon or polyline. */
-const pathOf = (pts) => pts.map((p) => onView(p).map((v) => v.toFixed(1)).join(',')).join(' ');
-
 /**
- * The outlines of the groups drawn, for the overlay: the groups with an outline on this map, each in its colour,
- * the picked one stronger; every name when there are a few groups, else only the picked one's.
- * @param {DrawnGroup[]} groups The groups of the project.
- * @param {string} pickedId The group picked ('' for none).
- * @returns {SVGElement} The outlines.
- */
-export function groupOutlines(groups, pickedId) {
-  const named = groups.length <= LABELS_UP_TO;
-  const shown = groups.filter((g) => g.status === 'ok' && (g.polygon || []).length >= MIN_POINTS);
-  return svg('g', { class: 'sim-outlines' }, ...shown.map((g) => {
-    const picked = g.id === pickedId;
-    const [x, y] = onView(/** @type {number[][]} */ (g.polygon).reduce((top, p) => (p[1] > top[1] ? p : top)));
-    return svg('g', { class: `sim-outline${picked ? ' is-picked' : ''}`, style: `--c:${groupColour(g.color_index)}`, 'data-group': g.id },
-      svg('polygon', { points: pathOf(/** @type {number[][]} */ (g.polygon)) }),
-      named || picked ? svg('text', { x: x.toFixed(1), y: Math.max(14, y - 6).toFixed(1), 'text-anchor': 'middle' }, g.name) : null);
-  }));
-}
-
-/**
- * The drawing of a group over the map.
+ * The drawing of a group over the map, and the editing of the outline of one.
  * @param {{points: () => *, groups: () => DrawnGroup[], limit: () => number,
  *   onDraft: () => void, onSave: (body: {name: string, color_index: number, polygon: number[][]}) => Promise<*>,
+ *   onSaveOutline: (group: DrawnGroup, polygon: number[][]) => Promise<*>, onChanged: (id: string) => void,
  *   onMode: (on: boolean) => void}} o The points of the map, its groups and the most a project has, what draws the
- *   map again (the images inside the outline changed), what saves a new group (rejects with the error of the server)
- *   and what happens when the drawing starts or ends.
- * @returns {{bar: HTMLElement, overlay: SVGSVGElement, start: () => void, cancel: (why?: string) => void,
- *   active: () => boolean, allow: (on: boolean) => void, draft: () => Set<string>|null,
- *   outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode (its buttons), the SVG to lay
- *   over the canvas, how to start and cancel a drawing, whether one is on, whether one may start (not while the map
- *   is computed), the images inside the outline being drawn and how to show the outlines of the groups.
+ *   map again (the images inside the outline changed), what saves a new group and a new outline of a group (both
+ *   reject with the error of the server), what follows a group changed and what happens when a drawing or an
+ *   editing starts or ends.
+ * @returns {{bar: HTMLElement, overlay: SVGSVGElement, start: () => void, edit: (group: DrawnGroup) => void,
+ *   cancel: (why?: string) => void, active: () => boolean, allow: (on: boolean) => void,
+ *   draft: () => Set<string>|null, outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode
+ *   (its buttons), the SVG to lay over the canvas, how to start a drawing, edit the outline of a group and cancel
+ *   either, whether one is on, whether one may start (not while the map is computed), the images inside the outline
+ *   being drawn and how to show the outlines of the groups.
  */
 export function drawTool(o) {
-  const dw = { o, mode: '', pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, from: null };
+  const dw = { o, mode: '', pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, from: null, group: null };
+  dw.api = { enter: (mode, label) => enter(dw, mode, label), cancel: (why, refocus) => cancel(dw, why, refocus), changed: () => { setInside(dw); paint(dw); }, paint: () => paint(dw) };
   dw.outlines = svg('g');
   dw.layer = svg('g', { class: 'sim-draft' });
   dw.overlay = /** @type {SVGSVGElement} */ (/** @type {unknown} */ (svg('svg', { class: 'sim-overlay', viewBox: `0 0 ${VIEW} ${VIEW}`, 'aria-hidden': 'true' }, dw.outlines, dw.layer)));
-  dw.overlay.addEventListener('pointermove', (e) => { if (dw.mode === 'draw') { dw.aim = pointerAt(dw, e); paint(dw); } });
+  dw.overlay.addEventListener('pointerdown', (e) => { if (dw.mode === 'edit') editDown(dw, e); });
+  dw.overlay.addEventListener('pointermove', (e) => {
+    if (dw.mode === 'draw') { dw.aim = pointerOn(dw.overlay, e); paint(dw); } else if (dw.mode === 'edit') editMove(dw, e);
+  });
+  for (const type of ['pointerup', 'pointercancel']) dw.overlay.addEventListener(type, () => { if (dw.mode === 'edit') editUp(dw); });
   dw.overlay.addEventListener('click', (e) => onClick(dw, e));
   dw.overlay.addEventListener('dblclick', (e) => { e.preventDefault(); if (dw.mode === 'draw') finish(dw); });
-  dw.overlay.addEventListener('keydown', (e) => onKey(dw, e));
+  dw.overlay.addEventListener('keydown', (e) => (dw.mode === 'edit' ? editKey(dw, e) : onKey(dw, e)));
   dw.select = el('button', { type: 'button', class: 'tab active', 'aria-pressed': 'true', onclick: () => cancel(dw) }, t('groups.select'));
   dw.drawBtn = el('button', { type: 'button', class: 'tab', 'aria-pressed': 'false', onclick: () => start(dw) }, t('groups.draw'));
   dw.status = el('div', { class: 'sim-mode-status' });
@@ -158,9 +95,10 @@ export function drawTool(o) {
     el('div', { class: 'tabs', role: 'group', 'aria-label': t('groups.mode') }, dw.select, dw.drawBtn), dw.status);
   return {
     bar: dw.bar, overlay: dw.overlay, start: () => start(dw), cancel: (why) => cancel(dw, why), active: () => !!dw.mode,
+    edit: (group) => { if (!dw.mode && dw.allowed) startEdit(dw, group); },
     allow: (on) => { dw.allowed = on; dw.drawBtn.disabled = !on && !dw.mode; },
     draft: () => (dw.mode ? dw.insideSet : null),
-    outline: (groups, pickedId) => fill(dw.outlines, groupOutlines(groups, dw.mode ? '' : pickedId)),
+    outline: (groups, pickedId) => fill(dw.outlines, groupOutlines(groups.filter((g) => !dw.mode || g.id !== dw.group?.id), dw.mode ? '' : pickedId)),
   };
 }
 
@@ -168,28 +106,37 @@ export function drawTool(o) {
 function start(dw) {
   if (dw.mode || !dw.allowed) return;
   if (dw.o.groups().length >= dw.o.limit()) { toast(t('error.group_limit', { max: num(dw.o.limit()) }), 'error', 6000); return; }
-  dw.from = document.activeElement;
-  dw.mode = 'draw';
   dw.pts = [];
   dw.aim = [0.5, 0.5];
+  dw.group = null;
+  enter(dw, 'draw', t('groups.drawing'));
+  drawStatus(dw);
+  pressMode(dw, true);
   setInside(dw);
+  paint(dw);
+}
+
+/** Turns a mode on: the overlay takes the pointer and the keys (its keys are told in the bar, #sim-draw-keys). */
+function enter(dw, mode, label) {
+  dw.from = document.activeElement;
+  dw.mode = mode;
   dw.overlay.classList.add('is-drawing');
   dw.overlay.removeAttribute('aria-hidden');
   dw.overlay.setAttribute('tabindex', '0');
   dw.overlay.setAttribute('role', 'application');
-  dw.overlay.setAttribute('aria-label', t('groups.drawing'));
+  dw.overlay.setAttribute('aria-label', label);
   dw.overlay.setAttribute('aria-describedby', 'sim-draw-keys');
-  drawStatus(dw);
-  paint(dw);
   dw.o.onMode(true);
   dw.overlay.focus();
 }
 
-/** Ends the drawing (nothing is saved); `why` is said in a toast (the map changed under the drawing). */
-function cancel(dw, why = '') {
+/** Ends the drawing or the editing (nothing is saved); `why` is said in a toast (the map changed under it). The focus
+ *  goes back where it was, unless `refocus` is false (what follows puts it elsewhere). */
+function cancel(dw, why = '', refocus = true) {
   if (!dw.mode) return;
   dw.mode = '';
   dw.pts = [];
+  dw.group = null;
   setInside(dw);
   dw.overlay.classList.remove('is-drawing');
   dw.overlay.setAttribute('aria-hidden', 'true');
@@ -200,7 +147,7 @@ function cancel(dw, why = '') {
   paint(dw);
   dw.o.onMode(false);
   if (why) toast(why, 'info', 6000);
-  returnFocus(dw.from, dw.drawBtn);
+  if (refocus) returnFocus(dw.from, dw.drawBtn);
 }
 
 /** Works out the images inside the outline and draws the map again with them standing out. */
@@ -210,17 +157,11 @@ function setInside(dw) {
   dw.o.onDraft();
 }
 
-/** The point of the map under a pointer event. */
-function pointerAt(dw, e) {
-  const box = dw.overlay.getBoundingClientRect();
-  return mapPoint([e.clientX - box.left, e.clientY - box.top], box.width || VIEW);
-}
-
 /** A click marks a point, or closes the outline on its first point; a click on the last point marks nothing (the
  *  second click of a double click, which closes the outline). */
 function onClick(dw, e) {
   if (dw.mode !== 'draw') return;
-  const p = pointerAt(dw, e);
+  const p = pointerOn(dw.overlay, e);
   const width = dw.overlay.getBoundingClientRect().width || VIEW;
   const near = (q) => !!q && Math.hypot(p[0] - q[0], p[1] - q[1]) * width <= CLOSE_PX;
   if (dw.pts.length >= MIN_POINTS && near(dw.pts[0])) { finish(dw); return; }
@@ -285,7 +226,6 @@ function pressMode(dw, drawing) {
 
 /** The bar while the outline is drawn: what is going on, the counter and the buttons. */
 function drawStatus(dw) {
-  pressMode(dw, true);
   const n = dw.pts.length;
   const text = `${tn('groups.points', n)} · ${tn('groups.inside', dw.inside.length)}`;
   const count = dw.status.querySelector('.sim-mode-count');
@@ -356,6 +296,7 @@ export function colourPicker(picked, onPick) {
  *  aim and the aim itself. */
 function paint(dw) {
   if (!dw.mode) { fill(dw.layer); return; }
+  if (dw.mode === 'edit') { paintEdit(dw); return; }
   const closed = dw.mode !== 'draw';
   const pts = closed ? dw.pts : [...dw.pts, dw.aim];
   const [ax, ay] = onView(dw.aim);

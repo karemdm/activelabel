@@ -12,7 +12,7 @@ import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { ALL, drawnOf, drawnScope, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
-import { GROUP_LIMIT, clusterList, drawnList, focusRow, loadDrawn, markRows } from './map_groups.js';
+import { GROUP_LIMIT, changeGroup, clusterList, drawnList, focusRow, loadDrawn, markRows } from './map_groups.js';
 import { drawTool } from './map_draw.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
@@ -175,7 +175,8 @@ function similarityBlockStage1(fm) {
   });
   fm.drawTool = drawTool({
     points: fm.mapPointsFn, groups: () => fm.drawn, limit: () => fm.limit, onDraft: () => showMap(fm),
-    onSave: (body) => saveGroup(fm, body), onMode: (on) => { fm.list?.toggleAttribute('inert', on); showMap(fm); },
+    onSave: (body) => saveGroup(fm, body), onSaveOutline: (group, polygon) => changeGroup(fm.projectId, group.id, { polygon }),
+    onChanged: (id) => groupsChanged(fm, drawnScope(id)), onMode: (on) => { fm.list?.toggleAttribute('inert', on); showMap(fm); },
   });
   fm.picker.node.append(fm.drawTool.overlay);
   fm.canvas.addEventListener('keydown', (e) => {   // D draws a group, as the spec of the map keys says
@@ -334,7 +335,7 @@ function groupList(fm) {
   fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, onPick }),
     drawnList({
       info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), limit: fm.limit, projectId: fm.projectId,
-      onChanged: (id) => groupsChanged(fm, drawnScope(id)), onDeleted: (g) => groupDeleted(fm, g),
+      onChanged: (id) => groupsChanged(fm, drawnScope(id)), onDeleted: (g) => groupDeleted(fm, g), onEdit: (g) => fm.drawTool.edit(g),
     }));
   return fm.list;
 }

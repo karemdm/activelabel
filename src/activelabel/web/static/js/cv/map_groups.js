@@ -67,15 +67,17 @@ export async function loadDrawn(projectId) {
 /**
  * @typedef {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void, onNew: () => void,
  *   limit: number, projectId: number, onChanged: (id: string) => void,
- *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
+ *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void,
+ *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
  *   The sizes on the map (with the groups), what a row does (as in clusterList), what "New group" does, the most
- *   groups a project has, the project, and what follows a group changed (renamed or coloured) or deleted.
+ *   groups a project has, the project, what follows a group changed (renamed or coloured) or deleted, and what
+ *   "Edit outline" does.
  */
 
 /**
  * The panel of the drawn groups: a square in the colour of each, its name, its images and its state; a field filters
  * them by name past FILTER_FROM groups. "New group" draws one (off at the limit); without groups, the panel says so.
- * Each row has a menu (rename, also with F2; change the colour; delete, after a confirmation).
+ * Each row has a menu (rename, also with F2; edit the outline; change the colour; delete, after a confirmation).
  * @param {GroupListOptions} o What the list shows and does.
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
@@ -120,9 +122,10 @@ function drawnRow(o, g) {
 function groupActions(o, g, li) {
   return [
     { label: t('groups.rename'), onclick: () => startRename(o, g, li) },
+    g.status === 'ok' ? { label: t('groups.edit_outline'), onclick: () => o.onEdit(g) } : null,
     { label: t('groups.change_colour'), onclick: () => showColours(o, g, li) },
     { label: t('groups.delete_more'), onclick: () => removeGroup(o, g) },
-  ];
+  ].filter(Boolean);
 }
 
 /**
