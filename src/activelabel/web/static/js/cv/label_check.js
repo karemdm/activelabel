@@ -4,6 +4,7 @@
  * annotations" tile counts them). The block starts the check (a job of the global queue), offers the
  * out-of-fold mode when the model's data split has a model for every fold, and says how many images were checked,
  * how many look wrong and how many the model had learnt from (their numbers are too good). */
+import { scopeBody } from './map_actions.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
@@ -73,18 +74,29 @@ async function load(lc) {
   return lc.poller.start();
 }
 
-/** Queues the check: with the model chosen, or with an empty body in the automatic mode (the server uses the
- *  trained model if there is one, else the initial estimate). */
-async function start(lc, button) {
-  button.disabled = true;
+/**
+ * The body that queues the check: the model chosen, or nothing in the automatic mode (the server uses the trained
+ * model if there is one, else the initial estimate); with a scope of the map, only its images are checked (#1339).
+ * @param {{model: number|null, outOfFold: boolean}} lc The model chosen and the out-of-fold mode.
+ * @param {{scope: string, name: string}|null} [scope] The cluster or drawn group, and its name; none: the project.
+ * @returns {object} The body of the request.
+ */
+export function startBody(lc, scope = null) {
+  const model = lc.model == null ? {} : { model: lc.model, device: 'auto', out_of_fold: lc.outOfFold };
+  return scope ? { ...model, ...scopeBody(scope.scope), scope_name: scope.name } : model;
+}
+
+/** Queues the check, on the whole project or on a scope of the map. */
+async function start(lc, button, scope = null) {
+  if (button) button.disabled = true;
   try {
-    lc.state = await api('POST', `/projects/${lc.projectId}/curation/mistakenness`, { json: lc.model == null ? {} : { model: lc.model, device: 'auto', out_of_fold: lc.outOfFold } });
+    lc.state = await api('POST', `/projects/${lc.projectId}/curation/mistakenness`, { json: startBody(lc, scope) });
     toast(t('lc.started'), 'info', 4000);
     draw(lc);
     lc.poller.start(1000);
   } catch (err) {
     toastError(err);
-    button.disabled = false;
+    if (button) button.disabled = false;
   }
 }
 
@@ -125,6 +137,7 @@ function summary(lc) {
   const { state } = lc;
   if (state.status !== 'done' || !state.scores) return [];
   const rows = [el('p', null, tn('lc.summary', state.checked || 0, { found: num(suspects(state.scores)) }))];
+  if (state.scope) rows.push(el('p', { class: 'sim-note', id: 'lc-scope' }, icon('info'), t('lc.scope', { name: state.scope.name || '' })));
   if (isEstimate(state)) rows.push(el('p', { class: 'sim-note', id: 'lc-estimate' }, icon('info'), t('lc.estimate')));
   else if (state.out_of_fold) rows.push(el('p', { class: 'sim-note' }, icon('info'), t('lc.is_out_of_fold')));
   else if (state.seen_in_training) rows.push(el('p', { class: 'sim-note' }, icon('info'), tn('lc.seen', state.seen_in_training)));
@@ -155,8 +168,9 @@ function draw(lc) {
 
 /** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button)}; `onChange()` is called when a
  *  check finishes, so the counts of the step are read again; `mapReady()` says whether the similarity map has its
- *  embeddings and `compute(button)` starts it (the estimate without a model needs them). Returns {node, load, refresh}:
- *  `refresh()` draws the block again when the map changes. */
+ *  embeddings and `compute(button)` starts it (the estimate without a model needs them). Returns {node, load, refresh,
+ *  checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name)` checks only the
+ *  images of a cluster or drawn group of the map. */
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {
@@ -165,5 +179,5 @@ export function labelCheckBlock(page) {
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });
   draw(lc);
-  return { node: lc.node, load: () => load(lc), refresh: () => draw(lc) };
+  return { node: lc.node, load: () => load(lc), refresh: () => draw(lc), checkScope: (scope, name) => start(lc, null, { scope, name }) };
 }

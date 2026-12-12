@@ -13,9 +13,9 @@ import { toast, toastError } from '../shell/toast.js';
 export const TAG_MAX = 50;
 
 /**
- * @typedef {{projectId: number, onDone: () => void, onCheck: (scope: string) => void}} ActionsEnv
+ * @typedef {{projectId: number, onDone: () => void, onCheck: (scope: string, name: string) => void}} ActionsEnv
  *   The project, what runs after images were excluded (the step reads its counts again) and what "Check labels"
- *   does with the scope.
+ *   does with the scope and its name (it checks only the images of the scope, #1339).
  * @typedef {{scope: string, n: number, name: string, label: string}} ActionsOf
  *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button.
  */
@@ -42,9 +42,8 @@ export function actionItems(env, o) {
   return [
     item(t('scopeact.tag'), () => askTag(env, o)),
     item(t('scopeact.exclude'), () => askExclude(env, o)),
-    { label: t('scopeact.send'), disabled: true, reason: empty || t('scopeact.send_none') },
     { separator: true },
-    item(t('scopeact.check'), () => env.onCheck(o.scope)),
+    item(t('scopeact.check'), () => env.onCheck(o.scope, o.name)),
   ];
 }
 

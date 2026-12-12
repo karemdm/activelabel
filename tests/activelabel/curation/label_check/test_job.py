@@ -298,3 +298,19 @@ def test_a_mapped_classification_model_is_compared_by_its_labels_only(setup, mon
     assert asked == [{"logits": False}]
     ((_task, _truth, _predictions, logits, classes),) = score.calls
     assert logits is None and classes == ["a"]
+
+
+def test_a_check_limited_to_a_scope_predicts_on_its_images_only(setup):
+    client, state, runner, score = setup
+    ids = sorted(r.id for r in state.manifest(1).active())
+    scope = {"group": None, "drawn": "g1", "name": "Night", "ids": ids[:3]}
+    queued = mistakenness_job.start(runner, state.project(1), state.store.dir(1), 1, "auto", False, scope)
+    assert queued["scope"] == scope
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert sorted(done["scores"]) == ids[:3] and done["checked"] == 3
+    ((_, truth, _, _, _),) = score.calls
+    assert sorted(truth) == ids[:3]
+    with pytest.raises(CodedError):
+        empty = {**scope, "ids": []}
+        mistakenness_job.start(runner, state.project(1), state.store.dir(1), 1, "auto", False, empty)

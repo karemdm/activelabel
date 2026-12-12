@@ -35,7 +35,7 @@ class TagBody(Scope):
     tag: str = Field(max_length=TAG_MAX)
 
 
-def _ids(state: AppState, project_id: int, scope: Scope) -> list[str]:
+def scope_image_ids(state: AppState, project_id: int, scope: Scope) -> list[str]:
     """The images of a scope.
 
     Args:
@@ -74,7 +74,7 @@ def tag_scope(project_id: int, body: TagBody, state: AppState = STATE) -> dict[s
     Raises:
         ApiError: 400 ``tag_invalid`` for an empty or reserved tag (plus the errors of the scope).
     """
-    ids = _ids(state, project_id, body)
+    ids = scope_image_ids(state, project_id, body)
     try:
         changed = add_tag(state.store.dir(project_id), ids, body.tag)
     except ValueError:
@@ -95,6 +95,6 @@ def exclude_scope(project_id: int, body: Scope, state: AppState = STATE) -> dict
         ``{total, changed}``: the images of the scope and how many were excluded now (the others were
         already).
     """
-    ids = _ids(state, project_id, body)
+    ids = scope_image_ids(state, project_id, body)
     changed = exclude_images(project_id, ImageIds(ids=ids, reason="manual"), state)["changed"]
     return {"total": len(ids), "changed": changed}

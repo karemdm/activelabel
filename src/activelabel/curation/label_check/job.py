@@ -10,14 +10,17 @@ per-image results are kept in ``mistakenness.json``: ``scores`` maps an image id
 ``wrong_class``, ``objects`` and ``part``: what the image was in the model's data split, see
 :mod:`activelabel.curation.label_check.parts`; results of earlier checks have the first four only).
 ``source`` says what the rows came from: ``model`` here, ``estimate`` for the check made without a trained
-model (:mod:`activelabel.curation.label_check.estimate_job`). ``seen_in_training`` counts the scored images
-the model learnt from, whose numbers are too good. The labels themselves are never changed.
+model (:mod:`activelabel.curation.label_check.estimate_job`). ``scope`` (None: the whole project) is the
+cluster or drawn group of the similarity map the check was limited to (#1339): ``{group, drawn, name, ids}``.
+``seen_in_training`` counts the scored images the model learnt from, whose numbers are too good.
+The labels themselves are never changed.
 """
 
 from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Collection
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -76,11 +79,25 @@ def lifecycle(project_dir: Path) -> ToolJob:
     return ToolJob.of(store(project_dir), WORKER, "mistakenness_running")
 
 
-def labelled_images(project_dir: Path) -> list[dict[str, str]]:
+def scope_of(data: dict[str, Any]) -> set[str] | None:
+    """The images a check is limited to.
+
+    Args:
+        data: The state of the check.
+
+    Returns:
+        The ids of its scope, or None when it checks the whole project.
+    """
+    scope = data.get("scope")
+    return set(scope.get("ids") or []) if scope else None
+
+
+def labelled_images(project_dir: Path, only: Collection[str] | None = None) -> list[dict[str, str]]:
     """The active images with labels whose file exists, as the worker reads them.
 
     Args:
         project_dir: Folder of the project.
+        only: Keep only these images (None keeps all).
 
     Returns:
         ``[{"id", "path"}]`` with absolute paths.
@@ -91,7 +108,8 @@ def labelled_images(project_dir: Path) -> list[dict[str, str]]:
     items = []
     for record in manifest.active():
         path = manifest.file_path(record)
-        if record.id in labelled and path is not None and path.exists():
+        wanted = record.id in labelled and (only is None or record.id in only)
+        if wanted and path is not None and path.exists():
             items.append({"id": record.id, "path": str(path.resolve())})
     return items
 
@@ -139,6 +157,7 @@ def start(
     model: int,
     device: str = "auto",
     out_of_fold: bool = False,
+    scope: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Queue the check.
 
@@ -150,13 +169,15 @@ def start(
         device: Where the model runs (``auto``, ``cpu``, ``cuda:N`` or ``mps``): the job's lane.
         out_of_fold: Score each image with the model of the fold where it was in validation (see
             :mod:`activelabel.curation.label_check.folds`); ``model`` then only names the version and network.
+        scope: Limit the check to these images of the map (``{group, drawn, name, ids}``); None checks all.
 
     Returns:
         The state saved in ``mistakenness.json``.
 
     Raises:
-        CodedError: ``no_labelled_images`` when no active image has labels; ``out_of_fold_unavailable`` when
-            the out-of-fold mode is asked and the version has no K-fold models.
+        CodedError: ``no_labelled_images`` when no active image (of the scope) has labels;
+            ``out_of_fold_unavailable`` when the out-of-fold mode is asked and the version has no K-fold
+            models.
         ModelNotFound: unknown model.
         RunnerError: a model that cannot predict on this project (see ``TrainingRunner.predictor``).
         JobRunning: ``mistakenness_running`` when a check is already queued or running.
@@ -164,7 +185,7 @@ def start(
     runner.predictor(project.id, model)  # refused now rather than in the queue
     if out_of_fold:
         label_check_folds.plan(project_dir, model)
-    if not labelled_images(project_dir):
+    if not labelled_images(project_dir, scope_of({"scope": scope})):
         raise CodedError("no_labelled_images", "Label some images first: the check compares labels.")
     enqueue = partial(
         runner.enqueue_tool,
@@ -182,6 +203,7 @@ def start(
         model=model,
         device=device,
         out_of_fold=out_of_fold,
+        scope=scope,
         created=now(),
         started="",
         finished="",
@@ -236,7 +258,7 @@ def run(runner: TrainingRunner, project: Project, project_dir: Path, progress: P
             return
         state.update(status=RUNNING, started=now(), phase="environment", done=0, total=0, message="")
     try:
-        items = labelled_images(project_dir)
+        items = labelled_images(project_dir, scope_of(data))
         if not items:
             raise CodedError("no_labelled_images", "Label some images first: the check compares labels.")
         events = _Events(state, progress)
