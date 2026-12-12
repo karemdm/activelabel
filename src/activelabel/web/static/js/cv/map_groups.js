@@ -9,6 +9,8 @@ import { num, t, tn } from '../shell/i18n.js';
 
 /** Past this many groups, a field filters them by name. */
 export const FILTER_FROM = 8;
+/** The most groups a project has (the server says its own). */
+export const GROUP_LIMIT = 50;
 
 /**
  * The panel of the clusters: its title and one row per cluster (with the thumbnail of its typical image), then the
@@ -45,34 +47,42 @@ function thumb(o, scope) {
 /**
  * The groups drawn on the map of a project, without the images that left it.
  * @param {number} projectId The project.
- * @returns {Promise<{groups: import('./cluster_scope.js').DrawnInfo[], gone: number}>} The groups and how many of
- *   their images left the project since the last reading (none when they cannot be read).
+ * @returns {Promise<{groups: import('./cluster_scope.js').DrawnInfo[], gone: number, limit: number}>} The groups, how
+ *   many of their images left the project since the last reading and the most groups a project has (no groups when
+ *   they cannot be read).
  */
 export async function loadDrawn(projectId) {
   try {
     const answer = await api('GET', `/projects/${projectId}/curation/groups`);
-    return { groups: (answer && answer.groups) || [], gone: (answer && answer.gone) || 0 };
+    return { groups: (answer && answer.groups) || [], gone: (answer && answer.gone) || 0, limit: (answer && answer.limit) || GROUP_LIMIT };
   } catch {
-    return { groups: [], gone: 0 };   // an older server, or the project went away: the map works without groups
+    return { groups: [], gone: 0, limit: GROUP_LIMIT };   // an older server, or the project went away: the map works without groups
   }
 }
 
 /**
  * The panel of the drawn groups: a square in the colour of each, its name, its images and its state; a field filters
- * them by name past FILTER_FROM groups.
- * @param {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void}} o The sizes on the map
- *   (with the groups) and what a row does (as in clusterList).
+ * them by name past FILTER_FROM groups. "New group" draws one (off at the limit); without groups, the panel says so.
+ * @param {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void, onNew: () => void,
+ *   limit: number}} o The sizes on the map (with the groups), what a row does (as in clusterList), what "New group"
+ *   does and the most groups a project has.
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
 export function drawnList(o) {
   const groups = o.info.drawn || [];
+  const full = groups.length >= o.limit;
+  const add = el('button', { type: 'button', class: 'btn small sim-new', disabled: full, title: full ? t('error.group_limit', { max: num(o.limit) }) : null, onclick: o.onNew },
+    icon('plus', 14), t('groups.new'));
+  const head = el('div', { class: 'sim-panel-head' }, el('h4', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length)), add);
+  if (!groups.length) {
+    return el('section', { class: 'sim-panel sim-drawn' }, head,
+      el('div', { class: 'sim-panel-body' }, el('p', { class: 'muted sim-empty' }, t('groups.empty'))));
+  }
   const list = el('ul', { class: 'sim-rows', 'aria-label': t('groups.title'), onkeydown: moveFocus }, ...groups.map((g) => drawnRow(o, g)));
   const filter = groups.length > FILTER_FROM
     ? el('input', { type: 'search', class: 'sim-filter', 'aria-label': t('groups.filter'), placeholder: t('groups.filter'), oninput: (e) => filterRows(list, e.currentTarget.value) })
     : null;
-  return el('section', { class: 'sim-panel sim-drawn' },
-    el('div', { class: 'sim-panel-head' }, el('h4', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length))),
-    el('div', { class: 'sim-panel-body' }, filter, list));
+  return el('section', { class: 'sim-panel sim-drawn' }, head, el('div', { class: 'sim-panel-body' }, filter, list));
 }
 
 /** One row of the drawn groups. */
