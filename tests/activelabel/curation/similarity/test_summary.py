@@ -1,0 +1,98 @@
+from activelabel.curation.similarity import summary
+from activelabel.labels.model import AnnotationSet, Label
+from activelabel.labels.tasks import Task
+
+IDS = [f"i{k}" for k in range(8)]
+DATA = {
+    "groups": [{"group": 0, "size": 5, "typical": "i0"}, {"group": 1, "size": 2, "typical": "i5"}],
+    "points": {
+        "ids": IDS,
+        "xy": [
+            [0.0, 0.0],
+            [0.2, 0.0],
+            [0.1, 0.1],
+            [0.0, 0.2],
+            [0.2, 0.2],
+            [0.9, 0.9],
+            [0.8, 0.8],
+            [0.5, 0.1],
+        ],
+        "group": [0, 0, 0, 0, 0, 1, 1, -1],
+    },
+    "points_version": "v1",
+}
+ACTIVE = set(IDS)
+
+
+def annotations(task, images, classes=("cat", "dog")):
+    return AnnotationSet(task, list(classes), images, {})
+
+
+def test_size_share_annotated_typical_and_sample_of_a_cluster():
+    images = {
+        "i0": [Label("cat")],
+        "i1": [Label("cat")],
+        "i2": [Label("dog")],
+        "i3": [Label("cat", score=0.9)],
+    }
+    out = summary.cluster_summary(
+        DATA, 0, ACTIVE, annotations(Task.CLASSIFICATION, images), Task.CLASSIFICATION
+    )
+    assert (out["group"], out["size"], out["share"]) == (0, 5, 5 / 8)
+    assert out["annotated"] == 3 / 5  # a pre-annotation waiting for review does not count
+    assert out["typical"] == "i0" and out["sample"] == ["i1", "i2", "i3", "i4"]
+    mix = out["mix"]
+    assert mix["unit"] == "images" and mix["unlabelled"] == 2 / 5
+    assert mix["classes"] == [
+        {"name": "cat", "share": 2 / 3},
+        {"name": "dog", "share": 1 / 3},
+    ]  # the dominant first
+
+
+def test_an_excluded_typical_image_gives_the_active_one_closest_to_the_centre():
+    out = summary.cluster_summary(DATA, 0, ACTIVE - {"i0"}, None, Task.CLASSIFICATION)
+    assert out["size"] == 4 and out["typical"] == "i2"
+    assert summary.cluster_summary(DATA, -1, ACTIVE, None, Task.DETECTION)["typical"] == "i7"
+    empty = summary.cluster_summary(DATA, 4, ACTIVE, None, Task.DETECTION)
+    assert (empty["size"], empty["typical"], empty["annotated"], empty["mix"]["unlabelled"]) == (
+        0,
+        None,
+        0.0,
+        0.0,
+    )
+
+
+def test_objects_count_in_detection_and_the_classes_past_five_add_up_to_others():
+    names = ["a", "a", "a", "b", "c", "d", "e", "f", "g"]
+    images = {"i0": [Label(n, bbox=[0, 0, 1, 1]) for n in names]}
+    mix = summary.cluster_summary(DATA, 0, ACTIVE, annotations(Task.DETECTION, images), Task.DETECTION)["mix"]
+    assert mix["unit"] == "objects" and mix["classes"][0] == {"name": "a", "share": 3 / 9}
+    assert [c["name"] for c in mix["classes"]] == ["a", "b", "c", "d", "e"]
+    assert mix["others"] == {"count": 2, "share": 2 / 9}
+
+
+def test_a_regression_cluster_gives_the_range_of_each_target():
+    images = {
+        "i5": [Label("age", value=10.0)],
+        "i6": [Label("age", value=30.0), Label("h", value=2.0, model="m")],
+    }
+    out = summary.cluster_summary(
+        DATA, 1, ACTIVE, annotations(Task.REGRESSION, images, ("age", "h")), Task.REGRESSION
+    )
+    assert "mix" not in out and out["annotated"] == 1.0
+    assert out["values"] == [{"name": "age", "count": 2, "min": 10.0, "mean": 20.0, "max": 30.0}]
+
+
+def test_the_summary_is_kept_until_the_points_the_images_or_the_annotations_change(monkeypatch):
+    monkeypatch.setattr(summary, "_cache", {})
+    first = summary.cached_summary("p", DATA, 0, ACTIVE, None, Task.CLASSIFICATION)
+    assert summary.cached_summary("p", DATA, 0, set(IDS), None, Task.CLASSIFICATION) is first
+    labelled = annotations(Task.CLASSIFICATION, {"i0": [Label("cat")]})
+    assert summary.cached_summary("p", DATA, 0, ACTIVE, labelled, Task.CLASSIFICATION)["annotated"] == 1 / 5
+    regrouped = {**DATA, "points_version": "v2"}
+    assert summary.cached_summary("p", regrouped, 0, ACTIVE, None, Task.CLASSIFICATION) is not first
+    swapped = ACTIVE - {"i1"} | {"x"}  # same count, other images
+    assert summary.cached_summary("p", DATA, 0, swapped, None, Task.CLASSIFICATION)["size"] == 4
+    monkeypatch.setattr(summary, "CACHE_SIZE", 1)
+    summary.cached_summary("q", DATA, 1, ACTIVE, None, Task.CLASSIFICATION)
+    assert len(summary._cache) <= 4
