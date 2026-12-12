@@ -38,6 +38,10 @@ export const modelLabel = (m) => `m${m.number}${m.note ? ` - ${m.note}` : ''}`;
 /** @typedef {object} CheckBlock What the block keeps: the page's `projectId` and `onChange`, its nodes, the server's
  *  `state`, the saved `models` and the number chosen (`model`, null: automatic, no model chosen), the out-of-fold `offer` and whether it is `outOfFold`. */
 
+/** Whether the check would use the initial estimate (no saved model) before the similarity map's embeddings exist:
+ *  then it cannot run and the block offers to compute them. */
+export const needsEmbeddings = (models, mapReady) => !models.length && mapReady === false;
+
 /** Asks whether the out-of-fold mode is possible with the model chosen. */
 async function readOffer(lc) {
   lc.offer = { available: false, folds: 0 };
@@ -135,27 +139,31 @@ function draw(lc) {
     type: 'button', class: 'btn', id: 'lc-start', disabled: active, onclick: (e) => start(lc, e.currentTarget),
   }, lc.state.status === 'done' ? t('lc.recheck') : t('lc.check'));
   const status = statusText(lc.state);
+  const waiting = needsEmbeddings(lc.models, lc.page.mapReady ? lc.page.mapReady() : null) && !active;
   lc.live.textContent = status;
   fill(lc.node,
     el('h3', { id: 'h-lc' }, t('lc.title')),
     el('p', { class: 'muted' }, t('lc.intro')),
     el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
     lc.models.length ? null : el('p', { class: 'hint' }, t('lc.no_models')),
-    el('div', { class: 'cur-actions' }, startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
+    waiting ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
+    el('div', { class: 'cur-actions' }, waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
     ...summary(lc),
     lc.live);
 }
 
-/** The label check block. `page` gives {projectId, onChange}; `onChange()` is called when a check finishes, so
- *  the counts of the step are read again. Returns {node, load}. */
+/** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button)}; `onChange()` is called when a
+ *  check finishes, so the counts of the step are read again; `mapReady()` says whether the similarity map has its
+ *  embeddings and `compute(button)` starts it (the estimate without a model needs them). Returns {node, load, refresh}:
+ *  `refresh()` draws the block again when the map changes. */
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {
-    projectId: page.projectId, onChange: page.onChange, state: {}, models: [], model: null, offer: { available: false, folds: 0 }, outOfFold: false,
+    page, projectId: page.projectId, onChange: page.onChange, state: {}, models: [], model: null, offer: { available: false, folds: 0 }, outOfFold: false,
     node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null,
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });
   draw(lc);
-  return { node: lc.node, load: () => load(lc) };
+  return { node: lc.node, load: () => load(lc), refresh: () => draw(lc) };
 }
