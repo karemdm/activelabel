@@ -11,6 +11,7 @@ import { dropTab, reserveTab } from '../shell/newtab.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { ALL, drawnOf, drawnScope, scopeGroup, scopeInfo } from './cluster_scope.js';
+import { drawnInTask, taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
 import { GROUP_LIMIT, changeGroup, clusterList, drawnList, focusRow, loadDrawn, markRows } from './map_groups.js';
 import { drawTool } from './map_draw.js';
@@ -171,7 +172,7 @@ function similarityBlockStage1(fm) {
   fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
   fm.drawn = []; // the groups drawn on the map (#1290)
   fm.limit = GROUP_LIMIT; // the most groups a project has
-  fm.summary = summaryPanel({ projectId: fm.projectId, onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image), actions: fm.page.actions });
+  fm.summary = summaryPanel({ projectId: fm.projectId, task: () => taskOf(fm), onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image), actions: fm.page.actions });
   fm.picker = mapPicker({
     canvas: fm.canvas, points: fm.mapPointsFn, info: () => infoOf(fm), scope: () => scopeOf(fm),
     onPick: (scope) => pick(fm, scope), draw: () => showMap(fm),
@@ -203,10 +204,12 @@ async function requirements(fm) {
 }
 /** The query that tells the server which model is chosen (a map of another model is outdated), once one is picked. */
 const pickedQuery = (fm, joiner) => (fm.picked ? `${joiner}model=${encodeURIComponent(fm.picked)}` : '');
+/** The task whose map is shown (#1293; null: every image). */
+const taskOf = (fm) => (fm.page.task ? fm.page.task() : null);
 /** Reads the points when the map has some this page does not have yet (a new map or a regrouping), else keeps them. */
 async function loadPoints(fm) {
   if (!(fm.state.points_count > 0) || (fm.map && fm.map.version === fm.state.points_version)) return;
-  const full = (await api('GET', `/projects/${fm.projectId}/curation/similarity${pickedQuery(fm, '?')}`)) || {};
+  const full = (await api('GET', `/projects/${fm.projectId}/curation/similarity${pickedQuery(fm, '?')}${taskParam(taskOf(fm), fm.picked ? '&' : '?')}`)) || {};
   fm.map = { version: full.points_version, points: full.points || { ids: [], xy: [], group: [] } };
 }
 /** The state a POST answers with, without its points (they are read by `loadPoints`). */
@@ -219,7 +222,7 @@ function mapPoints(fm) {
 }
 /** The sizes on the map, with the groups drawn on it. */
 function infoOf(fm) {
-  return { ...scopeInfo(fm.state), drawn: fm.drawn };
+  return { ...scopeInfo(fm.state), drawn: drawnInTask(fm.drawn, taskOf(fm), mapPoints(fm).ids) };
 }
 /** Reads the drawn groups (a toast says when some of their images left the project). */
 async function readDrawn(fm) {
@@ -255,7 +258,7 @@ async function read(fm) {
     return false;
   }
   try {
-    fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0${pickedQuery(fm, '&')}`)) || {};   // while it runs: the state only
+    fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0${pickedQuery(fm, '&')}${taskParam(taskOf(fm), '&')}`)) || {};   // while it runs: the state only
     const before = fm.map && fm.map.version;
     await loadPoints(fm);
     if (fm.drawTool.active() && fm.map && fm.map.version !== before) fm.drawTool.cancel(t('groups.draft_dropped'));

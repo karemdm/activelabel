@@ -78,12 +78,13 @@ async function load(lc) {
  * The body that queues the check: the model chosen, or nothing in the automatic mode (the server uses the trained
  * model if there is one, else the initial estimate); with a scope of the map, only its images are checked (#1339).
  * @param {{model: number|null, outOfFold: boolean}} lc The model chosen and the out-of-fold mode.
- * @param {{scope: string, name: string}|null} [scope] The cluster or drawn group, and its name; none: the project.
+ * @param {{scope: string, name: string, task?: number|null}|null} [scope] The cluster or drawn group, its name and
+ *   the task whose images count (#1293); none: the project.
  * @returns {object} The body of the request.
  */
 export function startBody(lc, scope = null) {
   const model = lc.model == null ? {} : { model: lc.model, device: 'auto', out_of_fold: lc.outOfFold };
-  return scope ? { ...model, ...scopeBody(scope.scope), scope_name: scope.name } : model;
+  return scope ? { ...model, ...scopeBody(scope.scope, scope.task), scope_name: scope.name } : model;
 }
 
 /** Queues the check, on the whole project or on a scope of the map. */
@@ -169,8 +170,8 @@ function draw(lc) {
 /** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button)}; `onChange()` is called when a
  *  check finishes, so the counts of the step are read again; `mapReady()` says whether the similarity map has its
  *  embeddings and `compute(button)` starts it (the estimate without a model needs them). Returns {node, load, refresh,
- *  checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name)` checks only the
- *  images of a cluster or drawn group of the map. */
+ *  checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name, task)` checks
+ *  only the images of a cluster or drawn group of the map (of the task, when one is given). */
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {
@@ -179,5 +180,5 @@ export function labelCheckBlock(page) {
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });
   draw(lc);
-  return { node: lc.node, load: () => load(lc), refresh: () => draw(lc), checkScope: (scope, name) => start(lc, null, { scope, name }) };
+  return { node: lc.node, load: () => load(lc), refresh: () => draw(lc), checkScope: (scope, name, task = null) => start(lc, null, { scope, name, task }) };
 }
