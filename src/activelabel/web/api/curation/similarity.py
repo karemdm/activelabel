@@ -95,31 +95,43 @@ def similarity_requirements(
 
 
 @router.get("/projects/{project_id}/curation/similarity")
-def similarity_state(project_id: int, points: bool = True, state: AppState = STATE) -> dict[str, Any]:
+def similarity_state(
+    project_id: int, points: bool = True, model: str | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """The similarity map of a project: state of the computation and, once done, the map and its groups.
 
     The interface polls this while a map is computed; with ``points=0`` the answer leaves the (large) points
     out and says which version of them the map has, so the points are read once per map (#814).
 
+    While the saved map is missing or outdated and embeddings are kept, the points are an instant layout
+    (PCA) marked ``provisional``; the job replaces it when it is done. It is never saved and its
+    ``points_version`` is its map key, so the groups drawn on the saved map are not outdated by it.
+
     Args:
         project_id: Id of the project.
         points: ``False`` leaves ``points`` out of the answer.
+        model: The embedding model chosen now; the map is outdated when it was made by another one.
         state: The shared state of the application.
 
     Returns:
-        The saved state (``{}`` when the map was never computed) with ``outdated``, ``points_count`` (images
-        on the map) and ``points_version`` (changes when the points do: a new map or a regrouping).
+        The saved state (``{}`` when there is nothing to show) with ``outdated``, ``points_count`` (images
+        on the map), ``points_version`` (changes when the points do: a new map or a regrouping) and
+        ``provisional`` (the points are the instant layout, ``method`` ``pca``).
     """
     active = _active_ids(state, project_id)
-    data = similarity_job.state(state.runner, state.store.dir(project_id), active)
+    project_dir = state.store.dir(project_id)
+    data = similarity_job.state(state.runner, project_dir, active, model)
+    version = str(data.get("points_version") or "")
+    shown = data.get("points") or {}
+    if not shown.get("ids") or data.get("outdated"):
+        instant = similarity.provisional_map(similarity.SimilarityStore(project_dir), active)
+        if instant is not None:
+            shown = instant["points"]
+            data = {**data, **instant}
+            version = "provisional-" + similarity.map_key(data.get("backbone") or "", shown["ids"])
     if not data:
         return data
-    shown = data.get("points") or {}
-    data = {
-        **data,
-        "points_count": len(shown.get("ids") or []),
-        "points_version": str(data.get("points_version") or ""),
-    }
+    data = {**data, "points_count": len(shown.get("ids") or []), "points_version": version}
     if not points:
         data.pop("points", None)
     return data
