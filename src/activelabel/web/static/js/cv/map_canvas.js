@@ -35,6 +35,18 @@ export function mapPosition([x, y], size) {
   return [pad + x * (size - 2 * pad), size - pad - y * (size - 2 * pad)];
 }
 
+/**
+ * The point of the map under a pixel of the canvas of `size` pixels (the inverse of mapPosition).
+ * @param {number[]} pixel The pixel, `[x, y]`.
+ * @param {number} size The canvas side in pixels.
+ * @returns {number[]} The point, `[x, y]` (0..1 inside the map).
+ */
+export function mapPoint([px, py], size) {
+  const pad = MAP_PAD * size / MAP_SIZE;
+  const span = size - 2 * pad;
+  return [(px - pad) / span, (size - pad - py) / span];
+}
+
 /** The colour a group token has now, in the theme shown (a canvas does not understand `var(--x)`). */
 function resolvedColour(token, canvas) {
   const probe = canvas.ownerDocument.createElement('span');
@@ -75,10 +87,66 @@ export function markedPoints(points, marked) {
 /** Whether two sets of marked ids hold the same ids (a missing set is an empty one). */
 const sameMarks = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && (!a || [...a].every((id) => b.has(id)));
 
+/**
+ * How opaque the dots of a group are: the scope chosen stands out (the rest fades), else the group under the pointer.
+ * @param {number} group The group of the dots.
+ * @param {{scope?: number|null, hover?: number|null}} look The group of the scope (-1: without a group; null: every
+ *   image) and the group under the pointer or the keyboard (null: none).
+ * @returns {number} The alpha of the dots.
+ */
+export function groupAlpha(group, look) {
+  if (look.scope != null) return group === look.scope ? 0.95 : 0.16;
+  if (look.hover != null) return group === look.hover ? 1 : 0.5;
+  return 0.85;
+}
+
+/** The turn from o to a to b: positive when it turns left. */
+function cross(o, a, b) {
+  return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+}
+
+/** One half of a convex hull: the points that keep turning left, in the order given. */
+function halfHull(points) {
+  const hull = [];
+  for (const p of points) {
+    while (hull.length >= 2 && cross(hull[hull.length - 2], hull[hull.length - 1], p) <= 0) hull.pop();
+    hull.push(p);
+  }
+  return hull;
+}
+
+/**
+ * The convex hull of some points (monotone chain), in the order of its corners.
+ * @param {number[][]} points The points, `[x, y]`.
+ * @returns {number[][]} The corners; fewer than 3 corners give no hull (an empty list).
+ */
+export function convexHull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const hull = [...halfHull(sorted).slice(0, -1), ...halfHull([...sorted].reverse()).slice(0, -1)];
+  return hull.length >= 3 ? hull : [];
+}
+
+/** Draws the dashed outline of the dots of the scope (a cluster with fewer than 3 dots has none). */
+function drawHull(ctx, canvas, dots, group, side) {
+  const hull = convexHull(dots);
+  if (!hull.length) return;
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = resolvedColour(groupColour(group), canvas);
+  ctx.lineWidth = Math.max(1.5, (2 * side) / MAP_SIZE);
+  ctx.setLineDash([(6 * side) / MAP_SIZE, (4 * side) / MAP_SIZE]);
+  ctx.beginPath();
+  hull.forEach((dot, i) => { const [x, y] = mapPosition(dot, side); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  ctx.closePath();
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 /** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), coloured by group, drawn
- *  group by group (one colour change each), then the `marked` images on top, larger and dark with a light ring.
- *  The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a 2-D context. */
-export function drawMap(canvas, points, marked = null) {
+ *  group by group (one colour change each, the group that stands out last), the dashed outline of the cluster of the
+ *  scope, then the `marked` images on top, larger and dark with a light ring. `look` says what stands out (see
+ *  groupAlpha). The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a
+ *  2-D context. */
+export function drawMap(canvas, points, marked = null, look = {}) {
   const { xy, group: groups } = mapSample(points);
   const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
   const side = Math.max(1, Math.round((canvas.clientWidth || MAP_SIZE) * ratio));
@@ -87,16 +155,17 @@ export function drawMap(canvas, points, marked = null) {
   const ctx = canvas.getContext && canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, side, side);
-  const byColour = new Map();
+  const byGroup = new Map();
   xy.forEach((point, i) => {
-    const token = groupColour(groups[i] ?? 0);
-    if (!byColour.has(token)) byColour.set(token, []);
-    byColour.get(token).push(point);
+    const group = groups[i] ?? 0;
+    if (!byGroup.has(group)) byGroup.set(group, []);
+    byGroup.get(group).push(point);
   });
   const r = dotRadius(((points && points.xy) || []).length) * side / MAP_SIZE;   // the size of the whole map, sampled or not
-  ctx.globalAlpha = 0.85;
-  for (const [token, dots] of byColour) {
-    ctx.fillStyle = resolvedColour(token, canvas);
+  const order = [...byGroup].sort((a, b) => groupAlpha(a[0], look) - groupAlpha(b[0], look));
+  for (const [group, dots] of order) {
+    ctx.globalAlpha = groupAlpha(group, look);
+    ctx.fillStyle = resolvedColour(groupColour(group), canvas);
     if (r <= 1.5) {   // tiny dots: squares are as good as circles and far cheaper
       for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
     } else {
@@ -105,6 +174,7 @@ export function drawMap(canvas, points, marked = null) {
       ctx.fill();
     }
   }
+  if (look.scope != null && look.scope !== NO_GROUP && byGroup.has(look.scope)) drawHull(ctx, canvas, byGroup.get(look.scope), look.scope, side);
   const picked = markedPoints(points, marked);
   if (!picked.length) return;
   const big = Math.max(r * 1.6, (3 * side) / MAP_SIZE);
@@ -118,18 +188,24 @@ export function drawMap(canvas, points, marked = null) {
   ctx.stroke();
 }
 
-/** The canvas of the map. `canvas.show(points, marked)` draws a map, with the `marked` ids on top; the canvas
+/** Whether two looks of the map are the same (see groupAlpha). */
+const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null);
+
+/** The canvas of the map. `canvas.show(points, marked, look)` draws a map, with the `marked` ids on top and `look`
+ *  saying what stands out (see groupAlpha); the canvas
  *  redraws itself when its box changes size or the theme changes. Built once per block: its observers are
  *  registered once, however often the block redraws. */
 export function mapCanvas() {
   const canvas = el('canvas', { class: 'sim-canvas', role: 'img' });
   let shown = null;
   let marks = null;
-  const redraw = () => { if (canvas.isConnected && shown) drawMap(canvas, shown, marks); };
-  canvas.show = (points, marked = null) => {
-    const same = points === shown && sameMarks(marked, marks);
+  let seen = {};
+  const redraw = () => { if (canvas.isConnected && shown) drawMap(canvas, shown, marks, seen); };
+  canvas.show = (points, marked = null, look = {}) => {
+    const same = points === shown && sameMarks(marked, marks) && sameLook(look, seen);
     shown = points;
     marks = marked;
+    seen = look;
     const total = ((points && points.xy) || []).length;
     canvas.setAttribute('aria-label', total > MAP_DRAWN
       ? tn('sim.map_label_sample', total, { shown: num(MAP_DRAWN) })

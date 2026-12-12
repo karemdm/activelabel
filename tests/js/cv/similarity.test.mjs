@@ -394,3 +394,18 @@ test('#814: the points are read once per map; polling a running map asks for the
   const after = await withApi(regrouped, () => block.load());
   assert.equal(after.filter((a) => a[1].endsWith('/curation/similarity')).length, 1);
 });
+
+test('#1289: the map is focusable, its keys pick through the step, and the scope of the step stands out', async () => {
+  const picks = [];
+  let scope = 'cluster:0';
+  const block = similarityBlock({ projectId: 3, scope: () => scope, onScope: (s) => { picks.push(s); scope = s; } });
+  await withApi(DONE, () => block.load());
+  const canvas = block.node.querySelector('canvas');
+  assert.equal(canvas.getAttribute('tabindex'), '0');
+  assert.ok(canvas.closest('.sim-mapbox'));
+  canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.deepEqual(picks, ['cluster:0', 'all']);
+  block.refresh();   // drawing again with the scope of the step does not break without a 2-D context
+});

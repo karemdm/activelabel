@@ -10,7 +10,9 @@ import { confirmDialog, openModal, returnFocus } from '../shell/dialogs.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
+import { ALL, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { NO_GROUP, groupColour, mapCanvas } from './map_canvas.js';
+import { mapPicker } from './map_pick.js';
 import { deviceName } from './names.js';
 
 const MAX_GROUPS = 50;     // most groups a person may ask for (the server refuses more)
@@ -124,8 +126,9 @@ export function regroupDialog({ images, current = /** @type {{method?: string, g
 }
 
 
-/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools}: `tools` is a bar the step puts above
- *  the map (the scope of the map, #1288); `onMap({ready, noise, model, total, clusters})`
+/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools, scope, onScope}: `tools` is a bar the
+ *  step puts above the map (the scope of the map, #1288), `scope()` the scope in use and `onScope(scope)` what a
+ *  pick on the map does (#1289); `onMap({ready, noise, model, total, clusters})`
  *  tells the step whether a map exists, how many images have no group, which model made it, how many images the map
  *  has and its clusters (`{group, size}`). Returns {node, load, ready,
  *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
@@ -141,7 +144,7 @@ export function similarityBlock(page) {
   fm.mapPointsFn = () => mapPoints(fm);
 
   similarityBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button) };
+  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button), refresh: () => showMap(fm) };
 }
 
 function similarityBlockStage1(fm) {
@@ -158,6 +161,10 @@ function similarityBlockStage1(fm) {
   fm.device = 'auto';
   fm.picked = null; // the embedding model the person chose (#627); null: the map's own, else the default
   fm.canvas = mapCanvas();
+  fm.picker = mapPicker({
+    canvas: fm.canvas, points: fm.mapPointsFn, info: () => scopeInfo(fm.state), scope: () => scopeOf(fm),
+    onPick: (scope) => { if (fm.page.onScope) fm.page.onScope(scope); }, draw: () => showMap(fm),
+  });
   fm.poller = poll(fm.readFn, { every: 2000, node: fm.node });
   draw(fm);
 }
@@ -187,6 +194,13 @@ function takeState(fm, answer) {
 }
 function mapPoints(fm) {
   return (fm.map && fm.map.points) || { ids: [], xy: [], group: [] };
+}
+function scopeOf(fm) {
+  return fm.page.scope ? fm.page.scope() : ALL;
+}
+/** Draws the map with the scope standing out (and the group under the pointer while nothing is picked). */
+function showMap(fm) {
+  if (hasMap(fm)) fm.canvas.show(mapPoints(fm), null, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover() });
 }
 function hasMap(fm) {
   return mapPoints(fm).ids.length > 0;
@@ -320,14 +334,14 @@ function draw(fm) {
     replaces ? ` ${t('sim.model_replaces', { old: modelLabel(models, fm.state.backbone), new: chosen.label })}` : '') : null;
   const body = [];
   if (done) {
-    fm.canvas.show(mapPoints(fm));
+    showMap(fm);
     const groups = (fm.state.groups || []).length;
     body.push(el('p', null, tn('sim.summary', mapPoints(fm).ids.length, { groups: num(groups), method: tr(`sim.method.${fm.state.method}`, fm.state.method || '') }),
       fm.state.backbone ? ` ${t('sim.model_used', { model: modelLabel(models, fm.state.backbone) })}` : ''));
     if (fm.cluster.status === 'done' && fm.cluster.method) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
     if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
-    body.push(fm.page.tools || null, el('div', { class: 'sim-body' }, el('div', { class: 'sim-map' }, fm.canvas), groupList(fm)));
+    body.push(fm.page.tools || null, el('div', { class: 'sim-body' }, fm.picker.node, groupList(fm)));
     body.push(el('p', { class: 'muted' }, t('sim.fo_hint')));
   }
   fill(fm.node,
