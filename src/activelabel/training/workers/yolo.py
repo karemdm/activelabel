@@ -11,7 +11,7 @@ file per image, ``data.yaml``; for classification one folder per class in each p
 Ultralytics' own trainer, and callbacks turn its epochs into ``epoch`` events:
 
 - **Resize policy**: ``letterbox`` is what Ultralytics does itself; ``stretch`` and ``center_crop`` photos are
-  fitted to the square input first (:func:`prepare_dataset`), labels included, like the other workers.
+  fitted to the square input first (``yolo_data.py``), labels included, like the other workers.
 - **Augmentation**: the resolved techniques become Ultralytics' hyperparameters (:func:`augmentation_args`);
   mosaic is the model's own ``mosaic`` and ``close_mosaic`` options. A technique Ultralytics cannot apply
   (blur, grayscale) is reported in a ``warning``.
@@ -20,7 +20,7 @@ Ultralytics' own trainer, and callbacks turn its epochs into ``epoch`` events:
   metric.
 - **Evaluation**: the ``epoch`` events carry Ultralytics' own validation numbers; once trained, the best
   weights are scored again on the validation and test parts by the detection worker's COCO evaluation
-  (:func:`evaluate_part`), so the mAP in ``results.json`` compares with the other workers'.
+  (``yolo_eval.py``), so the mAP in ``results.json`` compares with the other workers'.
 - **Classification**: the scores are those of the classification worker (``classification_eval.py``:
   accuracy, macro F1, per class and the confusion matrix ``[true][predicted]``), computed from Ultralytics'
   confusion matrix.
@@ -39,9 +39,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import torch
-from PIL import Image, ImageOps
 
 # Ultralytics keeps its settings and the weights it downloads in a user folder: use the run's temporary one
 os.environ.setdefault("YOLO_CONFIG_DIR", str(Path(os.environ.get("TMPDIR") or Path.cwd()) / "yolo-config"))
@@ -53,26 +51,36 @@ except ImportError:  # the licence was not accepted, or the package is missing: 
     settings = None
 
 try:
-    from activelabel.training.workers import classification_eval as scoring
-    from activelabel.training.workers import curves, metric_ci, options
-    from activelabel.training.workers.coco_metrics import DetectionEvaluation, oks_convention
-    from activelabel.training.workers.common import SpecError, emit, fill_rings, report_step, run
-    from activelabel.training.workers.rings import merge_rings
+    from activelabel.training.workers import metric_ci, options
+    from activelabel.training.workers.coco_metrics import oks_convention
+    from activelabel.training.workers.common import SpecError, emit, report_step, run
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
-    import classification_eval as scoring  # type: ignore[no-redef]
-    import curves  # type: ignore[no-redef]
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]
-    from coco_metrics import DetectionEvaluation, oks_convention  # type: ignore[no-redef]
-    from common import SpecError, emit, fill_rings, report_step, run  # type: ignore[no-redef]
-    from rings import merge_rings  # type: ignore[no-redef]
+    from coco_metrics import oks_convention  # type: ignore[no-redef]
+    from common import SpecError, emit, report_step, run  # type: ignore[no-redef]
 
 try:
-    from activelabel.training.workers import fitting, run_failures, scheduling
+    from activelabel.training.workers import run_failures, scheduling
 except ImportError:  # run as a script in the training environment (no ActiveLabel)
-    import fitting  # type: ignore[no-redef]
     import run_failures  # type: ignore[no-redef]
     import scheduling  # type: ignore[no-redef]
+
+try:
+    from activelabel.training.workers.yolo_data import prepare_dataset
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from yolo_data import prepare_dataset  # type: ignore[no-redef]
+
+try:
+    from activelabel.training.workers.yolo_eval import (
+        device_arg,
+        epoch_scores,
+        evaluate_part,
+        score_numbers,
+        scores_of,
+    )
+except ImportError:  # run as a script in the training environment (no ActiveLabel)
+    from yolo_eval import device_arg, epoch_scores, evaluate_part, score_numbers, scores_of  # type: ignore[no-redef]
 
 METRICS = ("map50_95", "map50", "accuracy", "macro_f1")
 TASKS = ("detection", "instance", "keypoints", "classification")
@@ -89,8 +97,6 @@ FINAL_LR_FRACTION = 0.01  # Ultralytics' default ``lrf``
 NOMINAL_BATCH = 64
 UNSUPPORTED_TECHNIQUES = ("blur", "grayscale")
 EXPORT_FORMATS = ("onnx", "torchscript")  # Ultralytics' names of the export formats ActiveLabel offers
-EVAL_CONF = 0.0  # every detection counts for the AP, as in the detection worker
-MAX_DETECTIONS = 100  # detections per image, COCO's limit
 Scores = dict[str, Any]
 
 
@@ -131,20 +137,6 @@ def load_spec(path: str | Path) -> dict[str, Any]:
     if spec["task"] == "keypoints" and int(spec.get("num_keypoints") or 0) < 1:
         raise SpecError("The labels have no keypoints.")
     return dict(spec)
-
-
-def device_arg(device: str) -> str:
-    """The Ultralytics ``device`` of a torch device name.
-
-    Args:
-        device: ``cpu``, ``mps``, ``cuda`` or ``cuda:N`` (see ``options.pick_device``).
-
-    Returns:
-        ``cpu``, ``mps`` or the GPU index (``"0"``).
-    """
-    if device.startswith("cuda"):
-        return device.partition(":")[2] or "0"
-    return device
 
 
 def weights_name(model_id: str, start: str) -> str:
@@ -235,549 +227,12 @@ def augmentation_args(
     return args, flip_idx, unsupported
 
 
-def object_extent(obj: dict[str, Any]) -> list[float] | None:
-    """Relative ``[x1, y1, x2, y2]`` of an object: its box, else the extent of its polygons or visible points.
-
-    Args:
-        obj: spec object with a relative ``bbox`` ``[x, y, w, h]``, ``polygons`` or ``keypoints``.
-
-    Returns:
-        The box, or ``None`` when the object has no shape.
-    """
-    if obj.get("bbox"):
-        x, y, w, h = obj["bbox"][:4]
-        return [x, y, x + w, y + h]
-    if obj.get("polygons"):
-        points = [p for ring in obj["polygons"] for p in ring]
-    else:
-        points = [p for p in obj.get("keypoints") or [] if (p[2] if len(p) > 2 else 2) > 0]
-    if not points:
-        return None
-    xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return [min(xs), min(ys), max(xs), max(ys)]
-
-
-def _clip(value: float) -> float:
-    """A coordinate limited to the photo.
-
-    Args:
-        value: relative coordinate.
-
-    Returns:
-        The value between 0 and 1.
-    """
-    return min(max(value, 0.0), 1.0)
-
-
-def move_point(x: float, y: float, layout: tuple[int, int, int, int], size: int) -> tuple[float, float]:
-    """A relative point of the photo put in the fitted square input.
-
-    Args:
-        x: relative abscissa in the photo.
-        y: relative ordinate in the photo.
-        layout: ``(scaled width, scaled height, left, top)`` of ``fitting.fit_layout``.
-        size: side of the square input.
-
-    Returns:
-        The point relative to the input (outside 0..1 when the fit cuts it away).
-    """
-    width, height, left, top = layout
-    return (x * width + left) / size, (y * height + top) / size
-
-
-def move_object(obj: dict[str, Any], layout: tuple[int, int, int, int] | None, size: int) -> dict[str, Any]:
-    """An object with its coordinates put in the fitted square input (relative to the input).
-
-    Args:
-        obj: spec object (relative to the photo).
-        layout: ``(scaled width, scaled height, left, top)`` of ``fitting.fit_layout`` for the photo;
-            ``None`` keeps the coordinates (the photo is not fitted).
-        size: side of the square input.
-
-    Returns:
-        A copy whose ``bbox``, ``polygons`` and ``keypoints`` are relative to the input; a point the fit
-        puts outside the input is clipped (a keypoint becomes not labelled).
-    """
-    if layout is None:
-        return obj
-    moved = dict(obj)
-    if obj.get("bbox"):
-        x, y, w, h = obj["bbox"][:4]
-        (x1, y1), (x2, y2) = move_point(x, y, layout, size), move_point(x + w, y + h, layout, size)
-        moved["bbox"] = [_clip(x1), _clip(y1), _clip(x2) - _clip(x1), _clip(y2) - _clip(y1)]
-    if obj.get("polygons"):
-        moved["polygons"] = [
-            [[_clip(a) for a in move_point(p[0], p[1], layout, size)] for p in ring]
-            for ring in obj["polygons"]
-        ]
-    if obj.get("keypoints"):
-        points = []
-        for p in obj["keypoints"]:
-            x, y = move_point(p[0], p[1], layout, size)
-            inside = 0.0 <= x <= 1.0 and 0.0 <= y <= 1.0
-            points.append([x, y, p[2] if len(p) > 2 else 2] if inside else [0.0, 0.0, 0])
-        moved["keypoints"] = points
-    return moved
-
-
-def label_lines(objects: list[dict[str, Any]], task: str, num_keypoints: int) -> list[str]:
-    """The lines of an Ultralytics label file for the objects of an image (coordinates relative to it).
-
-    Args:
-        objects: spec objects (``label`` class index plus ``bbox``, ``polygons`` or ``keypoints``).
-        task: ``detection``, ``instance`` or ``keypoints``.
-        num_keypoints: points per object (pose).
-
-    Returns:
-        ``class cx cy w h`` for detection; ``class x1 y1 x2 y2 ...`` per object for instance segmentation
-        (its rings of at least 3 points joined into one by ``rings.merge_rings``, so an object in several
-        parts is one instance, as in the other workers and the COCO export); ``class cx cy w h x y
-        visibility ...`` for pose. Objects without the shape
-        or whose box has no area are left out.
-    """
-    lines = []
-    for obj in objects:
-        box = object_extent(obj)
-        if box is None:
-            continue
-        x1, y1, x2, y2 = (_clip(v) for v in box)
-        if x2 <= x1 or y2 <= y1:
-            continue
-        cls = int(obj["label"])
-        if task == "instance":
-            ring = merge_rings(obj.get("polygons") or [])
-            if ring:
-                lines.append(f"{cls} " + " ".join(f"{_clip(p[0]):.6f} {_clip(p[1]):.6f}" for p in ring))
-            continue
-        head = f"{cls} {(x1 + x2) / 2:.6f} {(y1 + y2) / 2:.6f} {x2 - x1:.6f} {y2 - y1:.6f}"
-        if task == "keypoints":
-            points = list(obj.get("keypoints") or [])
-            if len(points) != num_keypoints:
-                continue
-            head += "".join(f" {p[0]:.6f} {p[1]:.6f} {int(p[2] if len(p) > 2 else 2)}" for p in points)
-        lines.append(head)
-    return lines
-
-
-def data_yaml(
-    root: Path, classes: list[str], parts: list[str], num_keypoints: int, flip_idx: list[int] | None
-) -> str:
-    """The text of ``data.yaml`` (JSON-quoted scalars are valid YAML).
-
-    Args:
-        root: dataset folder.
-        classes: class names, in index order.
-        parts: the parts that have images (``train``, ``val``, maybe ``test``).
-        num_keypoints: points per object (pose); 0 for the other tasks.
-        flip_idx: left/right permutation of the points (pose), else ``None``.
-
-    Returns:
-        The YAML text.
-    """
-    lines = [f"path: {json.dumps(str(root))}"]
-    lines += [f"{name}: images/{name}" for name in parts]
-    lines.append("names:")
-    lines += [f"  {i}: {json.dumps(name)}" for i, name in enumerate(classes)]
-    if num_keypoints:
-        lines.append(f"kpt_shape: [{num_keypoints}, 3]")
-        lines.append(f"flip_idx: {json.dumps(flip_idx or list(range(num_keypoints)))}")
-    return "\n".join(lines) + "\n"
-
-
-def per_class_scores(metric: Any, classes: list[str], support: Any = None) -> dict[str, dict[str, float]]:
-    """Per-class AP of an Ultralytics ``Metric`` as ``{name: {"ap50", "ap50_95", "support"}}``.
-
-    Args:
-        metric: an Ultralytics ``Metric`` (``ap_class_index``, ``ap50`` and ``ap``).
-        classes: class names, in index order.
-        support: instances per class (``nt_per_class``), or ``None``.
-
-    Returns:
-        The classes that had ground truth.
-    """
-    out: dict[str, dict[str, float]] = {}
-    ap50, ap = list(metric.ap50), list(metric.ap)
-    for k, index in enumerate(list(metric.ap_class_index)):
-        index = int(index)
-        if index >= len(classes):
-            continue
-        count = int(support[index]) if support is not None and index < len(support) else 0
-        out[classes[index]] = {"ap50": float(ap50[k]), "ap50_95": float(ap[k]), "support": count}
-    return out
-
-
-def curve_report(metric: Any, classes: list[str], support: Any, match: str) -> dict[str, Any] | None:
-    """Precision x recall and F1 x confidence curves of an Ultralytics ``Metric``, on the curves' grid.
-
-    Ultralytics computes them on 1000 confidences (``px``) for the classes with ground truth, at IoU 0.5,
-    with the same conventions as ``curves.class_curve``; they are sampled again on ``curves.CONFIDENCE``.
-
-    Args:
-        metric: an Ultralytics ``Metric`` (``px``, ``p_curve``, ``r_curve``, ``f1_curve`` and
-            ``ap_class_index``).
-        classes: class names, in index order.
-        support: instances per class (``nt_per_class``), or ``None``.
-        match: what the IoU compares: ``box`` or ``mask``.
-
-    Returns:
-        The ``curves`` entry of ``results.json``, or ``None`` when Ultralytics gave no curves.
-    """
-    confidence = getattr(metric, "px", None)
-    if confidence is None or not len(confidence):
-        return None
-    out: dict[str, dict[str, Any]] = {}
-    for k, index in enumerate(list(metric.ap_class_index)):
-        index = int(index)
-        if index >= len(classes):
-            continue
-        count = int(support[index]) if support is not None and index < len(support) else 0
-        out[classes[index]] = {
-            "precision": curves.resample(confidence, metric.p_curve[k]),
-            "recall": curves.resample(confidence, metric.r_curve[k]),
-            "f1": curves.resample(confidence, metric.f1_curve[k]),
-            "support": count,
-        }
-    return curves.curves_report(out, match)
-
-
-def classification_scores(matrix: Any, classes: list[str]) -> Scores:
-    """The scores of the classification worker from Ultralytics' confusion matrix.
-
-    Args:
-        matrix: Ultralytics' ``matrix[predicted][true]`` counts (any array of ``len(classes)`` rows).
-        classes: class names, in index order.
-
-    Returns:
-        ``accuracy``, ``macro_f1``, ``per_class``, ``confusion_matrix`` (``[true][predicted]``), ``images``.
-    """
-    n = len(classes)
-    rows = [[int(round(float(matrix[p][t]))) for p in range(n)] for t in range(n)]
-    return {
-        "accuracy": scoring.accuracy(rows),
-        "macro_f1": scoring.macro_f1(rows),
-        "per_class": scoring.per_class(rows, classes),
-        "confusion_matrix": rows,
-        "images": sum(sum(r) for r in rows),
-    }
-
-
-def scores_of(
-    metrics: Any, classes: list[str], task: str, matrix: Any = None, suggest: bool = True
-) -> Scores:
-    """The scores of an Ultralytics metrics object, in the shape the other workers report.
-
-    Args:
-        metrics: ``DetMetrics``, ``SegmentMetrics``, ``PoseMetrics`` (``box``, ``seg`` or ``pose``) or
-            ``ClassifyMetrics``.
-        classes: class names, in index order.
-        task: ``detection``, ``instance``, ``keypoints`` or ``classification``.
-        matrix: the validator's ``ConfusionMatrix`` (classification; its ``matrix`` is read).
-        suggest: add the suggested thresholds of the curves (the validation part; not the test part).
-
-    Returns:
-        ``map50``, ``map50_95`` and ``per_class`` of the boxes, plus ``mask_map50``, ``mask_map50_95``
-        (instance) or ``kp_map50``, ``kp_map50_95`` (keypoints) and the ``curves`` (:func:`curve_report`)
-        with, when ``suggest``, ``suggested_threshold`` and ``suggested_thresholds`` when Ultralytics gives
-        them; for classification those of :func:`classification_scores`.
-
-    Raises:
-        ValueError: a classification without a confusion matrix.
-    """
-    if task == "classification":
-        found = matrix if matrix is not None else getattr(metrics, "confusion_matrix", None)
-        if found is None:
-            raise ValueError("Ultralytics gave no confusion matrix for this classification.")
-        return classification_scores(getattr(found, "matrix", found), classes)
-    box, support = metrics.box, getattr(metrics, "nt_per_class", None)
-    scores: Scores = {
-        "map50": float(box.map50),
-        "map50_95": float(box.map),
-        "per_class": per_class_scores(box, classes, support),
-    }
-    extra = {"instance": ("mask", "seg"), "keypoints": ("kp", "pose")}.get(task)
-    if extra is not None:
-        part = getattr(metrics, extra[1])
-        scores[f"{extra[0]}_map50"] = float(part.map50)
-        scores[f"{extra[0]}_map50_95"] = float(part.map)
-    # the curves follow the objects the task draws, as in the detection worker: masks for instances
-    drawn, match = (metrics.seg, "mask") if task == "instance" else (box, "box")
-    found = curve_report(drawn, classes, support, match)
-    if found is not None:
-        scores["curves"] = found
-        if suggest:
-            scores.update(curves.suggestions(found))
-    return scores
-
-
-def score_numbers(scores: Scores) -> dict[str, float]:
-    """The metrics among scores.
-
-    Args:
-        scores: the dict of :func:`scores_of`.
-
-    Returns:
-        The numbers (not ``per_class``, ``curves``, a confusion matrix or the suggested threshold).
-    """
-    return {
-        k: v
-        for k, v in scores.items()
-        if isinstance(v, int | float) and not isinstance(v, bool) and k != "suggested_threshold"
-    }
-
-
-def epoch_scores(scores: Scores) -> dict[str, float]:
-    """The ``val_*`` fields of an ``epoch`` event.
-
-    Args:
-        scores: the dict of :func:`scores_of`.
-
-    Returns:
-        The numbers of :func:`score_numbers`, prefixed with ``val_``.
-    """
-    return {f"val_{k}": v for k, v in score_numbers(scores).items()}
-
-
 # ---------------------------------------------------------------------------
 # The evaluation of the best weights (the same COCO AP as the detection worker)
 
 
-def part_photo(item: dict[str, Any], size: int, policy: str) -> tuple[Image.Image, list[dict[str, Any]]]:
-    """The photo of a part as the model sees it, and its objects relative to that photo.
-
-    ``letterbox`` keeps the photo (Ultralytics fits it itself and gives the detections back in its frame);
-    ``stretch`` and ``center_crop`` fit it to the square input, as :func:`prepare_dataset` does.
-
-    Args:
-        item: spec item (``path``, ``objects``).
-        size: side of the square input.
-        policy: the resize policy.
-
-    Returns:
-        The RGB photo and the objects (moved with the photo when it is fitted).
-    """
-    objects = item.get("objects") or []
-    with Image.open(item["path"]) as opened:
-        photo = ImageOps.exif_transpose(opened).convert("RGB")
-    if policy == "letterbox":
-        return photo, objects
-    layout = fitting.fit_layout(photo.width, photo.height, size, policy)
-    return fitting.fit_image(photo, size, policy), [move_object(o, layout, size) for o in objects]
-
-
-def ground_truth(
-    objects: list[dict[str, Any]], task: str, num_keypoints: int, width: int, height: int
-) -> dict[str, Any]:
-    """The objects of a photo as the evaluator takes them: those the label files hold, in pixels.
-
-    Args:
-        objects: spec objects relative to the photo.
-        task: ``detection``, ``instance`` or ``keypoints``.
-        num_keypoints: points per object (pose).
-        width: photo width in pixels.
-        height: photo height in pixels.
-
-    Returns:
-        ``boxes`` (xyxy pixels), ``labels`` (0-based) and, by task, ``masks`` (``fill_rings`` of the
-        polygons, ``(M, height, width)``) or ``keypoints`` (``(M, K, 3)`` pixels and visibility).
-    """
-    kept = [o for o in objects if label_lines([o], task, num_keypoints)]
-    scale = np.array([width, height, width, height], dtype=np.float64)
-    boxes = [[_clip(v) for v in object_extent(o) or []] for o in kept]
-    gt: dict[str, Any] = {
-        "boxes": np.array(boxes, dtype=np.float64).reshape(-1, 4) * scale,
-        "labels": np.array([int(o["label"]) for o in kept], dtype=np.int64),
-    }
-    if task == "instance":
-        masks = [fill_rings(o.get("polygons"), width, height) for o in kept]
-        gt["masks"] = np.array(masks, dtype=bool).reshape(-1, height, width)
-    if task == "keypoints":
-        points = [
-            [[p[0] * width, p[1] * height, p[2] if len(p) > 2 else 2] for p in o["keypoints"]] for o in kept
-        ]
-        gt["keypoints"] = np.array(points, dtype=np.float64).reshape(-1, num_keypoints, 3)
-    return gt
-
-
-def predictions(found: Any, task: str, num_keypoints: int, width: int, height: int) -> dict[str, Any]:
-    """The detections of an Ultralytics ``Results`` as the evaluator takes them.
-
-    Args:
-        found: the ``Results`` of one photo (``boxes``, and ``masks`` or ``keypoints`` by task).
-        task: ``detection``, ``instance`` or ``keypoints``.
-        num_keypoints: points per object (pose).
-        width: photo width in pixels.
-        height: photo height in pixels.
-
-    Returns:
-        ``boxes`` (xyxy pixels), ``scores``, ``labels`` (0-based) and, by task, ``masks`` (``(N, height,
-        width)``) or ``keypoints`` (``(N, K, 3)`` pixels).
-    """
-    boxes = found.boxes
-    pred: dict[str, Any] = {
-        "boxes": np.asarray(boxes.xyxy.cpu().numpy(), dtype=np.float64).reshape(-1, 4),
-        "scores": np.asarray(boxes.conf.cpu().numpy(), dtype=np.float64).reshape(-1),
-        "labels": np.asarray(boxes.cls.cpu().numpy()).astype(np.int64).reshape(-1),
-    }
-    if task == "instance":
-        masks = found.masks
-        data = masks.data.cpu().numpy() > 0.5 if masks is not None else np.zeros((0, height, width), bool)
-        pred["masks"] = data.reshape(-1, height, width)
-    if task == "keypoints":
-        points = found.keypoints
-        data = points.data.cpu().numpy() if points is not None else np.zeros((0, num_keypoints, 3))
-        pred["keypoints"] = np.asarray(data, dtype=np.float64).reshape(-1, num_keypoints, 3)
-    return pred
-
-
-def evaluate_part(
-    model: Any,
-    items: list[dict[str, Any]],
-    spec: dict[str, Any],
-    device: str,
-    threshold: float | None,
-    keep_hits: bool = False,
-) -> Scores:
-    """Score a detection, instance or pose model on a part with the detection worker's COCO evaluation.
-
-    Ultralytics' own validation matches and interpolates its own way and keeps 300 detections per image,
-    so its mAP is not comparable with the other workers'. Here each photo is predicted with confidence 0
-    and at most 100 detections, and ``coco_metrics.DetectionEvaluation`` gives the numbers.
-
-    Args:
-        model: the ``YOLO`` model of the best weights.
-        items: the spec items of the part.
-        spec: the job spec (``task``, ``classes``, ``num_keypoints``, ``keypoint_sigmas``, ``params``).
-        device: the device the run picked.
-        threshold: the confidence suggested by the validation part when this is another part (the test);
-            ``None`` for the validation part, which suggests its own.
-        keep_hits: also give the detections and objects of each photo (``image_hits``), for the interval of
-            the test mAP (#964).
-
-    Returns:
-        The scores of ``DetectionEvaluation.result``, with ``suggested_threshold`` and
-        ``suggested_thresholds`` (validation part) and the ``confusion`` matrix at the suggested threshold.
-    """
-    task, classes = spec["task"], spec["classes"]
-    points = int(spec.get("num_keypoints") or 0)
-    size, policy = int(spec["params"]["image_size"]), str(spec["params"]["resize"])
-    evaluation = DetectionEvaluation(len(classes), task, spec.get("keypoint_sigmas"))
-    for item in items:
-        photo, objects = part_photo(item, size, policy)
-        width, height = photo.size
-        found = model.predict(
-            np.ascontiguousarray(np.asarray(photo)[:, :, ::-1]),  # Ultralytics reads arrays as BGR
-            imgsz=size,
-            conf=EVAL_CONF,
-            max_det=MAX_DETECTIONS,
-            retina_masks=True,
-            device=device_arg(device),
-            verbose=False,
-        )[0]
-        pred = predictions(found, task, points, width, height)
-        evaluation.add(pred, ground_truth(objects, task, points, width, height), (width, height))
-    result: Scores = evaluation.result(classes)
-    if threshold is None:
-        result.update(curves.suggestions(result["curves"]))
-    result["confusion"] = evaluation.confusion.report(classes, result.get("suggested_threshold", threshold))
-    if keep_hits:
-        result["image_hits"] = evaluation.image_hits(classes)
-    return result
-
-
 # ---------------------------------------------------------------------------
 # The dataset
-
-
-def link_or_copy(source: Path, target: Path) -> None:
-    """Put a file in the dataset: a hard link when the disk allows it, else a copy (never a symbolic link).
-
-    Args:
-        source: the photo.
-        target: its place in the dataset.
-    """
-    try:
-        os.link(source, target)
-    except OSError:
-        shutil.copy2(source, target)
-
-
-def prepare_dataset(spec: dict[str, Any], root: Path, flip_idx: list[int] | None) -> Path:
-    """Write the Ultralytics dataset of a spec under ``root`` and return its ``data.yaml``.
-
-    Photos are linked (or copied) unless the resize policy is ``stretch`` or ``center_crop``: those are
-    fitted to the square input here (``fitting.fit_image``) and their labels move with them. ``letterbox``
-    is left to Ultralytics.
-
-    Args:
-        spec: the job spec (``parts``, ``classes``, ``task``, ``num_keypoints``, ``params``).
-        root: an empty folder for the dataset.
-        flip_idx: left/right permutation of the points (pose).
-
-    Returns:
-        The path of ``data.yaml``.
-    """
-    task, classes = spec["task"], spec["classes"]
-    points = int(spec.get("num_keypoints") or 0)
-    size, policy = int(spec["params"]["image_size"]), str(spec["params"]["resize"])
-    names = [name for name in ("train", "val", "test") if spec["parts"].get(name)]
-    if task == "classification":
-        return prepare_classification(spec, root, names, size, policy)
-    for name in names:
-        (root / "images" / name).mkdir(parents=True)
-        (root / "labels" / name).mkdir(parents=True)
-        for k, item in enumerate(spec["parts"][name]):
-            source = Path(item["path"])
-            stem = f"{k:06d}"
-            objects = item.get("objects") or []
-            if policy == "letterbox":
-                link_or_copy(source, root / "images" / name / f"{stem}{source.suffix.lower() or '.jpg'}")
-            else:
-                with Image.open(source) as opened:
-                    photo = ImageOps.exif_transpose(opened).convert("RGB")
-                    layout = fitting.fit_layout(photo.width, photo.height, size, policy)
-                    fitting.fit_image(photo, size, policy).save(
-                        root / "images" / name / f"{stem}.jpg", quality=95
-                    )
-                objects = [move_object(o, layout, size) for o in objects]
-            text = "\n".join(label_lines(objects, task, points))
-            (root / "labels" / name / f"{stem}.txt").write_text(
-                text + ("\n" if text else ""), encoding="utf-8"
-            )
-    yaml = root / "data.yaml"
-    yaml.write_text(data_yaml(root, classes, names, points, flip_idx), encoding="utf-8")
-    return yaml
-
-
-def prepare_classification(
-    spec: dict[str, Any], root: Path, names: list[str], size: int, policy: str
-) -> Path:
-    """Write an Ultralytics classification dataset: ``<part>/<class index>/<image>`` under ``root``.
-
-    The class folders are named by the zero-padded index (``0000``...), so Ultralytics, which sorts them by
-    name, numbers the classes as the project does; every part has every class folder.
-
-    Args:
-        spec: the job spec (``parts`` with ``label`` class indices, ``classes``).
-        root: an empty folder for the dataset.
-        names: the parts that have images (``train``, ``val``, ``test``).
-        size: side of the square input.
-        policy: the resize policy (``letterbox`` is left to Ultralytics).
-
-    Returns:
-        ``root``, what Ultralytics takes as ``data`` for classification.
-    """
-    for name in names:
-        for index in range(len(spec["classes"])):
-            (root / name / f"{index:04d}").mkdir(parents=True)
-        for k, item in enumerate(spec["parts"][name]):
-            source, folder = Path(item["path"]), root / name / f"{int(item['label']):04d}"
-            if policy == "letterbox":
-                link_or_copy(source, folder / f"{k:06d}{source.suffix.lower() or '.jpg'}")
-            else:
-                with Image.open(source) as opened:
-                    photo = ImageOps.exif_transpose(opened).convert("RGB")
-                    fitting.fit_image(photo, size, policy).save(folder / f"{k:06d}.jpg", quality=95)
-    return root
 
 
 # ---------------------------------------------------------------------------
@@ -1058,31 +513,19 @@ def resume_checkpoint(out: Path, digest: str, data: Path) -> Path:
     return target
 
 
-def train(spec: dict[str, Any]) -> dict[str, Any]:
-    """Train with Ultralytics, keep the best epoch by the selection metric, evaluate the test part.
-
-    Writes ``best.pt``, ``last.pt``, ``yolo_state.json`` and ``results.json`` to ``output_dir``.
+def _setup(spec: dict[str, Any]) -> tuple[str, bool]:
+    """The device and mixed precision of the run, reported in the ``setup`` event.
 
     Args:
         spec: The checked job spec.
 
     Returns:
-        The results: ``metric``, ``best_epoch``, ``epochs_run``, ``stopped_early``, ``val`` and ``test``
-        (``None`` without a test part). For detection, instances and pose the parts are scored by
-        :func:`evaluate_part` (``map_source`` ``"coco"``) and ``val`` keeps Ultralytics' numbers of the best
-        epoch under ``ultralytics``.
+        The torch device and whether mixed precision is on.
 
     Raises:
-        SpecError: ultralytics is not installed.
         run_failures.DeviceError: The device the run asked for is not available.
-        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
-        run_failures.OutOfMemory: The GPU ran out of memory.
     """
-    if YOLO is None:
-        raise SpecError("The ultralytics package is not installed in the training environment.")
-    p, classes, task = spec["params"], spec["classes"], spec["task"]
-    out = Path(spec["output_dir"])
-    out.mkdir(parents=True, exist_ok=True)
+    p = spec["params"]
     if settings is not None:
         settings.update({"sync": False})  # no telemetry
     device = options.pick_device(torch, str(spec.get("device") or "auto"))
@@ -1103,6 +546,132 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
             int(spec.get("seed", p["seed"])), bool(p.get("deterministic", True))
         ),
     )
+    return device, use_amp
+
+
+def _fit(spec: dict[str, Any], out: Path, recorder: EpochRecorder, args: dict[str, Any], data: Path) -> None:
+    """Train the model (or resume it) with Ultralytics' trainer, its epochs reported by ``recorder``.
+
+    Args:
+        spec: The checked job spec.
+        out: The output folder.
+        recorder: The callbacks that turn Ultralytics' epochs into events and keep the best one.
+        args: Ultralytics' training arguments.
+        data: The ``data.yaml`` (or the folder of a classification dataset).
+
+    Raises:
+        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
+        run_failures.OutOfMemory: The GPU ran out of memory.
+    """
+    p = spec["params"]
+    if spec.get("resume"):
+        model = YOLO(str(resume_checkpoint(out, str(spec.get("digest") or ""), data)))
+        args = {"resume": True}
+        emit("resumed", epoch=recorder.ran)
+        emit("log", message=f"Resumed after epoch {recorder.ran} of {int(p['epochs'])}.")
+    else:
+        model = YOLO(weights_name(spec["model"], spec["start"]))
+    for name in ("on_train_epoch_start", "on_train_batch_end", "on_fit_epoch_end", "on_model_save"):
+        model.add_callback(name, getattr(recorder, name))
+    try:
+        model.train(**args)
+    except Exception as exc:
+        if run_failures.is_out_of_memory(exc):
+            raise run_failures.OutOfMemory(
+                "The GPU ran out of memory: lower the batch size or the image size, or train on the CPU."
+            ) from None
+        raise
+
+
+def _results(
+    spec: dict[str, Any], out: Path, recorder: EpochRecorder, data: Path, device: str
+) -> dict[str, Any]:
+    """The results of the run: the best epoch, and the validation and test parts scored again.
+
+    Args:
+        spec: The checked job spec.
+        out: The output folder (``best.pt`` is read from it).
+        recorder: The callbacks of the training (its best epoch and the epochs run).
+        data: The ``data.yaml`` (or the folder of a classification dataset).
+        device: The torch device.
+
+    Returns:
+        The results (see :func:`train`).
+
+    Raises:
+        RuntimeError: Ultralytics finished without completing an epoch.
+    """
+    p, classes, task = spec["params"], spec["classes"], spec["task"]
+    points = int(spec.get("num_keypoints") or 0)
+    if not recorder.best:
+        raise RuntimeError("Ultralytics finished without completing an epoch.")
+    epochs = int(p["epochs"])
+    results: dict[str, Any] = {
+        "metric": spec["metric"],
+        "best_epoch": recorder.best["epoch"],
+        "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
+        "epochs_run": recorder.ran,
+        "stopped_early": recorder.ran < epochs,
+        "val": {**recorder.best["scores"], "classes": classes},
+        "test": None,
+    }
+    if task != "classification":
+        # the parts are scored again with the COCO evaluation of the other workers (Ultralytics'
+        # numbers of the best epoch stay under "ultralytics"), so the mAP of every family compares
+        emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
+        best = YOLO(str(out / "best.pt"))
+        val = evaluate_part(best, spec["parts"]["val"], spec, device, None)
+        ultralytics = score_numbers(recorder.best["scores"])
+        results["val"] = {**val, "ultralytics": ultralytics, "classes": classes}
+        results["map_source"] = "coco"
+        if task == "keypoints":
+            results["oks"] = oks_convention(spec.get("keypoint_sigmas"), points)
+        if spec["parts"].get("test"):
+            suggested = val.get("suggested_threshold")
+            test = evaluate_part(best, spec["parts"]["test"], spec, device, suggested, keep_hits=True)
+            results["test"] = {**test, "classes": classes}
+            metric_ci.add_detection_ci(out, results["test"])
+    elif spec["parts"].get("test"):
+        emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
+        metrics = YOLO(str(out / "best.pt")).val(
+            data=str(data),
+            split="test",
+            imgsz=int(p["image_size"]),
+            batch=int(p["batch_size"]),
+            device=device_arg(device),
+            plots=False,
+            verbose=False,
+        )
+        results["test"] = {**scores_of(metrics, classes, task, suggest=False), "classes": classes}
+    return results
+
+
+def train(spec: dict[str, Any]) -> dict[str, Any]:
+    """Train with Ultralytics, keep the best epoch by the selection metric, evaluate the test part.
+
+    Writes ``best.pt``, ``last.pt``, ``yolo_state.json`` and ``results.json`` to ``output_dir``.
+
+    Args:
+        spec: The checked job spec.
+
+    Returns:
+        The results: ``metric``, ``best_epoch``, ``epochs_run``, ``stopped_early``, ``val`` and ``test``
+        (``None`` without a test part). For detection, instances and pose the parts are scored by
+        ``yolo_eval.evaluate_part`` (``map_source`` ``"coco"``) and ``val`` keeps Ultralytics' numbers of
+        the best epoch under ``ultralytics``.
+
+    Raises:
+        SpecError: ultralytics is not installed.
+        run_failures.DeviceError: The device the run asked for is not available.
+        run_failures.CodedFailure: Nothing to resume from, or the training changed since it stopped.
+        run_failures.OutOfMemory: The GPU ran out of memory.
+    """
+    if YOLO is None:
+        raise SpecError("The ultralytics package is not installed in the training environment.")
+    p, task = spec["params"], spec["task"]
+    out = Path(spec["output_dir"])
+    out.mkdir(parents=True, exist_ok=True)
+    device, use_amp = _setup(spec)
     techniques = spec["augmentations"]
     points = int(spec.get("num_keypoints") or 0)
     augmentation, flip_idx, unsupported = augmentation_args(techniques, bool(p["mosaic"]), task, points)
@@ -1114,63 +683,8 @@ def train(spec: dict[str, Any]) -> dict[str, Any]:
         state = read_state(out) if spec.get("resume") else None
         recorder = EpochRecorder(spec, out, state)
         args = train_args(spec, device, use_amp, data, out, augmentation)
-        if spec.get("resume"):
-            model = YOLO(str(resume_checkpoint(out, str(spec.get("digest") or ""), data)))
-            args = {"resume": True}
-            emit("resumed", epoch=recorder.ran)
-            emit("log", message=f"Resumed after epoch {recorder.ran} of {int(p['epochs'])}.")
-        else:
-            model = YOLO(weights_name(spec["model"], spec["start"]))
-        for name in ("on_train_epoch_start", "on_train_batch_end", "on_fit_epoch_end", "on_model_save"):
-            model.add_callback(name, getattr(recorder, name))
-        try:
-            model.train(**args)
-        except Exception as exc:
-            if run_failures.is_out_of_memory(exc):
-                raise run_failures.OutOfMemory(
-                    "The GPU ran out of memory: lower the batch size or the image size, or train on the CPU."
-                ) from None
-            raise
-        if not recorder.best:
-            raise RuntimeError("Ultralytics finished without completing an epoch.")
-        epochs = int(p["epochs"])
-        results: dict[str, Any] = {
-            "metric": spec["metric"],
-            "best_epoch": recorder.best["epoch"],
-            "fold_epoch": p.get("fold_epoch", "best"),  # the epoch kept: the best one or the last (#980)
-            "epochs_run": recorder.ran,
-            "stopped_early": recorder.ran < epochs,
-            "val": {**recorder.best["scores"], "classes": classes},
-            "test": None,
-        }
-        if task != "classification":
-            # the parts are scored again with the COCO evaluation of the other workers (Ultralytics'
-            # numbers of the best epoch stay under "ultralytics"), so the mAP of every family compares
-            emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
-            best = YOLO(str(out / "best.pt"))
-            val = evaluate_part(best, spec["parts"]["val"], spec, device, None)
-            ultralytics = score_numbers(recorder.best["scores"])
-            results["val"] = {**val, "ultralytics": ultralytics, "classes": classes}
-            results["map_source"] = "coco"
-            if task == "keypoints":
-                results["oks"] = oks_convention(spec.get("keypoint_sigmas"), points)
-            if spec["parts"].get("test"):
-                suggested = val.get("suggested_threshold")
-                test = evaluate_part(best, spec["parts"]["test"], spec, device, suggested, keep_hits=True)
-                results["test"] = {**test, "classes": classes}
-                metric_ci.add_detection_ci(out, results["test"])
-        elif spec["parts"].get("test"):
-            emit("progress", phase="evaluating", epoch=recorder.ran, epochs=epochs)
-            metrics = YOLO(str(out / "best.pt")).val(
-                data=str(data),
-                split="test",
-                imgsz=int(p["image_size"]),
-                batch=int(p["batch_size"]),
-                device=device_arg(device),
-                plots=False,
-                verbose=False,
-            )
-            results["test"] = {**scores_of(metrics, classes, task, suggest=False), "classes": classes}
+        _fit(spec, out, recorder, args, data)
+        results = _results(spec, out, recorder, data, device)
     finally:
         shutil.rmtree(root, ignore_errors=True)
         shutil.rmtree(
