@@ -3,9 +3,13 @@
  * and the groups drawn on the map (#1290); each row picks its scope, as the map does. One Tab stop per list; the
  * arrow keys move between its rows. */
 import { ALL, NONE, clusterScope, drawnScope, scopeChoices, scopeGroup, scopeSwatch } from './cluster_scope.js';
+import { GROUP_COLOURS, groupColour } from './map_canvas.js';
+import { NAME_MAX, nameProblem } from './map_draw.js';
 import { api } from '../shell/api.js';
+import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
+import { toast, toastError } from '../shell/toast.js';
 
 /** Past this many groups, a field filters them by name. */
 export const FILTER_FROM = 8;
@@ -61,11 +65,18 @@ export async function loadDrawn(projectId) {
 }
 
 /**
+ * @typedef {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void, onNew: () => void,
+ *   limit: number, projectId: number, onChanged: (id: string) => void,
+ *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
+ *   The sizes on the map (with the groups), what a row does (as in clusterList), what "New group" does, the most
+ *   groups a project has, the project, and what follows a group changed (renamed or coloured) or deleted.
+ */
+
+/**
  * The panel of the drawn groups: a square in the colour of each, its name, its images and its state; a field filters
  * them by name past FILTER_FROM groups. "New group" draws one (off at the limit); without groups, the panel says so.
- * @param {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void, onNew: () => void,
- *   limit: number}} o The sizes on the map (with the groups), what a row does (as in clusterList), what "New group"
- *   does and the most groups a project has.
+ * Each row has a menu (rename, also with F2; change the colour; delete, after a confirmation).
+ * @param {GroupListOptions} o What the list shows and does.
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
 export function drawnList(o) {
@@ -88,18 +99,124 @@ export function drawnList(o) {
 /** One row of the drawn groups. */
 function drawnRow(o, g) {
   const value = drawnScope(g.id);
+  const li = el('li', { class: `sim-row${g.status === 'outdated' ? ' is-outdated' : ''}`, 'data-scope': value });
   const badge = g.status === 'outdated' ? el('span', { class: 'badge warn' }, icon('warning', 12), t('groups.outdated_badge'))
     : g.status === 'ids_only' ? el('span', { class: 'badge', title: t('groups.ids_only_help') }, t('groups.ids_only_badge')) : null;
-  return el('li', { class: `sim-row${g.status === 'outdated' ? ' is-outdated' : ''}`, 'data-scope': value },
-    el('button', {
-      type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',
-      'aria-label': `${g.name}, ${tn('sim.images_n', g.size)}`,
-      onclick: (e) => o.onPick(e.currentTarget.getAttribute('aria-pressed') === 'true' ? ALL : value),
-    },
-    scopeSwatch(value, o.info),
-    el('span', { class: 'sim-row-name', title: g.name }, g.name),
-    badge,
-    el('span', { class: 'sim-row-count' }, num(g.size))));
+  li.append(el('button', {
+    type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',
+    'aria-label': `${g.name}, ${tn('sim.images_n', g.size)}`,
+    onclick: (e) => o.onPick(e.currentTarget.getAttribute('aria-pressed') === 'true' ? ALL : value),
+    onkeydown: (e) => { if (e.key === 'F2') { e.preventDefault(); startRename(o, g, li); } },
+  },
+  scopeSwatch(value, o.info),
+  el('span', { class: 'sim-row-name', title: g.name }, g.name),
+  badge,
+  el('span', { class: 'sim-row-count' }, num(g.size))),
+  menuButton('more', t('groups.actions', { name: g.name }), () => groupActions(o, g, li), 'sim-row-menu'));
+  return li;
+}
+
+/** The actions of the menu of a group. */
+function groupActions(o, g, li) {
+  return [
+    { label: t('groups.rename'), onclick: () => startRename(o, g, li) },
+    { label: t('groups.change_colour'), onclick: () => showColours(o, g, li) },
+    { label: t('groups.delete_more'), onclick: () => removeGroup(o, g) },
+  ];
+}
+
+/**
+ * Changes a group on the server.
+ * @param {number} projectId The project.
+ * @param {string} id The group.
+ * @param {object} fields The fields to change (`name`, `color_index`, `polygon` or `status`).
+ * @returns {Promise<*>} The group changed.
+ */
+export function changeGroup(projectId, id, fields) {
+  return api('PATCH', `/projects/${projectId}/curation/groups/${encodeURIComponent(id)}`, { json: fields });
+}
+
+/** Renames a group in its row: Enter saves, Esc (or leaving the field) cancels; a name refused is said under it. */
+function startRename(o, g, li) {
+  const main = /** @type {HTMLElement} */ (li.querySelector('.sim-row-main'));
+  const errorId = `grp-rename-${g.id}`;
+  const input = el('input', { type: 'text', class: 'sim-rename', value: g.name, maxlength: String(NAME_MAX), autocomplete: 'off', 'aria-label': t('groups.rename_label', { name: g.name }), 'aria-describedby': errorId });
+  const error = el('span', { class: 'sim-rename-error', id: errorId, role: 'alert', hidden: true });
+  const box = el('div', { class: 'sim-rename-box' }, scopeSwatch(drawnScope(g.id), o.info), input, error);
+  const state = { busy: false };
+  const stop = () => { if (box.isConnected) { box.replaceWith(main); main.focus(); } };
+  const fail = (text) => { error.textContent = text; error.hidden = false; input.setAttribute('aria-invalid', 'true'); };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stop(); }
+    if (e.key === 'Enter') { e.preventDefault(); saveName(o, g, input.value, { state, fail, stop }); }
+  });
+  input.addEventListener('input', () => { error.hidden = true; input.removeAttribute('aria-invalid'); });
+  input.addEventListener('blur', () => { if (!state.busy) stop(); });
+  main.replaceWith(box);
+  input.focus();
+  input.select();
+}
+
+/** Saves a new name (refused here as the server would refuse it). */
+async function saveName(o, g, value, { state, fail, stop }) {
+  const problem = nameProblem(value, o.info.drawn || [], g.id);
+  if (problem) { fail(problem); return; }
+  if (value.trim() === g.name) { stop(); return; }
+  state.busy = true;
+  try {
+    await changeGroup(o.projectId, g.id, { name: value.trim() });
+    o.onChanged(g.id);
+  } catch (err) {
+    state.busy = false;
+    if (err.code === 'group_name_taken') fail(t('error.group_name_taken')); else toastError(err);
+  }
+}
+
+/** The eight colours under the row of a group: a click recolours it, Esc closes them. */
+function showColours(o, g, li) {
+  li.querySelector('.sim-row-colours')?.remove();
+  const close = () => { box.remove(); /** @type {HTMLElement} */ (li.querySelector('.sim-row-menu')).focus(); };
+  const box = el('div', {
+    class: 'sim-row-colours', role: 'group', 'aria-label': t('groups.change_colour'),
+    onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } },
+  }, ...Array.from({ length: GROUP_COLOURS }, (_, c) => el('button', {
+    type: 'button', class: 'sim-colour-btn', style: `--c:${groupColour(c)}`, 'aria-pressed': String(c === g.color_index),
+    'aria-label': t('groups.colour_n', { n: String(c + 1) }), onclick: () => recolour(o, g, c),
+  })));
+  li.append(box);
+  /** @type {HTMLElement} */ (box.querySelector('[aria-pressed="true"]') || box.firstElementChild).focus();
+}
+
+async function recolour(o, g, colour) {
+  try {
+    await changeGroup(o.projectId, g.id, { color_index: colour });
+    o.onChanged(g.id);
+  } catch (err) { toastError(err); }
+}
+
+/** Deletes a group after a confirmation (one deleted already counts as deleted). */
+async function removeGroup(o, g) {
+  const sure = await confirmDialog({
+    title: t('groups.delete_title', { name: g.name }), text: tn('groups.delete_text', g.size), confirmLabel: t('groups.delete'),
+  });
+  if (!sure) return;
+  try {
+    await api('DELETE', `/projects/${o.projectId}/curation/groups/${encodeURIComponent(g.id)}`);
+  } catch (err) {
+    if (err.status !== 404) { toastError(err); return; }
+  }
+  toast(t('groups.deleted', { name: g.name }), 'success', 4000);
+  o.onDeleted(g);
+}
+
+/**
+ * Puts the focus on the row of a scope (after the list is drawn again).
+ * @param {HTMLElement|null} panel The panel of the lists.
+ * @param {string} scope The scope of the row.
+ */
+export function focusRow(panel, scope) {
+  const row = panel && [...panel.querySelectorAll('.sim-row')].find((r) => r.getAttribute('data-scope') === scope);
+  if (row) /** @type {HTMLElement} */ (row.querySelector('.sim-row-main')).focus();
 }
 
 /** Hides the rows whose name does not have the text typed (case is not looked at). */
@@ -131,6 +248,7 @@ function markList(list, scope, hovered) {
     const button = /** @type {HTMLElement} */ (row.querySelector('.sim-row-main'));
     row.classList.toggle('is-selected', value === scope);
     row.classList.toggle('is-hover', value === hovered);
+    if (!button) continue;   // a row being renamed has a field instead
     button.setAttribute('aria-pressed', String(value === scope));
     button.setAttribute('tabindex', row === stop ? '0' : '-1');
   }
