@@ -6,13 +6,16 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close(v) { this.returnValue = v || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { FILTER_FROM, GROUP_LIMIT, clusterList, drawnList, loadDrawn, markRows } = await import('../../../src/activelabel/web/static/js/cv/map_groups.js');
+const { FILTER_FROM, GROUP_LIMIT, clusterList, drawnList, focusRow, loadDrawn, markRows } = await import('../../../src/activelabel/web/static/js/cv/map_groups.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
   'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name', 'groups.outdated_badge': 'Outdated',
-  'groups.ids_only_badge': 'Images only', 'groups.new': 'New group', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
+  'groups.ids_only_badge': 'Images only', 'groups.new': 'New group', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
 }, 'en');
 
 const INFO = { total: 4, clusters: [{ group: 0, size: 3 }, { group: 1, size: 0 }], noise: 1 };
@@ -135,4 +138,89 @@ test('#1290: "New group" draws one, is off at the limit, and the panel without g
   const full = drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, onNew: () => {}, limit: 3 });
   assert.equal(full.querySelector('.sim-new').disabled, true);
   assert.equal(full.querySelector('.sim-new').title, 'Limit of 3 groups per project.');
+});
+
+/** A list of the drawn groups in the page with the server answering `answer` (or `status`), and what it was asked. */
+function actions({ status = 200, answer = {} } = {}) {
+  const seen = { asked: [], changed: [], deleted: [], picked: [] };
+  globalThis.fetch = async (url, opts) => {
+    seen.asked.push([opts.method, url, opts.body ? JSON.parse(opts.body) : undefined]);
+    return { ok: status < 300, status, text: async () => JSON.stringify(answer) };
+  };
+  const panel = drawnList({
+    info: { ...INFO, drawn: GROUPS }, onPick: (s) => seen.picked.push(s), onNew: () => {}, limit: 50, projectId: 3,
+    onChanged: (id) => seen.changed.push(id), onDeleted: (g) => seen.deleted.push(g.id),
+  });
+  document.body.replaceChildren(panel);
+  return { panel, seen, row: (i) => panel.querySelectorAll('.sim-row')[i] };
+}
+const press = (node, key) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const settle = () => new Promise((r) => setTimeout(r, 0));
+const menuItem = (row, label) => {
+  row.querySelector('.sim-row-menu').click();
+  return [...row.querySelectorAll('.menu-item')].find((b) => b.textContent.startsWith(label));
+};
+
+test('#1290: F2 renames a group in its row: Enter saves, a name taken is said in the field, Esc cancels', async () => {
+  const real = globalThis.fetch;
+  try {
+    const { seen, row } = actions();
+    press(row(0).querySelector('.sim-row-main'), 'F2');
+    const input = row(0).querySelector('.sim-rename');
+    assert.equal(document.activeElement, input);
+    input.value = 'rain';
+    press(input, 'Enter');
+    assert.equal(input.getAttribute('aria-invalid'), 'true');   // refused here, as the server would
+    assert.equal(row(0).querySelector('.sim-rename-error').textContent, 'A group with this name already exists.');
+    markRows(row(0).parentElement, 'group:g1', null);   // the map is drawn again while the row is renamed
+    input.value = 'Dusk';
+    press(input, 'Enter');
+    await settle();
+    assert.deepEqual(seen.asked, [['PATCH', '/api/projects/3/curation/groups/g1', { name: 'Dusk' }]]);
+    assert.deepEqual(seen.changed, ['g1']);
+    const other = actions();
+    menuItem(other.row(1), 'Rename').click();
+    press(other.row(1).querySelector('.sim-rename'), 'Escape');
+    assert.equal(other.row(1).querySelector('.sim-rename'), null);
+    assert.equal(document.activeElement, other.row(1).querySelector('.sim-row-main'));
+    assert.deepEqual(other.seen.asked, []);
+  } finally { globalThis.fetch = real; }
+});
+
+test('#1290: the menu changes the colour of a group with one of eight buttons', async () => {
+  const real = globalThis.fetch;
+  try {
+    const { seen, row } = actions();
+    menuItem(row(1), 'Change colour').click();
+    const buttons = [...row(1).querySelectorAll('.sim-colour-btn')];
+    assert.equal(buttons.length, 8);
+    assert.equal(document.activeElement, buttons[1]);   // its colour now
+    buttons[4].click();
+    await settle();
+    assert.deepEqual(seen.asked, [['PATCH', '/api/projects/3/curation/groups/g2', { color_index: 4 }]]);
+    assert.deepEqual(seen.changed, ['g2']);
+  } finally { globalThis.fetch = real; }
+});
+
+test('#1290: a group is deleted after a confirmation that starts on Cancel; one deleted already counts', async () => {
+  const real = globalThis.fetch;
+  try {
+    const { seen, row } = actions({ status: 404, answer: { detail: { code: 'group_not_found' } } });
+    menuItem(row(0), 'Delete group').click();
+    const dialog = document.querySelector('dialog');
+    assert.equal(dialog.querySelector('h2').textContent, 'Delete the group "Night"?');
+    assert.match(dialog.textContent, /The group has 3 images\./);
+    assert.equal(document.activeElement.textContent, 'Cancel');
+    dialog.close('ok');
+    await settle();
+    await settle();
+    assert.deepEqual(seen.asked, [['DELETE', '/api/projects/3/curation/groups/g1', undefined]]);
+    assert.deepEqual(seen.deleted, ['g1']);
+  } finally { globalThis.fetch = real; }
+});
+
+test('#1290: the focus goes back to the row of a group drawn again', () => {
+  const { panel, row } = actions();
+  focusRow(panel, 'group:g3');
+  assert.equal(document.activeElement, row(2).querySelector('.sim-row-main'));
 });

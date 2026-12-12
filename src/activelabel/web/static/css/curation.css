@@ -52,6 +52,15 @@
 .sim-sum-head .sim-swatch { width: 14px; height: 14px; }
 .sim-lists[inert] { opacity: 0.55; }
 .sim-panel-head .sim-new { margin-left: auto; }
+.sim-drawn .sim-row { flex-wrap: wrap; }
+.sim-drawn .sim-panel-body > .sim-rows:only-child { overflow: visible; max-height: none; } /* few groups: the menus are not cut */
+.sim-rename-box { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: 2px var(--space-2); }
+.sim-rename { flex: 1 1 8rem; min-width: 0; }
+.sim-rename-error { flex: 1 1 100%; color: var(--danger-text); font-size: var(--text-xs); }
+.sim-row-colours { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-2); }
+.sim-colour-btn { width: 28px; height: 28px; padding: 0; border-radius: 3px; background: var(--c); border: 2px solid var(--bg-surface); box-shadow: 0 0 0 1px var(--border-default); cursor: pointer; }
+.sim-colour-btn[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--text-primary); }
+.sim-colour-btn:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 .sim-empty { margin: var(--space-2); }
 /* drawing a group (#1290): an SVG over the canvas with the outlines; while drawing it takes the pointer and the keys */
 .sim-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }

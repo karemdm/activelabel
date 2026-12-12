@@ -12,7 +12,7 @@ import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { ALL, drawnOf, drawnScope, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
-import { GROUP_LIMIT, clusterList, drawnList, loadDrawn, markRows } from './map_groups.js';
+import { GROUP_LIMIT, clusterList, drawnList, focusRow, loadDrawn, markRows } from './map_groups.js';
 import { drawTool } from './map_draw.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
@@ -332,7 +332,10 @@ function groupList(fm) {
   const typical = new Map((fm.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(fm, scope);
   fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, onPick }),
-    drawnList({ info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), limit: fm.limit }));
+    drawnList({
+      info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), limit: fm.limit, projectId: fm.projectId,
+      onChanged: (id) => groupsChanged(fm, drawnScope(id)), onDeleted: (g) => groupDeleted(fm, g),
+    }));
   return fm.list;
 }
 /** Saves a group drawn on the map and picks it. */
@@ -343,6 +346,19 @@ async function saveGroup(fm, body) {
   pick(fm, drawnScope(group.id));
   toast(t('groups.saved', { name: group.name }), 'success', 4000);
   return group;
+}
+/** Reads the groups again after one changed, and puts the focus back on its row. */
+async function groupsChanged(fm, focus) {
+  await readDrawn(fm);
+  draw(fm);
+  focusRow(fm.list, focus);
+}
+/** After a group is deleted: every image again when it was the scope, and the focus on "New group". */
+async function groupDeleted(fm, group) {
+  if (scopeOf(fm) === drawnScope(group.id)) pick(fm, ALL);
+  await readDrawn(fm);
+  draw(fm);
+  /** @type {HTMLElement|null} */ (fm.list && fm.list.querySelector('.sim-new'))?.focus();
 }
 function pick(fm, scope) {
   if (fm.page.onScope) fm.page.onScope(scope);
