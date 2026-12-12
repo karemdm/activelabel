@@ -324,6 +324,7 @@ def test_the_summary_of_a_cluster(tmp_path):
     answer = test_client.get(f"{url}/0").json()
     assert answer["ready"] and (answer["size"], answer["share"], answer["typical"]) == (3, 3 / 4, ids[0])
     assert answer["annotated"] == 2 / 3 and [c["name"] for c in answer["mix"]["classes"]] == ["a", "b"]
+    assert answer["typical_image"]["id"] == ids[0] and answer["typical_image"]["name"].endswith(".png")
     assert test_client.get(f"{url}/-1").json()["size"] == 1
     test_client.post("/api/projects/1/images/exclude", json={"ids": [ids[0]], "reason": "x"})
     left = test_client.get(f"{url}/0").json()  # only the active images count; the typical image moves on
