@@ -25,16 +25,21 @@ def _is_params(node: ast.expr) -> bool:
 BORROWED = {"regression.py": ("classification.py", ("make_optimizer",))}
 
 
+def _modules(script: Path) -> list[Path]:
+    """A worker script and its own modules (``detection.py``, ``detection_data.py``)."""
+    return [script, *sorted(script.parent.glob(f"{script.stem}_*.py"))]
+
+
 def _reads(script: Path) -> tuple[set[str], set[str]]:
-    """Keys a worker reads from its hyperparameters, and keys it reads from the run spec itself."""
+    """Keys a worker (and its own modules) reads from its hyperparameters, and from the run spec itself."""
     params: set[str] = set()
     spec: set[str] = set()
-    tree = ast.parse(script.read_text(encoding="utf-8"))
-    roots: list[ast.AST] = [tree]
+    roots: list[ast.AST] = [ast.parse(path.read_text(encoding="utf-8")) for path in _modules(script)]
     if script.name in BORROWED:
         other, names = BORROWED[script.name]
-        borrowed = ast.parse((script.parent / other).read_text(encoding="utf-8"))
-        roots += [f for f in borrowed.body if isinstance(f, ast.FunctionDef) and f.name in names]
+        for path in _modules(script.parent / other):
+            borrowed = ast.parse(path.read_text(encoding="utf-8"))
+            roots += [f for f in borrowed.body if isinstance(f, ast.FunctionDef) and f.name in names]
     for node in (n for root in roots for n in ast.walk(root)):
         if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
             key = node.slice.value
@@ -50,7 +55,7 @@ def _reads(script: Path) -> tuple[set[str], set[str]]:
             and node.args
             and isinstance(node.args[0], ast.Constant)
         ):
-            params.add(node.args[0].value)
+            params.add(str(node.args[0].value))
     return params, spec
 
 
