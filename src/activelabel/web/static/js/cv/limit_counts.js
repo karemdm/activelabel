@@ -1,0 +1,60 @@
+// @ts-check
+/* Step 3, Curation: under each quality limit, how many images that limit finds (#1333). The count is asked of the
+ * server a moment after the last change, with the values typed in the form (nothing is saved by asking). */
+import { api } from '../shell/api.js';
+import { el } from '../shell/dom.js';
+import { tn, tr } from '../shell/i18n.js';
+import { HIST_LIMITS } from './curation_tiles.js';
+
+/** The pause, in milliseconds, after the last change of a limit before the count is asked. */
+export const COUNT_PAUSE_MS = 500;
+
+/** One limit as a labelled number field (named after the limit). */
+export function limitField(k, v) {
+  const id = `th-${k}`;
+  return el('div', { class: 'field inline' }, el('label', { for: id }, tr(`threshold.${k}`, k)),
+    el('input', { id, name: k, type: 'number', inputmode: 'decimal', step: 'any', value: String(v) }));
+}
+
+/**
+ * Put a count line under every limit field of the form and keep it up to date.
+ * @param {HTMLFormElement} form The thresholds form (its inputs are named after the limits).
+ * @param {number} projectId The project.
+ * @returns {void}
+ */
+export function mountLimitCounts(form, projectId) {
+  const names = Object.values(HIST_LIMITS).flat();
+  /** @type {Map<string, HTMLElement>} */
+  const lines = new Map();
+  for (const name of names) {
+    const input = form.querySelector(`input[name="${name}"]`);
+    const field = input && input.closest('.field');
+    if (!field) continue;
+    const line = el('p', { class: 'muted th-count', 'data-limit-count': name, 'aria-live': 'polite' });
+    field.after(line);
+    lines.set(name, line);
+  }
+  if (!lines.size) return;
+  let timer = 0;
+  let latest = 0;
+  const ask = async () => {
+    const query = new URLSearchParams();
+    for (const name of lines.keys()) {
+      const value = /** @type {HTMLInputElement} */ (form.querySelector(`input[name="${name}"]`)).value.trim();
+      if (value !== '' && Number.isFinite(Number(value))) query.set(name, value);
+    }
+    const turn = ++latest;
+    try {
+      const counts = await api('GET', `/projects/${projectId}/curation/limit-counts?${query}`);
+      if (turn !== latest) return; /* a later change already asked again */
+      for (const [name, line] of lines) line.textContent = tn('cur.limit_count', counts[name] || 0);
+    } catch {
+      if (turn === latest) for (const line of lines.values()) line.textContent = ''; /* a refused value: the form explains it on Apply */
+    }
+  };
+  form.addEventListener('input', () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(ask, COUNT_PAUSE_MS);
+  });
+  ask();
+}

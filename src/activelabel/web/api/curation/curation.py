@@ -16,6 +16,7 @@ from activelabel.core.storage import cached_read, read_json
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality, similar
 from activelabel.curation.checks.distributions import distributions
+from activelabel.curation.checks.limit_counts import limit_counts
 from activelabel.curation.label_check import job as mistakenness_job
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
@@ -391,6 +392,49 @@ def set_thresholds(project_id: int, body: dict[str, float], state: AppState = ST
     issues.save_thresholds(project_dir, thresholds)
     issues.flag_issues(manifest, thresholds)
     return _curation(state, project_id)
+
+
+@router.get("/projects/{project_id}/curation/limit-counts")
+def curation_limit_counts(
+    project_id: int,
+    dark: float | None = None,
+    bright: float | None = None,
+    low_contrast: float | None = None,
+    blur_floor: float | None = None,
+    blur_relative: float | None = None,
+    blur_ceiling: float | None = None,
+    state: AppState = STATE,
+) -> dict[str, int]:
+    """How many images each quality limit finds, trying the given values (nothing is saved or flagged).
+
+    Args:
+        project_id: Id of the project.
+        dark: Brightness below this is dark (the saved limit when omitted).
+        bright: Brightness above this is bright.
+        low_contrast: Contrast below this is low contrast.
+        blur_floor: Sharpness below this is blurry.
+        blur_relative: Fraction of the typical sharpness below which an image can be blurry.
+        blur_ceiling: Sharpness limit of the relative rule.
+        state: The shared state of the application.
+
+    Returns:
+        The number of active, measured images per limit.
+    """
+    manifest = state.manifest(project_id)
+    tried = {
+        "dark": dark,
+        "bright": bright,
+        "low_contrast": low_contrast,
+        "blur_floor": blur_floor,
+        "blur_relative": blur_relative,
+        "blur_ceiling": blur_ceiling,
+    }
+    current = asdict(issues.load_thresholds(state.store.dir(project_id)))
+    try:
+        thresholds = issues.Thresholds(**{**current, **{k: v for k, v in tried.items() if v is not None}})
+    except (TypeError, ValueError) as exc:
+        raise bad_request(exc) from exc
+    return limit_counts(manifest, thresholds)
 
 
 @router.get("/projects/{project_id}/curation/suggested")

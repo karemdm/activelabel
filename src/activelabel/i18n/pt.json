@@ -579,6 +579,8 @@
   "cur.select_suggested_n": "Selecionar sugeridas ({n})",
   "cur.hist_count_one": "até {n} imagem por faixa",
   "cur.hist_count_other": "até {n} imagens por faixa",
+  "cur.limit_count_one": "Encontra {n} imagem",
+  "cur.limit_count_other": "Encontra {n} imagens",
   "cur.hist_legend": "Cada barra é uma faixa de valores; a altura é o número de imagens nela.",
   "cur.thresholds_apply": "Aplicar limites",
   "cur.thresholds_saved": "Limites salvos.",

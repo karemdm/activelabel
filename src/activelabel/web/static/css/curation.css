@@ -262,3 +262,4 @@
 .advanced { margin: 0 0 var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 0.6rem var(--space-4); }
 .th-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3) var(--space-4); margin-top: var(--space-2); }
 .field.inline { margin: 0; }
+.th-count { margin: 0.15rem 0 0; font-size: var(--text-sm); }

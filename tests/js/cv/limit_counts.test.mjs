@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { limitField, mountLimitCounts } = await import('../../../src/activelabel/web/static/js/cv/limit_counts.js');
+
+setMessages({ 'cur.limit_count_one': 'Finds {n} image', 'cur.limit_count_other': 'Finds {n} images', 'threshold.dark': 'Dark' }, 'en');
+
+test('#1333: a count line sits under each limit and follows the value half a second after the last change', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    const dark = new URL(String(url), 'http://x').searchParams.get('dark');
+    const body = { dark: Number(dark) > 50 ? 5 : 1, bright: 0, low_contrast: 2, blur_floor: 0, blur_relative: 0, blur_ceiling: 0 };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  try {
+    const form = document.createElement('form');
+    form.append(limitField('dark', 40), limitField('bright', 215), limitField('low_contrast', 20));
+    mountLimitCounts(form, 6);
+    await wait(30);
+    const line = (k) => form.querySelector(`[data-limit-count="${k}"]`);
+    assert.equal(line('dark').textContent, 'Finds 1 image');
+    assert.equal(line('low_contrast').textContent, 'Finds 2 images');
+    const input = form.querySelector('input[name="dark"]');
+    for (const v of ['60', '70', '80']) { input.value = v; form.dispatchEvent(new window.Event('input')); await wait(100); }
+    assert.equal(asked.length, 1, 'no request while the value is still moving');
+    await wait(600);
+    assert.equal(asked.length, 2);
+    assert.ok(asked[1].includes('dark=80'));
+    assert.equal(line('dark').textContent, 'Finds 5 images');
+  } finally {
+    globalThis.fetch = real;
+  }
+});

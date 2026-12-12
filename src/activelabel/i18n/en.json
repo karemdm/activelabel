@@ -579,6 +579,8 @@
   "cur.select_suggested_n": "Select suggested ({n})",
   "cur.hist_count_one": "up to {n} image per bin",
   "cur.hist_count_other": "up to {n} images per bin",
+  "cur.limit_count_one": "Finds {n} image",
+  "cur.limit_count_other": "Finds {n} images",
   "cur.hist_legend": "Each bar is a range of values; its height is the number of images in it.",
   "cur.thresholds_apply": "Apply thresholds",
   "cur.thresholds_saved": "Thresholds saved.",
