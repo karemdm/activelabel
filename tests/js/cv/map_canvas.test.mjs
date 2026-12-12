@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { GROUP_COLOURS, MAP_DRAWN, dotRadius, drawMap, groupColour, mapCanvas, mapPosition, mapSample, markedPoints } = await import('../../../src/activelabel/web/static/js/cv/map_canvas.js');
+const { GROUP_COLOURS, MAP_DRAWN, convexHull, dotRadius, drawMap, groupAlpha, groupColour, mapCanvas, mapPoint, mapPosition, mapSample, markedPoints } = await import('../../../src/activelabel/web/static/js/cv/map_canvas.js');
 
 setMessages({
   'sim.map_label_sample_one': 'Map of {n} image, a sample of {shown}', 'sim.map_label_sample_other': 'Map of {n} images, a sample of {shown}', 'sim.map_label_one': 'Map of {n} image', 'sim.map_label_other': 'Map of {n} images',
@@ -80,4 +80,40 @@ test('a map above MAP_DRAWN images draws an even sample of them, and says so to 
   const canvas = mapCanvas();
   canvas.show(big);
   assert.match(canvas.getAttribute('aria-label'), /sample/);
+});
+
+test('#1289: a pixel of the canvas goes back to its point of the map', () => {
+  assert.deepEqual(mapPoint(mapPosition([0.25, 0.75], 400), 400), [0.25, 0.75]);
+});
+
+test('#1289: the scope stands out and the rest fades; without a scope, the group under the pointer', () => {
+  assert.equal(groupAlpha(2, { scope: 2 }), 0.95);
+  assert.equal(groupAlpha(1, { scope: 2, hover: 1 }), 0.16);   // a scope wins over the pointer
+  assert.equal(groupAlpha(-1, { scope: -1 }), 0.95);
+  assert.equal(groupAlpha(1, { hover: 1 }), 1);
+  assert.equal(groupAlpha(0, { hover: 1 }), 0.5);
+  assert.equal(groupAlpha(0, {}), 0.85);
+});
+
+test('#1289: the outline of a cluster is its convex hull; fewer than 3 corners give none', () => {
+  const hull = convexHull([[0, 0], [1, 0], [0.5, 0.2], [1, 1], [0, 1], [0.5, 0.5]]);
+  assert.equal(hull.length, 4);
+  assert.ok(!hull.some(([x, y]) => x === 0.5));
+  assert.deepEqual(convexHull([[0, 0], [1, 1]]), []);
+  assert.deepEqual(convexHull([[0, 0], [0.5, 0.5], [1, 1]]), []);   // in a line
+});
+
+test('#1289: the cluster of the scope is drawn last with a dashed outline; the images without one have none', () => {
+  const points = { xy: [[0, 0], [1, 0], [0, 1], [0.5, 0.5]], group: [1, 1, 1, 0] };
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, points, null, { scope: 1 });
+  const alphas = calls.filter((c) => c[0] === 'set' && c[1] === 'globalAlpha').map((c) => c[2]);
+  assert.deepEqual(alphas.slice(0, 2), [0.16, 0.95]);
+  assert.equal(calls.filter((c) => c[0] === 'setLineDash').length, 2);   // dashed, then back to solid
+  assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
+  calls.length = 0;
+  drawMap(canvas, { xy: points.xy, group: [-1, -1, -1, 0] }, null, { scope: -1 });
+  assert.equal(calls.filter((c) => c[0] === 'stroke').length, 0);
+  canvas.remove();
 });

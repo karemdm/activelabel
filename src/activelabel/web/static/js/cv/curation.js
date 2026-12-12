@@ -109,6 +109,8 @@ function stage1(fm) {
   fm.sim = similarityBlock({
     ...fm.page,
     tools: fm.mapScope.node,
+    scope: () => fm.scope,
+    onScope: (scope) => setScope(fm, scope),
     onMap: ({ ready, noise, model, total, clusters }) => {
       fm.uniq.setMap(ready);
       if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
@@ -517,7 +519,7 @@ function drawSide(fm) {
   const marked = fm.similar || fm.textFilter || fm.view !== 'active' ? null : markedIds(fm.summary, fm.issue);
   const points = fm.sim.points();
   const n = markedPoints(points, marked).length;
-  fm.sideCanvas.show(points, marked);
+  fm.sideCanvas.show(points, marked, { scope: scopeGroup(fm.scope) });
   fill(fm.sideMap, fm.sideCanvas, el('p', { class: 'cur-side-legend' },
     n ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null,
     n ? tn('cur.side_map_marked', n) : t('cur.side_map_legend')));
@@ -536,6 +538,7 @@ function takeMap(fm, info) {
 function drawScopes(fm) {
   fm.scopeRow.draw(fm.mapInfo, fm.scope);
   fm.mapScope.draw(fm.mapInfo, fm.scope);
+  if (fm.sim) { fm.sim.refresh(); drawSide(fm); }   // the block reports its first map while the step is built
 }
 /** Shows the images of one scope of the map (#1288). */
 function setScope(fm, scope) {
