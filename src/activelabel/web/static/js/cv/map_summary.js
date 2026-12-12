@@ -12,8 +12,9 @@ import { toastError } from '../shell/toast.js';
 
 /**
  * The panel of the summary.
- * @param {{projectId: number, onView: (scope: string) => void, onOpen: (image: object) => void}} o The project, what
- *   "View the N images" does (with the scope) and what a click on the typical image does (with its image).
+ * @param {{projectId: number, onView: (scope: string) => void, onOpen: (image: object) => void,
+ *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o The project, what "View the N images" does
+ *   (with the scope), what a click on the typical image does (with its image) and the "Actions" menu of a scope.
  * @returns {{node: HTMLElement, show: (scope: string, info: import('./cluster_scope.js').ScopeInfo, version: string) => void}}
  *   The panel and how to show a scope (read again only when the scope or the version of the map changes).
  */
@@ -65,8 +66,8 @@ export function wholeMap(info) {
 /**
  * The summary of a drawn group: its images and their share of the map; once read from the server, also the share
  * annotated, the clusters its images come from, the class mix or the values, its typical image and a few images.
- * @param {{onView: (scope: string) => void, onOpen?: (image: object) => void, projectId?: number}} o What the
- *   buttons do.
+ * @param {{onView: (scope: string) => void, onOpen?: (image: object) => void, projectId?: number,
+ *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o What the buttons do.
  * @param {string} scope The scope of the group.
  * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map, with the group.
  * @param {any} [data] The summary the server worked out (none yet: the numbers the list has).
@@ -82,7 +83,8 @@ export function drawnSummary(o, scope, info, data = null) {
     stats(numbers),
     ...(data ? [origin(data.origin || [], info), ...details(o, data, groupColour(group?.color_index ?? 0), t('sim.sum.typical_help_group'))] : []),
     el('div', { class: 'sim-sum-actions' },
-      el('button', { type: 'button', class: 'btn primary', disabled: !size, onclick: () => o.onView(scope) }, tn('sim.sum.view', size))));
+      el('button', { type: 'button', class: 'btn primary', disabled: !size, onclick: () => o.onView(scope) }, tn('sim.sum.view', size)),
+      actionsOf(o, scope, size, scopeName(scope, info))));
 }
 
 /** The clusters the images of a group come from, the largest first. */
@@ -97,7 +99,8 @@ function origin(from, info) {
 
 /**
  * The summary of one cluster.
- * @param {{onView: (scope: string) => void, onOpen: (image: object) => void, projectId: number}} o What the buttons do.
+ * @param {{onView: (scope: string) => void, onOpen: (image: object) => void, projectId: number,
+ *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o What the buttons do.
  * @param {string} scope The scope shown.
  * @param {any} data The answer of the server.
  * @returns {HTMLElement} The content of the panel.
@@ -109,7 +112,13 @@ export function clusterSummary(o, scope, data) {
     stats([[t('sim.sum.images'), num(data.size)], [t('sim.sum.share'), pct(data.share)], [t('sim.sum.annotated'), pct(data.annotated)]]),
     ...details(o, data, colour, t('sim.sum.typical_help')),
     el('div', { class: 'sim-sum-actions' },
-      el('button', { type: 'button', class: 'btn primary', disabled: !data.size, onclick: () => o.onView(scope) }, tn('sim.sum.view', data.size))));
+      el('button', { type: 'button', class: 'btn primary', disabled: !data.size, onclick: () => o.onView(scope) }, tn('sim.sum.view', data.size)),
+      actionsOf(o, scope, data.size, scopeName(scope))));
+}
+
+/** The "Actions" menu of a scope (#1291), when the step gives one. */
+function actionsOf(o, scope, n, name) {
+  return o.actions ? o.actions({ scope, n, name, label: t('scopeact.button') }) : null;
 }
 
 /** The class mix or the values, the typical image and a few images of a summary. */

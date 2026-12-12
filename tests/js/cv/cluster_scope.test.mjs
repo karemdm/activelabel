@@ -15,7 +15,7 @@ const {
 setMessages({
   'scope.chip_group': 'Group {name}', 'scope.group_unknown': 'Drawn group', 'groups.title': 'Drawn groups',
   'scope.label': 'Cluster', 'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
-  'scope.total': '{n} of {total} images', 'scope.remove': 'Remove the filter {name}',
+  'scope.total': '{n} of {total} images', 'scope.remove': 'Remove the filter {name}', 'scopeact.button_group': 'Group actions',
 }, 'en');
 
 const INFO = { total: 10, clusters: [{ group: 0, size: 6 }, { group: 2, size: 0 }], noise: 4 };
@@ -138,4 +138,16 @@ test('#1290: the drawn groups come last in the choices and in an option group of
   assert.ok(swatch.classList.contains('is-square'));
   assert.match(swatch.getAttribute('style'), /--group-3/);
   assert.match(scopeChip('group:g1', () => {}, DRAWN).textContent, /Group Night/);
+});
+
+test('#1291: the line offers the actions of the scope in use, not of every image nor in the bar of the map', () => {
+  const asked = [];
+  const actions = (o) => { asked.push(o); return document.createElement('button'); };
+  const row = scopeRow({ id: 'cur-scope', onChange: () => {}, actions });
+  row.draw(DRAWN, ALL);
+  assert.equal(asked.length, 0);
+  row.draw(DRAWN, 'group:g1');
+  assert.deepEqual(asked, [{ scope: 'group:g1', n: 3, name: 'Night', label: 'Group actions' }]);
+  scopeRow({ id: 'sim-scope', bar: true, onChange: () => {}, actions }).draw(DRAWN, 'group:g1');
+  assert.equal(asked.length, 1);
 });

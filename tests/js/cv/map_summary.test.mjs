@@ -17,7 +17,7 @@ setMessages({
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
   'sim.sum.values': 'Values', 'sim.sum.range': '{min} to {max} · mean {mean}',
-  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'sim.sum.from': 'Comes from', 'sim.sum.typical_help_group': 'The closest to the centre of the group.', 'scope.group_unknown': 'Drawn group',
+  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'sim.sum.from': 'Comes from', 'sim.sum.typical_help_group': 'The closest to the centre of the group.', 'scope.group_unknown': 'Drawn group', 'scopeact.button': 'Actions',
 }, 'en');
 
 const INFO = { total: 60, clusters: [{ group: 0, size: 15 }, { group: 1, size: 30 }], noise: 15 };
@@ -126,4 +126,18 @@ test('#1290: a drawn group shows its numbers at once, then its summary and the c
   assert.deepEqual(await withApi(answer, () => panel.show('group:g1', info, 'v1')), [], 'read once per version of the group');
   const renamed = { ...info, drawn: [{ ...info.drawn[0], name: 'Dusk' }] };
   assert.equal((await withApi(answer, () => panel.show('group:g1', renamed, 'v1'))).length, 1);
+});
+
+test('#1291: the summary of a cluster or a group offers the actions on all its images', () => {
+  const asked = [];
+  const actions = (o) => { asked.push(o); return document.createElement('button'); };
+  const o = { projectId: 1, onView: () => {}, onOpen: () => {}, actions };
+  clusterSummary(o, 'cluster:1', SUMMARY);
+  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 4, status: 'ok' }] };
+  drawnSummary(o, 'group:g1', info);
+  assert.deepEqual(asked, [
+    { scope: 'cluster:1', n: 30, name: 'Cluster 2', label: 'Actions' },
+    { scope: 'group:g1', n: 4, name: 'Night', label: 'Actions' },
+  ]);
+  assert.equal(wholeMap(INFO).querySelector('.sim-sum-actions'), null);
 });

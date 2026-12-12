@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { actionItems, scopeActions, scopeBody, tagDialog } = await import('../../../src/activelabel/web/static/js/cv/map_actions.js');
+
+setMessages({
+  'common.cancel': 'Cancel', 'common.close': 'Close', 'scopeact.head_one': 'On the {n} image of {name}', 'scopeact.head_other': 'On the {n} images of {name}',
+  'scopeact.tag': 'Apply tag…', 'scopeact.exclude': 'Exclude from the dataset version…', 'scopeact.send': 'Send to a task…',
+  'scopeact.send_none': 'No open task takes images already imported.', 'scopeact.check': 'Check labels', 'scopeact.empty': 'No image in this scope.',
+  'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag',
+}, 'en');
+
+const ENV = { projectId: 1, onDone: () => {}, onCheck: () => {} };
+
+test('the menu is headed by the size of the scope, has a separator and opens with the keyboard', () => {
+  const checked = [];
+  const wrap = scopeActions({ ...ENV, onCheck: (s) => checked.push(s) })({ scope: 'cluster:2', n: 175, name: 'Cluster 3', label: 'Actions' });
+  document.body.appendChild(wrap);
+  const trigger = wrap.querySelector('button');
+  assert.equal(trigger.textContent, 'Actions');
+  trigger.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  const menu = wrap.querySelector('[role="menu"]');
+  assert.equal(menu.getAttribute('aria-label'), 'On the 175 images of Cluster 3');
+  assert.equal(menu.querySelector('.menu-head').textContent, 'On the 175 images of Cluster 3');
+  assert.equal(menu.querySelectorAll('[role="separator"]').length, 1);
+  const items = [...menu.querySelectorAll('[role="menuitem"]')];
+  assert.deepEqual(items.map((i) => i.querySelector('.menu-label').textContent), ['Apply tag…', 'Exclude from the dataset version…', 'Send to a task…', 'Check labels']);
+  assert.equal(document.activeElement, items[0]);
+  items[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+  assert.equal(document.activeElement, items[3]);
+  items[3].click();
+  assert.deepEqual(checked, ['cluster:2']);
+  assert.equal(document.activeElement, trigger);
+  wrap.remove();
+});
+
+test('every item of an empty scope says why it cannot run', () => {
+  const items = actionItems(ENV, { scope: 'group:g1', n: 0, name: 'Night', label: 'Group actions' }).filter((i) => !i.separator);
+  assert.ok(items.every((i) => i.disabled && i.reason === 'No image in this scope.'));
+  const full = actionItems(ENV, { scope: 'group:g1', n: 4, name: 'Night', label: 'Group actions' });
+  assert.deepEqual(full.map((i) => !!i.disabled), [false, false, true, false, false]);
+  assert.equal(full[2].reason, 'No open task takes images already imported.');
+});
+
+test('the body names the cluster, the images without one or the drawn group', () => {
+  assert.deepEqual(scopeBody('cluster:3'), { group: 3, drawn: '' });
+  assert.deepEqual(scopeBody('none'), { group: -1, drawn: '' });
+  assert.deepEqual(scopeBody('group:abc'), { group: null, drawn: 'abc' });
+});
+
+test('the tag dialog gives the tag typed, or nothing when cancelled', async () => {
+  const typed = tagDialog({ scope: 'cluster:0', n: 3, name: 'Cluster 1', label: '' });
+  const dlg = document.querySelector('dialog');
+  dlg.querySelector('input').value = '  night ';
+  dlg.close('ok');
+  assert.equal(await typed, 'night');
+  const cancelled = tagDialog({ scope: 'cluster:0', n: 3, name: 'Cluster 1', label: '' });
+  document.querySelector('dialog').close('cancel');
+  assert.equal(await cancelled, '');
+});
