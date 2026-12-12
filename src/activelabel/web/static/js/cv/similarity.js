@@ -11,7 +11,8 @@ import { dropTab, reserveTab } from '../shell/newtab.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { ALL, scopeGroup, scopeInfo } from './cluster_scope.js';
-import { NO_GROUP, groupColour, mapCanvas } from './map_canvas.js';
+import { NO_GROUP, mapCanvas } from './map_canvas.js';
+import { clusterList, markRows } from './map_groups.js';
 import { mapPicker } from './map_pick.js';
 import { deviceName } from './names.js';
 
@@ -161,9 +162,10 @@ function similarityBlockStage1(fm) {
   fm.device = 'auto';
   fm.picked = null; // the embedding model the person chose (#627); null: the map's own, else the default
   fm.canvas = mapCanvas();
+  fm.list = null; // the list of the clusters (map_groups.js), drawn with the map
   fm.picker = mapPicker({
     canvas: fm.canvas, points: fm.mapPointsFn, info: () => scopeInfo(fm.state), scope: () => scopeOf(fm),
-    onPick: (scope) => { if (fm.page.onScope) fm.page.onScope(scope); }, draw: () => showMap(fm),
+    onPick: (scope) => pick(fm, scope), draw: () => showMap(fm),
   });
   fm.poller = poll(fm.readFn, { every: 2000, node: fm.node });
   draw(fm);
@@ -200,7 +202,9 @@ function scopeOf(fm) {
 }
 /** Draws the map with the scope standing out (and the group under the pointer while nothing is picked). */
 function showMap(fm) {
-  if (hasMap(fm)) fm.canvas.show(mapPoints(fm), null, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover() });
+  if (!hasMap(fm)) return;
+  fm.canvas.show(mapPoints(fm), null, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover() });
+  if (fm.list) markRows(fm.list, scopeOf(fm), fm.picker.hover());
 }
 function hasMap(fm) {
   return mapPoints(fm).ids.length > 0;
@@ -290,16 +294,14 @@ async function openApp(fm) {
     if (fm.jobStarted) await fm.jobStarted(job);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
+/** The list of the clusters, drawn again with the map; the scope and the pointer are marked on it by showMap. */
 function groupList(fm) {
-  const noise = noiseCount(mapPoints(fm));
-  return el('ul', { class: 'sim-groups' }, noise ? el('li', { class: 'sim-group sim-nogroup' },
-    el('span', { class: 'sim-swatch', style: `background:${groupColour(NO_GROUP)}`, 'aria-hidden': 'true' }),
-    el('span', null, el('strong', null, t('sim.no_group')), ' ', el('span', { class: 'muted' }, tn('sim.images_n', noise)))) : null,
-    ...(fm.state.groups || []).map((g) =>
-    el('li', { class: 'sim-group' },
-      el('img', { src: `/api/projects/${fm.projectId}/images/${g.typical}/thumb`, alt: t('sim.typical', { n: g.group + 1 }), loading: 'lazy', width: '64', height: '64' }),
-      el('span', { class: 'sim-swatch', style: `background:${groupColour(g.group)}`, 'aria-hidden': 'true' }),
-      el('span', null, el('strong', null, t('sim.group', { n: g.group + 1 })), ' ', el('span', { class: 'muted' }, tn('sim.images_n', g.size))))));
+  const typical = new Map((fm.state.groups || []).map((g) => [g.group, g.typical]));
+  fm.list = clusterList({ projectId: fm.projectId, info: scopeInfo(fm.state), typical, onPick: (scope) => pick(fm, scope) });
+  return fm.list;
+}
+function pick(fm, scope) {
+  if (fm.page.onScope) fm.page.onScope(scope);
 }
 function draw(fm) {
   const active = isActiveJob(fm.state);
@@ -334,6 +336,7 @@ function draw(fm) {
     replaces ? ` ${t('sim.model_replaces', { old: modelLabel(models, fm.state.backbone), new: chosen.label })}` : '') : null;
   const body = [];
   if (done) {
+    groupList(fm);
     showMap(fm);
     const groups = (fm.state.groups || []).length;
     body.push(el('p', null, tn('sim.summary', mapPoints(fm).ids.length, { groups: num(groups), method: tr(`sim.method.${fm.state.method}`, fm.state.method || '') }),
@@ -341,7 +344,7 @@ function draw(fm) {
     if (fm.cluster.status === 'done' && fm.cluster.method) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
     if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
-    body.push(fm.page.tools || null, el('div', { class: 'sim-body' }, fm.picker.node, groupList(fm)));
+    body.push(fm.page.tools || null, el('div', { class: 'sim-body' }, fm.picker.node, fm.list));
     body.push(el('p', { class: 'muted' }, t('sim.fo_hint')));
   }
   fill(fm.node,
