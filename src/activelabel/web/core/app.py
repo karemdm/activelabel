@@ -24,6 +24,7 @@ from activelabel.web.api.curation import active_learning as active_learning_api
 from activelabel.web.api.curation import curation as curation_api
 from activelabel.web.api.curation import evaluation as evaluation_api
 from activelabel.web.api.curation import fiftyone_runs as fiftyone_runs_api
+from activelabel.web.api.curation import map_groups as map_groups_api
 from activelabel.web.api.curation import mistakenness as mistakenness_api
 from activelabel.web.api.curation import similarity as similarity_api
 from activelabel.web.api.curation import text_search as text_search_api
@@ -212,6 +213,7 @@ def create_app(
     app.include_router(box_masks_api.router)
     app.include_router(active_learning_api.router)
     app.include_router(similarity_api.router)
+    app.include_router(map_groups_api.router)
     app.include_router(mistakenness_api.router)
     app.include_router(fiftyone_runs_api.router)
     app.include_router(uniqueness_api.router)

@@ -1,0 +1,82 @@
+import json
+
+from api_client import make_client, upload
+from sample_images import make_image
+
+from activelabel.curation.similarity import index as similarity
+
+URL = "/api/projects/1/curation/groups"
+SQUARE = [[0.0, 0.0], [0.5, 0.0], [0.5, 0.5], [0.0, 0.5]]
+
+
+def mapped(tmp_path, version="v1"):
+    """A project of 4 images with a map: two of them in the lower-left quarter."""
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    paths = [make_image(tmp_path / "src" / f"{k}.png", seed=k, fmt="PNG") for k in range(4)]
+    assert upload(test_client, 1, paths).status_code == 200
+    ids = [item["id"] for item in test_client.get("/api/projects/1/images").json()["items"]]
+    write_map(state, ids, version)
+    return test_client, state, ids
+
+
+def write_map(state, ids, version):
+    saved = {
+        "status": "done",
+        "groups": [],
+        "points_version": version,
+        "points": {"ids": ids, "xy": [[0.1, 0.1], [0.2, 0.2], [0.9, 0.9], [0.8, 0.1]], "group": [0, 0, 1, 1]},
+    }
+    similarity.SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(saved))
+
+
+def test_without_a_map_no_group_is_drawn(tmp_path):
+    test_client, _ = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    assert test_client.get(URL).json() == {"groups": [], "gone": 0, "limit": 50}
+    answer = test_client.post(URL, json={"name": "G", "polygon": SQUARE})
+    assert answer.status_code == 409 and answer.json()["code"] == "group_no_map"
+    assert test_client.get("/api/projects/9/curation/groups").status_code == 404
+
+
+def test_a_group_is_saved_filters_the_gallery_and_goes_outdated(tmp_path):
+    test_client, state, ids = mapped(tmp_path)
+    made = test_client.post(URL, json={"name": " Night ", "color_index": 2, "polygon": SQUARE}).json()
+    assert (made["name"], made["size"], sorted(made["ids"])) == ("Night", 2, sorted(ids[:2]))
+    taken = test_client.post(URL, json={"name": "NIGHT", "polygon": SQUARE})
+    assert taken.status_code == 409 and taken.json()["code"] == "group_name_taken"
+    bad = test_client.post(URL, json={"name": "x", "polygon": SQUARE[:2]})
+    assert bad.status_code == 400 and bad.json()["code"] == "group_outline_small"
+    listed = test_client.get(f"/api/projects/1/images?drawn={made['id']}").json()
+    assert sorted(i["id"] for i in listed["items"]) == sorted(ids[:2])
+    assert test_client.get("/api/projects/1/images?drawn=nope").json()["total"] == 0
+    write_map(state, ids, "v2")
+    assert test_client.get(URL).json()["groups"][0]["status"] == "outdated"
+    assert test_client.post(f"{URL}/keep-all").json() == {"changed": 1}
+    assert test_client.get(URL).json()["groups"][0]["status"] == "ids_only"
+
+
+def test_a_group_is_changed_and_deleted(tmp_path):
+    test_client, _, ids = mapped(tmp_path)
+    made = test_client.post(URL, json={"name": "Night", "polygon": SQUARE}).json()
+    one = f"{URL}/{made['id']}"
+    changed = test_client.patch(one, json={"name": "Rain", "color_index": 5}).json()
+    assert (changed["name"], changed["color_index"], changed["size"]) == ("Rain", 5, 2)
+    whole = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    assert test_client.patch(one, json={"polygon": whole}).json()["size"] == 4
+    assert test_client.patch(one, json={"status": "ids_only"}).json()["polygon"] == []
+    assert test_client.patch(f"{URL}/nope", json={"name": "x"}).status_code == 404
+    assert test_client.delete(one).json() == {"deleted": True}
+    gone = test_client.delete(one)
+    assert gone.status_code == 404 and gone.json()["code"] == "group_not_found"
+
+
+def test_images_deleted_from_the_project_leave_their_groups(tmp_path):
+    test_client, _, ids = mapped(tmp_path)
+    test_client.post(URL, json={"name": "Night", "polygon": SQUARE})
+    assert (
+        test_client.post("/api/projects/1/images/delete", json={"ids": [ids[0]], "confirm": True}).status_code
+        == 200
+    )
+    answer = test_client.get(URL).json()
+    assert answer["gone"] == 1 and answer["groups"][0]["ids"] == [ids[1]]

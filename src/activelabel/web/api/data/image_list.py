@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query
 
 from activelabel.core.storage import cached_read, read_json
 from activelabel.curation.checks import issues
+from activelabel.curation.similarity import drawn_groups
 from activelabel.curation.similarity import index as similarity
 from activelabel.curation.text_search import search as text_search
 from activelabel.curation.uniqueness import scores as uniqueness
@@ -112,6 +113,7 @@ class ImageQuery:
             are left out.
         group: Keep the images of this group of the similarity map (``-1``: the ones HDBSCAN left without a
             group); an image that is not on the map is left out.
+        drawn: Keep the images of this group drawn on the map (its id, #1290).
         similar_to: Keep this image and the ``similar_count`` images whose embeddings (similarity map) are
             closest to it, nearest first (#613); each of them gets ``distance``.
         similar_count: With ``similar_to``: how many similar images.
@@ -146,6 +148,7 @@ class ImageQuery:
     sort: str = Query("", pattern="^(|uniqueness_desc|uniqueness_asc|name|added|objects)$")
     unique_below: float | None = Query(None, ge=0, le=1)
     group: int | None = Query(None, ge=-1)
+    drawn: str = ""
     similar_to: str = ""
     similar_count: int = Query(SIMILAR_COUNT, ge=1, le=MAX_PAGE)
     text_query: str = ""
@@ -211,6 +214,9 @@ def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = ST
     if query.group is not None:
         in_group = _map_group(state, project_id)
         records = [r for r in records if in_group.get(r.id) == query.group]
+    if query.drawn:
+        in_drawn = drawn_groups.GroupStore(state.store.dir(project_id)).ids_of(query.drawn)
+        records = [r for r in records if r.id in in_drawn]
     scores = _uniqueness_scores(state, project_id)
     if query.unique_below is not None:
         records = [r for r in records if r.id in scores and scores[r.id] < query.unique_below]
