@@ -2,10 +2,11 @@
 /* Drawing a group on the similarity map (#1290): a polygon marked point by point over the map (a click, or the arrow
  * keys and Space), closed on its first point, with a double click or Enter; the images inside it (even-odd rule, as
  * the server counts them) stand out while it grows. A name and a colour then save it. The same SVG laid over the
- * canvas shows the outlines of the groups (map_outline.js) and edits one (map_edit.js). */
+ * canvas shows the outlines of the groups (map_outline.js) and edits one (map_edit.js). A group whose outline is of
+ * an older map is drawn again the same way, its images ringed as a guide, and saved without the name form. */
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
 import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg } from './map_outline.js';
-import { editDown, editKey, editMove, editUp, paintEdit, startEdit } from './map_edit.js';
+import { editDown, editKey, editMove, editUp, paintEdit, saveOutline, startEdit } from './map_edit.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { returnFocus } from '../shell/dialogs.js';
@@ -59,7 +60,7 @@ export function nameProblem(name, groups, id = '') {
 }
 
 /**
- * The drawing of a group over the map, and the editing of the outline of one.
+ * The drawing of a group over the map, the drawing again of the outline of a group and the editing of it.
  * @param {{points: () => *, groups: () => DrawnGroup[], limit: () => number,
  *   onDraft: () => void, onSave: (body: {name: string, color_index: number, polygon: number[][]}) => Promise<*>,
  *   onSaveOutline: (group: DrawnGroup, polygon: number[][]) => Promise<*>, onChanged: (id: string) => void,
@@ -68,11 +69,12 @@ export function nameProblem(name, groups, id = '') {
  *   reject with the error of the server), what follows a group changed and what happens when a drawing or an
  *   editing starts or ends.
  * @returns {{bar: HTMLElement, overlay: SVGSVGElement, start: () => void, edit: (group: DrawnGroup) => void,
- *   cancel: (why?: string) => void, active: () => boolean, allow: (on: boolean) => void,
- *   draft: () => Set<string>|null, outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode
- *   (its buttons), the SVG to lay over the canvas, how to start a drawing, edit the outline of a group and cancel
- *   either, whether one is on, whether one may start (not while the map is computed), the images inside the outline
- *   being drawn and how to show the outlines of the groups.
+ *   redraw: (group: DrawnGroup) => void, cancel: (why?: string) => void, active: () => boolean,
+ *   allow: (on: boolean) => void, draft: () => Set<string>|null, guide: () => Set<string>|null,
+ *   outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode (its buttons), the SVG to lay over
+ *   the canvas, how to start a drawing, edit the outline of a group, draw it again and cancel any of them, whether one
+ *   is on, whether one may start (not while the map is computed), the images inside the outline being drawn, the
+ *   images of the group drawn again (its guide) and how to show the outlines of the groups.
  */
 export function drawTool(o) {
   const dw = { o, mode: '', pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, from: null, group: null };
@@ -96,20 +98,23 @@ export function drawTool(o) {
   return {
     bar: dw.bar, overlay: dw.overlay, start: () => start(dw), cancel: (why) => cancel(dw, why), active: () => !!dw.mode,
     edit: (group) => { if (!dw.mode && dw.allowed) startEdit(dw, group); },
+    redraw: (group) => start(dw, group),
+    guide: () => (dw.mode === 'draw' && dw.group ? new Set(dw.group.ids || []) : null),
     allow: (on) => { dw.allowed = on; dw.drawBtn.disabled = !on && !dw.mode; },
     draft: () => (dw.mode ? dw.insideSet : null),
     outline: (groups, pickedId) => fill(dw.outlines, groupOutlines(groups.filter((g) => !dw.mode || g.id !== dw.group?.id), dw.mode ? '' : pickedId)),
   };
 }
 
-/** Starts drawing a new group (refused past the limit of groups or while the map is computed). */
-function start(dw) {
+/** Starts drawing a new group (refused past the limit of groups or while the map is computed), or the outline of
+ *  `group` again. */
+function start(dw, group = null) {
   if (dw.mode || !dw.allowed) return;
-  if (dw.o.groups().length >= dw.o.limit()) { toast(t('error.group_limit', { max: num(dw.o.limit()) }), 'error', 6000); return; }
+  if (!group && dw.o.groups().length >= dw.o.limit()) { toast(t('error.group_limit', { max: num(dw.o.limit()) }), 'error', 6000); return; }
   dw.pts = [];
   dw.aim = [0.5, 0.5];
-  dw.group = null;
-  enter(dw, 'draw', t('groups.drawing'));
+  dw.group = group;
+  enter(dw, 'draw', drawingLabel(dw));
   drawStatus(dw);
   pressMode(dw, true);
   setInside(dw);
@@ -201,10 +206,17 @@ function onKey(dw, e) {
   e.preventDefault();
 }
 
-/** Closes the outline and asks for a name and a colour (it needs three points and an image inside). */
+/** What is going on, in the bar and for screen readers. */
+function drawingLabel(dw) {
+  return dw.group ? t('groups.redrawing', { name: dw.group.name }) : t('groups.drawing');
+}
+
+/** Closes the outline and asks for a name and a colour, or saves it as the new outline of the group drawn again (it
+ *  needs three points and an image inside). */
 function finish(dw) {
   if (dw.pts.length < MIN_POINTS) { say(dw, t('groups.min_points')); return; }
   if (!dw.inside.length) { say(dw, t('error.group_outline_empty')); return; }
+  if (dw.group) { saveOutline(dw, true); return; }
   dw.mode = 'name';
   paint(dw);
   nameForm(dw);
@@ -227,7 +239,8 @@ function pressMode(dw, drawing) {
 /** The bar while the outline is drawn: what is going on, the counter and the buttons. */
 function drawStatus(dw) {
   const n = dw.pts.length;
-  const text = `${tn('groups.points', n)} · ${tn('groups.inside', dw.inside.length)}`;
+  const inside = dw.group ? tn('groups.edit_count', dw.inside.length, { before: num(dw.group.size) }) : tn('groups.inside', dw.inside.length);
+  const text = `${tn('groups.points', n)} · ${inside}`;
   const count = dw.status.querySelector('.sim-mode-count');
   if (count) {   // the buttons stay, so the focus stays on them
     count.textContent = text;
@@ -236,7 +249,7 @@ function drawStatus(dw) {
     return;
   }
   fill(dw.status,
-    el('strong', null, t('groups.drawing')),
+    el('strong', null, drawingLabel(dw)),
     el('span', { class: 'sim-mode-count', role: 'status', 'aria-live': 'polite' }, text),
     el('p', { class: 'hint', id: 'sim-draw-keys' }, t('groups.draw_keys')),
     el('button', { type: 'button', class: 'btn sim-undo', disabled: !n, onclick: () => undo(dw) }, t('groups.undo')),

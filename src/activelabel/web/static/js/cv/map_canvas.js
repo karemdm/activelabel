@@ -91,8 +91,9 @@ const sameMarks = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && (!a || [...
  * How opaque the dots of a group are: the scope chosen stands out (the rest fades), else the group under the pointer;
  * every dot fades while marked images stand out instead (a drawn group or an outline being drawn, #1290).
  * @param {number} group The group of the dots.
- * @param {{scope?: number|null, hover?: number|null, dim?: boolean}} look The group of the scope (-1: without a group;
- *   null: every image), the group under the pointer or the keyboard (null: none) and whether every dot fades.
+ * @param {{scope?: number|null, hover?: number|null, dim?: boolean, ring?: Set<string>|null}} look The group of the
+ *   scope (-1: without a group; null: every image), the group under the pointer or the keyboard (null: none), whether
+ *   every dot fades and the images ringed (see drawMap).
  * @returns {number} The alpha of the dots.
  */
 export function groupAlpha(group, look) {
@@ -145,8 +146,9 @@ function drawHull(ctx, canvas, dots, group, side) {
 
 /** Draws the map on `canvas`: one dot per image (a sample above MAP_DRAWN, see mapSample), coloured by group, drawn
  *  group by group (one colour change each, the group that stands out last), the dashed outline of the cluster of the
- *  scope, then the `marked` images on top, larger and dark with a light ring. `look` says what stands out (see
- *  groupAlpha). The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a
+ *  scope, then the `marked` images on top, larger and dark with a light ring, and a ring in the colour of a warning
+ *  around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
+ *  out (see groupAlpha). The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a
  *  2-D context. */
 export function drawMap(canvas, points, marked = null, look = {}) {
   const { xy, group: groups } = mapSample(points);
@@ -177,21 +179,31 @@ export function drawMap(canvas, points, marked = null, look = {}) {
     }
   }
   if (look.scope != null && look.scope !== NO_GROUP && byGroup.has(look.scope)) drawHull(ctx, canvas, byGroup.get(look.scope), look.scope, side);
-  const picked = markedPoints(points, marked);
-  if (!picked.length) return;
   const big = Math.max(r * 1.6, (3 * side) / MAP_SIZE);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = resolvedColour('var(--text-primary)', canvas);
-  ctx.strokeStyle = resolvedColour('var(--bg-surface)', canvas);
   ctx.lineWidth = Math.max(1, side / MAP_SIZE);
+  const picked = markedPoints(points, marked);
+  if (picked.length) {
+    ctx.fillStyle = resolvedColour('var(--text-primary)', canvas);
+    ctx.strokeStyle = resolvedColour('var(--bg-surface)', canvas);
+    ctx.beginPath();
+    for (const dot of picked) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + big, y); ctx.arc(x, y, big, 0, 2 * Math.PI); }
+    ctx.fill();
+    ctx.stroke();
+  }
+  const ringed = markedPoints(points, look.ring || null);
+  if (!ringed.length) return;
+  const around = big * 1.6;
+  ctx.lineWidth = Math.max(1.5, (2 * side) / MAP_SIZE);
+  ctx.strokeStyle = resolvedColour('var(--warning)', canvas);
   ctx.beginPath();
-  for (const dot of picked) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + big, y); ctx.arc(x, y, big, 0, 2 * Math.PI); }
-  ctx.fill();
+  for (const dot of ringed) { const [x, y] = mapPosition(dot, side); ctx.moveTo(x + around, y); ctx.arc(x, y, around, 0, 2 * Math.PI); }
   ctx.stroke();
 }
 
 /** Whether two looks of the map are the same (see groupAlpha). */
-const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim;
+const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim
+  && sameMarks(a.ring || null, b.ring || null);
 
 /** The canvas of the map. `canvas.show(points, marked, look)` draws a map, with the `marked` ids on top and `look`
  *  saying what stands out (see groupAlpha); the canvas

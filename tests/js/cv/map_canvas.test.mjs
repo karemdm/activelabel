@@ -118,3 +118,17 @@ test('#1289: the cluster of the scope is drawn last with a dashed outline; the i
   assert.equal(calls.filter((c) => c[0] === 'stroke').length, 0);
   canvas.remove();
 });
+
+test('#1290: the images of a group without an outline on this map are ringed, not filled, above the marked ones', () => {
+  const points = { ids: ['a', 'b', 'c'], xy: [[0, 0], [0.5, 0.5], [1, 1]], group: [0, 0, 1] };
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, points, null, { dim: true, ring: new Set(['b', 'gone']) });
+  canvas.remove();
+  const arcs = calls.filter((c) => c[0] === 'arc');
+  assert.equal(arcs.length, 4);   // three dots, then a ring around b
+  assert.deepEqual(arcs.at(-1).slice(1, 3), [200, 200]);
+  assert.ok(arcs.at(-1)[3] > arcs[0][3] * 2, 'the ring is around the dot');
+  assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
+  assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // the two groups only: a ring is not filled
+});
