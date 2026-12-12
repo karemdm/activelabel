@@ -80,3 +80,15 @@ def test_images_deleted_from_the_project_leave_their_groups(tmp_path):
     )
     answer = test_client.get(URL).json()
     assert answer["gone"] == 1 and answer["groups"][0]["ids"] == [ids[1]]
+
+
+def test_the_summary_of_a_group_says_the_clusters_its_images_come_from(tmp_path):
+    test_client, _, ids = mapped(tmp_path)
+    whole = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    made = test_client.post(URL, json={"name": "Night", "polygon": whole}).json()
+    out = test_client.get(f"{URL}/{made['id']}/summary").json()
+    assert (out["id"], out["size"], out["share"]) == (made["id"], 4, 1.0)
+    assert out["origin"] == [{"group": 0, "count": 2}, {"group": 1, "count": 2}]
+    assert out["typical_image"]["id"] == out["typical"]
+    missing = test_client.get(f"{URL}/nope/summary")
+    assert missing.status_code == 404 and missing.json()["code"] == "group_not_found"

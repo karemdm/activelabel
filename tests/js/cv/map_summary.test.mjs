@@ -17,7 +17,7 @@ setMessages({
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
   'sim.sum.values': 'Values', 'sim.sum.range': '{min} to {max} · mean {mean}',
-  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'scope.group_unknown': 'Drawn group',
+  'sim.sum.empty': 'Pick a cluster or a group to see its summary.', 'sim.sum.from': 'Comes from', 'sim.sum.typical_help_group': 'The closest to the centre of the group.', 'scope.group_unknown': 'Drawn group',
 }, 'en');
 
 const INFO = { total: 60, clusters: [{ group: 0, size: 15 }, { group: 1, size: 30 }], noise: 15 };
@@ -107,8 +107,8 @@ test('#1289: a cluster that left the map leaves the panel as it was and is read 
   assert.equal(asked.length, 2);
 });
 
-test('#1290: a drawn group shows its images and their share, without asking the server', async () => {
-  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, status: 'ok' }] };
+test('#1290: a drawn group shows its numbers at once, then its summary and the clusters its images come from', async () => {
+  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, status: 'ok', ids: ['a'] }] };
   const views = [];
   const node = drawnSummary({ onView: (s) => views.push(s) }, 'group:g1', info);
   assert.equal(node.querySelector('h3').textContent, 'Night');
@@ -116,7 +116,14 @@ test('#1290: a drawn group shows its images and their share, without asking the 
   node.querySelector('.btn.primary').click();
   assert.deepEqual(views, ['group:g1']);
   const panel = summaryPanel({ projectId: 3, onView: () => {}, onOpen: () => {} });
-  const asked = await withApi(SUMMARY, () => panel.show('group:g1', info, 'v1'));
-  assert.deepEqual(asked, []);
-  assert.match(panel.node.textContent, /Night/);
+  const answer = { ...SUMMARY, origin: [{ group: 1, count: 4 }, { group: -1, count: 2 }] };
+  const asked = await withApi(answer, () => panel.show('group:g1', info, 'v1'));
+  assert.deepEqual(asked, ['/api/projects/3/curation/groups/g1/summary']);
+  assert.deepEqual([...panel.node.querySelectorAll('.sim-from li')].map((li) => li.textContent), ['Cluster 24', 'No group2']);
+  assert.match(panel.node.textContent, /Comes from/);
+  assert.match(panel.node.textContent, /centre of the group/);
+  assert.ok(panel.node.querySelector('.mix'));
+  assert.deepEqual(await withApi(answer, () => panel.show('group:g1', info, 'v1')), [], 'read once per version of the group');
+  const renamed = { ...info, drawn: [{ ...info.drawn[0], name: 'Dusk' }] };
+  assert.equal((await withApi(answer, () => panel.show('group:g1', renamed, 'v1'))).length, 1);
 });

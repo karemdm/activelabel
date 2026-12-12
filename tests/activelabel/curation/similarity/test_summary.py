@@ -96,3 +96,17 @@ def test_the_summary_is_kept_until_the_points_the_images_or_the_annotations_chan
     monkeypatch.setattr(summary, "CACHE_SIZE", 1)
     summary.cached_summary("q", DATA, 1, ACTIVE, None, Task.CLASSIFICATION)
     assert len(summary._cache) <= 4
+
+
+def test_a_drawn_group_gives_its_summary_and_the_clusters_its_images_come_from():
+    images = {"i5": [Label("dog")], "i7": [Label("cat")]}
+    ids = ["i7", "i5", "i6", "i4", "gone", "i3"]
+    out = summary.group_summary(
+        DATA, ids, ACTIVE - {"i3"}, annotations(Task.CLASSIFICATION, images), Task.CLASSIFICATION
+    )
+    assert (out["size"], out["share"], out["annotated"]) == (4, 4 / 7, 2 / 4)
+    assert out["origin"] == [{"group": 1, "count": 2}, {"group": -1, "count": 1}, {"group": 0, "count": 1}]
+    assert out["typical"] == "i6"  # the closest to the centre of its images on the map
+    assert out["mix"]["classes"] == [{"name": "cat", "share": 1 / 2}, {"name": "dog", "share": 1 / 2}]
+    off_map = summary.group_summary({}, ["i1"], ACTIVE, None, Task.CLASSIFICATION)
+    assert (off_map["size"], off_map["typical"], off_map["origin"]) == (1, None, [])

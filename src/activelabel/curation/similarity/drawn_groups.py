@@ -300,6 +300,20 @@ class GroupStore:
             self.save(left)
             return True
 
+    def get(self, group_id: str) -> DrawnGroup:
+        """A group.
+
+        Args:
+            group_id: The group.
+
+        Returns:
+            The group.
+
+        Raises:
+            GroupNotFound: When it does not exist.
+        """
+        return _find(self.load(), group_id)
+
     def ids_of(self, group_id: str) -> set[str]:
         """The images of a group.
 
