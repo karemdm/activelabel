@@ -111,6 +111,8 @@ function stage1(fm) {
     tools: fm.mapScope.node,
     scope: () => fm.scope,
     onScope: (scope) => setScope(fm, scope),
+    onView: (scope) => { setScope(fm, scope); fm.sections.select('problems'); },
+    onOpen: (image) => openLightbox(fm.projectId, [image], 0),
     onMap: ({ ready, noise, model, total, clusters }) => {
       fm.uniq.setMap(ready);
       if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }

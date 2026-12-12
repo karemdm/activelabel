@@ -137,7 +137,8 @@ def cluster_summary_of(project_id: int, group: int, state: AppState = STATE) -> 
     Returns:
         ``{"ready": False}`` without a finished map, else ``{"ready": True, ...}`` with the summary (see
         :func:`activelabel.curation.similarity.summary.cluster_summary`), worked out once per version of the
-        points of the map.
+        points of the map, and ``typical_image`` (``{id, name, status, width, height}`` of the typical image,
+        for the lightbox; None without one).
 
     Raises:
         ApiError: 404 ``cluster_not_found`` for a cluster that is not on the map.
@@ -153,7 +154,9 @@ def cluster_summary_of(project_id: int, group: int, state: AppState = STATE) -> 
     active = _active_ids(state, project_id)
     annotations = load_annotations_readonly(project_dir)
     found = cluster_summary.cached_summary(str(project_dir), data, group, active, annotations, project.task)
-    return {"ready": True, **found}
+    record = state.manifest(project_id).load().get(found["typical"] or "")
+    image = {k: getattr(record, k) for k in ("id", "name", "status", "width", "height")} if record else None
+    return {"ready": True, **found, "typical_image": image}
 
 
 @router.get("/projects/{project_id}/curation/similarity/class-pairs")

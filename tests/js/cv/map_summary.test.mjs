@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { classMix, clusterSummary, summaryPanel, wholeMap } = await import('../../../src/activelabel/web/static/js/cv/map_summary.js');
+
+setMessages({
+  'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
+  'sim.sum.images': 'Images', 'sim.sum.share': 'Of the dataset', 'sim.sum.annotated': 'Annotated',
+  'sim.sum.mix': 'Class mix', 'sim.sum.other': 'others ({n})', 'sim.sum.no_labels': 'no annotation',
+  'sim.sum.typical': 'Typical image', 'sim.sum.typical_help': 'The closest to the centre of the cluster.',
+  'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
+  'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
+  'sim.sum.values': 'Values', 'sim.sum.range': '{min} to {max} · mean {mean}',
+  'sim.sum.empty': 'Pick a cluster or a group to see its summary.',
+}, 'en');
+
+const INFO = { total: 60, clusters: [{ group: 0, size: 15 }, { group: 1, size: 30 }], noise: 15 };
+const SUMMARY = {
+  ready: true, group: 1, size: 30, share: 0.5, annotated: 0.9, typical: 'a', sample: ['b', 'c'],
+  typical_image: { id: 'a', name: 'cam/a.jpg', status: 'active', width: 10, height: 10 },
+  mix: { unit: 'images', classes: [{ name: 'cat', share: 0.75 }, { name: 'dog', share: 0.25 }], others: { count: 0, share: 0 }, unlabelled: 0.1 },
+};
+
+/** Answers the summary requests with `answer` and records them. */
+async function withApi(answer, fn) {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    const body = typeof answer === 'function' ? answer(url) : answer;
+    return body.status ? { ok: false, status: body.status, text: async () => '{}' } : { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try { await fn(); } finally { globalThis.fetch = real; }
+  return asked;
+}
+
+test('#1289: without a pick the panel sums the whole map up and asks for a cluster', () => {
+  const text = wholeMap(INFO).textContent;
+  assert.match(text, /All/);
+  assert.match(text, /Images60Clusters2No group15/);
+  assert.match(text, /Pick a cluster/);
+});
+
+test('#1289: a cluster shows its numbers, its class mix, its typical image and its images', () => {
+  const seen = { view: [], open: [] };
+  const node = clusterSummary({ projectId: 3, onView: (s) => seen.view.push(s), onOpen: (i) => seen.open.push(i) }, 'cluster:1', SUMMARY);
+  assert.equal(node.querySelector('h3').textContent, 'Cluster 2');
+  assert.deepEqual([...node.querySelectorAll('.sim-stat dd')].map((d) => d.textContent), ['30', '50%', '90%']);
+  assert.equal(node.querySelector('.mix-name').textContent, 'cat');
+  assert.match(node.querySelector('.mix-bar i').getAttribute('style'), /--w:75%/);
+  assert.equal(node.querySelector('.thumb-name').textContent, 'cam/a.jpg');
+  assert.equal(node.querySelectorAll('.sim-strip img').length, 2);
+  node.querySelector('.thumb-img').click();
+  node.querySelector('.btn.primary').click();
+  assert.equal(node.querySelector('.btn.primary').textContent, 'View the 30 images');
+  assert.deepEqual(seen, { view: ['cluster:1'], open: [SUMMARY.typical_image] });
+});
+
+test('#1289: the mix adds up the classes past five and ends with the images without a label', () => {
+  const mix = classMix({ classes: [{ name: 'a', share: 0.5 }], others: { count: 2, share: 0.2 }, unlabelled: 0.3 }, 'red');
+  const rows = [...mix.querySelectorAll('li')];
+  assert.deepEqual(rows.map((r) => r.querySelector('.mix-name').textContent), ['a', 'others (2)', 'no annotation']);
+  assert.ok(rows[2].classList.contains('mix-none'));
+  const none = classMix({ classes: [], others: { count: 0, share: 0 }, unlabelled: 1 }, 'red');
+  assert.equal(none.querySelector('.mix-pct').textContent, '100%');   // a project without annotations
+});
+
+test('#1289: a regression cluster shows the range of each target instead of a mix', () => {
+  const data = { ...SUMMARY, mix: undefined, values: [{ name: 'age', count: 2, min: 10, mean: 20, max: 30 }], typical_image: null, sample: [] };
+  const node = clusterSummary({ projectId: 3, onView: () => {}, onOpen: () => {} }, 'none', data);
+  assert.equal(node.querySelector('.mix'), null);
+  assert.match(node.querySelector('.sim-values').textContent, /age 10 to 30 · mean 20/);
+  assert.equal(node.querySelector('.sim-typical'), null);
+});
+
+test('#1289: the panel reads a cluster once per version of the map and drops an older answer', async () => {
+  const panel = summaryPanel({ projectId: 3, onView: () => {}, onOpen: () => {} });
+  const asked = await withApi(SUMMARY, async () => {
+    await panel.show('cluster:1', INFO, 'v1');
+    await panel.show('cluster:1', INFO, 'v1');
+  });
+  assert.deepEqual(asked, ['/api/projects/3/curation/similarity/clusters/1']);
+  assert.match(panel.node.textContent, /Cluster 2/);
+  await withApi(SUMMARY, () => panel.show('all', INFO, 'v1'));
+  assert.match(panel.node.textContent, /Pick a cluster/);
+  const again = await withApi((url) => (url.endsWith('/-1') ? { ...SUMMARY, size: 15 } : SUMMARY), async () => {
+    const late = panel.show('none', INFO, 'v2');
+    await panel.show('cluster:1', INFO, 'v2');
+    await late;
+  });
+  assert.equal(again.length, 2);
+  assert.equal(panel.node.querySelector('h3').textContent, 'Cluster 2');   // the last pick wins
+});
+
+test('#1289: a cluster that left the map leaves the panel as it was and is read again next time', async () => {
+  const panel = summaryPanel({ projectId: 3, onView: () => {}, onOpen: () => {} });
+  const asked = await withApi({ status: 404 }, async () => {
+    await panel.show('cluster:5', INFO, 'v1');
+    await panel.show('cluster:5', INFO, 'v1');
+  });
+  assert.equal(asked.length, 2);
+});
