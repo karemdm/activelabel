@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
+import { scopeInfo } from './cluster_scope.js';
 import { galleryFilters } from './gallery_filters.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -182,12 +183,13 @@ function stage3(fm) {
   fm.panel.mount = () => {
     const linked = new URLSearchParams(window.location.search).has('image');
     if (!linked && !fm.imageTabs.remembered && !fm.hasImages()) fm.imageTabs.select('tasks');
+    loadMap(fm);
     const reading = Promise.allSettled([loadTasks(fm), fm.grid.reload()]);   // the step shows a skeleton until both answered (#1103)
     openFromLink(fm);
     return reading;
   };
   fm.panel.refresh = () => reload(fm);
-  fm.panel.show = async () => { await fm.refreshCounts(); drawExcludedNote(fm); loadTasks(fm); loadVersions(fm); }; // coming back from another step (an import, an apply, a sync changed the counts)
+  fm.panel.show = async () => { await fm.refreshCounts(); drawExcludedNote(fm); loadTasks(fm); loadVersions(fm); loadMap(fm); }; // coming back from another step (an import, an apply, a sync changed the counts)
   /** Step 4 sends the person here to see one part of a dataset version. */
   fm.panel.showDataset = (n, part, fold = null) => {
     fm.filter = { task: null, job: null, dataset: { n, part, fold } };
@@ -249,6 +251,14 @@ async function loadVersions(fm) {
     fm.versions = [];   // the gallery works without the parts; step 4 says what is wrong
   }
   fm.side.redraw();
+}
+/** Reads the clusters of the similarity map (#1288): the Cluster group of the filters, while the project has a map. */
+async function loadMap(fm) {
+  try {
+    fm.side.setMap(scopeInfo(await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0`)));
+  } catch (err) {
+    fm.side.setMap(null);   // no map, or it cannot be read now: the gallery works without the group
+  }
 }
 function taskById(fm, id) {
   return fm.tasks.find((x) => x.id === id);
@@ -471,4 +481,4 @@ async function deleteTask(fm, task) {
   fm.grid.reload();
   if (fm.ctx.panels.curation.mounted) fm.ctx.panels.curation.refresh();
 }
-function reload(fm) { loadTasks(fm); loadVersions(fm); fm.grid.reload(); }
+function reload(fm) { loadTasks(fm); loadVersions(fm); loadMap(fm); fm.grid.reload(); }

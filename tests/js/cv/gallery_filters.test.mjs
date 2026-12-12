@@ -13,11 +13,12 @@ setMessages({
   'gal.annotated': 'Annotated', 'gal.not_annotated': 'Not annotated', 'gal.issue': 'With a curation issue', 'gal.objects_0': 'No object',
   'gal.objects_2_3': '2 to 3 objects', 'dist.area.tiny': 'Tiny', 'gal.results_one': '{n} image', 'gal.results_other': '{n} images',
   'gal.remove': 'Remove the filter {name}', 'gal.filters': 'Filters',
+  'scope.label': 'Cluster', 'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'gal.clear_group': 'Clear',
   'gal.split': 'Split v{n}', 'gal.split_any': 'Every part', 'ds.fold': 'Fold {n}', 'ds.part_train': 'Train', 'ds.part_test': 'Test',
 }, 'en');
 
 test('#863: no filter adds nothing to the query; both status values keep every image', () => {
-  assert.deepEqual(filterQuery(noFilters()), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null });
+  assert.deepEqual(filterQuery(noFilters()), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null, group: null });
   const both = { ...noFilters(), annotated: ['yes', 'no'] };
   assert.equal(filterQuery(both).annotated, '');
   assert.equal(filterQuery({ ...noFilters(), annotated: ['no'] }).annotated, 'no');
@@ -28,8 +29,8 @@ test('#863: classes and sizes are OR lists, objects per image is one range, a cu
   f = toggled(f, 'classes', 'bus', true);
   f = toggled(f, 'size', 'tiny', true);
   f = { ...f, objects: '0', issue: true };
-  assert.deepEqual(filterQuery(f), { annotated: '', issue: 'any', classes: ['car', 'bus'], size: ['tiny'], objectsMin: 0, objectsMax: 0 });
-  assert.deepEqual(filterQuery({ ...noFilters(), objects: '11+' }), { annotated: '', issue: '', classes: [], size: [], objectsMin: 11, objectsMax: null });
+  assert.deepEqual(filterQuery(f), { annotated: '', issue: 'any', classes: ['car', 'bus'], size: ['tiny'], objectsMin: 0, objectsMax: 0, group: null });
+  assert.deepEqual(filterQuery({ ...noFilters(), objects: '11+' }), { annotated: '', issue: '', classes: [], size: [], objectsMin: 11, objectsMax: null, group: null });
   assert.deepEqual(toggled(f, 'classes', 'car', false).classes, ['bus']);
 });
 
@@ -125,4 +126,45 @@ test('#863: the Filters button opens the panel on a narrow screen and counts the
   assert.equal(toggle.querySelector('.badge').textContent, '1');
   side.clear();
   assert.equal(side.active(), false);
+});
+
+test('#1288: the Cluster group lists the clusters of the map with their sizes, one at a time, and filters by group', () => {
+  let changes = 0;
+  const side = galleryFilters({ task: () => 'classification', classes: () => ['car'], onChange: () => { changes += 1; } });
+  document.body.append(side.panel, side.bar);
+  side.setMap(null);
+  assert.equal(side.panel.querySelector('#gf-h-scope'), null);   // no map: no group
+  side.setMap({ total: 10, clusters: [{ group: 0, size: 6 }, { group: 1, size: 0 }], noise: 4 });
+  const rows = [...side.panel.querySelectorAll('.gf-scroll .gf-opt')];
+  assert.deepEqual(rows.map((r) => [r.querySelector('.gf-label').textContent, r.querySelector('.gf-count').textContent]),
+    [['All', '10'], ['Cluster 1', '6'], ['Cluster 2', '0'], ['No group', '4']]);
+  assert.ok(rows[2].classList.contains('is-zero'));
+  assert.ok(rows[3].querySelector('.gf-dot.is-hollow'));
+  const radio = side.panel.querySelector('#gf-scope-cluster-0');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  assert.equal(changes, 1);
+  assert.equal(side.query().group, 0);
+  const chip = side.bar.querySelector('.gf-chips .filter-chip');
+  assert.match(chip.textContent, /Cluster 1/);
+  assert.ok(chip.querySelector('.sim-swatch'));
+  chip.querySelector('.chip-x').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Backspace' }));
+  assert.equal(changes, 2);
+  assert.equal(side.query().group, null);
+  side.panel.remove(); side.bar.remove();
+});
+
+test('#1288: a cluster the new map no longer has is dropped and the gallery reloads', () => {
+  let changes = 0;
+  const side = galleryFilters({ task: () => 'classification', classes: () => [], onChange: () => { changes += 1; } });
+  document.body.append(side.panel);
+  side.setMap({ total: 10, clusters: [{ group: 3, size: 6 }], noise: 4 });
+  side.panel.querySelector('#gf-scope-cluster-3').click();
+  assert.equal(side.query().group, 3);
+  side.setMap({ total: 10, clusters: [{ group: 3, size: 6 }], noise: 4 });
+  assert.equal(changes, 1);
+  side.setMap({ total: 10, clusters: [{ group: 0, size: 10 }], noise: 0 });
+  assert.equal(changes, 2);
+  assert.equal(side.query().group, null);
+  side.panel.remove();
 });
