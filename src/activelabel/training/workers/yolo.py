@@ -21,8 +21,9 @@ Ultralytics' own trainer, and callbacks turn its epochs into ``epoch`` events:
 - **Evaluation**: the ``epoch`` events carry Ultralytics' own validation numbers; once trained, the best
   weights are scored again on the validation and test parts by the detection worker's COCO evaluation
   (:func:`evaluate_part`), so the mAP in ``results.json`` compares with the other workers'.
-- **Classification**: the scores are those of the classification worker (accuracy, macro F1, per class and the
-  confusion matrix ``[true][predicted]``), computed from Ultralytics' confusion matrix.
+- **Classification**: the scores are those of the classification worker (``classification_eval.py``:
+  accuracy, macro F1, per class and the confusion matrix ``[true][predicted]``), computed from Ultralytics'
+  confusion matrix.
 - **Resume**: ``last.pt`` is Ultralytics' checkpoint (optimizer, EMA, schedule); ``yolo_state.json`` keeps the
   best epoch and the run's ``digest``.
 """
@@ -52,13 +53,13 @@ except ImportError:  # the licence was not accepted, or the package is missing: 
     settings = None
 
 try:
-    from activelabel.training.workers import classification as scoring
+    from activelabel.training.workers import classification_eval as scoring
     from activelabel.training.workers import curves, metric_ci, options
     from activelabel.training.workers.coco_metrics import DetectionEvaluation, oks_convention
     from activelabel.training.workers.common import SpecError, emit, fill_rings, report_step, run
     from activelabel.training.workers.rings import merge_rings
 except ImportError:  # run as a script in the training environment (no ActiveLabel): the sibling files
-    import classification as scoring  # type: ignore[no-redef]
+    import classification_eval as scoring  # type: ignore[no-redef]
     import curves  # type: ignore[no-redef]
     import metric_ci  # type: ignore[no-redef]
     import options  # type: ignore[no-redef]

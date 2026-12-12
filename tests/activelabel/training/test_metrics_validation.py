@@ -25,7 +25,7 @@ TOLERANCE = 1e-12
 
 @pytest.fixture(scope="module")
 def cls():
-    return load_worker("classification")
+    return load_worker("classification_eval")
 
 
 @pytest.fixture(scope="module")
