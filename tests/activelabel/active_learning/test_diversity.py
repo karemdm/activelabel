@@ -136,3 +136,9 @@ def test_cluster_balanced_with_as_many_picks_as_points_gives_every_point():
 
 def test_cluster_balanced_with_count_zero_picks_nothing():
     assert diversity.cluster_balanced(clusters(), 0) == []
+
+
+def test_one_per_group_keeps_the_first_image_of_each_group_in_order():
+    duplicate_of = {"b": "a", "c": "a", "e": "d"}
+    assert diversity.one_per_group(["b", "a", "c", "d", "e", "f"], duplicate_of) == ["b", "d", "f"]
+    assert diversity.one_per_group(["a", "b"], {}) == ["a", "b"]

@@ -6,6 +6,8 @@ from sample_images import make_image
 from activelabel.active_learning import signals, suggest
 from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import write_json
+from activelabel.curation.checks.issues import curation_path
 from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
@@ -460,3 +462,14 @@ def test_empty_slots_rounds_keeps_at_least_one_and_at_most_those_found():
     assert suggest.empty_slots(20, 0.1, 9) == 2
     assert suggest.empty_slots(5, 0.1, 9) == 1
     assert suggest.empty_slots(20, 0.3, 4) == 4
+
+
+def test_first_round_picks_at_most_one_image_per_near_duplicate_group(project):
+    project_dir, ids = project
+    add_embeddings(project_dir, ids)
+    duplicate_of = {ids[4]: ids[3], ids[5]: ids[3]}  # 3, 4 and 5 are copies of one image
+    write_json(curation_path(project_dir), {"duplicate_of": duplicate_of})
+    result = suggest.suggest(project_dir, None, "", "kcenter", 6)
+    picked = [x["id"] for x in result["items"]]
+    assert len({ids[3], ids[4], ids[5]} & set(picked)) == 1
+    assert result["candidates"] == 4 and result["pool"] == 6

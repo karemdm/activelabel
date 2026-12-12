@@ -5,7 +5,8 @@ for review. A suggestion ranks the pool by the uncertainty of a pre-annotation r
 the summaries of :mod:`.signals`), keeps the :data:`SHORTLIST` times more uncertain candidates than wanted,
 and picks the batch among them with a diversity method (:mod:`.diversity`) on the embeddings of the similarity
 map; the annotated images count as already covered. Without a run, diversity alone chooses among the whole
-pool (useful for the first round, before any model). The batch is shown from the most uncertain image to the
+pool (useful for the first round, before any model), with at most one image of each group of near
+duplicates. The batch is shown from the most uncertain image to the
 least.
 
 Images where a detection run saw no candidate at all score 0 with every strategy, so the ranking never picks
@@ -23,6 +24,7 @@ import numpy as np
 from activelabel.active_learning import diversity, signals, uncertainty
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
+from activelabel.curation.checks.issues import load_duplicate_of
 from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.model import is_preannotation, load_annotations
@@ -317,7 +319,8 @@ def suggest(
     if scores is not None:
         candidates = [i for i in todo if i in scores]
     else:
-        candidates = [i for i in todo if vectors is not None and i in vectors]
+        placed = [i for i in todo if vectors is not None and i in vectors]
+        candidates = diversity.one_per_group(placed, load_duplicate_of(project_dir))
     if not candidates:
         raise CodedError("al_nothing_to_suggest", "No image still to annotate can be ranked this way.")
     empty = empty_images(kept, kind, candidates) if kept is not None and kind and empty_share > 0 else []
