@@ -93,6 +93,29 @@ def _groups_in(path: Path) -> dict[str, int]:
     return {str(i): int(g) for i, g in zip(points.get("ids", []), points.get("group", []), strict=False)}
 
 
+def scope_ids(state: AppState, project_id: int, group: int | None, drawn: str) -> list[str]:
+    """The images of one scope of the similarity map, as ``group=`` and ``drawn=`` filter the gallery.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        group: Keep the images of this group of the map (``-1``: the ones left without a group); None
+            keeps all.
+        drawn: Keep the images of this group drawn on the map (its id); empty keeps all.
+
+    Returns:
+        The ids, active and excluded, in the order of the project.
+    """
+    ids = state.manifest(project_id).ids()
+    if group is not None:
+        in_group = _map_group(state, project_id)
+        ids = [i for i in ids if in_group.get(i) == group]
+    if drawn:
+        in_drawn = drawn_groups.GroupStore(state.store.dir(project_id)).ids_of(drawn)
+        ids = [i for i in ids if i in in_drawn]
+    return ids
+
+
 @dataclass
 class ImageQuery:
     """The query parameters of the image list.
