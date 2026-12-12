@@ -201,10 +201,12 @@ async function requirements(fm) {
   }
   return fm.reqs;
 }
+/** The query that tells the server which model is chosen (a map of another model is outdated), once one is picked. */
+const pickedQuery = (fm, joiner) => (fm.picked ? `${joiner}model=${encodeURIComponent(fm.picked)}` : '');
 /** Reads the points when the map has some this page does not have yet (a new map or a regrouping), else keeps them. */
 async function loadPoints(fm) {
   if (!(fm.state.points_count > 0) || (fm.map && fm.map.version === fm.state.points_version)) return;
-  const full = (await api('GET', `/projects/${fm.projectId}/curation/similarity`)) || {};
+  const full = (await api('GET', `/projects/${fm.projectId}/curation/similarity${pickedQuery(fm, '?')}`)) || {};
   fm.map = { version: full.points_version, points: full.points || { ids: [], xy: [], group: [] } };
 }
 /** The state a POST answers with, without its points (they are read by `loadPoints`). */
@@ -253,7 +255,7 @@ async function read(fm) {
     return false;
   }
   try {
-    fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0`)) || {};   // while it runs: the state only
+    fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0${pickedQuery(fm, '&')}`)) || {};   // while it runs: the state only
     const before = fm.map && fm.map.version;
     await loadPoints(fm);
     if (fm.drawTool.active() && fm.map && fm.map.version !== before) fm.drawTool.cancel(t('groups.draft_dropped'));
@@ -394,7 +396,7 @@ function draw(fm) {
     done && !regrouping ? el('button', { type: 'button', class: 'btn', id: 'sim-regroup', disabled: active, 'aria-describedby': active ? 'sim-regroup-reason' : null, onclick: (e) => regroup(fm, e.currentTarget) }, t('sim.regroup')) : null,
     regrouping ? el('button', { type: 'button', class: 'btn', onclick: fm.cancelRegroupFn }, t('sim.regroup.cancel')) : null,
     done && !active ? fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: fm.openAppFn }, t('sim.open_fo'))) : null);
-  fm.drawTool.allow(!active && !regrouping);   // no drawing while the map is computed
+  fm.drawTool.allow(!active && !regrouping && !fm.state.provisional);   // no drawing while the map is computed or provisional
   const status = statusText(fm.state) || clusterStatusText(fm.cluster);
   fm.live.textContent = status;
   const chosen = models.find((m) => m.key === modelKey);
@@ -410,7 +412,8 @@ function draw(fm) {
     body.push(el('p', null, tn('sim.summary', mapPoints(fm).ids.length, { groups: num(groups), method: tr(`sim.method.${fm.state.method}`, fm.state.method || '') }),
       fm.state.backbone ? ` ${t('sim.model_used', { model: modelLabel(models, fm.state.backbone) })}` : ''));
     if (fm.cluster.status === 'done' && fm.cluster.method) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
-    if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
+    if (fm.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')));
+    else if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
     const stale = staleAlert({ groups: fm.drawn, projectId: fm.projectId, onDone: () => groupsChanged(fm, drawnScope(outdatedGroups(fm.drawn)[0].id)) });
     body.push(fm.page.tools || null, stale, fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, fm.list, fm.summary.node));
