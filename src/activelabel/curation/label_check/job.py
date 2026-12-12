@@ -9,8 +9,9 @@ per-image results are kept in ``mistakenness.json``: ``scores`` maps an image id
 ``missing``, ``spurious``, ``hardness`` and, since the own implementation, ``issue``, ``suggested``,
 ``wrong_class``, ``objects`` and ``part``: what the image was in the model's data split, see
 :mod:`activelabel.curation.label_check.parts`; results of earlier checks have the first four only).
-``seen_in_training`` counts the scored images the model learnt from, whose numbers are too good. The labels
-themselves are never changed.
+``source`` says what the rows came from: ``model`` here, ``estimate`` for the check made without a trained
+model (:mod:`activelabel.curation.label_check.estimate_job`). ``seen_in_training`` counts the scored images
+the model learnt from, whose numbers are too good. The labels themselves are never changed.
 """
 
 from __future__ import annotations
@@ -41,6 +42,8 @@ from activelabel.workspace.projects import Project
 
 LOG = logging.getLogger(__name__)
 KIND = "mistakenness"
+#: What the rows came from: a saved model, or the estimate without one (:mod:`.estimate_job`, #1295).
+SOURCE = "model"
 STATE_FILE = "mistakenness.json"
 WORKER = "predict"  # name of the worker process (what cancelling kills)
 #: Lowest confidence of a prediction kept: low, so the comparison also sees the doubtful ones.
@@ -175,6 +178,7 @@ def start(
     return lifecycle(project_dir).start(
         runner,
         enqueue,
+        source=SOURCE,
         model=model,
         device=device,
         out_of_fold=out_of_fold,
@@ -195,9 +199,11 @@ def state_of(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
         project_dir: Folder of the project.
 
     Returns:
-        The saved state (``{}`` before the first check).
+        The saved state (``{}`` before the first check); ``source`` is ``model`` for a check saved before the
+        estimate existed.
     """
-    return lifecycle(project_dir).state(runner)
+    data = lifecycle(project_dir).state(runner)
+    return {"source": SOURCE, **data} if data else data
 
 
 def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[str, Any]:

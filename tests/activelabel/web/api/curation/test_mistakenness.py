@@ -1,4 +1,5 @@
 import pytest
+from label_estimate_cases import estimate_project
 from training_fakes import save_fold_model, saved_model_project, wait_for
 
 from activelabel.core import optional
@@ -42,9 +43,42 @@ def test_the_check_runs_and_its_scores_are_shown(client):
     assert done["status"] == "done" and len(done["scores"]) == 8 and done["checked"] == 8
 
 
-def test_the_body_needs_a_model(client):
+def test_without_a_model_in_the_body_the_trained_model_is_used(client):
     test_client, _ = client
-    assert test_client.post(URL, json={}).status_code == 422
+    queued = test_client.post(URL, json={}).json()
+    assert queued["source"] == "model" and queued["model"] == 1
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and done["source"] == "model"
+
+
+@pytest.fixture
+def no_model(tmp_path, monkeypatch):
+    """A classification project with embeddings and no saved model (FiftyOne off)."""
+    test_client, state, runner, ids = estimate_project(tmp_path)
+    monkeypatch.setattr(optional, "FIFTYONE", False)
+    yield test_client, state, ids
+    runner.shutdown()
+
+
+def test_without_a_trained_model_the_check_is_an_estimate(no_model):
+    test_client, _, ids = no_model
+    queued = test_client.post(URL, json={"device": "cpu"}).json()
+    assert queued["status"] == "queued" and queued["source"] == "estimate" and queued["model"] is None
+    done = wait_for(finished(test_client))
+    assert done["status"] == "done" and done["source"] == "estimate" and len(done["scores"]) == 8
+    assert done["scores"][ids[0]]["issue"] is True and done["scores"][ids[0]]["suggested"] == "a"
+
+
+def test_the_estimate_says_why_it_cannot_run(no_model):
+    test_client, state, ids = no_model
+    project_dir = state.store.dir(1)
+    annotations = load_annotations(project_dir)
+    for image_id in ids[2:]:
+        del annotations.images[image_id]
+    save_annotations(project_dir, annotations)
+    response = test_client.post(URL, json={})
+    assert code(response, 409) == "label_estimate_not_enough"
+    assert response.json()["params"] == {"classes": 2, "groups": 3}
 
 
 def test_a_device_this_computer_does_not_have_is_refused(client):
