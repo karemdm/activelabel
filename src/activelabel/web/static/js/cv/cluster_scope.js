@@ -149,17 +149,17 @@ export function scopeChip(scope, onRemove) {
 }
 
 /**
- * The scope line of the Curation step: the select, the chip of the scope in use and how many images the grid shows.
- * Hidden without a map.
- * @param {{id: string, onChange: (scope: string) => void}} o The id of the select and what runs when the scope changes
- *   (the step keeps the scope and draws the line again).
+ * The scope line of the Curation step: the select, the chip of the scope in use and how many images the grid shows;
+ * as the `bar` of the map, the select only. Hidden without a map.
+ * @param {{id: string, onChange: (scope: string) => void, bar?: boolean}} o The id of the select, what runs when the
+ *   scope changes (the step keeps the scope and draws the line again) and whether it is the bar of the map.
  * @returns {{node: HTMLElement, draw: (info: ScopeInfo, scope: string) => void, shown: (n: number|null) => void}} The
  *   line: `draw` with the sizes on the map and the scope in use, `shown` with the images the grid has now.
  */
 export function scopeRow(o) {
   const fm = { o, info: /** @type {ScopeInfo} */ ({ total: 0, clusters: [], noise: 0 }), scope: ALL, n: /** @type {number|null} */ (null) };
   fm.status = el('span', { class: 'scope-total', role: 'status' });
-  fm.node = el('div', { class: 'cur-scope', hidden: true });
+  fm.node = el('div', { class: o.bar ? 'sim-tools' : 'cur-scope', hidden: true });
   return {
     node: fm.node,
     draw: (info, scope) => { fm.info = info; fm.scope = scope; drawRow(fm); },
@@ -173,8 +173,8 @@ function drawRow(fm) {
   const select = scopeSelect({ id: fm.o.id, info: fm.info, scope: fm.scope, onChange: fm.o.onChange });
   fill(fm.node,
     el('label', { class: 'sim-scope', for: fm.o.id }, t('scope.label'), select),
-    fm.scope === ALL ? null : scopeChip(fm.scope, () => { fm.o.onChange(ALL); focusSelect(fm); }),
-    fm.status);
+    fm.scope === ALL || fm.o.bar ? null : scopeChip(fm.scope, () => { fm.o.onChange(ALL); focusSelect(fm); }),
+    fm.o.bar ? null : fm.status);
   drawTotal(fm);
   if (had) focusSelect(fm);
 }

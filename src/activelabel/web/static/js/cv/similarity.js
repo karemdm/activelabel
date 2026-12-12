@@ -260,7 +260,8 @@ export function mapCanvas() {
   return canvas;
 }
 
-/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap}; `onMap({ready, noise, model, total, clusters})`
+/** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools}: `tools` is a bar the step puts above
+ *  the map (the scope of the map, #1288); `onMap({ready, noise, model, total, clusters})`
  *  tells the step whether a map exists, how many images have no group, which model made it, how many images the map
  *  has and its clusters (`{group, size}`). Returns {node, load, ready,
  *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
@@ -462,7 +463,7 @@ function draw(fm) {
     if (fm.cluster.status === 'done' && fm.cluster.method) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
     if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
-    body.push(el('div', { class: 'sim-body' }, el('div', { class: 'sim-map' }, fm.canvas), groupList(fm)));
+    body.push(fm.page.tools || null, el('div', { class: 'sim-body' }, el('div', { class: 'sim-map' }, fm.canvas), groupList(fm)));
     body.push(el('p', { class: 'muted' }, t('sim.fo_hint')));
   }
   fill(fm.node,

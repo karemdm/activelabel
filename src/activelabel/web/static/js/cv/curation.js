@@ -89,6 +89,7 @@ function stage1(fm) {
   fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
   fm.mapInfo = { total: 0, clusters: [], noise: 0 };
   fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope) });
+  fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
   fm.filterTotal = 0; // the images of the filter now shown
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
   fm.labelCheck = labelCheckBlock({ projectId: fm.projectId, onChange: () => load(fm) });
@@ -106,6 +107,7 @@ function stage1(fm) {
   });
   fm.sim = similarityBlock({
     ...fm.page,
+    tools: fm.mapScope.node,
     onMap: ({ ready, noise, model, total, clusters }) => {
       fm.uniq.setMap(ready);
       if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
@@ -279,7 +281,7 @@ function draw(fm) {
   drawLimits(fm);
   drawTabs(fm);
   drawToolbar(fm);
-  fm.scopeRow.draw(fm.mapInfo, fm.scope);
+  drawScopes(fm);
   fm.limitsPanel.hidden = !(analyzed(fm) && fm.summary.thresholds);
   fm.chipsBox.hidden = !analyzed(fm) || fm.view !== 'active';
   drawSide(fm);
@@ -527,12 +529,17 @@ function takeMap(fm, info) {
     fm.scope = ALL;
     if (fm.grid) fm.grid.reload();   // the block reports its first map while the step is built, before the grid
   }
+  drawScopes(fm);
+}
+/** Draws the scope in both of its places: the line above the grid and the bar of the map. */
+function drawScopes(fm) {
   fm.scopeRow.draw(fm.mapInfo, fm.scope);
+  fm.mapScope.draw(fm.mapInfo, fm.scope);
 }
 /** Shows the images of one scope of the map (#1288). */
 function setScope(fm, scope) {
   fm.scope = scope;
-  fm.scopeRow.draw(fm.mapInfo, fm.scope);
+  drawScopes(fm);
   fm.grid.reload();
 }
 /** Opens the Active or the Excluded tab (the other filters of the step are left). */

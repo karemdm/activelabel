@@ -100,3 +100,13 @@ test('#1288: the line is hidden without a map, shows the chip and the total of a
   assert.equal(document.activeElement, row.node.querySelector('#cur-scope'));
   row.node.remove();
 });
+
+test('#1288: as the bar of the map, the line has the select only', () => {
+  const bar = scopeRow({ id: 'sim-scope', bar: true, onChange: () => {} });
+  bar.draw(INFO, 'cluster:0');
+  bar.shown(6);
+  assert.ok(bar.node.classList.contains('sim-tools'));
+  assert.equal(bar.node.querySelector('#sim-scope').value, 'cluster:0');
+  assert.equal(bar.node.querySelector('.filter-chip'), null);
+  assert.equal(bar.node.querySelector('[role="status"]'), null);
+});
