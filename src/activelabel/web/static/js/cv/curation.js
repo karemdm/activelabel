@@ -8,7 +8,8 @@ import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { ISSUES, issueName } from './names.js';
-import { NO_GROUP, mapCanvas, markedPoints, similarityBlock } from './similarity.js';
+import { mapCanvas, markedPoints, similarityBlock } from './similarity.js';
+import { ALL, NONE, scopeExists, scopeGroup, scopeRow } from './cluster_scope.js';
 import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
 import { uniquenessBlock } from './uniqueness.js';
@@ -85,10 +86,10 @@ function stage1(fm) {
   fm.toolbar = el('div', { class: 'toolbar' });
   fm.tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
   fm.countText = el('span', { class: 'muted', 'aria-live': 'polite' });
-  fm.mapBox = el('div', { class: 'cur-map-filter' }); // the filter of the images the map left without a group (#667)
-  fm.noGroup = false;
+  fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
+  fm.mapInfo = { total: 0, clusters: [], noise: 0 };
+  fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope) });
   fm.filterTotal = 0; // the images of the filter now shown
-  fm.noise = 0;
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
   fm.labelCheck = labelCheckBlock({ projectId: fm.projectId, onChange: () => load(fm) });
   fm.videoClips = videoClipsBlock({
@@ -105,10 +106,10 @@ function stage1(fm) {
   });
   fm.sim = similarityBlock({
     ...fm.page,
-    onMap: ({ ready, noise: n, model }) => {
+    onMap: ({ ready, noise, model, total, clusters }) => {
       fm.uniq.setMap(ready);
       if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
-      if (n !== fm.noise) { fm.noise = n; if (!fm.noise && fm.noGroup) { fm.noGroup = false; fm.grid.reload(); } drawNoGroup(fm); }
+      takeMap(fm, { total, clusters, noise });
       queueMicrotask(() => drawSide(fm));   // the block calls this while it is built, before `sim` exists
     },
   });
@@ -120,11 +121,11 @@ function stage2(fm) {
     projectId: fm.projectId,
     selectable: true,
     query: () => (fm.similar && fm.view === 'active'
-      ? { status: 'active', ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
-      : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, emptyText: t('cur.no_match') }
-      : { ...fm.uniq.query(), group: fm.noGroup ? NO_GROUP : null, status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+      ? { status: 'active', group: scopeGroup(fm.scope), ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
+      : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, group: scopeGroup(fm.scope), emptyText: t('cur.no_match') }
+      : { ...fm.uniq.query(), group: scopeGroup(fm.scope), status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { fm.countText.textContent = sel.size ? tn('cur.selected', sel.size) : ''; drawToolbar(fm); },
-    onLoad: (total) => { fm.filterTotal = total; drawToolbar(fm); },
+    onLoad: (total) => { fm.filterTotal = total; fm.scopeRow.shown(total); drawToolbar(fm); },
     onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: fm.sim.ready() ? (img) => showSimilar(fm, img) : null, changed: () => after(fm) }),
     targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
     onValue: () => fm.refreshProject(),
@@ -150,7 +151,7 @@ function stage2(fm) {
      uniqueness that needs it */
   fm.sections = fm.tabsView('curation', t('cur.sections'), [
     { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-split' },
-      el('div', { class: 'cur-main' }, fm.tabs, fm.similarBox, fm.txt.filterLine, fm.chipsBox, fm.uniq.controls, fm.mapBox, fm.groupsBox, fm.toolbar, fm.grid.node),
+      el('div', { class: 'cur-main' }, fm.tabs, fm.similarBox, fm.txt.filterLine, fm.chipsBox, fm.uniq.controls, fm.scopeRow.node, fm.groupsBox, fm.toolbar, fm.grid.node),
       el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
@@ -278,7 +279,7 @@ function draw(fm) {
   drawLimits(fm);
   drawTabs(fm);
   drawToolbar(fm);
-  drawNoGroup(fm);
+  fm.scopeRow.draw(fm.mapInfo, fm.scope);
   fm.limitsPanel.hidden = !(analyzed(fm) && fm.summary.thresholds);
   fm.chipsBox.hidden = !analyzed(fm) || fm.view !== 'active';
   drawSide(fm);
@@ -518,11 +519,21 @@ function drawSide(fm) {
     n ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null,
     n ? tn('cur.side_map_marked', n) : t('cur.side_map_legend')));
 }
-function drawNoGroup(fm) {
-  redraw(fm.mapBox, fm.noise ? el('button', {
-    type: 'button', class: `chip-btn${fm.noGroup ? ' active' : ''}`, 'aria-pressed': fm.noGroup ? 'true' : 'false', title: t('cur.no_group.help'), 'data-act': 'no-group',
-    onclick: () => { fm.noGroup = !fm.noGroup; drawNoGroup(fm); fm.grid.reload(); },
-  }, el('span', null, t('cur.no_group')), el('span', { class: 'count' }, num(fm.noise))) : null);
+/** Keeps the sizes of a new map; a scope it no longer has goes back to every image (a cluster with a toast). */
+function takeMap(fm, info) {
+  fm.mapInfo = info;
+  if (!scopeExists(fm.scope, info)) {
+    if (fm.scope !== NONE) toast(t('scope.gone'), 'info', 5000);
+    fm.scope = ALL;
+    if (fm.grid) fm.grid.reload();   // the block reports its first map while the step is built, before the grid
+  }
+  fm.scopeRow.draw(fm.mapInfo, fm.scope);
+}
+/** Shows the images of one scope of the map (#1288). */
+function setScope(fm, scope) {
+  fm.scope = scope;
+  fm.scopeRow.draw(fm.mapInfo, fm.scope);
+  fm.grid.reload();
 }
 /** Opens the Active or the Excluded tab (the other filters of the step are left). */
 function openView(fm, v) {

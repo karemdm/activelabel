@@ -60,12 +60,12 @@ test('the Curation step loads the analysis, updates the step bar and draws the n
 const BODIES = {
   '/api/projects/6/curation': { totals: { measured: 0 }, issue_ids: {}, thresholds: {} },
   '/api/projects/6/curation/uniqueness': { status: 'done', scored: 2, missing: 0, outdated: false },
-  '/api/projects/6/curation/similarity': { status: 'done', method: 'tsne', groups: [], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, -1, -1] } },
+  '/api/projects/6/curation/similarity': { status: 'done', method: 'tsne', groups: [{ group: 0, size: 1, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, -1, -1] } },
   '/api/projects/6/curation/similarity/clustering': { status: 'done', method: 'hdbscan', min_size: 5, noise: 2 },
   '/api/projects/6/curation/similarity/requirements': { packages: [], missing: [], install_needed: false, devices: ['auto'], images: 9, min_images: 5 },
 };
 
-test('#667: the step sorts and filters the grid by uniqueness and by the images without a group', async () => {
+test('#667, #1288: the step sorts and filters the grid by uniqueness and by the scope of the map', async () => {
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
   const panel = curationPanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   document.body.appendChild(panel.node);
@@ -100,15 +100,18 @@ test('#667: the step sorts and filters the grid by uniqueness and by the images 
     assert.equal(last().unique_below, '0.4');
     assert.equal(last().sort, 'uniqueness_desc');
 
-    const chip = panel.node.querySelector('[data-act="no-group"]');
-    assert.ok(chip, 'two images are in no group: the filter is offered');
-    assert.equal(chip.querySelector('.count').textContent, '2');
-    chip.click();
+    const scope = panel.node.querySelector('#cur-scope');
+    assert.ok(scope, 'the map has clusters: the scope is offered');
+    assert.deepEqual([...scope.options].map((o) => o.value), ['all', 'cluster:0', 'none']);
+    scope.value = 'none';
+    scope.dispatchEvent(new window.Event('change'));
     await wait();
     assert.equal(last().group, '-1');
-    assert.equal(panel.node.querySelector('[data-act="no-group"]').getAttribute('aria-pressed'), 'true');
-    panel.node.querySelector('[data-act="no-group"]').click();
+    assert.equal(last().sort, 'uniqueness_desc');   // the scope combines with the other filters
+    assert.ok(panel.node.querySelector('.cur-scope .filter-chip'));
+    panel.node.querySelector('.cur-scope .chip-x').click();
     await wait();
+    assert.equal(panel.node.querySelector('.cur-scope .filter-chip'), null);
     assert.equal(last().group, undefined);
   } finally {
     globalThis.fetch = real;
