@@ -3,6 +3,7 @@
  * the thresholds of the checks. */
 import { HIST_LIMITS, LOW_UNIQUENESS, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip } from './curation_tiles.js';
 import { borderText, classPairsBlock } from './class_pairs.js';
+import { similarBandBlock } from './similar_band.js';
 import { distributionsBlock } from './distributions.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -94,7 +95,11 @@ function stage1(fm) {
   fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
   fm.filterTotal = 0; // the images of the filter now shown
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
-  fm.labelCheck = labelCheckBlock({ projectId: fm.projectId, onChange: () => load(fm) });
+  fm.labelCheck = labelCheckBlock({
+    projectId: fm.projectId, onChange: () => load(fm),
+    mapReady: () => (fm.sim ? fm.sim.ready() : null), compute: (button) => fm.sim.compute(button),   // the map block is built after this one
+  });
+  fm.similarBand = similarBandBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button) });
   fm.videoClips = videoClipsBlock({
     projectId: fm.projectId, ctx: fm.ctx, jobStarted: fm.jobStarted, onChange: () => after(fm),
     openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
@@ -118,7 +123,7 @@ function stage1(fm) {
       fm.uniq.setMap(ready);
       if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
       takeMap(fm, { total, clusters, noise, drawn });
-      queueMicrotask(() => drawSide(fm));   // the block calls this while it is built, before `sim` exists
+      queueMicrotask(() => { drawSide(fm); drawBand(fm); fm.labelCheck.refresh(); });   // the block calls this while it is built, before `sim` exists
     },
   });
   fm.pairs = classPairsBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button), onPair: (pair) => showSimilar(fm, { pair }) });
@@ -168,6 +173,7 @@ function stage2(fm) {
         fm.limitsPanel))] },
     { id: 'map', label: t('cur.tab.map'), nodes: [fm.sim.node, fm.pairs.node] },
     { id: 'uniqueness', label: t('cur.tab.uniqueness'), nodes: [fm.uniq.node, fm.videoClips.node] },
+    { id: 'similar', label: t('cur.tab.similar'), nodes: [fm.similarBand.node] },
     { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [fm.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [fm.distBox] },
     { id: 'search', label: t('cur.tab.search'), nodes: [fm.txt.node] },
@@ -284,6 +290,7 @@ function draw(fm) {
   drawChips(fm);
   drawTiles(fm);
   drawGroups(fm);
+  drawBand(fm);
   drawLimits(fm);
   drawTabs(fm);
   drawToolbar(fm);
@@ -381,6 +388,13 @@ function drawGroups(fm) {
       ? el('button', { type: 'button', class: 'btn small', onclick: () => { fm.groupsShown += GROUPS_PAGE; drawGroups(fm); } }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, groups.length - shown.length)) }))
       : null);
   loadGroupNames(fm, shown);
+}
+/* the band of similar images (#1324): review only, listed in its own tab; it needs the map's embeddings */
+function drawBand(fm) {
+  if (!fm.similarBand) return;
+  const similar = fm.summary && fm.summary.similar;
+  fm.similarBand.set(similar, fm.sim ? fm.sim.ready() : false);
+  if (fm.sections) fm.sections.setCount('similar', similar && similar.groups ? similar.groups.length : null);
 }
 /* reads the names the groups shown do not have yet, then draws the groups again with them */
 async function loadGroupNames(fm, shown) {

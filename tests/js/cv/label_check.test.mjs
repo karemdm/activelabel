@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { labelCheckBlock, isEstimate, isSuspect, suspects, modelLabel, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
+const { labelCheckBlock, needsEmbeddings, isEstimate, isSuspect, suspects, modelLabel, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
 
 setMessages({
   'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
@@ -17,7 +17,7 @@ setMessages({
   'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
   'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
   'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
-  'lc.model_auto': 'Automatic', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
+  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
 }, 'en');
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -148,4 +148,27 @@ test('a finished estimate carries the initial-estimate mark and a model check do
       block.node.remove();
     });
   }
+});
+
+test('without a model and without the map embeddings the block says it is not computed and offers to compute them', async () => {
+  assert.equal(needsEmbeddings([], false), true);
+  assert.equal(needsEmbeddings([], null), false);
+  assert.equal(needsEmbeddings([{ number: 1 }], false), false);
+  let ready = false;
+  let computed = 0;
+  const routes = { [`GET ${BASE}/models`]: { models: [] }, [`GET ${BASE}/curation/mistakenness`]: {} };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4, mapReady: () => ready, compute: () => { computed += 1; } });
+    document.body.append(block.node);
+    await block.load();
+    assert.match(block.node.querySelector('#lc-not-computed').textContent, /Not computed yet/);
+    assert.equal(block.node.querySelector('#lc-start'), null);
+    block.node.querySelector('#lc-compute').click();
+    assert.equal(computed, 1);
+    ready = true;
+    block.refresh();
+    assert.equal(block.node.querySelector('#lc-not-computed'), null);
+    assert.ok(block.node.querySelector('#lc-start'));
+    block.node.remove();
+  });
 });
