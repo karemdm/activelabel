@@ -7,9 +7,12 @@ Two ways (:data:`METHODS`), both deterministic for a given seed:
 - ``clusters`` (cluster-balanced sampling): the candidates are split into as many groups (k-means) as images
   to pick, and each group gives its most uncertain image (without uncertainty: its most typical one).
 
-``none`` keeps the plain ranking. The embeddings have length 1 (cosine distance and Euclidean distance then
-order the images alike); above :data:`REDUCED_DIMS` dimensions they are first reduced with PCA, which keeps
-the distances that matter and makes the computation fast on a CPU.
+``none`` keeps the plain ranking. :func:`one_per_group` keeps a single image of each group of near
+duplicates (the first round, before any model, would otherwise spend several picks on copies of one image).
+
+The embeddings have length 1 (cosine distance and Euclidean distance then order the images alike); above
+:data:`REDUCED_DIMS` dimensions they are first reduced with PCA, which keeps the distances that matter and
+makes the computation fast on a CPU.
 """
 
 from __future__ import annotations
@@ -22,6 +25,26 @@ METHODS = ("kcenter", "clusters", "none")
 REDUCED_DIMS = 50
 BLOCK = 2048  # rows of distances computed at once, to bound the memory
 SEED = 0
+
+
+def one_per_group(ids: list[str], duplicate_of: dict[str, str]) -> list[str]:
+    """Keep the first image of each group of near duplicates.
+
+    Args:
+        ids: Candidate image ids, in order of preference.
+        duplicate_of: Duplicate image id -> id of the image it repeats (the curation's ``duplicate_of``).
+
+    Returns:
+        ``ids`` without the later members of a group, in the same order (images in no group stay).
+    """
+    seen: set[str] = set()
+    out = []
+    for image_id in ids:
+        group = duplicate_of.get(image_id, image_id)
+        if group not in seen:
+            seen.add(group)
+            out.append(image_id)
+    return out
 
 
 def reduce(vectors: np.ndarray, seed: int = SEED) -> np.ndarray:
