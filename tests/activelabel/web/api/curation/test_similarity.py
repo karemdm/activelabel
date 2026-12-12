@@ -334,3 +334,35 @@ def test_the_summary_of_a_cluster(tmp_path):
     assert left["size"] == 2 and left["typical"] in ids[1:3]
     missing = test_client.get(f"{url}/7")
     assert missing.status_code == 404 and missing.json()["code"] == "cluster_not_found"
+
+
+def test_the_map_of_a_task_keeps_the_coordinates_and_counts_its_images(tmp_path):
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    first = [make_image(tmp_path / "a" / f"{k}.png", seed=k, fmt="PNG") for k in range(3)]
+    second = [make_image(tmp_path / "b" / f"{k}.png", seed=k + 10, fmt="PNG") for k in range(2)]
+    assert upload(test_client, 1, first).status_code == 200
+    assert upload(test_client, 1, second).status_code == 200
+    tasks = [t["id"] for t in test_client.get("/api/projects/1/tasks").json()["tasks"]]
+    by_task = {
+        t: [i["id"] for i in test_client.get(f"/api/projects/1/images?task={t}").json()["items"]]
+        for t in tasks
+    }
+    ids = by_task[tasks[0]] + by_task[tasks[1]]
+    saved = {
+        "status": "done",
+        "groups": [{"group": 0, "size": 3, "typical": ids[0]}, {"group": 1, "size": 2, "typical": ids[3]}],
+        "points": {"ids": ids, "xy": [[k / 10, k / 10] for k in range(5)], "group": [0, 0, 0, 1, 1]},
+        "points_version": "v1",
+    }
+    similarity.SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(saved))
+    whole = test_client.get(URL).json()
+    second_map = test_client.get(URL, params={"task": tasks[1]}).json()
+    assert second_map["task"] == tasks[1] and second_map["points_count"] == 2
+    assert second_map["points"] == {"ids": ids[3:], "xy": whole["points"]["xy"][3:], "group": [1, 1]}
+    assert [(g["group"], g["size"]) for g in second_map["groups"]] == [(0, 0), (1, 2)]  # empty clusters stay
+    assert second_map["points_version"] not in ("", whole["points_version"])
+    summary = test_client.get(f"{URL}/clusters/0", params={"task": tasks[1]}).json()
+    assert summary["size"] == 0 and test_client.get(f"{URL}/clusters/0").json()["size"] == 3
+    missing = test_client.get(URL, params={"task": 99})
+    assert missing.status_code == 404 and missing.json()["code"] == "task_not_found"

@@ -23,10 +23,14 @@ TAG_MAX = 50  # characters of a tag
 
 
 class Scope(BaseModel):
-    """A scope of the map: a cluster (``group``, ``-1`` for the images left without one) or a drawn group."""
+    """A scope of the map: a cluster (``group``, ``-1`` for the images left without one) or a drawn group.
+
+    With ``task``, only the images of that task count (the map of a task, #1293).
+    """
 
     group: int | None = Field(None, ge=-1)
     drawn: str = ""
+    task: int | None = None
 
 
 class TagBody(Scope):
@@ -47,13 +51,13 @@ def scope_image_ids(state: AppState, project_id: int, scope: Scope) -> list[str]
         Their ids.
 
     Raises:
-        ApiError: 400 ``scope_missing`` without a cluster or a group, 409 ``scope_empty`` when it has
-            no image.
+        ApiError: 400 ``scope_missing`` without a cluster or a group, 404 ``task_not_found``, 409
+            ``scope_empty`` when it has no image (in the task).
     """
     if scope.group is None and not scope.drawn:
         raise ApiError(400, "scope_missing", "Choose a cluster or a group of the map.")
     state.project(project_id)  # 404 for a project that does not exist
-    ids = scope_ids(state, project_id, scope.group, scope.drawn)
+    ids = scope_ids(state, project_id, scope.group, scope.drawn, scope.task)
     if not ids:
         raise ApiError(409, "scope_empty", "This cluster or group has no image.")
     return ids

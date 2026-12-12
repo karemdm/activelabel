@@ -93,7 +93,29 @@ def _groups_in(path: Path) -> dict[str, int]:
     return {str(i): int(g) for i, g in zip(points.get("ids", []), points.get("group", []), strict=False)}
 
 
-def scope_ids(state: AppState, project_id: int, group: int | None, drawn: str) -> list[str]:
+def task_image_ids(state: AppState, project_id: int, task: int) -> set[str]:
+    """The images of one task.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        task: Id of the task.
+
+    Returns:
+        Their ids.
+
+    Raises:
+        ApiError: 404 ``task_not_found``.
+    """
+    try:
+        return set(TaskStore(state.store.dir(project_id)).get(task).images)
+    except TaskNotFound:
+        raise ApiError(404, "task_not_found", "This task does not exist.") from None
+
+
+def scope_ids(
+    state: AppState, project_id: int, group: int | None, drawn: str, task: int | None = None
+) -> list[str]:
     """The images of one scope of the similarity map, as ``group=`` and ``drawn=`` filter the gallery.
 
     Args:
@@ -102,11 +124,18 @@ def scope_ids(state: AppState, project_id: int, group: int | None, drawn: str) -
         group: Keep the images of this group of the map (``-1``: the ones left without a group); None
             keeps all.
         drawn: Keep the images of this group drawn on the map (its id); empty keeps all.
+        task: Keep the images of this task (the map of a task, #1293); None keeps all.
 
     Returns:
         The ids, active and excluded, in the order of the project.
+
+    Raises:
+        ApiError: 404 ``task_not_found``.
     """
     ids = state.manifest(project_id).ids()
+    if task is not None:
+        in_task = task_image_ids(state, project_id, task)
+        ids = [i for i in ids if i in in_task]
     if group is not None:
         in_group = _map_group(state, project_id)
         ids = [i for i in ids if in_group.get(i) == group]
