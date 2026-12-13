@@ -3267,6 +3267,8 @@
   "sel.scope": "Scope: {scope}.",
   "sel.everything": "every image",
   "sel.none": "Nothing selected.",
+  "sel.hint": "Pick a cluster on the map or draw a group to choose images.",
+  "sel.hint_checks": "Checks that found something:",
   "sel.from.grid_one": "Selection: {n} image picked on the grid.",
   "sel.from.grid_other": "Selection: {n} images picked on the grid.",
   "sel.from.all_one": "Selection: {n} image, all of this filter.",
