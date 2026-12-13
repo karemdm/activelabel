@@ -15,7 +15,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { imageGrid, neighbour } = await import('../../../src/activelabel/web/static/js/cv/grid.js');
 const { openLightbox } = await import('../../../src/activelabel/web/static/js/cv/lightbox.js');
 
-setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
+setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'issue.dark': 'Dark', 'grid.finding': 'Findings: {names}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
   'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations', 'grid.value_invalid': '{target} needs a number.' }, 'en');
 
 const images = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, name: `img${i}.png`, issues: i === 0 ? ['dark'] : [] }));
@@ -128,6 +128,10 @@ test('#863: given the classes, a card shows its labels, a dot per class and a fl
     const cards = [...grid.node.querySelectorAll('.thumb')];
     assert.deepEqual(cards.map((li) => (li.querySelector('.thumb-count') || {}).textContent || null), ['3 annotations', '1 annotation', null]);
     assert.ok(cards[0].querySelector('.thumb-btn .thumb-flag'));
+    assert.equal(cards[0].querySelector('.thumb-tags'), null);   // #1335: one icon, never a row of chips
+    assert.match(cards[0].querySelector('.thumb-flag .sr-only').textContent, /dark/i);   // read by a screen reader
+    assert.equal(cards[0].querySelector('.thumb-flag').getAttribute('title'), cards[0].querySelector('.thumb-flag .sr-only').textContent);
+    assert.ok(!grid.node.querySelector('.thumb-grid').classList.contains('finding-filtered'));
     assert.equal(cards[1].querySelector('.thumb-flag'), null);
     assert.equal(cards[1].querySelector('.gf-dot').getAttribute('style'), 'background:var(--cls-2)');
     const plain = imageGrid({ projectId: 1, query: () => ({}) });

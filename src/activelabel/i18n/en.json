@@ -299,6 +299,7 @@
   "grid.empty": "Nothing to show.",
   "grid.no_images": "No images yet. Add some above.",
   "grid.select": "Select {name}",
+  "grid.finding": "Findings: {names}",
   "grid.excluded": "Excluded",
   "grid.image_unavailable": "Image unavailable",
   "lightbox.title": "Image",
