@@ -1,0 +1,23 @@
+// @ts-check
+/* Esc in the Curation step (#1334): it discards the group being drawn on the map and, when no drawing is going on,
+ * clears the selection of the grid. */
+
+/** Whether the key press belongs to something else: a field being typed in, a menu or a dialog that Esc closes. */
+function busy(e) {
+  const target = /** @type {HTMLElement|null} */ (e.target);
+  if (target && target.closest && target.closest('input, textarea, select, [contenteditable], dialog, [role="dialog"], [role="menu"]')) return true;
+  return !!document.querySelector('dialog[open], [aria-modal="true"]');
+}
+
+/**
+ * Makes Esc clear the selection of the grid while the focus is in the panel.
+ * @param {{node: HTMLElement, grid: {selected: Set<string>, setSelected: (ids: string[]) => void},
+ *   map: {drawing: () => boolean, cancelDraw: () => void}}} o The panel of the step, its grid and the map.
+ */
+export function clearOnEscape(o) {
+  o.node.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || busy(e)) return;
+    if (o.map.drawing()) { e.preventDefault(); o.map.cancelDraw(); return; }
+    if (o.grid.selected.size) { e.preventDefault(); o.grid.setSelected([]); }
+  });
+}
