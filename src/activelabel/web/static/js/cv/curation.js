@@ -16,6 +16,7 @@ import { similarityBlock } from './similarity.js';
 import { ALL, NONE, scopeExists, scopeRow } from './cluster_scope.js';
 import { changeTask, gridScope, taskPicker } from './map_task.js';
 import { clearOnEscape } from './clear_key.js';
+import { emptyHint } from './empty_hint.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } from './selection_line.js';
 import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
@@ -94,6 +95,7 @@ function stage1(fm) {
   fm.toolbar = el('div', { class: 'toolbar' });
   fm.tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
   fm.selLine = selectionLine({ scope: () => scopeLabel(fm.taskPicker.name(), fm.scope, fm.mapInfo) }); // above the grid (#1293)
+  fm.hint = emptyHint({ onPick: (issue, exact) => choose(fm, issue, exact) });   // what to do while nothing is selected (#1334)
   fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
   fm.task = null; // the task whose map and images are shown (#1293; null: every image), see map_task.js
   fm.mapInfo = { total: 0, clusters: [], noise: 0 };
@@ -146,7 +148,7 @@ function stage2(fm) {
       ? { status: 'active', ...gridScope(fm.scope, fm.task), ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
       : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, ...gridScope(fm.scope, fm.task), emptyText: t('cur.no_match') }
       : { ...fm.uniq.query(), ...gridScope(fm.scope, fm.task), status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
-    onSelect: (sel) => { fm.selLine.selected(sel.size); drawToolbar(fm); },
+    onSelect: (sel) => { fm.selLine.selected(sel.size); fm.hint.draw(fm.summary, sel.size); drawToolbar(fm); },
     onLoad: (total) => { fm.filterTotal = total; fm.scopeRow.shown(total); drawToolbar(fm); },
     onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: fm.sim.ready() ? (img) => showSimilar(fm, img) : null, changed: () => after(fm) }),
     targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
@@ -174,7 +176,7 @@ function stage2(fm) {
      uniqueness that needs it */
   fm.sections = fm.tabsView('curation', t('cur.sections'), [
     { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-split' },
-      el('div', { class: 'cur-main' }, fm.tabs, fm.similarBox, fm.txt.filterLine, fm.chipsBox, fm.uniq.controls, fm.scopeRow.node, fm.groupsBox, fm.toolbar, fm.selLine.node, fm.grid.node),
+      el('div', { class: 'cur-main' }, fm.tabs, fm.similarBox, fm.txt.filterLine, fm.chipsBox, fm.uniq.controls, fm.scopeRow.node, fm.groupsBox, fm.toolbar, fm.hint.node, fm.selLine.node, fm.grid.node),
       el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
@@ -295,6 +297,7 @@ function flaggedIds(fm) {
   return ids.size ? [...ids] : null;
 }
 function draw(fm) {
+  fm.hint.draw(fm.summary, fm.grid.selected.size);
   drawNotice(fm);
   drawActions(fm);
   drawChips(fm);

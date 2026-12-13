@@ -3267,6 +3267,8 @@
   "sel.scope": "Escopo: {scope}.",
   "sel.everything": "todas as imagens",
   "sel.none": "Nada selecionado.",
+  "sel.hint": "Escolha um cluster no mapa ou desenhe um grupo para escolher imagens.",
+  "sel.hint_checks": "Checagens que acharam algo:",
   "sel.from.grid_one": "Seleção: {n} imagem escolhida na grade.",
   "sel.from.grid_other": "Seleção: {n} imagens escolhidas na grade.",
   "sel.from.all_one": "Seleção: {n} imagem, todas deste filtro.",
