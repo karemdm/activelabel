@@ -18,6 +18,7 @@ PyTorch. Files of a project:
 from __future__ import annotations
 
 import hashlib
+import os
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -439,11 +440,16 @@ class SimilarityStore:
             ids: Image id of each row.
             vectors: Embeddings, one row per image.
             backbone: The network that made them.
+
+        The file is written beside and then moved into place, so a reader (the instant map read while the map
+        is computed) never opens a half-written one.
         """
-        with self.vectors_path.open("wb") as handle:
+        partial = self.vectors_path.with_name(self.vectors_path.name + ".tmp")
+        with partial.open("wb") as handle:
             np.savez_compressed(
                 handle, ids=np.array(ids), vectors=vectors.astype(np.float32), backbone=backbone
             )
+        os.replace(partial, self.vectors_path)
 
     def load_vectors(self) -> tuple[list[str], np.ndarray, str] | None:
         """The saved embeddings.
