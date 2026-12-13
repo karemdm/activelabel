@@ -251,3 +251,19 @@ def test_embeddings_of_another_model_than_the_map_are_not_used(tmp_path):
     assert store.load_map_vectors()[2] == "dinov2_small"
     store.update(backbone="mobilenet_v3_small")  # the map shown was made by another model
     assert store.load_map_vectors() is None and store.load_vectors() is not None
+
+
+def test_the_vectors_are_moved_into_place_whole(tmp_path, monkeypatch):
+    store = similarity.SimilarityStore(tmp_path)
+    store.save_vectors(["a"], np.eye(1), "old")
+    seen = []
+    real = np.savez_compressed
+
+    def writing(handle, **arrays):
+        seen.append(store.load_vectors()[2])  # a reader meanwhile still gets the whole old file
+        real(handle, **arrays)
+
+    monkeypatch.setattr(similarity.np, "savez_compressed", writing)
+    store.save_vectors(["a", "b"], np.eye(2), "new")
+    assert seen == ["old"] and store.load_vectors()[2] == "new"
+    assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
