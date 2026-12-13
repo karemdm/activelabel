@@ -152,7 +152,7 @@ export function similarityBlock(page) {
   fm.mapPointsFn = () => mapPoints(fm);
 
   similarityBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button), refresh: () => showMap(fm) };
+  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button), refresh: () => showMap(fm), drawing: () => fm.drawTool.active(), cancelDraw: () => fm.drawTool.cancel() };
 }
 
 function similarityBlockStage1(fm) {

@@ -15,6 +15,7 @@ import { sideView } from './map_side.js';
 import { similarityBlock } from './similarity.js';
 import { ALL, NONE, scopeExists, scopeRow } from './cluster_scope.js';
 import { changeTask, gridScope, taskPicker } from './map_task.js';
+import { clearOnEscape } from './clear_key.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } from './selection_line.js';
 import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
@@ -153,6 +154,7 @@ function stage2(fm) {
   });
   fm.similarBox = el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' });
   fm.ctx.curationSelected = () => [...fm.grid.selected];
+  clearOnEscape({ node: fm.node, grid: fm.grid, map: fm.sim });   // Esc: the drawing first, then the selection (#1334)
   fm.analyzing = false;
   fm.ctx.watchers.push(() => {
     if (fm.panel.mounted && fm.analyzing !== fm.kindActive('analyze')) { fm.analyzing = !fm.analyzing; drawNotice(fm); }
