@@ -6,6 +6,7 @@ import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
+import { findingIcon } from './thumb_finding.js';
 import { classColour } from './viewer_labels.js';
 
 const SIZES = [60, 120, 240];
@@ -316,13 +317,13 @@ function card(fm, img, index) {
   const li = el('li', { class: `thumb${fm.selected.has(img.id) ? ' is-selected' : ''}`, 'data-id': img.id },
     el('button', { type: 'button', class: 'thumb-btn', title: img.name, onclick: () => fm.onOpen && fm.onOpen(fm.items, index, openingAt(fm)) },
       el('img', { src: `/api/projects/${fm.projectId}/images/${img.id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
-      fm.classes && (img.issues || []).length ? el('span', { class: 'thumb-flag', 'aria-hidden': 'true' }, icon('warning', 14)) : null),
+      fm.classes ? findingIcon(img.issues) : null),
     box,
     el('div', { class: 'thumb-meta' },
       el('span', { class: 'thumb-name', title: img.name }, img.name),
       fm.classes ? infoLine(img, fm.classes() || []) : null,
       valueLine(fm.projectId, img, fm.targets && fm.targets(), fm.onValue),
-      (img.issues || []).length
+      !fm.classes && (img.issues || []).length
         ? el('span', { class: 'thumb-tags' }, ...img.issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))
         : null,
       typeof img.uniqueness === 'number' && showUniqueness(fm)
@@ -378,6 +379,7 @@ async function load(fm, reset) {
     fill(fm.list);
     fm.anchor = null;
     fm.list.classList.toggle('selecting', fm.selected.size > 0);
+    fm.list.classList.toggle('finding-filtered', !!q.issue);   // #1335: the finding icon shows on every card
     (data.items || []).forEach((img, i) => {
       fm.items.push(img);
       const li = card(fm, img, i);

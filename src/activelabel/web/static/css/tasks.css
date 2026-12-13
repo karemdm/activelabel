@@ -112,7 +112,12 @@
 .thumb-btn { position: relative; }
 .thumb-labels { position: absolute; pointer-events: none; }
 /* a card of the gallery: a solid flag when the image has a curation issue, and its labels under the name (#863) */
-.thumb-flag { position: absolute; top: 6px; right: 6px; display: flex; padding: 3px; border-radius: var(--radius-sm); background: var(--warning); color: var(--mark-ink); pointer-events: none; }
+.thumb-flag { position: absolute; top: 6px; right: 6px; display: flex; padding: 3px; border-radius: var(--radius-sm); background: var(--warning); color: var(--mark-ink); }
+/* one icon per card (#1335): on hover and focus, or on every card while the grid is filtered by a finding */
+.gallery-grid .thumb-flag { opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.gallery-grid .thumb:hover .thumb-flag, .gallery-grid .thumb:focus-within .thumb-flag,
+.gallery-grid .finding-filtered .thumb-flag { opacity: 1; }
+@media (hover: none) { .gallery-grid .thumb-flag { opacity: 1; } }
 .thumb-info { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: var(--text-xs); color: var(--text-secondary); }
 .thumb-count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .gallery-grid .thumb-btn img { object-fit: contain; }
