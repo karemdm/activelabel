@@ -7,7 +7,7 @@ import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 import { labelValues, valueText } from './attributes.js';
 
-const CLASS_COLOURS = 10;   // --cls-1..10 in tokens.css; a project with more classes reuses the colours
+const CLASS_COLOURS = 12;   // --cls-1..12 in tokens.css; a project with more classes reuses the colours
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PREF_KEY = 'al-lightbox-annotations';
 
@@ -16,6 +16,12 @@ const PREF_KEY = 'al-lightbox-annotations';
 export function classColour(classes, name) {
   const at = (classes || []).indexOf(name);
   return at < 0 ? 'var(--cls-none)' : `var(--cls-${(at % CLASS_COLOURS) + 1})`;
+}
+
+/** The CSS class of a class chip: `is-repeat` (dashed edge) from the 13th class on, whose colour repeats one of the
+ *  first twelve, so two classes never look identical in a legend; empty for the others. */
+export function classChipClass(classes, name) {
+  return (classes || []).indexOf(name) >= CLASS_COLOURS ? 'is-repeat' : '';
 }
 
 /** Where an image of `imgW` x `imgH` is drawn inside a box of `boxW` x `boxH` with `object-fit: contain`

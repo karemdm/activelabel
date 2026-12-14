@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const {
-  classColour, containedRect, shapesOf, anchorOf, legendOf, chipText, annotationLayer, legendList, showClass, placeLayer,
+  classColour, classChipClass, containedRect, shapesOf, anchorOf, legendOf, chipText, annotationLayer, legendList, showClass, placeLayer,
   mountAnnotations, showAnnotations, rememberShow, attributeList,
 } = await import('../../../src/activelabel/web/static/js/cv/viewer_labels.js');
 
@@ -26,8 +26,12 @@ test('#339: a class has the colour of its place in the project list; an unknown 
   assert.equal(classColour(CLASSES, 'cat'), 'var(--cls-1)');
   assert.equal(classColour(CLASSES, 'dog'), 'var(--cls-2)');
   assert.equal(classColour(CLASSES, 'bird'), 'var(--cls-none)');
-  const many = Array.from({ length: 12 }, (_, i) => `c${i}`);
-  assert.equal(classColour(many, 'c10'), 'var(--cls-1)');
+  const many = Array.from({ length: 13 }, (_, i) => `c${i}`);
+  assert.equal(classColour(many, 'c11'), 'var(--cls-12)');
+  assert.equal(classColour(many, 'c12'), 'var(--cls-1)');
+  assert.equal(classChipClass(many, 'c11'), '');
+  assert.equal(classChipClass(many, 'c12'), 'is-repeat');
+  assert.equal(classChipClass(many, 'nope'), '');
   assert.equal(classColour(null, 'x'), 'var(--cls-none)');
 });
 

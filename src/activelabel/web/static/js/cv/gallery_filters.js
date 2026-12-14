@@ -7,7 +7,7 @@
 import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName, scopeQuery, scopeSwatch } from './cluster_scope.js';
 import { groupColour } from './map_canvas.js';
 import { partName } from './names.js';
-import { classColour } from './viewer_labels.js';
+import { classChipClass, classColour } from './viewer_labels.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 
@@ -109,7 +109,7 @@ export function toggled(f, group, value, on) {
 
 /**
  * One option of a group: a checkbox (or radio) with its label and the number of images.
- * @param {{type: string, name: string, id: string, checked: boolean, label: string, count: number|null, colour?: string,
+ * @param {{type: string, name: string, id: string, checked: boolean, label: string, count: number|null, colour?: string, chip?: string,
  *   dot?: HTMLElement|null, onchange: (on: boolean) => void}} o The option (`dot`: a swatch of its own, instead of
  *   the colour).
  * @returns {HTMLElement} The row.
@@ -118,7 +118,7 @@ function option(o) {
   const input = el('input', { type: o.type, name: o.name, id: o.id, checked: o.checked, onchange: (e) => o.onchange(e.target.checked) });
   return el('label', { class: `gf-opt${o.count === 0 && !o.checked ? ' is-zero' : ''}`, for: o.id },
     input,
-    o.dot || (o.colour ? el('span', { class: 'gf-dot', style: `background:${o.colour}`, 'aria-hidden': 'true' }) : null),
+    o.dot || (o.colour ? el('span', { class: `gf-dot ${o.chip || ''}`.trim(), style: `background:${o.colour}`, 'aria-hidden': 'true' }) : null),
     el('span', { class: 'gf-label' }, o.label),
     o.count != null ? el('span', { class: 'gf-count' }, num(o.count)) : null);
 }
@@ -282,7 +282,7 @@ function draw(fm) {
     ]),
     task !== 'regression' && classes.length
       ? group('gf-h-classes', t('gal.classes'), fm.f.classes.length > 0, () => change(fm, { ...fm.f, classes: [] }),
-        classes.map((c, i) => option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: fm.f.classes.includes(c), label: c, colour: classColour(classes, c), count: counted(fm, 'classes', c), onchange: (on) => change(fm, toggled(fm.f, 'classes', c, on)) })))
+        classes.map((c, i) => option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: fm.f.classes.includes(c), label: c, colour: classColour(classes, c), chip: classChipClass(classes, c), count: counted(fm, 'classes', c), onchange: (on) => change(fm, toggled(fm.f, 'classes', c, on)) })))
       : null,
     boxes
       ? group('gf-h-size', t('gal.size'), fm.f.size.length > 0, () => change(fm, { ...fm.f, size: [] }),

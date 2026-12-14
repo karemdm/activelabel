@@ -44,3 +44,28 @@ test('no hex colour outside tokens.css', () => {
     .flatMap((path) => hexColours(readFileSync(path, 'utf8'), extname(path)).map((hex) => `${relative(STATIC, path)}: ${hex}`));
   assert.deepEqual(found, [], 'use a role of static/tokens.css instead (the roles: docs/DESIGN.md, Visual system)');
 });
+
+// The 12 colours of the class palette (#1380) keep 3:1 (WCAG 1.4.11, non-text) on the surface and the canvas of
+// their theme; the dark variant is the one the annotation canvas uses in both themes.
+const css = readFileSync(TOKENS, 'utf8');
+const hexOf = (name) => css.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))[1];
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('the class palette has 12 colours with 3:1 contrast on the surface and canvas of each theme', () => {
+  const grounds = { light: [hexOf('gray-0'), hexOf('gray-50')], dark: [hexOf('gray-900'), hexOf('gray-950')] };
+  for (let i = 1; i <= 12; i += 1) {
+    const light = css.match(new RegExp(`--cat-${i}:\\s*light-dark\\((#[0-9a-fA-F]{6}),`))[1];
+    const dark = hexOf(`cat-${i}-dark`);
+    for (const g of grounds.light) assert.ok(contrast(light, g) >= 3, `--cat-${i} light on ${g}`);
+    for (const g of grounds.dark) assert.ok(contrast(dark, g) >= 3, `--cat-${i} dark on ${g}`);
+  }
+  assert.doesNotMatch(css, /--cat-13/);
+});
