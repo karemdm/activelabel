@@ -25,12 +25,18 @@ const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, h
 function serve(project = { id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, items = ITEMS) {
   const calls = [];
   const unsent = { linked: false, count: 0 };
+  const queues = {}; // 'task.job' -> the items of that queue
+  const tasks = [];
   const labels = Object.fromEntries(items.map((i) => [i.id, { labels: [], revision: 'r0' }]));
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method || 'GET';
     calls.push(`${method} ${url}`);
     let body = {};
-    if (url.startsWith('/api/projects/5/images?')) body = { total: items.length, items: structuredClone(items) };
+    if (url.startsWith('/api/projects/5/images?')) {
+      const q = new URL(url, 'http://x').searchParams;
+      const queue = queues[[q.get('task'), q.get('job')].filter(Boolean).join('.')] || items;
+      body = { total: queue.length, items: structuredClone(queue) };
+    } else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks };
     else if (url === '/api/projects/5') body = project;
     else if (url === '/api/projects/5/sync/cvat/unsent') body = unsent;
     else if (url.endsWith('/labels')) {
@@ -44,7 +50,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
     }
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  return { calls, labels, unsent };
+  return { calls, labels, unsent, queues, tasks };
 }
 
 const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code.replace('Digit', ''), bubbles: true, cancelable: true, ...extra }));
@@ -137,5 +143,32 @@ test('#1421: the top bar says how many images changed here are not sent to CVAT,
   await settle();
   assert.equal(root.querySelector('.annot-unsent').textContent, '3 changed here, not sent to CVAT', 'a save reads the count again');
   assert.equal(server.calls.filter((c) => c.includes('/sync/') && !c.startsWith('GET ')).length, 0, 'nothing is pushed');
+  screen.keys.destroy();
+});
+
+test('#1463: the progress ignores a model guess, and the scope selector changes the queue without leaving the screen', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const guessed = { id: 'p', name: 'p.png', width: 40, height: 30, classes: [], labels: 1 };
+  const confirmed = { id: 'q', name: 'q.png', width: 40, height: 30, classes: ['cat'], labels: 1 };
+  const server = serve(undefined, [guessed, confirmed, ...ITEMS]);
+  server.queues['2.1'] = [guessed, confirmed, ITEMS[0]];
+  server.queues['2.2'] = [ITEMS[1], ITEMS[2]];
+  server.tasks.push({ id: 2, name: 'B', images: 5, jobs: [{ n: 1 }, { n: 2 }] });
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.match(root.querySelector('.annot-progress').textContent, /\/ 3.*1 labeled/, 'the guess is not counted');
+  assert.ok(server.calls.includes('GET /api/projects/5/tasks?remote_state=false'));
+  const select = root.querySelector('.annot-scope');
+  assert.deepEqual([...select.options].map((o) => o.value), ['', '2', '2.1', '2.2']);
+  assert.equal(select.value, '2.1');
+  select.value = '2.2';
+  select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 2.*0 labeled/);
+  assert.match(location.search, /task=2&job=2/);
+  assert.doesNotMatch(location.search, /image=a|image=p/);
+  assert.equal(root.querySelectorAll('.annot-row').length, 2);
+  assert.equal(root.querySelector('.annot-scope').value, '2.2');
   screen.keys.destroy();
 });

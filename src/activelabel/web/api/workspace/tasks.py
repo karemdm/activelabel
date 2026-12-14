@@ -154,12 +154,16 @@ def _find(store: TaskStore, task_id: int) -> ImageTask:
 
 
 @router.get("/projects/{project_id}/tasks")
-def list_tasks(project_id: int, refresh: bool = False, state: AppState = STATE) -> dict[str, Any]:
+def list_tasks(
+    project_id: int, refresh: bool = False, remote_state: bool = True, state: AppState = STATE
+) -> dict[str, Any]:
     """Every task of the project, in creation order.
 
     Args:
         project_id: Id of the project.
         refresh: Read the state of the CVAT jobs again instead of reusing a read of the last minute.
+        remote_state: False leaves CVAT alone: the tasks come without their ``remote`` and ``cvat`` (the
+            annotator only needs the names and jobs).
         state: The shared state of the application.
 
     Returns:
@@ -169,6 +173,8 @@ def list_tasks(project_id: int, refresh: bool = False, state: AppState = STATE) 
     active, annotated = _sets(state, project_id)
     # an upload cut off shows closed and incomplete; a GET saves nothing (#903), the next change does
     views = [task_view(as_shown(t, STALE_UPLOAD_SECONDS), active, annotated) for t in store.load()]
+    if not remote_state:
+        return {"tasks": views}
     remote = remote_status(state, project_id, refresh)
     configured = credentials.is_configured(credentials.load_settings(state.settings.workspace, "cvat"))
     link = links.get_link(state.store.dir(project_id), "cvat")

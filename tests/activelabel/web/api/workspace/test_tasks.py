@@ -253,6 +253,9 @@ def test_tasks_show_cvat_jobs_when_linked(tmp_path, monkeypatch, remotes, fake_k
     remote = listed["remote"]
     assert remote["task"] == tid and [j["n"] for j in remote["jobs"]] == [1, 2]
     assert listed["cvat"] == "ready" and remote["url"]
+    plain = client.get("/api/projects/1/tasks?remote_state=false").json()["tasks"][0]
+    assert "remote" not in plain and "cvat" not in plain  # the annotator's list leaves CVAT alone
+    assert [j["n"] for j in plain["jobs"]] == [1, 2]
     fake.fail = "Cannot reach CVAT"  # cached for a minute; and a failure never breaks the list
     monkeypatch.setattr(tasks_api, "_remote_cache", {})
     assert client.get("/api/projects/1/tasks").status_code == 200
