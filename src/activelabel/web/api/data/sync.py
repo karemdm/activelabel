@@ -13,7 +13,7 @@ from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs.jobs import Progress
 from activelabel.sync import apply as sync_apply
-from activelabel.sync import constants, links, plan_files
+from activelabel.sync import constants, links, plan_files, unsent
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
@@ -24,6 +24,7 @@ from activelabel.web.core.state import AppState, get_state
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 SYNC_TOOLS = ("cvat",)
+MAX_UNSENT_IDS = 200  # ids listed by the unsent-changes endpoint (the count is always whole)
 
 
 class PlanBody(BaseModel):
@@ -146,6 +147,28 @@ def list_links(project_id: int, state: AppState = STATE) -> dict[str, Any]:
             view["url"] = f"{server}/projects/{view['remote_id']}"
         out.append(view)
     return {"links": out}
+
+
+@router.get("/projects/{project_id}/sync/{tool}/unsent")
+def unsent_changes(project_id: int, tool: str, state: AppState = STATE) -> dict[str, Any]:
+    """Images changed here since the last synchronisation and not sent to the tool (local, read-only).
+
+    Nothing is sent and the tool is not contacted: ActiveLabel stays the source of truth and a push is
+    always a reviewed comparison.
+
+    Args:
+        project_id: Id of the project.
+        tool: Name of the remote tool (``cvat``).
+        state: The shared state of the application.
+
+    Returns:
+        ``{linked, count, images}``: whether the project is linked to the tool, how many linked images
+        changed here, and the first ids of them.
+    """
+    state.project(project_id)
+    _tool(tool)
+    found = unsent.unsent_images(state.store.dir(project_id), tool)
+    return {"linked": found is not None, "count": len(found or []), "images": (found or [])[:MAX_UNSENT_IDS]}
 
 
 @router.delete("/projects/{project_id}/links/{tool}")

@@ -16,6 +16,7 @@ const { initAnnotator, scopeName, ADVANCE_KEY } = await import('../../../src/act
 setMessages({
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_classification': 'Classification only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+  'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, height: 30, classes: [], labels: 0 }));
@@ -23,6 +24,7 @@ const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, h
 /** A stand-in server: the project, the queue and the labels of each image (PUT checks the revision). */
 function serve(project = { id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, items = ITEMS) {
   const calls = [];
+  const unsent = { linked: false, count: 0 };
   const labels = Object.fromEntries(items.map((i) => [i.id, { labels: [], revision: 'r0' }]));
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method || 'GET';
@@ -30,6 +32,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
     let body = {};
     if (url.startsWith('/api/projects/5/images?')) body = { total: items.length, items: structuredClone(items) };
     else if (url === '/api/projects/5') body = project;
+    else if (url === '/api/projects/5/sync/cvat/unsent') body = unsent;
     else if (url.endsWith('/labels')) {
       const id = url.split('/')[5];
       if (method === 'PUT') {
@@ -41,7 +44,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
     }
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  return { calls, labels };
+  return { calls, labels, unsent };
 }
 
 const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code.replace('Digit', ''), bubbles: true, cancelable: true, ...extra }));
@@ -71,7 +74,7 @@ test('#1419: a number key saves the class through PUT with the revision, the pro
   assert.match(root.querySelector('.annot-progress').textContent, /2 \/ 3.*1 labeled/);
   assert.equal(root.querySelector('.annot-save').textContent, 'Saved');
   assert.match(location.search, /image=b/);
-  assert.equal(server.calls.filter((c) => c.includes('cvat')).length, 0, 'nothing goes to CVAT');
+  assert.equal(server.calls.filter((c) => c.includes('cvat') && !c.startsWith('GET ')).length, 0, 'nothing is sent to CVAT');
   press('ArrowLeft');
   await settle();
   assert.match(root.querySelector('.annot-tag').textContent, /dog/);
@@ -110,4 +113,29 @@ test('#1419: another project type and an empty queue get a message with the way 
   root = mount();
   await initAnnotator();
   assert.match(root.textContent, /This queue has no images\./);
+});
+
+test('#1421: the top bar says how many images changed here are not sent to CVAT, only in a linked project, and never sends them', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const server = serve();
+  let root = mount();
+  let screen = await initAnnotator();
+  await settle();
+  assert.equal(root.querySelector('.annot-unsent').hidden, true, 'a project without a link shows no badge');
+  screen.keys.destroy();
+  server.unsent.linked = true;
+  server.unsent.count = 2;
+  root = mount();
+  screen = await initAnnotator();
+  await settle();
+  const badge = root.querySelector('.annot-unsent');
+  assert.equal(badge.hidden, false);
+  assert.equal(badge.textContent, '2 changed here, not sent to CVAT');
+  assert.equal(badge.getAttribute('href'), '/projects/5#annotations');
+  server.unsent.count = 3;
+  press('Digit1');
+  await settle();
+  assert.equal(root.querySelector('.annot-unsent').textContent, '3 changed here, not sent to CVAT', 'a save reads the count again');
+  assert.equal(server.calls.filter((c) => c.includes('/sync/') && !c.startsWith('GET ')).length, 0, 'nothing is pushed');
+  screen.keys.destroy();
 });
