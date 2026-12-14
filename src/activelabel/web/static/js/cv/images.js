@@ -3,6 +3,7 @@
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
 import { scopeInfo } from './cluster_scope.js';
 import { loadDrawn } from './map_groups.js';
+import { bulkClassBar } from './bulk_class.js';
 import { galleryFilters } from './gallery_filters.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -155,6 +156,11 @@ function stage3(fm) {
   fm.selActions = el('span', { class: 'sel-actions' });
   fm.selBar = el('div', { class: 'sel-bar', id: 'gallery-selection', role: 'region', 'aria-label': t('gal.selection'), hidden: true },
     fm.selCount, fm.selActions);
+  /* the class of the selected images (#1415) */
+  fm.bulk = bulkClassBar({
+    projectId: fm.projectId, project: () => fm.ctx.project, grid: fm.grid,
+    changed: () => { fm.refreshProject(); fm.refreshCounts(); if (fm.ctx.panels.curation && fm.ctx.panels.curation.mounted) fm.ctx.panels.curation.refresh(); },
+  });
   /* what a task card needs of the step */
   fm.cardEnv = {
     projectId: fm.projectId, view: fm.view, expanded: fm.expanded, openItems: fm.openItems, filter: () => fm.filter, select: (task, job) => taskSelectSync(fm, task, job), redraw: () => drawTasks(fm), reload: (refresh) => loadTasks(fm, refresh),
@@ -172,7 +178,7 @@ function stage3(fm) {
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, fm.gridTitle,
       el('div', { class: 'grid-head-actions' }, fm.filterBox,
         el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => fm.openNewTask() }, icon('plus', 16), t('images.add')))), fm.excludedNote,
-      fm.taskTabs, el('div', { class: 'gf-layout' }, fm.side.panel, el('div', { class: 'gf-main' }, fm.side.bar, fm.grid.node, fm.selBar))] },
+      fm.taskTabs, el('div', { class: 'gf-layout' }, fm.side.panel, el('div', { class: 'gf-main' }, fm.side.bar, fm.grid.node, fm.bulk.notice, fm.selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [fm.tasksBox] },
     { id: 'integrity', label: t('images.tab_integrity'), nodes: [fm.integrity.node], onShow: () => fm.integrity.showOnce() },
   ], 'gallery');
@@ -274,7 +280,9 @@ function drawSelection(fm) {
   fm.selBar.hidden = !n;
   fm.selCount.textContent = n ? tn('cur.selected', n) : '';
   if (!n) { fill(fm.selActions); return; }
+  fm.bulk.update();
   fill(fm.selActions,
+    fm.bulk.node,
     n < fm.galleryTotal
       ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(() => selectAllImages(fm)) }, t('cur.select_all_n', { n: num(fm.galleryTotal) }))
       : null,
