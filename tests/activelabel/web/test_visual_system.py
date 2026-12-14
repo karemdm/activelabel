@@ -104,6 +104,13 @@ def test_cards_are_flat_and_only_overlays_have_a_shadow():
     assert card and "box-shadow" not in card.group(1)
 
 
+def test_a_step_is_the_page_and_not_a_card():
+    """#1382: the section of a step has no surface, border or padding, so no card sits in another."""
+    panel = re.search(r"^\.panel \{([^}]*)\}", CSS, re.M)
+    assert panel and not re.search(r"background|border|padding", panel.group(1))
+    assert not re.search(r"^\s*\.panel \{ padding", CSS, re.M)
+
+
 def test_step_markers_carry_the_state_in_the_shape():
     """Done is a filled check, to do an outlined number, attention an amber "!", busy a pulsing dot; the
     current step is the highlighted row of the sidebar."""
