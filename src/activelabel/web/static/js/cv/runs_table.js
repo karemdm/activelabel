@@ -80,7 +80,7 @@ export function runsTable(o) {
       cell: (r) => (o.durationMs(r) == null ? '—' : o.fmtDuration(o.durationMs(r))) },
     { key: 'note', label: t('rt.note'), secondary: true, value: (r) => r.note || '',
       cell: (r) => (r.note ? el('span', { class: 'rt-note muted', title: r.note }, r.note) : null) },
-    { key: 'go', label: el('span', { class: 'sr-only' }, t('rt.details')),
+    { key: 'go', menu: true, label: el('span', { class: 'sr-only' }, t('rt.details')),
       cell: (r) => el('button', { type: 'button', class: 'icon-btn small', 'data-act': 'open', 'aria-label': t('rt.details_of', { n: runName(r.number) }), title: t('rt.details'), onclick: () => o.onOpen(r.number) }, icon('chevron', 16)) },
   ];
   return dataTable({

@@ -7,33 +7,17 @@ import { taskBadge } from '../cv/names.js';
 import { segModeOf } from '../cv/seg_mode.js';
 import { classColor } from '../cv/class_picker.js';
 import { PROGRESS_STEPS } from '../cv/stepper.js';
-import { dataTable } from '../shell/data_table.js';
+import { dataTable, tableDate } from '../shell/data_table.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el } from '../shell/dom.js';
-import { LOCALE, num, t, tn } from '../shell/i18n.js';
+import { num, t, tn } from '../shell/i18n.js';
 
 /** How many class chips a row shows by name; the rest are counted in a "+N" pill. */
 export const CHIPS_SHOWN = 3;
 /** How many squares the compact (medium width) class cell draws. */
 export const SQUARES_SHOWN = 6;
 
-/**
- * A moment as a table writes it: "13/12 14:05" (the year only when it is not the current one).
- * @param {string} iso The moment as the server writes it.
- * @param {Date} [now] The moment now.
- * @returns {{date: string, time: string, full: string}} The date, the time and the full text for the tooltip
- *   (all empty when the moment cannot be read).
- */
-export function tableDate(iso, now = new Date()) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { date: '', time: '', full: '' };
-  const day = { day: '2-digit', month: '2-digit', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) };
-  return {
-    date: d.toLocaleDateString(LOCALE, /** @type {Intl.DateTimeFormatOptions} */ (day)),
-    time: d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hour12: false }),
-    full: d.toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'short' }),
-  };
-}
+export { tableDate };
 
 /**
  * How many images of the project are annotated, and the share of its images.

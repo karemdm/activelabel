@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { bestOf, dataTable, nextSort, sortRows } = await import('../../../src/activelabel/web/static/js/shell/data_table.js');
+const { bestOf, dataTable, dateCell, nextSort, sortRows, tableDate } = await import('../../../src/activelabel/web/static/js/shell/data_table.js');
 
 setMessages({ 'dt.best': 'Best' }, 'en');
 const score = { key: 'score', label: 'Score', numeric: true, best: 'max', value: (r) => r.score };
@@ -47,4 +47,20 @@ test('#866: the table says its sort with aria-sort, sorts on a click of the head
   heads[0].querySelector('button').click();
   assert.deepEqual(sort, { key: 'name', dir: 'ascending' });
   assert.equal(draw().querySelector('thead th').getAttribute('aria-sort'), 'ascending');
+});
+
+test('#1433: dateCell writes "dd/mm hh:mm" with the full date as the tooltip, and a dash for a bad date', () => {
+  const now = new Date();
+  const cell = dateCell(new Date(now.getFullYear(), 11, 13, 14, 5).toISOString());
+  assert.match(cell.textContent, /^(13\/12|12\/13) 14:05$/);
+  assert.ok(cell.title.length > 8);
+  assert.equal(dateCell('nope'), '—');
+  assert.equal(dateCell(null), '—');
+  assert.equal(tableDate('nope').date, '');
+});
+
+test('#1433: a menu column is the 44 px action column of the row', () => {
+  const box = dataTable({ columns: [{ key: 'a', label: 'A', value: (r) => r.a }, { key: 'go', menu: true, label: 'Go', cell: () => 'x' }], rows: [{ a: 1 }] });
+  assert.ok(box.querySelector('th.dt-menu'));
+  assert.ok(box.querySelector('td.dt-menu'));
 });

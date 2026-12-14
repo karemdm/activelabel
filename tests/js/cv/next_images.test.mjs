@@ -151,6 +151,7 @@ test('the review opens the images least confident first, and the rounds show the
   assert.match(row.textContent, /1 \/ 2/);
   assert.match(row.textContent, /m3/);
   assert.ok(row.querySelector('.al-delta.up'));
+  assert.ok(made.node.querySelector('table.dt.al-table th[aria-sort], table.dt.al-table .dt-sort'));   // #1433: the shared table, sorted by its heads
   made.node.remove();
 });
 
