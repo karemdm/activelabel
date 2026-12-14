@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
-const { window } = new JSDOM('<!doctype html><html><body><a id="new-project-link" href="/projects/new">New</a></body></html>', { url: 'http://localhost/' });
+const { window } = new JSDOM('<!doctype html><html><body><div id="new-project-slot"></div></body></html>', { url: 'http://localhost/' });
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
@@ -16,7 +16,7 @@ setMessages({
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
   'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
-  'projects.col_updated': 'Updated', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.shown': '{n} of {total} projects',
+  'projects.col_updated': 'Updated', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.new': 'New project', 'projects.shown': '{n} of {total} projects',
 }, 'en');
 
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
@@ -42,10 +42,11 @@ test('without projects the home page invites to create or import one', async () 
   const root = await render([]);
   assert.equal(root.querySelector('h2').textContent, 'No projects yet');
   assert.ok(root.querySelector('.ds-empty.card'));
-  assert.deepEqual([...root.querySelectorAll('a')].map((a) => a.getAttribute('href')), ['/projects/new', '/projects/import']);
+  assert.equal(root.querySelector('.new-project-menu').textContent, 'New project ▾');
+  assert.ok(root.querySelector('.link-btn'));
   /* one primary on the page: the header's New project hides */
-  assert.equal(document.getElementById('new-project-link').hidden, true);
-  document.getElementById('new-project-link').hidden = false;
+  assert.equal(document.getElementById('new-project-slot').hidden, true);
+  document.getElementById('new-project-slot').hidden = false;
 });
 
 test('a failed load shows an error state, not an empty home', async () => {
@@ -82,8 +83,8 @@ test('#862: each card links to its project and shows its numbers without repeati
   assert.equal(cards[0].querySelector('.pc-next').getAttribute('href'), '/projects/1#curation');
   assert.equal(cards[0].querySelector('.pc-next').textContent, 'Next: Curation');
   assert.equal(cards[1].querySelector('.pc-next').getAttribute('href'), '/projects/2#images');
-  /* the last card makes a new project */
-  assert.equal(root.querySelector('.pc-new').getAttribute('href'), '/projects/new');
+  /* no card makes a new project: the header's menu does (#1385) */
+  assert.equal(root.querySelector('.pc-new'), null);
   assert.equal(projectCard({ id: 3, name: 'x', task: 'detection', description: 'About' }).querySelector('.project-desc').textContent, 'About');
 });
 
@@ -176,7 +177,6 @@ test('#862/#1384: the toolbar filters by type and search, keeps the order for th
   search.dispatchEvent(new window.Event('input'));
   assert.deepEqual(names(), []);
   assert.equal(root.querySelector('.pl-none').hidden, false);
-  assert.ok(root.querySelector('.project-grid .pc-new'));  // the new-project card stays
   root.querySelector('.pl-none button').click();
   assert.equal(search.value, '');
   assert.equal(names().length, 3);
