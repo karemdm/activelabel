@@ -9,7 +9,8 @@ import { t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { openNewVersion } from './new_version.js';
-import { normSizes, trainBlockReason, versionCard } from './version_card.js';
+import { normSizes, trainBlockReason } from './version_card.js';
+import { versionsTable } from './versions_table.js';
 
 /**
  * The Data split step: the list of dataset versions and the dialog that makes a new one.
@@ -33,6 +34,8 @@ function stage1(fm) {
   fm.listBox = el('div', { class: 'ds-list' }, el('p', { class: 'muted', role: 'status' }, t('common.loading')));
   fm.loaded = false; // until the list is read the box says so, instead of showing "no version" or nothing
   fm.versions = [];
+  fm.open = new Set();   // the versions unfolded (the newest at first)
+  fm.sort = { key: 'version', dir: 'descending' };
   fm.ctx.watchers.push(() => downloadFinished(fm.projectId, fm.ctx.jobs));
   /* warnings go into a few groups: one line says how many, the list opens on demand */
   fm.newBtn = el('button', { type: 'button', class: 'btn primary', id: 'ds-new', onclick: once(() => openNewVersion(fm, fm.newBtn)) }, icon('plus', 16), t('ds.new'));
@@ -68,7 +71,11 @@ function draw(fm) {
   fm.newBtn.hidden = !fm.versions.length;
   fm.newBtn.classList.toggle('primary', lead == null);
   fill(fm.listBox, fm.versions.length
-    ? el('ul', { class: 'ds-cards' }, ...fm.versions.map((v) => versionCard(fm, v, v.version === lead)))
+    ? versionsTable(fm, fm.versions, {
+      open: fm.open, sort: fm.sort, lead,
+      toggle: (n) => { if (fm.open.has(n)) fm.open.delete(n); else fm.open.add(n); draw(fm); },
+      onSort: (sort) => { fm.sort = sort; draw(fm); },
+    })
     : emptyState('images', t('ds.empty'),
       el('button', { type: 'button', class: 'btn primary', onclick: once(() => openNewVersion(fm, fm.newBtn)) }, icon('plus', 16), t('ds.new'))));
 }
@@ -86,6 +93,7 @@ async function load(fm) {
   }
   fm.ctx.datasetCount = fm.versions.length;
   fm.ctx.versions = fm.versions;   // the overview lists the newest (#861)
+  if (!fm.loaded && fm.versions.length) fm.open.add(fm.versions[0].version);   // the newest shows its details at first
   fm.loaded = true;
   draw(fm);
   fm.renderStepper();

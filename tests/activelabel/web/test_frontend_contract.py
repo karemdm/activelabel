@@ -147,7 +147,7 @@ def test_a_stale_version_is_flagged_on_its_card_and_in_the_training_dialog():
     training dialog warns too, and the warning does not disable the start button."""
     api = DATASETS_SOURCE
     assert '"stale"' in api and "changed_images" in api and "changed_images" in JS
-    start = JS.index("function versionCard")
+    start = JS.index("function versionDetail")
     card = JS[start : JS.index("\nfunction ", start + 20)]
     assert "staleCount(v)" in card and "ds-new-from" in card and "fm.openNew(null, v)" in card
     assert "drawStale(fm)" in JS and "tr-dataset-stale" in JS
@@ -306,7 +306,7 @@ def test_the_split_screen_uses_the_protections_the_api_offers():
     ):
         assert name in api, name
         assert name in JS, name
-    start = JS.index("function versionCard")
+    start = JS.index("function trainButton")
     card = JS[start : JS.index("\nfunction ", start + 20)]
     assert "trainBlockReason" in card
     assert "disabled: !!v.incomplete || !!noTrain" in card

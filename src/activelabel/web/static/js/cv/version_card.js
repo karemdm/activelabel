@@ -1,17 +1,18 @@
 // @ts-check
-/* The Data split step, the card of a dataset version: the parts as a bar and a legend, the class balance, what the
- * checks found (warnings in a few groups), the split it really got and the actions of the card. */
+/* The Data split step, what a dataset version unfolds under its row of the table (#1433): the parts as a bar and a
+ * legend, the class balance, what the checks found (warnings in a few groups), the split it really got and the
+ * actions of the version. */
 import { partBalance } from './distributions.js';
 import { exportRow } from './export.js';
 import { inheritBadge, inheritText } from './inherit_ui.js';
 import { leakPanel } from './leaks.js';
-import { FOLD_COLOURS, partName, taskBadge } from './names.js';
+import { FOLD_COLOURS, partName } from './names.js';
 import { pixelPanel, shareText } from './pixel_stats.js';
 import { driftReason, staleCount, sharesOf, sharesRounded } from './split_math.js';
 import { targetPanel } from './target_stats.js';
 import { once } from '../shell/dialogs.js';
 import { add, el, icon } from '../shell/dom.js';
-import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
+import { num, t, tn, tr } from '../shell/i18n.js';
 
 /** How many classes the class balance on a version card shows. */
 const CARD_CLASSES = 8;
@@ -294,7 +295,7 @@ export function warnText(w, items, short = false) {
 }
 
 // ---------------------------------------------------------------- list
-function splitText(v) {
+export function splitText(v) {
   const o = v.options || {};
   if (o.kfold) return t(o.split && Number(o.split.test) > 0 ? 'ds.kfold_short' : 'ds.kfold_only', { k: o.kfold });
   const s = o.split || {};
@@ -306,19 +307,38 @@ function warnGroup(w) {
   return WARN_GROUP[w.code] || (/drift|group/.test(String(w.code)) ? 'balance' : 'other');
 }
 
-function warnSummary(list) {
+export function warnSummary(list) {
   const count = new Map();
   list.forEach((w) => count.set(warnGroup(w), (count.get(warnGroup(w)) || 0) + 1));
   const groups = [...count].map(([g, n]) => t(`ds.warn_g_${g}`, { n: num(n) })).join(' · ');
   return `${tn('ds.warn_count', list.length)}: ${groups}`;
 }
 
-/** One version's card; `lead` makes its "Train with this version" the screen's one primary button (#336). */
-export function versionCard(fm, v, lead = false) {
+/**
+ * The button that starts a training with a version; `lead` makes it the screen's one primary button (#336).
+ * @param {object} fm The step.
+ * @param {object} v The version.
+ * @param {boolean} [lead] Whether it is the primary button of the screen.
+ * @returns {HTMLElement} The button (off for an incomplete version or one that cannot train, with the reason as its title).
+ */
+export function trainButton(fm, v, lead = false) {
+  const noTrain = trainBlockReason(normSizes(v));
+  return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, title: noTrain || null,
+    onclick: () => { fm.showTab('training'); fm.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'));
+}
+
+/** The warnings of a version, without the ones that have their own panel (a video shared between parts, leaks). */
+export function shownWarnings(v) {
+  const items = partItems(normSizes(v), v.options);
+  return cleanWarnings(v.warnings, items).filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code));
+}
+
+/** One version unfolded: its note, the split, the parts, the balance, the checks and the way to see its images. */
+export function versionDetail(fm, v) {
   const sizes = normSizes(v);
   const items = partItems(sizes, v.options);
   const bg = backgroundOf(v.stats);
-  const cleaned = cleanWarnings(v.warnings, items).filter((w) => !['video_parts_shared', 'split_leaks', 'split_group_leaks'].includes(w.code));
+  const cleaned = shownWarnings(v);
   const warns = cleaned.map((w) => el('li', { class: 'ds-badge warn', title: warnText(w, items) }, icon('warning', 14), warnText(w, items, true)));
   const infoBadges = videoInfos(v.warnings).map((w) => el('li', { class: 'ds-badge', title: videoText(fm, w, v.videos) }, icon('video', 14), tn('ds.b_video_split', w.segments)));
   const grouping = (v.options || {}).group_by;
@@ -329,13 +349,8 @@ export function versionCard(fm, v, lead = false) {
   const id = `ds-v${v.version}`;
   const noTrain = trainBlockReason(sizes);
   const stale = staleCount(v);
-  return el('li', { class: 'ds-card card', id, 'aria-labelledby': `${id}-title` },
-    el('div', { class: 'ds-card-head' },
-      el('h3', { id: `${id}-title` }, `v${v.version}`),
-      el('span', { class: 'muted' }, fmtDateTime(v.created)),
-      v.type ? taskBadge(v.type) : null,
-      v.incomplete ? el('span', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete')) : null,
-      el('button', { type: 'button', class: 'icon-btn danger ds-del', 'aria-label': t('ds.delete_aria', { n: v.version }), title: t('ds.delete'), onclick: () => fm.remove(v) }, icon('trash', 18))),
+  return el('div', { class: 'ds-detail', id },
+    v.incomplete ? el('p', { class: 'ds-badge bad', title: t('ds.incomplete_help') }, icon('error', 14), t('ds.incomplete')) : null,
     v.note ? el('p', { class: 'ds-note' }, v.note) : null,
     el('p', { class: 'muted ds-meta' }, splitText(v), bg > 0 ? ` · ${t('ds.background_count', { n: num(bg) })}` : ''),
     partsBar(items, barLabel(items)),
@@ -356,9 +371,7 @@ export function versionCard(fm, v, lead = false) {
     el('div', { class: 'ds-view' },
       el('span', { class: 'muted' }, t('ds.see_images')),
       ...items.filter((x) => x.n > 0).map((x) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('ds.see_part', { n: v.version, part: x.label }),
-        onclick: () => { fm.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); fm.showTab('images', true); } }, x.label)),
-      el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''} ds-train-with`, disabled: !!v.incomplete || !!noTrain, 'aria-describedby': noTrain ? `${id}-block` : null,
-        onclick: () => { fm.showTab('training'); fm.ctx.panels.training.startWith(v.version); } }, icon('chart', 14), t('ds.train_with'))),
+        onclick: () => { fm.ctx.panels.images.showDataset(v.version, x.part || null, x.fold != null ? x.fold : null); fm.showTab('images', true); } }, x.label))),
     exportRow(fm.page, v));
 }
 /* the newest version leads on to training while the project has no run yet; after that "New version" is the

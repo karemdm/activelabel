@@ -212,7 +212,7 @@ test('a version card names why its proportions moved and shows its leak report (
   } finally {
     globalThis.fetch = real;
   }
-  const card = panel.node.querySelector('.ds-card');
+  const card = panel.node.querySelector('.ds-detail');   // the only version is unfolded
   const titles = [...card.querySelectorAll('.ds-badge.warn')].map((b) => b.title);
   assert.ok(titles.some((x) => x.startsWith('The images of a Task stay together')), titles.join(' / '));
   assert.ok(!card.textContent.includes('2 leaks'), 'the leak is told by its report, not by a badge');
@@ -233,7 +233,7 @@ test('#336: the newest version leads on to training until the project has a run;
   } finally {
     globalThis.fetch = real;
   }
-  const filled = () => [...panel.node.querySelectorAll('.btn.primary')].map((b) => b.id || b.closest('li').id);
+  const filled = () => [...panel.node.querySelectorAll('.btn.primary')].map((b) => b.id || `ds-v${b.closest('tr').dataset.key}`);
   assert.deepEqual(filled(), ['ds-v2'], 'the newest version, not every card');
   ctx.runCount = 1;   // a run was started meanwhile
   panel.show();
@@ -271,6 +271,8 @@ test('#867: a version card has its parts in series colours and a closed class ba
   } finally {
     globalThis.fetch = real;
   }
+  /* the newest version is unfolded; the others unfold with their button */
+  panel.node.querySelectorAll('.ds-toggle').forEach((b) => { if (b.getAttribute('aria-expanded') === 'false') b.click(); });
   const card = panel.node.querySelector('#ds-v3');
   assert.deepEqual([...card.querySelectorAll('.ds-bar .ds-seg')].map((s) => s.classList[1]), ['ds-train', 'ds-val', 'ds-test']);
   const balance = card.querySelector('details.ds-card-balance');
