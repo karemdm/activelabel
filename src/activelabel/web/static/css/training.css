@@ -70,7 +70,7 @@ table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; }
 .dt-sort[data-dir="ascending"] .icon { transform: rotate(180deg); }
 .dt-best { margin-left: 4px; color: var(--warning-text); }
 table.dt tr.dt-detail:hover { background: transparent; }
-table.dt tr.dt-detail > td { height: auto; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); }
+table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); }   /* max-width 0: the details wrap in the width of the rows, they do not widen the table */
 @media (max-width: 767px) { .dt .dt-secondary { display: none; } }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
@@ -542,7 +542,7 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 /* phones and small tablets: every target is at least 44x44 px (#334), not only 44 px high. Kept last so it
    wins over the fixed sizes above; the look on a desktop does not change. */
 @media (max-width: 760px) {
-  .icon-btn, .icon-btn.small, .tr-del, .ds-del, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
+  .icon-btn, .icon-btn.small, .tr-del, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
   .task-tab, .pl-search input, .rt-search { min-height: 44px; }
   .icon-btn, .icon-btn.small, .tr-del { width: 44px; height: 44px; }
   .lang-switch a { justify-content: center; }
