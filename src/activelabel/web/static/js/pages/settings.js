@@ -11,6 +11,7 @@ import { diagnosticsCard, drawFeatures } from '../shell/features.js';
 import { fmtDate, num, t, tn } from '../shell/i18n.js';
 import { THEMES, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
+import { subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
 import { weightsCacheCard } from './weights_cache.js';
 
@@ -30,7 +31,7 @@ function segmented(name, labelId, options, current, onPick) {
 function lookSection() {
   const lang = document.documentElement.lang || 'en';
   const goLanguage = (code) => { location.href = `${location.pathname}?lang=${code}${location.hash}`; };
-  return el('section', { class: 'card settings-section', id: 'look', 'aria-labelledby': 'look-title' },
+  return el('section', { class: 'card settings-section', id: 'general', 'aria-labelledby': 'look-title' },
     el('h2', { id: 'look-title' }, t('settings.look_title')),
     el('div', { class: 'settings-fields' },
       el('div', { class: 'field' },
@@ -49,8 +50,21 @@ function partsSection() {
   return el('section', { class: 'settings-section', id: 'parts', 'aria-labelledby': 'parts-title' },
     el('h2', { id: 'parts-title' }, t('features.title')),
     el('p', { class: 'muted' }, t('features.intro')),
-    body,
+    body);
+}
+
+/** The weights and cache section: keeping the pretrained weights the workers download. */
+function weightsSection() {
+  return el('section', { class: 'settings-section', id: 'weights', 'aria-labelledby': 'weights-section-title' },
+    el('h2', { id: 'weights-section-title' }, t('settings.weights_title')),
     el('div', { class: 'feature-cards' }, weightsCacheCard()));
+}
+
+/** The integrations section: where the connections to other tools are set up. */
+function integrationsSection() {
+  return el('section', { class: 'settings-section', id: 'integrations', 'aria-labelledby': 'integrations-title' },
+    el('h2', { id: 'integrations-title' }, t('settings.integrations_title')),
+    el('p', { class: 'muted' }, t('settings.integrations_help')));
 }
 
 /**
@@ -191,11 +205,22 @@ function workspaceSection() {
     el('div', { class: 'feature-cards' }, diagnosticsCard(), integrityCard().node));
 }
 
+/** The sections of the page, in order, with the text of their links in the subnavigation. */
+const SECTIONS = [
+  ['general', 'settings.nav_general'], ['parts', 'settings.nav_parts'], ['weights', 'settings.nav_weights'],
+  ['licences', 'settings.nav_licences'], ['integrations', 'settings.nav_integrations'], ['workspace', 'settings.nav_workspace'],
+];
+
 export function initSettings() {
   const root = document.getElementById('settings-root');
   if (!root) return;
-  fill(root, lookSection(), partsSection(), licencesSection(), workspaceSection());
-  /* an address with #parts or #workspace (the FiftyOne note links to the parts) opens on that section */
-  const target = location.hash && document.getElementById(location.hash.slice(1));
+  const spy = subnav(SECTIONS.map(([id, key]) => ({ id, label: t(key) })), { label: t('settings.nav_label') });
+  fill(root, spy.nav, el('div', { class: 'settings-body' }, lookSection(), partsSection(), weightsSection(), licencesSection(), integrationsSection(), workspaceSection()));
+  root.classList.add('settings-layout');
+  /* an address with #parts or #workspace (the FiftyOne note links to the parts) opens on that section; #look, the old
+     name of the first one, still reaches it */
+  const hash = location.hash ? location.hash.slice(1) : '';
+  const target = hash && (document.getElementById(hash === 'look' ? 'general' : hash));
   if (target) target.scrollIntoView({ block: 'start' });
+  spy.update();
 }

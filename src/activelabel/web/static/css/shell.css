@@ -163,6 +163,24 @@ dialog.search-dialog { align-self: start; margin-top: 12vh; max-width: min(560px
 .feature-head .sbadge { display: inline-flex; align-items: center; gap: 0.3rem; }
 /* the settings page (#867): language and theme, the installed parts and the workspace tools */
 .settings { display: grid; gap: var(--space-6); }
+.settings-layout { grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-8); align-items: start; }
+.settings-body { display: grid; gap: var(--space-6); min-width: 0; }
+.settings-section { scroll-margin-top: calc(var(--topbar-h) + var(--space-4)); }
+.settings-section:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius-sm); }
+/* the subnavigation of a long page (#1431): a sticky column; a sticky strip under the top bar on a small screen */
+.subnav { position: sticky; top: calc(var(--topbar-h) + var(--space-3)); }
+.subnav ul { display: grid; gap: var(--space-1); margin: 0; padding: 0; }
+.subnav-link { display: block; padding: var(--space-1) var(--space-3); border-left: 2px solid transparent; border-radius: var(--radius-xs); font-size: var(--text-sm); color: var(--text-secondary); text-decoration: none; white-space: nowrap; }
+.subnav-link:hover { background: var(--bg-hover); color: var(--text-primary); }
+.subnav-link[aria-current="true"] { border-left-color: var(--accent); background: var(--accent-soft); color: var(--text-primary); font-weight: var(--weight-medium); }
+.subnav-link.danger { color: var(--danger); }
+@media (max-width: 960px) {
+  .settings-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .subnav { top: var(--topbar-h); z-index: 5; margin: 0 calc(var(--gutter) * -1); padding: var(--space-1) var(--gutter); background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); overflow-x: auto; }
+  .subnav ul { display: flex; gap: var(--space-1); }
+  .subnav-link { border-left: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+  .subnav-link[aria-current="true"] { border-bottom-color: var(--accent); }
+}
 .settings-section > h2 { margin: 0 0 var(--space-1); }
 .settings-section > .muted { margin: 0; max-width: 72ch; }
 .settings-section .feature-cards { margin-top: var(--space-3); }

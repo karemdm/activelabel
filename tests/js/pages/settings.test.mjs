@@ -84,7 +84,10 @@ test('the page has language and theme, the installed parts and the workspace too
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   const root = document.getElementById('settings-root');
-  assert.deepEqual([...root.querySelectorAll('section.settings-section')].map((x) => x.id), ['look', 'parts', 'licences', 'workspace']);
+  assert.deepEqual([...root.querySelectorAll('section.settings-section')].map((x) => x.id), ['general', 'parts', 'weights', 'licences', 'integrations', 'workspace']);
+  const links = [...root.querySelectorAll('nav.subnav a')];
+  assert.deepEqual(links.map((a) => a.getAttribute('href')), ['#general', '#parts', '#weights', '#licences', '#integrations', '#workspace'], 'the subnavigation reaches every section (#1431)');
+  assert.ok(root.querySelector('#weights #weights-cache-on'), 'the weights cache has its own section');
   assert.ok(root.querySelector('#workspace #feat-diag-download'), 'the diagnostics package (#849)');
   assert.ok(root.querySelector('#workspace #set-integrity-check'), 'the integrity check (#847)');
   assert.ok(root.querySelector('#parts .feature-card'), 'the installed parts');
