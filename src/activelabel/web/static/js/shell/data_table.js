@@ -57,7 +57,12 @@ export function bestOf(rows, column) {
   return column.best === 'min' ? Math.min(...values) : Math.max(...values);
 }
 
-/** The direction a click on a head gives: the other one on the sorted column, else largest first for numbers. */
+/**
+ * The direction a click on a head gives: the other one on the sorted column, else largest first for numbers.
+ * @param {{key: string, dir: 'ascending'|'descending'}|null} sort The current sort.
+ * @param {Column} column The head that was clicked.
+ * @returns {{key: string, dir: 'ascending'|'descending'}} The new sort.
+ */
 export function nextSort(sort, column) {
   if (sort && sort.key === column.key) return { key: column.key, dir: sort.dir === 'ascending' ? 'descending' : 'ascending' };
   return { key: column.key, dir: column.numeric ? 'descending' : 'ascending' };
@@ -70,7 +75,7 @@ export function nextSort(sort, column) {
  * @param {Column[]} o.columns The columns.
  * @param {object[]} o.rows The rows, in their own order.
  * @param {{key: string, dir: 'ascending'|'descending'}|null} [o.sort] The sorted column.
- * @param {(sort: {key: string, dir: string}) => void} [o.onSort] Called with the new sort when a head is clicked.
+ * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} [o.onSort] Called with the new sort when a head is clicked.
  * @param {(row: object) => string} [o.rowKey] A key written on each row (`data-key`).
  * @param {(row: object) => string} [o.rowClass] A class for a row.
  * @param {string} [o.caption] Says what the table holds (for screen readers).

@@ -5,7 +5,7 @@
 import { el, icon } from '../shell/dom.js';
 import { num, t, tr } from '../shell/i18n.js';
 import { progressBar } from '../shell/widgets.js';
-import { eventName, relativeTime, statusDot, statusWord } from '../pages/activity_format.js';
+import { eventName, relativeTime, statusDot, statusWord } from './activity_format.js';
 
 /** Running or waiting jobs the popover lists. */
 export const MAX_RUNNING = 5;

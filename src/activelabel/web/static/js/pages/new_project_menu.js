@@ -8,8 +8,9 @@ import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { openPackageImport } from './package_import.js';
 
-/** The classes of the example and the colour of the images of each. */
-export const EXAMPLE_CLASSES = /** @type {const} */ ([['red', '#d63a3b'], ['green', '#18802b'], ['blue', '#2f6fd6']]);
+/** The classes of the example and the colour of the images of each, as RGB channels: it is pixel data of the generated
+ * images (not interface colour, which comes from tokens.css), and a canvas cannot read a CSS variable. */
+export const EXAMPLE_CLASSES = /** @type {const} */ ([['red', [214, 58, 59]], ['green', [24, 128, 43]], ['blue', [47, 111, 214]]]);
 /** How many images of each class the example holds. */
 const PER_CLASS = 3;
 /** How many names the example tries ("Example project", "Example project 2"...) before it gives up. */
@@ -18,7 +19,7 @@ const IMAGE_SIZE = 96;
 
 /**
  * One plain image of the example, drawn on a canvas.
- * @param {string} color The fill colour.
+ * @param {readonly number[]} color The fill colour, as red, green and blue channels.
  * @param {number} index Which image of its class (changes the shade, so the images differ).
  * @returns {Promise<Blob>} The PNG.
  */
@@ -27,7 +28,7 @@ function exampleImage(color, index) {
   canvas.width = IMAGE_SIZE;
   canvas.height = IMAGE_SIZE;
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  ctx.fillStyle = color;
+  ctx.fillStyle = `rgb(${color.join(', ')})`;
   ctx.fillRect(0, 0, IMAGE_SIZE, IMAGE_SIZE);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
   ctx.fillRect(10 + index * 20, 10 + index * 20, 36, 36);
