@@ -17,6 +17,7 @@ from activelabel.jobs.jobs import (
     JobManager,
     check_cancelled,
     database_failure,
+    failure_fields,
     pause,
     readable_error,
 )
@@ -355,3 +356,16 @@ def test_check_cancelled_reads_the_flag_of_the_job_of_the_thread():
     jobs.cancel(job.id)
     GATE.set()
     assert wait(job).status == CANCELLED and job.result == {}
+
+
+def test_failure_fields_carry_the_code_and_values_the_interface_translates():
+    class Coded(RuntimeError):
+        code = "path_too_long"
+        params = {"limit": 90}
+
+    assert failure_fields(Coded("too long")) == {
+        "error": "too long",
+        "error_code": "path_too_long",
+        "error_params": {"limit": 90},
+    }
+    assert failure_fields(ValueError("x")) == {"error": "x", "error_code": "", "error_params": {}}

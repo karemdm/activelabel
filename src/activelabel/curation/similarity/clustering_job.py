@@ -25,7 +25,7 @@ from activelabel.curation.similarity import index as similarity
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, failure_fields
 from activelabel.jobs.scheduler import CPU
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.training.runs.runner import TrainingRunner
@@ -130,6 +130,8 @@ def start(
         started="",
         finished="",
         error="",
+        error_code="",
+        error_params={},
     )
 
 
@@ -268,4 +270,4 @@ def run(project: Project, project_dir: Path, progress: Progress) -> None:
         _set(store, status=CANCELLED, finished=now())
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The regrouping of project %s failed", project.id)
-        _set(store, status=FAILED, error=readable_error(exc), finished=now())
+        _set(store, status=FAILED, **failure_fields(exc), finished=now())

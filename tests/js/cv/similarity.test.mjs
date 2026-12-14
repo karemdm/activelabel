@@ -24,7 +24,7 @@ setMessages({
   'sim.embedding': 'Reading {done} of {total}',
   'sim.phase.environment': 'Preparing',
   'sim.phase.map': 'Building the map',
-  'sim.failed': 'Failed: {error}',
+  'sim.failed': 'Failed: {error}', 'error.sim_test_code': 'Translated text',
   'sim.interrupted': 'closed',
   'sim.cancelled': 'Cancelled',
   'sim.summary_one': '{n} image; groups: {groups} ({method})', 'sim.summary_other': '{n} images; groups: {groups} ({method})',
@@ -115,6 +115,8 @@ async function until(ok, timeout = 5000) {
 
 test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'queued' }), 'Queued');
+  assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'nope' }), 'Failed: English text');
+  assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'sim_test_code', error_params: {} }), 'Failed: Translated text');
   assert.equal(statusText({ status: 'running', phase: 'embedding', done: 2, total: 9 }), 'Reading 2 of 9');
   assert.equal(statusText({ status: 'running', phase: 'map' }), 'Building the map');
   assert.equal(statusText({ status: 'running' }), 'Preparing');

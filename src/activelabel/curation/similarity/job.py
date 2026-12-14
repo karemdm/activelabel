@@ -28,7 +28,7 @@ from activelabel.curation.similarity import fiftyone as similarity_fiftyone
 from activelabel.curation.similarity import index as similarity
 from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
-from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.jobs import Cancelled, Progress, failure_fields, readable_error
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
 from activelabel.training.environment.shell import remove_tree
@@ -139,7 +139,16 @@ def start(
         on_cancel=partial(cancel, runner, project.id, project_dir),
     )
     return lifecycle(project_dir).start(
-        runner, enqueue, created=now(), started="", finished="", error="", fiftyone_error="", phase=""
+        runner,
+        enqueue,
+        created=now(),
+        started="",
+        finished="",
+        error="",
+        error_code="",
+        error_params={},
+        fiftyone_error="",
+        phase="",
     )
 
 
@@ -246,7 +255,7 @@ def run(
         store.update(status=CANCELLED, finished=now(), phase="")
     except Exception as exc:  # noqa: BLE001 - shown to the person
         LOG.exception("The similarity map of project %s failed", project.id)
-        store.update(status=FAILED, error=readable_error(exc), finished=now(), phase="")
+        store.update(status=FAILED, **failure_fields(exc), finished=now(), phase="")
     finally:
         if tmp is not None:
             remove_tree(tmp)
