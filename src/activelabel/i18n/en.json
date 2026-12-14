@@ -3332,6 +3332,8 @@
   "sim.map_keys": "Use the arrow keys to move between clusters, Enter to pick, Esc to clear and D to draw a group.",
   "open.fo_regression": "Edit values in ActiveLabel (Images); FiftyOne is for looking.",
   "open.fo_keypoints": "FiftyOne only shows the points. To edit them, open the image and use Edit points (in FiftyOne: Editar no ActiveLabel).",
+  "dist.empty_no_images": "Add images to the project first: the distribution of the annotations needs them.",
+  "dist.empty_no_annotations": "The distribution appears once some images have annotations. Annotate images in the Annotations step first.",
   "dist.title": "Distribution of the annotations",
   "dist.summary_one": "{annotated} of {n} active image has annotations; {without} have none.",
   "dist.summary_other": "{annotated} of {n} active images have annotations; {without} have none.",

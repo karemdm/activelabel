@@ -5,7 +5,7 @@ import { HIST_LIMITS, LOW_UNIQUENESS, chipIsOff, contradictoryLimits, issueTiles
 import { borderText, classPairsBlock } from './class_pairs.js';
 import { limitField, mountLimitCounts } from './limit_counts.js';
 import { similarBandBlock } from './similar_band.js';
-import { distributionsBlock } from './distributions.js';
+import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
@@ -260,9 +260,7 @@ async function loadDistributions(fm) {
   } catch {
     fm.dists = null;
   }
-  const block = distributionsBlock(fm.dists);
-  fill(fm.distBox, block);
-  fm.distBox.hidden = !block;
+  fill(fm.distBox, distributionPanel(fm.dists, () => fm.page.showTab('annotations', true)));
 }
 async function load(fm) {
   loadDistributions(fm);
