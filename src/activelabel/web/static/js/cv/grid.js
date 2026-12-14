@@ -7,7 +7,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { findingIcon } from './thumb_finding.js';
-import { classColour } from './viewer_labels.js';
+import { classChipClass, classColour } from './viewer_labels.js';
 
 const SIZES = [60, 120, 240];
 
@@ -189,7 +189,7 @@ function infoLine(img, classes) {
   const names = img.classes || [];
   if (!img.labels && !names.length) return null;
   return el('span', { class: 'thumb-info' },
-    ...names.map((c) => el('span', { class: 'gf-dot', style: `background:${classColour(classes, c)}`, title: c, 'aria-hidden': 'true' })),
+    ...names.map((c) => el('span', { class: `gf-dot ${classChipClass(classes, c)}`.trim(), style: `background:${classColour(classes, c)}`, title: c, 'aria-hidden': 'true' })),
     names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null,
     img.labels ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null);
 }

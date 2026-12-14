@@ -359,16 +359,19 @@ Every role, resolved for each theme (`light-dark()` and `var()` unfolded to thei
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--cls-1` | `#257de0` | `#338ced` | class 1 in the viewer (= series-1) |
-| `--cls-2` | `#f47230` | `#e76624` | class 2 in the viewer (= series-2) |
-| `--cls-3` | `#00b894` | `#00a888` | class 3 in the viewer (= series-3) |
-| `--cls-4` | `#f2a600` | `#d28e05` | class 4 in the viewer (= series-4) |
-| `--cls-5` | `#ee7fac` | `#e24d8b` | class 5 in the viewer (= series-5) |
-| `--cls-6` | `#008a17` | `#0aac23` | class 6 in the viewer (= series-6) |
-| `--cls-7` | `#6a4ce2` | `#9887ef` | class 7 in the viewer (= series-7) |
-| `--cls-8` | `#ec4647` | `#eb6263` | class 8 in the viewer (= series-8) |
-| `--cls-9` | `#2d2a87` | `#c3c8ff` | ninth class in the viewer |
-| `--cls-10` | `#6a7185` | `#c2c8d4` | tenth class in the viewer |
+| `--cls-1` | `#2f6fd6` | `#5a9bf0` | class 1 in the viewer (= cat-1) |
+| `--cls-2` | `#d4561a` | `#f2844a` | class 2 in the viewer (= cat-2) |
+| `--cls-3` | `#00896e` | `#2cc9a4` | class 3 in the viewer (= cat-3) |
+| `--cls-4` | `#a87300` | `#f0b43b` | class 4 in the viewer (= cat-4) |
+| `--cls-5` | `#c9437e` | `#f08ab4` | class 5 in the viewer (= cat-5) |
+| `--cls-6` | `#18802b` | `#4fc864` | class 6 in the viewer (= cat-6) |
+| `--cls-7` | `#6a4ce2` | `#9887ef` | class 7 in the viewer (= cat-7) |
+| `--cls-8` | `#d63a3b` | `#f2696a` | class 8 in the viewer (= cat-8) |
+| `--cls-9` | `#0b82a0` | `#3cc4dd` | class 9 in the viewer (= cat-9) |
+| `--cls-10` | `#8a5a2b` | `#cf9a62` | class 10 in the viewer (= cat-10) |
+| `--cls-11` | `#a63bb8` | `#d07be0` | class 11 in the viewer (= cat-11) |
+| `--cls-12` | `#5f6f0e` | `#b4c83a` | class 12 in the viewer (= cat-12) |
+| `--class-ring` | `rgba(0, 0, 0, 0.2)` | `rgba(255, 255, 255, 0.25)` | inner 1 px edge of a class chip; from the 13th class the colour repeats and the chip has a dashed edge |
 | `--cls-none` | `#4f5668` | `#c2c8d4` | a label whose class is not in the project |
 
 **Marks on a photo and scrollers**
@@ -389,7 +392,7 @@ Raw scales the roles are built from; a screen never uses them directly.
 - **green** (success hues): `--green-500` #12a150, `--green-400` #3ccf7a, `--green-50` #e7f7ee, `--green-950` #0d2a1b.
 - **amber** (warning hues): `--amber-600` #b26b00, `--amber-400` #f0b43b, `--amber-50` #fff5e0, `--amber-950` #2e2208.
 - **red** (danger hues): `--red-600` #d42f3d, `--red-400` #ff6b72, `--red-50` #ffeced, `--red-950` #33121a.
-- **cat** (the categorical palette of classes and series (fixed order, checked for colour-vision deficiency)): `--cat-1` #257de0, `--cat-2` #f47230, `--cat-3` #00b894, `--cat-4` #f2a600, `--cat-5` #ee7fac, `--cat-6` #008a17, `--cat-7` #6a4ce2, `--cat-8` #ec4647.
+- **cat** (the 12 colours of classes and series, fixed order, at least 3:1 on the surface and the canvas of each theme; the annotation canvas and the map use the dark variant): `--cat-1` #2f6fd6 / `--cat-1-dark` #5a9bf0, `--cat-2` #d4561a / `--cat-2-dark` #f2844a, `--cat-3` #00896e / `--cat-3-dark` #2cc9a4, `--cat-4` #a87300 / `--cat-4-dark` #f0b43b, `--cat-5` #c9437e / `--cat-5-dark` #f08ab4, `--cat-6` #18802b / `--cat-6-dark` #4fc864, `--cat-7` #6a4ce2 / `--cat-7-dark` #9887ef, `--cat-8` #d63a3b / `--cat-8-dark` #f2696a, `--cat-9` #0b82a0 / `--cat-9-dark` #3cc4dd, `--cat-10` #8a5a2b / `--cat-10-dark` #cf9a62, `--cat-11` #a63bb8 / `--cat-11-dark` #d07be0, `--cat-12` #5f6f0e / `--cat-12-dark` #b4c83a.
 
 ### Type
 

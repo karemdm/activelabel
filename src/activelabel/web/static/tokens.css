@@ -54,9 +54,32 @@
   --amber-600: #b26b00; --amber-400: #f0b43b; --amber-50: #fff5e0; --amber-950: #2e2208;
   --red-600: #d42f3d;   --red-400: #ff6b72;   --red-50: #ffeced;   --red-950: #33121a;
 
-  /* categorical palette of classes and series (fixed order, checked for colour-vision deficiency) */
-  --cat-1: #257de0; --cat-2: #f47230; --cat-3: #00b894; --cat-4: #f2a600;
-  --cat-5: #ee7fac; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #ec4647;
+  /* categorical palette of classes and series: 12 colours, fixed order, each >= 3:1 on --bg-surface and --bg-canvas in
+     its own theme; --cat-N-dark is the variant for a dark ground in both themes (the annotation canvas) */
+  --cat-1-dark: #5a9bf0;
+  --cat-2-dark: #f2844a;
+  --cat-3-dark: #2cc9a4;
+  --cat-4-dark: #f0b43b;
+  --cat-5-dark: #f08ab4;
+  --cat-6-dark: #4fc864;
+  --cat-7-dark: #9887ef;
+  --cat-8-dark: #f2696a;
+  --cat-9-dark: #3cc4dd;
+  --cat-10-dark: #cf9a62;
+  --cat-11-dark: #d07be0;
+  --cat-12-dark: #b4c83a;
+  --cat-1: light-dark(#2f6fd6, var(--cat-1-dark));
+  --cat-2: light-dark(#d4561a, var(--cat-2-dark));
+  --cat-3: light-dark(#00896e, var(--cat-3-dark));
+  --cat-4: light-dark(#a87300, var(--cat-4-dark));
+  --cat-5: light-dark(#c9437e, var(--cat-5-dark));
+  --cat-6: light-dark(#18802b, var(--cat-6-dark));
+  --cat-7: light-dark(#6a4ce2, var(--cat-7-dark));
+  --cat-8: light-dark(#d63a3b, var(--cat-8-dark));
+  --cat-9: light-dark(#0b82a0, var(--cat-9-dark));
+  --cat-10: light-dark(#8a5a2b, var(--cat-10-dark));
+  --cat-11: light-dark(#a63bb8, var(--cat-11-dark));
+  --cat-12: light-dark(#5f6f0e, var(--cat-12-dark));
 
   /* ---------- type ---------- */
   --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "SF Pro Text",
@@ -167,15 +190,15 @@
   --shadow-lg: 0 16px 40px -8px light-dark(rgba(16, 18, 24, 0.18), rgba(0, 0, 0, 0.7)),
     0 4px 10px light-dark(rgba(16, 18, 24, 0.06), transparent);
 
-  /* chart series (the order of the categorical palette, own steps in dark) */
-  --series-1: light-dark(var(--cat-1), #338ced);
-  --series-2: light-dark(var(--cat-2), #e76624);
-  --series-3: light-dark(var(--cat-3), #00a888);
-  --series-4: light-dark(var(--cat-4), #d28e05);
-  --series-5: light-dark(var(--cat-5), #e24d8b);
-  --series-6: light-dark(var(--cat-6), #0aac23);
-  --series-7: light-dark(var(--cat-7), #9887ef);
-  --series-8: light-dark(var(--cat-8), #eb6263);
+  /* chart series (the order of the categorical palette) */
+  --series-1: var(--cat-1);
+  --series-2: var(--cat-2);
+  --series-3: var(--cat-3);
+  --series-4: var(--cat-4);
+  --series-5: var(--cat-5);
+  --series-6: var(--cat-6);
+  --series-7: var(--cat-7);
+  --series-8: var(--cat-8);
   --chart-grid: light-dark(var(--gray-150), #222733);
   --chart-axis: light-dark(var(--gray-300), #3a4050);
   --chart-seq-1: light-dark(var(--iris-100), #24245a);
@@ -197,12 +220,21 @@
   --group-1: var(--series-1); --group-2: var(--series-2); --group-3: var(--series-3); --group-4: var(--series-4);
   --group-5: var(--series-5); --group-6: var(--series-6); --group-7: var(--series-7); --group-8: var(--series-8);
   --group-none: var(--text-tertiary);   /* images the map left without a group (HDBSCAN noise): neutral */
-  /* classes of a project in the image viewer (cv/viewer_labels.js): the series, then two more; strong on a
-     photo in both themes (white-edged marks) */
-  --cls-1: var(--series-1); --cls-2: var(--series-2); --cls-3: var(--series-3); --cls-4: var(--series-4);
-  --cls-5: var(--series-5); --cls-6: var(--series-6); --cls-7: var(--series-7); --cls-8: var(--series-8);
-  --cls-9: light-dark(var(--iris-800), var(--iris-200));
-  --cls-10: light-dark(var(--gray-500), var(--gray-300));
+  /* classes of a project (cv/viewer_labels.js): the 12 colours of the palette by place in the class list; the
+     13th class reuses the first and its chip gets a dashed edge. --class-ring is the inner edge of a chip. */
+  --cls-1: var(--cat-1);
+  --cls-2: var(--cat-2);
+  --cls-3: var(--cat-3);
+  --cls-4: var(--cat-4);
+  --cls-5: var(--cat-5);
+  --cls-6: var(--cat-6);
+  --cls-7: var(--cat-7);
+  --cls-8: var(--cat-8);
+  --cls-9: var(--cat-9);
+  --cls-10: var(--cat-10);
+  --cls-11: var(--cat-11);
+  --cls-12: var(--cat-12);
+  --class-ring: light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.25));
   --cls-none: light-dark(var(--gray-600), var(--gray-300));
   --mark-edge: var(--gray-0);   /* the edge of marks on a photo, in both themes */
   --mark-ink: var(--gray-950);
