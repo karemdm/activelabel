@@ -14,7 +14,7 @@ const { bandOf, emptyKind, similarBandBlock } = await import('../../../src/activ
 setMessages({
   'similar.title': 'Similar images', 'similar.intro': 'Intro', 'similar.needs_map': 'Uses the map', 'similar.none': 'No groups',
   'similar.skipped_one': '{n} group left out', 'similar.skipped_other': '{n} groups left out', 'sim.not_computed': 'Not computed yet.',
-  'sim.compute': 'Compute map', 'cur.groups_count_one': '{n} group', 'cur.groups_count_other': '{n} groups', 'cur.group_image': 'Image {n}',
+  'sim.compute': 'Compute map', 'common.loading': 'Loading', 'cur.groups_count_one': '{n} group', 'cur.groups_count_other': '{n} groups', 'cur.group_image': 'Image {n}',
 }, 'en');
 
 test('the band is read from the summary and the empty states are told apart', () => {
@@ -47,4 +47,15 @@ test('without the map the block offers to compute it, with no groups it says so,
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.equal(block.node.querySelector('[data-image="a"] img').alt, 'one.jpg');
   } finally { globalThis.fetch = real; block.node.remove(); }
+});
+
+test('until the summary and the map are read the band says it is loading, not that the map is missing (#1358)', () => {
+  assert.equal(emptyKind(null, []), 'loading');
+  const block = similarBandBlock({ projectId: 4, compute: () => {} });
+  document.body.append(block.node);
+  assert.ok(block.node.querySelector('#similar-loading'));
+  assert.equal(block.node.querySelector('#similar-not-computed'), null);
+  block.set({ groups: [], skipped: 0 }, true);
+  assert.equal(block.node.querySelector('#similar-loading'), null);
+  block.node.remove();
 });

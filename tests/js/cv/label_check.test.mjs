@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { labelCheckBlock, needsEmbeddings, isEstimate, isSuspect, suspects, modelLabel, startBody, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
+const { labelCheckBlock, isLoading, needsEmbeddings, isEstimate, isSuspect, suspects, modelLabel, startBody, statusText } = await import('../../../src/activelabel/web/static/js/cv/label_check.js');
 
 setMessages({
   'lc.check': 'Check the labels', 'lc.recheck': 'Check again', 'lc.title': 'Label check', 'lc.model': 'Model',
@@ -17,7 +17,7 @@ setMessages({
   'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
   'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
   'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
-  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
+  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'common.loading': 'Loading', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
 }, 'en');
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -191,6 +191,27 @@ test('a detection project without a model asks for a model and does not offer to
     assert.equal(block.node.querySelector('#lc-compute'), null);
     assert.equal(block.node.querySelector('#lc-not-computed'), null);
     assert.equal(block.node.querySelector('#lc-start').disabled, true);
+    block.node.remove();
+  });
+});
+
+test('the block says it is loading until the models and the map are read, never "not computed" first (#1358)', async () => {
+  assert.equal(isLoading(false, [], true), true);
+  assert.equal(isLoading(true, [], null), true);
+  assert.equal(isLoading(true, [{ number: 1 }], null), false);
+  assert.equal(isLoading(true, [], null, false), false);
+  let ready = null;
+  const routes = { [`GET ${BASE}/models`]: { models: [] }, [`GET ${BASE}/curation/mistakenness`]: {} };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4, mapReady: () => ready, compute: () => {} });
+    document.body.append(block.node);
+    assert.ok(block.node.querySelector('#lc-loading'));
+    await block.load();
+    assert.ok(block.node.querySelector('#lc-loading'));
+    assert.equal(block.node.querySelector('#lc-not-computed'), null);
+    ready = false;
+    block.refresh();
+    assert.ok(block.node.querySelector('#lc-not-computed'));
     block.node.remove();
   });
 });

@@ -107,7 +107,7 @@ function stage1(fm) {
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
   fm.labelCheck = labelCheckBlock({
     projectId: fm.projectId, onChange: () => load(fm), classification: () => !fm.ctx.project || fm.ctx.project.task === 'classification',
-    mapReady: () => (fm.sim ? fm.sim.ready() : null), compute: (button) => fm.sim.compute(button),   // the map block is built after this one
+    mapReady: () => (fm.sim && fm.mapRead ? fm.sim.ready() : null), compute: (button) => fm.sim.compute(button),   // the map block is built after this one
   });
   fm.similarBand = similarBandBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button) });
   fm.videoClips = videoClipsBlock({
@@ -200,8 +200,8 @@ function stage2(fm) {
     fm.sections.node);
   /** The Images step sends the person here when every image is excluded. */
   fm.panel.showExcluded = () => showExcluded(fm);
-  fm.panel.mount = () => Promise.allSettled([load(fm), fm.taskPicker.load(), fm.sim.load(), fm.uniq.load(), fm.labelCheck.load(), fm.videoClips.load(), fm.txt.load(), loadPairs(fm)]); // a skeleton shows meanwhile (#1103)
-  fm.panel.refresh = () => { load(fm); fm.taskPicker.load(); fm.sim.load(); fm.uniq.load(); fm.labelCheck.load(); fm.videoClips.load(); fm.txt.load(); loadPairs(fm); };
+  fm.panel.mount = () => Promise.allSettled([load(fm), fm.taskPicker.load(), loadMap(fm), fm.uniq.load(), fm.labelCheck.load(), fm.videoClips.load(), fm.txt.load(), loadPairs(fm)]); // a skeleton shows meanwhile (#1103)
+  fm.panel.refresh = () => { load(fm); fm.taskPicker.load(); loadMap(fm); fm.uniq.load(); fm.labelCheck.load(); fm.videoClips.load(); fm.txt.load(); loadPairs(fm); };
 }
 
 /** Leave the text search or zero-shot filter (another filter of the step was chosen). */
@@ -279,6 +279,7 @@ async function load(fm) {
     fm.renderStepper();
   }
   fm.suggestedCount = null;
+  fm.summaryRead = true;   // the band of similar images tells loading from empty by this
   if (analyzed(fm)) {
     try { fm.suggestedCount = suggestedIds(await api('GET', `/projects/${fm.projectId}/curation/suggested`)).length; } catch { fm.suggestedCount = null; }
   }
@@ -286,6 +287,14 @@ async function load(fm) {
   else if (fm.issue === ANY && !flaggedIds(fm)) fm.issue = '';
   draw(fm);
   fm.grid.reload();
+}
+/* reads the similarity map; until it is read the band of similar images and the label check show that they are loading */
+async function loadMap(fm) {
+  try { await fm.sim.load(); } finally {
+    fm.mapRead = true;
+    drawBand(fm);
+    fm.labelCheck.refresh();
+  }
 }
 function analyzed(fm) {
   return fm.summary && ((fm.summary.totals || {}).measured || 0) > 0;
@@ -406,7 +415,7 @@ function drawGroups(fm) {
 function drawBand(fm) {
   if (!fm.similarBand) return;
   const similar = fm.summary && fm.summary.similar;
-  fm.similarBand.set(similar, fm.sim ? fm.sim.ready() : false);
+  fm.similarBand.set(similar, fm.summaryRead && fm.mapRead ? fm.sim.ready() : null);   // null: still loading (#1358)
   if (fm.sections) fm.sections.setCount('similar', similar && similar.groups ? similar.groups.length : null);
 }
 /* reads the names the groups shown do not have yet, then draws the groups again with them */

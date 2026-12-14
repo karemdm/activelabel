@@ -12,19 +12,21 @@ export function bandOf(similar) {
   return { groups: (similar && Array.isArray(similar.groups)) ? similar.groups : [], skipped: Number(similar && similar.skipped) || 0 };
 }
 
-/** What the block says in place of the groups: the "not computed" state (with its button) or the empty state;
- *  `null` when there are groups to list. */
+/** What the block says in place of the groups: the loading state (`ready` null, nothing is known yet #1358), the
+ *  "not computed" state (with its button) or the empty state; `null` when there are groups to list. */
 export function emptyKind(ready, groups) {
+  if (ready == null) return 'loading';
   if (!ready) return 'not_computed';
   return groups.length ? null : 'none';
 }
 
 /** The block. `page` gives {projectId, compute(button)}: `compute` starts the similarity map. Returns
- *  {node, set(similar, ready)}: `set` draws the band of the curation summary and whether the map is ready. */
+ *  {node, set(similar, ready)}: `set` draws the band of the curation summary and whether the map is ready (null: not
+ *  read yet, the block shows that it is loading). */
 export function similarBandBlock(page) {
-  const fm = { page, node: el('section', { class: 'sim cur-similar', 'aria-labelledby': 'h-similar' }), similar: null, ready: false, names: new Map() };
+  const fm = { page, node: el('section', { class: 'sim cur-similar', 'aria-labelledby': 'h-similar' }), similar: null, ready: null, names: new Map() };
   draw(fm);
-  return { node: fm.node, set: (similar, ready) => { fm.similar = similar; fm.ready = !!ready; draw(fm); } };
+  return { node: fm.node, set: (similar, ready) => { fm.similar = similar; fm.ready = ready == null ? null : !!ready; draw(fm); } };
 }
 
 /** Reads the names the groups listed do not have yet, then draws again. */
@@ -52,6 +54,7 @@ function groupRow(fm, group, k) {
 function body(fm) {
   const { groups, skipped } = bandOf(fm.similar);
   const kind = emptyKind(fm.ready, groups);
+  if (kind === 'loading') return [el('p', { class: 'hint', id: 'similar-loading', role: 'status' }, t('common.loading'))];
   if (kind === 'not_computed') {
     return [el('p', { class: 'hint', id: 'similar-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('similar.needs_map')),
       el('div', { class: 'cur-actions' }, el('button', { type: 'button', class: 'btn', onclick: (e) => fm.page.compute(e.currentTarget) }, t('sim.compute')))];
