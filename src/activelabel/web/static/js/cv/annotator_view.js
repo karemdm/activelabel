@@ -1,0 +1,182 @@
+// @ts-check
+/* The parts of the full-screen annotator screen (#1419): the top bar (back, project, queue, progress, save state,
+ * queue and help buttons), the queue list, the floating bar over the canvas, the side panel (Classes and Info), the
+ * conflict notice and the bottom bar of a phone. Each part is built once and updated with its own `set...`
+ * functions; the page (pages/annotator.js) wires them. */
+import { el, fill, icon } from '../shell/dom.js';
+import { num, t, tn } from '../shell/i18n.js';
+import { progressBar } from '../shell/widgets.js';
+import { FILTERS, isLabelled } from './annotator_queue.js';
+
+/** A button with an icon or a text, and its name as aria-label and title. */
+const tool = (cls, label, onclick, content) => el('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick }, content);
+
+/**
+ * The text of a save state.
+ * @param {import('./annotator_session.js').SaveState} state The state.
+ * @returns {string} "Saved", "Saving…", "Not saved"… ('' before the first save).
+ */
+export function saveText(state) {
+  return state === 'idle' ? '' : t(`annotator.save_${state}`);
+}
+
+/**
+ * The top bar.
+ * @param {{back: string, project: string, scope: string, onQueue: () => void, onHelp: () => void, onRetry: () => void}} o
+ *   Where back goes, the project name, the queue name and what the buttons do.
+ * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
+ *   setSave: (state: import('./annotator_session.js').SaveState) => void, setQueueOpen: (open: boolean) => void}}
+ *   The bar and its updates.
+ */
+export function topBar(o) {
+  const position = el('span', { class: 'annot-position' });
+  const bar = el('span', { class: 'annot-bar' });
+  const done = el('span', { class: 'annot-done muted' });
+  const save = el('span', { class: 'annot-save', role: 'status', 'aria-live': 'polite' });
+  const retry = el('button', { type: 'button', class: 'btn small annot-retry', hidden: true, onclick: o.onRetry }, t('annotator.retry'));
+  const queue = el('button', { type: 'button', class: 'btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', onclick: o.onQueue }, t('annotator.queue'));
+  const element = el('header', { class: 'annot-top' },
+    el('a', { class: 'annot-back', href: o.back }, el('span', { 'aria-hidden': 'true' }, '← '), t('annotator.back')),
+    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), el('span', { class: 'annot-scope' }, o.scope)),
+    el('div', { class: 'annot-progress' }, position, bar, done),
+    el('div', { class: 'annot-top-end' }, save, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?')));
+  return {
+    element,
+    setProgress(at, total, count) {
+      position.textContent = total ? `${num(at + 1)} / ${num(total)}` : '';
+      fill(bar, progressBar(count, total, t('annotator.progress')));
+      done.textContent = tn('annotator.done', count);
+    },
+    setSave(state) {
+      save.textContent = saveText(state);
+      save.className = `annot-save is-${state}`;
+      retry.hidden = state !== 'failed';
+    },
+    setQueueOpen(open) { queue.setAttribute('aria-pressed', String(open)); },
+  };
+}
+
+/**
+ * The queue list with its filter.
+ * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter: (filter: string) => void}} o The
+ *   thumbnail address of an image, and what a row and the filter do.
+ * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
+ *   failed: Set<string>) => void}} The list and its redraw (`rows`: the places the filter keeps).
+ */
+export function queueList(o) {
+  const select = el('select', { class: 'annot-filter', 'aria-label': t('annotator.filter'), onchange: () => { o.onFilter(select.value); select.blur(); } },
+    ...FILTERS.map((f) => el('option', { value: f }, t(`annotator.filter_${f}`))));
+  const list = el('ol', { class: 'annot-rows' });
+  const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-label': t('annotator.queue') }, select, list);
+  return {
+    element,
+    render(items, rows, at, failed) {
+      fill(list, ...rows.map((i) => {
+        const item = items[i];
+        const dot = failed.has(item.id) ? 'is-failed' : isLabelled(item) ? 'is-done' : '';
+        return el('li', {}, el('button', {
+          type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
+        },
+        el('img', { src: o.thumb(item.id), alt: '', loading: 'lazy', width: '56', height: '42' }),
+        el('span', { class: 'annot-row-n' }, num(i + 1)),
+        el('span', { class: `annot-dot ${dot}`, 'aria-label': t(dot === 'is-failed' ? 'annotator.row_failed' : dot ? 'annotator.row_done' : 'annotator.row_todo') })));
+      }));
+      list.querySelector('.is-current')?.scrollIntoView?.({ block: 'nearest' });
+    },
+  };
+}
+
+/**
+ * The floating bar over the canvas: first, previous, position, next, last; zoom out, zoom, zoom in, fit; undo.
+ * @param {{go: (where: 'first'|'prev'|'next'|'last') => void, zoom: (direction: number) => void, fit: () => void,
+ *   undo: () => void}} o What the buttons do.
+ * @returns {{element: HTMLElement, setPosition: (at: number, total: number) => void, setZoom: (zoom: number) => void,
+ *   setUndo: (on: boolean) => void}} The bar and its updates.
+ */
+export function floatBar(o) {
+  const position = el('span', { class: 'annot-float-pos' });
+  const zoom = el('span', { class: 'annot-float-zoom' });
+  const undo = tool('btn small annot-undo', t('annotator.undo'), o.undo, t('annotator.undo'));
+  const element = el('div', { class: 'annot-float', role: 'toolbar', 'aria-label': t('annotator.toolbar') },
+    tool('icon-btn small', t('annotator.first'), () => o.go('first'), '|‹'),
+    tool('icon-btn small', t('annotator.prev'), () => o.go('prev'), '‹'),
+    position,
+    tool('icon-btn small', t('annotator.next'), () => o.go('next'), '›'),
+    tool('icon-btn small', t('annotator.last'), () => o.go('last'), '›|'),
+    el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
+    tool('icon-btn small', t('annotator.zoom_out'), () => o.zoom(-1), '−'),
+    zoom,
+    tool('icon-btn small', t('annotator.zoom_in'), () => o.zoom(1), '+'),
+    tool('btn small', t('annotator.fit'), o.fit, t('annotator.fit')),
+    el('span', { class: 'annot-float-sep', 'aria-hidden': 'true' }),
+    undo);
+  return {
+    element,
+    setPosition(at, total) { position.textContent = total ? `${num(at + 1)}/${num(total)}` : ''; },
+    setZoom(value) { zoom.textContent = `${Math.round(value * 100)}%`; },
+    setUndo(on) { undo.disabled = !on; },
+  };
+}
+
+/**
+ * The side panel: the tabs Classes and Info, the class picker with the "go to the next one" choice, and the facts of
+ * the image.
+ * @param {{picker: HTMLElement, advance: boolean, onAdvance: (on: boolean) => void}} o The picker element and the choice.
+ * @returns {{element: HTMLElement, setInfo: (rows: Array<[string, string]>) => void}} The panel and its Info update.
+ */
+export function sidePanel(o) {
+  const box = el('input', { type: 'checkbox', id: 'annot-advance', checked: o.advance, onchange: () => { o.onAdvance(box.checked); box.blur(); } });
+  const info = el('dl', { class: 'annot-info' });
+  const classes = el('div', { class: 'annot-tabpanel', id: 'annot-tab-classes', role: 'tabpanel', 'aria-labelledby': 'annot-tabbtn-classes' },
+    o.picker, el('label', { class: 'annot-advance', for: 'annot-advance' }, box, t('annotator.advance')));
+  const facts = el('div', { class: 'annot-tabpanel', id: 'annot-tab-info', role: 'tabpanel', 'aria-labelledby': 'annot-tabbtn-info', hidden: true }, info);
+  const tabs = ['classes', 'info'].map((name) => el('button', {
+    type: 'button', role: 'tab', class: 'annot-tab', id: `annot-tabbtn-${name}`, 'aria-controls': `annot-tab-${name}`, 'aria-selected': String(name === 'classes'),
+    onclick: () => {
+      for (const b of tabs) b.setAttribute('aria-selected', String(b === tabsBy[name]));
+      classes.hidden = name !== 'classes';
+      facts.hidden = name !== 'info';
+    },
+  }, t(`annotator.tab_${name}`)));
+  const tabsBy = { classes: tabs[0], info: tabs[1] };
+  const element = el('aside', { class: 'annot-panel', 'aria-label': t('annotator.panel') }, el('div', { class: 'annot-tabs', role: 'tablist' }, ...tabs), classes, facts);
+  return {
+    element,
+    setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
+  };
+}
+
+/**
+ * The notice of a conflict: the image changed somewhere else, nothing was overwritten.
+ * @param {() => void} onReload What "Reload the image" does.
+ * @returns {HTMLElement} The notice (hidden until a conflict).
+ */
+export function conflictNotice(onReload) {
+  return el('div', { class: 'annot-notice', role: 'alert', hidden: true },
+    icon('warning', 16), el('span', {}, t('annotator.conflict')),
+    el('button', { type: 'button', class: 'btn small annot-reload', onclick: onReload }, t('annotator.reload')));
+}
+
+/**
+ * The bottom bar of a phone: previous and next as big buttons.
+ * @param {(where: 'prev'|'next') => void} go What the buttons do.
+ * @returns {HTMLElement} The bar.
+ */
+export function bottomBar(go) {
+  return el('nav', { class: 'annot-bottom', 'aria-label': t('annotator.toolbar') },
+    tool('btn annot-big', t('annotator.prev'), () => go('prev'), '‹'),
+    tool('btn annot-big', t('annotator.next'), () => go('next'), '›'));
+}
+
+/**
+ * The help: every shortcut that works now and what it does.
+ * @param {Array<{label: string, description: string}>} rows The shortcuts (hotkeys `list()`).
+ * @returns {HTMLDialogElement} The dialog, not yet open (`openModal` adds its X); it leaves the page when it closes.
+ */
+export function helpDialog(rows) {
+  const dialog = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog annot-help', 'aria-label': t('annotator.help') },
+    el('div', { class: 'dialog-body' }, el('h2', {}, t('annotator.help')),
+      el('dl', { class: 'annot-keys' }, ...rows.flatMap((r) => [el('dt', {}, el('kbd', {}, r.label)), el('dd', {}, r.description)])))));
+  dialog.addEventListener('close', () => dialog.remove());
+  return dialog;
+}

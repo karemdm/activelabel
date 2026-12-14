@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const v = await import('../../../src/activelabel/web/static/js/cv/annotator_view.js');
+
+setMessages({
+  'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
+  'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
+  'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not labeled', 'annotator.row_done': 'Labeled', 'annotator.row_todo': 'Not labeled', 'annotator.row_failed': 'Not saved',
+  'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.undo': 'Undo',
+}, 'en');
+
+test('#1419: the top bar shows the place, the progress and the save state, with Try again only after a failure', () => {
+  let retried = 0;
+  const bar = v.topBar({ back: '/projects/1#images', project: 'Cats', scope: 'Task 2', onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
+  bar.setProgress(36, 120, 31);
+  assert.match(bar.element.textContent, /37 \/ 120/);
+  assert.match(bar.element.textContent, /31 labeled/);
+  assert.equal(bar.element.querySelector('[role="progressbar"]').getAttribute('aria-valuenow'), '26');
+  assert.equal(bar.element.querySelector('.annot-back').getAttribute('href'), '/projects/1#images');
+  bar.setSave('saved');
+  assert.equal(bar.element.querySelector('.annot-save').textContent, 'Saved');
+  assert.equal(bar.element.querySelector('.annot-retry').hidden, true);
+  bar.setSave('failed');
+  assert.equal(bar.element.querySelector('.annot-retry').hidden, false);
+  bar.element.querySelector('.annot-retry').click();
+  assert.equal(retried, 1);
+  assert.equal(v.saveText('idle'), '');
+});
+
+test('#1419: the queue marks the image now, the labeled ones and the failed ones, and a row opens its image', () => {
+  const picked = [];
+  const list = v.queueList({ thumb: (id) => `/t/${id}`, onPick: (at) => picked.push(at), onFilter: () => {} });
+  const items = [{ id: 'a', name: 'a', classes: ['x'] }, { id: 'b', name: 'b' }, { id: 'c', name: 'c' }];
+  list.render(items, [0, 1, 2], 1, new Set(['c']));
+  const rows = list.element.querySelectorAll('.annot-row');
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1].getAttribute('aria-current'), 'true');
+  assert.deepEqual([...list.element.querySelectorAll('.annot-dot')].map((d) => d.className.trim()), ['annot-dot is-done', 'annot-dot', 'annot-dot is-failed']);
+  rows[2].click();
+  assert.deepEqual(picked, [2]);
+  list.render(items, [1], 1, new Set());
+  assert.equal(list.element.querySelectorAll('.annot-row').length, 1);
+});
+
+test('#1419: the floating bar shows the place and the zoom, and Undo is off with nothing to undo', () => {
+  const went = [];
+  const bar = v.floatBar({ go: (w) => went.push(w), zoom: (d) => went.push(d), fit: () => went.push('fit'), undo: () => went.push('undo') });
+  bar.setPosition(0, 5);
+  bar.setZoom(1.4);
+  bar.setUndo(false);
+  assert.match(bar.element.textContent, /1\/5/);
+  assert.match(bar.element.textContent, /140%/);
+  assert.equal(bar.element.querySelector('.annot-undo').disabled, true);
+  for (const b of bar.element.querySelectorAll('button')) b.click();
+  assert.deepEqual(went, ['first', 'prev', 'next', 'last', -1, 1, 'fit']);
+});
+
+test('#1419: the panel switches between Classes and Info and keeps the "next after labeling" choice', () => {
+  const choices = [];
+  const panel = v.sidePanel({ picker: document.createElement('div'), advance: true, onAdvance: (on) => choices.push(on) });
+  const [classes, info] = panel.element.querySelectorAll('[role="tab"]');
+  assert.equal(classes.getAttribute('aria-selected'), 'true');
+  info.click();
+  assert.equal(info.getAttribute('aria-selected'), 'true');
+  assert.equal(panel.element.querySelector('#annot-tab-classes').hidden, true);
+  panel.setInfo([['File', 'a.png']]);
+  assert.match(panel.element.querySelector('.annot-info').textContent, /Filea\.png/);
+  const box = panel.element.querySelector('#annot-advance');
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(choices, [false]);
+});
+
+test('#1419: the conflict notice offers to read the image again', () => {
+  let reloaded = 0;
+  const notice = v.conflictNotice(() => { reloaded += 1; });
+  assert.equal(notice.hidden, true);
+  assert.match(notice.textContent, /changed somewhere else/);
+  notice.querySelector('.annot-reload').click();
+  assert.equal(reloaded, 1);
+});

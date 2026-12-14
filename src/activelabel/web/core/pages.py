@@ -270,3 +270,22 @@ def project_page(request: Request, project_id: str) -> HTMLResponse:
     number = int(project_id)
     status = 404 if _is_gone(request, number) else 200
     return render(request, "project.html", status_code=status, project_id=number, vl={"projectId": number})
+
+
+@router.get("/projects/{project_id}/annotate", response_class=HTMLResponse)
+def annotator_page(request: Request, project_id: str) -> HTMLResponse:
+    """The full-screen annotator of a project (#1419): no sidebar, its own top bar; the queue is in the query.
+
+    Args:
+        request: The request (``task`` and ``job`` choose the queue and are read by the page's JavaScript).
+        project_id: Id of the project, as in the address.
+
+    Returns:
+        The HTML page; the not-found page (404) when the id is not a number or no project has it.
+    """
+    if not (project_id.isascii() and project_id.isdigit()):
+        return render(request, "notfound.html", status_code=404)
+    number = int(project_id)
+    if _is_gone(request, number):
+        return render(request, "notfound.html", status_code=404)
+    return render(request, "annotate.html", project_id=number, vl={"projectId": number})

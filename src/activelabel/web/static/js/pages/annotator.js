@@ -1,0 +1,263 @@
+// @ts-check
+/* The full-screen annotator of a classification project (#1419), at /projects/{id}/annotate?task=&job=: the queue on
+ * the left, the image on the layered canvas (zoom and pan), the classes on the right. A number key (or a click on a
+ * class) gives the image its class, saved at once through PUT .../labels with the revision read
+ * (cv/annotator_session.js), and by default goes on to the next image. The progress comes from the labels of the
+ * queue every time. Nothing is sent to CVAT here. This module is the entry of the page (templates/annotate.html). */
+import { api } from '../shell/api.js';
+import { watchErrors } from '../shell/client_errors.js';
+import { openModal } from '../shell/dialogs.js';
+import { el, fill } from '../shell/dom.js';
+import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
+import { setMessages, t } from '../shell/i18n.js';
+import { initTheme } from '../shell/theme.js';
+import { toastError } from '../shell/toast.js';
+import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
+import { createLabelCanvas } from '../cv/label_canvas.js';
+import { classCounts, classLabels, classOf, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage } from '../cv/annotator_queue.js';
+import { createSession } from '../cv/annotator_session.js';
+import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
+
+/** Where the "go to the next image after a class" choice is kept (on unless turned off). */
+export const ADVANCE_KEY = 'al-annotator-advance';
+
+/**
+ * Every image of the queue, page by page.
+ * @param {number} projectId The project.
+ * @param {{task: number|null, job: number|null}} scope The queue.
+ * @returns {Promise<import('../cv/annotator_queue.js').QueueItem[]>} The images, in queue order.
+ */
+export async function loadQueue(projectId, scope) {
+  const items = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await api('GET', listPath(projectId, scope, offset));
+    items.push(...page.items);
+    if (items.length >= page.total || page.items.length === 0) return items;
+  }
+}
+
+/**
+ * The name of the queue for the top bar.
+ * @param {{task: number|null, job: number|null}} scope The queue.
+ * @returns {string} "Task 2 · Job 3", "Task 2" or "All images".
+ */
+export function scopeName(scope) {
+  if (scope.task === null) return t('annotator.scope_all');
+  const task = t('annotator.scope_task', { n: scope.task });
+  return scope.job === null ? task : `${task} · ${t('annotator.scope_job', { n: scope.job })}`;
+}
+
+/**
+ * Shows a message in place of the annotator (another project type, an empty queue, a failed load).
+ * @param {HTMLElement} root The page root.
+ * @param {string} text The message.
+ * @param {string} back Where "Back" goes.
+ */
+function message(root, text, back) {
+  root.removeAttribute('aria-busy');
+  fill(root, el('div', { class: 'annot-message' }, el('p', {}, text), el('a', { class: 'btn', href: back }, t('annotator.back'))));
+}
+
+/**
+ * Builds the screen and its state once the project and the queue are read.
+ * @param {HTMLElement} root The page root.
+ * @param {{id: number, name: string, classes: string[]}} project The project.
+ * @param {import('../cv/annotator_queue.js').QueueItem[]} items The queue.
+ * @param {{task: number|null, job: number|null, image: string|null}} scope The queue asked for.
+ * @param {string} back Where "Back" goes.
+ * @returns {object} The state of the screen.
+ */
+function build(root, project, items, scope, back) {
+  const a = /** @type {any} */ ({ project, items, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
+  a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
+  a.canvas = createLabelCanvas({ onZoom: (zoom) => a.float.setZoom(zoom) });
+  a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
+  a.top = topBar({ back, project: project.name, scope: scopeName(scope), onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
+  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
+  a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
+  a.notice = conflictNotice(() => reload(a));
+  a.meta = el('div', { class: 'annot-meta' });
+  a.tag = el('div', { class: 'annot-tag', 'aria-live': 'polite' });
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.float.element);
+  root.removeAttribute('aria-busy');
+  fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  a.float.setUndo(false);
+  if (window.matchMedia?.('(max-width: 1279px)').matches) toggleQueue(a); // the queue opens over the canvas there
+  const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
+  go(a, first >= 0 ? first : 0);
+  return a;
+}
+
+/** Redraws the queue list and the progress. */
+function drawQueue(a) {
+  const { done, total } = progressOf(a.items);
+  a.queue.render(a.items, visibleRows(a.items, a.filter), a.at, a.failed);
+  a.top.setProgress(a.at, total, done);
+  a.float.setPosition(a.at, total);
+  a.picker.setCounts(classCounts(a.items));
+}
+
+/** Shows the image at a place of the queue and reads its labels. */
+async function go(a, at) {
+  a.at = stepTo(at, 0, a.items.length);
+  const item = a.items[a.at];
+  a.canvas.show({ thumb: `/api/projects/${a.project.id}/images/${encodeURIComponent(item.id)}/thumb`, src: fileOf(a, item.id), alt: item.name, width: item.width, height: item.height });
+  const next = a.items[a.at + 1];
+  if (next) a.canvas.preload(fileOf(a, next.id));
+  a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
+  a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
+  history.replaceState(null, '', withImage(location.href, item.id));
+  drawQueue(a);
+  try {
+    const data = await a.session.read(item.id);
+    if (a.items[a.at] === item) showClass(a, classOf(data.labels));
+  } catch (err) {
+    toastError(err);
+  }
+}
+
+/** The address of the original of an image. */
+const fileOf = (a, id) => `/api/projects/${a.project.id}/images/${encodeURIComponent(id)}/file`;
+
+/** Goes to the first, previous, next or last image. */
+function goBy(a, where) {
+  const to = { first: 0, prev: a.at - 1, next: a.at + 1, last: a.items.length - 1 }[where];
+  if (to !== a.at && to >= 0 && to < a.items.length) go(a, to);
+}
+
+/** Shows the class of the image now on the canvas and in the list. */
+function showClass(a, name) {
+  a.picker.setCurrent(name);
+  a.tag.textContent = name ?? t('annotator.no_class');
+  a.tag.classList.toggle('is-empty', !name);
+}
+
+/** Gives the image now a class: saved at once, and on to the next image when the choice is on. */
+function pick(a, name) {
+  const item = a.items[a.at];
+  if (!item) return;
+  rememberClass(String(a.project.id), name);
+  a.picker.setRecent(readRecent(String(a.project.id)));
+  showClass(a, name);
+  item.classes = [name];
+  a.session.save(item.id, classLabels(name));
+  if (a.advance && a.at < a.items.length - 1) go(a, a.at + 1);
+  else drawQueue(a);
+}
+
+/** Keeps what the server saved in the queue (the progress follows it). */
+function onSaved(a, id, data) {
+  const item = a.items.find((i) => i.id === id);
+  if (item) {
+    item.classes = [...new Set(data.labels.map((lb) => lb.label))].sort();
+    item.labels = data.labels.length;
+  }
+  a.failed.delete(id);
+  if (a.items[a.at]?.id === id) showClass(a, classOf(data.labels));
+  a.float.setUndo(a.session.canUndo());
+  drawQueue(a);
+}
+
+/** Shows the save state; a conflict shows the notice, a failure marks the image in the queue. */
+function onState(a, state, id) {
+  a.top.setSave(state);
+  a.notice.hidden = state !== 'conflict';
+  a.conflictId = state === 'conflict' ? id : null;
+  if (state === 'failed' && id) { a.failed.add(id); drawQueue(a); }
+}
+
+/** Reads again the image of a conflict, shows it and its labels as they are now. */
+async function reload(a) {
+  const id = a.conflictId;
+  if (!id) return;
+  try {
+    const data = await a.session.read(id, true);
+    const at = a.items.findIndex((i) => i.id === id);
+    if (at >= 0) onSaved(a, id, data);
+    if (at >= 0 && at !== a.at) go(a, at);
+  } catch (err) {
+    toastError(err);
+  }
+}
+
+/** Undo or redo the last change, and show its image. */
+async function travel(a, way) {
+  const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
+  if (!id) return;
+  const at = a.items.findIndex((i) => i.id === id);
+  if (at >= 0 && at !== a.at) go(a, at);
+}
+
+/** Shows or hides the queue column. */
+function toggleQueue(a) {
+  const open = a.queue.element.hidden;
+  a.queue.element.hidden = !open;
+  a.top.setQueueOpen(open);
+}
+
+/** Opens the list of shortcuts. */
+function openHelp(a) {
+  const dialog = helpDialog(a.keys.list());
+  document.body.append(dialog);
+  openModal(dialog);
+}
+
+/**
+ * The shortcuts of the annotator.
+ * @param {object} a The state of the screen.
+ * @returns {ReturnType<typeof createHotkeys>} The shortcuts, active.
+ */
+export function annotatorKeys(a) {
+  const keys = createHotkeys();
+  keys.register('annotator', [
+    ...digitBindings((n) => a.picker.pickByNumber(n), () => t('annotator.key_class')),
+    ...digitBindings((n) => a.picker.pickRecent(n), () => t('annotator.key_recent'), true),
+    { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
+    { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
+    { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
+    { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
+    { id: 'annotator.fit', codes: ['KeyF'], description: () => t('annotator.fit'), handler: () => a.canvas.fit() },
+    { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
+    { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
+    { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
+    { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
+  ]);
+  keys.activate('annotator');
+  return keys;
+}
+
+/**
+ * Starts the page: reads the project and the queue, then builds the screen.
+ * @returns {Promise<object|null>} The state of the screen (its `keys` stop with `destroy()`), or null when a message
+ *   took its place.
+ */
+export async function initAnnotator() {
+  const root = document.getElementById('annotator-root');
+  if (!root) return null;
+  const projectId = Number(root.dataset.projectId);
+  const back = `/projects/${projectId}#images`;
+  const scope = queueScope(location.search);
+  try {
+    const project = await api('GET', `/projects/${projectId}`);
+    const items = project.task === 'classification' ? await loadQueue(projectId, scope) : [];
+    if (project.task !== 'classification' || !items.length) {
+      message(root, t(project.task === 'classification' ? 'annotator.empty' : 'annotator.only_classification'), back);
+      return null;
+    }
+    const a = build(root, project, items, scope, back);
+    a.keys = annotatorKeys(a);
+    return a;
+  } catch (err) {
+    message(root, /** @type {Error} */ (err).message || t('common.load_failed'), back);
+    return null;
+  }
+}
+
+if (typeof document !== 'undefined' && document.body?.dataset.page === 'annotate') {
+  const AL = /** @type {any} */ (window).AL || {};
+  setMessages(/** @type {any} */ (window).I18N || {}, AL.locale || 'en');
+  watchErrors();
+  initTheme();
+  initAnnotator();
+}

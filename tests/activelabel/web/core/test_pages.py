@@ -74,6 +74,18 @@ def test_project_page_knows_its_id(client):
     assert '"projectId": 42' in html or '"projectId":42' in html
 
 
+def test_annotator_page_has_no_sidebar_and_its_own_entry(client):
+    """#1419: the full-screen annotator knows its project and starts its own module, without the app shell."""
+    response = client.get("/projects/42/annotate", params={"lang": "pt", "task": "2", "job": "3"})
+    assert response.status_code == 200
+    html = response.text
+    assert 'data-page="annotate"' in html and 'data-project-id="42"' in html
+    assert '<aside class="sidebar"' not in html and 'class="topbar"' not in html
+    assert '<script type="module" src="/static/js/pages/annotator.js?v=' in html
+    assert "/static/css/annotator.css?v=" in html
+    assert client.get("/projects/x1/annotate").status_code == 404
+
+
 @pytest.mark.parametrize("path", ["/projects/abc", "/projects/1x", "/projects/-1", "/projects/%C2%B2"])
 def test_non_numeric_project_is_a_friendly_404(client, path):
     response = client.get(path, params={"lang": "pt"})
