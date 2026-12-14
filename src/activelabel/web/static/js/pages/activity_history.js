@@ -2,6 +2,7 @@
 /* The "History" tab of the Activity page (#1387): the finished trainings, versions and jobs of every project
  * (GET /api/activity/history), newest first, with the filters Project, Type, Period and Status, 50 at a time
  * ("Load more") and a drawer with the details of a row. */
+import { clockText } from '../cv/queue.js';
 import { api } from '../shell/api.js';
 import { dataTable } from '../shell/data_table.js';
 import { menuButton } from '../shell/dialogs.js';
@@ -31,6 +32,13 @@ export function historyPath(filters, offset) {
   return `/activity/history?${query}`;
 }
 
+/**
+ * How long an event took.
+ * @param {{duration?: number|null}} event An event of GET /api/activity/history.
+ * @returns {string} The clock, or '—' when the start is unknown.
+ */
+export const durationText = (event) => (event.duration == null ? '—' : clockText(event.duration));
+
 /** The detail drawer of an event. */
 function showDetails(event) {
   openDetails({
@@ -40,6 +48,7 @@ function showDetails(event) {
       [t('activity.col_status'), statusWord(event.status)],
       [t('activity.col_when'), fmtDateTime(event.when)],
       [t('activity.col_project'), projectCell(event)],
+      [t('activity.col_duration'), durationText(event)],
       [t('activity.col_result'), resultText(event) || '—'],
     ],
   });
@@ -51,6 +60,7 @@ const columns = () => [
   { key: 'status', label: t('activity.col_status'), cell: (e) => statusDot(e.status, statusWord(e.status)) },
   { key: 'event', label: t('activity.col_event'), cell: eventName },
   { key: 'project', label: t('activity.col_project'), cell: projectCell },
+  { key: 'duration', label: t('activity.col_duration'), numeric: true, secondary: true, cell: durationText },
   { key: 'result', label: t('activity.col_result'), cell: (e) => el('span', { class: e.status === 'failed' ? 'act-error' : null, title: resultText(e) || null }, resultText(e) || '—') },
   { key: 'actions', label: el('span', { class: 'sr-only' }, t('activity.col_actions')), cell: (e) => menuButton('more', t('activity.actions', { what: eventName(e) }), () => [{ label: t('activity.details'), onclick: () => showDetails(e) }]) },
 ];
@@ -87,7 +97,7 @@ export function historyPanel() {
       fill(body, emptyState('check', { text: t('activity.history_empty'), compact: true }, el('button', { type: 'button', class: 'btn small', onclick: clear }, t('activity.clear_filters'))));
       return;
     }
-    fill(body, dataTable({ columns: columns(), rows: state.items, rowKey: (e) => e.id, caption: t('activity.tab_history'), className: 'act-table' }),
+    fill(body, dataTable({ columns: columns(), rows: state.items, rowKey: (e) => e.id, caption: t('activity.tab_history'), className: 'act-table act-history' }),
       state.items.length < state.total
         ? el('div', { class: 'act-more-row' }, el('button', { type: 'button', class: 'btn', 'data-act': 'more', disabled: state.loading, onclick: () => load(true) }, t('activity.load_more')))
         : null);

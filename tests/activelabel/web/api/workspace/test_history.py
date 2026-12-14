@@ -82,3 +82,13 @@ def test_event_of_a_deleted_project_is_marked_deleted(tmp_path):
     assert all(e["project_deleted"] and e["project_name"] == "" for e in items.values())
     live = client.get("/api/activity/history?project=1").json()["items"][0]
     assert live["project_name"] == "A" and not live["project_deleted"]
+
+
+def test_events_carry_their_start_and_duration(tmp_path):
+    client, state = _setup(tmp_path)
+    state.jobs._jobs["j1"].started = "2020-01-01T00:00:00+00:00"
+    state.jobs._jobs["j1"].finished = "2020-01-01T00:01:05+00:00"
+    state.jobs._jobs["j2"].started = ""
+    items = {e["id"]: e for e in client.get("/api/activity/history").json()["items"]}
+    assert items["j1"]["started"] == "2020-01-01T00:00:00+00:00" and items["j1"]["duration"] == 65
+    assert items["j2"]["started"] == "" and items["j2"]["duration"] is None

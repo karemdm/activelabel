@@ -37,6 +37,23 @@ PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
 RUN_STATUS = {"done": DONE, "failed": FAILED, "cancelled": "cancelled"}
 
 
+def _seconds_between(start: str, end: str) -> float | None:
+    """Seconds from one ISO 8601 moment to another.
+
+    Args:
+        start: When it began (may be empty).
+        end: When it ended.
+
+    Returns:
+        The seconds, or None when either moment is missing or unreadable, or the end is before the start.
+    """
+    try:
+        seconds = (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+    except ValueError:
+        return None
+    return seconds if seconds >= 0 else None
+
+
 def _event(
     project: Project | None, project_id: int, kind: str, event_type: str, when: str, status: str, **extra: Any
 ) -> dict[str, Any]:
@@ -49,15 +66,19 @@ def _event(
         event_type: One of ``EventType``.
         when: When it ended (ISO 8601, UTC).
         status: ``done``, ``failed`` or ``cancelled``.
-        **extra: ``result`` (a short, structured outcome), ``error`` and ``id``.
+        **extra: ``result`` (a short, structured outcome), ``error``, ``id`` and ``started`` (when it began).
 
     Returns:
-        The event; ``project_deleted`` is true when the project no longer exists.
+        The event; ``project_deleted`` is true when the project no longer exists. ``started`` and
+        ``duration`` (seconds) are empty / None when the start is unknown.
     """
+    started = str(extra.get("started") or "")
     return {
         "kind": kind,
         "type": event_type,
         "when": when,
+        "started": started,
+        "duration": _seconds_between(started, when),
         "status": status,
         "project_id": project_id,
         "project_name": project.name if project else "",
@@ -98,6 +119,7 @@ def _project_events(state: AppState, project: Project) -> list[dict[str, Any]]:
                     RUN_STATUS[run["status"]],
                     result={"number": number},
                     error=run.get("error", ""),
+                    started=run["created"],
                     id=f"run-{project.id}-{number}",
                 )
             )
@@ -140,6 +162,7 @@ def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str,
             result=job.result,
             error=job.error,
             id=job.id,
+            started=job.started,
         )
         for job in state.jobs.list()
         if job.status in FINISHED and job.kind != "training"
