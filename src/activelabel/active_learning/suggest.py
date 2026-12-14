@@ -5,9 +5,10 @@ for review. A suggestion ranks the pool by the uncertainty of a pre-annotation r
 the summaries of :mod:`.signals`), keeps the :data:`SHORTLIST` times more uncertain candidates than wanted,
 and picks the batch among them with a diversity method (:mod:`.diversity`) on the embeddings of the similarity
 map; the annotated images count as already covered. Without a run, diversity alone chooses among the whole
-pool (useful for the first round, before any model), with at most one image of each group of near
-duplicates. The batch is shown from the most uncertain image to the
-least.
+pool (useful for the first round, before any model: the default ``typical`` picks the most typical images of
+the clusters of the map, never from HDBSCAN noise), with at most one image of each group of near duplicates.
+The batch is shown from the most uncertain image to
+the least.
 
 Images where a detection run saw no candidate at all score 0 with every strategy, so the ranking never picks
 them, although they are often what the model misses (an object it never saw, a new scene). An *empty share*
@@ -25,7 +26,7 @@ from activelabel.active_learning import diversity, signals, uncertainty
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
 from activelabel.curation.checks.issues import load_duplicate_of
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.curation.similarity.index import NOISE, SimilarityStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.model import is_preannotation, load_annotations
 from activelabel.preannotate.run import PreannotationStore, image_state
@@ -109,6 +110,22 @@ def embeddings(project_dir: Path) -> tuple[list[str], np.ndarray] | None:
     return None if saved is None else (saved[0], saved[1])
 
 
+def map_groups(project_dir: Path) -> dict[str, int] | None:
+    """The cluster of every image on the similarity map.
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        Cluster per image id (``-1``: noise of HDBSCAN), or None when there is no map.
+    """
+    points = SimilarityStore(project_dir).read().get("points") or {}
+    ids, group = points.get("ids"), points.get("group")
+    if not ids or not group or len(ids) != len(group):
+        return None
+    return {i: int(g) for i, g in zip(ids, group, strict=True)}
+
+
 def check_choice(kind: str | None, strategy: str, method: str, count: int, empty_share: float = 0.0) -> None:
     """Refuse a strategy, diversity method, batch size or empty share that does not fit.
 
@@ -171,6 +188,7 @@ def choose(
     vectors: dict[str, np.ndarray] | None,
     covered: list[str],
     seed: int = SEED,
+    groups: dict[str, int] | None = None,
 ) -> list[str]:
     """Pick the batch: the shortlist by uncertainty, then the diversity method on the embeddings.
 
@@ -182,14 +200,18 @@ def choose(
         order: The candidates, most uncertain first (:func:`ranked`).
         scores: Uncertainty per candidate, or None.
         count: How many to pick.
-        method: ``kcenter``, ``clusters`` or ``none``.
+        method: ``typical``, ``kcenter``, ``clusters`` or ``none``.
         vectors: Embedding per image id (the map's), or None.
         covered: Ids of the annotated images (centers of k-center greedy).
         seed: Seed of the PCA and k-means.
+        groups: Cluster of each image on the map (for ``typical``; ``-1`` noise is left out of the batch).
 
     Returns:
         The picked ids, the most uncertain first (without scores: in the order diversity picked them).
     """
+    if method == "typical":
+        groups = groups or {}
+        order = [i for i in order if groups.get(i, NOISE) != NOISE]
     shortlist = order[: SHORTLIST * count] if scores is not None else order
     placed = [i for i in shortlist if vectors is not None and i in vectors]
     if method == "none" or vectors is None or not placed:
@@ -197,7 +219,9 @@ def choose(
     centers = [i for i in covered if i in vectors] if method == "kcenter" else []
     reduced = diversity.reduce(np.stack([vectors[i] for i in placed + centers]), seed)
     points, known = reduced[: len(placed)], reduced[len(placed) :]
-    if method == "kcenter":
+    if method == "typical":
+        picked = diversity.typical_by_cluster(points, np.array([(groups or {})[i] for i in placed]), count)
+    elif method == "kcenter":
         picked = diversity.k_center_greedy(points, count, known if len(known) else None)
     else:
         weights = None if scores is None else np.array([scores[i] for i in placed])
@@ -277,7 +301,7 @@ def suggest(
         project_dir: Folder of the project.
         run: Number of the pre-annotation run whose uncertainty ranks the images, or None (diversity only).
         strategy: The uncertainty strategy (one of the run's kind; ignored without a run).
-        method: The diversity method (``kcenter``, ``clusters`` or ``none``).
+        method: The diversity method (``typical``, ``kcenter``, ``clusters`` or ``none``).
         count: How many images to suggest.
         seed: Seed of the PCA and k-means (the same choice gives the same batch).
         empty_share: Fraction of the batch reserved for images where a detection, keypoints or instance run
@@ -314,12 +338,17 @@ def suggest(
         raise CodedError(
             "similarity_map_needed", "Compute the similarity map first: this uses its embeddings."
         )
+    groups = map_groups(project_dir) if method == "typical" else None
+    if method == "typical" and groups is None:
+        raise CodedError("similarity_map_needed", "Compute the similarity map first: this uses its clusters.")
     vectors = None if loaded is None else dict(zip(loaded[0], loaded[1], strict=True))
     scores = None if kept is None or kind is None else run_scores(kept, kind, strategy, todo)
     if scores is not None:
         candidates = [i for i in todo if i in scores]
     else:
         placed = [i for i in todo if vectors is not None and i in vectors]
+        if groups is not None:  # the noise of the map's clusters is not a candidate
+            placed = [i for i in placed if groups.get(i, NOISE) != NOISE]
         candidates = diversity.one_per_group(placed, load_duplicate_of(project_dir))
     if not candidates:
         raise CodedError("al_nothing_to_suggest", "No image still to annotate can be ranked this way.")
@@ -329,13 +358,13 @@ def suggest(
     reserved = set(empty)
     others = [i for i in candidates if i not in reserved] if slots else candidates
     picked = (
-        choose(ranked(others, scores), scores, count - slots, method, vectors, sorted(done), seed)
+        choose(ranked(others, scores), scores, count - slots, method, vectors, sorted(done), seed, groups)
         if count > slots
         else []
     )
     if slots:
         wanted = count - len(picked)  # the others may be too few: images without detections fill the batch
-        picked += choose(empty, None, wanted, method, vectors, sorted(done) + picked, seed)
+        picked += choose(empty, None, wanted, method, vectors, sorted(done) + picked, seed, groups)
     return {
         "items": [{"id": i, "uncertainty": None if scores is None else scores[i]} for i in picked],
         "pool": len(todo),

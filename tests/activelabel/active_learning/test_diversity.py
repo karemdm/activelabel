@@ -142,3 +142,78 @@ def test_one_per_group_keeps_the_first_image_of_each_group_in_order():
     duplicate_of = {"b": "a", "c": "a", "e": "d"}
     assert diversity.one_per_group(["b", "a", "c", "d", "e", "f"], duplicate_of) == ["b", "d", "f"]
     assert diversity.one_per_group(["a", "b"], {}) == ["a", "b"]
+
+
+def blob_and_outlier():
+    """30 points packed at x=10, one lone point at the centroid of the set, 10 scattered points at x=-30."""
+    rng = np.random.default_rng(1)
+    blob = np.column_stack([10 + rng.normal(0, 0.05, 30), rng.normal(0, 0.05, 30)])
+    scattered = np.column_stack([np.full(10, -30.0), np.linspace(-9, 9, 10)])
+    return np.vstack([blob, [[0.0, 0.0]], scattered])
+
+
+def test_typical_pick_is_the_dense_point_not_the_one_closest_to_the_centre():
+    points = blob_and_outlier()
+    closest_to_centre = int(np.argmin(np.linalg.norm(points - points.mean(axis=0), axis=1)))
+    assert closest_to_centre == 30  # what a k-means centre pick would take: the lone point
+    pick = diversity.typical_by_cluster(points, np.zeros(len(points), dtype=int), 1)
+    assert pick[0] < 30  # a point of the dense blob
+
+
+def test_density_is_higher_inside_the_blob_than_for_the_lone_point():
+    density = diversity.density(blob_and_outlier())
+    assert density[:30].min() > 10 * density[30]
+    assert list(diversity.density(np.zeros((1, 2)))) == [1.0]
+
+
+def test_shares_follow_the_square_root_of_the_size_and_add_up():
+    assert diversity.shares([36, 4], 8) == [6, 2]
+    assert diversity.shares([100, 25, 4], 17) == [10, 5, 2]
+    for sizes, count in [([50, 20, 3, 3, 1], 12), ([10, 10, 10], 30), ([2, 2], 4)]:
+        given = diversity.shares(sizes, count)
+        assert sum(given) == count and all(1 <= g <= s for g, s in zip(given, sizes, strict=True))
+
+
+def test_shares_never_give_a_cluster_more_than_its_size():
+    assert diversity.shares([100, 2], 20) == [18, 2]
+
+
+def test_shares_with_fewer_picks_than_clusters_go_to_the_biggest():
+    assert diversity.shares([9, 4, 1], 2) == [1, 1, 0]
+
+
+def test_typical_by_cluster_gives_every_cluster_one_pick_and_leaves_noise_out():
+    points = np.vstack([clusters(per_cluster=6), [[50.0, 50.0, 50.0]] * 3])
+    groups = np.array([0] * 6 + [1] * 6 + [2] * 6 + [-1] * 3)
+    picks = diversity.typical_by_cluster(points, groups, 3)
+    assert sorted(int(groups[k]) for k in picks) == [0, 1, 2]
+    assert not set(diversity.typical_by_cluster(points, groups, 99)) & {18, 19, 20}  # noise is never picked
+    assert len(diversity.typical_by_cluster(points, groups, 99)) == 18
+
+
+def test_typical_by_cluster_asks_more_from_the_bigger_clusters_and_lists_them_first():
+    rng = np.random.default_rng(2)
+    points = np.vstack([rng.normal(0, 1, (36, 2)), rng.normal(20, 1, (4, 2))])
+    groups = np.array([0] * 36 + [1] * 4)
+    picks = diversity.typical_by_cluster(points, groups, 8)
+    assert [int(groups[k]) for k in picks].count(0) == 6 and int(groups[picks[0]]) == 0
+    assert int(groups[picks[1]]) == 1 and len(set(picks)) == 8
+
+
+def test_typical_picks_of_one_cluster_are_not_neighbours():
+    rng = np.random.default_rng(3)
+    points = np.vstack([rng.normal(0, 0.01, (20, 2)), rng.normal(5, 0.01, (20, 2))])  # two blobs, one cluster
+    picks = diversity.typical_by_cluster(points, np.zeros(40, dtype=int), 2)
+    assert sorted(k // 20 for k in picks) == [0, 1]
+
+
+def test_typical_by_cluster_with_nothing_to_pick():
+    points = clusters()
+    assert diversity.typical_by_cluster(points, np.zeros(len(points), dtype=int), 0) == []
+    assert diversity.typical_by_cluster(points, np.full(len(points), -1), 3) == []
+
+
+def test_typical_by_cluster_is_deterministic():
+    points = np.random.default_rng(5).normal(size=(60, 4))
+    groups = np.random.default_rng(6).integers(0, 4, 60)
+    assert diversity.typical_by_cluster(points, groups, 9) == diversity.typical_by_cluster(points, groups, 9)

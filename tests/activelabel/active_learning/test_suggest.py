@@ -473,3 +473,47 @@ def test_first_round_picks_at_most_one_image_per_near_duplicate_group(project):
     picked = [x["id"] for x in result["items"]]
     assert len({ids[3], ids[4], ids[5]} & set(picked)) == 1
     assert result["candidates"] == 4 and result["pool"] == 6
+
+
+def add_map_groups(project_dir, ids, groups=CLUSTER):
+    """The clusters of the similarity map: the group of each image."""
+    SimilarityStore(project_dir).update(points={"ids": ids, "xy": [[0, 0]] * len(ids), "group": list(groups)})
+
+
+def test_suggest_typical_takes_one_image_of_each_map_cluster(project):
+    project_dir, ids = project
+    add_embeddings(project_dir, ids)
+    add_map_groups(project_dir, ids)
+    result = suggest.suggest(project_dir, None, "", "typical", 3)
+    assert sorted(group_of(ids, x["id"]) for x in result["items"]) == [0, 1, 2]
+    assert all(x["uncertainty"] is None for x in result["items"])
+
+
+def test_suggest_typical_never_picks_the_noise_of_the_map(project):
+    project_dir, ids = project
+    add_embeddings(project_dir, ids)
+    add_map_groups(project_dir, ids, [0, 0, 0, 1, 1, 1, -1, -1])
+    result = suggest.suggest(project_dir, None, "", "typical", 5)
+    picked = {x["id"] for x in result["items"]}
+    assert picked and not picked & {ids[6], ids[7]}
+    assert result["candidates"] == 4  # the pool without the two noise images
+
+
+def test_suggest_typical_with_a_run_ranks_inside_the_shortlist(project):
+    project_dir, ids = project
+    run = add_run(project_dir, ids)
+    add_embeddings(project_dir, ids)
+    add_map_groups(project_dir, ids)
+    result = suggest.suggest(project_dir, run, "entropy", "typical", 2)
+    assert len(result["items"]) == 2
+    assert [x["uncertainty"] for x in result["items"]] == sorted(
+        (x["uncertainty"] for x in result["items"]), reverse=True
+    )
+
+
+def test_suggest_typical_needs_the_clusters_of_the_map(project):
+    project_dir, ids = project
+    add_embeddings(project_dir, ids)  # embeddings, but no clustered map
+    with pytest.raises(CodedError) as error:
+        suggest.suggest(project_dir, None, "", "typical", 3)
+    assert error.value.code == "similarity_map_needed"

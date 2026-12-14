@@ -27,14 +27,14 @@ class SuggestBody(BaseModel):
     Attributes:
         run: The pre-annotation run whose uncertainty ranks the images; None for diversity only.
         strategy: The uncertainty strategy (one of the run's kind; the default of the kind when empty).
-        diversity: ``kcenter``, ``clusters`` or ``none``.
+        diversity: ``typical``, ``kcenter``, ``clusters`` or ``none``.
         count: How many images to suggest.
         empty_share: Fraction of the batch for images where a detection run saw no object (0..1).
     """
 
     run: int | None = None
     strategy: str = ""
-    diversity: str = "kcenter"
+    diversity: str = "typical"
     count: int = suggest.DEFAULT_COUNT
     empty_share: float = 0.0
 
