@@ -33,6 +33,19 @@ test('the line shows with nothing selected, links a check and hides on a selecti
   assert.equal(hint.node.hidden, true);
 });
 
+test('#1365: with a scope picked the line no longer asks for one, and goes when it has nothing else to say', () => {
+  let scope = 'cluster:1';
+  const hint = emptyHint({ onPick: () => {}, scope: () => scope });
+  hint.draw(SUMMARY, 0);
+  assert.equal(hint.node.textContent.includes('Pick a cluster'), false);
+  assert.match(hint.node.textContent, /Checks with findings: Blurry \(3\)/);
+  hint.draw(null, 0);
+  assert.equal(hint.node.hidden, true);
+  scope = 'all';
+  hint.draw(null, 0);
+  assert.equal(hint.node.hidden, false);
+});
+
 test('without findings the line only says what to do', () => {
   const hint = emptyHint({ onPick: () => {} });
   hint.draw(null, 0);

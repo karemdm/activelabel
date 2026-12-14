@@ -12,6 +12,7 @@ const { MAP_DRAWN, mapPosition } = await import('../../../src/activelabel/web/st
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'sim.map_keys': 'Use the arrow keys',
+  'sim.tip_keys_one': '{name} · {n} image · Enter to pick', 'sim.tip_keys_other': '{name} · {n} images · Enter to pick',
   'sim.tip_one': '{name} · {n} image · click to pick', 'sim.tip_other': '{name} · {n} images · click to pick',
 }, 'en');
 
@@ -49,6 +50,7 @@ test('#1289: the arrow keys go round the clusters, then the images without one',
   assert.equal(groupTip(0, INFO), 'Cluster 1 · 2 images · click to pick');
   assert.equal(groupTip(1, INFO), 'Cluster 2 · 1 image · click to pick');
   assert.equal(groupTip(-1, INFO), 'No group · 1 image · click to pick');
+  assert.equal(groupTip(0, INFO, true), 'Cluster 1 · 2 images · Enter to pick');   // #1365: the keys say Enter, not a click
 });
 
 /** A picker over a canvas of 400 CSS pixels, recording what it draws and picks. */

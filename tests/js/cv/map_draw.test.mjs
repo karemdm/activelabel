@@ -181,3 +181,9 @@ test('#1360: a drawing that cannot start names the text that says why', () => {
   dw.allow(true, 'why');
   assert.equal(button.hasAttribute('aria-describedby'), false);
 });
+
+test('#1365: the stroke of the drawing takes the colour offered, then the one picked', () => {
+  const { dw } = tool({ groups: [{ id: 'g', name: 'G', color_index: 0 }] });
+  dw.start();
+  assert.match(dw.overlay.querySelector('.sim-draft').getAttribute('style'), /--group-2/);   // 0 is taken: the next is offered
+});

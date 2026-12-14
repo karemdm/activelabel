@@ -15,7 +15,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { imageGrid, neighbour } = await import('../../../src/activelabel/web/static/js/cv/grid.js');
 const { openLightbox } = await import('../../../src/activelabel/web/static/js/cv/lightbox.js');
 
-setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'issue.dark': 'Dark', 'grid.finding': 'Findings: {names}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
+setMessages({ 'grid.range': '{from}–{to} of {total}', 'grid.empty': 'No images', 'tag.dark': 'Dark', 'issue.dark': 'Dark', 'grid.finding_one': 'Finding: {names}', 'grid.finding_other': 'Findings: {names}', 'lightbox.prev': 'Previous', 'lightbox.next': 'Next',
   'uniq.value': 'Uniqueness {value}', 'lightbox.uniqueness': 'Uniqueness', 'lightbox.uniqueness_help': '0 is almost the same as another image.', 'grid.value_edit': 'Edit {target}', 'gal.labels_n_one': '{n} annotation', 'gal.labels_n_other': '{n} annotations', 'grid.value_invalid': '{target} needs a number.' }, 'en');
 
 const images = (n) => Array.from({ length: n }, (_, i) => ({ id: `i${i}`, name: `img${i}.png`, issues: i === 0 ? ['dark'] : [] }));
