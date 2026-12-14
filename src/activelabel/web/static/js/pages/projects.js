@@ -13,7 +13,7 @@ import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
 import { projectsTable, refreshRow } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
-import { openPackageImport } from './package_import.js';
+import { newProjectMenu, openExample } from './new_project_menu.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 
 /** How many cards read their details at the same time. */
@@ -21,8 +21,8 @@ const DETAIL_READS = 3;
 
 export async function initProjects() {
   const root = document.getElementById('projects-root');
-  const importPackage = document.getElementById('import-package-btn');
-  if (importPackage) importPackage.addEventListener('click', () => openPackageImport());
+  const head = document.getElementById('new-project-slot');
+  if (head) fill(head, newProjectMenu());
   let list;
   try {
     list = await api('GET', '/projects');
@@ -34,18 +34,15 @@ export async function initProjects() {
   const projects = Array.isArray(list) ? list : (list && list.items) || [];
   if (!projects.length) {
     /* one primary on the page: the empty state's (the header's New project hides) */
-    const headNew = document.getElementById('new-project-link');
-    if (headNew) headNew.hidden = true;
+    if (head) head.hidden = true;
     fill(root,
       emptyState('images', { title: t('projects.empty_title'), text: t('projects.empty_text'), card: true },
-        el('a', { class: 'btn primary big', href: '/projects/new' }, t('projects.create_first')),
-        el('a', { class: 'btn big', href: '/projects/import' }, t('projects.import_first'))));
+        newProjectMenu(), el('button', { type: 'button', class: 'link-btn', onclick: () => openExample() }, t('projects.open_example'))));
     return;
   }
   const cards = projects.map((p) => [p, projectCard(p)]);
   const items = new Map(cards.map(([p, card]) => [p, el('li', null, card)]));
   const grid = el('ul', { class: 'project-grid' });
-  const newItem = el('li', null, newProjectCard());
   const status = el('p', { class: 'pl-status', role: 'status' });
   const none = el('div', { class: 'pl-none', hidden: true });
   const tableBox = el('div', { class: 'pt-panel' });
@@ -66,7 +63,7 @@ export async function initProjects() {
         projects: filtered, sort: state.tsort, detailsOf, onSort: (s) => { state.tsort = s; apply(); }, onDelete: deleteProject,
       }));
     } else {
-      fill(grid, ...sortProjects(filtered, state.sort).map((p) => items.get(p)), newItem);
+      fill(grid, ...sortProjects(filtered, state.sort).map((p) => items.get(p)));
     }
     toolbar.node.classList.toggle('is-list', list);
     status.textContent = t('projects.shown', { n: num(filtered.length), total: num(projects.length) });
@@ -286,12 +283,6 @@ function nextLink(href, steps) {
   return step
     ? el('a', { class: 'pc-next', href: `${href}#${step}` }, t('projects.next', { step: t(`step.${step}`) }), icon('chevron', 14))
     : el('span', { class: 'pc-next' });
-}
-
-/** The last card: a dashed one that makes a new project. */
-function newProjectCard() {
-  return el('a', { class: 'pc-new card', href: '/projects/new' },
-    icon('plus', 24), el('span', { class: 'pc-new-title' }, t('projects.new')), el('span', { class: 'muted' }, t('projects.new_hint')));
 }
 
 /**

@@ -61,10 +61,6 @@
 .pc-next { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--accent-text); font-weight: var(--weight-medium); text-decoration: none; }
 .pc-next .icon { transform: rotate(-90deg); }
 .pc-next:hover { text-decoration: underline; }
-.pc-new { display: grid; place-items: center; align-content: center; gap: var(--space-2); height: 100%; min-height: 300px; padding: var(--space-5); border: 1px dashed var(--border-strong); background: transparent; box-shadow: none; color: var(--text-secondary); text-align: center; text-decoration: none; }
-.pc-new:hover { border-color: var(--accent); color: var(--text-primary); }
-.pc-new .icon { color: var(--accent-text); }
-.pc-new-title { font-weight: var(--weight-semibold); color: var(--text-primary); }
 /* badge: 20 px, radius 4, neutral; the type badge is the round chip of a task type */
 .badge { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 7px; border-radius: var(--radius-xs); background: var(--bg-sunken); color: var(--text-secondary); border: 1px solid var(--border-subtle); font-size: var(--text-xs); font-weight: var(--weight-semibold); white-space: nowrap; }
 /* the type badge: the icon in the task colour and the name in the text colour, on a soft tint of the task
