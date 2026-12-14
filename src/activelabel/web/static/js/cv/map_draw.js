@@ -70,14 +70,14 @@ export function nameProblem(name, groups, id = '') {
  *   editing starts or ends.
  * @returns {{bar: HTMLElement, overlay: SVGSVGElement, start: () => void, edit: (group: DrawnGroup) => void,
  *   redraw: (group: DrawnGroup) => void, cancel: (why?: string) => void, active: () => boolean,
- *   allow: (on: boolean) => void, draft: () => Set<string>|null, guide: () => Set<string>|null,
+ *   allow: (on: boolean, reason?: string) => void, draft: () => Set<string>|null, guide: () => Set<string>|null,
  *   outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode (its buttons), the SVG to lay over
  *   the canvas, how to start a drawing, edit the outline of a group, draw it again and cancel any of them, whether one
- *   is on, whether one may start (not while the map is computed), the images inside the outline being drawn, the
+ *   is on, whether one may start (not while the map is computed; `reason` is the id of the text that says why not), the images inside the outline being drawn, the
  *   images of the group drawn again (its guide) and how to show the outlines of the groups.
  */
 export function drawTool(o) {
-  const dw = { o, mode: '', pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, from: null, group: null };
+  const dw = { o, mode: '', pts: /** @type {number[][]} */ ([]), aim: [0.5, 0.5], inside: /** @type {string[]} */ ([]), insideSet: null, allowed: true, reason: '', from: null, group: null };
   dw.api = { enter: (mode, label) => enter(dw, mode, label), cancel: (why, refocus) => cancel(dw, why, refocus), changed: () => { setInside(dw); paint(dw); }, paint: () => paint(dw) };
   dw.outlines = svg('g');
   dw.layer = svg('g', { class: 'sim-draft' });
@@ -100,10 +100,15 @@ export function drawTool(o) {
     edit: (group) => { if (!dw.mode && dw.allowed) startEdit(dw, group); },
     redraw: (group) => start(dw, group),
     guide: () => (dw.mode === 'draw' && dw.group ? new Set(dw.group.ids || []) : null),
-    allow: (on) => { dw.allowed = on; dw.drawBtn.disabled = !on && !dw.mode; },
+    allow: (on, reason = '') => { dw.allowed = on; dw.drawBtn.disabled = !on && !dw.mode; dw.reason = reason; describe(dw); },
     draft: () => (dw.mode ? dw.insideSet : null),
     outline: (groups, pickedId) => fill(dw.outlines, groupOutlines(groups.filter((g) => !dw.mode || g.id !== dw.group?.id), dw.mode ? '' : pickedId)),
   };
+}
+
+/** The button that starts a drawing names the text that says why it is off, while it is. */
+function describe(dw) {
+  if (dw.reason && !dw.allowed) dw.drawBtn.setAttribute('aria-describedby', dw.reason); else dw.drawBtn.removeAttribute('aria-describedby');
 }
 
 /** Starts drawing a new group (refused past the limit of groups or while the map is computed), or the outline of
@@ -149,6 +154,7 @@ function cancel(dw, why = '', refocus = true) {
   fill(dw.status);
   pressMode(dw, false);
   dw.drawBtn.disabled = !dw.allowed;
+  describe(dw);
   paint(dw);
   dw.o.onMode(false);
   if (why) toast(why, 'info', 6000);

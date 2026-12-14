@@ -3214,6 +3214,7 @@
   "groups.select": "Select",
   "groups.draw": "Draw group",
   "groups.mode": "Map mode",
+  "groups.draw_reason": "Compute the map to draw groups.",
   "groups.new": "New group",
   "groups.empty": "No drawn groups.",
   "groups.drawing": "Drawing a group",

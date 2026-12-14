@@ -247,3 +247,11 @@ test('#1290: an outdated group is drawn again or kept by its images from its row
     assert.deepEqual(seen.edited, ['g1']);
   } finally { globalThis.fetch = real; }
 });
+
+test('#1360: "New group" is off, with its reason, while no group can be drawn', () => {
+  const blocked = drawnList({ info: { ...INFO, drawn: [] }, onPick: () => {}, onNew: () => {}, limit: 50, blocked: 'why' });
+  const add = blocked.querySelector('.sim-new');
+  assert.equal(add.disabled, true);
+  assert.equal(add.getAttribute('aria-describedby'), 'why');
+  assert.equal(drawnList({ info: { ...INFO, drawn: [] }, onPick: () => {}, onNew: () => {}, limit: 50 }).querySelector('.sim-new').disabled, false);
+});

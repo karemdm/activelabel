@@ -3214,6 +3214,7 @@
   "groups.select": "Selecionar",
   "groups.draw": "Desenhar grupo",
   "groups.mode": "Modo do mapa",
+  "groups.draw_reason": "Calcule o mapa para desenhar grupos.",
   "groups.new": "Novo grupo",
   "groups.empty": "Nenhum grupo desenhado.",
   "groups.drawing": "Desenhando um grupo",
