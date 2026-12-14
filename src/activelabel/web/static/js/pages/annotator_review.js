@@ -1,0 +1,357 @@
+// @ts-check
+/* The review of pre-annotations in the full-screen annotator (#1422), at /projects/{id}/annotate?mode=review: the
+ * images a model labelled and nobody reviewed, with the same canvas, queue, class picker and saving as the labelling
+ * screen. A person accepts (the label loses its `model` and `score` and becomes ground truth), rejects, changes the
+ * class, moves the threshold, or accepts every prediction above a score in one step. Each decision is saved through
+ * PUT .../labels with the revision read (cv/annotator_session.js), so the image changes and stops being "not
+ * reviewed"; nothing is sent to CVAT. main.js starts it when the address has `mode=review`. */
+import { api } from '../shell/api.js';
+import { confirmDialog, openModal } from '../shell/dialogs.js';
+import { el, fill } from '../shell/dom.js';
+import { createHotkeys } from '../shell/hotkeys.js';
+import { t, tn } from '../shell/i18n.js';
+import { toastError } from '../shell/toast.js';
+import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
+import { createLabelCanvas } from '../cv/label_canvas.js';
+import { queueScope, scopeChoices, stepTo, withImage, withScope } from '../cv/annotator_queue.js';
+import { createSession } from '../cv/annotator_session.js';
+import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator_view.js';
+import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/review_queue.js';
+import { decisionBar, drawBoxes, predictionsPanel, reviewBar } from '../cv/review_view.js';
+import { loadTasks, message, scopeName } from './annotator.js';
+
+/** The project types the review draws: a class per image, or boxes. */
+const TYPES = ['classification', 'detection'];
+
+/**
+ * Asks for the queue of the review.
+ * @param {number} projectId The project.
+ * @param {{task: number|null, job: number|null}} scope The queue.
+ * @returns {Promise<{items: import('../cv/review_queue.js').ReviewItem[], models: string[], classes: string[], task: string}>} The answer.
+ */
+export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId, scope));
+
+/**
+ * Builds the screen and its state once the project and the queue are read.
+ * @param {HTMLElement} root The page root.
+ * @param {{id: number, name: string, classes: string[], task: string}} project The project.
+ * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
+ * @param {{task: number|null, job: number|null, image: string|null}} scope The queue asked for.
+ * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
+ * @param {string} back Where "Back" goes.
+ * @returns {object} The state of the screen.
+ */
+function build(root, project, review, scope, tasks, back) {
+  const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
+  a.session = makeSession(a);
+  a.canvas = createLabelCanvas({ onZoom: (zoom) => a.float.setZoom(zoom) });
+  a.picker = createClassPicker({ classes: project.classes, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
+  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
+  a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
+  a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
+  a.bar = reviewBar({ models: review.models, classes: project.classes, threshold: a.threshold, modeHref: withMode(location.href, false), onModel: (m) => { a.model = m; refresh(a); }, onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => acceptAll(a) });
+  a.decide = decisionBar({ onReject: () => decide(a, 'reject'), onChange: () => setChanging(a, !a.changing), onAccept: () => decide(a, 'accept') });
+  a.panel = predictionsPanel({ picker: a.picker.element, onSelect: (place) => { a.selected = place; draw(a); }, onAccept: (place) => decide(a, 'accept', { places: [place] }), onReject: (place) => decide(a, 'reject', { places: [place] }) });
+  a.notice = conflictNotice(() => reload(a));
+  a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), el('a', { class: 'btn primary', href: `/projects/${project.id}#annotations` }, t('review.end_back')));
+  a.meta = el('div', { class: 'annot-meta' });
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.decide.element, a.float.element, a.end);
+  root.removeAttribute('aria-busy');
+  root.classList.add('annot-review');
+  fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  a.float.setUndo(false);
+  refreshUnsent(a);
+  if (window.matchMedia?.('(max-width: 1279px)').matches) toggleQueue(a);
+  const first = scope.image ? a.items.findIndex((i) => i.id === scope.image) : -1;
+  go(a, first >= 0 ? first : 0);
+  return a;
+}
+
+/** Makes the saving of the project, told what to show. */
+function makeSession(a) {
+  return createSession({ projectId: a.project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
+}
+
+/** The predictions the model and class choices keep, for the counts. */
+const choiceOf = (a) => ({ model: a.model, label: a.label });
+
+/** Asks how many images changed here are not sent to CVAT, and shows the badge (hidden when it cannot be read). */
+async function refreshUnsent(a) {
+  const asked = (a.unsentAsked = (a.unsentAsked || 0) + 1);
+  try {
+    const data = await api('GET', `/projects/${a.project.id}/sync/cvat/unsent`);
+    if (asked === a.unsentAsked) a.top.setUnsent(data.linked ? data.count : null);
+  } catch {
+    if (asked === a.unsentAsked) a.top.setUnsent(null);
+  }
+}
+
+/** Redraws the counts of the bar, the queue and the progress. */
+function refresh(a) {
+  a.bar.setCounts(aboveCount(a.items, choiceOf(a), a.threshold));
+  drawQueue(a);
+  draw(a);
+}
+
+/** Redraws the queue list and the progress (images reviewed of the images the screen opened with). */
+function drawQueue(a) {
+  const reviewed = a.items.filter((i) => !i.predictions.length).length;
+  a.queue.render(a.items, rowsOf(a.items, a.filter), a.at, a.failed);
+  a.top.setProgress(a.at, a.items.length, reviewed);
+  a.float.setPosition(a.at, a.items.length);
+  a.bar.setCounts(aboveCount(a.items, choiceOf(a), a.threshold));
+}
+
+/** Draws the labels of the image now: the boxes, the list of predictions and what the decision bar can do. */
+function draw(a) {
+  const classes = a.project.classes;
+  a.panel.render(a.labels, classes, a.threshold, a.selected);
+  drawBoxes(a.canvas, a.labels, classes, a.threshold, a.selected);
+  a.decide.setEnabled(pendingIndexes(a.labels).length > 0);
+}
+
+/** Sets the threshold, keeps it in the browser and redraws. */
+function setThreshold(a, value) {
+  a.threshold = value;
+  a.bar.setThreshold(value);
+  localStorage.setItem(THRESHOLD_KEY, String(value));
+  refresh(a);
+}
+
+/** Shows or hides the class picker of "Change class". */
+function setChanging(a, on) {
+  a.changing = on && pendingIndexes(a.labels).length > 0;
+  a.panel.setChanging(a.changing);
+  if (a.changing) a.picker.focusSearch();
+}
+
+/** The address of the original of an image. */
+const fileOf = (a, id) => `/api/projects/${a.project.id}/images/${encodeURIComponent(id)}/file`;
+
+/** Shows the image at a place of the queue and reads its labels. */
+async function go(a, at) {
+  a.at = stepTo(at, 0, a.items.length);
+  a.end.hidden = true;
+  a.selected = null;
+  setChanging(a, false);
+  const item = a.items[a.at];
+  a.canvas.show({ thumb: `/api/projects/${a.project.id}/images/${encodeURIComponent(item.id)}/thumb`, src: fileOf(a, item.id), alt: item.name, width: item.width, height: item.height });
+  const next = a.items[a.at + 1];
+  if (next) a.canvas.preload(fileOf(a, next.id));
+  a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
+  a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
+  history.replaceState(null, '', withImage(location.href, item.id));
+  a.labels = [];
+  drawQueue(a);
+  try {
+    const data = await a.session.read(item.id);
+    if (a.items[a.at] === item) { a.labels = data.labels; draw(a); }
+  } catch (err) {
+    toastError(err);
+  }
+}
+
+/** Goes to the first, previous, next or last image. */
+function goBy(a, where) {
+  const to = { first: 0, prev: a.at - 1, next: a.at + 1, last: a.items.length - 1 }[where];
+  if (to !== a.at && to >= 0 && to < a.items.length) go(a, to);
+}
+
+/**
+ * Accepts or rejects predictions of the image now: the selected one, the ones given, or every one that waits. The
+ * image is saved at once; when nothing waits in it any more the screen goes on to the next image that waits.
+ * @param {object} a The state.
+ * @param {'accept'|'reject'} kind What to do.
+ * @param {{places?: number[], label?: string|null}} [how] The places of the labels (default: the selected one, else all
+ *   that wait) and the class to give.
+ */
+async function decide(a, kind, { places, label = null } = {}) {
+  const item = a.items[a.at];
+  if (!item || !a.labels.length) return;
+  const waiting = pendingIndexes(a.labels);
+  const chosen = places ?? (a.selected !== null && waiting.includes(a.selected) ? [a.selected] : waiting);
+  if (!chosen.length) return;
+  const single = a.project.task === 'classification';
+  const labels = kind === 'accept' ? acceptLabels(a.labels, chosen, { label, single }) : rejectLabels(a.labels, chosen);
+  if (label) { rememberClass(String(a.project.id), label); a.picker.setRecent(readRecent(String(a.project.id))); }
+  a.labels = labels;
+  a.selected = null;
+  setChanging(a, false);
+  draw(a);
+  const ok = a.session.save(item.id, labels);
+  const left = pendingIndexes(labels).length;
+  item.predictions = predictionsOf(labels);
+  if (left === 0) await advance(a);
+  else drawQueue(a);
+  await ok;
+}
+
+/** Goes to the next image that waits, or says the queue is done. */
+async function advance(a) {
+  const at = nextPending(a.items, a.at);
+  if (at >= 0) await go(a, at);
+  else { drawQueue(a); a.end.hidden = false; }
+}
+
+/** The class picked while "Change class" is on: the predictions in question are accepted with that class. */
+function changeTo(a, name) {
+  if (a.changing) decide(a, 'accept', { label: name });
+}
+
+/** Asks, then accepts every prediction above the threshold in the queue (the model and class chosen), in one step. */
+async function acceptAll(a) {
+  const count = aboveCount(a.items, choiceOf(a), a.threshold);
+  if (!count) return;
+  const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: count, score: a.threshold }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
+  if (!ok) return;
+  try {
+    const body = { min_score: a.threshold, task: a.scope.task, job: a.scope.job, model: a.model || null, label: a.label || null };
+    const done = await api('POST', `/projects/${a.project.id}/review/accept`, { json: body });
+    if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
+    await reloadQueue(a, a.scope);
+  } catch (err) {
+    toastError(err);
+  }
+}
+
+/** Reads the queue again (after a step done on the server), with a new saving so the revisions are read afresh. */
+async function reloadQueue(a, scope) {
+  const review = await loadReview(a.project.id, scope);
+  a.session = makeSession(a);
+  a.float.setUndo(false);
+  a.scope = scope;
+  a.items = review.items;
+  a.failed.clear();
+  a.top.setScope(scope);
+  refreshUnsent(a);
+  if (!a.items.length) { a.labels = []; a.canvas.clear(); draw(a); drawQueue(a); a.end.hidden = false; return; }
+  await go(a, 0);
+}
+
+/** Reads the queue of another task or job and shows it in place. */
+async function switchScope(a, scope) {
+  try {
+    const review = await loadReview(a.project.id, scope);
+    if (!review.items.length) {
+      a.top.setScope(a.scope);
+      toastError(new Error(t('review.empty')));
+      return;
+    }
+    history.replaceState(null, '', withScope(location.href, scope));
+    await reloadQueue(a, scope);
+  } catch (err) {
+    a.top.setScope(a.scope);
+    toastError(err);
+  }
+}
+
+/** Keeps what the server saved: the image's predictions and the progress follow it. */
+function onSaved(a, id, data) {
+  const item = a.items.find((i) => i.id === id);
+  if (item) item.predictions = predictionsOf(data.labels);
+  a.failed.delete(id);
+  refreshUnsent(a);
+  if (a.items[a.at]?.id === id) { a.labels = data.labels; draw(a); }
+  a.float.setUndo(a.session.canUndo());
+  drawQueue(a);
+}
+
+/** Shows the save state; a conflict shows the notice, a failure marks the image in the queue. */
+function onState(a, state, id) {
+  a.top.setSave(state);
+  a.notice.hidden = state !== 'conflict';
+  a.conflictId = state === 'conflict' ? id : null;
+  if (state === 'failed' && id) { a.failed.add(id); drawQueue(a); }
+}
+
+/** Reads again the image of a conflict and shows its labels as they are now. */
+async function reload(a) {
+  const id = a.conflictId;
+  if (!id) return;
+  try {
+    const data = await a.session.read(id, true);
+    const at = a.items.findIndex((i) => i.id === id);
+    if (at >= 0) onSaved(a, id, data);
+    if (at >= 0 && at !== a.at) go(a, at);
+  } catch (err) {
+    toastError(err);
+  }
+}
+
+/** Undo or redo the last change, and show its image. */
+async function travel(a, way) {
+  const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
+  if (!id) return;
+  const at = a.items.findIndex((i) => i.id === id);
+  if (at >= 0 && at !== a.at) go(a, at);
+}
+
+/** Shows or hides the queue column. */
+function toggleQueue(a) {
+  const open = a.queue.element.hidden;
+  a.queue.element.hidden = !open;
+  a.top.setQueueOpen(open);
+}
+
+/** Opens the list of shortcuts. */
+function openHelp(a) {
+  const dialog = helpDialog(a.keys.list());
+  document.body.append(dialog);
+  openModal(dialog);
+}
+
+/**
+ * The shortcuts of the review.
+ * @param {object} a The state of the screen.
+ * @returns {ReturnType<typeof createHotkeys>} The shortcuts, active.
+ */
+export function reviewKeys(a) {
+  const keys = createHotkeys();
+  keys.register('annotator', [
+    { id: 'review.accept', codes: ['Enter'], label: 'Enter', description: () => t('review.accept'), handler: () => decide(a, 'accept') },
+    { id: 'review.reject', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('review.reject'), handler: () => decide(a, 'reject') },
+    { id: 'review.change', codes: ['KeyC'], label: 'C', description: () => t('review.change'), handler: () => setChanging(a, !a.changing) },
+    { id: 'annotator.next', codes: ['ArrowRight', 'KeyD'], repeat: true, label: '→ / D', description: () => t('annotator.next'), handler: () => goBy(a, 'next') },
+    { id: 'annotator.prev', codes: ['ArrowLeft', 'KeyA'], repeat: true, label: '← / A', description: () => t('annotator.prev'), handler: () => goBy(a, 'prev') },
+    { id: 'annotator.undo', codes: ['KeyZ'], mod: true, description: () => t('annotator.undo'), handler: () => travel(a, 'undo') },
+    { id: 'annotator.redo', codes: ['KeyZ'], mod: true, shift: true, description: () => t('annotator.redo'), handler: () => travel(a, 'redo') },
+    { id: 'annotator.fit', codes: ['KeyF'], description: () => t('annotator.fit'), handler: () => a.canvas.fit() },
+    { id: 'annotator.zoom_in', codes: ['Equal', 'NumpadAdd'], byKey: true, label: '+', description: () => t('annotator.zoom_in'), handler: () => a.canvas.zoomBy(1) },
+    { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
+    { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
+  ]);
+  keys.activate('annotator');
+  return keys;
+}
+
+/**
+ * Starts the review page: reads the project and the queue, then builds the screen.
+ * @returns {Promise<object|null>} The state of the screen (its `keys` stop with `destroy()`), or null when a message
+ *   took its place.
+ */
+export async function initReview() {
+  const root = document.getElementById('annotator-root');
+  if (!root) return null;
+  const projectId = Number(root.dataset.projectId);
+  const back = `/projects/${projectId}#annotations`;
+  const scope = queueScope(location.search);
+  try {
+    const project = await api('GET', `/projects/${projectId}`);
+    if (!TYPES.includes(project.task)) {
+      message(root, t('review.only_types'), back);
+      return null;
+    }
+    const review = await loadReview(projectId, scope);
+    if (!review.items.length) {
+      message(root, t('review.empty'), back);
+      return null;
+    }
+    const tasks = await loadTasks(projectId);
+    const a = build(root, project, review, scope, tasks, back);
+    a.keys = reviewKeys(a);
+    return a;
+  } catch (err) {
+    message(root, /** @type {Error} */ (err).message || t('common.load_failed'), back);
+    return null;
+  }
+}

@@ -1,0 +1,112 @@
+"""HTTP API of the review of pre-annotations inside ActiveLabel (see ``annotations.review``)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from activelabel.annotations import review
+from activelabel.core.errors import CodedError
+from activelabel.labels.model import load_annotations_readonly
+from activelabel.web.api.data.labels_bulk import filtered_ids
+from activelabel.web.core.api_common import STATE
+from activelabel.web.core.errors import bad_request
+from activelabel.web.core.state import AppState
+
+router = APIRouter()  # included by the labels router, which carries the /api prefix
+
+
+class AcceptBody(BaseModel):
+    """Body of POST ``/projects/{id}/review/accept``.
+
+    Attributes:
+        min_score: the lowest score accepted (0 to 1).
+        task: only the images of this task.
+        job: with ``task``: only this job.
+        model: only the pre-annotations of this model.
+        label: only this class.
+    """
+
+    min_score: float = Field(ge=0, le=1)
+    task: int | None = None
+    job: int | None = None
+    model: str | None = None
+    label: str | None = None
+
+
+def _scope(task: int | None, job: int | None) -> dict[str, Any]:
+    """The image-list filter of a task and job.
+
+    Args:
+        task: the task or None.
+        job: the job or None.
+
+    Returns:
+        The filter for :func:`filtered_ids`.
+    """
+    return {k: v for k, v in (("task", task), ("job", job)) if v is not None}
+
+
+@router.get("/projects/{project_id}/review")
+def get_review(
+    project_id: int, task: int | None = None, job: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
+    """The active images of a scope that still have pre-annotations, with each one's predictions.
+
+    Args:
+        project_id: Id of the project.
+        task: Only the images of this task.
+        job: With ``task``: only this job.
+        state: The shared state of the application.
+
+    Returns:
+        ``{items, models, classes, task}``: ``items`` are ``{id, name, width, height, predictions, classes}``
+        in the order of the scope (``predictions``: ``{index, label, score, model}``), ``models`` the models
+        that made them, ``classes`` those of the project, ``task`` the project type.
+    """
+    project = state.project(project_id)
+    ids = filtered_ids(state, project_id, _scope(task, job))
+    found = load_annotations_readonly(state.store.dir(project_id))
+    images = found.images if found else {}
+    records = {r.id: r for r in state.manifest(project_id).all_readonly()}
+    items = []
+    for image_id in ids:
+        item = review.queue_item(image_id, images.get(image_id, []))
+        if item and image_id in records:
+            record = records[image_id]
+            items.append({**item, "name": record.name, "width": record.width, "height": record.height})
+    models = sorted({p["model"] for i in items for p in i["predictions"] if p["model"]})
+    return {"items": items, "models": models, "classes": list(project.classes), "task": project.task.value}
+
+
+@router.post("/projects/{project_id}/review/accept")
+def post_accept(project_id: int, body: AcceptBody, state: AppState = STATE) -> dict[str, Any]:
+    """Accept every pre-annotation of a scope with a score of at least ``min_score``.
+
+    Args:
+        project_id: Id of the project.
+        body: The lowest score and the scope (task, job, model, class).
+        state: The shared state of the application.
+
+    Returns:
+        ``{images, labels, skipped, backup}``: images written, pre-annotations accepted, the images left
+        alone with their reason and the safety copy made.
+
+    Raises:
+        ApiError: 400 for a refusal of :func:`activelabel.annotations.review.accept_above`.
+    """
+    state.project(project_id)
+    ids = filtered_ids(state, project_id, _scope(body.task, body.job))
+    state.busy(project_id)
+    try:
+        result = review.accept_above(state.store, project_id, ids, body.min_score, body.model, body.label)
+    except CodedError as exc:
+        raise bad_request(exc) from None
+    return {
+        "images": result.images,
+        "labels": result.labels,
+        "skipped": result.skipped,
+        "backup": result.backup,
+    }

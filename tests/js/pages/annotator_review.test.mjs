@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate?mode=review' });
+class FakeImage { addEventListener() {} }
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, KeyboardEvent: window.KeyboardEvent,
+  history: window.history, location: window.location, localStorage: window.localStorage, Image: FakeImage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { initReview, loadReview } = await import('../../../src/activelabel/web/static/js/pages/annotator_review.js');
+
+setMessages({
+  'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
+  'review.only_types': 'Classification and detection only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
+  'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text': '{n} at {score}',
+  'review.confirm': 'Accept', 'common.cancel': 'Cancel',
+}, 'en');
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close(value) { this.returnValue = value ?? ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const BOX = [0.1, 0.1, 0.3, 0.3];
+const guess = (label, score) => ({ label, bbox: BOX, score, model: 'm1' });
+
+/** A stand-in server: the project, the review queue, the labels of each image (PUT checks the revision) and the batch accept. */
+function serve(task = 'detection') {
+  const calls = [];
+  const labels = { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
+  const queue = () => Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.model)).map(([id, d]) => ({
+    id, name: `${id}.png`, width: 40, height: 30, classes: [],
+    predictions: d.labels.flatMap((l, index) => (l.model ? [{ index, label: l.label, score: l.score, model: l.model }] : [])),
+  }));
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method || 'GET';
+    calls.push(`${method} ${url}`);
+    let body = {};
+    if (url.startsWith('/api/projects/5/review/accept')) {
+      const sent = JSON.parse(options.body);
+      calls.push(`BODY ${JSON.stringify(sent)}`);
+      for (const d of Object.values(labels)) d.labels = d.labels.map((l) => (l.score >= sent.min_score ? { label: l.label, bbox: l.bbox } : l)), d.revision += '+';
+      body = { images: 1, labels: 1, skipped: [], backup: 'x' };
+    } else if (url.startsWith('/api/projects/5/review')) body = { items: queue(), models: ['m1'], classes: ['cat', 'dog'], task };
+    else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks: [] };
+    else if (url === '/api/projects/5') body = { id: 5, name: 'Pets', task, classes: ['cat', 'dog'] };
+    else if (url === '/api/projects/5/sync/cvat/unsent') body = { linked: false, count: 0 };
+    else if (url.endsWith('/labels')) {
+      const id = url.split('/')[5];
+      if (method === 'PUT') {
+        const sent = JSON.parse(options.body);
+        if (sent.revision !== labels[id].revision) return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'labels_changed', detail: 'changed' }) };
+        labels[id] = { labels: sent.labels, revision: `${labels[id].revision}+` };
+      }
+      body = labels[id];
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  return { calls, labels };
+}
+
+const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true, ...extra }));
+const mount = () => {
+  history.replaceState(null, '', '/projects/5/annotate?mode=review');
+  document.body.innerHTML = '<div id="annotator-root" data-project-id="5"></div><div id="toasts"></div>';
+  return document.getElementById('annotator-root');
+};
+
+test('#1422: Enter accepts: model and score are cleared through PUT with the revision, the count falls and the next image opens', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 2.*0 reviewed/);
+  assert.equal(root.querySelectorAll('.review-box.is-prediction').length, 1);
+  press('Enter');
+  await settle();
+  assert.deepEqual(server.labels.a, { labels: [{ label: 'cat', bbox: BOX, score: null, model: null }], revision: 'r0+' });
+  assert.ok(server.calls.includes('PUT /api/projects/5/images/a/labels'));
+  assert.match(root.querySelector('.annot-progress').textContent, /2 \/ 2.*1 reviewed/);
+  assert.match(location.search, /image=b/);
+  assert.equal(server.calls.filter((c) => c.includes('cvat') && !c.startsWith('GET ')).length, 0, 'nothing is sent to CVAT');
+  screen.keys.destroy();
+});
+
+test('#1422: Delete rejects a prediction (it is removed), and at the end of the queue the screen says so', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  press('ArrowRight');
+  await settle();
+  press('Delete');
+  await settle();
+  assert.deepEqual(server.labels.b.labels, []);
+  assert.equal(root.querySelector('.review-end').hidden, false);
+  assert.match(root.querySelector('.review-end').textContent, /Nothing more to review/);
+  screen.keys.destroy();
+});
+
+test('#1422: Change class accepts the prediction with the class picked', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  press('KeyC');
+  assert.equal(root.querySelector('.review-picker').hidden, false);
+  root.querySelector('.picker-option[data-name="dog"]').click();
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: BOX, score: null, model: null }]);
+  screen.keys.destroy();
+});
+
+test('#1422: the threshold moves the count, and "accept all above" asks the server for exactly that score', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  assert.match(root.querySelector('.review-all').textContent, /Accept all above 0\.8 \(1\)/);
+  const slider = root.querySelector('.review-slider');
+  slider.value = '0.3';
+  slider.dispatchEvent(new window.Event('input'));
+  assert.match(root.querySelector('.review-all').textContent, /\(2\)/);
+  slider.value = '0.8';
+  slider.dispatchEvent(new window.Event('input'));
+  root.querySelector('.review-all').click();
+  await settle();
+  document.querySelector('dialog').close('ok');
+  await settle();
+  assert.ok(server.calls.includes('BODY {"min_score":0.8,"task":null,"job":null,"model":null,"label":null}'));
+  assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 1.*0 reviewed/);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX }]);
+  screen.keys.destroy();
+});
+
+test('#1422: other project types get a message, and the queue address carries the scope', async () => {
+  serve('keypoints');
+  const root = mount();
+  assert.equal(await initReview(), null);
+  assert.match(root.textContent, /Classification and detection only/);
+  serve();
+  assert.equal(typeof (await loadReview(5, { task: 2, job: null })).items.length, 'number');
+});

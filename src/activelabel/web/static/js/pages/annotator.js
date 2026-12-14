@@ -41,7 +41,7 @@ export async function loadQueue(projectId, scope) {
  * @param {number} projectId The project.
  * @returns {Promise<import('../cv/annotator_queue.js').ScopeTask[]>} The tasks.
  */
-async function loadTasks(projectId) {
+export async function loadTasks(projectId) {
   try {
     return (await api('GET', `/projects/${projectId}/tasks?remote_state=false`)).tasks || [];
   } catch {
@@ -66,7 +66,7 @@ export function scopeName(scope) {
  * @param {string} text The message.
  * @param {string} back Where "Back" goes.
  */
-function message(root, text, back) {
+export function message(root, text, back) {
   root.removeAttribute('aria-busy');
   fill(root, el('div', { class: 'annot-message' }, el('p', {}, text), el('a', { class: 'btn', href: back }, t('annotator.back'))));
 }
