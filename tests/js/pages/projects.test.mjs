@@ -16,7 +16,7 @@ setMessages({
   'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation', 'step.datasets': 'Data split',
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
-  'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
+  'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
   'projects.all': 'All', 'projects.shown': '{n} of {total} projects', 'projects.stat_projects': 'Projects', 'projects.stat_annotated': 'Annotated images',
 }, 'en');
 
@@ -230,6 +230,12 @@ test('#862: a running job shows its state, its project step and its progress; a 
   assert.equal(waiting.querySelector('.status-badge').textContent, 'Waiting');
   assert.equal(waiting.querySelector('a').getAttribute('href'), '/projects/3#curation');
   assert.equal(waiting.querySelector('[role="progressbar"]'), null);
+});
+
+test('#1377: a job of a deleted project has no link and says it was deleted', () => {
+  const row = jobRow({ id: 'c', project_id: 9, project_name: '', kind: 'training', status: 'running', done: 0, total: 0 });
+  assert.equal(row.querySelector('a'), null);
+  assert.match(row.textContent, /\(deleted\)/);
 });
 
 test('#862: below the list, the running jobs follow the reads of the sidebar queue, and the recent activity', async () => {

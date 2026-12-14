@@ -138,12 +138,15 @@ function jobsPanel() {
 export function jobRow(row) {
   const name = tr(`job.kind.${row.kind}`, row.kind);
   const running = row.status === 'running';
-  const href = row.project_id ? `/projects/${row.project_id}#${STEP_OF[row.kind] || 'images'}` : null;
+  /* the queue gives an empty project_name for a project that no longer exists: no link to it */
+  const gone = Boolean(row.project_id) && !row.project_name;
+  const href = row.project_id && !gone ? `/projects/${row.project_id}#${STEP_OF[row.kind] || 'images'}` : null;
   return el('li', { class: `pl-job st-${row.status}`, 'data-job': row.id },
     el('div', { class: 'pl-job-top' },
       statusBadge(row.status, running ? t('queue.running') : t('queue.waiting')),
       el('strong', null, name),
-      href ? el('a', { href }, row.project_name || `#${row.project_id}`) : null),
+      href ? el('a', { href }, row.project_name) : null,
+      gone ? el('span', { class: 'muted' }, t('projects.job_project_deleted')) : null),
     running
       ? el('div', { class: 'pl-job-progress' }, progressBar(row.done, row.total, name), row.total ? el('span', { class: 'muted small' }, `${num(row.done)} / ${num(row.total)}`) : null)
       : null);
