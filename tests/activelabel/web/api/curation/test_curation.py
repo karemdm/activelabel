@@ -285,6 +285,22 @@ def test_the_counts_of_the_tiles_come_from_the_saved_analyses_without_their_scor
     assert (counts["low_uniqueness"], counts["suspicious_annotations"]) == (1, 1)
 
 
+def test_suspicious_annotations_count_issues_and_missing_objects_like_the_label_check(tmp_path):
+    client, state, (first, second, alone) = duplicate_project(tmp_path)
+    write_json(
+        mistakenness_job.store(state.store.dir(1)).path,
+        {
+            "status": "done",
+            "scores": {
+                first: {"mistakenness": 0.1, "missing": 1},
+                second: {"mistakenness": 0.1, "issue": "wrong_class"},
+                alone: {"mistakenness": 0.1, "missing": 0, "spurious": 0},
+            },
+        },
+    )
+    assert client.get("/api/projects/1/curation").json()["counts"]["suspicious_annotations"] == 2
+
+
 def test_the_overview_lists_the_band_of_similar_images(tmp_path):
     client, state, (first, second, alone) = duplicate_project(tmp_path)
     assert client.get("/api/projects/1/curation").json()["similar"] == {"groups": [], "skipped": 0}
