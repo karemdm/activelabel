@@ -1,0 +1,225 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { EXPLORE_TABS, explorePanel, exploreQuery } = await import('../../../src/activelabel/web/static/js/cv/explore.js');
+
+setMessages({ 'step.explore': 'Explore' }, 'en');
+
+/** The tabs of a step, as the stepper makes them: every pane in one node; the ids shown and the selected one are kept. */
+const SECTIONS = { ids: [], selected: [], counts: {} };
+function tabsView(key, label, tabs) {
+  SECTIONS.ids = tabs.map((x) => x.id);
+  const node = document.createElement('div');
+  tabs.forEach((x) => node.append(...x.nodes));
+  return { node, select: (id) => SECTIONS.selected.push(id), setCount: (id, n) => { SECTIONS.counts[id] = n; }, hide: () => {}, current: () => 'map' };
+}
+
+test('#1397: the step has the four tabs of the map, map first, and its grid query', () => {
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  assert.equal(panel.node.id, 'panel-explore');
+  assert.deepEqual(SECTIONS.ids, EXPLORE_TABS);
+  assert.deepEqual(EXPLORE_TABS, ['map', 'search', 'similar', 'uniqueness']);
+  const base = { similar: null, textFilter: null, uniqueness: { sort: 'uniqueness_desc', uniqueBelow: null }, scope: 'all', task: null };
+  assert.equal(exploreQuery(base).sort, 'uniqueness_desc');
+  assert.equal(exploreQuery(base).status, 'active');
+  assert.equal(exploreQuery({ ...base, similar: { id: 'i0' } }).similar, 'i0');
+  assert.deepEqual(exploreQuery({ ...base, similar: { pair: { border: ['a', 'b'] } } }).ids, ['a', 'b']);
+  assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).textQuery, 'cat');
+  assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).sort, undefined, 'a search keeps its own order');
+});
+
+test('#1397: the map is read once for every step that asks, and a map that appears tells them and the sidebar', async () => {
+  let stepper = 0;
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => { stepper += 1; }, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    if (path === '/api/projects/6/curation/similarity/clustering') asked.push(path);   // the first read of each load
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : BODIES[path] || {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const told = [];
+  panel.onMap(() => told.push(panel.mapReady()));
+  try {
+    assert.equal(panel.mapRead(), false);
+    await Promise.all([panel.loadMap(), panel.loadMap()]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(asked.length, 1, 'two steps asking at once read it once');
+    assert.equal(panel.mapRead(), true);
+    assert.equal(panel.mapReady(), true);
+    assert.ok(told.includes(true));
+    assert.deepEqual(ctx.map, { ready: true, clusters: 1 });
+    assert.ok(stepper > 0, 'the sidebar shows the map');
+    assert.equal(panel.points().ids.length, 3);
+    await panel.loadMap(true);
+    assert.equal(asked.length, 2, 'a refresh asks again');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+
+const BODIES = {
+  '/api/projects/6/curation': { totals: { measured: 0 }, issue_ids: {}, thresholds: {} },
+  '/api/projects/6/curation/uniqueness': { status: 'done', scored: 2, missing: 0, outdated: false },
+  '/api/projects/6/curation/similarity': { status: 'done', method: 'tsne', groups: [{ group: 0, size: 1, typical: 'a' }], points_count: 3, points_version: 'v1', points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0, 1], [1, 1]], group: [0, -1, -1] } },
+  '/api/projects/6/curation/similarity/clustering': { status: 'done', method: 'hdbscan', min_size: 5, noise: 2 },
+  '/api/projects/6/curation/similarity/requirements': { packages: [], missing: [], install_needed: false, devices: ['auto'], images: 9, min_images: 5 },
+};
+
+test('#667, #1288: the grid of Explore sorts and filters the grid by uniqueness and by the scope of the map', async () => {
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const gridAsks = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const [path, query] = url.split('?');
+    if (path.endsWith('/images')) gridAsks.push(Object.fromEntries(new URLSearchParams(query)));
+    const body = path.endsWith('/images') ? { total: 0, items: [] } : BODIES[path] || {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+  try {
+    await panel.mount();
+    await wait();
+    const last = () => gridAsks.at(-1);
+    assert.equal(last().sort, undefined);
+    assert.equal(last().group, undefined);
+    assert.ok(panel.node.querySelector('.uniq'));
+    assert.equal(panel.node.querySelector('.uniq-controls').hidden, false);
+
+    const select = panel.node.querySelector('#uniq-sort');
+    select.value = 'uniqueness_desc';
+    select.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.equal(last().sort, 'uniqueness_desc');
+
+    const below = panel.node.querySelector('#uniq-below');
+    below.value = '0.4';
+    panel.node.querySelector('.uniq-below').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await wait();
+    assert.equal(last().unique_below, '0.4');
+    assert.equal(last().sort, 'uniqueness_desc');
+
+    const scope = panel.node.querySelector('#cur-scope');
+    assert.ok(scope, 'the map has clusters: the scope is offered');
+    assert.deepEqual([...scope.options].map((o) => o.value), ['all', 'cluster:0', 'none']);
+    scope.value = 'none';
+    scope.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.equal(last().group, '-1');
+    assert.equal(last().sort, 'uniqueness_desc');   // the scope combines with the other filters
+    assert.ok(panel.node.querySelector('.cur-scope .filter-chip'));
+    const bar = panel.node.querySelector('.sim-tools #sim-scope');
+    assert.equal(bar.value, 'none', 'the bar of the map shows the same scope');
+    bar.value = 'cluster:0';
+    bar.dispatchEvent(new window.Event('change'));
+    await wait();
+    assert.equal(last().group, '0');
+    assert.equal(panel.node.querySelector('#cur-scope').value, 'cluster:0');
+    panel.node.querySelector('.cur-scope .chip-x').click();
+    await wait();
+    assert.equal(panel.node.querySelector('.cur-scope .filter-chip'), null);
+    assert.equal(last().group, undefined);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
+test('#613: "Show similar" filters the grid by the image and "Show all" clears it', async () => {
+  setMessages({ 'cur.similar_to': 'Similar to {name}', 'cur.similar_clear': 'Show all', 'lightbox.similar': 'Show similar' }, 'en');
+  const ctx = { project: { id: 6, counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
+  const page = { ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView };
+  const panel = explorePanel(page);
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  const map = { status: 'done', points_count: 2, points_version: 'v1', points: { ids: ['i0', 'i1'], xy: [[0, 0], [1, 1]], group: [0, 0] }, groups: [] };
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    let body = { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    if (url.includes('/images')) body = { total: 2, items: [{ id: 'i0', name: 'a.png', status: 'active' }, { id: 'i1', name: 'b.png', status: 'active' }] };
+    else if (url.includes('/similarity/requirements')) body = { images: 2, min_images: 2, devices: ['auto'] };
+    else if (url.includes('/similarity')) body = map;
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    panel.node.querySelector('.thumb-btn').click();
+    const button = document.querySelector('dialog.lightbox [data-action="similar"]');
+    assert.ok(button, 'with a map the lightbox offers Show similar');
+    asked.length = 0;
+    button.click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(asked.some((u) => u.includes('similar_to=i0')));
+    const line = panel.node.querySelector('.similar-line');
+    assert.equal(line.hidden, false);
+    assert.match(line.textContent, /Similar to a\.png/);
+    asked.length = 0;
+    [...line.querySelectorAll('button')].find((b) => b.textContent === 'Show all').click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(line.hidden, true);
+    assert.ok(asked.some((u) => u.includes('/images') && !u.includes('similar_to')));
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
+
+test('#969: a classification project lists its confused class pairs; a pair shows its border in the grid, in order', async () => {
+  setMessages({ 'cpair.border_of': 'Border {a}/{b}: {n}', 'cpair.show': 'Show border', 'cur.similar_clear': 'Show all' }, 'en');
+  const ctx = { project: { id: 6, task: 'classification', counts: { active: 2 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const asked = [];
+  const real = globalThis.fetch;
+  const pairs = { ready: true, images: 2, classes: 2, pairs: [{ a: 'cat', b: 'lynx', size_a: 1, size_b: 1, count_ab: 1, count_ba: 1, share_ab: 1, share_ba: 1, share: 1, centroid: 0.9, border: ['i1', 'i0'] }] };
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    let body = { totals: { measured: 0 }, issue_ids: {}, thresholds: {} };
+    if (url.includes('/images')) body = { total: 2, items: [{ id: 'i1', name: 'b.png', status: 'active' }, { id: 'i0', name: 'a.png', status: 'active' }] };
+    else if (url.includes('/class-pairs')) body = pairs;
+    else if (url.includes('/similarity/requirements')) body = { images: 2, min_images: 2, devices: ['auto'] };
+    else if (url.includes('/similarity')) body = {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const block = panel.node.querySelector('.cpair');
+    assert.equal(block.hidden, false);
+    asked.length = 0;
+    [...block.querySelectorAll('button')].find((b) => b.textContent === 'Show border').click();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(asked.some((u) => u.includes('ids=i1%2Ci0') || u.includes('ids=i1,i0')));
+    const line = panel.node.querySelector('.similar-line');
+    assert.equal(line.hidden, false);
+    assert.match(line.textContent, /Border cat\/lynx: 2/);
+    [...line.querySelectorAll('button')].find((b) => b.textContent === 'Show all').click();
+    assert.equal(line.hidden, true);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+  const other = explorePanel({ ctx: { ...ctx, project: { id: 6, task: 'detection', counts: {} } }, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => '{}' });
+  try { await other.mount(); } finally { globalThis.fetch = real; }
+  assert.equal(other.node.querySelector('.cpair').hidden, true);
+});

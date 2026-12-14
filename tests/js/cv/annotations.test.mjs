@@ -271,7 +271,7 @@ function summaryPage(selected) {
 }
 
 test('#336: pre-annotations waiting for review are the summary\'s one primary action, and the tile opens them too', async () => {
-  setMessages({ 'ann.review_n_other': 'Review {n} pre-annotated images', 'ann.tile_review_open': 'To review: {n}. Opens the Pre-annotate tab', 'next.go': 'Go to {step}', 'step.curation': 'Curation' }, 'en');
+  setMessages({ 'ann.review_n_other': 'Review {n} pre-annotated images', 'ann.tile_review_open': 'To review: {n}. Opens the Pre-annotate tab', 'next.go': 'Go to {step}', 'step.datasets': 'Datasets' }, 'en');
   const selected = [];
   const real = globalThis.fetch;
   let waiting = 23;
@@ -295,14 +295,14 @@ test('#336: pre-annotations waiting for review are the summary\'s one primary ac
     tile.click();
     assert.deepEqual(selected.filter((x) => x === 'preannotate').length, 2);
     assert.equal(panel.node.querySelector('[data-act="next-step"]'), null, 'the review comes first');
-    waiting = 0;   // nothing to review: the way on to Curation, outlined
+    waiting = 0;   // nothing to review: the way on to Datasets, outlined
     panel.refresh();
     await new Promise((resolve) => setTimeout(resolve, 40));
     const next = panel.node.querySelector('[data-act="next-step"]');
     assert.ok(next && !next.classList.contains('primary'));
-    assert.match(next.textContent, /Go to Curation/);
+    assert.match(next.textContent, /Go to Datasets/);
     next.click();
-    assert.ok(selected.includes('step:curation'));
+    assert.ok(selected.includes('step:datasets'));
     panel.node.remove();
   } finally {
     globalThis.fetch = real;
@@ -310,7 +310,7 @@ test('#336: pre-annotations waiting for review are the summary\'s one primary ac
 });
 
 test('the class bars of the summary take each class\'s colour, and the next step comes after them', async () => {
-  setMessages({ 'next.go': 'Go to {step}', 'step.curation': 'Curation' }, 'en');
+  setMessages({ 'next.go': 'Go to {step}', 'step.datasets': 'Datasets' }, 'en');
   const real = globalThis.fetch;
   globalThis.fetch = async (url) => {
     const body = String(url).endsWith('/annotations') ? { labels_per_class: { car: 40, bus: 10, cat: 0 }, labels_total: 50, images_annotated: 20 } : {};

@@ -1,6 +1,6 @@
 // @ts-check
 /* The overview of a project (#861): what the project holds (images, tasks, classes, last change), the one way
- * on ("Continue: <step>", or "Add images" while it is empty) and its six steps in two groups, each with its
+ * on ("Continue: <step>", or "Add images" while it is empty) and its seven steps in three groups, each with its
  * state, its number and its summary, leading to the step. It reads nothing of its own: it draws what the page
  * already knows (the project and the counts of versions, trainings and models) and follows each redraw of the
  * steps in the sidebar. Below the steps, the health and curation cards read GET /projects/{id}/summary once
@@ -8,15 +8,11 @@
  * page already read (overview_cards.js); the mini curve of the training reads its run once per epoch. */
 import { activityCard, curationCard, healthCard, modelsCard, shownRun, trainingCard, versionsCard } from './overview_cards.js';
 import { modelName } from './model_picker.js';
-import { STEPS, stepMetric, stepState, stepStatus } from './stepper.js';
+import { PROGRESS_STEPS, STEPS, STEP_GROUPS, stepMetric, stepState, stepStatus } from './stepper.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, t, tn } from '../shell/i18n.js';
 import { errorState } from '../shell/widgets.js';
-
-/** The steps of the overview in their two groups: the data (1-3) and the model made from it (4-6). */
-/** @type {Array<[string, string[]]>} */
-const OVERVIEW_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
 
 /**
  * The step to go on with: the first one that is not done, or '' when every step is done.
@@ -24,7 +20,7 @@ const OVERVIEW_GROUPS = [['data', ['images', 'annotations', 'curation']], ['mode
  * @returns {string} The step, or ''.
  */
 export function nextOf(ctx) {
-  return STEPS.find((step) => stepState(step, ctx) !== 'done') || '';
+  return PROGRESS_STEPS.find((step) => stepState(step, ctx) !== 'done') || '';
 }
 
 /**
@@ -156,7 +152,7 @@ export function overviewPanel(page) {
         action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
           action.label, icon('chevron', 14)) : null),
       el('nav', { class: 'card ov-pipeline', 'aria-label': t('project.steps') },
-        ...OVERVIEW_GROUPS.map(([group, steps]) => el('div', { class: 'ov-group' },
+        ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'ov-group' },
           el('h3', { class: 'ov-group-title', id: `ov-g-${group}` }, t(`project.group_${group}`)),
           el('ol', { class: 'ov-stages', 'aria-labelledby': `ov-g-${group}`, start: String(STEPS.indexOf(steps[0]) + 1) },
             ...steps.map((step) => stageItem(step, ctx)))))),

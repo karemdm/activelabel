@@ -21,7 +21,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 setMessages({
   'step.overview': 'Overview', 'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation',
   'step.datasets': 'Data split', 'step.training': 'Training', 'step.models': 'Models', 'step.state_done': 'done',
-  'step.state_attention': 'needs attention', 'project.group_data': 'Data', 'project.group_model': 'Model',
+  'step.state_attention': 'needs attention', 'project.group_data': 'Data', 'project.group_labels': 'Labels', 'project.group_model': 'Model',
   'overview.continue': 'Continue: {step}', 'overview.add_images': 'Add images', 'overview.tasks_other': '{n} tasks',
   'overview.tasks_one': '{n} task', 'status.images_active_other': '{n} images', 'status.classes_other': '{n} classes',
   'status.images_none': 'No images', 'status.not_analyzed': 'Not analyzed', 'status.models_none': 'No model',
@@ -56,11 +56,11 @@ test('#861: a step of the pipeline links to it with its state, number and summar
   assert.equal(images.getAttribute('aria-label'), 'Images (done) · 1,240 images');
   const models = stageItem('models', ctx).querySelector('a');
   assert.equal(models.querySelector('.ov-stage-k').textContent, '—');
-  assert.equal(models.querySelector('.ov-mark').textContent, '6');
+  assert.equal(models.querySelector('.ov-mark').textContent, '7');
   assert.equal(models.getAttribute('aria-label'), 'Models · No model');
 });
 
-test('#861: the panel shows the project line, one primary and the six steps in two groups', () => {
+test('#861, #1397: the panel shows the project line, one primary and the seven steps in three groups', () => {
   const opened = [];
   const ctx = { project: project({ active: 3, tasks: 2 }) };
   const panel = overviewPanel({ ctx, showTab: (step) => opened.push(step) });
@@ -69,12 +69,12 @@ test('#861: the panel shows the project line, one primary and the six steps in t
   assert.match(panel.node.querySelector('.ov-meta').textContent, /3 images.*2 tasks.*2 classes.*Updated/);
   const primary = panel.node.querySelectorAll('.btn.primary');
   assert.equal(primary.length, 1);
-  assert.equal(primary[0].textContent, 'Continue: Annotations');
+  assert.equal(primary[0].textContent, 'Continue: Curation');   // Explore is optional: "continue" passes it
   primary[0].click();
-  assert.deepEqual(opened, ['annotations']);
-  assert.deepEqual([...panel.node.querySelectorAll('.ov-group-title')].map((h) => h.textContent), ['Data', 'Model']);
-  assert.equal(panel.node.querySelectorAll('.ov-stage').length, 6);
-  assert.equal(panel.node.querySelectorAll('ol')[1].getAttribute('start'), '4');
+  assert.deepEqual(opened, ['curation']);
+  assert.deepEqual([...panel.node.querySelectorAll('.ov-group-title')].map((h) => h.textContent), ['Data', 'Labels', 'Model']);
+  assert.equal(panel.node.querySelectorAll('.ov-stage').length, 7);
+  assert.deepEqual([...panel.node.querySelectorAll('ol')].map((ol) => ol.getAttribute('start')), ['1', '4', '5']);
   /* a redraw follows new counts */
   ctx.datasetCount = 2;
   panel.refresh();

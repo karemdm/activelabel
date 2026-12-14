@@ -109,6 +109,8 @@ export interface Ctx {
   versions: object[] | null;
   /** The tasks of the project, null until read (external.js writes; sync, external read). */
   tasksList: object[] | null;
+  /** Whether the similarity map exists and its clusters, null until read (explore.js writes; stepper reads). */
+  map: { ready: boolean, clusters: number } | null;
   /** The ids selected in the curation grid (curation.js writes; external.js reads). */
   curationSelected: (() => number[]) | null;
   /** Redraws the sync card (sync.js writes; activities.js reads). */
