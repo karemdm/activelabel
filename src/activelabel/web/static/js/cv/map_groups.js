@@ -66,12 +66,12 @@ export async function loadDrawn(projectId) {
 
 /**
  * @typedef {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void, onNew: () => void,
- *   limit: number, projectId: number, onChanged: (id: string) => void,
+ *   limit: number, blocked?: string, projectId: number, onChanged: (id: string) => void,
  *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void,
  *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void,
  *   onRedraw: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
- *   The sizes on the map (with the groups), what a row does (as in clusterList), what "New group" does, the most
- *   groups a project has, the project, what follows a group changed (renamed, coloured or kept by its images) or
+ *   The sizes on the map (with the groups), what a row does (as in clusterList), what "New group" does, the id of the text
+ *   that says why no group can be drawn now (none: it can), the most groups a project has, the project, what follows a group changed (renamed, coloured or kept by its images) or
  *   deleted, and what "Edit outline" and "Redraw" do.
  */
 
@@ -86,7 +86,7 @@ export async function loadDrawn(projectId) {
 export function drawnList(o) {
   const groups = o.info.drawn || [];
   const full = groups.length >= o.limit;
-  const add = el('button', { type: 'button', class: 'btn small sim-new', disabled: full, title: full ? t('error.group_limit', { max: num(o.limit) }) : null, onclick: o.onNew },
+  const add = el('button', { type: 'button', class: 'btn small sim-new', disabled: full || !!o.blocked, title: full ? t('error.group_limit', { max: num(o.limit) }) : null, 'aria-describedby': o.blocked || null, onclick: o.onNew },
     icon('plus', 14), t('groups.new'));
   const head = el('div', { class: 'sim-panel-head' }, el('h4', null, t('groups.title')), el('span', { class: 'count' }, num(groups.length)), add);
   if (!groups.length) {

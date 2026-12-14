@@ -344,7 +344,7 @@ function groupList(fm) {
   const onPick = (scope) => pick(fm, scope);
   fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, onPick }),
     drawnList({
-      info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), limit: fm.limit, projectId: fm.projectId,
+      info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), blocked: fm.state.provisional ? 'sim-draw-reason' : '', limit: fm.limit, projectId: fm.projectId,
       onChanged: (id) => groupsChanged(fm, drawnScope(id)), onDeleted: (g) => groupDeleted(fm, g), onEdit: (g) => fm.drawTool.edit(g),
       onRedraw: (g) => fm.drawTool.redraw(g),
     }));
@@ -399,7 +399,7 @@ function draw(fm) {
     done && !regrouping ? el('button', { type: 'button', class: 'btn', id: 'sim-regroup', disabled: active, 'aria-describedby': active ? 'sim-regroup-reason' : null, onclick: (e) => regroup(fm, e.currentTarget) }, t('sim.regroup')) : null,
     regrouping ? el('button', { type: 'button', class: 'btn', onclick: fm.cancelRegroupFn }, t('sim.regroup.cancel')) : null,
     done && !active ? fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: fm.openAppFn }, t('sim.open_fo'))) : null);
-  fm.drawTool.allow(!active && !regrouping && !fm.state.provisional);   // no drawing while the map is computed or provisional
+  fm.drawTool.allow(!active && !regrouping && !fm.state.provisional, fm.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
   const status = statusText(fm.state) || clusterStatusText(fm.cluster);
   fm.live.textContent = status;
   const chosen = models.find((m) => m.key === modelKey);
@@ -414,8 +414,8 @@ function draw(fm) {
     const groups = (fm.state.groups || []).length;
     body.push(el('p', null, tn('sim.summary', mapPoints(fm).ids.length, { groups: num(groups), method: tr(`sim.method.${fm.state.method}`, fm.state.method || '') }),
       fm.state.backbone ? ` ${t('sim.model_used', { model: modelLabel(models, fm.state.backbone) })}` : ''));
-    if (fm.cluster.status === 'done' && fm.cluster.method) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
-    if (fm.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')));
+    if (fm.cluster.status === 'done' && fm.cluster.method && !fm.state.provisional) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
+    if (fm.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
     const stale = staleAlert({ groups: fm.drawn, projectId: fm.projectId, onDone: () => groupsChanged(fm, drawnScope(outdatedGroups(fm.drawn)[0].id)) });

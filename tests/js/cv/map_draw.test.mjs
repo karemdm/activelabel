@@ -172,3 +172,12 @@ test('#1290: a group drawn again whose count changes by more than 20% asks first
   assert.ok(dw.active(), 'the drawing stays');
   dialog.remove();
 });
+
+test('#1360: a drawing that cannot start names the text that says why', () => {
+  const { dw } = tool({ groups: [] });
+  dw.allow(false, 'why');
+  const button = dw.bar.querySelectorAll('.tab')[1];
+  assert.equal(button.getAttribute('aria-describedby'), 'why');
+  dw.allow(true, 'why');
+  assert.equal(button.hasAttribute('aria-describedby'), false);
+});
