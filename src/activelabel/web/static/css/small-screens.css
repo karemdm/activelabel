@@ -36,7 +36,6 @@
   .jobs-bar { right: var(--space-2); left: var(--space-2); bottom: var(--space-2); width: auto; }
   .toasts { right: var(--space-2); bottom: calc(var(--space-2) + var(--jobs-h, 0px)); width: calc(100vw - 2 * var(--space-2)); }
   .jobs-pill { flex: 1 1 auto; width: 100%; justify-content: center; }
-  .panel { padding: 0.9rem; }
   .diff-table th, .diff-table td { padding: 0.35rem 0.3rem; }
   .diff-table thead th { font-size: var(--text-xs); }
 }
