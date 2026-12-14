@@ -21,6 +21,7 @@ import { initProjects } from './pages/projects.js';
 import { initNew } from './pages/new.js';
 import { initImport } from './pages/import.js';
 import { initSettings } from './pages/settings.js';
+import { initAnnotator } from './pages/annotator.js';
 
 watchErrors();  // unhandled errors of the page go to the server log (#849)
 const AL = window.AL || {};
@@ -39,6 +40,7 @@ nameErrorParams({
 
 document.addEventListener('DOMContentLoaded', () => {
   initTheme();
+  if (document.body.dataset.page === 'annotate') { initAnnotator(); return; }  // full screen: no sidebar, top bar or search (#1419)
   initSidebar();
   initCollapse();
   watchBrokenImages();

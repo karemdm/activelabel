@@ -3,14 +3,12 @@
  * the left, the image on the layered canvas (zoom and pan), the classes on the right. A number key (or a click on a
  * class) gives the image its class, saved at once through PUT .../labels with the revision read
  * (cv/annotator_session.js), and by default goes on to the next image. The progress comes from the labels of the
- * queue every time. Nothing is sent to CVAT here. This module is the entry of the page (templates/annotate.html). */
+ * queue every time. Nothing is sent to CVAT here. main.js starts it on the page templates/annotate.html. */
 import { api } from '../shell/api.js';
-import { watchErrors } from '../shell/client_errors.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
-import { setMessages, t } from '../shell/i18n.js';
-import { initTheme } from '../shell/theme.js';
+import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
 import { createLabelCanvas } from '../cv/label_canvas.js';
@@ -252,12 +250,4 @@ export async function initAnnotator() {
     message(root, /** @type {Error} */ (err).message || t('common.load_failed'), back);
     return null;
   }
-}
-
-if (typeof document !== 'undefined' && document.body?.dataset.page === 'annotate') {
-  const AL = /** @type {any} */ (window).AL || {};
-  setMessages(/** @type {any} */ (window).I18N || {}, AL.locale || 'en');
-  watchErrors();
-  initTheme();
-  initAnnotator();
 }
