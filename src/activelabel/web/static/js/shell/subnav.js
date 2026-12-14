@@ -1,0 +1,80 @@
+// @ts-check
+/* The subnavigation of a long page (#1431): a list of anchors to its sections, the one in view marked by a
+ * scrollspy (aria-current), arrow keys moving between the links. A vertical column on a wide screen and a
+ * sticky horizontal strip on a small one (CSS). The settings of the app use it; the project settings reuse it. */
+import { el } from './dom.js';
+
+/** @typedef {{ id: string, label: string, danger?: boolean }} SubnavItem */
+
+/**
+ * The section in view: the last one whose top has passed the line, or the first when none has.
+ * @param {Array<{ id: string, top: number }>} tops The sections in page order with the top of each on screen.
+ * @param {number} line How far from the top of the screen a section counts as reached.
+ * @returns {string} The id of the section, empty when there are none.
+ */
+export function activeSection(tops, line) {
+  let current = tops.length ? tops[0].id : '';
+  for (const s of tops) if (s.top <= line) current = s.id;
+  return current;
+}
+
+/**
+ * Moves the focus along the links with the arrow keys, Home and End.
+ * @param {KeyboardEvent} ev The key pressed inside the list.
+ * @param {HTMLElement[]} links The links in order.
+ */
+function moveFocus(ev, links) {
+  const at = links.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+  if (at < 0) return;
+  const last = links.length - 1;
+  const next = { ArrowDown: Math.min(at + 1, last), ArrowRight: Math.min(at + 1, last), ArrowUp: Math.max(at - 1, 0), ArrowLeft: Math.max(at - 1, 0), Home: 0, End: last }[ev.key];
+  if (next === undefined) return;
+  ev.preventDefault();
+  links[next].focus();
+}
+
+/**
+ * Builds the subnavigation and starts its scrollspy.
+ * @param {SubnavItem[]} items The sections: the id of each element on the page and the text of its link.
+ * @param {{ label: string, line?: number }} o The accessible name of the nav and how far from the top (px) a
+ *   section counts as reached (default 120, under the top bar).
+ * @returns {{ nav: HTMLElement, update: () => void, destroy: () => void }} The nav to insert, `update` to read the
+ *   scroll now and `destroy` to stop listening.
+ */
+export function subnav(items, o) {
+  const line = o.line == null ? 120 : o.line;
+  const links = items.map((it) => el('a', { href: `#${it.id}`, class: `subnav-link${it.danger ? ' danger' : ''}`, 'data-section': it.id }, it.label));
+  const nav = el('nav', { class: 'subnav', 'aria-label': o.label }, el('ul', { class: 'plain' }, ...links.map((a) => el('li', null, a))));
+  const mark = (id) => links.forEach((a) => {
+    if (a.dataset.section === id) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  });
+  const update = () => {
+    const tops = items.flatMap((it) => {
+      const sec = document.getElementById(it.id);
+      return sec ? [{ id: it.id, top: sec.getBoundingClientRect().top }] : [];
+    });
+    const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    mark(atEnd && tops.length ? tops[tops.length - 1].id : activeSection(tops, line));   // a short last section never reaches the line
+  };
+  links.forEach((a) => a.addEventListener('click', (ev) => {
+    const sec = document.getElementById(a.dataset.section || '');
+    if (!sec) return;
+    ev.preventDefault();
+    history.replaceState(null, '', `#${sec.id}`);
+    sec.scrollIntoView({ block: 'start' });
+    if (!sec.hasAttribute('tabindex')) sec.setAttribute('tabindex', '-1');
+    sec.focus({ preventScroll: true });
+    mark(sec.id);
+  }));
+  nav.addEventListener('keydown', (ev) => moveFocus(ev, links));
+  let queued = false;
+  const onScroll = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; update(); });
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  update();
+  return { nav, update, destroy: () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); } };
+}
