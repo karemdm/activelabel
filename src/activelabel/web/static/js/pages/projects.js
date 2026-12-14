@@ -50,14 +50,14 @@ export async function initProjects() {
   const none = el('div', { class: 'pl-none', hidden: true });
   const tableBox = el('div', { class: 'pt-panel' });
   const known = new Map();
-  const state = { query: '', task: '', sort: remembered(SORT_KEY, SORTS), view: remembered(VIEW_KEY, VIEWS), tsort: DEFAULT_TABLE_SORT };
+  const state = { query: '', task: '', sort: remembered(SORT_KEY, SORTS), view: remembered(VIEW_KEY, VIEWS, localStorage), tsort: DEFAULT_TABLE_SORT };
   const detailsOf = (p) => {
     const read = known.get(p.id) || {};
     const steps = projectSteps(p, read.details);
     return { steps, next: nextStep(steps), model: read.model || '' };
   };
   const apply = () => {
-    const list = state.view === 'list';
+    const list = state.view === 'list' || isPhone();
     const filtered = filterProjects(projects, state);
     grid.hidden = list;
     tableBox.hidden = !list;
@@ -73,6 +73,7 @@ export async function initProjects() {
     none.hidden = filtered.length > 0;
   };
   const toolbar = projectToolbar(projects, state, apply);
+  if (typeof matchMedia === 'function') matchMedia(PHONE_QUERY).addEventListener('change', apply);
   fill(none, el('p', { class: 'muted' }, t('projects.none_found')),
     el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); apply(); } }, t('projects.clear_filters')));
   /* the rows are drawn again on each filter: the live region of the loading text would read them all */
@@ -95,25 +96,28 @@ async function deleteProject(p) {
   }
 }
 
-/** Where the order and the view of the list are kept for the session. */
+/** Where the order (for the session) and the view (for the browser) of the list are kept. */
 export const SORT_KEY = 'al-projects-sort';
 export const VIEW_KEY = 'al-projects-view';
 /** The orders of the list (the first is the default) and its two views. */
 export const SORTS = ['updated', 'name', 'images', 'created'];
 const VIEWS = ['list', 'grid'];
+/** Up to this width the page is always the List: the toggle is hidden (#1384). */
+const PHONE_QUERY = '(max-width: 767px)';
+const isPhone = () => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY).matches;
 /** The order of the table at first: last updated on top. */
 const DEFAULT_TABLE_SORT = /** @type {{key: string, dir: 'ascending'|'descending'}} */ ({ key: 'updated', dir: 'descending' });
 
-/** A choice kept in sessionStorage, or the first of `allowed` when none (or an unknown one) is kept. */
-function remembered(key, allowed) {
+/** A choice kept in `store` (the session by default), or the first of `allowed` when none (or an unknown one) is kept. */
+function remembered(key, allowed, store = sessionStorage) {
   let value = null;
-  try { value = sessionStorage.getItem(key); } catch { /* storage blocked: the default */ }
+  try { value = store.getItem(key); } catch { /* storage blocked: the default */ }
   return allowed.includes(value) ? value : allowed[0];
 }
 
-/** Keeps a choice for the session; without storage it lasts as long as the page. */
-function remember(key, value) {
-  try { sessionStorage.setItem(key, value); } catch { /* storage blocked */ }
+/** Keeps a choice in `store` (the session by default); without storage it lasts as long as the page. */
+function remember(key, value, store = sessionStorage) {
+  try { store.setItem(key, value); } catch { /* storage blocked */ }
 }
 
 /**
@@ -179,14 +183,14 @@ function projectToolbar(projects, state, apply) {
   const views = el('div', { class: 'pl-view', role: 'group', 'aria-label': t('projects.view') });
   const pickView = (view) => {
     state.view = view;
-    remember(VIEW_KEY, view);
+    remember(VIEW_KEY, view, localStorage);
     views.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === view ? 'true' : 'false'));
     apply();
   };
   fill(views, ...VIEWS.map((view) => el('button', {
-    type: 'button', class: 'icon-btn', 'data-view': view, 'aria-label': t(`projects.view_${view}`), title: t(`projects.view_${view}`),
+    type: 'button', class: 'seg-btn', 'data-view': view,
     'aria-pressed': view === state.view ? 'true' : 'false', onclick: () => pickView(view),
-  }, icon(view, 18))));
+  }, t(`projects.view_${view}`))));
   const node = el('div', { class: 'pl-toolbar' },
     el('label', { class: 'pl-search', for: 'projects-search' }, icon('search', 16), el('span', { class: 'sr-only' }, t('projects.search_label')), search),
     chips,
