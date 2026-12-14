@@ -47,8 +47,6 @@
   "projects.steps_done": "{n} de {total} passos feitos",
   "projects.next": "Próximo: {step}",
   "projects.new_hint": "Comece pelas imagens; os passos guiam o resto.",
-  "projects.stat_projects": "Projetos",
-  "projects.stat_annotated": "Imagens anotadas",
   "projects.search_label": "Buscar projetos",
   "projects.search_placeholder": "Buscar por nome, tipo ou #id",
   "projects.filter_type": "Filtrar por tipo",

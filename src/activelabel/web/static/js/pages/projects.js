@@ -60,7 +60,7 @@ export async function initProjects() {
     el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); apply(); } }, t('projects.clear_filters')));
   /* the cards are drawn again on each filter: the live region of the loading text would read them all */
   root.removeAttribute('aria-live');
-  fill(root, statsStrip(workspaceStats(projects)), toolbar.node, status, none, grid);
+  fill(root, toolbar.node, status, none, grid);
   apply();
   watchCards(cards);
 }
@@ -81,16 +81,6 @@ function remembered(key, allowed) {
 /** Keeps a choice for the session; without storage it lasts as long as the page. */
 function remember(key, value) {
   try { sessionStorage.setItem(key, value); } catch { /* storage blocked */ }
-}
-
-/**
- * The totals of the workspace, from what GET /projects already gives (no read per project).
- * @param {object[]} projects The projects.
- * @returns {{projects: number, images: number, annotated: number}} How many projects, images and annotated images.
- */
-export function workspaceStats(projects) {
-  const sum = (key) => projects.reduce((total, p) => total + ((p.counts || {})[key] || 0), 0);
-  return { projects: projects.length, images: sum('active'), annotated: sum('annotated') };
 }
 
 /**
@@ -124,15 +114,6 @@ export function sortProjects(projects, sort) {
     images: (a, b) => ((b.counts || {}).active || 0) - ((a.counts || {}).active || 0),
   }[sort] || (() => 0);
   return [...projects].sort((a, b) => by(a, b) || a.id - b.id);
-}
-
-/** The totals of the workspace above the list. */
-function statsStrip(stats) {
-  const item = (label, value) => el('div', null, el('dt', null, label), el('dd', null, num(value)));
-  return el('dl', { class: 'ws-stats' },
-    item(t('projects.stat_projects'), stats.projects),
-    item(t('project.images'), stats.images),
-    item(t('projects.stat_annotated'), stats.annotated));
 }
 
 /**

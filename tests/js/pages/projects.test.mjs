@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects, workspaceStats } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
+const { SORT_KEY, VIEW_KEY, filterProjects, initProjects, loadCardDetails, modelLine, nextStep, projectCard, projectSteps, sortProjects } = await import('../../../src/activelabel/web/static/js/pages/projects.js');
 
 setMessages({
   'projects.empty_title': 'No projects yet', 'task.detection': 'Detection', 'project.images': 'Images', 'projects.classes': 'Classes', 'projects.targets': 'Targets',
@@ -16,7 +16,7 @@ setMessages({
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
   'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
-  'projects.all': 'All', 'projects.shown': '{n} of {total} projects', 'projects.stat_projects': 'Projects', 'projects.stat_annotated': 'Annotated images',
+  'projects.all': 'All', 'projects.shown': '{n} of {total} projects',
 }, 'en');
 
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
@@ -138,11 +138,6 @@ const SAMPLE = [
   { id: 3, name: 'Cães', task: 'detection', counts: {}, created: '2026-01-15T00:00:00' },
 ];
 
-test('#862: the workspace totals come from the list alone', () => {
-  assert.deepEqual(workspaceStats(SAMPLE), { projects: 3, images: 40, annotated: 34 });
-  assert.deepEqual(workspaceStats([]), { projects: 0, images: 0, annotated: 0 });
-});
-
 test('#862: the search ignores accents and case and also finds the type, the description and #id', () => {
   const ids = (list) => list.map((p) => p.id);
   assert.deepEqual(ids(filterProjects(SAMPLE, { query: 'caes' })), [3]);
@@ -166,7 +161,6 @@ test('#862: the toolbar filters by type and search, keeps the order for the sess
   window.sessionStorage.clear();
   const root = await render(SAMPLE);
   const names = () => [...root.querySelectorAll('.project-grid .project-card h2')].map((h) => h.textContent);
-  assert.deepEqual([...root.querySelectorAll('.ws-stats dd')].map((d) => d.textContent), ['3', '40', '34']);
   const chips = [...root.querySelectorAll('.pl-chips .chip-btn')];
   assert.deepEqual(chips.map((c) => c.textContent), ['All3', 'Classification1', 'Detection2']);
   assert.equal(chips[0].getAttribute('aria-pressed'), 'true');
@@ -200,11 +194,12 @@ test('#862: the toolbar filters by type and search, keeps the order for the sess
   window.sessionStorage.clear();
 });
 
-test('#1388: the page shows only the stats, the toolbar and the collection', async () => {
+test('#1390: the page shows only the toolbar and the collection, without the KPI strip', async () => {
   const root = await render(SAMPLE);
   assert.equal(root.querySelector('.pl-jobs'), null);
   assert.equal(root.querySelector('.pl-feed'), null);
   assert.equal(root.querySelector('.pl-activity'), null);
+  assert.equal(root.querySelector('.ws-stats'), null);
   assert.ok(root.querySelector('.pl-toolbar'));
   assert.ok(root.querySelector('.project-grid'));
 });
