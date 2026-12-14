@@ -41,7 +41,11 @@ export const modelLabel = (m) => `m${m.number}${m.note ? ` - ${m.note}` : ''}`;
 
 /** Whether the check would use the initial estimate (no saved model) before the similarity map's embeddings exist:
  *  then it cannot run and the block offers to compute them. */
-export const needsEmbeddings = (models, mapReady) => !models.length && mapReady === false;
+export const needsEmbeddings = (models, mapReady, classification = true) => classification && !models.length && mapReady === false;
+
+/** Whether the check has nothing to run on: no saved model and a task the initial estimate does not cover (it is only
+ *  for classification), so the person has to save a model; computing the map would not help (#1364). */
+export const needsModel = (models, classification = true) => !classification && !models.length;
 
 /** Asks whether the out-of-fold mode is possible with the model chosen. */
 async function readOffer(lc) {
@@ -149,17 +153,19 @@ function summary(lc) {
 /** Draws the block. */
 function draw(lc) {
   const active = isActiveJob(lc.state);
+  const classification = lc.page.classification ? lc.page.classification() : true;
+  const noModel = needsModel(lc.models, classification);
   const startBtn = el('button', {
-    type: 'button', class: 'btn', id: 'lc-start', disabled: active, onclick: (e) => start(lc, e.currentTarget),
+    type: 'button', class: 'btn', id: 'lc-start', disabled: active || noModel, onclick: (e) => start(lc, e.currentTarget),
   }, lc.state.status === 'done' ? t('lc.recheck') : t('lc.check'));
   const status = statusText(lc.state);
-  const waiting = needsEmbeddings(lc.models, lc.page.mapReady ? lc.page.mapReady() : null) && !active;
+  const waiting = needsEmbeddings(lc.models, lc.page.mapReady ? lc.page.mapReady() : null, classification) && !active;
   lc.live.textContent = status;
   fill(lc.node,
     el('h3', { id: 'h-lc' }, t('lc.title')),
     el('p', { class: 'muted' }, t('lc.intro')),
     el('div', { class: 'uniq-controls' }, ...controls(lc, active)),
-    lc.models.length ? null : el('p', { class: 'hint' }, t('lc.no_models')),
+    lc.models.length ? null : el('p', { class: 'hint', id: 'lc-no-models' }, noModel ? t('lc.needs_model') : t('lc.no_models')),
     waiting ? el('p', { class: 'hint', id: 'lc-not-computed' }, el('strong', null, t('sim.not_computed')), ' ', t('lc.needs_embeddings')) : null,
     el('div', { class: 'cur-actions' }, waiting ? el('button', { type: 'button', class: 'btn', id: 'lc-compute', onclick: (e) => lc.page.compute(e.currentTarget) }, t('sim.compute')) : startBtn, active ? el('button', { type: 'button', class: 'btn', onclick: () => cancel(lc) }, t('lc.cancel')) : null),
     status ? el('p', { class: active ? 'muted' : 'sim-note' }, status) : null,
@@ -167,7 +173,8 @@ function draw(lc) {
     lc.live);
 }
 
-/** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button)}; `onChange()` is called when a
+/** The label check block. `page` gives {projectId, onChange, mapReady(), compute(button), classification()} (the last says
+ *  whether the project is a classification, the only task the estimate without a model covers); `onChange()` is called when a
  *  check finishes, so the counts of the step are read again; `mapReady()` says whether the similarity map has its
  *  embeddings and `compute(button)` starts it (the estimate without a model needs them). Returns {node, load, refresh,
  *  checkScope}: `refresh()` draws the block again when the map changes; `checkScope(scope, name, task)` checks

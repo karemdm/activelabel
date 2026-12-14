@@ -3875,6 +3875,7 @@
   "lc.model_auto": "Automatic",
   "lc.estimate": "Initial estimate: made from the similarity map, without a trained model. When a model is trained, the check uses it and this note goes away.",
   "lc.no_models": "Save a model to check with its predictions. Without one, an initial estimate from the similarity map is used (classification only).",
+  "lc.needs_model": "Without a saved model this project type cannot be checked: save a model to check the labels with its predictions.",
   "lc.needs_embeddings": "Without a trained model, the check uses the embeddings of the similarity map.",
   "lc.out_of_fold": "Out-of-fold",
   "lc.out_of_fold_help": "Each image is checked by the model of the fold where it was kept out of the training.",
