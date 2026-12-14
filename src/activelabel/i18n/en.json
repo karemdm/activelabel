@@ -3987,5 +3987,13 @@
   "activity.params": "Parameters",
   "activity.log": "Log",
   "activity.result": "Result",
-  "activity.job_gone": "The details of this job are no longer available."
+  "activity.job_gone": "The details of this job are no longer available.",
+  "picker.search": "Search class",
+  "picker.label": "Classes",
+  "picker.recent": "Recent classes",
+  "picker.none": "No class matches.",
+  "picker.matches_one": "{n} class matches",
+  "picker.matches_other": "{n} classes match",
+  "picker.option_one": "{name}, {n} label",
+  "picker.option_other": "{name}, {n} labels"
 }

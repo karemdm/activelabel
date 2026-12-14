@@ -1,0 +1,182 @@
+// @ts-check
+/* Keyboard shortcuts by scope (#1417), for the annotator and any screen that wants one-key commands.
+ *
+ * A shortcut belongs to a scope ('annotator', 'review', 'picker'...). Only the scopes that are active can fire, plus
+ * the 'global' one, and when two active scopes use the same key the one activated last wins (a picker over the
+ * annotator takes the digits). A shortcut is matched by the physical key (`event.code`), so it works on every
+ * keyboard layout; a binding with `byKey` also matches the typed character (the help key `?`, which sits on a different
+ * key per layout). Nothing fires while a text field has the focus or a dialog is open, and not with Ctrl, Alt or Meta
+ * held, unless the binding asks for `mod` (Ctrl or Command, for Undo). The one-key shortcuts can all be turned off
+ * (WCAG 2.1.4); the choice is kept in the browser. */
+
+/** The key in localStorage that keeps the one-key shortcuts turned off ('off') or on. */
+export const STORAGE_KEY = 'al-hotkeys';
+
+/** The scope whose shortcuts are always active. */
+export const GLOBAL = 'global';
+
+const SYMBOLS = { Slash: '/', Comma: ',', Period: '.', Minus: '-', Equal: '=', Semicolon: ';', Backquote: '`', Space: 'Space', Escape: 'Esc', Delete: 'Del', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓' };
+
+/**
+ * A shortcut.
+ * @typedef {object} Binding
+ * @property {string} [id] The name of the command ('label.next').
+ * @property {string[]} [codes] The `event.code` values that trigger it (['Digit1', 'Numpad1']).
+ * @property {boolean} [shift] Whether Shift must be held (false: it must not).
+ * @property {boolean} [mod] Whether Ctrl or Command must be held (false: they must not).
+ * @property {boolean} [byKey] Also match the character typed that is equal to `label`, whatever the key and Shift.
+ * @property {boolean} [repeat] Also fire while the key is held down (arrows); the default is once per press.
+ * @property {boolean} [inField] Also fire while a text field has the focus (a `mod` shortcut such as Save).
+ * @property {string} [label] What the help shows as the key; the default is worked out from `codes`.
+ * @property {() => string} description The meaning, translated each time it is listed.
+ * @property {(event: KeyboardEvent) => void} handler What to do.
+ */
+
+/**
+ * Names a physical key for people.
+ * @param {string} code An `event.code`: "KeyD", "Digit1", "Slash".
+ * @returns {string} "D", "1", "/".
+ */
+export function keyName(code) {
+  return SYMBOLS[/** @type {keyof typeof SYMBOLS} */ (code)] ?? code.replace(/^(Key|Digit|Numpad)/, '');
+}
+
+/**
+ * Whether the event comes from somewhere the person is typing.
+ * @param {EventTarget|null} target Where the key was pressed.
+ * @returns {boolean} True for inputs, textareas, selects and editable content.
+ */
+export function isTypingTarget(target) {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target.closest('input, textarea, select, [contenteditable]') !== null;
+}
+
+/**
+ * The key of a binding, as the help shows it.
+ * @param {Binding} b The binding.
+ * @returns {string} Its `label`, else "Ctrl / ⌘ + Shift + D" from its first key.
+ */
+export function labelOf(b) {
+  if (b.label) return b.label;
+  return `${b.mod ? 'Ctrl / ⌘ + ' : ''}${b.shift ? 'Shift + ' : ''}${keyName((b.codes || [''])[0])}`;
+}
+
+/**
+ * Whether a key press is this binding (modifiers included).
+ * @param {Binding} b The binding.
+ * @param {KeyboardEvent} e The event.
+ * @returns {boolean} True when the key, Shift and Ctrl/Command are as the binding asks and Alt is not held.
+ */
+export function matches(b, e) {
+  if (e.altKey) return false;
+  if (Boolean(b.mod) !== (e.ctrlKey || e.metaKey)) return false;
+  if (b.byKey && b.label && e.key === b.label) return true;
+  if (Boolean(b.shift) !== e.shiftKey) return false;
+  return (b.codes || []).includes(e.code);
+}
+
+/**
+ * The digit shortcuts 1 to 9 (the number keys of the class list), also on the numeric keypad.
+ * @param {(n: number) => void} onDigit Called with 1 to 9.
+ * @param {() => string} description The meaning, in the help.
+ * @param {boolean} [shift] With Shift held (the recent classes, ⇧1 to ⇧3, use the same keys); the label says so.
+ * @returns {Binding[]} Nine bindings.
+ */
+export function digitBindings(onDigit, description, shift = false) {
+  return Array.from({ length: 9 }, (_, i) => ({
+    id: `${shift ? 'shift.' : ''}digit.${i + 1}`, codes: [`Digit${i + 1}`, `Numpad${i + 1}`], shift, label: `${shift ? '⇧' : ''}${i + 1}`, description, handler: () => onDigit(i + 1),
+  }));
+}
+
+/**
+ * Whether a dialog is open on the page, which owns the keyboard then.
+ * @param {Document} doc The document.
+ * @returns {boolean} True when a `dialog[open]` or an `aria-modal` element exists.
+ */
+function dialogOpen(doc) {
+  return doc.querySelector('dialog[open], [aria-modal="true"]') !== null;
+}
+
+/**
+ * The shortcuts of a page.
+ * @param {object} [o] Where it works.
+ * @param {Document} [o.doc] The document whose keys it listens to (default: the page).
+ * @param {Storage} [o.storage] Where the on/off choice is kept (default: localStorage).
+ * @returns {{
+ *   register: (scope: string, list: Binding[], signal?: AbortSignal) => () => void,
+ *   activate: (scope: string) => () => void,
+ *   list: () => Array<{id: string, scope: string, label: string, description: string}>,
+ *   isEnabled: () => boolean,
+ *   setEnabled: (on: boolean) => void,
+ *   destroy: () => void,
+ * }} `register`: adds the shortcuts of a scope (removed by the function it returns or when the signal aborts);
+ *   `activate`: makes a scope active, on top of the others, until the function it returns is called; `list`: what works
+ *   now, for the help (a key taken by a scope above is listed once, for that scope); `setEnabled`: turns the one-key shortcuts on or off; `destroy`:
+ *   stops listening.
+ */
+export function createHotkeys(o = {}) {
+  const doc = o.doc || document;
+  const storage = o.storage || localStorage;
+  /** @type {Array<{scope: string, binding: Binding}>} */
+  let items = [];
+  /** @type {string[]} Active scopes, the last one is the top. */
+  let active = [];
+  let enabled = storage.getItem(STORAGE_KEY) !== 'off';
+
+  /** The bindings that can fire now, top scope first. */
+  const current = () => {
+    const order = [...active].reverse();
+    order.push(GLOBAL);
+    return order.flatMap((scope) => items.filter((i) => i.scope === scope));
+  };
+
+  const onKey = (/** @type {KeyboardEvent} */ e) => {
+    if (e.defaultPrevented || e.isComposing) return;
+    const typing = isTypingTarget(e.target);
+    const dialog = dialogOpen(doc);
+    const hit = current().find(({ binding: b }) => {
+      if (e.repeat && !b.repeat) return false;
+      if (!b.mod && !enabled) return false;
+      if ((typing && !(b.inField && b.mod)) || (dialog && !b.inField)) return false;
+      return matches(b, e);
+    });
+    if (!hit) return;
+    e.preventDefault();
+    hit.binding.handler(e);
+  };
+  doc.addEventListener('keydown', onKey);
+
+  return {
+    register(scope, list, signal) {
+      const mine = list.map((binding) => ({ scope, binding }));
+      items = [...items, ...mine];
+      const remove = () => { items = items.filter((i) => !mine.includes(i)); };
+      signal?.addEventListener('abort', remove, { once: true });
+      return remove;
+    },
+    activate(scope) {
+      active = [...active, scope];
+      return () => {
+        const at = active.lastIndexOf(scope);
+        if (at >= 0) active = active.filter((_, i) => i !== at);
+      };
+    },
+    list() {
+      const seen = new Set();
+      return current()
+        .filter(({ binding: b }) => labelOf(b) !== '' && !seen.has(labelOf(b)) && seen.add(labelOf(b)))
+        .map(({ scope, binding: b }) => ({ id: b.id || '', scope, label: labelOf(b), description: b.description() }));
+    },
+    isEnabled: () => enabled,
+    setEnabled(on) {
+      enabled = on;
+      if (on) storage.removeItem(STORAGE_KEY);
+      else storage.setItem(STORAGE_KEY, 'off');
+    },
+    destroy() {
+      doc.removeEventListener('keydown', onKey);
+      items = [];
+      active = [];
+    },
+  };
+}
