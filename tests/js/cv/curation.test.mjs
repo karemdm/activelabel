@@ -126,7 +126,7 @@ test('#667, #1288: the step sorts and filters the grid by uniqueness and by the 
   }
 });
 
-test('the Curation step shows the distribution of the annotations, also before the analysis, and hides it without them', async () => {
+test('the Curation step shows the distribution of the annotations, also before the analysis, and an empty state without them (#1378)', async () => {
   setMessages({ 'step.curation': 'Curation', 'dist.title': 'Distribution', 'dist.objects_per_class': 'Objects per class' }, 'en');
   const real = globalThis.fetch;
   const answer = (distributions) => async (url) => {
@@ -147,7 +147,8 @@ test('the Curation step shows the distribution of the annotations, also before t
     globalThis.fetch = answer(null);
     await panel.refresh();
     await new Promise((resolve) => setTimeout(resolve, 30));
-    assert.equal(box.hidden, true);
+    assert.equal(box.hidden, false);
+    assert.ok(box.querySelector('[data-act="dist-annotate"]'));
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
