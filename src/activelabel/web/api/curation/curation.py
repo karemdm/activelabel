@@ -37,8 +37,29 @@ router = APIRouter(prefix="/api")
 #: An image is *low uniqueness* when its score (0 almost the same as another image, 1 different from all) is
 #: below this: the value the interface suggests for the "below" filter.
 LOW_UNIQUENESS = 0.3
-#: An image has *suspicious annotations* when the label check gives it a mistakenness of at least this (0..1).
+#: An image has *suspicious annotations* when the label check gives it a mistakenness of at least this (0..1),
+#: flags an issue on it, or finds an object missing or without a counterpart (as in the label check panel).
 SUSPICIOUS_MISTAKENNESS = 0.5
+
+
+def _is_suspect(row: Any) -> bool:
+    """Whether a row of the label check puts its image under suspicion.
+
+    Args:
+        row: The row of one image in ``mistakenness.json`` (older checks have only ``mistakenness``,
+            ``missing`` and ``spurious``).
+
+    Returns:
+        True for a mistakenness of at least the threshold, an issue, or a missing or spurious object.
+    """
+    if not isinstance(row, dict):
+        return False
+    return bool(
+        (row.get("mistakenness") or 0) >= SUSPICIOUS_MISTAKENNESS
+        or row.get("issue")
+        or (row.get("missing") or 0) > 0
+        or (row.get("spurious") or 0) > 0
+    )
 
 
 # -- curation -------------------------------------------------------------------
@@ -111,7 +132,7 @@ def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
 
 
 def _suspicious(project_dir: Path, active: set[str]) -> int | None:
-    """How many active images the label check rates at :data:`SUSPICIOUS_MISTAKENNESS` or more.
+    """How many active images the label check puts under suspicion (see :func:`_is_suspect`).
 
     Args:
         project_dir: Folder of the project.
@@ -123,11 +144,7 @@ def _suspicious(project_dir: Path, active: set[str]) -> int | None:
     scores = cached_read(mistakenness_job.store(project_dir).path, _mistakenness_scores)
     if not scores:
         return None
-    return sum(
-        1
-        for i, row in scores.items()
-        if i in active and isinstance(row, dict) and (row.get("mistakenness") or 0) >= SUSPICIOUS_MISTAKENNESS
-    )
+    return sum(1 for i, row in scores.items() if i in active and _is_suspect(row))
 
 
 def _curation(state: AppState, project_id: int) -> dict[str, Any]:
