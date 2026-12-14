@@ -40,6 +40,7 @@ from activelabel.web.api.model import training as training_api
 from activelabel.web.api.model import training_catalog as training_catalog_api
 from activelabel.web.api.workspace import backups as backups_api
 from activelabel.web.api.workspace import features as features_api
+from activelabel.web.api.workspace import history as history_api
 from activelabel.web.api.workspace import integrity as integrity_api
 from activelabel.web.api.workspace import jobs as jobs_api
 from activelabel.web.api.workspace import projects as projects_api
@@ -96,6 +97,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     app.include_router(video_api.router)
     app.include_router(video_curation_api.router)
     app.include_router(queue_api.router)
+    app.include_router(history_api.router)
     app.include_router(features_api.router)
     return TestClient(app), state
 

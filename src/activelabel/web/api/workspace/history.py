@@ -1,0 +1,202 @@
+"""Activity history endpoint: finished trainings, versions and jobs of every project, filtered and paged."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Query
+
+from activelabel.core.constants import DONE, FAILED, FINISHED
+from activelabel.core.storage import DamagedFile
+from activelabel.datasets.store import DatasetStore
+from activelabel.training.runs.store import RunStore
+from activelabel.web.core.api_common import STATE
+from activelabel.web.core.state import AppState
+from activelabel.workspace.projects import Project
+
+router = APIRouter(prefix="/api")
+
+# The "type" of an event; the jobs of a kind not listed here are "other"
+JOB_TYPES = {
+    "import_folder": "import",
+    "import_project": "import",
+    "video_task": "import",
+    "analyze": "map",
+    "preannotate": "preannotate",
+    "sync_plan": "sync",
+    "sync_apply": "sync",
+    "annotate_send": "sync",
+    "annotate_pull": "sync",
+    "export": "export",
+    "dataset_export": "export",
+    "project_export": "export",
+}
+EventType = Literal["training", "version", "import", "map", "preannotate", "sync", "export", "other"]
+PERIOD_DAYS = {"today": 1, "7d": 7, "30d": 30}
+RUN_STATUS = {"done": DONE, "failed": FAILED, "cancelled": "cancelled"}
+
+
+def _event(
+    project: Project | None, project_id: int, kind: str, event_type: str, when: str, status: str, **extra: Any
+) -> dict[str, Any]:
+    """One event of the history.
+
+    Args:
+        project: The project, or None when it no longer exists (or the event belongs to no project).
+        project_id: Id of the project the event was recorded for (0 for none).
+        kind: What happened, as the interface names it (a run, a version or the kind of a job).
+        event_type: One of ``EventType``.
+        when: When it ended (ISO 8601, UTC).
+        status: ``done``, ``failed`` or ``cancelled``.
+        **extra: ``result`` (a short, structured outcome), ``error`` and ``id``.
+
+    Returns:
+        The event; ``project_deleted`` is true when the project no longer exists.
+    """
+    return {
+        "kind": kind,
+        "type": event_type,
+        "when": when,
+        "status": status,
+        "project_id": project_id,
+        "project_name": project.name if project else "",
+        "project_deleted": bool(project_id) and project is None,
+        "result": extra.get("result", {}),
+        "error": str(extra.get("error", "")).strip().splitlines()[0] if extra.get("error") else "",
+        "id": extra.get("id", ""),
+    }
+
+
+def _project_events(state: AppState, project: Project) -> list[dict[str, Any]]:
+    """Finished trainings and data versions saved in a project.
+
+    Args:
+        state: The shared state of the application.
+        project: The project.
+
+    Returns:
+        The events (a damaged store gives none).
+    """
+    folder = state.store.dir(project.id)
+    events = []
+    try:
+        runs = RunStore(folder).list()
+        versions = DatasetStore(folder).versions()
+    except DamagedFile:
+        return []
+    for run in runs:
+        if run.get("status") in RUN_STATUS:
+            number = run["number"]
+            events.append(
+                _event(
+                    project,
+                    project.id,
+                    "training",
+                    "training",
+                    run.get("finished") or run["created"],
+                    RUN_STATUS[run["status"]],
+                    result={"number": number},
+                    error=run.get("error", ""),
+                    id=f"run-{project.id}-{number}",
+                )
+            )
+    for version in versions:
+        events.append(
+            _event(
+                project,
+                project.id,
+                "version",
+                "version",
+                version["created"],
+                DONE,
+                result={"version": version["version"]},
+                id=f"version-{project.id}-{version['version']}",
+            )
+        )
+    return events
+
+
+def _job_events(state: AppState, projects: dict[int, Project]) -> list[dict[str, Any]]:
+    """Finished jobs still in memory, including those of projects that were deleted.
+
+    Trainings are left out: their runs are in the project and outlive the job.
+
+    Args:
+        state: The shared state of the application.
+        projects: The existing projects by id.
+
+    Returns:
+        The events.
+    """
+    return [
+        _event(
+            projects.get(job.project_id),
+            job.project_id,
+            job.kind,
+            JOB_TYPES.get(job.kind, "other"),
+            job.finished or job.created,
+            job.status,
+            result=job.result,
+            error=job.error,
+            id=job.id,
+        )
+        for job in state.jobs.list()
+        if job.status in FINISHED and job.kind != "training"
+    ]
+
+
+def _since(period: str) -> str:
+    """Start of a period.
+
+    Args:
+        period: ``today``, ``7d``, ``30d`` or ``all``.
+
+    Returns:
+        ISO 8601 text events must not be older than (empty for ``all``).
+    """
+    days = PERIOD_DAYS.get(period)
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds") if days else ""
+
+
+@router.get("/activity/history")
+def activity_history(
+    project: int | None = None,
+    event_type: Annotated[EventType | None, Query(alias="type")] = None,
+    period: Literal["today", "7d", "30d", "all"] = "all",
+    status: Literal["all", "failed"] = "all",
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    state: AppState = STATE,
+) -> dict[str, Any]:
+    """Finished events of the workspace, newest first, filtered and paged.
+
+    Args:
+        project: Only the events of this project.
+        event_type: Only this type of event (query name ``type``).
+        period: ``today`` (last 24 hours), ``7d``, ``30d`` or ``all``.
+        status: ``failed`` keeps only the failures.
+        limit: Events per page.
+        offset: Events to skip.
+        state: The shared state of the application.
+
+    Returns:
+        ``{items, total, limit, offset}``; ``total`` counts every event that passes the filters. An event of
+        a deleted project has ``project_deleted`` true and an empty ``project_name``.
+    """
+    projects = {p.id: p for p in state.store.list()}
+    events = _job_events(state, projects)
+    for owner in projects.values():
+        if project in (None, owner.id):
+            events.extend(_project_events(state, owner))
+    since = _since(period)
+    kept = [
+        e
+        for e in events
+        if (project is None or e["project_id"] == project)
+        and (event_type is None or e["type"] == event_type)
+        and (status == "all" or e["status"] == FAILED)
+        and e["when"] >= since
+    ]
+    kept.sort(key=lambda e: (e["when"], e["id"]), reverse=True)
+    return {"items": kept[offset : offset + limit], "total": len(kept), "limit": limit, "offset": offset}
