@@ -47,6 +47,10 @@ export const needsEmbeddings = (models, mapReady, classification = true) => clas
  *  for classification), so the person has to save a model; computing the map would not help (#1364). */
 export const needsModel = (models, classification = true) => !classification && !models.length;
 
+/** Whether the block still has to read what it shows: its models, or (without a model, for a classification) whether
+ *  the similarity map exists; until then it says it is loading and not that the map is missing (#1358). */
+export const isLoading = (loaded, models, mapReady, classification = true) => !loaded || (classification && !models.length && mapReady == null);
+
 /** Asks whether the out-of-fold mode is possible with the model chosen. */
 async function readOffer(lc) {
   lc.offer = { available: false, folds: 0 };
@@ -74,6 +78,7 @@ async function load(lc) {
   try { lc.models = (await api('GET', `/projects/${lc.projectId}/models`)).models || []; } catch (err) { lc.models = []; }
   if (!lc.models.some((m) => m.number === lc.model)) lc.model = null;
   await readOffer(lc);
+  lc.loaded = true;
   draw(lc);
   return lc.poller.start();
 }
@@ -155,11 +160,16 @@ function draw(lc) {
   const active = isActiveJob(lc.state);
   const classification = lc.page.classification ? lc.page.classification() : true;
   const noModel = needsModel(lc.models, classification);
+  const mapReady = lc.page.mapReady ? lc.page.mapReady() : true;   // without the page's answer, nothing is waited for
   const startBtn = el('button', {
     type: 'button', class: 'btn', id: 'lc-start', disabled: active || noModel, onclick: (e) => start(lc, e.currentTarget),
   }, lc.state.status === 'done' ? t('lc.recheck') : t('lc.check'));
+  if (!active && isLoading(lc.loaded, lc.models, mapReady, classification)) {
+    fill(lc.node, el('h3', { id: 'h-lc' }, t('lc.title')), el('p', { class: 'muted' }, t('lc.intro')), el('p', { class: 'hint', id: 'lc-loading', role: 'status' }, t('common.loading')), lc.live);
+    return;
+  }
   const status = statusText(lc.state);
-  const waiting = needsEmbeddings(lc.models, lc.page.mapReady ? lc.page.mapReady() : null, classification) && !active;
+  const waiting = needsEmbeddings(lc.models, mapReady, classification) && !active;
   lc.live.textContent = status;
   fill(lc.node,
     el('h3', { id: 'h-lc' }, t('lc.title')),
@@ -182,7 +192,7 @@ function draw(lc) {
 export function labelCheckBlock(page) {
   /** @type {CheckBlock} */
   const lc = {
-    page, projectId: page.projectId, onChange: page.onChange, state: {}, models: [], model: null, offer: { available: false, folds: 0 }, outOfFold: false,
+    page, projectId: page.projectId, onChange: page.onChange, state: {}, loaded: false, models: [], model: null, offer: { available: false, folds: 0 }, outOfFold: false,
     node: el('section', { class: 'lc', 'aria-labelledby': 'h-lc' }), live: el('p', { class: 'sr-only', 'aria-live': 'polite' }), poller: null,
   };
   lc.poller = poll(() => read(lc), { every: 2000, node: lc.node });
