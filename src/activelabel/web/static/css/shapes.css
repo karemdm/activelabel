@@ -1,7 +1,8 @@
 /* The shape layer of the annotator (#1423): boxes drawn over the image in the colour of their class (a prediction
    dashed, dimmed under the review threshold), the selected one with a white halo and 8 handles of 10 px, white with
    a dark border. The layers above the boxes let the pointer through; sizes are divided by the zoom so lines and
-   handles keep their size on screen. On a phone the shapes are read only, with a notice. */
+   handles keep their size on screen. The tool column (48 px) sits between the queue and the canvas. On a phone the
+   shapes are read only, with a notice, and the tool column is hidden. */
 .annot-stage .canvas-layer { pointer-events: none; }
 .shape-box { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) solid var(--c); pointer-events: auto; cursor: move; outline: 0; }
 .shape-box.is-prediction { border-style: dashed; }
@@ -21,3 +22,15 @@
 .shape-tool { width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
 .shape-tool:hover { background: var(--bg-hover); }
 .shape-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }
+.annot-body:has(.shape-tools) { grid-template-columns: 200px 48px minmax(0, 1fr) 300px; }
+.annot-body:has(.shape-tools):has(.annot-queue[hidden]) { grid-template-columns: 48px minmax(0, 1fr) 300px; }
+
+/* medium: the queue opens over the canvas, so the grid has the tools, the canvas and the panel */
+@media (max-width: 1279px) {
+  .annot-body:has(.shape-tools), .annot-body:has(.shape-tools):has(.annot-queue[hidden]) { grid-template-columns: 48px minmax(0, 1fr) 280px; }
+}
+/* phone: the shapes are read only, so there are no tools */
+@media (max-width: 767px) {
+  .shape-tools { display: none; }
+  .annot-body:has(.shape-tools), .annot-body:has(.shape-tools):has(.annot-queue[hidden]) { grid-template-columns: minmax(0, 1fr); }
+}

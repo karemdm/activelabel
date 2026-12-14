@@ -4114,7 +4114,6 @@
   "annotator.key_class": "Dar a classe deste número",
   "annotator.key_recent": "Dar uma classe recente",
   "annotator.key_search": "Buscar uma classe",
-  "annotator.only_classification": "Esta tela rotula só projetos de classificação. Use a etapa Anotações neste projeto.",
   "annotator.empty": "Esta fila não tem imagens.",
   "review.progress": "Imagens revisadas",
   "review.done_one": "{n} revisada",
@@ -4157,5 +4156,6 @@
   "shapes.key_nudge": "Mover a forma selecionada 1 pixel",
   "shapes.key_nudge_big": "Mover a forma selecionada 10 pixels",
   "shapes.key_delete": "Apagar a forma selecionada",
-  "shapes.key_deselect": "Tirar a seleção"
+  "shapes.key_deselect": "Tirar a seleção",
+  "annotator.only_types": "Esta tela rotula projetos de classificação e detecção. Use a etapa Anotações neste projeto."
 }
