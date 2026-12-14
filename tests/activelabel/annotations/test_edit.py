@@ -229,10 +229,10 @@ def test_keypoint_count_follows_the_other_images(tmp_path):
     assert put(store, project.id, ids, 2, [Label("dog", keypoints=POSE)]).labels[0].keypoints == POSE
 
 
-def test_expected_points_uses_the_new_labels_when_no_other_image_has_the_class():
+def testexpected_points_uses_the_new_labels_when_no_other_image_has_the_class():
     mine = [Label("Cat", keypoints=POSE), Label("cat", keypoints=POSE), Label("dog", keypoints=[[0, 0, 1]])]
     images = {"a": [Label("dog", keypoints=THREE)], "me": [Label("cat", keypoints=[[0, 0, 1]])]}
-    assert edit._expected_points(images, "me", mine) == {"cat": 2, "dog": 3}
+    assert edit.expected_points(images, "me", mine) == {"cat": 2, "dog": 3}
 
 
 def test_a_save_marks_the_image_in_the_links(tmp_path):

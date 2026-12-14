@@ -440,6 +440,7 @@
   "ann.backup_reason_replace": "anotações substituídas por uma importação",
   "ann.backup_reason_add": "objetos somados por uma importação",
   "ann.backup_reason_restore": "antes de uma restauração",
+  "ann.backup_reason_bulk": "antes de mudar a classe de várias imagens",
   "ann.backup_reason_unknown": "mudança anterior",
   "ann.backup_images_one": "{n} imagem",
   "ann.backup_images_other": "{n} imagens",

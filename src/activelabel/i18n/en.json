@@ -440,6 +440,7 @@
   "ann.backup_reason_replace": "annotations replaced by an import",
   "ann.backup_reason_add": "objects added by an import",
   "ann.backup_reason_restore": "before a restore",
+  "ann.backup_reason_bulk": "before a class change on many images",
   "ann.backup_reason_unknown": "earlier change",
   "ann.backup_images_one": "{n} image",
   "ann.backup_images_other": "{n} images",

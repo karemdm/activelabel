@@ -182,7 +182,7 @@ def _outside(label: Label) -> bool:
     return any(not (_inside(p[0]) and _inside(p[1])) for p in points)
 
 
-def _expected_points(images: dict[str, list[Label]], image_id: str, labels: list[Label]) -> dict[str, int]:
+def expected_points(images: dict[str, list[Label]], image_id: str, labels: list[Label]) -> dict[str, int]:
     """How many points the poses of each class must have: the most common count of the other images.
 
     Args:
@@ -317,7 +317,7 @@ def save_image_labels(
                 "The labels of this image changed since you opened it: reload them and edit again.",
                 revision=revision(current),
             )
-        problems = check_labels(project.task, labels, _expected_points(annotations.images, image_id, labels))
+        problems = check_labels(project.task, labels, expected_points(annotations.images, image_id, labels))
         if problems:
             first = problems[0]
             raise CodedError(
