@@ -125,7 +125,7 @@ function rowMenu(p, onDelete) {
  * @param {object} o
  * @param {object[]} o.projects The rows, as GET /projects gives them.
  * @param {{key: string, dir: 'ascending'|'descending'}} o.sort The sorted column.
- * @param {(sort: {key: string, dir: string}) => void} o.onSort Called when a head is clicked.
+ * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} o.onSort Called when a head is clicked.
  * @param {(p: object) => {steps: Array<{step: string, state: string}>, next: string, model: string}} o.detailsOf What is
  *   known of a project's model and steps (the steps from the list alone before the details are read).
  * @param {(p: object) => void} o.onDelete Called when Delete is chosen in the menu of a row.

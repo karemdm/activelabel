@@ -1,9 +1,9 @@
 """The interface's ES modules (``src/activelabel/web/static/js``) stay linked, layered and tested.
 
-The rules: every relative import names a file that exists; every module is reachable from ``main.js`` (the
-only one the page loads); a module imports only from its own layer or the layers below it (``shell`` <
-``integrations`` < ``cv`` < ``pages``; ``main.js`` may import anything); and every module has a mirror test
-``tests/js/<same path>.test.mjs``.
+The rules: every relative import names a file that exists; every module is reachable from an entry point
+(``main.js``, or a module that a template loads on its own, like the annotator page); a module imports only
+from its own layer or the layers below it (``shell`` < ``integrations`` < ``cv`` < ``pages``; ``main.js`` may
+import anything); and every module has a mirror test ``tests/js/<same path>.test.mjs``.
 
 ``BASELINE`` lists the modules without a mirror test, as paths relative to ``static/js``. It may only shrink:
 a new module without a test fails, and so does an entry whose test now exists.
@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "src" / "activelabel" / "web" / "static" / "js"
 TESTS = ROOT / "tests" / "js"
+TEMPLATES = ROOT / "src" / "activelabel" / "web" / "templates"
 
 BASELINE: set[str] = set()  # every module has its mirror test; keep it empty
 
@@ -29,6 +30,23 @@ ALLOWED = {
 
 # static ``import ... from '...'``, ``export ... from '...'`` and bare ``import '...'``
 IMPORT = re.compile(r"""^\s*(?:import|export)\s*(?:[^'";]*?\bfrom\s*)?(['"])([^'"\n]+)\1""", re.M)
+
+
+ENTRY_SCRIPT = re.compile(r"""<script\s+type="module"\s+src="/static/js/([^"?]+)""")
+
+
+def entry_points() -> list[str]:
+    """The modules the pages load by themselves: ``main.js`` and the others named by a template.
+
+    Returns:
+        Paths relative to ``static/js``, sorted; each is the root of its own import graph.
+    """
+    found = {
+        m.group(1)
+        for path in TEMPLATES.rglob("*.html")
+        for m in ENTRY_SCRIPT.finditer(path.read_text("utf-8"))
+    }
+    return sorted(found | {"main.js"})
 
 
 def modules() -> list[str]:
@@ -66,8 +84,8 @@ def test_every_import_is_relative_and_names_an_existing_file():
             assert (JS / target).is_file(), f"{module} imports {target}, which does not exist"
 
 
-def test_every_module_is_reachable_from_main():
-    seen, pending = set(), ["main.js"]
+def test_every_module_is_reachable_from_an_entry_point():
+    seen, pending = set(), entry_points()
     while pending:
         module = pending.pop()
         if module not in seen:
