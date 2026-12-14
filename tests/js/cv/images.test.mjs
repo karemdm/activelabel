@@ -491,11 +491,14 @@ test('#853: selecting images shows the bar; Select all asks for the ids of the f
   } finally { done(); }
 });
 
-test('#853: Exclude on the selection posts the ids with the reason, tells the page and reads the gallery again', async () => {
+test('#853, #1397: Exclude on the selection posts the ids with the reason, tells the page and the open Explore and Curation steps, and reads the gallery again', async () => {
   setMessages({ 'cur.exclude': 'Exclude', 'cur.excluded_n_other': '{n} excluded', 'cur.excluded_n_one': '{n} excluded' }, 'en');
   let refreshed = 0;
   const { panel, page, seen, done } = await openStep({ items: PHOTOS, answer: (method, url) => (method === 'POST' && url.endsWith('/images/exclude') ? { changed: 2 } : null) });
   page.refreshCounts = async () => { refreshed += 1; };
+  const steps = [];
+  page.ctx.panels.explore = { mounted: true, refresh: () => steps.push('explore') };
+  page.ctx.panels.curation = { mounted: true, refresh: () => steps.push('curation') };
   try {
     document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
     const boxes = panel.node.querySelectorAll('.thumb-check input');
@@ -506,6 +509,7 @@ test('#853: Exclude on the selection posts the ids with the reason, tells the pa
     const post = seen.find(([method, url]) => method === 'POST' && url.endsWith('/images/exclude'));
     assert.deepEqual(post[2], { ids: ['a', 'c'], reason: 'manual' });
     assert.match(document.getElementById('toasts').textContent, /2 excluded/);
+    assert.deepEqual(steps, ['explore', 'curation']);
     assert.ok(seen.filter(([, url]) => /\/images\?/.test(url)).length >= 2, 'the gallery was read again');
   } finally { done(); document.getElementById('toasts')?.remove(); }
 });

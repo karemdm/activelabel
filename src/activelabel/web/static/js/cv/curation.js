@@ -2,8 +2,8 @@
 /* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
  * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
  * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
-import { HIST_LIMITS, LOW_UNIQUENESS, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip } from './curation_tiles.js';
-import { limitField, mountLimitCounts } from './limit_counts.js';
+import { LOW_UNIQUENESS, chipIsOff, issueTiles, keepReason, markedIds, nextChip } from './curation_tiles.js';
+import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -18,8 +18,8 @@ import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } f
 import { labelCheckBlock } from './label_check.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, once } from '../shell/dialogs.js';
-import { add, el, esc, fill, icon, redraw } from '../shell/dom.js';
-import { LOCALE, fmt, nf1, num, t, tn, tr } from '../shell/i18n.js';
+import { add, el, fill, icon, redraw } from '../shell/dom.js';
+import { LOCALE, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 import { nextStep } from '../shell/widgets.js';
@@ -376,95 +376,15 @@ function choose(fm, key, exact = false) {
   const chosen = fm.chipsBox.querySelector(`[data-issue="${key}"]`);
   if (chosen && fm.chipsBox.contains(document.activeElement)) chosen.focus();
 }
-/** One histogram: the bars, the lines of the limits that belong to the metric, and the axis. */
-function histogram(metric, data, thresholds) {
-  const counts = data.counts;
-  const edges = data.edges || [];
-  const max = Math.max(1, ...counts);
-  const w = 200;
-  const hgt = 60;
-  const bw = w / counts.length;
-  const bars = counts.map((c, i) => {
-    const bh = Math.round((c / max) * (hgt - 4));
-    return `<rect x="${(i * bw + 0.5).toFixed(1)}" y="${hgt - bh}" width="${(bw - 1).toFixed(1)}" height="${bh}" rx="1"></rect>`;
-  }).join('');
-  const lines = limitMarkers(metric, edges, thresholds).map((m) => {
-    const x = (m.at * w).toFixed(1);
-    return `<line class="hist-limit" x1="${x}" x2="${x}" y1="0" y2="${hgt}" vector-effect="non-scaling-stroke"></line>`;
-  }).join('');
-  const lo = edges.length ? edges[0] : null;
-  const hi = edges.length ? edges[edges.length - 1] : null;
-  const fmt = (x) => (x == null ? '' : nf1.format(x));
-  const name = tr(`metric.${metric}`, metric);
-  const label = `${name}: ${fmt(lo)} – ${fmt(hi)}; ${tn('cur.hist_count', max)}`;
-  return el('figure', { class: 'hist' },
-    el('figcaption', null, el('strong', null, name), el('span', { class: 'muted' }, tn('cur.hist_count', max))),
-    el('div', { html: `<svg viewBox="0 0 ${w} ${hgt}" width="100%" role="img" aria-label="${esc(label)}" preserveAspectRatio="none">${bars}${lines}</svg>` }),
-    el('div', { class: 'hist-axis', 'aria-hidden': 'true' }, el('span', null, fmt(lo)), el('span', null, lo != null ? fmt((lo + hi) / 2) : ''), el('span', null, fmt(hi))));
-}
-/** The histograms, each with the limits of its metric under it (a line on the chart marks them), then the other
- *  limits, and one Apply button (#340), all in the folded Thresholds panel (#865). Drawn again only when the data
- *  changed. */
+/** The folded Limits panel (#865, curation_limits.js), drawn again only when its data changed. */
 function drawLimits(fm) {
-  const h = (fm.summary && fm.summary.histograms) || {};
-  const th = (fm.summary && fm.summary.thresholds) || {};
-  const shown = Object.keys(HIST_LIMITS).filter((m) => h[m] && (h[m].counts || []).length);
-  const sig = JSON.stringify([h, th]);
+  const sig = limitsSig(fm.summary);
   if (sig === fm.limitsSig) return;
   fm.limitsSig = sig;
-  if (!shown.length && !Object.keys(th).length) { fill(fm.limitsBox); return; }
-  const inFigures = new Set(shown.flatMap((m) => HIST_LIMITS[m]));
-  const figure = (m) => {
-    const node = histogram(m, h[m], th);
-    HIST_LIMITS[m].filter((k) => k in th).forEach((k) => node.appendChild(limitField(k, th[k])));
-    return node;
-  };
-  const others = Object.entries(th).filter(([k]) => !inFigures.has(k));
-  const formError = el('p', { class: 'tr-form-error', role: 'alert', hidden: true });
-  const apply = el('button', { type: 'submit', class: 'btn', disabled: true }, t('cur.thresholds_apply'));
-  const form = el('form', { class: 'th-form', novalidate: true },
-    el('div', { class: 'hists' }, ...shown.map(figure)),
-    shown.length ? el('p', { class: 'muted hist-legend' }, t('cur.hist_legend')) : null,
-    others.length ? el('div', { class: 'th-grid' }, ...others.map(([k, v]) => limitField(k, v))) : null, formError,
-    el('div', { class: 'form-actions' }, apply, el('span', { class: 'muted' }, t('cur.thresholds_help'))));
-  form.addEventListener('input', () => { apply.disabled = false; });
-  mountLimitCounts(form, fm.projectId);
-  const fail = (message) => { formError.textContent = message; formError.hidden = false; };
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    formError.hidden = true;
-    const body = {};
-    for (const input of form.querySelectorAll('input')) {
-      input.removeAttribute('aria-invalid');
-      const value = input.value.trim();
-      if (value === '' || !Number.isFinite(Number(value))) {  /* Number('') is 0: an emptied field must not become a threshold */
-        input.setAttribute('aria-invalid', 'true');
-        fm.limitsPanel.open = true;
-        input.focus();
-        fail(t('cur.threshold_number', { name: tr(`threshold.${input.name}`, input.name) }));
-        return;
-      }
-      body[input.name] = Number(value);
-    }
-    const pair = contradictoryLimits(body);
-    if (pair) {
-      const [low, high] = pair;
-      form.querySelector(`[name="${low}"]`).setAttribute('aria-invalid', 'true');
-      form.querySelector(`[name="${high}"]`).setAttribute('aria-invalid', 'true');
-      fm.limitsPanel.open = true;
-      form.querySelector(`[name="${low}"]`).focus();
-      fail(t('cur.threshold_order', { low: tr(`threshold.${low}`, low), high: tr(`threshold.${high}`, high) }));
-      return;
-    }
-    try {
-      fm.summary = await api('PUT', `/projects/${fm.projectId}/curation/thresholds`, { json: body });
-      toast(t('cur.thresholds_saved'), 'success', 3000);
-      await load(fm);
-    } catch (err) {
-      fail(err.message);  /* the server explains a refused value (out of range) next to the fields */
-    }
-  });
-  fill(fm.limitsBox, form);
+  fill(fm.limitsBox, limitsForm({
+    summary: fm.summary, projectId: fm.projectId, open: () => { fm.limitsPanel.open = true; },
+    saved: async (summary) => { fm.summary = summary; await load(fm); },
+  }));
 }
 /** The preview of the map beside the problems (#865): the images of the chosen problem stand out on it
  *  (map_side.js). The map itself is drawn in Explore (#1397). */
