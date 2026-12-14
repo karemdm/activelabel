@@ -69,7 +69,7 @@ test.describe('keyboard', () => {
     await expect(page.locator('.step[data-step="images"]')).toBeVisible();
     await page.locator('.step[data-step="images"]').focus();
     await page.keyboard.press('Tab');
-    await expect(page.locator('.step[data-step="annotations"]')).toBeFocused();
+    await expect(page.locator('.step[data-step="explore"]')).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.step[data-step="curation"]')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -167,6 +167,8 @@ test.describe('keyboard', () => {
     await notice.getByRole('button', { name: 'Recarregar a imagem' }).click();
     await expect(notice).toBeHidden();
     await expect(page.locator('.annot-tag')).toHaveText('b');
+    /* the refused save is a 409 the browser logs as a console error: expected here, so only the others count */
+    errors = errors.filter((e) => !e.includes('409 (Conflict)'));
   });
 
   test('a phone-sized window in the dark theme has no horizontal scroll on the project and the image window', async ({ page, request }) => {

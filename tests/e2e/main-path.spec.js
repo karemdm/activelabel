@@ -13,11 +13,12 @@ async function expectNoRawKeys(page) {
   expect(text).not.toMatch(RAW_KEY);
 }
 
-// The six steps of a project and their names in Portuguese and in English.
+// The seven steps of a project and their names in Portuguese and in English.
 const STEPS = [
   ['images', 'Imagens', 'Images'],
-  ['annotations', 'Anotações', 'Annotations'],
+  ['explore', 'Explorar', 'Explore'],
   ['curation', 'Curadoria', 'Curation'],
+  ['annotations', 'Anotações', 'Annotations'],
   ['datasets', 'Divisão dos dados', 'Data split'],
   ['training', 'Treinamento', 'Training'],
   ['models', 'Modelos', 'Models'],
@@ -76,7 +77,7 @@ test.describe.serial('main path', () => {
     await page.locator('#create-btn').click();
     await page.waitForURL(/\/projects\/\d+/);
     projectUrl = new URL(page.url()).pathname;
-    await expect(page.getByRole('heading', { name: projectName })).toBeVisible();
+    await expect(page.locator('#crumbs')).toContainText(projectName);   // the name is in the breadcrumb
   });
 
   test('upload three generated PNGs', async ({ page, request }) => {
@@ -123,7 +124,7 @@ test.describe.serial('main path', () => {
     await expectNoHorizontalScroll(page);
 
     await page.goto(projectUrl);
-    await expect(page.getByRole('heading', { name: projectName })).toBeVisible();
+    await expect(page.locator('#crumbs')).toContainText(projectName);   // the name is in the breadcrumb
     // below 960 px the steps are in the drawer that the menu button opens (#860)
     await page.locator('#menu-toggle').click();
     await page.locator('.step[data-step="curation"]').click();
