@@ -500,9 +500,10 @@ def test_the_open_icon_of_a_task_and_of_a_job_is_an_accessible_menu():
         "'Home'",
     ):
         assert needle in helper, needle
-    card = (STATIC / "js" / "cv" / "task_card.js").read_text(encoding="utf-8")
+    card = (STATIC / "js" / "cv" / "tasks_table.js").read_text(encoding="utf-8")
     assert "menuButton(" in card
-    assert card.count("openMenu(") >= 2  # the task and each job row
+    # the row menu of the task and the menu of each job row
+    assert card.count("openMenu(") >= 1 and "env.openItems(task, null)" in card
     assert "scope: 'task'" in JS and "tasks.cvat_not_synced" in JS and "tasks.fo_no_keypoints" in JS
     assert ".menu-wrap" in CSS and '.menu [aria-disabled="true"]' in CSS
 
@@ -602,18 +603,16 @@ def test_the_cvat_settings_start_empty_with_an_example_and_the_tab_names_the_con
 
 
 def test_empty_strips_are_gone_from_task_cards_sessions_and_home():
-    """Task cards fill the row, session buttons stay together, empty text wraps balanced (#421)."""
-    assert re.search(r"\.task-list \{[^}]*flex-wrap: wrap", CSS)
+    """Session buttons stay together, empty text wraps balanced (#421); the tasks are a table now (#1433)."""
     assert "danger-outline { margin-left: auto" not in CSS
     assert re.search(r"\.ds-empty p \{[^}]*text-wrap: balance", CSS)
 
 
-def test_task_grid_has_no_holes_and_a_long_name_stays_in_two_lines():
-    """Rows are filled (flex-grow), an open card takes its own row, a name is clamped (#462)."""
-    assert re.search(r"\.task-list > \.task-item \{[^}]*flex: 1 1", CSS)
-    assert re.search(r"\.task-item:has\(\.task-toggle\[aria-expanded=\"true\"\]\) \{ flex-basis: 100%", CSS)
-    assert re.search(r"\.task-title \{[^}]*-webkit-line-clamp: 2", CSS)
-    assert "align-items: start; margin: 0" not in CSS
+def test_the_tasks_are_a_table_with_a_long_name_cut_to_one_line():
+    """#1433: the tasks use the shared table; a name takes one line, the jobs sit under the row."""
+    assert re.search(r"\.task-title \{[^}]*text-overflow: ellipsis", CSS)
+    assert "task-list" not in CSS and ".task-item" not in CSS
+    assert re.search(r"table\.dt tr\.dt-detail > td \{", CSS)
 
 
 def test_tasks_counts_are_reloaded_when_the_images_step_is_shown_again():
@@ -736,8 +735,8 @@ def test_a_failed_activity_pill_has_a_dismiss_button():
 
 def test_a_task_cut_off_midway_says_so_on_its_card():
     """The task view sends ``incomplete`` (#434); the card shows it with an explanation in both languages."""
-    card = (STATIC / "js" / "cv" / "task_card.js").read_text(encoding="utf-8")
-    assert "task.incomplete ? el('p', { class: 'task-incomplete'" in card
+    card = (STATIC / "js" / "cv" / "tasks_table.js").read_text(encoding="utf-8")
+    assert "task.incomplete ? el('span', { class: 'task-incomplete'" in card
     assert ".task-incomplete" in CSS
     for lang in ("pt", "en"):
         messages = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))

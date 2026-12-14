@@ -11,7 +11,7 @@ import { THUMB_SIZE, thumbLabels } from './thumb_labels.js';
 import { integrityCard } from './integrity.js';
 import { nextTaskNumber, partName } from './names.js';
 import { newTaskDialog } from './new_task.js';
-import { taskCard } from './task_card.js';
+import { tasksTable } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
 import { dropEntries } from './upload_report.js';
 import { api, errorParams } from '../shell/api.js';
@@ -161,8 +161,8 @@ function stage3(fm) {
     projectId: fm.projectId, project: () => fm.ctx.project, grid: fm.grid,
     changed: () => { fm.refreshProject(); fm.refreshCounts(); if (fm.ctx.panels.curation && fm.ctx.panels.curation.mounted) fm.ctx.panels.curation.refresh(); },
   });
-  /* what a task card needs of the step */
-  fm.cardEnv = {
+  /* what the table of the tasks needs of the step */
+  fm.tasksEnv = {
     projectId: fm.projectId, view: fm.view, expanded: fm.expanded, openItems: fm.openItems, filter: () => fm.filter, select: (task, job) => taskSelectSync(fm, task, job), redraw: () => drawTasks(fm), reload: (refresh) => loadTasks(fm, refresh),
     remove: (task) => deleteTask(fm, task), changed: (err) => reloadIfChanged(fm, err),
   };
@@ -410,7 +410,7 @@ function drawTasks(fm) {
       el('button', { type: 'button', class: 'btn primary', id: 'new-task-btn', onclick: () => fm.openNewTask() }, icon('plus', 16), t('tasks.new_title'))) : null);
   let body;
   if (fm.tasks.length) {
-    body = el('ul', { class: 'plain task-list' }, ...fm.tasks.map((x) => taskCard(x, fm.cardEnv)));
+    body = tasksTable(fm.tasks, fm.tasksEnv);
   } else {
     body = dropZone({ iconName: 'images', title: t('tasks.none'), className: 'empty-tasks' },
       dropEntries((entries) => fm.openNewTask(entries)),

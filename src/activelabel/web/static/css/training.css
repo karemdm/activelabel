@@ -69,7 +69,9 @@ table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; }
 .dt-sort { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
 .dt-sort[data-dir="ascending"] .icon { transform: rotate(180deg); }
 .dt-best { margin-left: 4px; color: var(--warning-text); }
-@media (max-width: 480px) { .dt .dt-secondary { display: none; } }
+table.dt tr.dt-detail:hover { background: transparent; }
+table.dt tr.dt-detail > td { height: auto; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); }
+@media (max-width: 767px) { .dt .dt-secondary { display: none; } }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-form h2, .tr-detail h2 { margin-top: 0; }

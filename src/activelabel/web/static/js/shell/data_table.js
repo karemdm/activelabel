@@ -107,11 +107,13 @@ export function nextSort(sort, column) {
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} [o.onSort] Called with the new sort when a head is clicked.
  * @param {(row: object) => string} [o.rowKey] A key written on each row (`data-key`).
  * @param {(row: object) => string} [o.rowClass] A class for a row.
+ * @param {(row: object) => (Node|null)} [o.rowDetail] A box under a row, over all the columns (a row unfolded to show
+ *   its parts); null for a row without one.
  * @param {string} [o.caption] Says what the table holds (for screen readers).
  * @param {string} [o.className] More classes for the table.
  * @returns {HTMLElement} The scrolling box with the table.
  */
-export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, caption = '', className = '' }) {
+export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, rowDetail = null, caption = '', className = '' }) {
   const sorted = sort ? sortRows(rows, columns.find((c) => c.key === sort.key) || null, sort.dir) : rows;
   const bests = new Map(columns.filter((c) => c.best && c.value).map((c) => [c.key, bestOf(rows, c)]));
   const kind = (c) => [c.numeric ? 'num' : '', c.secondary ? 'dt-secondary' : '', c.menu ? 'dt-menu' : ''].filter(Boolean).join(' ') || null;
@@ -122,14 +124,18 @@ export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = 
     return add(th, el('button', { type: 'button', class: 'dt-sort', 'data-sort': c.key, 'data-dir': on ? sort.dir : null, onclick: () => onSort(nextSort(sort, c)) },
       c.label, on ? icon('chevron', 14) : null));
   }));
-  const body = sorted.map((row) => el('tr', { class: rowClass ? rowClass(row) || null : null, 'data-key': rowKey ? rowKey(row) : null },
+  const bodyRow = (row) => el('tr', { class: rowClass ? rowClass(row) || null : null, 'data-key': rowKey ? rowKey(row) : null },
     ...columns.map((c) => {
       const value = c.value ? c.value(row) : null;
       const shown = c.cell ? c.cell(row) : empty(value) ? '—' : String(value);
       const best = bests.get(c.key);
       const star = best != null && value === best ? el('span', { class: 'dt-best', title: t('dt.best'), 'aria-label': t('dt.best') }, '★') : null;
       return el('td', { class: kind(c) }, shown, star);
-    })));
+    }));
+  const body = sorted.flatMap((row) => {
+    const detail = rowDetail ? rowDetail(row) : null;
+    return detail ? [bodyRow(row), el('tr', { class: 'dt-detail', 'data-detail': rowKey ? rowKey(row) : null }, el('td', { colspan: String(columns.length) }, detail))] : [bodyRow(row)];
+  });
   return el('div', { class: 'tr-table-wrap dt-wrap' },
     el('table', { class: `tr-table dt${className ? ` ${className}` : ''}` },
       caption ? el('caption', { class: 'sr-only' }, caption) : null,

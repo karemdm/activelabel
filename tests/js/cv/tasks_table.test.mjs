@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { everyText, taskMeta, tasksTable } = await import('../../../src/activelabel/web/static/js/cv/tasks_table.js');
+
+const en = JSON.parse(readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
+setMessages(en, 'en');
+
+const job = (n, first, last, extra = {}) => ({ n, first, last, images: last - first + 1, active: last - first + 1, annotated: 0, ...extra });
+const task = (extra = {}) => ({ id: 't1', name: 'Task 1', images: 10, active: 10, annotated: 4, jobs: [job(1, 1, 5), job(2, 6, 10)], ...extra });
+
+/** A card environment that records what the card asks of the step. */
+function envOf(over = {}) {
+  const calls = [];
+  const env = {
+    projectId: 3, view: { renaming: null, renameDraft: null, focusAfter: null }, expanded: new Set(), filter: () => ({ task: null, job: null }),
+    openItems: (...a) => calls.push(['open', ...a]), select: (...a) => calls.push(['select', ...a]), redraw: () => calls.push(['redraw']),
+    reload: async () => calls.push(['reload']), remove: (x) => calls.push(['remove', x.id]), changed: async () => false, ...over,
+  };
+  return { env, calls };
+}
+
+test('everyText: the frame step of a video as seconds or frames, nothing for images', () => {
+  assert.equal(everyText(null), null);
+  assert.equal(everyText({ step: 25, fps: 25 }), en['video.meta_every_seconds'].replace('{s}', '1'));
+  assert.equal(everyText({ every_seconds: 2 }), en['video.meta_every_seconds'].replace('{s}', '2'));
+  assert.match(everyText({ step: 30 }), /30/);
+});
+
+test('taskMeta: images, excluded, video step, images per job and jobs, joined with a middle dot', () => {
+  assert.equal(taskMeta(task()), '10 images · 2 jobs');
+  const text = taskMeta(task({ images: 12, job_size: 5, source: { video: true, step: 25, fps: 25 } }));
+  assert.equal(text.split(' · ').length, 5);
+  assert.match(text, /^10 images · 2 excluded/);
+});
+
+const rowOf = (table, id = 't1') => table.querySelector(`tr[data-key="${id}"]`);
+
+test('tasksTable: a row has the name, the numbers and the progress; the name filters, the toggle unfolds the jobs', () => {
+  const { env, calls } = envOf();
+  const table = tasksTable([task()], env);
+  assert.ok(table.querySelector('table.dt.tasks-table'));
+  const row = rowOf(table);
+  assert.equal(row.querySelectorAll('td')[1].textContent, '10');
+  assert.equal(row.querySelectorAll('td')[2].textContent, '2');
+  assert.match(row.querySelector('.task-progress-text').textContent, /4\/10/);
+  assert.equal(table.querySelector('.task-jobs'), null, 'folded: no list under the row');
+  row.querySelector('.task-title').click();
+  row.querySelector('.task-toggle').click();
+  assert.deepEqual(calls, [['select', 't1', null], ['redraw']]);
+  assert.equal(env.view.focusAfter, 'tr[data-key="t1"] .task-toggle');
+  assert.ok(env.expanded.has('t1'));
+});
+
+test('tasksTable: the menu of the row has the tools, Rename and Delete, and they call the step', () => {
+  const { env, calls } = envOf({ openItems: () => [{ label: 'Open in X', onclick: () => calls.push(['tool']) }] });
+  const table = tasksTable([task()], env);
+  document.body.appendChild(table);
+  table.querySelector('.task-menu').click();
+  const items = [...document.querySelectorAll('.menu [role="menuitem"]')];
+  assert.deepEqual(items.map((x) => x.textContent), ['Open in X', en['tasks.rename'], en['tasks.delete']]);
+  items[1].click();
+  assert.equal(env.view.renaming, 't1', 'rename asks the step to draw the form');
+  table.querySelector('.task-menu').click();
+  [...document.querySelectorAll('.menu [role="menuitem"]')][2].click();
+  assert.deepEqual(calls, [['redraw'], ['remove', 't1']]);
+  table.remove();
+});
+
+test('tasksTable: an unfolded task shows its jobs under the row, and a job row filters by the job', () => {
+  const { env, calls } = envOf({ filter: () => ({ task: 't1', job: 2 }) });
+  env.expanded.add('t1');
+  const table = tasksTable([task()], env);
+  const rows = [...table.querySelectorAll('.task-jobs .job-row')];
+  assert.deepEqual(rows.map((r) => r.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.ok(rowOf(table).classList.contains('is-chosen'), 'the task filtered by the gallery is marked');
+  assert.ok(table.querySelector('tr.dt-detail .task-jobs'));
+  rows[0].click();
+  assert.deepEqual(calls, [['select', 't1', 1]]);
+});
+
+test('tasksTable: the heads sort the rows and keep the sort in the shared state', () => {
+  const { env, calls } = envOf();
+  const table = tasksTable([task({ id: 'a', name: 'A', active: 3 }), task({ id: 'b', name: 'B', active: 9 })], env);
+  table.querySelector('[data-sort="images"]').click();
+  assert.deepEqual(env.view.sort, { key: 'images', dir: 'descending' });
+  assert.deepEqual(calls, [['redraw']]);
+  env.view.sort = { key: 'images', dir: 'descending' };
+  const sorted = tasksTable([task({ id: 'a', name: 'A', active: 3 }), task({ id: 'b', name: 'B', active: 9 })], env);
+  assert.deepEqual([...sorted.querySelectorAll('tbody tr')].map((r) => r.dataset.key), ['b', 'a']);
+  assert.equal(sorted.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'descending');
+});
+
+test('tasksTable: while renaming the row shows the form, keeps the text typed and has no menu', () => {
+  const { env } = envOf();
+  env.view.renaming = 't1';
+  env.view.renameDraft = 'Draft';
+  const table = tasksTable([task({ jobs: [job(1, 1, 10)] })], env);
+  const input = table.querySelector('input');
+  assert.equal(input.value, 'Draft');
+  assert.equal(table.querySelector('.task-menu'), null);
+  assert.equal(table.querySelector('.task-jobs'), null, 'one job: no list');
+  assert.equal(env.view.focusAfter, '#task-t1-name');
+  input.value = 'Other';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(env.view.renameDraft, 'Other');
+});
+
+test('tasksTable: a task cut off midway and the excluded images say so on the row', () => {
+  const { env } = envOf();
+  const table = tasksTable([task({ incomplete: true, images: 12 })], env);
+  assert.ok(table.querySelector('.task-incomplete'));
+  assert.equal(rowOf(table).querySelectorAll('td')[1].textContent, '10 / 12');
+});
