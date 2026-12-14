@@ -27,14 +27,15 @@ class SuggestBody(BaseModel):
     Attributes:
         run: The pre-annotation run whose uncertainty ranks the images; None for diversity only.
         strategy: The uncertainty strategy (one of the run's kind; the default of the kind when empty).
-        diversity: ``typical``, ``kcenter``, ``clusters`` or ``none``.
+        diversity: ``typical``, ``kcenter``, ``clusters`` or ``none``; empty: the best one the map allows
+            (see :func:`activelabel.active_learning.suggest.default_method`).
         count: How many images to suggest.
         empty_share: Fraction of the batch for images where a detection run saw no object (0..1).
     """
 
     run: int | None = None
     strategy: str = ""
-    diversity: str = "typical"
+    diversity: str = ""
     count: int = suggest.DEFAULT_COUNT
     empty_share: float = 0.0
 
@@ -79,8 +80,9 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
 
     Returns:
         ``pool`` (images still to annotate), ``annotated``, ``runs`` (finished pre-annotation runs with
-        confidences, newest first), ``embeddings`` (whether the similarity map has embeddings), ``methods``
-        (the diversity methods), ``default_count``, ``max_count``, ``review`` (images waiting for review) and
+        confidences, newest first), ``embeddings`` (whether the similarity map has embeddings), ``clusters``
+        (whether it has clusters, which ``typical`` needs), ``methods`` (the diversity methods),
+        ``default_count``, ``max_count``, ``review`` (images waiting for review) and
         ``rounds`` (newest first, see :func:`activelabel.active_learning.rounds.progress`; each with
         ``lower_is_better`` of its metric).
     """
@@ -96,6 +98,7 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         "annotated": len(done),
         "runs": suggest.runs(project_dir, todo),
         "embeddings": suggest.embeddings(project_dir) is not None,
+        "clusters": suggest.map_groups(project_dir) is not None,
         "methods": list(diversity.METHODS),
         "default_count": suggest.DEFAULT_COUNT,
         "max_count": suggest.MAX_COUNT,
@@ -126,9 +129,10 @@ def suggest_images(project_id: int, body: SuggestBody, state: AppState = STATE) 
     if body.run is not None and not strategy:  # the default strategy of the run's kind
         kinds = _run_kinds(suggest.runs(project_dir, suggest.pool(project_dir)[0]))
         strategy = next(iter(uncertainty.strategies(kinds.get(body.run, ""))), "")
+    method = body.diversity or suggest.default_method(project_dir, body.run)
     try:
         result = suggest.suggest(
-            project_dir, body.run, strategy, body.diversity, body.count, empty_share=body.empty_share
+            project_dir, body.run, strategy, method, body.count, empty_share=body.empty_share
         )
     except CodedError as error:
         if error.code in STATUS:

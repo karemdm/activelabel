@@ -144,6 +144,24 @@ def test_suggest_with_diversity_but_without_the_map_is_a_conflict(setup):
     assert response.status_code == 409 and response.json()["code"] == "similarity_map_needed"
 
 
+def test_suggest_without_diversity_and_without_the_map_falls_back(setup):
+    client, project_dir, ids = setup
+    run = add_run(project_dir, ids)
+    body = client.post(f"{URL}/suggest", json={"run": run, "count": 2}).json()
+    assert len(body["items"]) == 2
+    explicit = client.post(f"{URL}/suggest", json={"run": run, "diversity": "typical"})
+    assert explicit.status_code == 409 and explicit.json()["code"] == "similarity_map_needed"
+
+
+def test_suggest_without_diversity_and_with_embeddings_only_uses_kcenter(setup):
+    client, project_dir, ids = setup
+    run = add_run(project_dir, ids)
+    add_embeddings(project_dir, ids)
+    assert client.get(URL).json()["clusters"] is False
+    response = client.post(f"{URL}/suggest", json={"run": run, "count": 2})
+    assert response.status_code == 200 and len(response.json()["items"]) == 2
+
+
 @pytest.mark.parametrize("count", [0, 501])
 def test_suggest_with_a_count_out_of_range_is_a_bad_request(setup, count):
     client, project_dir, ids = setup
