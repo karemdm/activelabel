@@ -13,12 +13,12 @@ setMessages({
   'annotator.save_saved': 'Saved', 'annotator.save_saving': 'Saving…', 'annotator.save_failed': 'Not saved', 'annotator.retry': 'Try again',
   'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled', 'annotator.back': 'Back', 'annotator.conflict': 'This image changed somewhere else.',
   'annotator.reload': 'Reload the image', 'annotator.filter_todo': 'Not labeled', 'annotator.row_done': 'Labeled', 'annotator.row_todo': 'Not labeled', 'annotator.row_failed': 'Not saved',
-  'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.undo': 'Undo',
+  'annotator.unsent_one': '{n} not sent', 'annotator.unsent_other': '{n} not sent', 'annotator.tab_classes': 'Classes', 'annotator.tab_info': 'Info', 'annotator.undo': 'Undo',
 }, 'en');
 
 test('#1419: the top bar shows the place, the progress and the save state, with Try again only after a failure', () => {
   let retried = 0;
-  const bar = v.topBar({ back: '/projects/1#images', project: 'Cats', scope: 'Task 2', onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
+  const bar = v.topBar({ back: '/projects/1#images', compare: '/projects/1#annotations', project: 'Cats', scope: 'Task 2', onQueue: () => {}, onHelp: () => {}, onRetry: () => { retried += 1; } });
   bar.setProgress(36, 120, 31);
   assert.match(bar.element.textContent, /37 \/ 120/);
   assert.match(bar.element.textContent, /31 labeled/);
@@ -32,6 +32,15 @@ test('#1419: the top bar shows the place, the progress and the save state, with 
   bar.element.querySelector('.annot-retry').click();
   assert.equal(retried, 1);
   assert.equal(v.saveText('idle'), '');
+  const unsent = bar.element.querySelector('.annot-unsent');
+  assert.equal(unsent.hidden, true);
+  bar.setUnsent(4);
+  assert.equal(unsent.hidden, false);
+  assert.equal(unsent.textContent, '4 not sent');
+  bar.setUnsent(0);
+  assert.equal(unsent.hidden, true);
+  bar.setUnsent(null);
+  assert.equal(unsent.hidden, true);
 });
 
 test('#1419: the queue marks the image now, the labeled ones and the failed ones, and a row opens its image', () => {

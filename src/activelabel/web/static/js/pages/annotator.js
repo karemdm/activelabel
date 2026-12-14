@@ -3,7 +3,8 @@
  * the left, the image on the layered canvas (zoom and pan), the classes on the right. A number key (or a click on a
  * class) gives the image its class, saved at once through PUT .../labels with the revision read
  * (cv/annotator_session.js), and by default goes on to the next image. The progress comes from the labels of the
- * queue every time. Nothing is sent to CVAT here. main.js starts it on the page templates/annotate.html. */
+ * queue every time. Nothing is sent to CVAT here; the top bar only says how
+ * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
 import { api } from '../shell/api.js';
 import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -70,7 +71,7 @@ function build(root, project, items, scope, back) {
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => a.float.setZoom(zoom) });
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
-  a.top = topBar({ back, project: project.name, scope: scopeName(scope), onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
+  a.top = topBar({ back, project: project.name, scope: scopeName(scope), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
@@ -81,10 +82,22 @@ function build(root, project, items, scope, back) {
   root.removeAttribute('aria-busy');
   fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.float.setUndo(false);
+  refreshUnsent(a);
   if (window.matchMedia?.('(max-width: 1279px)').matches) toggleQueue(a); // the queue opens over the canvas there
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   return a;
+}
+
+/** Asks how many linked images changed here and were not sent to CVAT (local only), and shows the badge. */
+async function refreshUnsent(a) {
+  const asked = (a.unsentAsked = (a.unsentAsked || 0) + 1);
+  try {
+    const data = await api('GET', `/projects/${a.project.id}/sync/cvat/unsent`);
+    if (asked === a.unsentAsked) a.top.setUnsent(data.linked ? data.count : null);
+  } catch {
+    if (asked === a.unsentAsked) a.top.setUnsent(null); // a failed read just hides the badge
+  }
 }
 
 /** Redraws the queue list and the progress. */
@@ -152,6 +165,7 @@ function onSaved(a, id, data) {
     item.labels = data.labels.length;
   }
   a.failed.delete(id);
+  refreshUnsent(a);
   if (a.items[a.at]?.id === id) showClass(a, classOf(data.labels));
   a.float.setUndo(a.session.canUndo());
   drawQueue(a);

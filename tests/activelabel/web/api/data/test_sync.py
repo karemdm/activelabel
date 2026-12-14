@@ -317,3 +317,19 @@ def test_a_link_keeps_its_stored_url_when_nothing_is_set_up(env):
     (shown,) = env.client.get(f"/api/projects/{env.pid}/links").json()["links"]
     assert shown["url"] == links.public_view("cvat", links.load_links(project_dir)["cvat"])["url"]
     assert "new-host" not in shown["url"]
+
+
+def test_unsent_changes_count_the_images_edited_here_and_never_contact_the_tool(env):
+    path = f"/api/projects/{env.pid}/sync/cvat/unsent"
+    assert env.client.get(path).json() == {"linked": False, "count": 0, "images": []}
+    assert env.client.get(f"/api/projects/{env.pid}/sync/other/unsent").status_code == 404
+    job = plan(env, remote_id=env.rid)
+    apply(env, job["result"]["plan_id"])
+    assert env.client.get(path).json() == {"linked": True, "count": 0, "images": []}
+    saved = env.client.get(f"/api/projects/{env.pid}/images/{env.ids['img0.png']}/labels").json()
+    body = {"labels": [{"label": "cat", "bbox": [0.5, 0.5, 0.2, 0.2]}], "revision": saved["revision"]}
+    assert (
+        env.client.put(f"/api/projects/{env.pid}/images/{env.ids['img0.png']}/labels", json=body).status_code
+        == 200
+    )
+    assert env.client.get(path).json() == {"linked": True, "count": 1, "images": [env.ids["img0.png"]]}
