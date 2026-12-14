@@ -1,8 +1,10 @@
 // @ts-check
-/* The full-screen annotator of a classification project (#1419), at /projects/{id}/annotate?task=&job=: the queue on
- * the left, the image on the layered canvas (zoom and pan), the classes on the right. A number key (or a click on a
- * class) gives the image its class, saved at once through PUT .../labels with the revision read
- * (cv/annotator_session.js), and by default goes on to the next image. The progress comes from the labels of the
+/* The full-screen annotator of a classification or detection project (#1419, #1423), at
+ * /projects/{id}/annotate?task=&job=: the queue on the left, the image on the layered canvas (zoom and pan), the
+ * classes on the right. In classification a number key (or a click on a class) gives the image its class, saved at
+ * once through PUT .../labels with the revision read (cv/annotator_session.js), and by default goes on to the next
+ * image. In detection the boxes are edited on the canvas (cv/shapes: select, move, resize, nudge, delete) and a class
+ * picked goes to the selected box; each change is saved the same way. The progress comes from the labels of the
  * queue every time. Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
 import { api } from '../shell/api.js';
@@ -16,6 +18,11 @@ import { createLabelCanvas } from '../cv/label_canvas.js';
 import { classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator_queue.js';
 import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
+import { createShapeEditor } from '../cv/shapes/shape_editor.js';
+import { followSelection, toolBar, toolBindings } from '../cv/shapes/tools.js';
+
+/** The project types the screen labels: a class per image, or boxes. */
+export const TYPES = ['classification', 'detection'];
 
 /** Where the "go to the next image after a class" choice is kept (on unless turned off). */
 export const ADVANCE_KEY = 'al-annotator-advance';
@@ -74,7 +81,7 @@ export function message(root, text, back) {
 /**
  * Builds the screen and its state once the project and the queue are read.
  * @param {HTMLElement} root The page root.
- * @param {{id: number, name: string, classes: string[]}} project The project.
+ * @param {{id: number, name: string, classes: string[], task: string}} project The project.
  * @param {import('../cv/annotator_queue.js').QueueItem[]} items The queue.
  * @param {{task: number|null, job: number|null, image: string|null}} scope The queue asked for.
  * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
@@ -84,7 +91,8 @@ export function message(root, text, back) {
 function build(root, project, items, scope, tasks, back) {
   const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job }, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
-  a.canvas = createLabelCanvas({ onZoom: (zoom) => a.float.setZoom(zoom) });
+  a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
+  if (project.task === 'detection') addShapes(a);
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
@@ -93,15 +101,34 @@ function build(root, project, items, scope, tasks, back) {
   a.notice = conflictNotice(() => reload(a));
   a.meta = el('div', { class: 'annot-meta' });
   a.tag = el('div', { class: 'annot-tag', 'aria-live': 'polite' });
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.float.element);
+  a.tag.hidden = Boolean(a.shapes);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.shapes?.notice ?? null, a.float.element);
   root.removeAttribute('aria-busy');
-  fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
+  fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, a.tools?.element ?? null, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.float.setUndo(false);
   refreshUnsent(a);
   if (window.matchMedia?.('(max-width: 1279px)').matches) toggleQueue(a); // the queue opens over the canvas there
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
   return a;
+}
+
+/** The shape layer of a detection project: the boxes on the canvas and the tool column. */
+function addShapes(a) {
+  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place) });
+  a.tools = toolBar({ current: 'select', onPick: (id) => a.tools.setCurrent(id) });
+}
+
+/** A box selected (or let go): its keys follow, and the class list shows its class. */
+function selectBox(a, place) {
+  a.follow?.(place);
+  if (place !== null) a.picker.setCurrent(a.shapes.labels()[place]?.label ?? null);
+}
+
+/** Shows the labels of the image now: its boxes (detection) or its class. */
+function showLabels(a, item, labels) {
+  if (a.shapes) a.shapes.show(labels, { key: item.id, size: item.width ? item : null });
+  else showClass(a, classOf(labels));
 }
 
 /** Asks how many linked images changed here and were not sent to CVAT (local only), and shows the badge. */
@@ -155,10 +182,11 @@ async function go(a, at) {
   a.meta.textContent = item.width ? `${item.name} · ${item.width}×${item.height}` : item.name;
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
+  a.shapes?.show([], { key: item.id });
   drawQueue(a);
   try {
     const data = await a.session.read(item.id);
-    if (a.items[a.at] === item) showClass(a, classOf(data.labels));
+    if (a.items[a.at] === item) showLabels(a, item, data.labels);
   } catch (err) {
     toastError(err);
   }
@@ -180,12 +208,13 @@ function showClass(a, name) {
   a.tag.classList.toggle('is-empty', !name);
 }
 
-/** Gives the image now a class: saved at once, and on to the next image when the choice is on. */
+/** Gives the image now a class (detection: the selected box): saved at once, and on to the next image when the choice is on. */
 function pick(a, name) {
   const item = a.items[a.at];
   if (!item) return;
   rememberClass(String(a.project.id), name);
   a.picker.setRecent(readRecent(String(a.project.id)));
+  if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); return; }
   showClass(a, name);
   item.classes = [name];
   a.session.save(item.id, classLabels(name));
@@ -202,7 +231,7 @@ function onSaved(a, id, data) {
   }
   a.failed.delete(id);
   refreshUnsent(a);
-  if (a.items[a.at]?.id === id) showClass(a, classOf(data.labels));
+  if (a.items[a.at]?.id === id) showLabels(a, a.items[a.at], data.labels);
   a.float.setUndo(a.session.canUndo());
   drawQueue(a);
 }
@@ -231,6 +260,7 @@ async function reload(a) {
 
 /** Undo or redo the last change, and show its image. */
 async function travel(a, way) {
+  a.shapes?.flush();
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
   if (!id) return;
   const at = a.items.findIndex((i) => i.id === id);
@@ -270,8 +300,10 @@ export function annotatorKeys(a) {
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
+    ...(a.tools ? toolBindings((id) => a.tools.setCurrent(id)) : []),
   ]);
   keys.activate('annotator');
+  if (a.shapes) a.follow = followSelection(keys, a.shapes);
   return keys;
 }
 
@@ -288,10 +320,11 @@ export async function initAnnotator() {
   const scope = queueScope(location.search);
   try {
     const project = await api('GET', `/projects/${projectId}`);
-    const items = project.task === 'classification' ? await loadQueue(projectId, scope) : [];
+    const known = TYPES.includes(project.task);
+    const items = known ? await loadQueue(projectId, scope) : [];
     const tasks = items.length ? await loadTasks(projectId) : [];
-    if (project.task !== 'classification' || !items.length) {
-      message(root, t(project.task === 'classification' ? 'annotator.empty' : 'annotator.only_classification'), back);
+    if (!known || !items.length) {
+      message(root, t(known ? 'annotator.empty' : 'annotator.only_types'), back);
       return null;
     }
     const a = build(root, project, items, scope, tasks, back);

@@ -4114,7 +4114,6 @@
   "annotator.key_class": "Give the class with this number",
   "annotator.key_recent": "Give a recent class",
   "annotator.key_search": "Search a class",
-  "annotator.only_classification": "This screen labels classification projects only. Use the Annotations step for this project.",
   "annotator.empty": "This queue has no images.",
   "review.progress": "Images reviewed",
   "review.done_one": "{n} reviewed",
@@ -4157,5 +4156,6 @@
   "shapes.key_nudge": "Move the selected shape by 1 pixel",
   "shapes.key_nudge_big": "Move the selected shape by 10 pixels",
   "shapes.key_delete": "Delete the selected shape",
-  "shapes.key_deselect": "Clear the selection"
+  "shapes.key_deselect": "Clear the selection",
+  "annotator.only_types": "This screen labels classification and detection projects. Use the Annotations step for this project."
 }

@@ -15,7 +15,7 @@ const { initAnnotator, scopeName, ADVANCE_KEY } = await import('../../../src/act
 
 setMessages({
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
-  'annotator.save_saved': 'Saved', 'annotator.only_classification': 'Classification only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification and detection only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -109,11 +109,42 @@ test('#1419: a revision conflict shows the notice and overwrites nothing', async
   screen.keys.destroy();
 });
 
+test('#1423: in detection the boxes are edited: a class key changes the selected box (its CVAT track kept), Delete takes it away', async () => {
+  const server = serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['cat', 'dog'] });
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.3, 0.3], track: 7 }, { label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }], revision: 'r0' };
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.equal(root.querySelectorAll('.shape-box').length, 2);
+  assert.equal(root.querySelector('.shape-tool').getAttribute('aria-pressed'), 'true');
+  assert.equal(root.querySelector('.annot-tag').hidden, true);
+  press('Digit2');
+  await settle();
+  assert.equal(server.calls.filter((c) => c.startsWith('PUT')).length, 0, 'with no box selected a class key saves nothing');
+  assert.match(location.search, /image=a/, 'and does not go on to the next image');
+  root.querySelector('.shape-box[data-place="0"]').focus();
+  press('Digit2');
+  await settle();
+  assert.deepEqual(server.labels.a.labels[0], { label: 'dog', bbox: [0.1, 0.1, 0.3, 0.3], track: 7 });
+  press('Delete');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ label: 'dog', bbox: [0.5, 0.5, 0.2, 0.2] }]);
+  assert.equal(root.querySelectorAll('.shape-box').length, 1);
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.equal(server.labels.a.labels.length, 2, 'Undo puts the box back');
+  press('ArrowRight');
+  await settle();
+  assert.match(location.search, /image=b/, 'with nothing selected the arrows go through the queue');
+  assert.equal(root.querySelectorAll('.shape-box').length, 0);
+  screen.keys.destroy();
+});
+
 test('#1419: another project type and an empty queue get a message with the way back', async () => {
-  serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['car'] });
+  serve({ id: 5, name: 'Points', task: 'keypoints', classes: ['car'] });
   let root = mount();
   await initAnnotator();
-  assert.match(root.textContent, /Classification only\./);
+  assert.match(root.textContent, /Classification and detection only\./);
   assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5#images');
   serve(undefined, []);
   root = mount();

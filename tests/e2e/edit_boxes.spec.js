@@ -1,0 +1,52 @@
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test, expect } = require('@playwright/test');
+const { writePng } = require('./png');
+
+// Box editing in the full-screen annotator (#1423): a box of a detection project is moved with the mouse, nudged
+// with the arrow keys and given another class with a number key; each change is saved with the revision and a field
+// the editor does not change (the CVAT track id of the box) is kept. Nothing is sent to CVAT.
+
+/** A detection project with one image of 64 × 64 px and two boxes, one of them tracked; returns its ids. */
+async function makeBoxes(request) {
+  const made = await request.post('/api/projects', { data: { name: `Boxes ${Date.now()}`, task: 'detection', classes: ['cat', 'dog'] } });
+  expect(made.ok()).toBeTruthy();
+  const { id } = await made.json();
+  const file = writePng(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'activelabel-e2e-boxes-')), 'box.png'), 3);
+  const sent = await request.post(`/api/projects/${id}/images`, { multipart: { files: { name: 'box.png', mimeType: 'image/png', buffer: fs.readFileSync(file) } } });
+  expect(sent.ok()).toBeTruthy();
+  const image = (await (await request.get(`/api/projects/${id}/images`)).json()).items[0].id;
+  const read = await (await request.get(`/api/projects/${id}/images/${image}/labels`)).json();
+  const labels = [{ label: 'cat', bbox: [0.1, 0.1, 0.4, 0.4], track: 9 }, { label: 'dog', bbox: [0.6, 0.6, 0.3, 0.3] }];
+  expect((await request.put(`/api/projects/${id}/images/${image}/labels`, { data: { labels, revision: read.revision } })).ok()).toBeTruthy();
+  return { id, image };
+}
+
+test('a box is moved with the mouse, nudged with the arrows and gets another class, its track kept', async ({ page, request }) => {
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  const { id, image } = await makeBoxes(request);
+  const labelsNow = async () => (await (await request.get(`/api/projects/${id}/images/${image}/labels`)).json()).labels;
+  await page.goto(`/projects/${id}/annotate`);
+  const cat = page.locator('.shape-box[data-place="0"]');
+  await expect(page.locator('.shape-box')).toHaveCount(2);
+  const box = await cat.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 + 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.shape-handle')).toHaveCount(8);
+  await expect.poll(async () => (await labelsNow())[0].bbox[0]).toBeGreaterThan(0.1);
+  const dragged = (await labelsNow())[0].bbox;
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect.poll(async () => (await labelsNow())[0].bbox[1]).toBeCloseTo(Math.min(dragged[1] + 10 / 64, 0.6), 5);
+  await page.keyboard.press('Digit2');
+  await expect.poll(async () => (await labelsNow())[0].label).toBe('dog');
+  const [first, second] = await labelsNow();
+  expect(first.track).toBe(9);
+  expect(second).toEqual({ label: 'dog', bbox: [0.6, 0.6, 0.3, 0.3] });
+  await expect(page.locator('.annot-save')).toHaveText('Salvo');
+  expect(errors).toEqual([]);
+});
