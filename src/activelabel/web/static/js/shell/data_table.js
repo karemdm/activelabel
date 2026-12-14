@@ -1,9 +1,9 @@
 // @ts-check
 /* A table sorted by one column (#866): a button in each sortable head and `aria-sort` on the sorted one, numbers
-   on the right in a monospaced face, a star on the best value of a column, and the secondary columns hidden on a
+   on the right in tabular figures, a star on the best value of a column, and the secondary columns hidden on a
    phone. The rows are given; the caller keeps the sort and draws the table again when it changes. */
 import { add, el, icon } from './dom.js';
-import { t } from './i18n.js';
+import { LOCALE, t } from './i18n.js';
 
 /**
  * @typedef {object} Column
@@ -12,10 +12,39 @@ import { t } from './i18n.js';
  * @property {(row: object) => (number|string|null|undefined)} [value] The value to sort by (empty values go last
  *   in both directions); a column without one does not sort.
  * @property {(row: object) => (Node|string|null)} [cell] What the cell shows (default: the value).
- * @property {boolean} [numeric] A number: on the right, monospaced, sorted from the largest first.
+ * @property {boolean} [numeric] A number: on the right, in tabular figures, sorted from the largest first.
+ * @property {boolean} [menu] The last column with the row's actions (a 44 px column, no head text).
  * @property {'max'|'min'} [best] Marks the largest (or smallest) value with a star, when two rows or more have one.
  * @property {boolean} [secondary] Hidden on a phone.
  */
+
+/**
+ * A moment as a table writes it: "13/12 14:05" (the year only when it is not the current one).
+ * @param {string} iso The moment as the server writes it.
+ * @param {Date} [now] The moment now.
+ * @returns {{date: string, time: string, full: string}} The date, the time and the full text for the tooltip
+ *   (all empty when the moment cannot be read).
+ */
+export function tableDate(iso, now = new Date()) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: '', time: '', full: '' };
+  const day = { day: '2-digit', month: '2-digit', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) };
+  return {
+    date: d.toLocaleDateString(LOCALE, /** @type {Intl.DateTimeFormatOptions} */ (day)),
+    time: d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit', hour12: false }),
+    full: d.toLocaleString(LOCALE, { dateStyle: 'full', timeStyle: 'short' }),
+  };
+}
+
+/**
+ * The cell of a date: "13/12 14:05" with the full date as the tooltip.
+ * @param {string|null|undefined} iso The moment as the server writes it.
+ * @returns {Node|string} The cell's content, a dash when there is no readable moment.
+ */
+export function dateCell(iso) {
+  const { date, time, full } = tableDate(iso || '');
+  return date ? el('span', { class: 'dt-date', title: full }, `${date} ${time}`) : '—';
+}
 
 const empty = (v) => v == null || v === '' || (typeof v === 'number' && Number.isNaN(v));
 
@@ -85,7 +114,7 @@ export function nextSort(sort, column) {
 export function dataTable({ columns, rows, sort = null, onSort = null, rowKey = null, rowClass = null, caption = '', className = '' }) {
   const sorted = sort ? sortRows(rows, columns.find((c) => c.key === sort.key) || null, sort.dir) : rows;
   const bests = new Map(columns.filter((c) => c.best && c.value).map((c) => [c.key, bestOf(rows, c)]));
-  const kind = (c) => [c.numeric ? 'num' : '', c.secondary ? 'dt-secondary' : ''].filter(Boolean).join(' ') || null;
+  const kind = (c) => [c.numeric ? 'num' : '', c.secondary ? 'dt-secondary' : '', c.menu ? 'dt-menu' : ''].filter(Boolean).join(' ') || null;
   const head = el('tr', null, ...columns.map((c) => {
     const on = !!sort && sort.key === c.key;
     const th = el('th', { scope: 'col', class: kind(c), 'aria-sort': on ? sort.dir : null });

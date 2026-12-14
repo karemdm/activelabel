@@ -5,9 +5,10 @@
  * the rounds with the model saved after each (docs/ACTIVE_LEARNING.md). */
 import { openLightbox } from './lightbox.js';
 import { api } from '../shell/api.js';
+import { dataTable, dateCell } from '../shell/data_table.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fiftyoneError, fiftyoneMissing, sayFiftyoneMissing } from '../shell/features.js';
-import { fmtDateTime, fmtMetric, nf2, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtMetric, nf2, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
 
@@ -49,7 +50,7 @@ export function choiceText(entry) {
 
 /** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate()}. Returns {node, load}. */
 export function nextImagesBlock(page, ways) {
-  const fm = { page, ways };
+  const fm = { page, ways, roundSort: null };
   fm.suggestFn = () => suggest(fm);
   fm.openInImagesFn = () => openInImages(fm);
   fm.sendToFiftyoneFn = () => sendToFiftyone(fm);
@@ -251,28 +252,36 @@ function reviewNode(fm) {
 function metricText(metric, value) {
   return typeof value === 'number' ? `${tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '))} ${fmtMetric(value)}` : '—';
 }
+/** The model after a round and the gain of its metric (+ is better). */
+function afterCell(r) {
+  if (!r.after) return el('span', { class: 'muted' }, t('al.after_none'));
+  const delta = gain(r);
+  return el('span', null, `m${r.after.number} · ${metricText(r.after.metric, r.after.value)}`,
+    delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null);
+}
+/** The rounds as the table of the collections (#1433): sorted by a head, the images of a round open from its row. */
+function roundsTable(fm, list) {
+  /** @type {import('../shell/data_table.js').Column[]} */
+  const columns = [
+    { key: 'number', label: '#', numeric: true, value: (r) => r.number },
+    { key: 'when', label: t('al.col_when'), value: (r) => String(r.created || ''), cell: (r) => dateCell(r.created) },
+    { key: 'choice', label: t('al.col_choice'), cell: choiceText },
+    { key: 'model', label: t('al.col_model'), cell: (r) => (r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—') },
+    { key: 'annotated', label: t('al.col_annotated'), numeric: true, value: (r) => r.annotated, cell: (r) => `${num(r.annotated)} / ${num(r.size)}` },
+    { key: 'after', label: t('al.col_after'), cell: afterCell },
+    { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')),
+      cell: (r) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open')) },
+  ];
+  return dataTable({ columns, rows: list, sort: fm.roundSort, onSort: (sort) => { fm.roundSort = sort; draw(fm); },
+    rowKey: (r) => String(r.number), caption: t('al.rounds_title'), className: 'al-table' });
+}
 function roundsNode(fm) {
   const list = fm.data.rounds || [];
   if (!list.length) return el('section', { class: 'pre-section' }, el('h3', null, t('al.rounds_title')), el('p', { class: 'muted' }, t('al.rounds_none')));
   return el('section', { class: 'pre-section', 'aria-labelledby': 'al-rounds-h' },
     el('h3', { id: 'al-rounds-h' }, t('al.rounds_title')),
     el('p', { class: 'muted' }, t('al.rounds_intro')),
-    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table pre-table al-table' },
-      el('thead', null, el('tr', null, ...['#', t('al.col_when'), t('al.col_choice'), t('al.col_model'), t('al.col_annotated'), t('al.col_after'), ''].map((h) => el('th', { scope: 'col' }, h)))),
-      el('tbody', null, ...list.map((r) => {
-        const delta = gain(r);
-        return el('tr', null,
-          el('th', { scope: 'row' }, String(r.number)),
-          el('td', null, fmtDateTime(r.created)),
-          el('td', null, choiceText(r)),
-          el('td', null, r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—'),
-          el('td', null, `${num(r.annotated)} / ${num(r.size)}`),
-          el('td', null, r.after
-            ? el('span', null, `m${r.after.number} · ${metricText(r.after.metric, r.after.value)}`,
-              delta != null ? el('span', { class: `al-delta ${delta > 0 ? 'up' : delta < 0 ? 'down' : ''}` }, ` (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${fmtMetric(Math.abs(delta))})`) : null)
-            : el('span', { class: 'muted' }, t('al.after_none'))),
-          el('td', null, el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open'))));
-      })))));
+    roundsTable(fm, list));
 }
 function draw(fm) {
   if (!fm.data) { fill(fm.node, el('p', { class: 'muted' }, t('common.loading'))); return; }
