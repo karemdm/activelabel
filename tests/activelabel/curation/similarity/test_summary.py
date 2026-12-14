@@ -1,3 +1,5 @@
+import pytest
+
 from activelabel.curation.similarity import summary
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
@@ -42,11 +44,12 @@ def test_size_share_annotated_typical_and_sample_of_a_cluster():
     assert out["annotated"] == 3 / 5  # a pre-annotation waiting for review does not count
     assert out["typical"] == "i0" and out["sample"] == ["i1", "i2", "i3", "i4"]
     mix = out["mix"]
-    assert mix["unit"] == "images" and mix["unlabelled"] == 2 / 5
+    assert mix["unit"] == "images" and mix["unlabelled"] == 2 / 5  # the same base as the classes
     assert mix["classes"] == [
-        {"name": "cat", "share": 2 / 3},
-        {"name": "dog", "share": 1 / 3},
+        {"name": "cat", "share": 2 / 5},
+        {"name": "dog", "share": 1 / 5},
     ]  # the dominant first
+    assert sum(c["share"] for c in mix["classes"]) + mix["unlabelled"] == pytest.approx(1)
 
 
 def test_an_excluded_typical_image_gives_the_active_one_closest_to_the_centre():
@@ -66,9 +69,9 @@ def test_objects_count_in_detection_and_the_classes_past_five_add_up_to_others()
     names = ["a", "a", "a", "b", "c", "d", "e", "f", "g"]
     images = {"i0": [Label(n, bbox=[0, 0, 1, 1]) for n in names]}
     mix = summary.cluster_summary(DATA, 0, ACTIVE, annotations(Task.DETECTION, images), Task.DETECTION)["mix"]
-    assert mix["unit"] == "objects" and mix["classes"][0] == {"name": "a", "share": 3 / 9}
+    assert mix["unit"] == "objects" and mix["classes"][0] == {"name": "a", "share": 3 / 13}
     assert [c["name"] for c in mix["classes"]] == ["a", "b", "c", "d", "e"]
-    assert mix["others"] == {"count": 2, "share": 2 / 9}
+    assert mix["others"] == {"count": 2, "share": 2 / 13}
 
 
 def test_a_regression_cluster_gives_the_range_of_each_target():
@@ -107,6 +110,6 @@ def test_a_drawn_group_gives_its_summary_and_the_clusters_its_images_come_from()
     assert (out["size"], out["share"], out["annotated"]) == (4, 4 / 7, 2 / 4)
     assert out["origin"] == [{"group": 1, "count": 2}, {"group": -1, "count": 1}, {"group": 0, "count": 1}]
     assert out["typical"] == "i6"  # the closest to the centre of its images on the map
-    assert out["mix"]["classes"] == [{"name": "cat", "share": 1 / 2}, {"name": "dog", "share": 1 / 2}]
+    assert out["mix"]["classes"] == [{"name": "cat", "share": 1 / 4}, {"name": "dog", "share": 1 / 4}]
     off_map = summary.group_summary({}, ["i1"], ACTIVE, None, Task.CLASSIFICATION)
     assert (off_map["size"], off_map["typical"], off_map["origin"]) == (1, None, [])
