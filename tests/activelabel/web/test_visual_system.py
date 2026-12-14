@@ -90,11 +90,11 @@ def test_danger_buttons_keep_their_colour_on_hover():
 
 
 def test_one_shared_drop_zone():
-    """#859: every drop zone is built by dropZone() in shell/widgets.js."""
+    """#859: every drop zone is built by dropZone() in shell/widgets.js (queue reorder aside)."""
     js = STATIC / "js"
     assert "export function dropZone(" in (js / "shell" / "widgets.js").read_text(encoding="utf-8")
     for path in js.rglob("*.js"):
-        if path.name != "widgets.js":
+        if path.name not in ("widgets.js", "activity_running.js"):
             text = path.read_text(encoding="utf-8")
             assert "class: 'dropzone" not in text and "'dragover'" not in text, path.name
 

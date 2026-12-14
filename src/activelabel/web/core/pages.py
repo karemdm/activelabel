@@ -207,6 +207,19 @@ def import_project_page(request: Request) -> HTMLResponse:
     return render(request, "import_project.html")
 
 
+@router.get("/activity", response_class=HTMLResponse)
+def activity_page(request: Request) -> HTMLResponse:
+    """Activity of the workspace: what runs and waits, and the history of what finished (#1387).
+
+    Args:
+        request: The request.
+
+    Returns:
+        The HTML page.
+    """
+    return render(request, "activity.html")
+
+
 @router.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request) -> HTMLResponse:
     """Settings of the workspace: language and theme, installed parts, diagnostics and integrity (#867).

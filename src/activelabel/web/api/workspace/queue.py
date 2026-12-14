@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from activelabel.core.storage import DamagedFile
 from activelabel.web.core.errors import ApiError
@@ -14,6 +15,13 @@ from activelabel.workspace.projects import ProjectNotFound
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 JOB_GONE = "This activity no longer exists (it already finished or the server restarted)."
+NOT_WAITING = "This activity is not waiting in the queue any more."
+
+
+class MoveJob(BaseModel):
+    """Body of ``POST /queue/{job_id}/move``."""
+
+    position: int = Field(ge=1, description="The new place in the lane of the job, counted from 1.")
 
 
 def _snapshot(state: AppState, project_id: int | None = None) -> dict[str, Any]:
@@ -69,4 +77,24 @@ def cancel_queued(job_id: str, state: AppState = STATE) -> dict[str, Any]:
         state.cancel_job(job_id)
     except KeyError:
         raise ApiError(404, "activity_not_found", JOB_GONE) from None
+    return _snapshot(state)
+
+
+@router.post("/queue/{job_id}/move")
+def move_queued(job_id: str, body: MoveJob, state: AppState = STATE) -> dict[str, Any]:
+    """Change the place of a waiting job in its lane (the jobs of the other lanes keep theirs).
+
+    Args:
+        job_id: Id of the job.
+        body: The new place.
+        state: The shared state of the application.
+
+    Returns:
+        The queue after the request (as :func:`get_queue` for every project).
+
+    Raises:
+        ApiError: 404 ``activity_not_waiting`` when the job is not waiting (it started, ended or is unknown).
+    """
+    if state.scheduler.move(job_id, body.position) is None:
+        raise ApiError(404, "activity_not_waiting", NOT_WAITING)
     return _snapshot(state)

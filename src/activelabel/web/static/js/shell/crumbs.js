@@ -15,6 +15,7 @@ export function crumbsFor(page, o = {}) {
   const projects = { label: t('nav.projects'), href: '/' };
   if (page === 'new') return [projects, { label: t('new.title') }];
   if (page === 'import') return [projects, { label: t('import.title') }];
+  if (page === 'activity') return [{ label: t('activity.title') }];
   if (page === 'settings') return [{ label: t('settings.title') }];
   if (page === 'notfound') return [projects, { label: t('notfound.title') }];
   if (page === 'project') {

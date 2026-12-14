@@ -139,6 +139,26 @@ def test_cancel_an_unknown_id_is_a_404_with_a_code(tmp_path: Path) -> None:
     assert response.json()["code"] == "activity_not_found"
 
 
+def test_move_changes_the_place_of_a_waiting_job_and_refuses_the_others(
+    tmp_path: Path, lane: threading.Event
+) -> None:
+    client, state = make_client(tmp_path)
+    first = add_project(client, tmp_path, "Cats", 1)
+    second = add_project(client, tmp_path, "Dogs", 2)
+    blocker = hold_cpu(state, lane, first)
+    a = client.post(f"/api/projects/{first}/curation/analyze", json={}).json()
+    b = client.post(f"/api/projects/{second}/curation/analyze", json={}).json()
+
+    response = client.post(f"/api/queue/{b['id']}/move", json={"position": 1})
+    assert response.status_code == 200
+    by_id = {i["id"]: i for i in response.json()["items"]}
+    assert (by_id[b["id"]]["position"], by_id[a["id"]]["position"]) == (1, 2)
+
+    running = client.post(f"/api/queue/{blocker.id}/move", json={"position": 1})
+    assert (running.status_code, running.json()["code"]) == (404, "activity_not_waiting")
+    assert client.post(f"/api/queue/{a['id']}/move", json={"position": 0}).status_code == 422
+
+
 def test_cancel_asks_the_runner_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     client, state = make_client(tmp_path)
     asked: list[str] = []
