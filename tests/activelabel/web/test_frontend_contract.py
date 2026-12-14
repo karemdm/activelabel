@@ -343,11 +343,11 @@ def test_every_select_has_the_field_look():
     assert "background: var(--bg-surface)" in rule.group(1)
 
 
-def test_the_public_model_button_is_hidden_when_the_type_has_no_public_model():
-    """The models step asks the catalogue once and drops "add a public model" when it is empty."""
+def test_the_public_model_entry_is_off_when_the_type_has_no_public_model():
+    """The models step asks the catalogue once and turns the "Public" menu entry off when it is empty."""
     models = JS[JS.index("fm.publicAvailable = null") :]
     assert "public-catalog" in models
-    assert "fm.publicBtn.hidden = fm.publicAvailable === false" in models
+    assert "publicAvailable: () => fm.publicAvailable !== false" in models
     assert "md.empty_no_public" in models
 
 

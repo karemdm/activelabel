@@ -11,7 +11,13 @@ for (const [name, value] of Object.entries({
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { modelsPanel, onnxNote, publicLicenceKey, publicStats } = await import('../../../src/activelabel/web/static/js/cv/models.js');
 
-setMessages({ 'step.models': 'Models' }, 'en');
+setMessages({ 'step.models': 'Models', 'md.add_model': 'Add model', 'md.add_public': 'Public' }, 'en');
+
+/** Opens the public-model dialog through the "Add model" menu (#1430). */
+function openPublic(panel) {
+  panel.node.querySelector('.add-model-menu').click();
+  panel.node.querySelector('[role="menuitem"]').click();
+}
 
 test('the Models step counts the saved models for the step bar', async () => {
   let stepper = 0;
@@ -51,8 +57,7 @@ test('the public-model dialog lets several categories name one class', async () 
   };
   try {
     document.body.appendChild(panel.node);
-    const button = [...panel.node.querySelectorAll('button')].find((b) => b.className === 'btn');
-    button.click();
+    openPublic(panel);
     await new Promise((resolve) => setTimeout(resolve, 20));
     const dlg = document.querySelector('dialog');
     /* #650: car comes suggested as a chip; truck is added from the list, without Ctrl */
@@ -87,7 +92,7 @@ test('a category is taken out with its own button and a class is cleared at once
   };
   try {
     document.body.appendChild(panel.node);
-    [...panel.node.querySelectorAll('button')].find((b) => b.className === 'btn').click();
+    openPublic(panel);
     await new Promise((resolve) => setTimeout(resolve, 20));
     const dlg = document.querySelector('dialog[open]');
     const names = () => [...dlg.querySelectorAll('.md-map-row .chip')].map((c) => c.firstChild.textContent);
@@ -123,7 +128,7 @@ test('an open-vocabulary public model is added without a mapping (#625)', async 
   };
   try {
     document.body.appendChild(panel.node);
-    [...panel.node.querySelectorAll('button')].find((b) => b.className === 'btn').click();
+    openPublic(panel);
     await new Promise((resolve) => setTimeout(resolve, 20));
     const dlg = document.querySelector('dialog[open]');
     assert.ok(dlg.querySelector('.md-map-rows'), 'a COCO model has the mapping');
@@ -346,7 +351,7 @@ test('#336: "Pre-annotate with this one" is filled only on the current model, an
     else if (/evaluation/.test(String(url))) body = { active: null };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const filled = () => [...panel.node.querySelectorAll('.btn.primary')].map((b) => `${b.closest('li').id}:${b.dataset.act}`);
+  const filled = () => [...panel.node.querySelectorAll('li .btn.primary')].map((b) => `${b.closest('li').id}:${b.dataset.act}`);
   try {
     document.body.appendChild(panel.node);
     panel.mount();

@@ -7,6 +7,7 @@ import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from '.
 import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
 import { offersMaps, openGradcam } from './model_gradcam.js';
+import { addModelMenu } from './model_add_menu.js';
 import { modelName } from './model_picker.js';
 import { metricName, startName } from './names.js';
 import { importPackageDialog, isImported, originText } from './model_package.js';
@@ -78,11 +79,14 @@ function stage1(fm) {
   /* the models chosen for the comparison (#214): only trained ones have metrics to compare */
   fm.chosen = new Set();
   fm.poller = poll(() => read(fm), { every: 2000, tries: Infinity });
-  fm.publicBtn = el('button', { type: 'button', class: 'btn', onclick: (e) => addPublic(fm, e.currentTarget) }, t('md.public_add_button'));
+  fm.addWays = {
+    publicAvailable: () => fm.publicAvailable !== false,  // no public model for this type: the entry says so
+    onPublic: (trigger) => addPublic(fm, trigger),
+    onOwn: (trigger) => addOwn(fm, trigger),
+    onPackage: (trigger) => importPackage(fm, trigger),
+  };
   fm.mdActions = el('div', { class: 'md-head-actions' },
-    fm.publicBtn,
-    el('button', { type: 'button', class: 'btn', 'data-act': 'own-add', onclick: (e) => addOwn(fm, e.currentTarget) }, icon('upload', 14), t('md.own_add_button')),
-    el('button', { type: 'button', class: 'btn', 'data-act': 'import-package', onclick: (e) => importPackage(fm, e.currentTarget) }, icon('upload', 14), t('md.import_package')),
+    addModelMenu(fm.addWays),
     el('a', { class: 'btn', href: '#training' }, t('md.go_training')));
   add(fm.node,
     el('div', { class: 'ds-head' },
@@ -429,14 +433,11 @@ function draw(fm) {
   const s = JSON.stringify(fm.models) + fm.publicAvailable + [...fm.chosen].join(',') + fm.evals.signature();
   if (s === fm.sig) return;
   fm.sig = s;
-  fm.publicBtn.hidden = fm.publicAvailable === false;  // no public model for this type: nothing to add
   if (!fm.models.length) {
-    fm.mdActions.hidden = true;  // the two ways to get a model are offered in the empty state instead
+    fm.mdActions.hidden = true;  // the ways to get a model are offered in the empty state instead
     fill(fm.box, emptyState('star', fm.publicAvailable === false ? t('md.empty_no_public') : t('md.empty'),
-      fm.publicAvailable === false ? null : el('button', { type: 'button', class: 'btn primary', onclick: (e) => addPublic(fm, e.currentTarget) }, t('md.public_add_button')),
-      el('button', { type: 'button', class: 'btn', onclick: (e) => addOwn(fm, e.currentTarget) }, t('md.own_add_button')),
-      el('button', { type: 'button', class: 'btn', onclick: (e) => importPackage(fm, e.currentTarget) }, t('md.import_package')),
-      el('a', { class: fm.publicAvailable === false ? 'btn primary' : 'btn', href: '#training' }, t('md.go_training'))));
+      addModelMenu(fm.addWays),
+      el('a', { class: 'btn', href: '#training' }, t('md.go_training'))));
     return;
   }
   fm.mdActions.hidden = false;
