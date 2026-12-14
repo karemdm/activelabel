@@ -1,0 +1,273 @@
+"""Give one class to many images at once (``POST /projects/{id}/labels/bulk``) and take it back in one step.
+
+Every image is saved with :func:`activelabel.annotations.edit.save_image_labels`, so the same checks and the
+same ``revision`` rule as a single edit apply. The whole request is checked first and nothing is written when
+any image is refused: the refusal lists every image with its problem. Before the first write one safety copy
+of ``annotations.json`` is made (reason ``bulk``), and the labels each image had are kept in
+``bulk_undo.json`` with a token, so :func:`undo_bulk` puts them back. Only the last bulk change can be
+undone, and an image edited since is reported instead of overwritten. Nothing is sent to CVAT: the images
+are marked as edited here, like any edit.
+"""
+
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from typing import Any
+
+from activelabel.annotations import edit
+from activelabel.core.errors import CodedError
+from activelabel.core.storage import now, read_json, write_json
+from activelabel.labels.model import Label, annotations_lock, load_annotations
+from activelabel.labels.tasks import Task
+from activelabel.workspace.backups import make_backup
+from activelabel.workspace.projects import ProjectStore
+
+ADD = "add"
+REPLACE = "replace"
+MODES = (ADD, REPLACE)
+UNDO_FILE = "bulk_undo.json"
+LABELS_CHANGED = "labels_changed"
+
+
+@dataclass
+class BulkResult:
+    """What :func:`bulk_set_class` did.
+
+    Attributes:
+        changed: images whose labels were written.
+        unchanged: images left as they were (they already had that class, or have no label to change).
+        revisions: new revision of each image written, by image id.
+        classes_added: classes added to the project.
+        backup: file name of the safety copy ("" when the project had no annotations yet).
+        undo: token for :func:`undo_bulk`.
+    """
+
+    changed: int
+    unchanged: int
+    revisions: dict[str, str]
+    classes_added: list[str]
+    backup: str
+    undo: str
+
+
+def _new_labels(task: Task, current: list[Label], name: str, mode: str) -> list[Label]:
+    """The labels an image gets for a bulk class.
+
+    Args:
+        task: the project type.
+        current: the labels of the image now.
+        name: the class.
+        mode: ``add`` (a label of the class is added) or ``replace`` (classification: the image gets only that
+            label; other types: every existing label takes the class and keeps its shape).
+
+    Returns:
+        The new labels (equal to ``current`` when nothing changes).
+    """
+    if mode == ADD:
+        return [*current, Label(name)]
+    if task is Task.CLASSIFICATION:
+        return [Label(name)]
+    return [Label(**{**lb.__dict__, "label": name}) for lb in current]
+
+
+def _conflict(image_id: str, problem: str, **extra: Any) -> dict[str, Any]:
+    """One entry of the conflict report.
+
+    Args:
+        image_id: the image.
+        problem: ``labels_changed`` or a problem of :data:`activelabel.annotations.edit.EDIT_PROBLEMS`.
+        **extra: more fields (``revision``: the current one).
+
+    Returns:
+        ``{id, problem, ...}``.
+    """
+    return {"id": image_id, "problem": problem, **extra}
+
+
+def _refuse(conflicts: list[dict[str, Any]]) -> CodedError:
+    """The error for a request that cannot be applied as a whole.
+
+    Args:
+        conflicts: the conflict entries, one per image.
+
+    Returns:
+        ``bulk_conflicts`` with ``count`` and the first :data:`edit.MAX_LISTED` entries as ``images``.
+    """
+    return CodedError(
+        "bulk_conflicts",
+        f"{len(conflicts)} images cannot be changed; nothing was written.",
+        count=len(conflicts),
+        images=conflicts[: edit.MAX_LISTED],
+    )
+
+
+def bulk_set_class(
+    store: ProjectStore,
+    project_id: int,
+    image_ids: list[str],
+    name: str,
+    mode: str,
+    revisions: dict[str, str] | None = None,
+    add_classes: bool = False,
+) -> BulkResult:
+    """Give a class to many images, all or none.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        image_ids: the images (the caller checks that they are in the project), each used once.
+        name: the class.
+        mode: ``add`` (adds a label of the class: classification only, an image that already has a label is a
+            ``multiple_classes`` conflict) or ``replace`` (see :func:`_new_labels`; an image of a shape type
+            without labels has nothing to change and is left alone).
+        revisions: the revision of each image as read; an image whose labels differ is a conflict (an image
+            without an entry is not checked).
+        add_classes: add the class to the project when it is not there.
+
+    Returns:
+        A :class:`BulkResult`.
+
+    Raises:
+        CodedError: ``bulk_mode_invalid`` or ``bulk_add_needs_classification`` (400), ``classes_new`` (the
+            class is not in the project and ``add_classes`` is False), ``bulk_conflicts`` (nothing was
+            written: ``images`` lists ``{id, problem}``; ``labels_changed`` adds the current ``revision``).
+    """
+    if mode not in MODES:
+        raise CodedError("bulk_mode_invalid", f"The mode must be one of: {', '.join(MODES)}.")
+    revisions = revisions or {}
+    project_dir = store.dir(project_id)
+    with annotations_lock(project_dir):
+        project = store.get(project_id)
+        if mode == ADD and project.task is not Task.CLASSIFICATION:
+            raise CodedError(
+                "bulk_add_needs_classification", "Adding a class without a shape is only for classification."
+            )
+        found = load_annotations(project_dir)
+        before = {i: list(found.images.get(i, [])) if found else [] for i in dict.fromkeys(image_ids)}
+        plan: dict[str, list[Label]] = {}
+        conflicts: list[dict[str, Any]] = []
+        points = edit.expected_points(found.images, "", []) if found else {}
+        for image_id, current in before.items():
+            now_rev = edit.revision(current)
+            if image_id in revisions and revisions[image_id] != now_rev:
+                conflicts.append(_conflict(image_id, LABELS_CHANGED, revision=now_rev))
+                continue
+            target = _new_labels(project.task, current, name, mode)
+            if not target or edit.revision(target) == now_rev:
+                continue
+            problems = edit.check_labels(project.task, target, points)
+            if problems:
+                conflicts.append(_conflict(image_id, problems[0]["problem"]))
+            else:
+                plan[image_id] = target
+        if conflicts:
+            raise _refuse(conflicts)
+        if not plan:
+            return BulkResult(0, len(before), {}, [], "", "")
+        if name.lower() not in {c.lower() for c in project.classes} and not add_classes:
+            raise CodedError(
+                "classes_new",
+                f"This class is not in the project: {name}. Add it, or pick another class.",
+                classes=[name],
+                count=1,
+            )
+        backup = make_backup(project_dir, "bulk")
+        return _write(store, project_id, plan, before, backup, name, mode)
+
+
+def _write(
+    store: ProjectStore,
+    project_id: int,
+    plan: dict[str, list[Label]],
+    before: dict[str, list[Label]],
+    backup: str,
+    name: str,
+    mode: str,
+) -> BulkResult:
+    """Save the planned labels one image at a time and record how to undo them (under the lock).
+
+    When a save fails half way, the images already written get their labels back and the error goes on.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        plan: the new labels by image id.
+        before: the labels of every image of the request before the change.
+        backup: the safety copy made for this change.
+        name: the class given.
+        mode: ``add`` or ``replace``.
+
+    Returns:
+        The result (all images of ``plan`` were written).
+    """
+    saved: dict[str, edit.Saved] = {}
+    added: list[str] = []
+    try:
+        for image_id, labels in plan.items():
+            result = edit.save_image_labels(
+                store, project_id, image_id, labels, edit.revision(before[image_id]), True
+            )
+            saved[image_id] = result
+            added += [c for c in result.classes_added if c not in added]
+    except Exception:
+        for image_id, result in saved.items():
+            edit.save_image_labels(store, project_id, image_id, before[image_id], result.revision, True)
+        raise
+    token = secrets.token_hex(8)
+    write_json(
+        store.dir(project_id) / UNDO_FILE,
+        {
+            "token": token,
+            "created": now(),
+            "backup": backup,
+            "class": name,
+            "mode": mode,
+            "images": {
+                i: {"before": [lb.as_dict() for lb in before[i]], "after": s.revision}
+                for i, s in saved.items()
+            },
+        },
+    )
+    revisions = {i: s.revision for i, s in saved.items()}
+    return BulkResult(len(saved), len(before) - len(saved), revisions, added, backup, token)
+
+
+def undo_bulk(store: ProjectStore, project_id: int, token: str) -> dict[str, Any]:
+    """Put back the labels the last bulk change replaced, when no image was edited since.
+
+    Args:
+        store: the project store.
+        project_id: id of the project.
+        token: the ``undo`` token of the bulk change.
+
+    Returns:
+        ``{restored, revisions}``: images restored and their new revisions. The token is spent.
+
+    Raises:
+        CodedError: ``undo_not_found`` (no such token: it was spent or a newer bulk change replaced it) or
+            ``bulk_conflicts`` (an image was edited since: nothing was written; the entries are
+            ``labels_changed`` with the current ``revision``).
+    """
+    project_dir = store.dir(project_id)
+    with annotations_lock(project_dir):
+        record = read_json(project_dir / UNDO_FILE)
+        if not isinstance(record, dict) or not secrets.compare_digest(str(record.get("token", "")), token):
+            raise CodedError("undo_not_found", "There is no bulk change to undo with this token.")
+        found = load_annotations(project_dir)
+        items: dict[str, Any] = record["images"]
+        conflicts = []
+        for image_id, entry in items.items():
+            current = edit.revision(found.images.get(image_id, []) if found else [])
+            if current != entry["after"]:
+                conflicts.append(_conflict(image_id, LABELS_CHANGED, revision=current))
+        if conflicts:
+            raise _refuse(conflicts)
+        revisions = {}
+        for image_id, entry in items.items():
+            old = [Label.from_dict(d) for d in entry["before"]]
+            revisions[image_id] = edit.save_image_labels(
+                store, project_id, image_id, old, entry["after"], True
+            ).revision
+        (project_dir / UNDO_FILE).unlink(missing_ok=True)
+    return {"restored": len(items), "revisions": revisions}
