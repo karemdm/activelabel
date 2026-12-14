@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, HTMLElement: window.HTMLElement })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { createShapeEditor, NUDGE_WAIT } = await import('../../../../src/activelabel/web/static/js/cv/shapes/shape_editor.js');
+
+setMessages({ 'shapes.box': '{label}, box {n}', 'shapes.read_only': 'Read only here' }, 'en');
+
+/** A stand-in canvas: an element with the labels and handles layers, the image 200 × 100 px on screen. */
+function fakeCanvas() {
+  const element = document.createElement('div');
+  const layers = { labels: document.createElement('div'), handles: document.createElement('div') };
+  element.append(layers.labels, layers.handles);
+  document.body.replaceChildren(element);
+  for (const layer of Object.values(layers)) layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 });
+  return { element, layer: (name) => layers[name], layers };
+}
+
+/** A pointer event (jsdom has no PointerEvent). */
+function pointer(type, target, x, y) {
+  const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+  Object.defineProperty(event, 'pointerId', { value: 1 });
+  target.dispatchEvent(event);
+}
+
+const LABELS = [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2], track: 3, attributes: { occluded: true } }, { label: 'dog', bbox: [0, 0, 0.8, 0.8] }, { label: 'tag only' }];
+
+function make(o = {}) {
+  const canvas = fakeCanvas();
+  const changes = [];
+  const selections = [];
+  const editor = createShapeEditor({ canvas, classes: ['cat', 'dog'], onChange: (labels, key) => changes.push({ labels, key }), onSelect: (p) => selections.push(p), ...o });
+  editor.show(LABELS, { key: 'a', size: { width: 200, height: 100 } });
+  return { canvas, editor, changes, selections };
+}
+
+test('#1423: the boxes are drawn largest first, each focusable and named; labels without a box are not drawn', () => {
+  const { canvas } = make();
+  const boxes = [...canvas.layers.labels.querySelectorAll('.shape-box')];
+  assert.deepEqual(boxes.map((b) => b.dataset.place), ['1', '0']);
+  assert.equal(boxes[1].getAttribute('aria-label'), 'cat, box 1');
+  assert.equal(boxes[1].tabIndex, 0);
+  assert.equal(boxes[1].style.left, '10%');
+});
+
+test('#1423: the focus (Tab) selects a box and shows its 8 handles; a click beside the boxes lets it go', () => {
+  const { canvas, editor, selections } = make();
+  canvas.layers.labels.querySelector('[data-place="0"]').focus();
+  assert.equal(editor.selected(), 0);
+  assert.equal(canvas.layers.handles.querySelectorAll('.shape-handle').length, 8);
+  assert.equal(canvas.layers.labels.querySelector('[data-place="0"]').getAttribute('aria-pressed'), 'true');
+  canvas.element.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  assert.equal(editor.selected(), null);
+  assert.equal(canvas.layers.handles.children.length, 0);
+  assert.deepEqual(selections, [null, 0, null]);
+});
+
+test('#1423: dragging a box moves it and hands over one change with the other fields kept', () => {
+  const { canvas, changes } = make();
+  const box = canvas.layers.labels.querySelector('[data-place="0"]');
+  pointer('pointerdown', box, 50, 20);
+  pointer('pointermove', box, 70, 30);
+  assert.equal(box.style.left, '20%');
+  pointer('pointerup', box, 70, 30);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].key, 'a');
+  const [moved, big, tag] = changes[0].labels;
+  assert.deepEqual(moved.bbox.map((v) => Math.round(v * 1000) / 1000), [0.2, 0.2, 0.2, 0.2]);
+  assert.equal(moved.track, 3);
+  assert.deepEqual(moved.attributes, { occluded: true });
+  assert.equal(big, LABELS[1]);
+  assert.equal(tag, LABELS[2], 'a label the editor does not draw is kept as it is');
+});
+
+test('#1423: a handle resizes the selected box; a click without moving changes nothing; a cancelled drag puts it back', () => {
+  const { canvas, editor, changes } = make();
+  editor.select(0);
+  const handle = canvas.layers.handles.querySelector('[data-handle="se"]');
+  pointer('pointerdown', handle, 60, 30);
+  pointer('pointermove', handle, 80, 40);
+  pointer('pointerup', handle, 80, 40);
+  assert.deepEqual(changes[0].labels[0].bbox.map((v) => Math.round(v * 1000) / 1000), [0.1, 0.1, 0.3, 0.3]);
+  const box = canvas.layers.labels.querySelector('[data-place="1"]');
+  pointer('pointerdown', box, 10, 10);
+  pointer('pointerup', box, 11, 10);
+  assert.equal(changes.length, 1);
+  assert.equal(editor.selected(), 1);
+  pointer('pointerdown', box, 10, 10);
+  pointer('pointermove', box, 40, 10);
+  pointer('pointercancel', box, 40, 10);
+  assert.equal(changes.length, 1);
+  assert.equal(canvas.layers.labels.querySelector('[data-place="1"]').style.left, '0%');
+});
+
+test('#1423: arrow nudges become one change after a pause, or at once when another image is shown', async () => {
+  const { editor, changes } = make();
+  editor.select(0);
+  assert.equal(editor.nudge(10, 0), true);
+  editor.nudge(10, 0);
+  editor.show([{ label: 'cat', bbox: [0, 0, 0.1, 0.1] }], { key: 'a' });
+  assert.equal(changes.length, 0, 'the same image read again while a nudge waits keeps the nudged box');
+  await new Promise((resolve) => setTimeout(resolve, NUDGE_WAIT + 50));
+  assert.equal(changes.length, 1);
+  assert.deepEqual(changes[0].labels[0].bbox.map((v) => Math.round(v * 1000) / 1000), [0.2, 0.1, 0.2, 0.2]);
+  editor.nudge(0, 10);
+  editor.show([], { key: 'b' });
+  assert.equal(changes.length, 2);
+  assert.equal(changes[1].key, 'a');
+  assert.equal(editor.nudge(1, 0), false, 'nothing is selected on the new image');
+});
+
+test('#1423: Delete takes the selected label away and the class can be changed', () => {
+  const { editor, changes } = make();
+  assert.equal(editor.remove(), false);
+  editor.select(0);
+  assert.equal(editor.setClass('dog'), true);
+  assert.equal(changes[0].labels[0].label, 'dog');
+  assert.equal(editor.remove(), true);
+  assert.deepEqual(changes[1].labels, [LABELS[1], LABELS[2]]);
+  assert.equal(editor.selected(), null);
+});
+
+test('#1423: read only, the boxes are drawn without focus or handles and the notice shows', () => {
+  const { canvas, editor } = make();
+  editor.select(0);
+  editor.setEditable(false);
+  assert.equal(editor.notice.hidden, false);
+  assert.equal(editor.notice.textContent, 'Read only here');
+  assert.equal(canvas.layers.labels.querySelector('[tabindex]'), null);
+  assert.equal(canvas.layers.handles.children.length, 0);
+  assert.equal(editor.nudge(1, 0), false);
+  editor.select(0);
+  assert.equal(editor.setClass('dog'), false);
+  editor.setZoom(2);
+  assert.equal(canvas.element.style.getPropertyValue('--shape-zoom'), '2');
+});
+
+test('#1423: the look of a label gives its tag and dimming', () => {
+  const { canvas } = make({ look: (lb) => ({ tag: `${lb.label}!`, dim: lb.label === 'dog' }) });
+  assert.equal(canvas.layers.labels.querySelector('[data-place="0"] .shape-tag').textContent, 'cat!');
+  assert.ok(canvas.layers.labels.querySelector('[data-place="1"]').classList.contains('is-dim'));
+});

@@ -1,0 +1,23 @@
+/* The shape layer of the annotator (#1423): boxes drawn over the image in the colour of their class (a prediction
+   dashed, dimmed under the review threshold), the selected one with a white halo and 8 handles of 10 px, white with
+   a dark border. The layers above the boxes let the pointer through; sizes are divided by the zoom so lines and
+   handles keep their size on screen. On a phone the shapes are read only, with a notice. */
+.annot-stage .canvas-layer { pointer-events: none; }
+.shape-box { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) solid var(--c); pointer-events: auto; cursor: move; outline: 0; }
+.shape-box.is-prediction { border-style: dashed; }
+.shape-box.is-dim { opacity: 0.55; }
+.shape-box.is-selected { border-width: calc(3px / var(--shape-zoom, 1)); box-shadow: 0 0 0 calc(1.5px / var(--shape-zoom, 1)) var(--mark-edge); }
+.shape-box:focus-visible { box-shadow: 0 0 0 calc(3px / var(--shape-zoom, 1)) var(--border-focus); }
+.shape-box:not([tabindex]) { pointer-events: none; cursor: default; }
+.shape-tag { position: absolute; left: -2px; bottom: 100%; padding: 0 var(--space-1); background: var(--c); color: var(--mark-ink); font-size: var(--text-xs); white-space: nowrap; transform: scale(calc(1 / var(--shape-zoom, 1))); transform-origin: 0 100%; pointer-events: none; }
+.shape-handle { position: absolute; width: 10px; height: 10px; box-sizing: border-box; background: var(--mark-edge); border: 1px solid var(--mark-ink); pointer-events: auto; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); touch-action: none; }
+.shape-handle.is-nw, .shape-handle.is-se { cursor: nwse-resize; }
+.shape-handle.is-ne, .shape-handle.is-sw { cursor: nesw-resize; }
+.shape-handle.is-n, .shape-handle.is-s { cursor: ns-resize; }
+.shape-handle.is-e, .shape-handle.is-w { cursor: ew-resize; }
+.shape-notice { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); text-align: center; }
+
+.shape-tools { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0; background: var(--bg-surface); border-right: 1px solid var(--border-default); }
+.shape-tool { width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
+.shape-tool:hover { background: var(--bg-hover); }
+.shape-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--text-primary); box-shadow: inset 2px 0 0 var(--accent); }

@@ -74,7 +74,7 @@ test('#1422: Enter accepts: model and score are cleared through PUT with the rev
   const screen = await initReview();
   await settle();
   assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 2.*0 reviewed/);
-  assert.equal(root.querySelectorAll('.review-box.is-prediction').length, 1);
+  assert.equal(root.querySelectorAll('.shape-box.is-prediction').length, 1);
   press('Enter');
   await settle();
   assert.deepEqual(server.labels.a, { labels: [{ label: 'cat', bbox: BOX, score: null, model: null }], revision: 'r0+' });
@@ -132,6 +132,42 @@ test('#1422: the threshold moves the count, and "accept all above" asks the serv
   assert.ok(server.calls.includes('BODY {"min_score":0.8,"task":null,"job":null,"model":null,"label":null}'));
   assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 1.*0 reviewed/);
   assert.deepEqual(server.labels.a.labels, [{ label: 'cat', bbox: BOX }]);
+  screen.keys.destroy();
+});
+
+test('#1423: a box picked on the canvas is nudged with the arrows (saved as a prediction), then Enter accepts it where it is', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  const box = root.querySelector('.shape-box');
+  box.focus();
+  assert.equal(root.querySelector('.review-row.is-selected .review-row-name').textContent, 'cat');
+  assert.equal(root.querySelectorAll('.shape-handle').length, 8);
+  press('ArrowRight', { shiftKey: true });
+  screen.shapes.flush();
+  await settle();
+  const moved = server.labels.a.labels[0];
+  assert.equal(moved.model, 'm1', 'a moved prediction still waits for review');
+  assert.ok(Math.abs(moved.bbox[0] - (0.1 + 10 / 40)) < 1e-9);
+  assert.match(location.search, /image=a/, 'the arrow moved the box, not the queue');
+  press('Enter');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ ...moved, score: null, model: null }]);
+  screen.keys.destroy();
+});
+
+test('#1423: Esc lets the box go, and the arrows move through the queue again', async () => {
+  serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  root.querySelector('.shape-box').focus();
+  press('Escape');
+  assert.equal(root.querySelectorAll('.shape-handle').length, 0);
+  press('ArrowRight');
+  await settle();
+  assert.match(location.search, /image=b/);
   screen.keys.destroy();
 });
 

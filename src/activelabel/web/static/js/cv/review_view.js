@@ -1,7 +1,7 @@
 // @ts-check
 /* The parts of the review screen (#1422) that the labelling screen does not have: the review bar under the top bar
  * (model, class, threshold, and "accept all above"), the decision bar over the canvas (reject, change class,
- * accept), the list of predictions in the side panel and the boxes drawn on the canvas (a prediction dashed, and
+ * accept), the list of predictions in the side panel and how a box looks on the canvas (a prediction dashed, and
  * dimmed under the threshold; an accepted label in a full line). Each part is built once and updated with its own
  * `set...` functions; pages/annotator_review.js wires them. */
 import { el, fill } from '../shell/dom.js';
@@ -112,29 +112,13 @@ export function predictionsPanel(o) {
 }
 
 /**
- * Draws the boxes of the labels in two layers of the canvas: the predictions in `suggestions` (dashed, dimmed under
- * the threshold, the selected one thicker) and the labels a person confirmed in `labels` (a full line). Labels
- * without a box (a classification image) draw nothing.
- * @param {{layer: (name: string) => HTMLElement|undefined}} canvas The canvas.
- * @param {import('./review_queue.js').ReviewLabel[]} labels The labels of the image.
- * @param {string[]} classes The project's classes (their order gives the colours).
+ * How a label looks on the canvas of the review (the shape editor draws it, cv/shapes/shape_editor.js): a prediction
+ * shows its class and score and is dimmed under the threshold; a label a person confirmed shows its class.
+ * @param {import('./review_queue.js').ReviewLabel} label The label.
  * @param {number} threshold The lowest score that is not dimmed.
- * @param {number|null} selected The place of the selected label.
+ * @returns {{tag: string, dim: boolean}} Its tag and whether it is dimmed.
  */
-export function drawBoxes(canvas, labels, classes, threshold, selected) {
-  const mine = { suggestions: [], labels: [] };
-  labels.forEach((lb, i) => {
-    if (!lb.bbox) return;
-    const waiting = lb.score != null || lb.model != null;
-    const [x, y, w, h] = lb.bbox;
-    const { color } = classColor(Math.max(0, classes.indexOf(lb.label)), true);
-    const low = waiting && !isAbove({ score: lb.score ?? null }, threshold);
-    const cls = `review-box${waiting ? ' is-prediction' : ''}${low ? ' is-low' : ''}${i === selected ? ' is-selected' : ''}`;
-    mine[waiting ? 'suggestions' : 'labels'].push(el('div', { class: cls, style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%;--c:${color}` },
-      el('span', { class: 'review-box-tag' }, waiting ? `${lb.label} ${scoreText(lb.score)}` : lb.label)));
-  });
-  for (const [name, boxes] of Object.entries(mine)) {
-    const layer = canvas.layer(name);
-    if (layer) fill(layer, ...boxes);
-  }
+export function reviewLook(label, threshold) {
+  const waiting = label.score != null || label.model != null;
+  return { tag: waiting ? `${label.label} ${scoreText(label.score)}` : label.label, dim: waiting && !isAbove({ score: label.score ?? null }, threshold) };
 }
