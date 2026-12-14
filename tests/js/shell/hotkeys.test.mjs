@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><input id="field"><button id="btn"></button></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, HTMLElement: window.HTMLElement, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { createHotkeys, digitBindings, isTypingTarget, keyName, labelOf, matches, STORAGE_KEY } = await import('../../../src/activelabel/web/static/js/shell/hotkeys.js');
+
+/** Presses a key on `target` (the body by default); returns the event. */
+function press(init, target = document.body) {
+  const event = new window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+}
+const bind = (codes, calls, extra = {}) => ({ id: codes[0], codes, description: () => codes[0], handler: () => calls.push(codes[0]), ...extra });
+const fresh = () => { localStorage.clear(); return createHotkeys(); };
+
+test('a shortcut fires by its physical key and the event is handled', () => {
+  const keys = fresh();
+  const calls = [];
+  keys.register('annotator', [bind(['KeyD', 'ArrowRight'], calls)]);
+  keys.activate('annotator');
+  assert.equal(press({ code: 'KeyD', key: 'd' }).defaultPrevented, true);
+  press({ code: 'ArrowRight', key: 'ArrowRight' });
+  press({ code: 'KeyX', key: 'x' });
+  assert.deepEqual(calls, ['KeyD', 'KeyD']);
+  keys.destroy();
+});
+
+test('only the active scopes fire and the global one always does', () => {
+  const keys = fresh();
+  const calls = [];
+  keys.register('annotator', [bind(['KeyA'], calls, { id: 'a' })]);
+  keys.register('review', [bind(['KeyR'], calls, { id: 'r' })]);
+  keys.register('global', [bind(['KeyG'], calls, { id: 'g' })]);
+  const leave = keys.activate('annotator');
+  press({ code: 'KeyA' }); press({ code: 'KeyR' }); press({ code: 'KeyG' });
+  leave();
+  press({ code: 'KeyA' }); press({ code: 'KeyG' });
+  assert.deepEqual(calls, ['KeyA', 'KeyG', 'KeyG']);
+  keys.destroy();
+});
+
+test('the scope activated last wins on a shared key, and the help lists the key once', () => {
+  const keys = fresh();
+  const calls = [];
+  keys.register('annotator', [{ ...bind(['Digit1'], calls), handler: () => calls.push('label') }]);
+  keys.register('picker', [{ ...bind(['Digit1'], calls), id: 'p', handler: () => calls.push('pick') }]);
+  keys.activate('annotator');
+  const leave = keys.activate('picker');
+  press({ code: 'Digit1' });
+  assert.deepEqual(calls, ['pick']);
+  assert.deepEqual(keys.list().map((i) => [i.scope, i.label]), [['picker', '1']]);
+  leave();
+  press({ code: 'Digit1' });
+  assert.deepEqual(calls, ['pick', 'label']);
+  keys.destroy();
+});
+
+test('nothing fires in a text field, in a dialog, or with Alt, Ctrl or Command held; a held key fires once', () => {
+  const keys = fresh();
+  const calls = [];
+  keys.register('global', [bind(['KeyD'], calls), bind(['ArrowRight'], calls, { id: 'next', repeat: true })]);
+  press({ code: 'KeyD' }, document.getElementById('field'));
+  assert.equal(isTypingTarget(document.getElementById('field')), true);
+  assert.equal(isTypingTarget(document.getElementById('btn')), false);
+  press({ code: 'KeyD', altKey: true }); press({ code: 'KeyD', ctrlKey: true }); press({ code: 'KeyD', metaKey: true });
+  press({ code: 'KeyD', repeat: true });
+  assert.deepEqual(calls, []);
+  press({ code: 'ArrowRight', repeat: true });
+  assert.deepEqual(calls, ['ArrowRight']);
+  const dialog = document.body.appendChild(document.createElement('div'));
+  dialog.setAttribute('aria-modal', 'true');
+  press({ code: 'KeyD' });
+  dialog.remove();
+  assert.deepEqual(calls, ['ArrowRight']);
+  press({ code: 'KeyD' });
+  assert.deepEqual(calls, ['ArrowRight', 'KeyD']);
+  keys.destroy();
+});
+
+test('a mod shortcut needs Ctrl or Command, and works in a field only when it asks', () => {
+  const keys = fresh();
+  const calls = [];
+  keys.register('global', [bind(['KeyZ'], calls, { mod: true, id: 'undo' }), bind(['KeyZ'], calls, { mod: true, shift: true, id: 'redo' }), bind(['KeyS'], calls, { mod: true, inField: true, id: 'save' })]);
+  press({ code: 'KeyZ' });
+  press({ code: 'KeyZ', ctrlKey: true });
+  press({ code: 'KeyZ', metaKey: true, shiftKey: true });
+  press({ code: 'KeyZ', ctrlKey: true }, document.getElementById('field'));
+  press({ code: 'KeyS', ctrlKey: true }, document.getElementById('field'));
+  assert.deepEqual(calls, ['KeyZ', 'KeyZ', 'KeyS']);
+  assert.equal(calls.length, 3);
+  keys.destroy();
+});
+
+test('a byKey shortcut also matches the character, whatever the key and Shift', () => {
+  const b = { codes: ['Slash'], shift: true, byKey: true, label: '?', description: () => '', handler: () => {} };
+  assert.equal(matches(b, new window.KeyboardEvent('keydown', { code: 'Slash', key: '?', shiftKey: true })), true);
+  assert.equal(matches(b, new window.KeyboardEvent('keydown', { code: 'Minus', key: '?', shiftKey: false })), true);
+  assert.equal(matches(b, new window.KeyboardEvent('keydown', { code: 'Slash', key: '/', shiftKey: false })), false);
+});
+
+test('turning the one-key shortcuts off is kept and leaves the mod ones working (WCAG 2.1.4)', () => {
+  const keys = fresh();
+  const calls = [];
+  keys.register('global', [bind(['KeyD'], calls), bind(['KeyZ'], calls, { mod: true, id: 'undo' })]);
+  keys.setEnabled(false);
+  assert.equal(localStorage.getItem(STORAGE_KEY), 'off');
+  press({ code: 'KeyD' }); press({ code: 'KeyZ', ctrlKey: true });
+  assert.deepEqual(calls, ['KeyZ']);
+  assert.equal(createHotkeys().isEnabled(), false);
+  keys.setEnabled(true);
+  assert.equal(localStorage.getItem(STORAGE_KEY), null);
+  press({ code: 'KeyD' });
+  assert.deepEqual(calls, ['KeyZ', 'KeyD']);
+  keys.destroy();
+});
+
+test('shortcuts go away with the abort signal or the returned function, and destroy stops listening', () => {
+  const keys = fresh();
+  const calls = [];
+  const abort = new AbortController();
+  keys.register('global', [bind(['KeyA'], calls)], abort.signal);
+  const remove = keys.register('global', [bind(['KeyB'], calls)]);
+  abort.abort();
+  press({ code: 'KeyA' });
+  press({ code: 'KeyB' });
+  remove();
+  press({ code: 'KeyB' });
+  assert.deepEqual(calls, ['KeyB']);
+  keys.register('global', [bind(['KeyC'], calls)]);
+  keys.destroy();
+  press({ code: 'KeyC' });
+  assert.deepEqual(calls, ['KeyB']);
+});
+
+test('the digit bindings cover 1 to 9 on both rows of keys, with Shift for the recent classes', () => {
+  const keys = fresh();
+  const seen = [];
+  keys.register('annotator', [...digitBindings((n) => seen.push(`d${n}`), () => 'Class'), ...digitBindings((n) => seen.push(`s${n}`), () => 'Recent', true).slice(0, 3)]);
+  keys.activate('annotator');
+  press({ code: 'Digit3' }); press({ code: 'Numpad9' }); press({ code: 'Digit2', shiftKey: true }); press({ code: 'Digit0' });
+  assert.deepEqual(seen, ['d3', 'd9', 's2']);
+  assert.deepEqual(keys.list().map((i) => i.label).slice(0, 2), ['1', '2']);
+  assert.ok(keys.list().some((i) => i.label === '⇧1'));
+  keys.destroy();
+});
+
+test('key names and labels are made for people', () => {
+  assert.equal(keyName('KeyD'), 'D');
+  assert.equal(keyName('Digit1'), '1');
+  assert.equal(keyName('ArrowLeft'), '←');
+  assert.equal(labelOf({ codes: ['KeyZ'], mod: true, shift: true, description: () => '', handler: () => {} }), 'Ctrl / ⌘ + Shift + Z');
+  assert.equal(labelOf({ codes: ['Escape'], label: 'Esc', description: () => '', handler: () => {} }), 'Esc');
+});
