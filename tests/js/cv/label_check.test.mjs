@@ -17,7 +17,7 @@ setMessages({
   'lc.interrupted': 'Closed', 'lc.cancelled': 'Cancelled', 'lc.no_models': 'Save a model first', 'lc.started': 'Queued it',
   'lc.out_of_fold': 'Out-of-fold', 'lc.out_of_fold_help': 'Honest', 'lc.out_of_fold_off': 'Needs folds', 'lc.cancel': 'Cancel',
   'lc.summary_one': '{n} image checked, {found} suspicious', 'lc.summary_other': '{n} images checked, {found} suspicious',
-  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
+  'lc.model_auto': 'Automatic', 'sim.not_computed': 'Not computed yet.', 'sim.compute': 'Compute map', 'lc.needs_embeddings': 'Uses the map embeddings', 'lc.needs_model': 'Save a model to check this type', 'lc.estimate': 'Initial estimate', 'lc.seen_one': '{n} was trained on', 'lc.seen_other': '{n} were trained on', 'lc.is_out_of_fold': 'Honest check',
 }, 'en');
 
 const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -178,4 +178,19 @@ test('the check of a scope of the map sends its cluster or drawn group and its n
   assert.deepEqual(startBody({ model: 2, outOfFold: true }), { model: 2, device: 'auto', out_of_fold: true });
   assert.deepEqual(startBody({ model: null, outOfFold: false }, { scope: 'cluster:1', name: 'Cluster 2' }), { group: 1, drawn: '', scope_name: 'Cluster 2' });
   assert.deepEqual(startBody({ model: null, outOfFold: false }, { scope: 'group:g7', name: 'Night' }), { group: null, drawn: 'g7', scope_name: 'Night' });
+});
+
+test('a detection project without a model asks for a model and does not offer to compute the map (#1364)', async () => {
+  assert.equal(needsEmbeddings([], false, false), false);
+  const routes = { [`GET ${BASE}/models`]: { models: [] }, [`GET ${BASE}/curation/mistakenness`]: {} };
+  await withServer(routes, async () => {
+    const block = labelCheckBlock({ projectId: 4, mapReady: () => false, classification: () => false, compute: () => {} });
+    document.body.append(block.node);
+    await block.load();
+    assert.match(block.node.querySelector('#lc-no-models').textContent, /Save a model to check this type/);
+    assert.equal(block.node.querySelector('#lc-compute'), null);
+    assert.equal(block.node.querySelector('#lc-not-computed'), null);
+    assert.equal(block.node.querySelector('#lc-start').disabled, true);
+    block.node.remove();
+  });
 });

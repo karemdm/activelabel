@@ -106,7 +106,7 @@ function stage1(fm) {
   fm.filterTotal = 0; // the images of the filter now shown
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
   fm.labelCheck = labelCheckBlock({
-    projectId: fm.projectId, onChange: () => load(fm),
+    projectId: fm.projectId, onChange: () => load(fm), classification: () => !fm.ctx.project || fm.ctx.project.task === 'classification',
     mapReady: () => (fm.sim ? fm.sim.ready() : null), compute: (button) => fm.sim.compute(button),   // the map block is built after this one
   });
   fm.similarBand = similarBandBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button) });
