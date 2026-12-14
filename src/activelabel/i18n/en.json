@@ -67,6 +67,7 @@
   "projects.jobs_title": "Running jobs",
   "projects.jobs_queue": "Open queue",
   "projects.jobs_none": "No job is running.",
+  "projects.job_project_deleted": "(deleted)",
   "projects.activity_title": "Recent activity",
   "projects.ev_created": "Project created",
   "projects.ev_dataset": "Data version {n} created",

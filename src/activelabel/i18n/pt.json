@@ -67,6 +67,7 @@
   "projects.jobs_title": "Jobs em andamento",
   "projects.jobs_queue": "Ver fila",
   "projects.jobs_none": "Nenhum job em andamento.",
+  "projects.job_project_deleted": "(apagado)",
   "projects.activity_title": "Atividade recente",
   "projects.ev_created": "Projeto criado",
   "projects.ev_dataset": "Versão {n} dos dados criada",
