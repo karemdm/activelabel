@@ -85,15 +85,16 @@ export function steppedGroup(info, from, step) {
 }
 
 /**
- * The tip of a group: its name and size, and that a click picks it.
+ * The tip of a group: its name and size, and how to pick it (a click, or Enter while the keys move over the map).
  * @param {number} group The group (-1: without a group).
  * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map.
+ * @param {boolean} [keys] The tip is for the keyboard: says Enter, not a click.
  * @returns {string} The tip.
  */
-export function groupTip(group, info) {
+export function groupTip(group, info, keys = false) {
   const scope = group === NO_GROUP ? NONE : clusterScope(group);
   const n = scopeSize(scope, info);
-  return tn('sim.tip', n, { name: scopeName(scope), n: num(n) });
+  return tn(keys ? 'sim.tip_keys' : 'sim.tip', n, { name: scopeName(scope), n: num(n) });
 }
 
 /**
@@ -159,7 +160,7 @@ function onKey(fm, e) {
   if (e.key in steps) {
     const group = steppedGroup(fm.o.info(), fm.hover, steps[e.key]);
     setHover(fm, group);
-    fm.live.textContent = group == null ? '' : groupTip(group, fm.o.info());
+    fm.live.textContent = group == null ? '' : groupTip(group, fm.o.info(), true);
   } else if ((e.key === 'Enter' || e.key === ' ') && fm.hover != null) {
     fm.o.onPick(fm.hover === NO_GROUP ? NONE : clusterScope(fm.hover));
   } else if (e.key === 'Escape') {

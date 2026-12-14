@@ -5,6 +5,7 @@ import { groupColour, mapPoint, mapPosition } from './map_canvas.js';
 
 export const MIN_POINTS = 3;     // corners of an outline
 export const LABELS_UP_TO = 3;   // more groups than this: only the picked one has its name on the map
+export const LABEL_CHAR = 3.6;  // half the width of a character of a name on the map, in overlay units
 export const VIEW = 400;         // the side of the overlay, as the square the map is laid out on
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -67,6 +68,17 @@ export const onView = (p) => mapPosition(p, VIEW);
 export const pathOf = (pts) => pts.map((p) => onView(p).map((v) => v.toFixed(1)).join(',')).join(' ');
 
 /**
+ * Where the name of a group is centred: over its outline, but never past the edge of the map.
+ * @param {number} x The centre wanted.
+ * @param {string} name The name.
+ * @returns {number} The centre, so that the whole name stays inside the overlay.
+ */
+export function labelX(x, name) {
+  const half = Math.min(VIEW / 2, name.length * LABEL_CHAR + 2);
+  return Math.min(Math.max(x, half), VIEW - half);
+}
+
+/**
  * The outlines of the groups drawn, for the overlay: the groups with an outline on this map, each in its colour,
  * the picked one stronger; every name when there are a few groups, else only the picked one's.
  * @param {DrawnGroup[]} groups The groups of the project.
@@ -78,10 +90,10 @@ export function groupOutlines(groups, pickedId) {
   const shown = groups.filter((g) => g.status === 'ok' && (g.polygon || []).length >= MIN_POINTS);
   return svg('g', { class: 'sim-outlines' }, ...shown.map((g) => {
     const picked = g.id === pickedId;
-    const [x, y] = onView(/** @type {number[][]} */ (g.polygon).reduce((top, p) => (p[1] > top[1] ? p : top)));
+    const [px, y] = onView(/** @type {number[][]} */ (g.polygon).reduce((top, p) => (p[1] > top[1] ? p : top)));
     return svg('g', { class: `sim-outline${picked ? ' is-picked' : ''}`, style: `--c:${groupColour(g.color_index)}`, 'data-group': g.id },
       svg('polygon', { points: pathOf(/** @type {number[][]} */ (g.polygon)) }),
-      named || picked ? svg('text', { x: x.toFixed(1), y: Math.max(14, y - 6).toFixed(1), 'text-anchor': 'middle' }, g.name) : null);
+      named || picked ? svg('text', { x: labelX(px, g.name).toFixed(1), y: Math.max(14, y - 6).toFixed(1), 'text-anchor': 'middle' }, g.name) : null);
   }));
 }
 

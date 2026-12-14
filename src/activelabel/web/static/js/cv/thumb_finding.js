@@ -2,7 +2,7 @@
 /* The finding of a gallery thumbnail (#1335): one small icon that names every finding of the image in its tooltip and
  * for a screen reader; it shows on hover and focus, and on every card while the grid is filtered by a finding. */
 import { el, icon } from '../shell/dom.js';
-import { t } from '../shell/i18n.js';
+import { tn } from '../shell/i18n.js';
 import { issueName } from './names.js';
 
 /**
@@ -12,6 +12,6 @@ import { issueName } from './names.js';
  */
 export function findingIcon(issues) {
   if (!issues || !issues.length) return null;
-  const text = t('grid.finding', { names: issues.map(issueName).join(', ') });
+  const text = tn('grid.finding', issues.length, { names: issues.map(issueName).join(', ') });
   return el('span', { class: 'thumb-flag', title: text }, icon('warning', 14), el('span', { class: 'sr-only' }, text));
 }

@@ -77,13 +77,14 @@
 .sim-outline polygon { fill: color-mix(in srgb, var(--c) 8%, transparent); stroke: var(--c); stroke-width: 1.5; }
 .sim-outline.is-picked polygon { fill: color-mix(in srgb, var(--c) 14%, transparent); stroke-width: 3; }
 .sim-outline text, .sim-draft text { fill: var(--text-primary); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--bg-surface); stroke-width: 3px; }
-.sim-draft polygon, .sim-draft polyline { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
-.sim-draft circle { fill: var(--bg-surface); stroke: var(--accent); stroke-width: 2; }
-.sim-draft circle.is-first { fill: var(--accent); }
+.sim-draft { --c: var(--accent); } /* the colour of the group (map_draw.js) */
+.sim-draft polygon, .sim-draft polyline { fill: color-mix(in srgb, var(--c) 10%, transparent); stroke: var(--c); stroke-width: 2; stroke-dasharray: 6 4; }
+.sim-draft circle { fill: var(--bg-surface); stroke: var(--c); stroke-width: 2; }
+.sim-draft circle.is-first { fill: var(--c); }
 .sim-aim line { stroke: var(--text-primary); stroke-width: 1.5; }
 .sim-draft circle.is-handle { cursor: move; outline: none; }
 .sim-draft circle.is-handle:focus-visible { stroke: var(--border-focus); stroke-width: 4; }
-.sim-draft circle.is-mid { fill: var(--accent); stroke: var(--bg-surface); stroke-width: 1.5; opacity: 0.8; cursor: copy; }
+.sim-draft circle.is-mid { fill: var(--c); stroke: var(--bg-surface); stroke-width: 1.5; opacity: 0.8; cursor: copy; }
 .sim-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .sim-mode .tabs { margin: 0; }
 .sim-mode-status, .sim-name-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); flex: 1 1 auto; min-width: 0; }

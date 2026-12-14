@@ -95,11 +95,11 @@ function stage1(fm) {
   fm.toolbar = el('div', { class: 'toolbar' });
   fm.tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
   fm.selLine = selectionLine({ scope: () => scopeLabel(fm.taskPicker.name(), fm.scope, fm.mapInfo) }); // above the grid (#1293)
-  fm.hint = emptyHint({ onPick: (issue, exact) => choose(fm, issue, exact) });   // what to do while nothing is selected (#1334)
+  fm.hint = emptyHint({ onPick: (issue, exact) => choose(fm, issue, exact), scope: () => fm.scope });   // what to do while nothing is selected (#1334)
   fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
   fm.task = null; // the task whose map and images are shown (#1293; null: every image), see map_task.js
   fm.mapInfo = { total: 0, clusters: [], noise: 0 };
-  fm.scopeActions = scopeActions({ projectId: fm.projectId, task: () => fm.task, onDone: () => after(fm), onCheck: (scope, name) => { setScope(fm, scope); fm.sections.select('labelcheck'); fm.labelCheck.checkScope(scope, name, fm.task); } });
+  fm.scopeActions = scopeActions({ projectId: fm.projectId, task: () => fm.task, onDone: () => after(fm), onCheck: (scope, name) => { setScope(fm, scope); fm.sections.select('labelcheck', false, true); fm.labelCheck.checkScope(scope, name, fm.task); } });
   fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope), actions: fm.scopeActions });
   fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
   fm.taskPicker = taskPicker({ projectId: fm.projectId, task: () => fm.task, onChange: (task) => changeTask({ projectId: fm.projectId, grid: fm.grid, setTask: (k) => { fm.task = k; fm.taskPicker.draw(); }, reload: () => { fm.sim.load(); return fm.grid.reload(); }, onKept: (n) => fm.selLine.from('task', n) }, task) });
@@ -128,7 +128,7 @@ function stage1(fm) {
     actions: fm.scopeActions,
     scope: () => fm.scope,
     onScope: (scope) => setScope(fm, scope),
-    onView: (scope) => { setScope(fm, scope); fm.sections.select('problems'); },
+    onView: (scope) => { setScope(fm, scope); fm.sections.select('problems', false, true); },
     onOpen: (image) => openLightbox(fm.projectId, [image], 0),
     onMap: ({ ready, noise, model, total, clusters, drawn }) => {
       fm.uniq.setMap(ready);
@@ -572,7 +572,7 @@ function takeMap(fm, info) {
 function drawScopes(fm) {
   fm.scopeRow.draw(fm.mapInfo, fm.scope);
   fm.mapScope.draw(fm.mapInfo, fm.scope);
-  if (fm.sim) { fm.sim.refresh(); drawSide(fm); }   // the block reports its first map while the step is built
+  if (fm.sim) { fm.sim.refresh(); drawSide(fm); if (fm.grid) fm.hint.draw(fm.summary, fm.grid.selected.size); }   // the block reports its first map while the step is built
 }
 /** Shows the images of one scope of the map (#1288). */
 function setScope(fm, scope) {

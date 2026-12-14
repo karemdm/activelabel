@@ -9,7 +9,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { findingIcon } = await import('../../../src/activelabel/web/static/js/cv/thumb_finding.js');
 
-setMessages({ 'grid.finding': 'Findings: {names}', 'issue.dark': 'Dark', 'issue.duplicate': 'Duplicate' }, 'en');
+setMessages({ 'grid.finding_one': 'Finding: {names}', 'grid.finding_other': 'Findings: {names}', 'issue.dark': 'Dark', 'issue.duplicate': 'Duplicate' }, 'en');
 
 test('an image without findings gets no icon', () => {
   assert.equal(findingIcon([]), null);
@@ -26,7 +26,11 @@ test('an image with findings gets one warning icon naming every finding', () => 
   assert.ok(node.querySelector('.icon.icon-warning'));
 });
 
+test('#1365: one finding is said in the singular', () => {
+  assert.equal(findingIcon(['dark']).getAttribute('title'), 'Finding: Dark');
+});
+
 test('a finding without a translation is shown by its raw name', () => {
   const node = findingIcon(['odd_aspect']);
-  assert.equal(node.getAttribute('title'), 'Findings: odd_aspect');
+  assert.equal(node.getAttribute('title'), 'Finding: odd_aspect');
 });

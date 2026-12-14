@@ -126,8 +126,14 @@ function start(dw, group = null) {
   paint(dw);
 }
 
+/** The stroke of the drawing takes the colour of the group (the one offered, or the one picked in the form). */
+function tint(dw, colour) {
+  dw.layer.style.setProperty('--c', groupColour(colour));
+}
+
 /** Turns a mode on: the overlay takes the pointer and the keys (its keys are told in the bar, #sim-draw-keys). */
 function enter(dw, mode, label) {
+  tint(dw, dw.group ? dw.group.color_index : freeColour(dw.o.groups()));
   dw.from = document.activeElement;
   dw.mode = mode;
   dw.overlay.classList.add('is-drawing');
@@ -289,7 +295,7 @@ function nameForm(dw) {
     el('strong', null, t('groups.drawing')),
     el('span', { class: 'sim-mode-count' }, tn('groups.inside', dw.inside.length)),
     el('label', { class: 'sim-name-field', for: 'grp-name' }, t('groups.name'), ' ', input),
-    colourPicker(colour, (c) => { colour = c; }),
+    colourPicker(colour, (c) => { colour = c; tint(dw, c); }),
     save,
     el('button', { type: 'button', class: 'btn', onclick: () => cancel(dw) }, t('common.cancel')),
     error));

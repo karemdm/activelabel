@@ -6,7 +6,7 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-const { groupOutlines, idsInside, insidePolygon, pointerOn } = await import('../../../src/activelabel/web/static/js/cv/map_outline.js');
+const { groupOutlines, idsInside, labelX, insidePolygon, pointerOn } = await import('../../../src/activelabel/web/static/js/cv/map_outline.js');
 
 const SQUARE = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6]];
 const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
@@ -36,4 +36,10 @@ test('#1290: a pointer on the overlay is a point of the map (jsdom lays nothing 
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   assert.deepEqual(pointerOn(overlay, { clientX: 8, clientY: 392 }), [0, 0]);
   assert.deepEqual(pointerOn(overlay, { clientX: 392, clientY: 8 }), [1, 1]);
+});
+
+test('#1365: a name stays inside the map when its outline touches the edge', () => {
+  assert.equal(labelX(0, 'Roses'), 3.6 * 5 + 2);
+  assert.equal(labelX(400, 'Roses'), 400 - (3.6 * 5 + 2));
+  assert.equal(labelX(200, 'Roses'), 200);
 });
