@@ -135,22 +135,25 @@ def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dic
 
     Returns:
         ``{"unit", "classes": [{"name", "share"}], "others": {"count", "share"}, "unlabelled"}``: up to
-        ``MIX_ROWS`` classes, the rest added up in ``others``, and the share of the images without a label.
+        ``MIX_ROWS`` classes, the rest added up in ``others``, and the images without a label. The shares have
+        one base (the classes counted plus the images without a label) and add up to 1.
     """
     unit = "images" if task is Task.CLASSIFICATION else "objects"
     counts: Counter[str] = Counter()
     for image_id in ids:
         names = [lb.label for lb in labels.get(image_id, [])]
         counts.update(set(names) if unit == "images" else names)
-    total = sum(counts.values()) or 1
+    unlabelled = sum(1 for i in ids if not labels.get(i))
+    total = (
+        sum(counts.values()) + unlabelled
+    ) or 1  # one base: what was counted plus the images without a label
     ranked = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     rest = ranked[MIX_ROWS:]
-    unlabelled = sum(1 for i in ids if not labels.get(i))
     return {
         "unit": unit,
         "classes": [{"name": name, "share": n / total} for name, n in ranked[:MIX_ROWS]],
         "others": {"count": len(rest), "share": sum(n for _, n in rest) / total},
-        "unlabelled": unlabelled / len(ids) if ids else 0.0,
+        "unlabelled": unlabelled / total,
     }
 
 
