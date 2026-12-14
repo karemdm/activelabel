@@ -75,7 +75,8 @@ def test_the_map_is_computed_in_the_queue_and_saved(setup):
     ids, vectors, _ = similarity.SimilarityStore(state.store.dir(1)).load_vectors()
     assert len(ids) == 9 and vectors.shape == (9, 8)
     assert len(published) == 1
-    assert list(runner.tmp_root.iterdir()) == []  # the temporary folder is removed
+    # the status is saved before the worker's ``finally`` removes the temporary folder: wait for it
+    assert wait_for(lambda: not list(runner.tmp_root.iterdir()), 10)
     active = {r.id for r in state.manifest(1).active()}
     assert similarity_job.state(runner, state.store.dir(1), active)["outdated"] is False
 

@@ -106,7 +106,7 @@ def test_curation_actions_come_before_the_image_grid():
     mounted = panel[panel.index("add(fm.node,") :]
     assert mounted.index("fm.actionsBar") < mounted.index("fm.sections.node")
     tabs = panel[panel.index("fm.sections = fm.tabsView(") :]
-    assert tabs.index("id: 'problems'") < tabs.index("grid.node") < tabs.index("id: 'map'")
+    assert tabs.index("id: 'problems'") < tabs.index("grid.node") < tabs.index("id: 'labelcheck'")
     assert "fo-box" not in panel and "fo-box" not in CSS
     # "reset analysis" is a danger-outline button ending the row, with no "…" menu for one item (#1331)
     assert "class: 'btn danger-outline cur-reset'" in panel

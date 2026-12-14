@@ -54,7 +54,12 @@ def test_pages_render_in_both_languages(client, path, lang):
 def test_import_page_and_entry_point(client):
     html = client.get("/projects/import", params={"lang": "en"}).text
     assert 'data-page="import"' in html and 'id="import-root"' in html
-    assert 'href="/projects/import"' in client.get("/", params={"lang": "en"}).text
+    # the entry is the "New project" menu of the projects page, built in JavaScript (#1385)
+    menu = (pages.STATIC_DIR / "js" / "pages" / "new_project_menu.js").read_text(encoding="utf-8")
+    assert "go('/projects/import')" in menu
+    assert "newProjectMenu()" in (pages.STATIC_DIR / "js" / "pages" / "projects.js").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_settings_page_and_its_sidebar_link(client):
