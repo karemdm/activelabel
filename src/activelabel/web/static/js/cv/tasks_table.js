@@ -1,8 +1,10 @@
 // @ts-check
-/* A task card of the Images step (Tasks tab): the name or its rename form, the facts, the progress, the actions
- * and the jobs. The step gives it the state the cards share and the actions it cannot do alone. */
+/* The tasks of the Images step (Tasks tab) as the table of the collections (#1433): one row of 44 px per task with
+ * the name (or its rename form), the numbers, the progress and a menu of actions; a task with several jobs unfolds
+ * them under its row. The step gives the table the state the rows share and the actions it cannot do alone. */
 import { toolName } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
+import { dataTable, dateCell } from '../shell/data_table.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, icon } from '../shell/dom.js';
 import { fmtDateTime, nf1, num, t, tn, tr } from '../shell/i18n.js';
@@ -12,9 +14,6 @@ import { progressBar } from '../shell/widgets.js';
 /** A progress bar of the thin kind (jobs and tasks). */
 const thinBar = (done, total, label) => { const b = progressBar(done, total, label); b.classList.add('thin'); return b; };
 
-/** A small icon button with its label (as aria-label and title). */
-const iconButton = (name, label, extra, onclick, id) => el('button', { type: 'button', class: `icon-btn small${extra ? ` ${extra}` : ''}`, id, 'aria-label': label, title: label, onclick }, icon(name, 16));
-
 /** The open icon of a task or of one of its jobs: a menu with the tools it can be opened in. */
 const openMenu = (task, env, job) => menuButton('external',
   job ? t('tasks.open_menu_job', { n: job, name: task.name }) : t('tasks.open_menu', { name: task.name }),
@@ -23,7 +22,7 @@ const openMenu = (task, env, job) => menuButton('external',
 /**
  * The name of a task: its rename form while it is being renamed, else the button that filters the gallery by it.
  * @param {object} task The task.
- * @param {object} env What `taskCard` receives.
+ * @param {object} env What `tasksTable` receives.
  * @param {string} cid The id of the card.
  * @param {boolean} filtered Whether the gallery is filtered by this task.
  * @param {object|null} src The video source of the task, or null for images.
@@ -35,7 +34,7 @@ function taskTitle(task, env, cid, filtered, src) {
   if (view.renaming === task.id) {
     const input = el('input', { type: 'text', id: `${cid}-name`, value: view.renameDraft == null ? task.name : view.renameDraft, 'aria-label': t('tasks.rename_label', { name: task.name }), autocomplete: 'off', maxlength: '100' });
     input.addEventListener('input', () => { view.renameDraft = input.value; });
-    const cancel = () => { view.renaming = null; view.renameDraft = null; view.focusAfter = `#${cid}-rename`; env.redraw(); };
+    const cancel = () => { view.renaming = null; view.renameDraft = null; view.focusAfter = `tr[data-key="${task.id}"] .task-menu`; env.redraw(); };
     const form = el('form', { class: 'task-rename', novalidate: true,
       onsubmit: async (e) => {
         e.preventDefault();
@@ -47,7 +46,7 @@ function taskTitle(task, env, cid, filtered, src) {
           toast(t('tasks.renamed'), 'success', 3000);
           view.renaming = null;
           view.renameDraft = null;
-          view.focusAfter = `#${cid}-rename`;
+          view.focusAfter = `tr[data-key="${task.id}"] .task-menu`;
           await env.reload();
         } catch (err) { toastError(err); if (!(await env.changed(err))) input.focus(); }
       } },
@@ -58,9 +57,8 @@ function taskTitle(task, env, cid, filtered, src) {
     title = form;
     view.focusAfter = `#${cid}-name`;
   } else {
-    title = el('h4', { class: 'task-name' },
-      el('button', { type: 'button', class: 'task-title', title: t('tasks.see_images_task', { name: task.name }), 'aria-pressed': filtered ? 'true' : 'false', onclick: () => env.select(task.id, null) },
-        src ? el('span', { class: 'task-video-icon', title: t('video.mode_video') }, icon('video', 16)) : null, task.name));
+    title = el('button', { type: 'button', class: 'task-title', title: t('tasks.see_images_task', { name: task.name }), 'aria-pressed': filtered ? 'true' : 'false', onclick: () => env.select(task.id, null) },
+      src ? el('span', { class: 'task-video-icon', title: t('video.mode_video') }, icon('video', 16)) : null, task.name);
   }
   return title;
 }
@@ -102,7 +100,7 @@ export function taskMeta(task) {
 /**
  * The list of the jobs of a task, with the progress of each and its state in the linked CVAT project.
  * @param {object} task The task (with `jobs`).
- * @param {object} env What `taskCard` receives.
+ * @param {object} env What `tasksTable` receives.
  * @param {string} cid The id of the card.
  * @param {boolean} filtered Whether the gallery is filtered by this task.
  * @param {boolean} open Whether the list is unfolded.
@@ -137,57 +135,101 @@ function jobsList(task, env, cid, filtered, open) {
     : null;
 }
 
+/** The menu of a row: where to open the task, rename it and delete it (after a separator). */
+function rowMenu(task, env) {
+  const { view } = env;
+  return menuButton('more', t('tasks.actions', { name: task.name }), () => [
+    ...env.openItems(task, null),
+    { separator: true },
+    { label: t('tasks.rename'), onclick: () => { view.renaming = task.id; view.renameDraft = null; env.redraw(); } },
+    { separator: true },
+    { label: t('tasks.delete'), onclick: () => env.remove(task) },
+  ], 'task-menu');
+}
+
+/** The button that unfolds the jobs of a task (a task with one job has none). */
+function toggleButton(task, env, cid, open) {
+  const { view } = env;
+  return el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `${cid}-jobs`,
+    'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
+    onclick: () => {
+      if (env.expanded.has(task.id)) env.expanded.delete(task.id); else env.expanded.add(task.id);
+      view.focusAfter = `tr[data-key="${task.id}"] .task-toggle`;
+      env.redraw();
+    } }, icon('chevron', 16));
+}
+
+/** The name cell: the unfold button, the name (or the rename form) and a warning for a task cut off midway (#434). */
+function nameCell(task, env, cid, filtered, open) {
+  const src = task.source && task.source.video ? task.source : null;
+  const renaming = env.view.renaming === task.id;
+  return el('span', { class: 'task-name' },
+    task.jobs.length > 1 && !renaming ? toggleButton(task, env, cid, open) : null,
+    taskTitle(task, env, cid, filtered, src),
+    task.incomplete ? el('span', { class: 'task-incomplete', title: t('tasks.incomplete_help'), role: 'img', 'aria-label': t('tasks.incomplete') }, icon('error', 14)) : null);
+}
+
+/** The progress cell: the thin bar and "annotated/active". */
+function progressCell(task) {
+  const text = t('tasks.progress', { done: num(task.annotated), total: num(task.active) });
+  return el('span', { class: 'task-progress' }, thinBar(task.annotated, task.active, text), el('span', { class: 'task-progress-text' }, text));
+}
+
+/** The last edit session of a task (#526): when, with the tool and how it ended as the tooltip. */
+function editedCell(task) {
+  const s = task.last_session;
+  if (!s) return '—';
+  const cell = /** @type {HTMLElement|string} */ (dateCell(s.at));
+  if (typeof cell === 'string') return cell;
+  cell.title = t('tasks.last_session', { tool: toolName(s.tool), when: fmtDateTime(s.at), status: tr(`annotate.status.${s.status}`, s.status).toLowerCase() });
+  return cell;
+}
+
 /**
- * The card of one task in the Tasks tab: its name (or the rename form), the facts, the progress, the actions and the
- * list of its jobs.
- * @param {object} task The task, as the server lists it.
- * @param {object} env What the step gives the card.
+ * The columns of the table.
+ * @param {object} env What `tasksTable` receives.
+ * @returns {import('../shell/data_table.js').Column[]} The columns.
+ */
+function columns(env) {
+  const share = (x) => (x.active ? x.annotated / x.active : 0);
+  const open = (x) => env.expanded.has(x.id);
+  const filtered = (x) => env.filter().task === x.id;
+  return [
+    { key: 'name', label: t('tasks.col_name'), value: (x) => x.name, cell: (x) => nameCell(x, env, `task-${x.id}`, filtered(x), open(x)) },
+    { key: 'images', label: t('tasks.col_images'), numeric: true, value: (x) => x.active,
+      cell: (x) => el('span', { title: taskMeta(x) }, x.images > x.active ? `${num(x.active)} / ${num(x.images)}` : num(x.active)) },
+    { key: 'jobs', label: t('tasks.col_jobs'), numeric: true, value: (x) => x.jobs.length, cell: (x) => num(x.jobs.length) },
+    { key: 'progress', label: t('tasks.col_progress'), value: share, cell: progressCell },
+    { key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' },
+    { key: 'edited', label: t('tasks.col_edited'), secondary: true, value: (x) => (x.last_session ? String(x.last_session.at) : ''), cell: editedCell },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (env.view.renaming === x.id ? null : rowMenu(x, env)) },
+  ];
+}
+
+/**
+ * The table of the tasks of a project.
+ * @param {object[]} tasks The tasks, as the server lists them.
+ * @param {object} env What the step gives the table.
  * @param {number} env.projectId The project.
- * @param {{renaming: string|null, renameDraft: string|null, focusAfter: string|null}} env.view The state the cards
- *   share: the task being renamed, the text typed so far and the selector to focus once the cards are drawn.
+ * @param {{renaming: string|null, renameDraft: string|null, focusAfter: string|null, sort?: {key: string, dir: 'ascending'|'descending'}|null}} env.view
+ *   The state the rows share: the task being renamed, the text typed so far, the selector to focus once the table is
+ *   drawn and the sorted column.
  * @param {Set<string>} env.expanded The tasks whose jobs are unfolded.
  * @param {() => {task: *, job: *}} env.filter The filter of the gallery now.
- * @param {(task: object, job: number|null) => void} env.openItems Opens a task or a job in a tool.
+ * @param {(task: object, job: number|null) => object[]} env.openItems The tools a task or a job opens in (menu items).
  * @param {(task: string, job: number|null) => void} env.select Filters the gallery by a task or a job.
- * @param {() => void} env.redraw Draws the cards again.
+ * @param {() => void} env.redraw Draws the table again.
  * @param {() => Promise<void>} env.reload Reads the tasks again.
  * @param {(task: object) => void} env.remove Deletes the task (after asking).
  * @param {(err: Error) => Promise<boolean>} env.changed Shows the real state after a 404 or 409; resolves true when it did.
- * @returns {HTMLElement} The list item.
+ * @returns {HTMLElement} The table in its scrolling box.
  */
-export function taskCard(task, env) {
-  const { view } = env;
-  const cid = `task-${task.id}`;
-  const src = task.source && task.source.video ? task.source : null;
-  const filtered = env.filter().task === task.id;
-  const manyJobs = task.jobs.length > 1;
-  const open = manyJobs && env.expanded.has(task.id);
-  const progressText = t('tasks.progress', { done: num(task.annotated), total: num(task.active) });
-  return el('li', { class: `task-item card${filtered ? ' is-filtered' : ''}`, id: cid, 'aria-label': task.name },
-    el('div', { class: 'task-head' },
-      taskTitle(task, env, cid, filtered, src),
-      view.renaming === task.id ? null : el('div', { class: 'task-actions' },
-        openMenu(task, env, null),
-        iconButton('edit', `${t('tasks.rename')}: ${task.name}`, '', () => { view.renaming = task.id; view.renameDraft = null; env.redraw(); }, `${cid}-rename`),
-        iconButton('trash', `${t('tasks.delete')}: ${task.name}`, 'danger', () => env.remove(task)),
-        manyJobs
-          ? el('button', { type: 'button', class: 'icon-btn small task-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `${cid}-jobs`,
-            'aria-label': `${open ? t('tasks.hide_jobs') : t('tasks.show_jobs')}: ${task.name}`, title: open ? t('tasks.hide_jobs') : t('tasks.show_jobs'),
-            onclick: () => {
-              if (env.expanded.has(task.id)) env.expanded.delete(task.id); else env.expanded.add(task.id);
-              view.focusAfter = `#${cid} .task-toggle`;
-              env.redraw();
-            } }, icon('chevron', 16))
-          : null)),
-    el('p', { class: 'task-meta muted' }, taskMeta(task)),
-    /* the last edit session of the task: tool, when, and how it ended (#526) */
-    task.last_session ? el('p', { class: 'task-last-session muted small' }, t('tasks.last_session', {
-      tool: toolName(task.last_session.tool), when: fmtDateTime(task.last_session.at),
-      status: tr(`annotate.status.${task.last_session.status}`, task.last_session.status).toLowerCase() })) : null,
-    /* an upload cut off midway: the app closed the task, some images may be missing (#434) */
-    task.incomplete ? el('p', { class: 'task-incomplete', title: t('tasks.incomplete_help') }, icon('error', 14), t('tasks.incomplete')) : null,
-    el('div', { class: 'task-progress' },
-      thinBar(task.annotated, task.active, progressText),
-      el('span', { class: 'task-progress-text' }, progressText)),
-    jobsList(task, env, cid, filtered, open));
+export function tasksTable(tasks, env) {
+  return dataTable({
+    columns: columns(env), rows: tasks, sort: env.view.sort || null, caption: t('tasks.caption'), className: 'tasks-table',
+    onSort: (sort) => { env.view.sort = sort; env.redraw(); },
+    rowKey: (x) => String(x.id),
+    rowClass: (x) => (env.filter().task === x.id ? 'is-chosen' : ''),
+    rowDetail: (x) => (env.expanded.has(x.id) ? jobsList(x, env, `task-${x.id}`, env.filter().task === x.id, true) : null),
+  });
 }

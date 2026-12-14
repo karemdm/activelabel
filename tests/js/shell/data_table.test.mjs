@@ -64,3 +64,15 @@ test('#1433: a menu column is the 44 px action column of the row', () => {
   assert.ok(box.querySelector('th.dt-menu'));
   assert.ok(box.querySelector('td.dt-menu'));
 });
+
+test('#1433: rowDetail puts a box under its row over all the columns, and only for the rows that have one', () => {
+  const columns = [{ key: 'a', label: 'A', value: (r) => r.a }, { key: 'b', label: 'B', value: (r) => r.b }];
+  const rows = [{ a: 1, b: 2, more: true }, { a: 3, b: 4 }];
+  const box = dataTable({ columns, rows, rowKey: (r) => String(r.a), rowDetail: (r) => (r.more ? document.createElement('p') : null) });
+  const trs = [...box.querySelectorAll('tbody tr')];
+  assert.equal(trs.length, 3);
+  assert.equal(trs[1].className, 'dt-detail');
+  assert.equal(trs[1].querySelector('td').getAttribute('colspan'), '2');
+  assert.equal(trs[1].dataset.detail, '1');
+  assert.equal(trs[2].dataset.key, '3');
+});

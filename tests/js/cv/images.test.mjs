@@ -128,7 +128,7 @@ const CVAT_LINK = { tool: 'cvat', url: 'https://cvat.example/projects/3' };
 /** The CVAT item of the open menu of the task card. */
 function cvatItem(panel) {
   document.body.appendChild(panel.node);
-  panel.node.querySelector('.task-list .menu-wrap button').click();
+  panel.node.querySelector('.tasks-table .task-menu').click();
   const items = [...panel.node.querySelectorAll('.menu [role="menuitem"]')];
   const item = items.find((x) => /menu_cvat/.test(x.textContent));
   panel.node.remove();
@@ -185,7 +185,8 @@ test('deleting a task that is in CVAT says that it stays there (#684)', async ()
   for (const task of [{ ...TASK, cvat: 'not_linked' }, { ...TASK, cvat: 'ready', remote: { task: 40, url: 'https://cvat.example/tasks/40', jobs: [] } }]) {
     const panel = await panelWithTask(task, [CVAT_LINK], []);
     document.body.appendChild(panel.node);
-    panel.node.querySelector('.task-list .icon-btn.danger, .task-list button.danger').click();
+    panel.node.querySelector('.tasks-table .task-menu').click();
+    [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
     const confirm = document.querySelector('dialog[aria-label="tasks.delete_title"]');
     texts.push(confirm.querySelector('p').textContent);
     confirm.remove();
@@ -224,7 +225,8 @@ test('deleting a task used by data split versions names them and deletes only af
   };
   try {
     document.body.appendChild(panel.node);
-    panel.node.querySelector('.task-list .icon-btn.danger, .task-list button.danger').click();
+    panel.node.querySelector('.tasks-table .task-menu').click();
+    [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-1).click();   // Delete, the last item of the menu
     document.querySelector('dialog[aria-label="tasks.delete_title"]').close('ok');
     await new Promise((resolve) => setTimeout(resolve, 30));
     const second = document.querySelector('dialog[aria-label="tasks.delete_versions_title"]');
@@ -244,9 +246,9 @@ test('a task card shows the last edit session: tool, when and state (#526)', asy
   setMessages({ 'tasks.last_session': 'Last session: {tool}, {when} ({status})', 'annotate.tool.fiftyone': 'FiftyOne', 'annotate.status.applied': 'Applied' }, 'en');
   const task = { ...TASK, last_session: { tool: 'fiftyone', at: '2026-11-26T10:20:00', status: 'applied' } };
   const panel = await panelWithTask(task, [], []);
-  assert.match(panel.node.querySelector('.task-last-session').textContent, /Last session: FiftyOne, .*2026.* \(applied\)/);
+  assert.match(panel.node.querySelector('.tasks-table .dt-date').title, /Last session: FiftyOne, .*2026.* \(applied\)/);
   const plain = await panelWithTask(TASK, [], []);
-  assert.equal(plain.node.querySelector('.task-last-session'), null);
+  assert.equal(plain.node.querySelector('.tasks-table .dt-date'), null);
 });
 
 /** The page with a tabs stand-in that puts the tab contents in its node (so the gallery is in the DOM). */
@@ -537,11 +539,10 @@ test('#853: a job row of a task with several jobs filters the gallery by that jo
   const tasks = [{ id: 7, name: 'T7', images: 9, active: 9, annotated: 2, jobs, open: false }];
   const { panel, seen, done } = await openStep({ tasks, items: PHOTOS });
   try {
-    const list = panel.node.querySelector('.task-jobs');
-    assert.equal(list.hidden, true);
+    assert.equal(panel.node.querySelector('.task-jobs'), null);
     const toggle = panel.node.querySelector('.task-toggle');
     toggle.click();
-    assert.equal(panel.node.querySelector('.task-jobs').hidden, false);
+    assert.ok(panel.node.querySelector('.task-jobs'));
     assert.equal(panel.node.querySelector('.task-toggle').getAttribute('aria-expanded'), 'true');
     panel.node.querySelectorAll('.job-row')[1].click();
     await settle();
@@ -557,9 +558,12 @@ test('#853: renaming a task sends the new name, an unchanged or empty name sends
   try {
     document.body.insertAdjacentHTML('beforeend', '<div id="toasts"></div>');
     const patches = () => seen.filter(([method]) => method === 'PATCH');
-    const open = () => panel.node.querySelector('#task-7-rename, [id$="-rename"]').click();
+    const open = () => {
+      panel.node.querySelector('.tasks-table .task-menu').click();
+      [...panel.node.querySelectorAll('.menu [role="menuitem"]')].at(-2).click();   // Rename, before Delete
+    };
     open();
-    const form = panel.node.querySelector('.task-head form');
+    const form = panel.node.querySelector('.tasks-table form.task-rename');
     const input = form.querySelector('input');
     input.value = '  ';
     form.dispatchEvent(new window.Event('submit', { cancelable: true }));
@@ -569,12 +573,12 @@ test('#853: renaming a task sends the new name, an unchanged or empty name sends
     form.dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
     assert.equal(patches().length, 0, 'the same name is not sent');
-    assert.equal(panel.node.querySelector('.task-head form'), null, 'it closes');
+    assert.equal(panel.node.querySelector('.tasks-table form.task-rename'), null, 'it closes');
     open();
-    panel.node.querySelector('.task-head form input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    assert.equal(panel.node.querySelector('.task-head form'), null, 'Escape cancels');
+    panel.node.querySelector('.tasks-table form.task-rename input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(panel.node.querySelector('.tasks-table form.task-rename'), null, 'Escape cancels');
     open();
-    const again = panel.node.querySelector('.task-head form');
+    const again = panel.node.querySelector('.tasks-table form.task-rename');
     again.querySelector('input').value = 'Roof';
     again.dispatchEvent(new window.Event('submit', { cancelable: true }));
     await settle();
