@@ -58,6 +58,7 @@ from activelabel.web.api.workspace import backups as backups_api
 from activelabel.web.api.workspace import client_errors as client_errors_api
 from activelabel.web.api.workspace import diagnostics as diagnostics_api
 from activelabel.web.api.workspace import features as features_api
+from activelabel.web.api.workspace import history as history_api
 from activelabel.web.api.workspace import integrity as integrity_api
 from activelabel.web.api.workspace import jobs as jobs_api
 from activelabel.web.api.workspace import projects as projects_api
@@ -224,6 +225,7 @@ def create_app(
     app.include_router(video_api.router)
     app.include_router(video_curation_api.router)
     app.include_router(queue_api.router)
+    app.include_router(history_api.router)
     app.include_router(features_api.router)
     app.include_router(weights_cache_api.router)
     app.include_router(storage_api.router)

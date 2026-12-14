@@ -1,0 +1,84 @@
+"""Tests of the activity history endpoint (``activelabel.web.api.workspace.history``)."""
+
+import json
+from datetime import UTC, datetime, timedelta
+
+from api_client import make_client
+
+from activelabel.jobs.jobs import Job
+
+
+def _job(state, job_id, project_id, kind, status, finished, error=""):
+    state.jobs._jobs[job_id] = Job(
+        id=job_id,
+        project_id=project_id,
+        kind=kind,
+        status=status,
+        finished=finished,
+        created=finished,
+        error=error,
+    )
+
+
+def _ago(days):
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+def _setup(tmp_path):
+    client, state = make_client(tmp_path)
+    for name in ("A", "B"):
+        client.post("/api/projects", json={"name": name, "task": "classification"})
+    _job(state, "j1", 1, "analyze", "done", _ago(0))
+    _job(state, "j2", 2, "sync_apply", "failed", _ago(3), error="boom\ntrace")
+    _job(state, "j3", 2, "import_folder", "done", _ago(40))
+    _job(state, "j4", 1, "training", "done", _ago(0))
+    _job(state, "j5", 1, "analyze", "running", "")
+    return client, state
+
+
+def _ids(response):
+    return [e["id"] for e in response.json()["items"]]
+
+
+def test_lists_finished_events_newest_first_without_running_or_training_jobs(tmp_path):
+    client, _ = _setup(tmp_path)
+    body = client.get("/api/activity/history").json()
+    assert [e["id"] for e in body["items"]] == ["j1", "j2", "j3"] and body["total"] == 3
+
+
+def test_filters_by_project_type_period_and_status(tmp_path):
+    client, _ = _setup(tmp_path)
+    assert _ids(client.get("/api/activity/history?project=2")) == ["j2", "j3"]
+    assert _ids(client.get("/api/activity/history?type=sync")) == ["j2"]
+    assert _ids(client.get("/api/activity/history?period=7d")) == ["j1", "j2"]
+    assert _ids(client.get("/api/activity/history?period=today")) == ["j1"]
+    failed = client.get("/api/activity/history?status=failed").json()["items"]
+    assert [e["id"] for e in failed] == ["j2"] and failed[0]["error"] == "boom"
+    assert client.get("/api/activity/history?type=nope").status_code == 422
+
+
+def test_paginates_and_counts_the_total(tmp_path):
+    client, _ = _setup(tmp_path)
+    page = client.get("/api/activity/history?limit=2&offset=1").json()
+    assert [e["id"] for e in page["items"]] == ["j2", "j3"] and page["total"] == 3
+    assert client.get("/api/activity/history?limit=2&offset=3").json()["items"] == []
+
+
+def test_includes_the_trainings_saved_in_a_project(tmp_path):
+    client, state = _setup(tmp_path)
+    run_dir = state.store.dir(1) / "runs" / "r1"
+    run_dir.mkdir(parents=True)
+    run = {"number": 1, "status": "done", "created": "2020-01-01T00:00:00+00:00"}
+    (run_dir / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    events = client.get("/api/activity/history?type=training").json()["items"]
+    assert [(e["project_id"], e["result"]) for e in events] == [(1, {"number": 1})]
+
+
+def test_event_of_a_deleted_project_is_marked_deleted(tmp_path):
+    client, _ = _setup(tmp_path)
+    assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "B"}).status_code == 200
+    items = {e["id"]: e for e in client.get("/api/activity/history?project=2").json()["items"]}
+    assert set(items) == {"j2", "j3"}
+    assert all(e["project_deleted"] and e["project_name"] == "" for e in items.values())
+    live = client.get("/api/activity/history?project=1").json()["items"][0]
+    assert live["project_name"] == "A" and not live["project_deleted"]
