@@ -41,7 +41,7 @@ async function show(sm, scope, info, version) {
   if (scope === ALL) { fill(sm.node, wholeMap(info)); return; }
   const drawn = drawnOf(scope, info);
   if (drawn) fill(sm.node, drawnSummary(sm.o, scope, info));
-  const path = drawn ? `/curation/groups/${encodeURIComponent(drawn.id)}/summary` : `/curation/similarity/clusters/${scopeGroup(scope)}${taskParam(sm.o.task ? sm.o.task() : null, '?')}`;
+  const path = drawn ? `/curation/groups/${encodeURIComponent(drawn.id)}/summary${taskParam(sm.o.task ? sm.o.task() : null, '?')}` : `/curation/similarity/clusters/${scopeGroup(scope)}${taskParam(sm.o.task ? sm.o.task() : null, '?')}`;
   try {
     const data = await api('GET', `/projects/${sm.o.projectId}${path}`);
     if (sm.key !== key) return;

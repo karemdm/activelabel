@@ -12,6 +12,7 @@ from activelabel.curation.similarity import drawn_groups
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.similarity import summary as map_summary
 from activelabel.labels.model import load_annotations_readonly
+from activelabel.web.api.data.image_list import task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -160,12 +161,15 @@ def change_group(
 
 
 @router.get("/projects/{project_id}/curation/groups/{group_id}/summary")
-def group_summary_of(project_id: int, group_id: str, state: AppState = STATE) -> dict[str, Any]:
+def group_summary_of(
+    project_id: int, group_id: str, task: int | None = None, state: AppState = STATE
+) -> dict[str, Any]:
     """The summary of a drawn group, as the one of a cluster, with the clusters its images come from.
 
     Args:
         project_id: Id of the project.
         group_id: The group.
+        task: Sum up only the images of this task (the map of a task, #1293); None: every image.
         state: The shared state of the application.
 
     Returns:
@@ -174,7 +178,7 @@ def group_summary_of(project_id: int, group_id: str, state: AppState = STATE) ->
         without one).
 
     Raises:
-        ApiError: 404 ``group_not_found``.
+        ApiError: 404 ``group_not_found``, 404 ``task_not_found``.
     """
     project = state.project(project_id)
     project_dir = state.store.dir(project_id)
@@ -185,7 +189,11 @@ def group_summary_of(project_id: int, group_id: str, state: AppState = STATE) ->
     data = similarity_job.state(state.runner, project_dir, set())
     active = {r.id for r in state.manifest(project_id).active()}
     annotations = load_annotations_readonly(project_dir)
-    found = map_summary.group_summary(data, group.ids, active, annotations, project.task)
+    ids = group.ids
+    if task is not None:
+        keep = task_image_ids(state, project_id, task)
+        ids = [i for i in ids if i in keep]
+    found = map_summary.group_summary(data, ids, active, annotations, project.task)
     record = state.manifest(project_id).load().get(found["typical"] or "")
     image = {k: getattr(record, k) for k in ("id", "name", "status", "width", "height")} if record else None
     return {"id": group.id, **found, "typical_image": image}

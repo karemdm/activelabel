@@ -379,7 +379,7 @@ function draw(fm) {
   const active = isActiveJob(fm.state);
   const regrouping = isActiveJob(fm.cluster);
   const done = hasMap(fm);
-  if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? fm.drawn : [] });
+  if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? infoOf(fm).drawn : [] });   // sized in the task of the map, as the list is
   /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */
   const startBtn = el('button', { type: 'button', class: 'btn', disabled: active || regrouping, onclick: (e) => start(fm, e.currentTarget) },
     done ? t('sim.recompute') : t('sim.compute'));
