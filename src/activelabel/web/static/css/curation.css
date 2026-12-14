@@ -21,6 +21,7 @@
 .sim-tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 12px)); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); box-shadow: var(--shadow-md); font-size: var(--text-xs); white-space: nowrap; pointer-events: none; }
 .sim-tip[hidden] { display: none; }
 /* the list of the clusters (#1289): one button per row; the cluster picked and the one under the pointer stand out */
+.sim-fold > summary { display: none; } /* the fold is for the narrow screen (map_fold.js) */
 .sim-panel { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); min-width: 0; }
 .sim-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); min-height: 44px; }
 .sim-panel-head h4 { margin: 0; min-width: 0; font-size: var(--text-md); }
@@ -178,6 +179,7 @@
 .sim-scope select { min-width: 12rem; }
 .sim-swatch.is-hollow { background: transparent; box-shadow: inset 0 0 0 2px var(--group-none); }
 .filter-chip .sim-swatch { width: 10px; height: 10px; }
+@media (max-width: 760px) { .sim-bar > * { flex: 1 1 100%; } .sim-bar .sim-scope { display: flex; } .sim-bar .sim-scope select { flex: 1; min-width: 0; } } /* the select of the map takes the whole width (#1363) */
 @media (max-width: 560px) { .cur-scope .sim-scope, .sim-tools .sim-scope, .sim-task, .sim-task .sim-scope { flex: 1 1 100%; } .cur-scope .sim-scope select, .sim-tools .sim-scope select, .sim-task .sim-scope select { flex: 1; min-width: 0; } }
 @media (max-width: 1100px) {
   .sim-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -185,8 +187,10 @@
 }
 @media (max-width: 760px) {
   .sim-stage { grid-template-columns: minmax(0, 1fr); }
-  .sim-stage > .sim-panel:last-child { order: 1; } /* the summary before the list */
-  .sim-stage > .sim-panel:nth-child(2) { order: 2; }
+  .sim-stage > .sim-panel:last-child { order: 1; } /* the map, the summary, then the lists folded */
+  .sim-stage > .sim-fold { order: 2; }
+  .sim-fold > summary { display: flex; align-items: center; min-height: 44px; padding: 0 var(--space-3); font-weight: var(--weight-semibold); cursor: pointer; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+  .sim-fold[open] > summary { margin-bottom: var(--space-2); }
   .sim-rows { max-height: none; }
   .mix li { grid-template-columns: minmax(4rem, 6rem) minmax(0, 1fr) 3rem; }
 }

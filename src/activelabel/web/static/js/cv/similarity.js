@@ -15,6 +15,7 @@ import { drawnInTask, taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
 import { GROUP_LIMIT, changeGroup, clusterList, drawnList, focusRow, loadDrawn, markRows } from './map_groups.js';
 import { drawTool } from './map_draw.js';
+import { foldList } from './map_fold.js';
 import { outdatedGroups, staleAlert, staleRing } from './map_stale.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
@@ -424,7 +425,7 @@ function draw(fm) {
     else if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
     const stale = staleAlert({ groups: fm.drawn, projectId: fm.projectId, onDone: () => groupsChanged(fm, drawnScope(outdatedGroups(fm.drawn)[0].id)) });
-    body.push(fm.page.tools || null, stale, fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, fm.list, fm.summary.node));
+    body.push(fm.page.tools || null, stale, fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, foldList({ list: fm.list, title: t('sim.lists'), open: !!fm.foldOpen, onToggle: (open) => { fm.foldOpen = open; } }), fm.summary.node));
     body.push(el('p', { class: 'muted' }, t('sim.fo_hint')));
   }
   fill(fm.node,

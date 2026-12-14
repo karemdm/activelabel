@@ -2949,6 +2949,7 @@
   "sim.method.pca": "PCA",
   "sim.method.none": "posição única",
   "sim.outdated": "As imagens mudaram desde este mapa: calcule de novo para incluir as novas.",
+  "sim.lists": "Clusters e grupos",
   "sim.provisional": "Mapa provisório: um layout rápido das imagens, sem o t-SNE. Ele é substituído quando o mapa for calculado.",
   "sim.fo_failed": "O mapa não chegou ao FiftyOne: {error}",
   "sim.fo_hint": "No FiftyOne, abra o painel Embeddings, escolha activelabel_similarity e pinte por similarity_group.",
