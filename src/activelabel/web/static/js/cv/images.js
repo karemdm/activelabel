@@ -55,7 +55,7 @@ function stage1(fm) {
       await fm.refreshProject();
       await loadTasks(fm);
       fm.grid.reload();
-      if (fm.ctx.panels.curation.mounted) fm.ctx.panels.curation.refresh();
+      refreshDataSteps(fm);
     },
     onClassesApplied: async () => { await fm.refreshProject(); fm.grid.reload(); fm.refreshCounts(); },
   });
@@ -160,7 +160,7 @@ function stage3(fm) {
   /* the class of the selected images (#1415) */
   fm.bulk = bulkClassBar({
     projectId: fm.projectId, project: () => fm.ctx.project, grid: fm.grid,
-    changed: () => { fm.refreshProject(); fm.refreshCounts(); if (fm.ctx.panels.curation && fm.ctx.panels.curation.mounted) fm.ctx.panels.curation.refresh(); },
+    changed: () => { fm.refreshProject(); fm.refreshCounts(); refreshDataSteps(fm); },
   });
   /* what the table of the tasks needs of the step */
   fm.tasksEnv = {
@@ -312,7 +312,7 @@ async function excludeSelected(fm) {
   }
   fm.grid.reload();
   fm.refreshCounts();
-  if (fm.ctx.panels.curation && fm.ctx.panels.curation.mounted) fm.ctx.panels.curation.refresh();
+  refreshDataSteps(fm);
 }
 /** Clears the selection; the bar goes away, so the focus goes to the title of the grid. */
 function clearSelection(fm) {
@@ -493,6 +493,10 @@ async function deleteTask(fm, task) {
   await fm.refreshProject();
   await loadTasks(fm);
   fm.grid.reload();
-  if (fm.ctx.panels.curation.mounted) fm.ctx.panels.curation.refresh();
+  refreshDataSteps(fm);
 }
 function reload(fm) { loadTasks(fm); loadVersions(fm); loadMap(fm); fm.grid.reload(); }
+/* the steps that show the images (Explore, Curation) read them again once the images changed */
+function refreshDataSteps(fm) {
+  for (const step of ['explore', 'curation']) { const panel = fm.ctx.panels[step]; if (panel && panel.mounted) panel.refresh(); }
+}
