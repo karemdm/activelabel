@@ -159,12 +159,15 @@ def test_every_page_has_the_sidebar_and_the_breadcrumb(client):
     assert 'class="side-link" href="/" aria-current' not in new
 
 
-def test_the_sidebar_holds_the_queue_and_the_steps_and_opens_as_a_drawer(client):
-    """#860: the queue button is a row of the sidebar (same id, Alt+Q), the project steps go in its slot and
-    the top bar has the menu button that opens it as a drawer below 960 px."""
+def test_the_activity_indicator_is_in_the_top_bar_and_the_sidebar_holds_the_steps(client):
+    """#1389: the indicator (same id, Alt+Q) is a button of the top bar, no longer a row of the sidebar, whose
+    Activity link has a count; the project steps go in its slot and the menu button opens it as a drawer."""
     home = client.get("/").text
     side = home[home.index('<aside class="sidebar"') : home.index("</aside>")]
-    assert 'id="queue-toggle"' in side and 'aria-keyshortcuts="Alt+Q"' in side
+    assert 'id="queue-toggle"' not in side
+    assert 'id="side-activity-count"' in side
+    bar = home[home.index('<header class="topbar">') : home.index("</header>")]
+    assert 'id="queue-toggle"' in bar and 'aria-keyshortcuts="Alt+Q"' in bar
     assert '<div id="side-project" class="side-project"></div>' in side
     assert 'id="menu-toggle" aria-controls="sidebar" aria-expanded="false"' in home
     assert '<div class="nav-scrim" id="nav-scrim" hidden></div>' in home

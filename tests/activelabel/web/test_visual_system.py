@@ -288,19 +288,18 @@ def test_the_model_size_is_a_row_of_buttons_that_wraps_in_two_rows_on_a_phone():
     assert "YOLO12" not in JS  # #632: not offered
 
 
-def test_the_queue_is_a_row_of_the_sidebar_and_its_panel_fits_a_phone():
-    """#603, #860: the Queue is a row of the sidebar with its count (text colour of the accent, contrast in
-    test_contrast.py) and a dot while a job runs; with the drawer the panel is pinned 1rem from each side."""
+def test_the_activity_indicator_is_a_top_bar_button_and_its_popover_is_a_sheet_on_a_phone():
+    """#1389: the count pill uses the text colour of the accent (contrast in test_contrast.py), the button
+    pulses while a job runs, has a danger dot after a failure; the popover is 380 px (a sheet on a phone)."""
     count = re.search(r"^\.queue-count \{([^}]*)\}", CSS, re.M)
     assert count and "color: var(--text-on-accent)" in count.group(1)
-    assert not re.search(r"#fff|#ffffff", CSS, re.I)  # colour values live in tokens.css
-    assert re.search(r"^\.queue-btn\.is-running::after \{", CSS, re.M)
+    assert not re.search(r"#fff|#ffffff", CSS, re.I)  # colour values live in tokens.css
+    assert re.search(r"^\.queue-btn\.is-running svg \{ animation:", CSS, re.M)
+    assert re.search(r"^\.queue-alert \{[^}]*background: var\(--danger\)", CSS, re.M)
     assert "button.classList.toggle('is-running'" in JS
-    assert re.search(
-        r"max-width: 960px\) \{ \.queue-panel \{ top: calc\(var\(--topbar-h\) \+ var\(--space-2\)\); "
-        r"left: var\(--space-4\); right: var\(--space-4\); width: auto;",
-        CSS,
-    )
+    assert re.search(r"^\.queue-panel \{[^}]*width: min\(380px,", CSS, re.M)
+    sheet = r"max-width: 767px\) \{ \.queue-panel \{ top: var\(--topbar-h\); left: 0; right: 0; width: auto;"
+    assert re.search(sheet, CSS)
 
 
 def test_the_sidebar_folds_to_a_column_of_icons_on_a_wide_screen_only():
