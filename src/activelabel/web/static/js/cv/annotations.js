@@ -366,7 +366,7 @@ async function loadGt(fm) {
     waitingNote,
     classes.length ? classBars(fm, classes, t('ann.classes_title'), (name) => classColour(fm.ctx.project.classes, name)) : el('span'),
     attributeBars(fm, data.attribute_counts || {}),
-    waitingReview ? null : nextStep(t('step.curation'), () => fm.page.showTab('curation', true)));
+    waitingReview ? null : nextStep(t('step.datasets'), () => fm.page.showTab('datasets', true)));
 }
 /* how many labels have each value of each label attribute (#702), with the class bars' look */
 function attributeBars(fm, counts) {

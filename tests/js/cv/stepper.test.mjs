@@ -10,13 +10,11 @@ for (const [name, value] of Object.entries({
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { OVERVIEW, createStepper, stepMetric, stepState, stepStatus } = await import('../../../src/activelabel/web/static/js/cv/stepper.js');
+const { OVERVIEW, PROGRESS_STEPS, STEPS, STEP_GROUPS, createStepper, hashParts, routeOf, stepMetric, stepState, stepStatus } = await import('../../../src/activelabel/web/static/js/cv/stepper.js');
 
 setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'gate.need_images': 'Add images first', 'gate.go_images': 'Go to Images' }, 'en');
 
-const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
-
-/** A stepper over a project with `counts`, and six stand-in panels that record their mounts. */
+/** A stepper over a project with `counts`, and seven stand-in panels that record their mounts. */
 function makeStepper(counts) {
   const mounted = [];
   const panels = Object.fromEntries(STEPS.map((s) => [s, { node: document.createElement('section'), mounted: false, mount: () => mounted.push(s) }]));
@@ -34,7 +32,7 @@ test('showTab marks the current step, mounts its panel once and hides the others
   assert.deepEqual(mounted, ['curation']);
   assert.equal(ctx.panels.curation.node.hidden, false);
   assert.equal(ctx.panels.images.node.hidden, true);
-  assert.equal(stepper.querySelectorAll('.step:not(.step-overview)').length, 6);
+  assert.equal(stepper.querySelectorAll('.step:not(.step-overview)').length, 7);
   stepper.remove();
 });
 
@@ -190,4 +188,43 @@ test('#1054: choosing a tab writes its address as a history entry; the first tab
   view.select('gallery');   // following an address does not add another entry
   assert.equal(location.hash, '#images/tasks');
   history.replaceState(null, '', '/projects/1');
+});
+
+test('#1397: seven steps in three groups, Explore second and Curation before Annotations; the progress leaves Explore out', () => {
+  assert.deepEqual(STEPS, ['images', 'explore', 'curation', 'annotations', 'datasets', 'training', 'models']);
+  assert.deepEqual(STEP_GROUPS.map(([group]) => group), ['data', 'labels', 'model']);
+  assert.deepEqual(PROGRESS_STEPS, ['images', 'curation', 'annotations', 'datasets', 'training', 'models']);
+  const { stepper, parts } = makeStepper({ active: 3 });
+  parts.renderStepper();
+  const numbers = [...stepper.querySelectorAll('.step:not(.step-overview)')].map((b) => [b.dataset.step, b.querySelector('.step-num').textContent]);
+  assert.deepEqual(numbers.slice(1, 4), [['explore', '2'], ['curation', '3'], ['annotations', '4']]);
+  assert.equal(stepper.querySelectorAll('.step-group').length, 3);
+  stepper.remove();
+});
+
+test('#1397: Explore is done once a map exists, with its clusters as the number', () => {
+  setMessages({ 'status.map_none': 'No map', 'status.clusters_one': '{n} cluster', 'status.clusters_other': '{n} clusters' }, 'en');
+  const ctx = { project: { id: 1, counts: { active: 3 } } };
+  assert.equal(stepState('explore', ctx), 'todo');
+  assert.equal(stepMetric('explore', ctx), '');
+  assert.equal(stepStatus('explore', ctx), 'No map');
+  ctx.map = { ready: true, clusters: 4 };
+  assert.equal(stepState('explore', ctx), 'done');
+  assert.equal(stepMetric('explore', ctx), '4');
+  assert.equal(stepStatus('explore', ctx), '4 clusters');
+});
+
+test('#1397: the old addresses of the tabs that moved to Explore open the new ones', () => {
+  assert.deepEqual(routeOf('#curation/map'), ['explore', 'map']);
+  assert.deepEqual(routeOf('#curation/search'), ['explore', 'search']);
+  assert.deepEqual(routeOf('#curation/similar'), ['explore', 'similar']);
+  assert.deepEqual(routeOf('#curation/uniqueness'), ['explore', 'uniqueness']);
+  assert.deepEqual(routeOf('#curation/problems'), ['curation', 'problems']);
+  assert.deepEqual(routeOf('#curation'), ['curation', '']);
+  history.replaceState(null, '', '/projects/1#curation/map');
+  assert.deepEqual(hashParts(), ['explore', 'map']);
+  assert.equal(location.hash, '#explore/map', 'the address is replaced, not added to the history');
+  history.replaceState(null, '', '/projects/1#images');
+  assert.deepEqual(hashParts(), ['images', '']);
+  assert.equal(location.hash, '#images');
 });

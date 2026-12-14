@@ -1,5 +1,5 @@
 // @ts-check
-/* The steps of the project page in the sidebar (six steps in two groups, each with its state and a short
+/* The steps of the project page in the sidebar (seven steps in three groups, each with its state and a short
  * number), the tabs inside a step, and showing a step (or the card that says what it still needs). */
 import { annotationStatus } from './names.js';
 import { crumbsFor, setCrumbs } from '../shell/crumbs.js';
@@ -7,11 +7,19 @@ import { add, el, icon, redraw } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { blockedState } from '../shell/widgets.js';
 
+/** The steps in their groups: the data (1-3), its labels (4) and the model made from them (5-7). */
 /** @type {Array<[string, string[]]>} */
-const STEP_GROUPS = [['data', ['images', 'annotations', 'curation']], ['model', ['datasets', 'training', 'models']]];
+export const STEP_GROUPS = [['data', ['images', 'explore', 'curation']], ['labels', ['annotations']], ['model', ['datasets', 'training', 'models']]];
 
-/** The six steps of a project page, in order (they are also the addresses #images … #models). */
-export const STEPS = ['images', 'annotations', 'curation', 'datasets', 'training', 'models'];
+/** The seven steps of a project page, in order (they are also the addresses #images … #models). */
+export const STEPS = STEP_GROUPS.flatMap(([, steps]) => steps);
+
+/** The steps whose progress the project's counts tell (Explore is optional and its map is read only on the page):
+ *  the ones "continue" and the progress of a project follow. */
+export const PROGRESS_STEPS = STEPS.filter((step) => step !== 'explore');
+
+/** The tabs that moved from Curation to Explore (#1397): their old addresses (#curation/map) open the new ones. */
+const MOVED_TABS = ['map', 'search', 'similar', 'uniqueness'];
 
 /** The overview of a project (#861): the page of the project with no step in the address, and #overview. */
 export const OVERVIEW = 'overview';
@@ -22,9 +30,22 @@ const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 /* where the last tab of a step is remembered, per project */
 const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
 
-/** The step and the tab of the address (`#images/tasks`): `['images', 'tasks']`; the tab is '' when there is none. */
+/**
+ * The step and the tab of an address, with the old addresses of the tabs that moved to Explore taken to the new ones.
+ * @param {string} hash The address after '#' (`images/tasks`).
+ * @returns {[string, string]} The step and the tab (`['images', 'tasks']`); the tab is '' when there is none.
+ */
+export function routeOf(hash) {
+  const [step, tab = ''] = hash.replace('#', '').split('/');
+  return step === 'curation' && MOVED_TABS.includes(tab) ? ['explore', tab] : [step, tab];
+}
+
+/** The step and the tab of the address (`#images/tasks`): `['images', 'tasks']`; the tab is '' when there is none.
+ *  An old address (#curation/map) is replaced by the new one (#explore/map). */
 export function hashParts() {
-  const [step, tab = ''] = location.hash.replace('#', '').split('/');
+  const [step, tab] = routeOf(location.hash);
+  const address = tab ? `#${step}/${tab}` : `#${step}`;
+  if (location.hash && location.hash !== address) history.replaceState(null, '', address);
   return [step, tab];
 }
 
@@ -48,6 +69,7 @@ export function rememberTab(projectId, key, tab) {
 export function stepState(step, ctx) {
   const c = countsOf(ctx);
   if (step === 'images') return c.active > 0 ? 'done' : 'todo';
+  if (step === 'explore') return ctx.map && ctx.map.ready ? 'done' : 'todo';
   if (step === 'annotations') return c.preannotated > 0 ? 'attention' : (c.annotated > 0 || c.empty > 0) ? 'done' : 'todo';
   if (step === 'curation') return c.analyzed > 0 ? (c.with_issues > 0 ? 'attention' : 'done') : 'todo';
   if (step === 'datasets') return ctx.datasetCount ? 'done' : 'todo';
@@ -56,7 +78,7 @@ export function stepState(step, ctx) {
 }
 
 /**
- * The short number beside a step in the sidebar: active images, annotated images, images with problems,
+ * The short number beside a step in the sidebar: active images, clusters of the map, annotated images, images with problems,
  * versions, trainings or models; empty while the step has nothing yet.
  * @param {string} step The step.
  * @param {object} ctx The page context.
@@ -66,6 +88,7 @@ export function stepMetric(step, ctx) {
   const c = countsOf(ctx);
   const n = {
     images: c.active,
+    explore: ctx.map && ctx.map.ready ? ctx.map.clusters : null,
     annotations: c.annotated,
     curation: c.analyzed > 0 ? c.with_issues || 0 : null,
     datasets: ctx.datasetCount,
@@ -76,7 +99,7 @@ export function stepMetric(step, ctx) {
 }
 
 /**
- * What a step holds, in words (its summary in the sidebar and on the overview): images, annotations, problems,
+ * What a step holds, in words (its summary in the sidebar and on the overview): images, clusters, annotations, problems,
  * versions, trainings or models, or what is still missing.
  * @param {string} step The step.
  * @param {object} ctx The page context (the project, datasetCount, runCount, runActive, modelCount, currentModel).
@@ -88,6 +111,7 @@ export function stepStatus(step, ctx) {
     if (!(c.active || c.excluded)) return t('status.images_none');
     return `${tn('status.images_active', c.active || 0)}${c.excluded ? ` · ${tn('status.excluded', c.excluded)}` : ''}`;
   }
+  if (step === 'explore') return ctx.map && ctx.map.ready ? tn('status.clusters', ctx.map.clusters || 0) : t('status.map_none');
   if (step === 'annotations') {
     const waiting = c.preannotated ? ` · ${tn('status.to_review', c.preannotated)}` : '';
     const none = c.empty ? ` · ${tn('status.empty', c.empty)}` : '';
@@ -125,10 +149,8 @@ function createStepperStage1(fm) {
   fm.ctx = fm.page.ctx;
   fm.projectId = fm.page.projectId;
   fm.stepper = fm.page.stepper;
-  /* the steps come in two groups: the data (1-3) and the model made from it (4-6) */
-  /** @type {Array<[string, string[]]>} */
   fm.gateNode = el('section', { class: 'card gate', hidden: true });
-  /* step 5 needs a dataset version: without one it sends the person to step 4 */
+  /* Training needs a dataset version: without one it sends the person to Datasets */
   fm.gateDatasetNode = el('section', { class: 'card gate', hidden: true });
 }
 
@@ -157,7 +179,7 @@ function renderStepper(fm) {
   const p = fm.ctx.project;
   const home = fm.ctx.tab === OVERVIEW;
   redraw(fm.stepper,
-    /* the overview of the project (#861), above the two groups of steps */
+    /* the overview of the project (#861), above the groups of steps */
     el('button', {
       type: 'button', class: `step step-overview${home ? ' current' : ''}`, 'aria-current': home ? 'page' : null,
       'data-step': OVERVIEW, 'data-act': OVERVIEW, title: t('step.overview'), onclick: () => showTab(fm, OVERVIEW),
@@ -262,10 +284,10 @@ function keys(fx, e) {
   e.preventDefault();
   select(fx, ids[(next + ids.length) % ids.length], true, true);
 }
-/* steps 2 and 3 work on the project's images: without images they only say so */
+/* the steps after Images work on the project's images: without images they only say so */
 function hasImages(fm) {
   const c = (fm.ctx.project && fm.ctx.project.counts) || {};
-  return (c.active || 0) + (c.excluded || 0) > 0;  // excluded images can be restored in step 3
+  return (c.active || 0) + (c.excluded || 0) > 0;  // excluded images can be restored in Curation
 }
 /* a gate is the blocked state of the step asked for: its title, what is missing and the way there (#868) */
 function drawGate(fm, node, step, text, target, label) {

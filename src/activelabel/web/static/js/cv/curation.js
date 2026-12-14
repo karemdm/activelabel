@@ -1,10 +1,9 @@
 // @ts-check
-/* Step 3, Curation: measure the images, flag the ones that may hurt the dataset, exclude or restore them, and
- * the thresholds of the checks. */
+/* Step 3, Curation: the quality of the images and their labels. Measure the images, flag the ones that may hurt
+ * the dataset, exclude or restore them, the thresholds of the checks, the label check and the distribution. The map
+ * and what is made from it (search, similar images, uniqueness) are in step 2, Explore (#1397). */
 import { HIST_LIMITS, LOW_UNIQUENESS, chipIsOff, contradictoryLimits, issueTiles, keepReason, limitMarkers, markedIds, nextChip } from './curation_tiles.js';
-import { borderText, classPairsBlock } from './class_pairs.js';
 import { limitField, mountLimitCounts } from './limit_counts.js';
-import { similarBandBlock } from './similar_band.js';
 import { distributionPanel } from './dist_empty.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
@@ -12,17 +11,11 @@ import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/feat
 import { ISSUES, issueName } from './names.js';
 import { mapCanvas } from './map_canvas.js';
 import { sideView } from './map_side.js';
-import { similarityBlock } from './similarity.js';
-import { ALL, NONE, scopeExists, scopeRow } from './cluster_scope.js';
-import { changeTask, gridScope, taskPicker } from './map_task.js';
+import { ALL } from './cluster_scope.js';
 import { clearOnEscape } from './clear_key.js';
 import { emptyHint } from './empty_hint.js';
 import { scopeLabel, selectAll, selectSuggested, selectionLine, suggestedIds } from './selection_line.js';
-import { textSearchBlock } from './text_search.js';
 import { labelCheckBlock } from './label_check.js';
-import { scopeActions } from './map_actions.js';
-import { uniquenessBlock } from './uniqueness.js';
-import { videoClipsBlock } from './video_clips.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, once } from '../shell/dialogs.js';
 import { add, el, esc, fill, icon, redraw } from '../shell/dom.js';
@@ -38,11 +31,11 @@ const GROUPS_PAGE = 8;
 const SETTLE_MS = 600;
 
 /**
- * The Curation step: the tiles of the problems, the grid with its filters, the groups of duplicates, the compact map
- * and the limits of the checks.
+ * The Curation step: the tiles of the problems, the grid with its filters, the groups of duplicates, the preview of
+ * the map, the limits of the checks, the label check and the distribution.
  * @param {object} page What the project page gives each step (`ctx`, `projectId`, `renderStepper`, `tabsView`, ...).
  * @returns {object} The panel: its `node` (the section of the step), `mounted`, and the functions the page calls
- *   (`mount` when the step opens, `refresh`, `showExcluded`...).
+ *   (`mount` when the step opens, `refresh`, `showExcluded`, `checkScope`...).
  */
 export function curationPanel(page) {
   const fm = { page };
@@ -66,9 +59,7 @@ function stage1(fm) {
   fm.dists = null;
   fm.issue = '';
   fm.exactOn = false; // the "Exact duplicates" tile was the one pressed: it shares the near-duplicate filter with its neighbour
-  fm.similar = null; // {id, name}: the grid shows the images most similar to this one (#613); {pair}: the border of a pair of classes (#969)
-  fm.textFilter = null; // the grid shows a text search or the images of one zero-shot class (#624)
-  fm.mapKey = ''; // the map and its model: the text search depends on them
+  fm.lowOn = false; // the low-uniqueness tile is pressed: the grid keeps the images below LOW_UNIQUENESS (#865)
   fm.view = 'active';
   fm.firstLoad = true;
   fm.noticeBox = el('div', { class: 'cur-notice' });
@@ -94,69 +85,29 @@ function stage1(fm) {
   fm.lastSelected = false; // whether the toolbar had a selection when the actions were drawn
   fm.toolbar = el('div', { class: 'toolbar' });
   fm.tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': t('cur.view') });
-  fm.selLine = selectionLine({ scope: () => scopeLabel(fm.taskPicker.name(), fm.scope, fm.mapInfo) }); // above the grid (#1293)
-  fm.hint = emptyHint({ onPick: (issue, exact) => choose(fm, issue, exact), scope: () => fm.scope });   // what to do while nothing is selected (#1334)
-  fm.scope = ALL; // the cluster of the map the grid shows (#1288), see cluster_scope.js
-  fm.task = null; // the task whose map and images are shown (#1293; null: every image), see map_task.js
-  fm.mapInfo = { total: 0, clusters: [], noise: 0 };
-  fm.scopeActions = scopeActions({ projectId: fm.projectId, task: () => fm.task, onDone: () => after(fm), onCheck: (scope, name) => { setScope(fm, scope); fm.sections.select('labelcheck', false, true); fm.labelCheck.checkScope(scope, name, fm.task); } });
-  fm.scopeRow = scopeRow({ id: 'cur-scope', onChange: (scope) => setScope(fm, scope), actions: fm.scopeActions });
-  fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
-  fm.taskPicker = taskPicker({ projectId: fm.projectId, task: () => fm.task, onChange: (task) => changeTask({ projectId: fm.projectId, grid: fm.grid, setTask: (k) => { fm.task = k; fm.taskPicker.draw(); }, reload: () => { fm.sim.load(); return fm.grid.reload(); }, onKept: (n) => fm.selLine.from('task', n) }, task) });
+  fm.selLine = selectionLine({ scope: () => scopeLabel('', ALL, null) }); // above the grid (#1293)
+  fm.hint = emptyHint({ onPick: (issue, exact) => choose(fm, issue, exact) });   // what to do while nothing is selected (#1334)
   fm.filterTotal = 0; // the images of the filter now shown
-  fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
   fm.labelCheck = labelCheckBlock({
     projectId: fm.projectId, onChange: () => load(fm), classification: () => !fm.ctx.project || fm.ctx.project.task === 'classification',
-    mapReady: () => (fm.sim && fm.mapRead ? fm.sim.ready() : null), compute: (button) => fm.sim.compute(button),   // the map block is built after this one
+    mapReady: () => { const map = exploreOf(fm); return map && map.mapRead() ? map.mapReady() : null; },
+    compute: (button) => { const map = exploreOf(fm); if (map) map.compute(button); },
   });
-  fm.similarBand = similarBandBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button) });
-  fm.videoClips = videoClipsBlock({
-    projectId: fm.projectId, ctx: fm.ctx, jobStarted: fm.jobStarted, onChange: () => after(fm),
-    openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
-  });
-  fm.txt = textSearchBlock({
-    ...fm.page,
-    onFilter: (q) => {
-      fm.textFilter = q;
-      if (q) { fm.similar = null; drawSimilar(fm); if (fm.view !== 'active') { fm.view = 'active'; draw(fm); } fm.sections.select('problems'); }
-      fm.grid.reload();
-    },
-  });
-  fm.sim = similarityBlock({
-    ...fm.page,
-    tools: el('div', { class: 'sim-bar' }, fm.taskPicker.node, fm.mapScope.node), task: () => fm.task,
-    actions: fm.scopeActions,
-    scope: () => fm.scope,
-    onScope: (scope) => setScope(fm, scope),
-    onView: (scope) => { setScope(fm, scope); fm.sections.select('problems', false, true); },
-    onOpen: (image) => openLightbox(fm.projectId, [image], 0),
-    onMap: ({ ready, noise, model, total, clusters, drawn }) => {
-      fm.uniq.setMap(ready);
-      if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
-      takeMap(fm, { total, clusters, noise, drawn });
-      queueMicrotask(() => { drawSide(fm); drawBand(fm); fm.labelCheck.refresh(); });   // the block calls this while it is built, before `sim` exists
-    },
-  });
-  fm.pairs = classPairsBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button), onPair: (pair) => showSimilar(fm, { pair }) });
 }
 
 function stage2(fm) {
   fm.grid = imageGrid({
     projectId: fm.projectId,
     selectable: true,
-    query: () => (fm.similar && fm.view === 'active'
-      ? { status: 'active', ...gridScope(fm.scope, fm.task), ...(fm.similar.pair ? { ids: fm.similar.pair.border } : { similar: fm.similar.id }), emptyText: t('cur.no_match') }
-      : fm.textFilter && fm.view === 'active' ? { ...fm.textFilter, ...gridScope(fm.scope, fm.task), emptyText: t('cur.no_match') }
-      : { ...fm.uniq.query(), ...gridScope(fm.scope, fm.task), status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
+    query: () => ({ uniqueBelow: fm.lowOn && fm.view === 'active' ? LOW_UNIQUENESS : null, status: fm.view, issue: fm.view === 'active' ? (fm.issue === ANY ? 'any' : fm.issue) : '', emptyText: fm.view === 'excluded' ? t('cur.no_excluded') : t('cur.no_match') }),
     onSelect: (sel) => { fm.selLine.selected(sel.size); fm.hint.draw(fm.summary, sel.size); drawToolbar(fm); },
-    onLoad: (total) => { fm.filterTotal = total; fm.scopeRow.shown(total); drawToolbar(fm); },
-    onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: fm.sim.ready() ? (img) => showSimilar(fm, img) : null, changed: () => after(fm) }),
+    onLoad: (total) => { fm.filterTotal = total; drawToolbar(fm); },
+    onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: similarIn(fm), changed: () => after(fm) }),
     targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
     onValue: () => fm.refreshProject(),
   });
-  fm.similarBox = el('div', { class: 'similar-line', hidden: true, 'aria-live': 'polite' });
   fm.ctx.curationSelected = () => [...fm.grid.selected];
-  clearOnEscape({ node: fm.node, grid: fm.grid, map: fm.sim });   // Esc: the drawing first, then the selection (#1334)
+  clearOnEscape({ node: fm.node, grid: fm.grid, map: { drawing: () => false, cancelDraw: () => {} } });   // Esc clears the selection (#1334)
   fm.analyzing = false;
   fm.ctx.watchers.push(() => {
     if (fm.panel.mounted && fm.analyzing !== fm.kindActive('analyze')) { fm.analyzing = !fm.analyzing; drawNotice(fm); }
@@ -172,23 +123,18 @@ function stage2(fm) {
   fm.openFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: once(() => openFiftyOne(fm), () => fm.kindActive('fiftyone')) }, t('cur.open_fo')));
   fm.ctx.watchers.push(() => { fm.openFoBtn.disabled = fm.kindActive('fiftyone'); });
   fm.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(fm)) }, t('cur.pull_fo')));
-  /* one subject per tab under the tiles (#865): the problems and their images first, the map before the
-     uniqueness that needs it */
+  /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
   fm.sections = fm.tabsView('curation', t('cur.sections'), [
     { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-split' },
-      el('div', { class: 'cur-main' }, fm.tabs, fm.similarBox, fm.txt.filterLine, fm.chipsBox, fm.uniq.controls, fm.scopeRow.node, fm.groupsBox, fm.toolbar, fm.hint.node, fm.selLine.node, fm.grid.node),
+      el('div', { class: 'cur-main' }, fm.tabs, fm.chipsBox, fm.groupsBox, fm.toolbar, fm.hint.node, fm.selLine.node, fm.grid.node),
       el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
           el('div', { class: 'cur-side-head' }, el('h3', { id: 'h-cur-side-map' }, t('sim.title')),
-            el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => fm.sections.select('map') }, t('cur.side_map_open'))),
+            el('button', { type: 'button', class: 'btn small', 'data-act': 'open-map', onclick: () => openMap(fm) }, t('cur.side_map_open'))),
           fm.sideMap),
         fm.limitsPanel))] },
-    { id: 'map', label: t('cur.tab.map'), nodes: [fm.sim.node, fm.pairs.node] },
-    { id: 'uniqueness', label: t('cur.tab.uniqueness'), nodes: [fm.uniq.node, fm.videoClips.node] },
-    { id: 'similar', label: t('cur.tab.similar'), nodes: [fm.similarBand.node] },
     { id: 'labelcheck', label: t('cur.tab.labelcheck'), nodes: [fm.labelCheck.node] },
     { id: 'distribution', label: t('cur.tab.distribution'), nodes: [fm.distBox] },
-    { id: 'search', label: t('cur.tab.search'), nodes: [fm.txt.node] },
   ], 'problems');
   add(fm.node,
     el('h2', { id: 'h-curation' }, t('step.curation')),
@@ -200,35 +146,24 @@ function stage2(fm) {
     fm.sections.node);
   /** The Images step sends the person here when every image is excluded. */
   fm.panel.showExcluded = () => showExcluded(fm);
-  fm.panel.mount = () => Promise.allSettled([load(fm), fm.taskPicker.load(), loadMap(fm), fm.uniq.load(), fm.labelCheck.load(), fm.videoClips.load(), fm.txt.load(), loadPairs(fm)]); // a skeleton shows meanwhile (#1103)
-  fm.panel.refresh = () => { load(fm); fm.taskPicker.load(); loadMap(fm); fm.uniq.load(); fm.labelCheck.load(); fm.videoClips.load(); fm.txt.load(); loadPairs(fm); };
+  /** "Check labels" on a scope of the map (#1291): Explore sends it here. */
+  fm.panel.checkScope = (scope, name, task) => fm.labelCheck.checkScope(scope, name, task);
+  fm.panel.mount = () => Promise.allSettled([load(fm), fm.labelCheck.load(), loadMap(fm)]); // a skeleton shows meanwhile (#1103)
+  fm.panel.refresh = () => { load(fm); fm.labelCheck.load(); loadMap(fm); };
 }
 
-/** Leave the text search or zero-shot filter (another filter of the step was chosen). */
-function leaveText(fm) { fm.textFilter = null; fm.txt.clear(); }
-/** The pairs of classes the map mixes up (#969): classification projects only. */
-function loadPairs(fm) {
-  if (!fm.pairs) return undefined;   // the map block reports its first state while the step is built
-  const classified = !!(fm.ctx.project && fm.ctx.project.task === 'classification');
-  fm.pairs.node.hidden = !classified;
-  return classified ? fm.pairs.load() : undefined;
+/** The Explore step, owner of the map (#1397); null on a page without it. */
+function exploreOf(fm) { return (fm.ctx.panels && fm.ctx.panels.explore) || null; }
+/** "Show similar" of the lightbox: the neighbours of an image are shown in Explore, once a map exists. */
+function similarIn(fm) {
+  const map = exploreOf(fm);
+  return map && map.mapReady() ? (img) => map.showSimilar(img) : null;
 }
-/** "Show similar" (#613): the grid keeps this image and the ones closest to it on the similarity map; with
- *  `{pair}` it keeps the border images of a pair of classes, the most similar first (#969). */
-function showSimilar(fm, img) {
-  fm.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
-  leaveText(fm);
-  fm.sections.select('problems');
-  fm.view = 'active';
-  drawSimilar(fm);
-  fm.grid.reload();
-}
-function drawSimilar(fm) {
-  fm.similarBox.hidden = !fm.similar;
-  fill(fm.similarBox, fm.similar
-    ? [el('span', null, fm.similar.pair ? borderText(fm.similar.pair) : t('cur.similar_to', { name: fm.similar.name })),
-      el('button', { type: 'button', class: 'btn small', onclick: () => { fm.similar = null; drawSimilar(fm); fm.grid.reload(); } }, t('cur.similar_clear'))]
-    : []);
+/** "Open in Explore": the map tab of step 2. */
+function openMap(fm) {
+  const tabs = fm.ctx.subtabs && fm.ctx.subtabs.explore;
+  if (tabs) tabs.select('map');
+  fm.page.showTab('explore');
 }
 function analyzeBtn(fm, recompute) {
   return el('button', { type: 'button', class: `btn${recompute ? '' : ' primary'}`, disabled: fm.kindActive('analyze'), onclick: once(() => analyze(fm, recompute), () => fm.kindActive('analyze')) },
@@ -277,7 +212,6 @@ async function load(fm) {
     fm.renderStepper();
   }
   fm.suggestedCount = null;
-  fm.summaryRead = true;   // the band of similar images tells loading from empty by this
   if (analyzed(fm)) {
     try { fm.suggestedCount = suggestedIds(await api('GET', `/projects/${fm.projectId}/curation/suggested`)).length; } catch { fm.suggestedCount = null; }
   }
@@ -286,13 +220,12 @@ async function load(fm) {
   draw(fm);
   fm.grid.reload();
 }
-/* reads the similarity map; until it is read the band of similar images and the label check show that they are loading */
+/* asks Explore for the map (read once there): the preview and the label check follow each of its changes */
 async function loadMap(fm) {
-  try { await fm.sim.load(); } finally {
-    fm.mapRead = true;
-    drawBand(fm);
-    fm.labelCheck.refresh();
-  }
+  const map = exploreOf(fm);
+  if (!map) return;
+  if (!fm.mapHooked) { fm.mapHooked = true; map.onMap(() => { drawSide(fm); fm.labelCheck.refresh(); }); }
+  try { await map.loadMap(); } finally { drawSide(fm); fm.labelCheck.refresh(); }
 }
 function analyzed(fm) {
   return fm.summary && ((fm.summary.totals || {}).measured || 0) > 0;
@@ -310,11 +243,9 @@ function draw(fm) {
   drawChips(fm);
   drawTiles(fm);
   drawGroups(fm);
-  drawBand(fm);
   drawLimits(fm);
   drawTabs(fm);
   drawToolbar(fm);
-  drawScopes(fm);
   fm.limitsPanel.hidden = !(analyzed(fm) && fm.summary.thresholds);
   fm.chipsBox.hidden = !analyzed(fm) || fm.view !== 'active';
   drawSide(fm);
@@ -338,7 +269,7 @@ function drawActions(fm) {
   redraw(fm.actionsBar,
     lead, analyzed(fm) ? analyzeBtn(fm, true) : null, fm.openFoBtn, analyzed(fm) ? fm.pullFoBtn : null,
     analyzed(fm) ? el('button', { type: 'button', class: 'btn danger-outline cur-reset', 'data-act': 'reset-analysis', onclick: () => resetAnalysis(fm) }, t('cur.reset')) : null);
-  fill(fm.nextBox, analyzed(fm) ? nextStep(t('step.datasets'), () => fm.page.showTab('datasets', true)) : null);
+  fill(fm.nextBox, analyzed(fm) ? nextStep(t('step.annotations'), () => fm.page.showTab('annotations', true)) : null);
 }
 function drawChips(fm) {
   const totals = (fm.summary && fm.summary.totals) || {};
@@ -361,7 +292,6 @@ function drawChips(fm) {
 function drawTiles(fm) {
   fm.tilesBox.hidden = !analyzed(fm);
   if (fm.tilesBox.hidden) return;
-  const lowOn = fm.uniq.query().uniqueBelow === LOW_UNIQUENESS;
   fm.exactNote.hidden = !(fm.exactOn && fm.issue === 'near_duplicate');
   redraw(fm.tilesBox, ...issueTiles(fm.summary).map((x) => {
     const parts = [
@@ -372,14 +302,14 @@ function drawTiles(fm) {
     if (!x.issue && !x.uniqueness) {  // a count without a grid filter: shown, not pressed
       return el('div', { class: `cur-tile is-static tone-${x.tone}`, 'data-tile': x.key, title: t(`cur.tile.${x.key}.help`) }, ...parts);
     }
-    const pressed = x.uniqueness ? lowOn : fm.issue === x.issue && (x.key === 'exact_duplicates') === fm.exactOn;
+    const pressed = x.uniqueness ? fm.lowOn : fm.issue === x.issue && (x.key === 'exact_duplicates') === fm.exactOn;
     return el('button', {
       type: 'button', class: `cur-tile tone-${x.tone}`, 'aria-pressed': String(pressed), 'data-tile': x.key,
       title: tr(`cur.tile.${x.key}.help`, '') || tr(`issue.${x.key}.help`, '') || null,
       onclick: () => {
         if (fm.view !== 'active') { fm.view = 'active'; draw(fm); }
         if (x.uniqueness) {  // the "below" filter of the uniqueness, alone
-          fm.issue = ''; fm.similar = null; leaveText(fm); drawSimilar(fm); fm.uniq.filterBelow(pressed ? null : LOW_UNIQUENESS); drawChips(fm); drawTiles(fm); drawGroups(fm); drawSide(fm);
+          fm.issue = ''; fm.lowOn = !pressed; drawChips(fm); drawTiles(fm); drawGroups(fm); drawSide(fm); fm.grid.reload();
         } else {
           choose(fm, pressed ? '' : x.issue, x.key === 'exact_duplicates' && !pressed);
         }
@@ -394,7 +324,7 @@ function drawTiles(fm) {
    others; shown while the grid shows the near duplicates */
 function drawGroups(fm) {
   const groups = (fm.summary && fm.summary.duplicate_groups) || [];
-  fm.groupsBox.hidden = !(analyzed(fm) && fm.view === 'active' && fm.issue === 'near_duplicate' && !fm.similar && !fm.textFilter && groups.length);
+  fm.groupsBox.hidden = !(analyzed(fm) && fm.view === 'active' && fm.issue === 'near_duplicate' && groups.length);
   if (fm.groupsBox.hidden) { fm.groupsShown = GROUPS_PAGE; return; }
   const shown = groups.slice(0, fm.groupsShown);
   redraw(fm.groupsBox,
@@ -408,13 +338,6 @@ function drawGroups(fm) {
       ? el('button', { type: 'button', class: 'btn small', onclick: () => { fm.groupsShown += GROUPS_PAGE; drawGroups(fm); } }, t('cur.groups_more', { n: num(Math.min(GROUPS_PAGE, groups.length - shown.length)) }))
       : null);
   loadGroupNames(fm, shown);
-}
-/* the band of similar images (#1324): review only, listed in its own tab; it needs the map's embeddings */
-function drawBand(fm) {
-  if (!fm.similarBand) return;
-  const similar = fm.summary && fm.summary.similar;
-  fm.similarBand.set(similar, fm.summaryRead && fm.mapRead ? fm.sim.ready() : null);   // null: still loading (#1358)
-  if (fm.sections) fm.sections.setCount('similar', similar && similar.groups ? similar.groups.length : null);
 }
 /* reads the names the groups shown do not have yet, then draws the groups again with them */
 async function loadGroupNames(fm, shown) {
@@ -449,7 +372,7 @@ async function keepImage(fm, id) {
   } catch (err) { toastError(err); }
 }
 function choose(fm, key, exact = false) {
-  fm.issue = key; fm.exactOn = exact; fm.similar = null; leaveText(fm); drawSimilar(fm); drawChips(fm); drawTiles(fm); drawGroups(fm); drawSide(fm); fm.grid.reload();
+  fm.issue = key; fm.exactOn = exact; drawChips(fm); drawTiles(fm); drawGroups(fm); drawSide(fm); fm.grid.reload();
   const chosen = fm.chipsBox.querySelector(`[data-issue="${key}"]`);
   if (chosen && fm.chipsBox.contains(document.activeElement)) chosen.focus();
 }
@@ -543,47 +466,23 @@ function drawLimits(fm) {
   });
   fill(fm.limitsBox, form);
 }
-/** The compact similarity map beside the problems (#865): the images of the chosen problem and the drawn group of the
- *  scope stand out on it (map_side.js). */
+/** The preview of the map beside the problems (#865): the images of the chosen problem stand out on it
+ *  (map_side.js). The map itself is drawn in Explore (#1397). */
 function drawSide(fm) {
-  if (!fm.sim.ready()) {
+  const map = exploreOf(fm);
+  if (!map || !map.mapReady()) {
     fill(fm.sideMap, el('p', { class: 'muted cur-side-empty' }, t('cur.side_map_empty')));
     return;
   }
-  const problem = fm.similar || fm.textFilter || fm.view !== 'active' ? null : markedIds(fm.summary, fm.issue);
-  const view = sideView(fm.sim.points(), fm.scope, fm.mapInfo, problem);
-  fm.sideCanvas.show(fm.sim.points(), view.marked, view.look);
+  const problem = fm.view !== 'active' ? null : markedIds(fm.summary, fm.issue);
+  const view = sideView(map.points(), ALL, map.mapInfo(), problem);
+  fm.sideCanvas.show(map.points(), view.marked, view.look);
   fill(fm.sideMap, fm.sideCanvas, el('p', { class: 'cur-side-legend' },
     view.count ? el('span', { class: 'cur-side-mark', 'aria-hidden': 'true' }) : null, view.legend));
-}
-/** Keeps the sizes of a new map; a scope it no longer has goes back to every image (a cluster with a toast). */
-function takeMap(fm, info) {
-  fm.mapInfo = info;
-  if (!scopeExists(fm.scope, info)) {
-    if (fm.scope !== NONE) toast(t('scope.gone'), 'info', 5000);
-    fm.scope = ALL;
-    if (fm.grid) fm.grid.reload();   // the block reports its first map while the step is built, before the grid
-  }
-  drawScopes(fm);
-}
-/** Draws the scope in both of its places: the line above the grid and the bar of the map. */
-function drawScopes(fm) {
-  fm.scopeRow.draw(fm.mapInfo, fm.scope);
-  fm.mapScope.draw(fm.mapInfo, fm.scope);
-  if (fm.sim) { fm.sim.refresh(); drawSide(fm); if (fm.grid) fm.hint.draw(fm.summary, fm.grid.selected.size); }   // the block reports its first map while the step is built
-}
-/** Shows the images of one scope of the map (#1288). */
-function setScope(fm, scope) {
-  fm.scope = scope;
-  drawScopes(fm);
-  fm.grid.reload();
 }
 /** Opens the Active or the Excluded tab (the other filters of the step are left). */
 function openView(fm, v) {
   fm.view = v;
-  fm.similar = null;
-  leaveText(fm);
-  drawSimilar(fm);
   draw(fm);
   fm.grid.reload();
 }
@@ -637,7 +536,12 @@ function drawToolbar(fm) {
     t(needsAnalysis ? 'cur.suggested_needs_analysis' : fm.view === 'active' ? 'cur.select_hint' : 'cur.select_hint_excluded'));
   redraw(fm.toolbar, ...buttons, hint);
 }
-async function after(fm) { await fm.refreshProject(); await load(fm); }
+async function after(fm) {
+  await fm.refreshProject();
+  await load(fm);
+  const map = exploreOf(fm);
+  if (map && map.mounted) map.refresh();   // its grid shows the active images
+}
 /** Excludes every image the analysis suggests (#336): the same as "Select suggested" then "Exclude selected". */
 async function excludeSuggested(fm) {
   try {

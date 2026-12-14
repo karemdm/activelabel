@@ -5,7 +5,7 @@
  * they never hold the page back. */
 import { TASKS, taskBadge, taskName } from '../cv/names.js';
 import { segModeOf } from '../cv/seg_mode.js';
-import { STEPS, stepState } from '../cv/stepper.js';
+import { PROGRESS_STEPS, STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -198,16 +198,17 @@ function projectToolbar(projects, state, apply) {
 }
 
 /**
- * Where each of the six steps of a project stands, from what is known of it: the list gives the first three;
+ * Where each step of a project stands, from what is known of it (Explore aside: its map is read on the project
+ * page only): the list gives the first steps;
  * `details` (read later) the versions, trainings and models.
  * @param {object} p The project, as GET /projects gives it.
  * @param {{datasetCount?: number, runCount?: number, runActive?: number, modelCount?: number}} [details] What
  *   was read of the project's last three steps.
- * @returns {Array<{step: string, state: 'done'|'attention'|'busy'|'todo'}>} The six steps in order.
+ * @returns {Array<{step: string, state: 'done'|'attention'|'busy'|'todo'}>} The steps in order.
  */
 export function projectSteps(p, details = {}) {
   const ctx = { project: p, ...details };
-  return STEPS.map((step) => ({ step, state: stepState(step, ctx) }));
+  return PROGRESS_STEPS.map((step) => ({ step, state: stepState(step, ctx) }));
 }
 
 /**
@@ -270,7 +271,7 @@ export function projectCard(p) {
         nextLink(href, steps))));
 }
 
-/** The six steps as a bar of six segments, done ones in the colour of the type; its name says how many. */
+/** The steps as a bar of one segment each, done ones in the colour of the type; its name says how many. */
 function stepsBar(steps) {
   const done = steps.filter((s) => s.state === 'done').length;
   return el('div', { class: 'pc-steps', role: 'img', 'aria-label': t('projects.steps_done', { n: num(done), total: num(steps.length) }) },

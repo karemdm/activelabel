@@ -212,7 +212,7 @@ test('without clusters typical is off with a reason and a link to the map, and k
   assert.equal(select.value, 'kcenter');
   assert.ok(select.querySelector('option[value="typical"]').disabled);
   assert.ok(made.node.querySelector('#al-diversity-hint').textContent.includes(EN['al.needs_clusters']));
-  assert.equal(made.node.querySelector('#al-go-map').getAttribute('href'), '#curation/map');
+  assert.equal(made.node.querySelector('#al-go-map').getAttribute('href'), '#explore/map');
   made.node.remove();
 });
 

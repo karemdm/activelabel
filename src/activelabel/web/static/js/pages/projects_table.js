@@ -6,7 +6,7 @@
 import { taskBadge } from '../cv/names.js';
 import { segModeOf } from '../cv/seg_mode.js';
 import { classColor } from '../cv/class_picker.js';
-import { STEPS } from '../cv/stepper.js';
+import { PROGRESS_STEPS } from '../cv/stepper.js';
 import { dataTable } from '../shell/data_table.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el } from '../shell/dom.js';
@@ -81,7 +81,7 @@ export function stepsCell(steps, next) {
   const done = steps.filter((s) => s.state === 'done').length;
   const states = steps.map((s) => `${t(`step.${s.step}`)}: ${t(`projects.step_${s.state}`)}`).join('\n');
   return el('span', { class: 'pt-step pt-steps', title: states, role: 'img', 'aria-label': t('projects.steps_done', { n: num(done), total: num(steps.length) }) },
-    el('span', { class: 'pt-bar', style: `--n:${STEPS.length}` }, ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) }))),
+    el('span', { class: 'pt-bar', style: `--n:${PROGRESS_STEPS.length}` }, ...steps.map((s) => el('span', { class: `is-${s.state}`, title: t(`step.${s.step}`) }))),
     el('span', { class: 'pt-next' }, next ? t(`step.${next}`) : t('projects.all_done')));
 }
 

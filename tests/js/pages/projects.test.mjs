@@ -93,14 +93,14 @@ test('#862: the menu of a card opens the project or any of its steps', () => {
   document.body.appendChild(card);
   card.querySelector('.pc-title [aria-haspopup="menu"]').click();
   const items = [...card.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
-  assert.equal(items.length, 7);
+  assert.equal(items.length, 8);   // the project and its seven steps
   assert.ok(items.includes('Training'));
   card.remove();
 });
 
 test('#862: the steps, the next one and the model line', () => {
   const p = { counts: { active: 3, annotated: 3 } };
-  assert.deepEqual(projectSteps(p, { datasetCount: 1, runCount: 2, runActive: 1, modelCount: 0 }).map((s) => s.state), ['done', 'done', 'todo', 'done', 'busy', 'todo']);
+  assert.deepEqual(projectSteps(p, { datasetCount: 1, runCount: 2, runActive: 1, modelCount: 0 }).map((s) => s.state), ['done', 'todo', 'done', 'done', 'busy', 'todo']);   // Explore aside (#1397)
   assert.equal(nextStep(projectSteps(p)), 'curation');
   assert.equal(nextStep([{ step: 'images', state: 'done' }]), '');
   const models = [{ number: 2, metric: 'map50', results: { val: { map50: 0.81234 } } }, { number: 3, metric: 'map50' }];

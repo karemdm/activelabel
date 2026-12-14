@@ -1,11 +1,12 @@
 // @ts-check
-/* The project page: its header (open in CVAT and FiftyOne, edit; delete is in the edit dialog), the step bar, the activity strip, the six steps and the page
+/* The project page: its header (open in CVAT and FiftyOne, edit; delete is in the edit dialog), the step bar, the activity strip, the seven steps and the page
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './activities.js';
 import { annotationsPanel } from './annotations.js';
 import { attributeEditor } from './attributes.js';
 import { curationPanel } from './curation.js';
 import { datasetsPanel } from './datasets.js';
+import { explorePanel } from './explore.js';
 import { openLightbox } from './lightbox.js';
 import { imagesPanel } from './images.js';
 import { keypointEditor } from './keypoints.js';
@@ -146,6 +147,7 @@ function stage1(fm) {
     datasetCount: null,
     versions: null,
     tasksList: null,
+    map: null,
     curationSelected: null,
     syncDraw: null,
     cvatDraw: null,
@@ -194,7 +196,7 @@ function stage2(fm) {
   delete fm.sync.loadLinks;
   Object.assign(fm.page, fm.sync);
   // ---- assemble
-  fm.ctx.panels = { [OVERVIEW]: overviewPanel(fm.page), images: imagesPanel(fm.page), annotations: annotationsPanel(fm.page), curation: curationPanel(fm.page), datasets: datasetsPanel(fm.page), training: trainingPanel(fm.page), models: modelsPanel(fm.page) };
+  fm.ctx.panels = { [OVERVIEW]: overviewPanel(fm.page), images: imagesPanel(fm.page), explore: explorePanel(fm.page), annotations: annotationsPanel(fm.page), curation: curationPanel(fm.page), datasets: datasetsPanel(fm.page), training: trainingPanel(fm.page), models: modelsPanel(fm.page) };
   Object.values(fm.ctx.panels).forEach((panel) => { panel.node.hidden = true; });
   add(fm.panelsBox, fm.loadingLine, fm.gateNode, fm.gateDatasetNode, fm.ctx.panels[OVERVIEW].node, ...STEPS.map((s) => fm.ctx.panels[s].node));
   if (fm.sideSlot) fill(fm.sideSlot, fm.stepper);
