@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
 const { window } = new JSDOM('<!doctype html><html><body><a id="new-project-link" href="/projects/new">New</a></body></html>', { url: 'http://localhost/' });
-for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, sessionStorage: window.sessionStorage })) {
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, location: window.location, sessionStorage: window.sessionStorage, localStorage: window.localStorage })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
@@ -16,7 +16,7 @@ setMessages({
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
   'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
-  'projects.col_updated': 'Updated', 'projects.all': 'All', 'projects.shown': '{n} of {total} projects',
+  'projects.col_updated': 'Updated', 'projects.all': 'All', 'projects.view_list': 'List', 'projects.view_grid': 'Blocks', 'projects.shown': '{n} of {total} projects',
 }, 'en');
 
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
@@ -158,8 +158,9 @@ test('#862: the orders of the list', () => {
   assert.deepEqual(SAMPLE.map((p) => p.id), [1, 2, 3]);  // the list itself is not sorted in place
 });
 
-test('#862: the toolbar filters by type and search, keeps the order for the session and switches the view', async () => {
+test('#862/#1384: the toolbar filters by type and search, keeps the order for the session and switches the view', async () => {
   window.sessionStorage.clear();
+  window.localStorage.clear();
   const root = await render(SAMPLE);
   const names = () => [...root.querySelectorAll('.project-grid .project-card h2')].map((h) => h.textContent);
   root.querySelector('.pl-view [data-view="grid"]').click();  // the page opens in List; these checks are on the blocks
@@ -185,17 +186,21 @@ test('#862: the toolbar filters by type and search, keeps the order for the sess
   sort.dispatchEvent(new window.Event('change'));
   assert.deepEqual(names(), ['abelhas', 'Cães', 'Gatos']);
   assert.equal(window.sessionStorage.getItem(SORT_KEY), 'name');
-  assert.equal(window.sessionStorage.getItem(VIEW_KEY), 'grid');
+  assert.equal(window.localStorage.getItem(VIEW_KEY), 'grid');  // the view lasts for the browser, the order for the session
+  assert.equal(window.sessionStorage.getItem(VIEW_KEY), null);
+  assert.deepEqual([...root.querySelectorAll('.pl-view button')].map((b) => b.textContent), ['List', 'Blocks']);
   /* a new visit in the same session starts with the same order and view */
   const again = await render(SAMPLE);
   assert.equal(again.querySelector('#projects-sort').value, 'name');
   assert.equal(again.querySelector('.pt-panel').hidden, true);
   assert.equal(again.querySelector('.pl-view [data-view="grid"]').getAttribute('aria-pressed'), 'true');
   window.sessionStorage.clear();
+  window.localStorage.clear();
 });
 
 test('#1383: the page opens in List mode as a table; the head sorts and the order select only belongs to the blocks', async () => {
   window.sessionStorage.clear();
+  window.localStorage.clear();
   const root = await render(SAMPLE);
   assert.equal(root.querySelector('.project-grid').hidden, true);
   const names = () => [...root.querySelectorAll('.pt-table tbody .pt-link')].map((a) => a.textContent);
@@ -208,6 +213,7 @@ test('#1383: the page opens in List mode as a table; the head sorts and the orde
   assert.deepEqual(names(), ['abelhas']);
   assert.ok(root.querySelector('.pl-toolbar').classList.contains('is-list'));
   window.sessionStorage.clear();
+  window.localStorage.clear();
 });
 
 test('#1390: the page shows only the toolbar and the collection, without the KPI strip', async () => {
