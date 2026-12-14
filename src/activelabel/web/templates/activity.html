@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ t('activity.title') }}{% endblock %}
+{% block page %}activity{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ t('activity.title') }}</h1>
+</div>
+<div id="activity-root" class="activity"><p class="muted">{{ t('common.loading') }}</p></div>
+{% endblock %}

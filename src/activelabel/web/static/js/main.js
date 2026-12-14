@@ -16,6 +16,7 @@ import { partName, taskName } from './cv/names.js';
 import { initProject } from './cv/project.js';
 import { STEPS } from './cv/stepper.js';
 import { initQueue } from './cv/queue.js';
+import { initActivity } from './pages/activity.js';
 import { initProjects } from './pages/projects.js';
 import { initNew } from './pages/new.js';
 import { initImport } from './pages/import.js';
@@ -53,4 +54,5 @@ document.addEventListener('DOMContentLoaded', () => {
   else if (page === 'import') initImport();
   else if (page === 'project') initProject();
   else if (page === 'settings') initSettings();
+  else if (page === 'activity') initActivity();
 });

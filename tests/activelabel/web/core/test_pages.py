@@ -38,7 +38,9 @@ def client() -> TestClient:
     return make_client()
 
 
-@pytest.mark.parametrize("path", ["/", "/projects/new", "/projects/import", "/projects/7", "/settings"])
+@pytest.mark.parametrize(
+    "path", ["/", "/projects/new", "/projects/import", "/projects/7", "/settings", "/activity"]
+)
 @pytest.mark.parametrize("lang", ["en", "pt"])
 def test_pages_render_in_both_languages(client, path, lang):
     response = client.get(path, params={"lang": lang})
@@ -244,3 +246,14 @@ def test_a_project_page_for_an_id_that_is_no_project_answers_404_with_the_in_app
     assert missing.status_code == 404 and 'data-project-id="987"' in missing.text
     made = client.post("/api/projects", json={"name": "P", "task": "detection", "classes": ["a"]}).json()
     assert client.get(f"/projects/{made['id']}").status_code == 200
+
+
+def test_activity_page_and_its_sidebar_link(client):
+    """#1387: the activity page has its root, and the sidebar leads to it (current on its page only)."""
+    html = client.get("/activity", params={"lang": "pt"}).text
+    assert 'data-page="activity"' in html and 'id="activity-root"' in html
+    assert "<h1>Atividade</h1>" in html
+    side = html.split('aria-label="Principal"', 1)[1].split("</nav>", 1)[0]
+    assert '<a class="side-link" href="/activity" aria-current="page">' in side
+    home = client.get("/", params={"lang": "pt"}).text
+    assert '<a class="side-link" href="/activity">' in home

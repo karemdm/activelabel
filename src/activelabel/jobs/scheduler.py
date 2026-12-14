@@ -264,6 +264,30 @@ class Scheduler:
 
     # -- reading ----------------------------------------------------------
 
+    def move(self, job_id: str, position: int) -> int | None:
+        """Change the place of a waiting job inside its lane.
+
+        Args:
+            job_id: id of the job.
+            position: the new place in the lane, from 1 (out of range goes to the nearest end).
+
+        Returns:
+            The place the job now has, or None when it is not waiting.
+        """
+        with self._lock:
+            entry = next((e for e in self._waiting if e[0].id == job_id), None)
+            if entry is None:
+                return None
+            lane = [e for e in self._waiting if e[0].device == entry[0].device]
+            place = min(max(position, 1), len(lane))
+            slots = [i for i, e in enumerate(self._waiting) if e[0].device == entry[0].device]
+            lane.remove(entry)
+            lane.insert(place - 1, entry)
+            for slot, moved in zip(slots, lane, strict=True):
+                self._waiting[slot] = moved
+        self._dispatch()
+        return place
+
     def position(self, job_id: str) -> int | None:
         """Place of a waiting job in its lane.
 

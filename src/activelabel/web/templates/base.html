@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="/static/css/tasks.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/css/data-split.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/css/training.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/css/activity.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
 </head>
 <body data-page="{% block page %}{% endblock %}">
@@ -60,6 +61,10 @@
         <svg class="side-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></g></svg>
         <span class="side-label">{{ t('queue.title') }}</span>
       </button>
+      <a class="side-link" href="/activity"{% if current == 'activity' %} aria-current="page"{% endif %}>
+        <svg class="side-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        <span class="side-label">{{ t('nav.activity') }}</span>
+      </a>
       <a class="side-link" href="/settings"{% if current == 'settings' %} aria-current="page"{% endif %}>
         <svg class="side-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g></svg>
         <span class="side-label">{{ t('nav.settings') }}</span>

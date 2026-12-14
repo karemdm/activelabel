@@ -1,0 +1,41 @@
+/* The Activity page (#1387): tabs, the running table with its handle, the history filters and the drawer. */
+.activity { display: flex; flex-direction: column; gap: var(--space-4); }
+.act-tabs { align-self: flex-start; margin-bottom: 0; }
+.act-panel { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); overflow: hidden; }
+.act-panel .ds-empty { min-height: 160px; align-items: flex-start; justify-content: center; padding: 0 var(--space-4); }
+.act-table { width: 100%; }
+.act-table tbody tr { height: 44px; }
+.act-table thead th { background: var(--bg-surface-2); height: 36px; font-weight: var(--weight-medium); color: var(--text-secondary); }
+.act-table td, .act-table th { text-align: left; padding: 0 12px; border-bottom: 1px solid var(--border-subtle); }
+.act-table td.num { text-align: right; }
+.act-table tbody tr:hover { background: var(--bg-hover); }
+.act-table .menu-wrap { display: inline-block; }
+.act-handle { cursor: grab; border: 0; background: none; color: var(--text-tertiary); }
+.act-progress { display: inline-flex; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+.act-progress .progress { width: 120px; height: 6px; }
+.act-progress.indeterminate .progress-fill { width: 40% !important; animation: act-slide 1.4s ease-in-out infinite; }
+@keyframes act-slide { from { margin-left: -40%; } to { margin-left: 100%; } }
+.act-status { display: inline-flex; align-items: center; gap: 8px; }
+.act-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-tertiary); box-sizing: border-box; }
+.act-status.st-running .act-dot { background: var(--accent); border-color: var(--accent); animation: act-pulse 1.6s ease-in-out infinite; }
+.act-status.st-done .act-dot { background: var(--success); border-color: var(--success); }
+.act-status.st-failed .act-dot { background: var(--danger); border-color: var(--danger); }
+.act-status.st-cancelled .act-dot { background: var(--text-tertiary); }
+@keyframes act-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .act-status.st-running .act-dot, .act-progress.indeterminate .progress-fill { animation: none; } }
+.act-error { color: var(--danger-text); display: inline-block; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.act-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.act-filter { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
+.act-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.act-more-row { padding: var(--space-3); border-top: 1px solid var(--border-subtle); text-align: center; }
+.act-skeleton-row { height: 44px; border-bottom: 1px solid var(--border-subtle); background: linear-gradient(90deg, var(--bg-sunken), var(--bg-surface-2), var(--bg-sunken)); }
+.act-scrim { position: fixed; inset: 0; z-index: var(--z-overlay); background: rgba(0, 0, 0, 0.35); }
+.act-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: var(--z-dialog); width: min(480px, 100vw); overflow-y: auto; padding: var(--space-4); background: var(--bg-surface); border-left: 1px solid var(--border-default); box-shadow: var(--shadow-lg); }
+.act-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
+.act-drawer-head h2 { margin: 0; }
+.act-fields { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); }
+.act-fields dt { color: var(--text-secondary); }
+.act-fields dd { margin: 0; overflow-wrap: anywhere; }
+.act-log { max-height: 240px; overflow: auto; padding: var(--space-3); margin: 0 0 var(--space-3); background: var(--bg-sunken); border-radius: var(--radius-sm); font-size: var(--text-xs); white-space: pre-wrap; }
+@media (max-width: 1279px) { .act-table .dt-secondary { display: none; } }
+@media (max-width: 767px) { .act-drawer { width: 100vw; border-left: 0; } .act-filters { gap: var(--space-2); } .act-count { margin-left: 0; width: 100%; } }

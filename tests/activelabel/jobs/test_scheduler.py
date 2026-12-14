@@ -116,6 +116,31 @@ def test_jobs_of_a_lane_start_in_the_order_they_were_added():
     probe.release("c")
 
 
+def test_move_puts_a_waiting_job_at_another_place_of_its_lane():
+    probe = Probe(Scheduler())
+    for name in ("run", "a", "b", "c"):
+        probe.add(FakeJob(name))
+    probe.add(FakeJob("gpu", device="cuda:0"))
+    probe.wait_started(2)
+    assert probe.scheduler.move("c", 1) == 1
+    assert probe.scheduler.position("c") == 1 and probe.scheduler.position("a") == 2
+    assert probe.scheduler.move("c", 99) == 3  # out of range: the end of the lane
+    assert [probe.scheduler.position(x) for x in "abc"] == [1, 2, 3]
+    assert probe.scheduler.move("run", 1) is None and probe.scheduler.move("nothing", 1) is None
+    probe.release("run", "gpu", "a", "b", "c")
+
+
+def test_a_moved_job_starts_before_the_ones_it_passed():
+    probe = Probe(Scheduler())
+    for name in ("run", "a", "b"):
+        probe.add(FakeJob(name))
+    probe.wait_started(1)
+    probe.scheduler.move("b", 1)
+    probe.release("run")
+    assert probe.wait_started(2) == ["run", "b"]
+    probe.release("b", "a")
+
+
 def test_a_lane_runs_as_many_as_its_limit():
     probe = Probe(Scheduler(limits=Limits(cpu=2)))
     for name in "abc":
