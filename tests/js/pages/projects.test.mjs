@@ -16,7 +16,7 @@ setMessages({
   'step.training': 'Training', 'step.models': 'Models', 'tr.metric.map50': 'mAP50', 'task.classification': 'Classification',
   'projects.ev_created': 'Project created', 'projects.ev_dataset': 'Data version {n} created', 'projects.ev_run_done': 'Training {n} finished',
   'projects.ev_run_failed': 'Training {n} failed', 'projects.jobs_none': 'No job is running.', 'projects.job_project_deleted': '(deleted)', 'job.kind.training': 'Training', 'queue.running': 'Running', 'queue.waiting': 'Waiting',
-  'projects.all': 'All', 'projects.shown': '{n} of {total} projects',
+  'projects.col_updated': 'Updated', 'projects.all': 'All', 'projects.shown': '{n} of {total} projects',
 }, 'en');
 
 /** Runs initProjects in a fresh #projects-root with the API answering `projects`. */
@@ -69,6 +69,7 @@ test('#862: each card links to its project and shows its numbers without repeati
     { id: 1, name: 'Cats', task: 'detection', classes: ['cat', 'dog'], counts: { active: 1240, annotated: 1, analyzed: 1240, with_issues: 3 }, created: '2026-01-02T00:00:00' },
     { id: 2, name: 'Empty', task: 'detection', counts: {}, created: '2026-01-02T00:00:00' },
   ]);
+  root.querySelector('.pl-view [data-view="grid"]').click();
   const cards = root.querySelectorAll('.project-card');
   assert.equal(cards.length, 2);
   assert.equal(cards[0].querySelector('.pc-link').getAttribute('href'), '/projects/1');
@@ -161,6 +162,7 @@ test('#862: the toolbar filters by type and search, keeps the order for the sess
   window.sessionStorage.clear();
   const root = await render(SAMPLE);
   const names = () => [...root.querySelectorAll('.project-grid .project-card h2')].map((h) => h.textContent);
+  root.querySelector('.pl-view [data-view="grid"]').click();  // the page opens in List; these checks are on the blocks
   const chips = [...root.querySelectorAll('.pl-chips .chip-btn')];
   assert.deepEqual(chips.map((c) => c.textContent), ['All3', 'Classification1', 'Detection2']);
   assert.equal(chips[0].getAttribute('aria-pressed'), 'true');
@@ -183,14 +185,28 @@ test('#862: the toolbar filters by type and search, keeps the order for the sess
   sort.dispatchEvent(new window.Event('change'));
   assert.deepEqual(names(), ['abelhas', 'Cães', 'Gatos']);
   assert.equal(window.sessionStorage.getItem(SORT_KEY), 'name');
-  root.querySelector('.pl-view [data-view="list"]').click();
-  assert.ok(root.querySelector('.project-grid').classList.contains('is-list'));
-  assert.equal(window.sessionStorage.getItem(VIEW_KEY), 'list');
+  assert.equal(window.sessionStorage.getItem(VIEW_KEY), 'grid');
   /* a new visit in the same session starts with the same order and view */
   const again = await render(SAMPLE);
   assert.equal(again.querySelector('#projects-sort').value, 'name');
-  assert.ok(again.querySelector('.project-grid').classList.contains('is-list'));
-  assert.equal(again.querySelector('.pl-view [data-view="list"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(again.querySelector('.pt-panel').hidden, true);
+  assert.equal(again.querySelector('.pl-view [data-view="grid"]').getAttribute('aria-pressed'), 'true');
+  window.sessionStorage.clear();
+});
+
+test('#1383: the page opens in List mode as a table; the head sorts and the order select only belongs to the blocks', async () => {
+  window.sessionStorage.clear();
+  const root = await render(SAMPLE);
+  assert.equal(root.querySelector('.project-grid').hidden, true);
+  const names = () => [...root.querySelectorAll('.pt-table tbody .pt-link')].map((a) => a.textContent);
+  assert.deepEqual(names(), ['Gatos', 'abelhas', 'Cães']);  // last updated first (the creation date when never updated)
+  assert.equal(root.querySelector('th[aria-sort]').textContent, 'Updated');
+  root.querySelector('.dt-sort[data-sort="name"]').click();
+  assert.deepEqual(names(), ['abelhas', 'Cães', 'Gatos']);
+  assert.equal(root.querySelector('th[aria-sort]').getAttribute('aria-sort'), 'ascending');
+  root.querySelector('.pl-chips .chip-btn[data-task="classification"]').click();
+  assert.deepEqual(names(), ['abelhas']);
+  assert.ok(root.querySelector('.pl-toolbar').classList.contains('is-list'));
   window.sessionStorage.clear();
 });
 

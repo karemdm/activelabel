@@ -1,16 +1,17 @@
 // @ts-check
-/* The home page: the list of projects (#862). Each project is a card with a cover of three of its images, its
- * type, its numbers (images, classes, current model), how far its six steps are and the next one, and a menu
- * that opens any step. The list comes from GET /projects; the cover, the model and steps 4-6 of a card are read
- * once it comes into view, a few cards at a time, so they never hold the page back. */
+/* The home page: the list of projects (#862). Its List mode is a table (projects_table.js, #1383); its Blocks mode a
+ * grid of cards with a cover of three of its images, its type, its numbers, how far its steps are and the next one.
+ * The list comes from GET /projects; the model and steps 4-6 of a row or card are read later, a few at a time, so
+ * they never hold the page back. */
 import { TASKS, taskBadge, taskName } from '../cv/names.js';
 import { segModeOf } from '../cv/seg_mode.js';
 import { STEPS, stepState } from '../cv/stepper.js';
 import { api } from '../shell/api.js';
-import { menuButton } from '../shell/dialogs.js';
+import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDate, fmtMetric, num, t, tr } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
+import { projectsTable, refreshRow } from './projects_table.js';
 import { toastError } from '../shell/toast.js';
 import { openPackageImport } from './package_import.js';
 import { emptyState, errorState } from '../shell/widgets.js';
@@ -47,29 +48,61 @@ export async function initProjects() {
   const newItem = el('li', null, newProjectCard());
   const status = el('p', { class: 'pl-status', role: 'status' });
   const none = el('div', { class: 'pl-none', hidden: true });
-  const state = { query: '', task: '', sort: remembered(SORT_KEY, SORTS), view: remembered(VIEW_KEY, VIEWS) };
+  const tableBox = el('div', { class: 'pt-panel' });
+  const known = new Map();
+  const state = { query: '', task: '', sort: remembered(SORT_KEY, SORTS), view: remembered(VIEW_KEY, VIEWS), tsort: DEFAULT_TABLE_SORT };
+  const detailsOf = (p) => {
+    const read = known.get(p.id) || {};
+    const steps = projectSteps(p, read.details);
+    return { steps, next: nextStep(steps), model: read.model || '' };
+  };
   const apply = () => {
-    const shown = sortProjects(filterProjects(projects, state), state.sort);
-    fill(grid, ...shown.map((p) => items.get(p)), newItem);
-    grid.classList.toggle('is-list', state.view === 'list');
-    status.textContent = t('projects.shown', { n: num(shown.length), total: num(projects.length) });
-    none.hidden = shown.length > 0;
+    const list = state.view === 'list';
+    const filtered = filterProjects(projects, state);
+    grid.hidden = list;
+    tableBox.hidden = !list;
+    if (list) {
+      fill(tableBox, projectsTable({
+        projects: filtered, sort: state.tsort, detailsOf, onSort: (s) => { state.tsort = s; apply(); }, onDelete: deleteProject,
+      }));
+    } else {
+      fill(grid, ...sortProjects(filtered, state.sort).map((p) => items.get(p)), newItem);
+    }
+    toolbar.node.classList.toggle('is-list', list);
+    status.textContent = t('projects.shown', { n: num(filtered.length), total: num(projects.length) });
+    none.hidden = filtered.length > 0;
   };
   const toolbar = projectToolbar(projects, state, apply);
   fill(none, el('p', { class: 'muted' }, t('projects.none_found')),
     el('button', { type: 'button', class: 'btn', onclick: () => { toolbar.reset(); apply(); } }, t('projects.clear_filters')));
-  /* the cards are drawn again on each filter: the live region of the loading text would read them all */
+  /* the rows are drawn again on each filter: the live region of the loading text would read them all */
   root.removeAttribute('aria-live');
-  fill(root, toolbar.node, status, none, grid);
+  fill(root, toolbar.node, status, none, tableBox, grid);
   apply();
   watchCards(cards);
+  watchRows(projects, known, (p) => refreshRow(tableBox, p, detailsOf(p)));
 }
+
+/** Asks for the name of the project again and deletes it with all its files. */
+async function deleteProject(p) {
+  const ok = await confirmDialog({ title: t('delete.title'), text: t('delete.text', { name: p.name }), confirmLabel: t('delete.confirm'), requireText: p.name });
+  if (!ok) return;
+  try {
+    await api('DELETE', `/projects/${p.id}`, { json: { confirm_name: p.name } });
+    location.reload();
+  } catch (err) {
+    toastError(err);
+  }
+}
+
 /** Where the order and the view of the list are kept for the session. */
 export const SORT_KEY = 'al-projects-sort';
 export const VIEW_KEY = 'al-projects-view';
 /** The orders of the list (the first is the default) and its two views. */
 export const SORTS = ['updated', 'name', 'images', 'created'];
-const VIEWS = ['grid', 'list'];
+const VIEWS = ['list', 'grid'];
+/** The order of the table at first: last updated on top. */
+const DEFAULT_TABLE_SORT = /** @type {{key: string, dir: 'ascending'|'descending'}} */ ({ key: 'updated', dir: 'descending' });
 
 /** A choice kept in sessionStorage, or the first of `allowed` when none (or an unknown one) is kept. */
 function remembered(key, allowed) {
@@ -258,6 +291,28 @@ function newProjectCard() {
 }
 
 /**
+ * Reads what a project's last three steps hold: the data versions, the trainings and the models. A failed read
+ * leaves its part out, so the steps stay right about what the list said.
+ * @param {object} p The project.
+ * @returns {Promise<{details: object, model: string}>} The counts for `projectSteps` and the line of the current model.
+ */
+export async function readDetails(p) {
+  const base = `/projects/${p.id}`;
+  const [datasets, runs, models] = await Promise.all([
+    api('GET', `${base}/datasets`).catch(() => null),
+    api('GET', `${base}/runs`).catch(() => null),
+    api('GET', `${base}/models`).catch(() => null),
+  ]);
+  const runList = runs ? runs.runs || [] : null;
+  const details = {
+    ...(datasets ? { datasetCount: (datasets.versions || []).length } : {}),
+    ...(runList ? { runCount: runList.length, runActive: runList.filter((r) => r.status === 'queued' || r.status === 'running').length } : {}),
+    ...(models ? { modelCount: (models.models || []).length } : {}),
+  };
+  return { details, model: models ? modelLine(models) : '' };
+}
+
+/**
  * Reads the details of a card (its cover, its versions, trainings and models) and draws them in. A failed read
  * leaves the neutral cover and the dash: the card stays right about what the list said.
  * @param {object} p The project.
@@ -266,27 +321,32 @@ function newProjectCard() {
  */
 export async function loadCardDetails(p, card) {
   const base = `/projects/${p.id}`;
-  const [images, datasets, runs, models] = await Promise.all([
-    api('GET', `${base}/images?limit=3`).catch(() => null),
-    api('GET', `${base}/datasets`).catch(() => null),
-    api('GET', `${base}/runs`).catch(() => null),
-    api('GET', `${base}/models`).catch(() => null),
-  ]);
+  const [images, read] = await Promise.all([api('GET', `${base}/images?limit=3`).catch(() => null), readDetails(p)]);
   const media = card.querySelectorAll('.pc-media');
   ((images && images.items) || []).slice(0, media.length).forEach((img, i) => {
     media[i].appendChild(el('img', { src: `/api${base}/images/${img.id}/thumb`, alt: '', loading: 'lazy', decoding: 'async' }));
   });
-  const runList = runs ? runs.runs || [] : null;
-  const details = {
-    ...(datasets ? { datasetCount: (datasets.versions || []).length } : {}),
-    ...(runList ? { runCount: runList.length, runActive: runList.filter((r) => r.status === 'queued' || r.status === 'running').length } : {}),
-    ...(models ? { modelCount: (models.models || []).length } : {}),
-  };
-  const line = models ? modelLine(models) : '';
-  if (line) card.querySelector('.pc-model dd').textContent = line;
-  const steps = projectSteps(p, details);
+  if (read.model) card.querySelector('.pc-model dd').textContent = read.model;
+  const steps = projectSteps(p, read.details);
   card.querySelector('.pc-steps').replaceWith(stepsBar(steps));
   card.querySelector('.pc-next').replaceWith(nextLink(`/projects/${p.id}`, steps));
+}
+
+/**
+ * Reads the model and the steps of every project for the table, DETAIL_READS at a time, and calls `drawn` as each
+ * one arrives.
+ * @param {object[]} projects The projects.
+ * @param {Map<number, {details: object, model: string}>} known Filled with what is read, by project id.
+ * @param {(p: object) => void} drawn Called with a project once it is in `known`.
+ */
+function watchRows(projects, known, drawn) {
+  const waiting = [...projects];
+  const pump = () => {
+    const p = waiting.shift();
+    if (!p) return;
+    readDetails(p).then((read) => { known.set(p.id, read); drawn(p); }).catch(() => {}).finally(pump);
+  };
+  for (let i = 0; i < DETAIL_READS; i += 1) pump();
 }
 
 /** Reads the details of each card once it is in view, DETAIL_READS at a time. */
