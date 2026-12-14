@@ -65,7 +65,7 @@ def test_overview_of_a_project_without_runs(setup):
     body = client.get(URL).json()
     assert body["pool"] == 6 and body["annotated"] == 2 and body["review"] == 1
     assert body["runs"] == [] and body["rounds"] == [] and body["embeddings"] is False
-    assert body["methods"] == ["kcenter", "clusters", "none"]
+    assert body["methods"] == ["typical", "kcenter", "clusters", "none"]
     assert body["default_count"] == 20 and body["max_count"] == 500
 
 
