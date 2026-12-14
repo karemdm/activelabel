@@ -25,8 +25,9 @@ export function saveText(state) {
  * @param {{back: string, compare: string, project: string, scopes: {task: number|null, job: number|null}[],
  *   scope: {task: number|null, job: number|null}, scopeName: (scope: {task: number|null, job: number|null}) => string,
  *   onScope: (scope: {task: number|null, job: number|null}) => void, onQueue: () => void, onHelp: () => void,
- *   onRetry: () => void}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
- *   offers, the queue now, its name and what the selector and the buttons do.
+ *   onRetry: () => void, progress?: string, done?: string}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
+ *   offers, the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
+ *   of the progress bar and of the count, the labelling ones by default).
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void, setQueueOpen: (open: boolean) => void,
  *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null}) => void}} The bar
@@ -58,8 +59,8 @@ export function topBar(o) {
     setScope,
     setProgress(at, total, count) {
       position.textContent = total ? `${num(at + 1)} / ${num(total)}` : '';
-      fill(bar, progressBar(count, total, t('annotator.progress')));
-      done.textContent = tn('annotator.done', count);
+      fill(bar, progressBar(count, total, t(o.progress ?? 'annotator.progress')));
+      done.textContent = tn(o.done ?? 'annotator.done', count);
     },
     setSave(state) {
       save.textContent = saveText(state);
@@ -76,14 +77,16 @@ export function topBar(o) {
 
 /**
  * The queue list with its filter.
- * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter: (filter: string) => void}} o The
- *   thumbnail address of an image, and what a row and the filter do.
+ * @param {{thumb: (id: string) => string, onPick: (at: number) => void, onFilter: (filter: string) => void,
+ *   filters?: string[], filterText?: (filter: string) => string, isDone?: (item: any) => boolean}} o The thumbnail address of an image, and what
+ *   a row and the filter do (`filters` and `filterText`: the filters of the menu and their texts,
+ *   `isDone`: which images get the done dot; the labelling ones by default).
  * @returns {{element: HTMLElement, render: (items: import('./annotator_queue.js').QueueItem[], rows: number[], at: number,
  *   failed: Set<string>) => void}} The list and its redraw (`rows`: the places the filter keeps).
  */
 export function queueList(o) {
   const select = el('select', { class: 'annot-filter', 'aria-label': t('annotator.filter'), onchange: () => { o.onFilter(select.value); select.blur(); } },
-    ...FILTERS.map((f) => el('option', { value: f }, t(`annotator.filter_${f}`))));
+    ...(o.filters ?? FILTERS).map((f) => el('option', { value: f }, (o.filterText ?? ((x) => t(`annotator.filter_${x}`)))(f))));
   const list = el('ol', { class: 'annot-rows' });
   const element = el('aside', { class: 'annot-queue', id: 'annot-queue', 'aria-label': t('annotator.queue') }, select, list);
   return {
@@ -91,7 +94,7 @@ export function queueList(o) {
     render(items, rows, at, failed) {
       fill(list, ...rows.map((i) => {
         const item = items[i];
-        const dot = failed.has(item.id) ? 'is-failed' : isLabelled(item) ? 'is-done' : '';
+        const dot = failed.has(item.id) ? 'is-failed' : (o.isDone ?? isLabelled)(item) ? 'is-done' : '';
         return el('li', {}, el('button', {
           type: 'button', class: `annot-row${i === at ? ' is-current' : ''}`, 'aria-current': i === at ? 'true' : null, title: item.name, onclick: () => o.onPick(i),
         },

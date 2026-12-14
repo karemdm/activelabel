@@ -1,0 +1,57 @@
+import pytest
+from api_client import make_client, upload
+from sample_images import make_image
+
+from activelabel.web.api.data import labels as labels_api
+
+BOX = [0.1, 0.1, 0.3, 0.3]
+
+
+@pytest.fixture(autouse=True)
+def refreshes(monkeypatch):
+    """The FiftyOne refresh is never run (it must not load FiftyOne)."""
+    monkeypatch.setattr(labels_api, "refresh_fiftyone", lambda *args: None)
+
+
+def setup(tmp_path):
+    client, state = make_client(tmp_path)
+    state.store.create("P", "", "detection", ["cat", "dog"])
+    paths = [make_image(tmp_path / f"in/{i}.png", seed=i) for i in range(3)]
+    assert upload(client, 1, paths).json()["added"] == 3
+    ids = [item["id"] for item in client.get("/api/projects/1/images").json()["items"]]
+    return client, state, ids
+
+
+def put(client, image_id, labels):
+    url = f"/api/projects/1/images/{image_id}/labels"
+    revision = client.get(url).json()["revision"]
+    assert client.put(url, json={"labels": labels, "revision": revision}).status_code == 200
+
+
+def guess(name, score, model="m1"):
+    return {"label": name, "bbox": BOX, "score": score, "model": model}
+
+
+def test_the_queue_lists_the_images_with_predictions(tmp_path):
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])
+    put(client, ids[1], [{"label": "dog", "bbox": BOX}])
+    body = client.get("/api/projects/1/review").json()
+    assert [i["id"] for i in body["items"]] == [ids[0]]
+    assert body["items"][0]["predictions"] == [{"index": 0, "label": "cat", "score": 0.9, "model": "m1"}]
+    assert body["items"][0]["width"] > 0 and body["models"] == ["m1"] and body["task"] == "detection"
+    assert client.get("/api/projects/1/review?task=9").status_code == 404
+
+
+def test_accept_above_clears_model_and_score_and_the_queue_shrinks(tmp_path):
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])
+    put(client, ids[1], [guess("dog", 0.4)])
+    answer = client.post("/api/projects/1/review/accept", json={"min_score": 0.8})
+    assert answer.status_code == 200
+    body = answer.json()
+    assert (body["images"], body["labels"], body["skipped"]) == (1, 1, []) and body["backup"]
+    saved = client.get(f"/api/projects/1/images/{ids[0]}/labels").json()["labels"][0]
+    assert "score" not in saved and "model" not in saved
+    assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[1]]
+    assert client.post("/api/projects/1/review/accept", json={"min_score": 2}).status_code == 422
