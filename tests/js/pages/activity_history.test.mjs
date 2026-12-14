@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { PAGE, historyPath, historyPanel } = await import('../../../src/activelabel/web/static/js/pages/activity_history.js');
+const { PAGE, historyPath, historyPanel, durationText } = await import('../../../src/activelabel/web/static/js/pages/activity_history.js');
 
 setMessages({
   'activity.tab_running': 'Running', 'activity.running_empty': 'Nothing running.', 'activity.history_empty': 'No events.', 'activity.clear_filters': 'Clear filters',
@@ -61,5 +61,20 @@ test('an empty history offers to clear the filters', async () => {
     await settle();
     assert.match(box.textContent, /No events\./);
     assert.ok(box.querySelector('.ds-empty button'));
+  });
+});
+
+test('the history shows how long an event took, and a dash when the start is unknown', async () => {
+  assert.equal(durationText({ duration: 125 }), '2:05');
+  assert.equal(durationText({ duration: null }), '—');
+  const event = (id, duration) => ({ id, kind: 'analyze', type: 'map', when: '2026-12-14T10:00:00Z', status: 'done', project_id: 5, project_name: 'Cats', project_deleted: false, result: {}, error: '', duration });
+  await withApi({
+    'GET /api/projects': [],
+    [`GET /api/activity/history?limit=${PAGE}&offset=0`]: { items: [event('a', 65), event('b', null)], total: 2 },
+  }, async () => {
+    const box = historyPanel();
+    await settle();
+    assert.equal(box.querySelector('tr[data-key="a"] td:nth-child(5)').textContent, '1:05');
+    assert.equal(box.querySelector('tr[data-key="b"] td:nth-child(5)').textContent, '—');
   });
 });
