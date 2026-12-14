@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const { createSession } = await import('../../../src/activelabel/web/static/js/cv/annotator_session.js');
+
+/** A stand-in API that keeps labels and revisions per image and can refuse the next PUT. */
+function fakeApi() {
+  const store = { a: { labels: [], revision: 'r0' }, b: { labels: [{ label: 'dog' }], revision: 'r0' } };
+  const calls = [];
+  const fake = {
+    store, calls, refuse: null,
+    call: async (method, path, options = {}) => {
+      const id = decodeURIComponent(path.split('/')[4]);
+      calls.push(`${method} ${id}${options.json ? ` ${options.json.revision}` : ''}`);
+      if (method === 'GET') return { ...store[id] };
+      if (fake.refuse) { const err = fake.refuse; fake.refuse = null; throw err; }
+      if (options.json.revision !== store[id].revision) throw Object.assign(new Error('changed'), { status: 409, code: 'labels_changed' });
+      store[id] = { labels: options.json.labels, revision: `${store[id].revision}+` };
+      return { ...store[id] };
+    },
+  };
+  return fake;
+}
+
+const make = (fake) => {
+  const states = [];
+  const saved = [];
+  const session = createSession({ projectId: 3, call: fake.call, onState: (st, id) => states.push(`${st}:${id}`), onSaved: (id, d) => saved.push([id, d.labels]) });
+  return { session, states, saved };
+};
+
+test('#1419: a save sends the revision read and keeps the new one for the next save', async () => {
+  const fake = fakeApi();
+  const { session, states, saved } = make(fake);
+  assert.equal(await session.save('a', [{ label: 'cat' }]), true);
+  assert.equal(await session.save('a', [{ label: 'dog' }]), true);
+  assert.deepEqual(fake.calls, ['GET a', 'PUT a r0', 'PUT a r0+']);
+  assert.deepEqual(fake.store.a.labels, [{ label: 'dog' }]);
+  assert.equal(session.state(), 'saved');
+  assert.deepEqual(states, ['saving:a', 'saved:a', 'saving:a', 'saved:a']);
+  assert.equal(saved.length, 2);
+});
+
+test('#1419: quick saves run one after the other, never with an old revision', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  const all = await Promise.all([session.save('a', [{ label: 'x' }]), session.save('a', [{ label: 'y' }]), session.save('a', [{ label: 'z' }])]);
+  assert.deepEqual(all, [true, true, true]);
+  assert.deepEqual(fake.store.a, { labels: [{ label: 'z' }], revision: 'r0+++' });
+});
+
+test('#1419: undo and redo put back the labels before and after, also of another image', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.save('b', [{ label: 'cat' }]);
+  await session.save('a', [{ label: 'cat' }]);
+  assert.equal(await session.undo(), 'a');
+  assert.deepEqual(fake.store.a.labels, []);
+  assert.equal(await session.undo(), 'b');
+  assert.deepEqual(fake.store.b.labels, [{ label: 'dog' }]);
+  assert.equal(await session.undo(), null);
+  assert.equal(session.canRedo(), true);
+  assert.equal(await session.redo(), 'b');
+  assert.deepEqual(fake.store.b.labels, [{ label: 'cat' }]);
+  await session.save('a', [{ label: 'dog' }]);
+  assert.equal(session.canRedo(), false, 'a new change clears what could be redone');
+});
+
+test('#1419: a 409 labels_changed overwrites nothing and waits for the image to be read again', async () => {
+  const fake = fakeApi();
+  const { session } = make(fake);
+  await session.read('a');
+  fake.store.a = { labels: [{ label: 'other' }], revision: 'elsewhere' };
+  assert.equal(await session.save('a', [{ label: 'cat' }]), false);
+  assert.equal(session.state(), 'conflict');
+  assert.deepEqual(fake.store.a.labels, [{ label: 'other' }]);
+  assert.equal(await session.retry(), false, 'a conflict is not sent again');
+  const data = await session.read('a', true);
+  assert.deepEqual(data.labels, [{ label: 'other' }]);
+  assert.equal(session.state(), 'idle');
+  assert.equal(await session.save('a', [{ label: 'cat' }]), true);
+});
+
+test('#1419: a failed call keeps what was not saved, and Try again sends it', async () => {
+  const fake = fakeApi();
+  const { session, states } = make(fake);
+  fake.refuse = Object.assign(new Error('down'), { offline: true });
+  assert.equal(await session.save('a', [{ label: 'cat' }]), false);
+  assert.equal(session.state(), 'failed');
+  assert.equal(states.at(-1), 'failed:a');
+  assert.equal(session.canUndo(), false);
+  assert.equal(await session.retry(), true);
+  assert.deepEqual(fake.store.a.labels, [{ label: 'cat' }]);
+  assert.equal(session.canUndo(), true);
+  assert.equal(await session.retry(), false);
+});
