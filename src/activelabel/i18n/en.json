@@ -4073,6 +4073,7 @@
   "annotator.info_name": "File",
   "annotator.info_size": "Size",
   "annotator.no_class": "No class",
+  "annotator.scope": "Queue scope",
   "annotator.scope_all": "All images",
   "annotator.scope_task": "Task {n}",
   "annotator.scope_job": "Job {n}",

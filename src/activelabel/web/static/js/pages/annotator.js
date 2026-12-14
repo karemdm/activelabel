@@ -13,7 +13,7 @@ import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
 import { createLabelCanvas } from '../cv/label_canvas.js';
-import { classCounts, classLabels, classOf, listPath, PAGE, progressOf, queueScope, stepTo, visibleRows, withImage } from '../cv/annotator_queue.js';
+import { classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator_queue.js';
 import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
 
@@ -32,6 +32,20 @@ export async function loadQueue(projectId, scope) {
     const page = await api('GET', listPath(projectId, scope, offset));
     items.push(...page.items);
     if (items.length >= page.total || page.items.length === 0) return items;
+  }
+}
+
+/**
+ * The tasks of the project with their jobs, for the scope selector (CVAT is not asked); none when they cannot be read,
+ * so the selector then offers the queue now only.
+ * @param {number} projectId The project.
+ * @returns {Promise<import('../cv/annotator_queue.js').ScopeTask[]>} The tasks.
+ */
+async function loadTasks(projectId) {
+  try {
+    return (await api('GET', `/projects/${projectId}/tasks?remote_state=false`)).tasks || [];
+  } catch {
+    return [];
   }
 }
 
@@ -63,15 +77,16 @@ function message(root, text, back) {
  * @param {{id: number, name: string, classes: string[]}} project The project.
  * @param {import('../cv/annotator_queue.js').QueueItem[]} items The queue.
  * @param {{task: number|null, job: number|null, image: string|null}} scope The queue asked for.
+ * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
-function build(root, project, items, scope, back) {
-  const a = /** @type {any} */ ({ project, items, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
+function build(root, project, items, scope, tasks, back) {
+  const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job }, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => a.float.setZoom(zoom) });
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
-  a.top = topBar({ back, project: project.name, scope: scopeName(scope), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
+  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
@@ -97,6 +112,27 @@ async function refreshUnsent(a) {
     if (asked === a.unsentAsked) a.top.setUnsent(data.linked ? data.count : null);
   } catch {
     if (asked === a.unsentAsked) a.top.setUnsent(null); // a failed read just hides the badge
+  }
+}
+
+/** Reads the queue of another task or job and shows it in place (nothing else of the screen is rebuilt). */
+async function switchScope(a, scope) {
+  try {
+    const items = await loadQueue(a.project.id, scope);
+    if (!items.length) {
+      a.top.setScope(a.scope);
+      toastError(new Error(t('annotator.empty')));
+      return;
+    }
+    a.scope = scope;
+    a.items = items;
+    a.failed.clear();
+    a.top.setScope(scope);
+    history.replaceState(null, '', withScope(location.href, scope));
+    go(a, 0);
+  } catch (err) {
+    a.top.setScope(a.scope);
+    toastError(err);
   }
 }
 
@@ -161,7 +197,7 @@ function pick(a, name) {
 function onSaved(a, id, data) {
   const item = a.items.find((i) => i.id === id);
   if (item) {
-    item.classes = [...new Set(data.labels.map((lb) => lb.label))].sort();
+    item.classes = confirmedClasses(data.labels);
     item.labels = data.labels.length;
   }
   a.failed.delete(id);
@@ -253,11 +289,12 @@ export async function initAnnotator() {
   try {
     const project = await api('GET', `/projects/${projectId}`);
     const items = project.task === 'classification' ? await loadQueue(projectId, scope) : [];
+    const tasks = items.length ? await loadTasks(projectId) : [];
     if (project.task !== 'classification' || !items.length) {
       message(root, t(project.task === 'classification' ? 'annotator.empty' : 'annotator.only_classification'), back);
       return null;
     }
-    const a = build(root, project, items, scope, back);
+    const a = build(root, project, items, scope, tasks, back);
     a.keys = annotatorKeys(a);
     return a;
   } catch (err) {

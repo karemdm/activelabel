@@ -4073,6 +4073,7 @@
   "annotator.info_name": "Arquivo",
   "annotator.info_size": "Tamanho",
   "annotator.no_class": "Sem classe",
+  "annotator.scope": "Escopo da fila",
   "annotator.scope_all": "Todas as imagens",
   "annotator.scope_task": "Task {n}",
   "annotator.scope_job": "Job {n}",

@@ -13,6 +13,7 @@
 .annot-back { color: var(--text-primary); text-decoration: none; white-space: nowrap; font-size: var(--text-sm); }
 .annot-back:hover { text-decoration: underline; }
 .annot-crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--text-secondary); }
+.annot-scope { max-width: 220px; font-size: var(--text-sm); }
 .annot-project { color: var(--text-primary); font-weight: 600; }
 .annot-progress { display: flex; align-items: center; gap: var(--space-2); margin-inline: auto; font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .annot-bar .progress { width: 160px; height: 6px; background: var(--bg-sunken); border-radius: var(--radius-full); overflow: hidden; }

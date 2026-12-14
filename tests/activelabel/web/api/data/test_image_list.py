@@ -145,6 +145,19 @@ def test_a_classification_image_item_names_its_classes(tmp_path):
     assert items[second]["classes"] == []
 
 
+def test_a_classification_item_counts_only_confirmed_classes_not_predictions(tmp_path):
+    client, state = setup_project(tmp_path, task="classification")
+    first, second = (r.id for r in state.manifest(1).all())
+    labels = {
+        first: [Label("cat", score=0.9, model="m1")],
+        second: [Label("dog", score=0.8, model="m1"), Label("cat")],
+    }
+    save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["cat", "dog"], labels, {}))
+    items = {i["id"]: i for i in client.get("/api/projects/1/images").json()["items"]}
+    assert items[first]["classes"] == []  # only a model's guess
+    assert items[second]["classes"] == ["cat"]
+
+
 def test_a_detection_image_item_has_no_class_list(tmp_path):
     client, state = setup_project(tmp_path)
     first = state.manifest(1).all()[0].id

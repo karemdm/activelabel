@@ -6,7 +6,7 @@
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { progressBar } from '../shell/widgets.js';
-import { FILTERS, isLabelled } from './annotator_queue.js';
+import { FILTERS, isLabelled, scopeKey, scopeOfKey } from './annotator_queue.js';
 
 /** A button with an icon or a text, and its name as aria-label and title. */
 const tool = (cls, label, onclick, content) => el('button', { type: 'button', class: cls, 'aria-label': label, title: label, onclick }, content);
@@ -22,15 +22,19 @@ export function saveText(state) {
 
 /**
  * The top bar.
- * @param {{back: string, compare: string, project: string, scope: string, onQueue: () => void, onHelp: () => void,
- *   onRetry: () => void}} o Where back goes, where "Compare with CVAT" goes, the project name, the queue name and what
- *   the buttons do.
+ * @param {{back: string, compare: string, project: string, scopes: {task: number|null, job: number|null}[],
+ *   scope: {task: number|null, job: number|null}, scopeName: (scope: {task: number|null, job: number|null}) => string,
+ *   onScope: (scope: {task: number|null, job: number|null}) => void, onQueue: () => void, onHelp: () => void,
+ *   onRetry: () => void}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
+ *   offers, the queue now, its name and what the selector and the buttons do.
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void, setQueueOpen: (open: boolean) => void,
- *   setUnsent: (count: number|null) => void}} The bar and its updates (`setUnsent`: images changed here and not sent
+ *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null}) => void}} The bar
+ *   and its updates (`setUnsent`: images changed here and not sent
  *   to CVAT; null when the project is not linked).
  */
 export function topBar(o) {
+  const scope = el('select', { class: 'annot-scope', 'aria-label': t('annotator.scope'), onchange: () => { o.onScope(scopeOfKey(scope.value)); scope.blur(); } });
   const position = el('span', { class: 'annot-position' });
   const bar = el('span', { class: 'annot-bar' });
   const done = el('span', { class: 'annot-done muted' });
@@ -40,11 +44,18 @@ export function topBar(o) {
   const queue = el('button', { type: 'button', class: 'btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', onclick: o.onQueue }, t('annotator.queue'));
   const element = el('header', { class: 'annot-top' },
     el('a', { class: 'annot-back', href: o.back }, el('span', { 'aria-hidden': 'true' }, '← '), t('annotator.back')),
-    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), el('span', { class: 'annot-scope' }, o.scope)),
+    el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope),
     el('div', { class: 'annot-progress' }, position, bar, done),
     el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?')));
+  const setScope = (/** @type {{task: number|null, job: number|null}} */ now) => {
+    const choices = o.scopes.some((s) => scopeKey(s) === scopeKey(now)) ? o.scopes : [...o.scopes, now]; // an address may name a queue the list lacks
+    fill(scope, ...choices.map((s) => el('option', { value: scopeKey(s) }, o.scopeName(s))));
+    scope.value = scopeKey(now);
+  };
+  setScope(o.scope);
   return {
     element,
+    setScope,
     setProgress(at, total, count) {
       position.textContent = total ? `${num(at + 1)} / ${num(total)}` : '';
       fill(bar, progressBar(count, total, t('annotator.progress')));

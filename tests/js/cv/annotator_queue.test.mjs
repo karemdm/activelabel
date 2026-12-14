@@ -25,7 +25,29 @@ test('#1419: the queue reads active images, of the task and job when given, a pa
 test('#1419: the progress counts the images with a label, worked out from the labels', () => {
   assert.deepEqual(q.progressOf(items), { done: 2, total: 4 });
   assert.deepEqual(q.progressOf([]), { done: 0, total: 0 });
-  assert.equal(q.isLabelled({ id: 'x', name: 'x', labels: 2 }), true);
+  assert.equal(q.isLabelled({ id: 'x', name: 'x', classes: ['cat'], labels: 1 }), true);
+});
+
+test('#1463: an image with only a model guess (labels but no confirmed class) is not labelled', () => {
+  const guessed = { id: 'p', name: 'p.png', classes: [], labels: 1 };
+  assert.equal(q.isLabelled(guessed), false);
+  assert.deepEqual(q.progressOf([guessed, { id: 'c', name: 'c.png', classes: ['cat'], labels: 1 }]), { done: 1, total: 2 });
+  assert.deepEqual(q.visibleRows([guessed, items[0]], 'todo'), [0]);
+  const labels = [{ label: 'dog', score: 0.8, model: 'm1' }, { label: 'cat' }, { label: 'cat' }];
+  assert.equal(q.classOf(labels), 'cat');
+  assert.equal(q.classOf([labels[0]]), null);
+  assert.deepEqual(q.confirmedClasses(labels), ['cat']);
+  assert.equal(q.isPrediction({ label: 'x', model: 'm2' }), true);
+  assert.equal(q.isPrediction({ label: 'x', score: 0 }), true);
+  assert.equal(q.isPrediction({ label: 'x' }), false);
+});
+
+test('#1463: the scope selector offers all images, each task and the jobs of a task with more than one', () => {
+  const tasks = [{ id: 1, name: 'A', images: 4, jobs: [{ n: 1 }, { n: 2 }] }, { id: 2, name: 'B', images: 3, jobs: [{ n: 1 }] }, { id: 3, name: 'C', images: 0, jobs: [] }];
+  assert.deepEqual(q.scopeChoices(tasks), [{ task: null, job: null }, { task: 1, job: null }, { task: 1, job: 1 }, { task: 1, job: 2 }, { task: 2, job: null }]);
+  assert.deepEqual(['', '2', '2.3'].map((k) => q.scopeKey(q.scopeOfKey(k))), ['', '2', '2.3']);
+  assert.equal(q.withScope('http://x/projects/5/annotate?task=1&job=2&image=ab#z', { task: 2, job: null }), '/projects/5/annotate?task=2#z');
+  assert.equal(q.withScope('http://x/projects/5/annotate?task=1&image=ab', { task: null, job: null }), '/projects/5/annotate');
 });
 
 test('#1419: the filter keeps the places of the images with or without labels', () => {

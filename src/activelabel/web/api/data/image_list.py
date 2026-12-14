@@ -21,7 +21,7 @@ from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images import filters
 from activelabel.images.manifest import ImageRecord
-from activelabel.labels.model import AnnotationSet, image_values, load_annotations_readonly
+from activelabel.labels.model import AnnotationSet, image_values, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, bad_request
@@ -226,7 +226,8 @@ def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = ST
 
     ``issue`` is one flag (blurry, dark, ...), several separated by commas (any of them) or ``any`` for every
     image with at least one flag. In a classification project every item also has ``classes``: the class names
-    of its ground truth; in a regression project it has ``values``: its number per target
+    of its ground truth (a pre-annotation
+    waiting for review is not one); in a regression project it has ``values``: its number per target
     (``{target: value}``).
 
     With ``task`` the items are in task order; ``job`` (1-based) needs ``task``. ``dataset`` keeps the
@@ -495,7 +496,10 @@ def _page_items(
     for record in page:
         item = _image_item(record, counts.get(record.id, 0))
         if classified and annotations:
-            item["classes"] = sorted({lb.label for lb in annotations.images.get(record.id, [])})
+            confirmed = (lb for lb in annotations.images.get(record.id, []) if not is_preannotation(lb))
+            item["classes"] = sorted(
+                {lb.label for lb in confirmed}
+            )  # a model's guess waits for review (#1463)
         if record.id in ranks.scores:
             item["uniqueness"] = ranks.scores[record.id]
         if measured and annotations:  # the values, and the predicted ones waiting for review (#712)
