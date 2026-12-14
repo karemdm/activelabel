@@ -69,7 +69,7 @@ function nextImagesBlockStage1(fm) {
   fm.data = null;
   fm.result = null;
   fm.busy = false;
-  fm.form = { run: null, strategy: '', diversity: 'kcenter', count: '', emptyShare: 0 };
+  fm.form = { run: null, strategy: '', diversity: 'none', count: '', emptyShare: 0 };
   draw(fm);
 }
 
@@ -93,10 +93,27 @@ async function load(fm) {
   if (fm.form.run == null && fm.data.runs.length && !fm.form.touched) fm.form.run = fm.data.runs[0].number;
   const run = runOf(fm);
   if (run && !run.strategies.includes(fm.form.strategy)) fm.form.strategy = run.strategies[0] || '';
-  if (!fm.data.embeddings) fm.form.diversity = 'none';
-  else if (fm.form.diversity === 'none' && !fm.form.touched) fm.form.diversity = 'kcenter';
+  fm.form.diversity = pickDiversity(fm);
   if (!fm.form.count) fm.form.count = String(fm.data.default_count);
   draw(fm);
+}
+/** Whether a diversity method can be used with the similarity map the project has: `typical` needs its clusters,
+ *  the others its embeddings, and `none` a run to rank by. */
+function usable(fm, method) {
+  if (method === 'none') return fm.form.run != null;
+  return method === 'typical' ? !!fm.data.clusters : !!fm.data.embeddings;
+}
+/** The diversity to show: the one chosen if it can be used, else the best the map allows (typical per cluster, then
+ *  k-center, then none). */
+function pickDiversity(fm) {
+  if (fm.form.diversityTouched && usable(fm, fm.form.diversity)) return fm.form.diversity;
+  return ['typical', 'kcenter'].find((m) => usable(fm, m)) || 'none';
+}
+/** The help under the diversity: of the method chosen, and why `typical` or the whole group is off, with the link to the map. */
+function diversityHint(fm) {
+  const reason = !fm.data.embeddings ? t('al.needs_map') : !fm.data.clusters ? t('al.needs_clusters') : '';
+  return el('span', null, fm.data.embeddings ? tr(`al.method_help.${fm.form.diversity}`, '') : '', reason ? ` ${reason} ` : '',
+    reason ? el('a', { href: '#curation/map', id: 'al-go-map' }, t('al.go_map')) : null);
 }
 /** What keeps the suggestion from running, or null. */
 function blocker(fm) {
@@ -117,7 +134,7 @@ async function suggest(fm) {
     fm.result.choice = { run: fm.form.run, strategy: fm.result.strategy, diversity: fm.form.diversity, ...(fm.result.empty_share > 0 ? { empty_share: fm.result.empty_share } : {}) };
     fm.live.textContent = tn('al.result', fm.result.items.length, { pool: num(fm.result.pool) });
   } catch (err) {
-    toastError(err);
+    if (err.code === 'similarity_map_needed') { toast(t('al.needs_clusters_error'), 'error', 8000); load(fm); } else toastError(err);
   }
   fm.busy = false;
   draw(fm);
@@ -182,8 +199,8 @@ function formNode(fm) {
     ? el('select', { id: 'al-strategy', class: 'tr-select', 'aria-describedby': 'al-strategy-hint', onchange: (e) => { fm.form.strategy = e.target.value; fm.result = null; draw(fm); } },
       ...run.strategies.map((s) => el('option', { value: s, selected: s === fm.form.strategy }, tr(`al.strategy.${s}`, s))))
     : null;
-  const methodSel = el('select', { id: 'al-diversity', class: 'tr-select', 'aria-describedby': 'al-diversity-hint', onchange: (e) => { fm.form.touched = true; fm.form.diversity = e.target.value; fm.result = null; draw(fm); } },
-    ...fm.data.methods.map((m) => el('option', { value: m, selected: m === fm.form.diversity, disabled: m !== 'none' ? !fm.data.embeddings : fm.form.run == null }, tr(`al.method.${m}`, m))));
+  const methodSel = el('select', { id: 'al-diversity', class: 'tr-select', 'aria-describedby': 'al-diversity-hint', onchange: (e) => { fm.form.diversityTouched = true; fm.form.diversity = e.target.value; fm.result = null; draw(fm); } },
+    ...fm.data.methods.map((m) => el('option', { value: m, selected: m === fm.form.diversity, disabled: !usable(fm, m) }, tr(`al.method.${m}`, m))));
   const emptySel = hasObjects(fm)
     ? el('select', { id: 'al-empty', class: 'tr-select', 'aria-describedby': 'al-empty-hint', onchange: (e) => { fm.form.emptyShare = Number(e.target.value); fm.result = null; draw(fm); } },
       ...EMPTY_SHARES.map((s) => el('option', { value: String(s), selected: s === fm.form.emptyShare },
@@ -197,7 +214,7 @@ function formNode(fm) {
     el('div', { class: 'pre-form al-form' },
       field('al-run', t('al.run'), runSel, runHint),
       strategySel ? field('al-strategy', t('al.strategy'), strategySel, tr(`al.strategy_help.${fm.form.strategy}`, '')) : null,
-      field('al-diversity', t('al.diversity'), methodSel, fm.data.embeddings ? tr(`al.method_help.${fm.form.diversity}`, '') : t('al.needs_map')),
+      field('al-diversity', t('al.diversity'), methodSel, diversityHint(fm)),
       emptySel ? field('al-empty', t('al.empty_share'), emptySel, t('al.empty_share_help')) : null,
       field('al-count', t('al.count'), countInput, null)),
     !fm.data.runs.length ? el('p', { class: 'hint' }, el('button', { type: 'button', class: 'pre-reset', onclick: fm.ways.preannotate }, t('al.go_preannotate'))) : null,

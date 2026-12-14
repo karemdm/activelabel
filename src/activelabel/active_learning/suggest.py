@@ -126,6 +126,25 @@ def map_groups(project_dir: Path) -> dict[str, int] | None:
     return {i: int(g) for i, g in zip(ids, group, strict=True)}
 
 
+def default_method(project_dir: Path, run: int | None) -> str:
+    """The diversity method to use when the caller named none.
+
+    Args:
+        project_dir: Folder of the project.
+        run: The pre-annotation run chosen, or None (diversity only).
+
+    Returns:
+        ``typical`` when the similarity map has clusters, ``kcenter`` when it has only embeddings, else
+        ``none`` with a run (uncertainty alone) and ``kcenter`` without one (the request then asks for the
+        map).
+    """
+    if map_groups(project_dir) is not None:
+        return "typical"
+    if embeddings(project_dir) is not None or run is None:
+        return "kcenter"
+    return "none"
+
+
 def check_choice(kind: str | None, strategy: str, method: str, count: int, empty_share: float = 0.0) -> None:
     """Refuse a strategy, diversity method, batch size or empty share that does not fit.
 

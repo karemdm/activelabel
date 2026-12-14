@@ -185,3 +185,52 @@ test('#1098: the intro and the run line agree with the number of images without 
   assert.ok(made.node.textContent.includes('of the 1 image without annotations'));
   made.node.remove();
 });
+
+test('with clusters on the map typical per cluster is the default, and the user choice is kept', async () => {
+  const made = block();
+  const overview = { ...OVERVIEW, clusters: true, methods: ['typical', 'kcenter', 'clusters', 'none'] };
+  const asked = await withApi({ '/active-learning': overview, '/active-learning/suggest': SUGGESTION }, async () => {
+    await made.load();
+    const select = made.node.querySelector('#al-diversity');
+    assert.equal(select.value, 'typical');
+    assert.equal(select.querySelector('option[value="typical"]').textContent, 'Typical per cluster');
+    assert.equal(made.node.querySelector('#al-go-map'), null);
+    select.value = 'clusters';
+    select.dispatchEvent(new window.Event('change'));
+    await made.load();
+    assert.equal(made.node.querySelector('#al-diversity').value, 'clusters');
+  });
+  assert.ok(asked.length > 0);
+  made.node.remove();
+});
+
+test('without clusters typical is off with a reason and a link to the map, and k-center stays selected', async () => {
+  const made = block();
+  const overview = { ...OVERVIEW, clusters: false, methods: ['typical', 'kcenter', 'clusters', 'none'] };
+  await withApi({ '/active-learning': overview }, () => made.load());
+  const select = made.node.querySelector('#al-diversity');
+  assert.equal(select.value, 'kcenter');
+  assert.ok(select.querySelector('option[value="typical"]').disabled);
+  assert.ok(made.node.querySelector('#al-diversity-hint').textContent.includes(EN['al.needs_clusters']));
+  assert.equal(made.node.querySelector('#al-go-map').getAttribute('href'), '#curation/map');
+  made.node.remove();
+});
+
+test('a suggestion refused for the missing map says so and reloads', async () => {
+  const made = block();
+  const overview = { ...OVERVIEW, clusters: true, methods: ['typical', 'kcenter', 'clusters', 'none'] };
+  const real = globalThis.fetch;
+  await withApi({ '/active-learning': overview }, () => made.load());
+  globalThis.fetch = async (url, opts) => {
+    const method = (opts && opts.method) || 'GET';
+    if (method === 'POST') return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'similarity_map_needed', message: 'x' }) };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ...overview, clusters: false }) };
+  };
+  try {
+    made.node.querySelector('#al-suggest').click();
+    await tick(); await tick(); await tick();
+  } finally { globalThis.fetch = real; }
+  assert.equal(made.node.querySelector('#al-diversity').value, 'kcenter');
+  assert.ok(made.node.querySelector('#al-diversity-hint').textContent.includes(EN['al.needs_clusters']));
+  made.node.remove();
+});
