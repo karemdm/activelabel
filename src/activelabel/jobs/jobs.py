@@ -68,6 +68,26 @@ def readable_error(exc: BaseException) -> str:
     return message or "The activity failed (no details were given)."
 
 
+def failure_fields(exc: BaseException) -> dict[str, Any]:
+    """The fields that tell people why a job failed.
+
+    They are the readable text and, when the exception has them, the code and values the interface translates
+    (the same ones a failed :class:`Job` keeps).
+
+    Args:
+        exc: the exception that ended the job.
+
+    Returns:
+        ``{"error", "error_code", "error_params"}``.
+    """
+    code, params = getattr(exc, "code", ""), getattr(exc, "params", {})
+    return {
+        "error": readable_error(exc),
+        "error_code": code if isinstance(code, str) else "",
+        "error_params": dict(params) if isinstance(params, dict) else {},
+    }
+
+
 class Cancelled(Exception):
     """The job was cancelled by the user."""
 
@@ -292,10 +312,12 @@ class JobManager:
             job.status = CANCELLED
         except Exception as exc:  # noqa: BLE001 - shown to the user, the service keeps running
             LOG.error("Job %s (%s) failed: %s", job.id, job.kind, traceback.format_exc(limit=5))
-            job.error = readable_error(exc)
-            code, params = getattr(exc, "code", ""), getattr(exc, "params", {})
-            job.error_code = code if isinstance(code, str) else ""
-            job.error_params = dict(params) if isinstance(params, dict) else {}
+            failure = failure_fields(exc)
+            job.error, job.error_code, job.error_params = (
+                failure["error"],
+                failure["error_code"],
+                failure["error_params"],
+            )
             job.result = {}
             job.finished = now()
             job.status = FAILED  # last: a reader that sees FAILED finds the error and the traceback

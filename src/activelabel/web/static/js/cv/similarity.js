@@ -2,7 +2,7 @@
 /* The similarity map of the Curation step: embeddings of the images (a small network in the training environment),
  * a 2-D map where similar images sit together, and groups of similar images. The same map opens in the FiftyOne
  * App (Embeddings panel). */
-import { api } from '../shell/api.js';
+import { api, jobFailure } from '../shell/api.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, parseNumber, t, tn, tr } from '../shell/i18n.js';
@@ -30,16 +30,21 @@ export function statusText(state) {
     if (state.phase === 'embedding' && state.total) return t('sim.embedding', { done: num(state.done || 0), total: num(state.total) });
     return tr(`sim.phase.${state.phase || 'environment'}`, t('sim.phase.environment'));
   }
-  if (state.status === 'failed') return t('sim.failed', { error: state.error === 'interrupted' ? t('sim.interrupted') : state.error || '' });
+  if (state.status === 'failed') return t('sim.failed', { error: failureText(state) });
   if (state.status === 'cancelled') return t('sim.cancelled');
   return '';
+}
+
+/** Why a computation failed, in the language of the interface (by the error code, else the text the server wrote). */
+function failureText(state) {
+  return state.error === 'interrupted' ? t('sim.interrupted') : jobFailure(state) || '';
 }
 
 /** The line that says where a regrouping is. */
 export function clusterStatusText(state) {
   if (state.status === 'queued') return t('sim.cluster.queued');
   if (state.status === 'running') return t('sim.cluster.running');
-  if (state.status === 'failed') return t('sim.cluster.failed', { error: state.error === 'interrupted' ? t('sim.interrupted') : state.error || '' });
+  if (state.status === 'failed') return t('sim.cluster.failed', { error: failureText(state) });
   if (state.status === 'cancelled') return t('sim.cluster.cancelled');
   return '';
 }
