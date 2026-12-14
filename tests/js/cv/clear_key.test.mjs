@@ -42,3 +42,12 @@ test('Esc typed in a field leaves the selection alone', () => {
   s.esc(s.field);
   assert.equal(s.grid.selected.size, 2);
 });
+
+test('Esc with the focus on a checkbox still clears the selection (#1359)', () => {
+  const s = setup({ on: false });
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  s.button.before(box);
+  s.esc(box);
+  assert.equal(s.grid.selected.size, 0);
+});
