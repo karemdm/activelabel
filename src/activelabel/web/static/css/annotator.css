@@ -1,0 +1,80 @@
+/* The full-screen annotator (#1419): its own top bar of 48 px, no sidebar. Wide: queue 200 · canvas · panel 300;
+   medium: the queue opens over the canvas and the panel is 280; phone: the canvas takes 55dvh, the classes are a grid
+   of 44 px buttons and a bottom bar of 56 px has previous and next. The canvas is dark in both themes. */
+.annot { display: grid; grid-template-rows: 48px auto minmax(0, 1fr) auto; height: 100dvh; overflow: hidden; background: var(--bg-canvas); }
+.annot-top { grid-row: 1; }
+.annot-notice { grid-row: 2; }
+.annot-body { grid-row: 3; }
+.annot-bottom { grid-row: 4; }
+.annot-boot, .annot-message { grid-row: 1 / -1; padding: var(--space-5); }
+.annot-message { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+
+.annot-top { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3); background: var(--bg-surface); border-bottom: 1px solid var(--border-default); min-width: 0; }
+.annot-back { color: var(--text-primary); text-decoration: none; white-space: nowrap; font-size: var(--text-sm); }
+.annot-back:hover { text-decoration: underline; }
+.annot-crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--text-secondary); }
+.annot-project { color: var(--text-primary); font-weight: 600; }
+.annot-progress { display: flex; align-items: center; gap: var(--space-2); margin-inline: auto; font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.annot-bar .progress { width: 160px; height: 6px; background: var(--bg-sunken); border-radius: var(--radius-full); overflow: hidden; }
+.annot-bar .progress-fill { height: 100%; background: var(--accent); }
+.annot-top-end { display: flex; align-items: center; gap: var(--space-2); }
+.annot-save { font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
+.annot-save.is-saved::before { content: "✓ "; color: var(--success); }
+.annot-save.is-failed, .annot-save.is-conflict { color: var(--danger-text); }
+
+.annot-notice { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--warning-soft); color: var(--warning-text); border-bottom: 1px solid var(--border-default); font-size: var(--text-sm); }
+
+.annot-body { display: grid; grid-template-columns: 200px minmax(0, 1fr) 300px; min-height: 0; }
+.annot-body:has(.annot-queue[hidden]) { grid-template-columns: minmax(0, 1fr) 300px; }
+
+.annot-queue { display: flex; flex-direction: column; min-height: 0; background: var(--bg-surface); border-right: 1px solid var(--border-default); }
+.annot-filter { margin: var(--space-2); }
+.annot-rows { list-style: none; margin: 0; padding: 0 0 var(--space-2); overflow-y: auto; min-height: 0; }
+.annot-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 8px; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 0; background: transparent; color: var(--text-primary); text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
+.annot-row:hover { background: var(--bg-hover); }
+.annot-row.is-current { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+.annot-row img { width: 56px; height: 42px; object-fit: cover; border-radius: var(--radius-xs); background: var(--bg-media); }
+.annot-dot { width: 8px; height: 8px; border-radius: var(--radius-full); border: 1px solid var(--text-tertiary); }
+.annot-dot.is-done { background: var(--success); border-color: var(--success); }
+.annot-dot.is-failed { background: var(--danger); border-color: var(--danger); }
+
+.annot-stage { position: relative; min-height: 0; min-width: 0; background: var(--gray-900); }
+.annot-stage .canvas { background: var(--gray-900); }
+.annot-meta, .annot-tag { position: absolute; left: var(--space-3); pointer-events: none; color: var(--gray-0); text-shadow: 0 1px 2px var(--bg-overlay); }
+.annot-meta { top: var(--space-2); font-size: var(--text-xs); }
+.annot-tag { top: calc(var(--space-2) + 20px); padding: 2px var(--space-2); border-radius: var(--radius-xs); background: var(--bg-overlay); font-size: var(--text-sm); font-weight: 600; }
+.annot-tag.is-empty { font-weight: 400; font-style: italic; }
+.annot-float { position: absolute; left: 50%; bottom: var(--space-3); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.annot-float-pos, .annot-float-zoom { min-width: 3.5rem; text-align: center; }
+.annot-float-sep { width: 1px; align-self: stretch; margin: 0 var(--space-1); background: var(--border-subtle); }
+
+.annot-panel { display: flex; flex-direction: column; min-height: 0; background: var(--bg-surface); border-left: 1px solid var(--border-default); }
+.annot-tabs { display: flex; border-bottom: 1px solid var(--border-subtle); }
+.annot-tab { flex: 1; height: 40px; border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.annot-tab[aria-selected="true"] { color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--accent); }
+.annot-tabpanel { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; flex: 1; padding: var(--space-3); }
+.annot-tabpanel .picker { flex: 1; }
+.annot-advance { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
+.annot-info, .annot-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-sm); }
+.annot-info dt { color: var(--text-secondary); }
+.annot-info dd, .annot-keys dd { margin: 0; overflow-wrap: anywhere; }
+.annot-keys kbd { font-family: var(--font-mono); font-size: var(--text-xs); padding: 1px var(--space-1); border: 1px solid var(--border-default); border-radius: var(--radius-xs); background: var(--bg-surface-2); }
+
+.annot-bottom { display: none; }
+
+/* medium: the queue opens over the canvas, the panel is narrower */
+@media (max-width: 1279px) {
+  .annot-body, .annot-body:has(.annot-queue[hidden]) { grid-template-columns: minmax(0, 1fr) 280px; position: relative; }
+  .annot-queue { position: absolute; z-index: 3; inset-block: 0; left: 0; width: 200px; box-shadow: var(--shadow-lg); }
+}
+/* phone: canvas on top, classes below as a grid of big buttons, previous and next at the bottom */
+@media (max-width: 767px) {
+  .annot-crumb, .annot-queue-btn, .annot-help-btn, .annot-float { display: none; }
+  .annot-bar .progress { width: 64px; }
+  .annot-body, .annot-body:has(.annot-queue[hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55dvh minmax(0, 1fr); }
+  .annot-panel { border-left: 0; border-top: 1px solid var(--border-default); }
+  .annot-tabpanel .picker-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .annot-tabpanel .picker-option { height: 44px; border: 1px solid var(--border-default); }
+  .annot-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); height: 56px; padding: var(--space-1) var(--space-3); background: var(--bg-surface); border-top: 1px solid var(--border-default); }
+  .annot-big { min-height: 44px; font-size: var(--text-lg); }
+}

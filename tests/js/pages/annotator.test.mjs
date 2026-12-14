@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/5/annotate?task=2&job=1' });
+class FakeImage { addEventListener() {} }
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, KeyboardEvent: window.KeyboardEvent,
+  history: window.history, location: window.location, localStorage: window.localStorage, Image: FakeImage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { initAnnotator, scopeName, ADVANCE_KEY } = await import('../../../src/activelabel/web/static/js/pages/annotator.js');
+
+setMessages({
+  'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
+  'annotator.save_saved': 'Saved', 'annotator.only_classification': 'Classification only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+}, 'en');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+const ITEMS = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, width: 40, height: 30, classes: [], labels: 0 }));
+
+/** A stand-in server: the project, the queue and the labels of each image (PUT checks the revision). */
+function serve(project = { id: 5, name: 'Pets', task: 'classification', classes: ['cat', 'dog'] }, items = ITEMS) {
+  const calls = [];
+  const labels = Object.fromEntries(items.map((i) => [i.id, { labels: [], revision: 'r0' }]));
+  globalThis.fetch = async (url, options = {}) => {
+    const method = options.method || 'GET';
+    calls.push(`${method} ${url}`);
+    let body = {};
+    if (url.startsWith('/api/projects/5/images?')) body = { total: items.length, items: structuredClone(items) };
+    else if (url === '/api/projects/5') body = project;
+    else if (url.endsWith('/labels')) {
+      const id = url.split('/')[5];
+      if (method === 'PUT') {
+        const sent = JSON.parse(options.body);
+        if (sent.revision !== labels[id].revision) return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'labels_changed', detail: 'changed' }) };
+        labels[id] = { labels: sent.labels, revision: `${labels[id].revision}+` };
+      }
+      body = labels[id];
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  return { calls, labels };
+}
+
+const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code.replace('Digit', ''), bubbles: true, cancelable: true, ...extra }));
+const mount = () => {
+  document.body.innerHTML = '<div id="annotator-root" data-project-id="5"></div><div id="toasts"></div>';
+  return document.getElementById('annotator-root');
+};
+
+test('#1419: the queue name says the task and the job', () => {
+  assert.equal(scopeName({ task: null, job: null }), 'All images');
+  assert.equal(scopeName({ task: 2, job: null }), 'Task 2');
+  assert.equal(scopeName({ task: 2, job: 3 }), 'Task 2 · Job 3');
+});
+
+test('#1419: a number key saves the class through PUT with the revision, the progress follows and the next image opens', async () => {
+  localStorage.removeItem(ADVANCE_KEY);
+  const server = serve();
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.ok(server.calls.includes('GET /api/projects/5/images?status=active&limit=500&offset=0&task=2&job=1'));
+  assert.match(root.querySelector('.annot-progress').textContent, /1 \/ 3.*0 labeled/);
+  press('Digit2');
+  await settle();
+  assert.deepEqual(server.labels.a, { labels: [{ label: 'dog' }], revision: 'r0+' });
+  assert.ok(server.calls.some((c) => c.startsWith('PUT /api/projects/5/images/a/labels')));
+  assert.match(root.querySelector('.annot-progress').textContent, /2 \/ 3.*1 labeled/);
+  assert.equal(root.querySelector('.annot-save').textContent, 'Saved');
+  assert.match(location.search, /image=b/);
+  assert.equal(server.calls.filter((c) => c.includes('cvat')).length, 0, 'nothing goes to CVAT');
+  press('ArrowLeft');
+  await settle();
+  assert.match(root.querySelector('.annot-tag').textContent, /dog/);
+  press('KeyZ', { ctrlKey: true, key: 'z' });
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [], 'Undo puts the labels back');
+  assert.match(root.querySelector('.annot-progress').textContent, /0 labeled/);
+  screen.keys.destroy();
+});
+
+test('#1419: a revision conflict shows the notice and overwrites nothing', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const server = serve();
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  server.labels.a = { labels: [{ label: 'cat' }], revision: 'other' };
+  press('Digit2');
+  await settle();
+  assert.equal(root.querySelector('.annot-notice').hidden, false);
+  assert.deepEqual(server.labels.a.labels, [{ label: 'cat' }]);
+  root.querySelector('.annot-reload').click();
+  await settle();
+  assert.equal(root.querySelector('.annot-notice').hidden, true);
+  assert.match(root.querySelector('.annot-tag').textContent, /cat/);
+  screen.keys.destroy();
+});
+
+test('#1419: another project type and an empty queue get a message with the way back', async () => {
+  serve({ id: 5, name: 'Boxes', task: 'detection', classes: ['car'] });
+  let root = mount();
+  await initAnnotator();
+  assert.match(root.textContent, /Classification only\./);
+  assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5#images');
+  serve(undefined, []);
+  root = mount();
+  await initAnnotator();
+  assert.match(root.textContent, /This queue has no images\./);
+});

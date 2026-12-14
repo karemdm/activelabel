@@ -7,7 +7,8 @@ const { writePng } = require('./png');
 
 // The keyboard paths of a project (#853): the steps with Tab and Enter, the tabs of a step with the arrow keys, a
 // dialog that gives the focus back when it closes, the image window with the arrows and Esc, and a phone-sized
-// window in the dark theme. Each test makes its own data through the API, so none depends on another.
+// window in the dark theme, and the full-screen annotator (#1419) labelling a task with the number keys only and
+// zooming with the wheel. Each test makes its own data through the API, so none depends on another.
 
 /** Collects the page's uncaught errors and console errors. */
 function watchErrors(page) {
@@ -33,6 +34,22 @@ async function makeProject(request, label, count) {
     expect(sent.ok()).toBeTruthy();
   }
   return { id, url: `/projects/${id}` };
+}
+
+/** A classification project with `count` images in one task; returns the project and task ids. */
+async function makeTask(request, label, count) {
+  const made = await request.post('/api/projects', { data: { name: `${label} ${Date.now()}`, task: 'classification', classes: ['a', 'b'] } });
+  expect(made.ok()).toBeTruthy();
+  const { id } = await made.json();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'activelabel-e2e-annotator-'));
+  const form = new FormData();
+  for (let n = 1; n <= count; n += 1) {
+    const file = writePng(path.join(dir, `ann${n}.png`), n);
+    form.append('files', new Blob([fs.readFileSync(file)], { type: 'image/png' }), `ann${n}.png`);
+  }
+  const sent = await request.post(`/api/projects/${id}/images`, { multipart: form });
+  expect(sent.ok()).toBeTruthy();
+  return { id, task: (await sent.json()).task };
 }
 
 test.describe('keyboard', () => {
@@ -119,6 +136,37 @@ test.describe('keyboard', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog.lightbox[open]')).toHaveCount(0);
     await expect(thumbs.first()).toBeFocused();
+  });
+
+  test('the annotator labels a task of five images with the number keys only, zooms with the wheel and shows a revision conflict', async ({ page, request }) => {
+    const { id, task } = await makeTask(request, 'Keys annotator', 5);
+    await page.goto(`/projects/${id}/annotate?task=${task}`);
+    const progress = page.locator('.annot-progress');
+    await expect(progress).toContainText(/1 \/ 5.*0 anotadas?/);
+    const zoom = page.locator('.annot-float-zoom');
+    await expect(zoom).toHaveText('100%');
+    await page.locator('.annot-stage .canvas').hover();
+    await page.mouse.wheel(0, -400);
+    await expect(zoom).not.toHaveText('100%');
+    await page.keyboard.press('f');
+    await expect(zoom).toHaveText('100%');
+    for (const key of ['Digit1', 'Digit2', 'Digit1', 'Digit2', 'Digit1']) await page.keyboard.press(key);
+    await expect(progress).toContainText('5 anotadas');
+    await expect(page.locator('.annot-save')).toHaveText('Salvo');
+    const listed = await (await request.get(`/api/projects/${id}/images?task=${task}`)).json();
+    expect(listed.items.map((i) => i.classes)).toEqual([['a'], ['b'], ['a'], ['b'], ['a']]);
+    /* the last image changes somewhere else: a new class from here is refused and nothing is overwritten */
+    const last = listed.items[4].id;
+    const read = await (await request.get(`/api/projects/${id}/images/${last}/labels`)).json();
+    const put = await request.put(`/api/projects/${id}/images/${last}/labels`, { data: { labels: [{ label: 'b' }], revision: read.revision } });
+    expect(put.ok()).toBeTruthy();
+    await page.keyboard.press('Digit1');
+    const notice = page.locator('.annot-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('Esta imagem mudou em outro lugar.');
+    await notice.getByRole('button', { name: 'Recarregar a imagem' }).click();
+    await expect(notice).toBeHidden();
+    await expect(page.locator('.annot-tag')).toHaveText('b');
   });
 
   test('a phone-sized window in the dark theme has no horizontal scroll on the project and the image window', async ({ page, request }) => {

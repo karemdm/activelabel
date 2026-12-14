@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t('annotator.title') }} · {{ t('app.name') }}</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('al-theme');
+        if (saved === 'light' || saved === 'dark') { document.documentElement.dataset.theme = saved; }
+      } catch (e) { /* storage blocked: follow the system theme */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/tokens.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/css/shell.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/css/components.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/css/dialogs.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/css/tasks.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/css/annotator.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}">
+</head>
+<body data-page="annotate">
+  <div id="annotator-root" class="annot" data-project-id="{{ project_id }}" aria-busy="true">
+    <p class="annot-boot muted">{{ t('common.loading') }}</p>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script>window.I18N = {{ messages|tojson }}; window.AL = {{ vl|tojson }};</script>
+  <script type="importmap">{{ import_map|tojson }}</script>
+  <script type="module" src="/static/js/pages/annotator.js?v={{ asset_version }}"></script>
+</body>
+</html>
