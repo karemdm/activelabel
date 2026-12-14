@@ -92,7 +92,7 @@ async function openEditDialog(project, sent) {
   };
   initProject();
   await new Promise((resolve) => setTimeout(resolve, 80));
-  const edit = [...root.querySelectorAll('.project-head-actions .btn')].find((b) => b.textContent === 'Edit');
+  const edit = root.querySelector('[data-act="edit-project"]');
   edit.click();
   return { root, restore: () => { globalThis.fetch = real; root.remove(); document.querySelectorAll('dialog').forEach((d) => d.remove()); if (page) page.id = 'project-root'; } };
 }
@@ -201,8 +201,8 @@ test('#817: the header has no Delete button; Delete is in the danger zone of the
   const project = { id: 22, name: 'Birds', description: '', task: 'detection', classes: ['bird'] };
   const { root, restore } = await openEditDialog(project, []);
   try {
-    assert.equal(root.querySelector('.project-head-actions [data-act="delete-project"]'), null);
-    assert.ok(![...root.querySelectorAll('.project-head .btn')].some((b) => b.textContent === 'Delete'));
+    assert.equal(root.querySelector('.step-head [data-act="delete-project"]'), null);
+    assert.ok(![...root.querySelectorAll('.step-head .btn, .sidebar .side-link')].some((b) => b.textContent === 'Delete'));
     const dialog = document.querySelector('dialog[aria-label="Edit"]');
     assert.equal(dialog.querySelector('.danger-zone h3').textContent, 'Danger zone');
     dialog.querySelector('.danger-zone [data-act="delete-project"]').click();

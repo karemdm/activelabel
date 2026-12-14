@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, localStorage: window.localStorage, CustomEvent: window.CustomEvent })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { RECENT_KEY, recentIds, rememberProject, switcherItems, switchHref, projectSwitcher } =
+  await import('../../../src/activelabel/web/static/js/shell/project_switcher.js');
+
+setMessages({ 'switcher.label': 'Switch project', 'switcher.search': 'Search projects', 'switcher.recent': 'Recent projects', 'switcher.all': 'All projects', 'search.none': 'Nothing found' }, 'en');
+
+const PROJECTS = ['Cats', 'Dogs', 'Birds', 'Fish', 'Horses', 'Lions', 'Catfish'].map((name, i) => ({ id: i + 1, name, task: 'detection', counts: { active: 10 * i } }));
+
+test('the recent projects keep the last five, newest first, without repeats', () => {
+  localStorage.removeItem(RECENT_KEY);
+  [1, 2, 3, 4, 5, 6, 2].forEach(rememberProject);
+  assert.deepEqual(recentIds(), ['2', '6', '5', '4', '3']);
+  localStorage.setItem(RECENT_KEY, 'not json');
+  assert.deepEqual(recentIds(), [], 'a broken value is ignored');
+});
+
+test('without a search the popover lists the recent ones; with one, the names that have it, the starts first', () => {
+  assert.deepEqual(switcherItems(PROJECTS, '', ['3', '1', '99']).map((p) => p.name), ['Birds', 'Cats']);
+  assert.equal(switcherItems(PROJECTS, '', []).length, 5, 'nothing stored: the first five');
+  assert.deepEqual(switcherItems(PROJECTS, 'cat', []).map((p) => p.name), ['Cats', 'Catfish']);
+  assert.deepEqual(switcherItems(PROJECTS, 'ISH', []).map((p) => p.name), ['Fish', 'Catfish']);
+});
+
+test('a project opens on the same step; an unknown step opens the overview', () => {
+  assert.equal(switchHref(4, 'training', ['overview', 'training']), '/projects/4#training');
+  assert.equal(switchHref(4, 'explore', ['overview', 'training']), '/projects/4');
+  assert.equal(switchHref(4, null, ['training']), '/projects/4');
+});
+
+test('the switcher shows the name, a skeleton while it is read, and opens a popover and Esc closes it', async () => {
+  const loading = projectSwitcher({ projectId: '1', name: '', step: null, steps: [] });
+  assert.ok(loading.querySelector('.crumb-skeleton'));
+  const node = projectSwitcher({ projectId: '1', name: 'Cats', step: 'training', steps: ['training'] });
+  document.body.append(node);
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(PROJECTS) });
+  const button = node.querySelector('button');
+  assert.equal(button.textContent, 'Cats');
+  assert.equal(button.getAttribute('aria-expanded'), 'false');
+  button.click();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(node.querySelector('.switch-panel').hidden, false);
+  assert.equal(button.getAttribute('aria-expanded'), 'true');
+  assert.ok(node.querySelectorAll('[role="option"]').length >= 1);
+  assert.equal(node.querySelector('.switch-all').getAttribute('href'), '/');
+  node.querySelector('input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(node.querySelector('.switch-panel').hidden, true, 'Esc closes it');
+});

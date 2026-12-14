@@ -14,7 +14,7 @@ import { nameErrorParams } from './shell/api.js';
 import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/names.js';
 import { initProject } from './cv/project.js';
-import { STEPS } from './cv/stepper.js';
+import { OVERVIEW, STEPS } from './cv/stepper.js';
 import { initQueue } from './cv/queue.js';
 import { initActivity } from './pages/activity.js';
 import { initProjects } from './pages/projects.js';
@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const page = document.body.dataset.page;
   const root = document.getElementById('project-root');
   const projectId = root ? root.dataset.projectId : '';
-  setCrumbs(crumbsFor(page, { projectId }));
+  setCrumbs(crumbsFor(page, { projectId, steps: [OVERVIEW, ...STEPS] }));
   initSearch({ projectId, steps: STEPS, taskLabel: taskName });
   if (page === 'projects') initProjects();
   else if (page === 'new') initNew();

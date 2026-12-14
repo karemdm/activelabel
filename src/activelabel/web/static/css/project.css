@@ -1,17 +1,38 @@
 /* The project page.
    The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
 /* ---- project page ---- */
-.project-head { display: flex; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-4); }
-.project-head-main { min-width: 0; flex: 1 1 320px; }
-.project-title-row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-.project-title-row h1 { margin: 0; overflow-wrap: anywhere; }
+/* the header of a step: one line of 32 px with the title, the type and the tools; the primary action of the step
+   is at the right (.step-primary) */
+.step-head { margin-bottom: var(--space-3); }
+.step-title-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-height: 32px; }
+.step-title-row h1 { margin: 0; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.step-primary { margin-left: auto; display: flex; gap: var(--space-2); }
+.step-primary:empty { display: none; }
+.side-project .step-settings { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
+/* the project switcher of the breadcrumb (#1381) */
+.crumbs li.crumb-switch { overflow: visible; max-width: none; }
+.proj-switch { position: relative; display: inline-flex; }
+.crumb-switch-btn { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 280px; height: 30px; padding: 0 var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
+.crumb-switch-btn:hover { background: var(--bg-hover); }
+.crumb-switch-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb-skeleton { display: block; width: 120px; height: 12px; border-radius: var(--radius-xs); background: var(--bg-surface-2); }
+.switch-panel { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: var(--z-dialog); width: min(320px, calc(100vw - 2rem)); padding: var(--space-2); box-shadow: var(--shadow-lg); }
+.switch-panel[hidden] { display: none; }
+.switch-input { width: 100%; margin-bottom: var(--space-1); }
+.switch-list { margin: 0; padding: 0; max-height: 50vh; overflow: auto; }
+.switch-opt { display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-2); border-radius: var(--radius-sm); cursor: pointer; color: var(--text-primary); font-size: var(--text-sm); }
+.switch-opt[aria-selected="true"] { background: var(--bg-hover); }
+.switch-opt .icon { flex: none; color: var(--text-secondary); }
+.switch-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switch-opt-count { color: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+.switch-empty { padding: var(--space-2); margin: 0; }
+.switch-all { display: block; margin-top: var(--space-1); padding: var(--space-2); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); }
 .class-line { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); min-width: 0; }
 .class-line-label { flex: none; }
 .class-line-chips { display: flex; flex-wrap: nowrap; gap: var(--space-1); overflow: hidden; min-width: 0; flex: 0 1 auto; }
 .class-line-chips.overflowing { /* the mask reads only the alpha: any opaque colour */ -webkit-mask-image: linear-gradient(to right, var(--mark-ink) calc(100% - 2rem), transparent); mask-image: linear-gradient(to right, var(--mark-ink) calc(100% - 2rem), transparent); }
 .class-line-chips .chip { flex: none; white-space: nowrap; }
 .class-line .btn { flex: none; }
-.project-head-actions { display: flex; gap: var(--space-2); align-items: flex-start; flex-wrap: wrap; justify-content: flex-end; }
 
 /* project: the steps live in the sidebar (#860), in two groups (data | model). Markers keep the state in the
    shape, never only in the colour (and in hidden text for screen readers): to do = number in an outline;
@@ -20,9 +41,6 @@
 .project-body { margin-top: var(--space-4); }
 .side-project:empty { display: none; }
 .side-project { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--shell-border); }
-.side-proj { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); padding: 0 var(--space-2); color: var(--shell-on-active); font-weight: var(--weight-semibold); font-size: var(--text-sm); }
-.side-proj-mark { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--task, var(--shell-accent)); }
-.side-proj-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stepper { position: relative; display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; }
 .step-group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .step-group-title { margin: 0 0 var(--space-1); padding: 0 var(--space-2); font-size: var(--text-2xs); line-height: 1.2; font-weight: var(--weight-semibold); letter-spacing: 0.06em; color: var(--shell-text-muted); }

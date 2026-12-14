@@ -12,6 +12,7 @@ import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';
 import { issueName, taskBadge, taskName, taskPicker } from './names.js';
 import { segModeOf, segModePicker } from './seg_mode.js';
+import { rememberProject } from '../shell/project_switcher.js';
 import { downloadPackages, packageSection } from './package_export.js';
 import { overviewPanel } from './overview.js';
 import { storageSection } from './storage.js';
@@ -27,7 +28,7 @@ import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsC
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t, tn, tr } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
-import { chipsInput, classLine, emptyState, fieldError, problemRow } from '../shell/widgets.js';
+import { chipsInput, emptyState, fieldError, problemRow } from '../shell/widgets.js';
 
 /** What changed when annotations came back: counts, per class, unknown classes, problems, examples. */
 export function diffView(projectId, diff) {
@@ -121,6 +122,8 @@ function stage1(fm) {
     jobStatus: new Map(),
     openWhenDone: new Map(),  // job id -> the tab reserved for its App (or null)
     stopPolling: () => {},   // set when the activity strip is made
+    renderHeader: () => {},  // redraws the header (set by stage2; the stepper calls it when the step changes)
+    openSettings: () => {},  // opens the settings of the project (set by stage2; the sidebar calls it)
     panels: {},
     subtabs: {},  // the tabs inside each step, by step (the address names the open one, #1054)
     weightless: new Set(),  // runs whose weights just went with a deleted model (until the list says has_weights: false)
@@ -153,7 +156,9 @@ function stage1(fm) {
 
 function stage2(fm) {
   // ---- header, stepper, panels skeleton
-  fm.headerBox = el('header', { class: 'project-head card' });
+  fm.headerBox = el('header', { class: 'step-head' });
+  fm.ctx.renderHeader = () => { if (fm.ctx.project) renderHeader(fm); };
+  fm.ctx.openSettings = () => openEdit(fm);
   /* the steps live in the sidebar (#860); a page without it (a test) keeps them above the panels */
   fm.sideSlot = document.getElementById('side-project');
   fm.stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
@@ -261,6 +266,7 @@ async function refreshProject(fm) {
   }
   fm.loadingLine.remove();
   document.title = `${fm.ctx.project.name} · ${t('app.name')}`;
+  rememberProject(fm.ctx.project.id);
   await fm.loadLinks();
   renderHeader(fm);
   fm.showTab(fm.ctx.tab);  // also opens a gated step once images arrive
@@ -285,19 +291,17 @@ function renderHeader(fm) {
   const p = fm.ctx.project;
   /* the page takes the colour of the task type of the project (app.css: data-task, #621) */
   document.documentElement.dataset.task = p.task;
+  /* one line: the title of the step, the type and the tools of the project; the primary action of the step goes
+     in `.step-primary`, at the right. The classes, the description and Edit are not here (the overview and the
+     settings have them). */
   fill(fm.headerBox,
-    el('div', { class: 'project-head-main' },
-      el('div', { class: 'project-title-row' },
-        el('h1', null, p.name),
-        el('span', { class: 'project-id' }, `#${p.id}`),
-        taskBadge(p.task, segModeOf(p)),
-        fm.ctx.links.length ? fm.ctx.links.map(linkBadge) : originBadge(p.origin)),
-      p.description ? el('p', { class: 'muted' }, p.description) : null,
-      (p.classes || []).length ? classLine(p.classes, p.task) : null,
-      /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
-      editedNotice(fm.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(fm) })),
-    el('div', { class: 'project-head-actions' },
-      el('button', { type: 'button', class: 'btn', 'data-act': 'edit-project', onclick: () => openEdit(fm) }, t('project.edit'))));
+    el('div', { class: 'step-title-row' },
+      el('h1', { title: p.description || null }, t(`step.${fm.ctx.tab}`)),
+      taskBadge(p.task, segModeOf(p)),
+      fm.ctx.links.length ? fm.ctx.links.map(linkBadge) : originBadge(p.origin),
+      el('div', { class: 'step-primary' })),
+    /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
+    editedNotice(fm.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(fm) }));
 }
 // ---- edit & delete
 function openEdit(fm) {

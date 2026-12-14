@@ -133,7 +133,7 @@ function hideTip(fm) {
 function showTip(fm, node) {
   if (!isCollapsed(fm) || isDrawer()) return;
   hideTip(fm);
-  const label = node.querySelector('.side-label, .side-proj-name');
+  const label = node.querySelector('.side-label');
   /* a step's title carries its name and its state ("Models · No model"); a plain link names itself */
   fm.tip.textContent = node.dataset.tip || node.getAttribute('title') || node.dataset.title || node.getAttribute('aria-label') || (label || node).textContent.trim();
   /* one tooltip at a time: the native one would show the same name again */
@@ -158,5 +158,5 @@ function set(fm, collapsed) {
   paint(fm);
 }
 function itemOf(e) {
-  return (e.target.closest ? e.target.closest('.side-link, .step, .brand, .side-proj') : null);
+  return (e.target.closest ? e.target.closest('.side-link, .step, .brand') : null);
 }

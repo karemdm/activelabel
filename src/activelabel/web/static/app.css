@@ -22,8 +22,6 @@
   .ds-table th[scope="row"], .ds-table thead th:first-child { min-width: 8rem; overflow-wrap: break-word; }
 }
 @media (max-width: 480px) {
-  /* the project buttons (Edit, Delete) share the width in two equal columns instead of wrapping to the right edge */
-  .project-head-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* a wide split table: tighter cells, so more folds fit before the table scrolls */
   .ds-table th, .ds-table td { padding-left: 0.4rem; padding-right: 0.4rem; }
   .ds-table th[scope="row"], .ds-table thead th:first-child { min-width: 5.5rem; }
