@@ -157,7 +157,6 @@ function renderStepper(fm) {
   const p = fm.ctx.project;
   const home = fm.ctx.tab === OVERVIEW;
   redraw(fm.stepper,
-    p ? el('p', { class: `side-proj task-${p.task}` }, el('span', { class: 'side-proj-mark', 'aria-hidden': 'true' }), el('span', { class: 'side-proj-name' }, p.name)) : null,
     /* the overview of the project (#861), above the two groups of steps */
     el('button', {
       type: 'button', class: `step step-overview${home ? ' current' : ''}`, 'aria-current': home ? 'page' : null,
@@ -165,7 +164,10 @@ function renderStepper(fm) {
     }, el('span', { class: 'step-num', 'aria-hidden': 'true' }, icon('grid', 12)), el('span', { class: 'step-title' }, t('step.overview'))),
     ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
       el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
-      ...steps.map(item))));
+      ...steps.map(item))),
+    /* the settings of the project (the edit window until the settings page exists): after a line, no number */
+    p && fm.ctx.openSettings ? el('div', { class: 'step-settings' },
+      el('button', { type: 'button', class: 'side-link', 'data-act': 'edit-project', onclick: fm.ctx.openSettings }, icon('gear', 18), el('span', { class: 'side-label' }, t('project.settings')))) : null);
   /* the overview shows the same states and numbers: it follows each redraw */
   const overview = fm.ctx.panels && fm.ctx.panels[OVERVIEW];
   if (fm.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
@@ -286,7 +288,8 @@ function showTab(fm, step, scrollToPanel = false) {
   if (noImages) drawGate(fm, fm.gateNode, step, t('gate.need_images'), 'images', t('gate.go_images'));
   if (noDataset) drawGate(fm, fm.gateDatasetNode, step, t('gate.need_dataset'), 'datasets', t('gate.go_datasets'));
   renderStepper(fm);
-  setCrumbs(crumbsFor('project', { projectId: fm.projectId, project: fm.ctx.project, step }));
+  setCrumbs(crumbsFor('project', { projectId: fm.projectId, project: fm.ctx.project, step, steps: [OVERVIEW, ...fm.STEPS] }));
+  if (fm.ctx.renderHeader) fm.ctx.renderHeader();  // the title of the header is the step
   if (gated) return;
   const panel = fm.ctx.panels[step];
   if (!panel.mounted) {

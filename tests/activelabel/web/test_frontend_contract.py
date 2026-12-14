@@ -228,10 +228,11 @@ def test_the_project_form_has_two_columns_and_the_cards_show_the_six_steps():
     assert "projects.steps_done" in JS and ".pc-steps span {" in CSS
 
 
-def test_the_project_header_shows_the_classes_on_one_line_with_see_all():
-    """The header keeps the classes to one line; the full list opens in a dialog."""
-    assert "classLine(p.classes, p.task)" in JS and "classes.see_all" in JS
-    assert re.search(r"\.class-line-chips\s*\{[^}]*flex-wrap: nowrap", CSS)
+def test_the_step_header_is_one_line_and_the_project_switcher_is_in_the_breadcrumb():
+    """#1381: the header is one line with the step title; the sidebar has no project name."""
+    assert "'step-head'" in JS and "project-head" not in JS and "side-proj-name" not in JS
+    assert "projectSwitcher(c.switcher)" in JS and "rememberProject(" in JS
+    assert re.search(r"\.step-title-row h1\s*\{[^}]*font-size: 20px", CSS)
 
 
 def test_split_warnings_of_the_label_checks_have_texts():

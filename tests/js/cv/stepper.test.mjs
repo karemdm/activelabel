@@ -51,7 +51,7 @@ test('without images the data steps show the card that sends the person to step 
   stepper.remove();
 });
 
-test('every step button has an accessible name, its summary for screen readers and the project name above', () => {
+test('every step button has an accessible name, its summary for screen readers and no project name (it is in the breadcrumb)', () => {
   setMessages({ 'step.images': 'Images', 'step.curation': 'Curation', 'step.state_done': 'done', 'status.not_analyzed': 'Not analyzed' }, 'en');
   const { ctx, stepper, parts } = makeStepper({ active: 3 });
   ctx.project.name = 'Cats';
@@ -61,8 +61,7 @@ test('every step button has an accessible name, its summary for screen readers a
   const curation = stepper.querySelector('.step[data-step="curation"]');
   assert.equal(curation.getAttribute('aria-label'), 'Curation');
   assert.equal(stepper.querySelector(`#${curation.getAttribute('aria-describedby')}`).textContent, 'Not analyzed');
-  assert.equal(stepper.querySelector('.side-proj-name').textContent, 'Cats');
-  assert.ok(stepper.querySelector('.side-proj').classList.contains('task-detection'));
+  assert.equal(stepper.querySelector('.side-proj'), null);
   assert.equal(stepper.querySelector('.step-now'), null);
   stepper.remove();
 });

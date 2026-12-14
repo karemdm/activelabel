@@ -24,9 +24,11 @@ test('every page has its crumbs, the page itself last and without a link', () =>
 });
 
 test('the project page names the project, then the step shown', () => {
-  assert.deepEqual(crumbsFor('project', { projectId: '7' }), [{ label: 'Projects', href: '/' }, { label: 'Project #7' }]);
-  assert.deepEqual(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, step: 'training' }), [
-    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7' }, { label: 'Training' },
+  const switcher = (name, step) => ({ projectId: '7', name, step, steps: ['training'] });
+  assert.deepEqual(crumbsFor('project', { projectId: '7', steps: ['training'] }), [{ label: 'Projects', href: '/' }, { label: '', switcher: switcher('', null) }],
+    'while the project is read the crumb has no name (a skeleton), never "Project #7"');
+  assert.deepEqual(crumbsFor('project', { projectId: '7', project: { name: 'Cats' }, step: 'training', steps: ['training'] }), [
+    { label: 'Projects', href: '/' }, { label: 'Cats', href: '/projects/7', switcher: switcher('Cats', 'training') }, { label: 'Training' },
   ]);
 });
 
@@ -35,7 +37,8 @@ test('setCrumbs draws links and marks the last crumb as the current page', () =>
   const items = [...document.querySelectorAll('#crumbs li')];
   assert.equal(items.length, 3);
   assert.equal(items[0].querySelector('a').getAttribute('href'), '/');
-  assert.equal(items[1].querySelector('a').getAttribute('href'), '/projects/7');
+  assert.equal(items[1].className, 'crumb-switch', 'the project crumb is the switcher');
+  assert.equal(items[1].querySelector('button .crumb-switch-name').textContent, 'Cats');
   assert.equal(items[2].querySelector('[aria-current="page"]').textContent, 'Training');
   assert.equal(items[2].querySelector('a'), null);
   setCrumbs(crumbsFor('projects'), null);  // no breadcrumb on the page: nothing to draw, no error

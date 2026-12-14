@@ -103,7 +103,7 @@ test.describe('keyboard', () => {
   test('a dialog opens with the focus inside, Esc closes it and the focus goes back to the button that opened it', async ({ page, request }) => {
     const project = await makeProject(request, 'Keys dialog', 1);
     await page.goto(`${project.url}#overview`);
-    const edit = page.locator('.project-head button.btn', { hasText: /Editar|Edit/ }).first();
+    const edit = page.locator('[data-act="edit-project"]').first();
     await edit.focus();
     await page.keyboard.press('Enter');
     const dialog = page.locator('dialog[open]');
