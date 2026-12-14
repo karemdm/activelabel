@@ -221,10 +221,15 @@ def test_the_import_report_replaces_the_drop_zone_and_offers_other_files_when_no
     assert "ann.choose_other" in JS and "ann.nothing_usable" in JS
 
 
-def test_the_project_form_has_two_columns_and_the_cards_show_the_six_steps():
-    """New and edit project share the two-column form; a project card shows its six steps as a bar (#862)."""
+def test_the_new_project_form_is_one_column_and_the_cards_show_the_six_steps():
+    """New project is one column with the type cards first (#1429); the edit dialog keeps two columns;
+    a project card shows its six steps as a bar (#862)."""
     template = (SRC / "web" / "templates" / "new_project.html").read_text(encoding="utf-8")
-    assert 'class="form-cols"' in template and "form-cols" in JS and ".form-cols" in CSS
+    assert "form-cols" not in template and "form-cols" in JS and ".form-cols" in CSS
+    ids = ('id="task-picker"', 'id="f-name"', 'id="classes-field"', 'id="f-desc"')
+    order = [template.index(i) for i in ids]
+    assert order == sorted(order)
+    assert "max-width: 720px" in CSS and "position: sticky; bottom: 0" in CSS
     assert "projects.steps_done" in JS and ".pc-steps span {" in CSS
 
 
