@@ -4,7 +4,9 @@
  * screen. A person accepts (the label loses its `model` and `score` and becomes ground truth), rejects, changes the
  * class, moves the threshold, or accepts every prediction above a score in one step. Each decision is saved through
  * PUT .../labels with the revision read (cv/annotator_session.js), so the image changes and stops being "not
- * reviewed"; nothing is sent to CVAT. main.js starts it when the address has `mode=review`. */
+ * reviewed"; nothing is sent to CVAT. A box can also be selected, moved, resized and nudged before the decision
+ * (cv/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. main.js starts it when the address
+ * has `mode=review`. */
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
@@ -17,7 +19,9 @@ import { queueScope, scopeChoices, stepTo, withImage, withScope } from '../cv/an
 import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator_view.js';
 import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/review_queue.js';
-import { decisionBar, drawBoxes, predictionsPanel, reviewBar } from '../cv/review_view.js';
+import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/review_view.js';
+import { createShapeEditor } from '../cv/shapes/shape_editor.js';
+import { followSelection } from '../cv/shapes/tools.js';
 import { loadTasks, message, scopeName } from './annotator.js';
 
 /** The project types the review draws: a class per image, or boxes. */
@@ -44,7 +48,8 @@ export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId,
 function build(root, project, review, scope, tasks, back) {
   const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
-  a.canvas = createLabelCanvas({ onZoom: (zoom) => a.float.setZoom(zoom) });
+  a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
+  a.shapes = createShapeEditor({ canvas: a.canvas, classes: project.classes, onChange: (labels, id) => edit(a, labels, id), onSelect: (place) => selectFromCanvas(a, place), look: (lb) => reviewLook(/** @type {any} */ (lb), a.threshold) });
   a.picker = createClassPicker({ classes: project.classes, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
@@ -55,7 +60,7 @@ function build(root, project, review, scope, tasks, back) {
   a.notice = conflictNotice(() => reload(a));
   a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), el('a', { class: 'btn primary', href: `/projects/${project.id}#annotations` }, t('review.end_back')));
   a.meta = el('div', { class: 'annot-meta' });
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.decide.element, a.float.element, a.end);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.shapes.notice, a.decide.element, a.float.element, a.end);
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
@@ -106,8 +111,25 @@ function drawQueue(a) {
 function draw(a) {
   const classes = a.project.classes;
   a.panel.render(a.labels, classes, a.threshold, a.selected);
-  drawBoxes(a.canvas, a.labels, classes, a.threshold, a.selected);
+  const item = a.items[a.at];
+  a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
   a.decide.setEnabled(pendingIndexes(a.labels).length > 0);
+}
+
+/** A box selected on the canvas (a click, or the focus): the panel follows, and the keys of the shape. */
+function selectFromCanvas(a, place) {
+  a.follow?.(place);
+  if (place === a.selected) return;
+  a.selected = place;
+  a.panel.render(a.labels, a.project.classes, a.threshold, a.selected);
+}
+
+/** A box moved or resized on the canvas: the labels of its image are saved (it stays a prediction until accepted). */
+function edit(a, labels, id) {
+  const item = a.items.find((i) => i.id === id);
+  if (item) item.predictions = predictionsOf(labels);
+  if (id && a.items[a.at]?.id === id) { a.labels = labels; draw(a); }
+  if (id) a.session.save(id, labels);
 }
 
 /** Sets the threshold, keeps it in the browser and redraws. */
@@ -166,6 +188,7 @@ function goBy(a, where) {
  *   that wait) and the class to give.
  */
 async function decide(a, kind, { places, label = null } = {}) {
+  a.shapes.flush();
   const item = a.items[a.at];
   if (!item || !a.labels.length) return;
   const waiting = pendingIndexes(a.labels);
@@ -200,6 +223,7 @@ function changeTo(a, name) {
 
 /** Asks, then accepts every prediction above the threshold in the queue (the model and class chosen), in one step. */
 async function acceptAll(a) {
+  a.shapes.flush();
   const count = aboveCount(a.items, choiceOf(a), a.threshold);
   if (!count) return;
   const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: count, score: a.threshold }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
@@ -280,6 +304,7 @@ async function reload(a) {
 
 /** Undo or redo the last change, and show its image. */
 async function travel(a, way) {
+  a.shapes.flush();
   const id = way === 'undo' ? await a.session.undo() : await a.session.redo();
   if (!id) return;
   const at = a.items.findIndex((i) => i.id === id);
@@ -321,6 +346,8 @@ export function reviewKeys(a) {
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
   ]);
   keys.activate('annotator');
+  a.follow = followSelection(keys, a.shapes, { remove: false });
+  a.follow(a.shapes.selected());
   return keys;
 }
 

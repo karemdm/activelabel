@@ -4149,5 +4149,13 @@
   "review.skipped_other": "{n} images were left as they were because they changed or could not be saved.",
   "review.empty": "No predictions are waiting for review in this queue.",
   "review.only_types": "The review in the app covers classification and detection projects. Use the Annotations step for this project.",
-  "error.score_invalid": "The score must be between 0 and 1."
+  "error.score_invalid": "The score must be between 0 and 1.",
+  "shapes.box": "{label}, box {n}",
+  "shapes.read_only": "To edit shapes, use a screen of 768 px or wider",
+  "shapes.tools": "Tools",
+  "shapes.tool_select": "Select",
+  "shapes.key_nudge": "Move the selected shape by 1 pixel",
+  "shapes.key_nudge_big": "Move the selected shape by 10 pixels",
+  "shapes.key_delete": "Delete the selected shape",
+  "shapes.key_deselect": "Clear the selection"
 }

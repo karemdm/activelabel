@@ -1,0 +1,329 @@
+// @ts-check
+/* The shape layer of the annotator (#1423): draws the boxes of an image on the `labels` layer of the canvas
+ * (cv/label_canvas.js) and lets a person select one (a click, or Tab: each box is focusable), move it by dragging,
+ * resize it by its 8 handles (on the `handles` layer), nudge it with the arrow keys, delete it and change its class.
+ * The editor keeps no copy of the labels beyond the image shown: every finished change goes to `onChange` with the
+ * whole new list of the image (the page saves it with the revision, so Undo is the saving's). A run of arrow keys
+ * becomes one change after a short pause. Labels without a box are kept and not drawn; a label keeps every field the
+ * editor does not change. On a narrow screen (below 768 px) the shapes are read only, with a notice. The pointer
+ * work is in shape_drag.js; the tools (only Select here; drawing tools come next) in tools.js. */
+import { el, fill } from '../../shell/dom.js';
+import { t } from '../../shell/i18n.js';
+import { classColor } from '../class_picker.js';
+import { handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withoutLabel } from './box_geometry.js';
+import { dragTo, startDrag } from './shape_drag.js';
+
+/** How long after the last arrow key the nudged box is handed over as one change, in ms. */
+export const NUDGE_WAIT = 600;
+/** The width under which the shapes are read only. */
+export const NARROW = '(max-width: 767px)';
+
+/**
+ * How a label looks: its tag and whether it is dimmed (a review below the threshold).
+ * @typedef {(label: import('./box_geometry.js').ShapeLabel, place: number) => {tag: string, dim?: boolean}} Look
+ */
+
+/** Whether a label is a model's guess (drawn dashed). */
+const isPrediction = (/** @type {{score?: number|null, model?: string|null}} */ lb) => lb.score != null || lb.model != null;
+
+/**
+ * The style of a box element: its place on the image (percent) and its colour.
+ * @param {number[]} box The box.
+ * @param {string} color The colour of its class.
+ * @returns {string} The inline style.
+ */
+const boxStyle = (box, color) => `left:${box[0] * 100}%;top:${box[1] * 100}%;width:${box[2] * 100}%;height:${box[3] * 100}%;--c:${color}`;
+
+/**
+ * Draws one box.
+ * @param {object} s The state.
+ * @param {number} place The place of its label.
+ * @returns {HTMLElement} The element.
+ */
+function boxElement(s, place) {
+  const lb = s.labels[place];
+  const { tag, dim = false } = s.look(lb, place);
+  const { color } = classColor(Math.max(0, s.classes.indexOf(lb.label)), true);
+  const selected = place === s.selected;
+  const cls = `shape-box${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}${selected ? ' is-selected' : ''}`;
+  const props = { class: cls, style: boxStyle(lb.bbox, color), 'data-place': String(place) };
+  if (s.editable) Object.assign(props, { tabindex: '0', role: 'button', 'aria-pressed': String(selected), 'aria-label': t('shapes.box', { label: lb.label, n: place + 1 }) });
+  return el('div', props, el('span', { class: 'shape-tag' }, tag));
+}
+
+/**
+ * Draws the handles of the selected box (none when nothing is selected or the shapes are read only).
+ * @param {object} s The state.
+ * @param {number[]|null} [box] The box to draw them around (default: the selected label's).
+ */
+export function drawHandles(s, box = null) {
+  const layer = s.canvas.layer('handles');
+  if (!layer) return;
+  const lb = s.selected === null ? null : s.labels[s.selected];
+  const around = box || (lb && hasBox(lb) ? lb.bbox : null);
+  if (!s.editable || !around) { fill(layer); return; }
+  const points = handlePoints(around);
+  const drawn = /** @type {NodeListOf<HTMLElement>} */ (layer.querySelectorAll('.shape-handle'));
+  if (drawn.length === points.length) {  // moved in place: the handle being dragged keeps its pointer capture
+    drawn.forEach((node, i) => Object.assign(node.style, { left: `${points[i].x * 100}%`, top: `${points[i].y * 100}%` }));
+    return;
+  }
+  fill(layer, ...points.map((p) => el('div', { class: `shape-handle is-${p.name}`, 'data-handle': p.name, style: `left:${p.x * 100}%;top:${p.y * 100}%`, 'aria-hidden': 'true' })));
+}
+
+/**
+ * Moves the element of a box to a new place while it is dragged or nudged.
+ * @param {object} s The state.
+ * @param {number} place The place of the label.
+ * @param {number[]} box Where the box is now.
+ */
+export function placeBox(s, place, box) {
+  const node = s.canvas.layer('labels')?.querySelector(`[data-place="${place}"]`);
+  if (node) Object.assign(node.style, { left: `${box[0] * 100}%`, top: `${box[1] * 100}%`, width: `${box[2] * 100}%`, height: `${box[3] * 100}%` });
+  drawHandles(s, box);
+}
+
+/**
+ * Draws every box of the image, the largest first, and keeps the focus on the box that had it.
+ * @param {object} s The state.
+ */
+function render(s) {
+  const layer = s.canvas.layer('labels');
+  if (!layer) return;
+  const focused = /** @type {HTMLElement|null} */ (layer.querySelector(':focus'));
+  fill(layer, ...paintOrder(s.labels).map((place) => boxElement(s, place)));
+  if (focused?.dataset.place) /** @type {HTMLElement|null} */ (layer.querySelector(`[data-place="${focused.dataset.place}"]`))?.focus({ preventScroll: true });
+  drawHandles(s);
+}
+
+/**
+ * Selects a label (or nothing) without drawing the boxes again, so the focus stays where it is.
+ * @param {object} s The state.
+ * @param {number|null} place The place of the label, or null.
+ */
+export function select(s, place) {
+  const next = place !== null && s.labels[place] && hasBox(s.labels[place]) ? place : null;
+  if (next === s.selected) return;
+  s.selected = next;
+  for (const node of s.canvas.layer('labels')?.querySelectorAll('.shape-box') || []) {
+    const mine = Number(/** @type {HTMLElement} */ (node).dataset.place) === next;
+    node.classList.toggle('is-selected', mine);
+    if (s.editable) node.setAttribute('aria-pressed', String(mine));
+  }
+  drawHandles(s);
+  s.onSelect(next);
+}
+
+/**
+ * Hands the labels over as one change (any nudge waiting is part of it).
+ * @param {object} s The state.
+ * @param {import('./box_geometry.js').ShapeLabel[]} labels The new labels of the image.
+ */
+export function change(s, labels) {
+  clearTimeout(s.pending);
+  s.pending = null;
+  s.labels = labels;
+  s.onChange(labels, s.key);
+}
+
+/**
+ * Hands over a nudge that waits for its pause, at once.
+ * @param {object} s The state.
+ */
+function flush(s) {
+  if (s.pending !== null) change(s, s.labels);
+}
+
+/**
+ * Shows the labels of an image. The same image while a nudge waits or a box is dragged keeps that box on screen (its
+ * change follows); another image hands the nudge over first, to its own image.
+ * @param {object} s The state.
+ * @param {import('./box_geometry.js').ShapeLabel[]} labels The labels.
+ * @param {{key?: string|null, size?: {width?: number, height?: number}|null, selected?: number|null}} [o] The image
+ *   (`key`, given back with each change), its size in pixels, and the label to select (default: the same one on the
+ *   same image, else none).
+ */
+function show(s, labels, o = {}) {
+  const key = o.key ?? null;
+  if ((s.pending !== null || s.drag) && key === s.key) return;
+  flush(s);
+  const same = key === s.key;
+  s.labels = labels;
+  s.key = key;
+  s.size = o.size ?? null;
+  s.drag = null;
+  const wanted = o.selected !== undefined ? o.selected : same ? s.selected : null;
+  s.selected = wanted !== null && labels[wanted] && hasBox(labels[wanted]) ? wanted : null;
+  render(s);
+  if (wanted !== s.selected || !same) s.onSelect(s.selected);
+}
+
+/**
+ * Moves the selected box by whole image pixels; the change is handed over after a pause.
+ * @param {object} s The state.
+ * @param {number} px Pixels to the right.
+ * @param {number} py Pixels down.
+ * @returns {boolean} Whether a box moved.
+ */
+function nudge(s, px, py) {
+  if (!s.editable || s.selected === null) return false;
+  const place = s.selected;
+  const box = nudgeBox(/** @type {any} */ (s.labels[place].bbox), px, py, s.size);
+  s.labels = withBox(s.labels, place, box);
+  placeBox(s, place, box);
+  clearTimeout(s.pending);
+  s.pending = setTimeout(() => change(s, s.labels), NUDGE_WAIT);
+  return true;
+}
+
+/**
+ * Takes the selected label away.
+ * @param {object} s The state.
+ * @returns {boolean} Whether a label was taken away.
+ */
+function remove(s) {
+  if (!s.editable || s.selected === null) return false;
+  const place = s.selected;
+  s.selected = null;
+  change(s, withoutLabel(s.labels, place));
+  render(s);
+  s.onSelect(null);
+  return true;
+}
+
+/**
+ * Gives the selected label another class.
+ * @param {object} s The state.
+ * @param {string} name The class.
+ * @returns {boolean} Whether a label changed.
+ */
+function setClass(s, name) {
+  if (!s.editable || s.selected === null) return false;
+  if (s.labels[s.selected].label !== name) {
+    change(s, withClass(s.labels, s.selected, name));
+    render(s);
+  }
+  return true;
+}
+
+/**
+ * Turns the editing on or off (off: the boxes are only drawn, the notice says why).
+ * @param {object} s The state.
+ * @param {boolean} on Whether the shapes can be edited.
+ */
+function setEditable(s, on) {
+  flush(s);
+  s.editable = on;
+  s.notice.hidden = on;
+  if (!on) select(s, null);
+  render(s);
+}
+
+/**
+ * A pointerdown on the shapes: selects the box it is on and starts a drag (the canvas below does not pan).
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointerdown.
+ */
+function onDown(s, event) {
+  const drag = startDrag(s, event);
+  if (!drag) return;
+  event.stopPropagation();
+  select(s, drag.place);
+  /** @type {HTMLElement} */ (event.target).setPointerCapture?.(event.pointerId);
+  s.drag = drag;
+}
+
+/**
+ * A pointermove: the dragged box follows.
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointermove.
+ */
+function onMove(s, event) {
+  if (!s.drag || s.drag.pointer !== event.pointerId) return;
+  s.drag = dragTo(s.drag, event, minSide(s.size));
+  if (s.drag.moved) placeBox(s, s.drag.place, s.drag.box);
+}
+
+/**
+ * The end of a drag: a moved box is handed over as one change; a cancelled drag puts the box back.
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointerup or pointercancel.
+ * @param {boolean} keep Whether the drag ended normally.
+ */
+function onUp(s, event, keep) {
+  const { drag } = s;
+  if (!drag || drag.pointer !== event.pointerId) return;
+  s.drag = null;
+  if (!drag.moved) return;
+  if (keep) { change(s, withBox(s.labels, drag.place, drag.box)); render(s); } else placeBox(s, drag.place, drag.from);
+}
+
+/**
+ * Listens to the pointer and the focus on the layers.
+ * @param {object} s The state.
+ */
+function listen(s) {
+  const { element } = s.canvas;
+  for (const name of ['labels', 'handles']) {  // below the canvas, which pans on its own pointerdown
+    const layer = s.canvas.layer(name);
+    layer?.addEventListener('pointerdown', (event) => onDown(s, event));
+    layer?.addEventListener('pointermove', (event) => onMove(s, event));
+    layer?.addEventListener('pointerup', (event) => onUp(s, event, true));
+    layer?.addEventListener('pointercancel', (event) => onUp(s, event, false));
+  }
+  element.addEventListener('pointerdown', (event) => { s.down = { x: event.clientX, y: event.clientY }; }, true);
+  element.addEventListener('click', (event) => {
+    const far = s.down && Math.hypot(event.clientX - s.down.x, event.clientY - s.down.y) > 4;
+    if (!far && !(/** @type {HTMLElement} */ (event.target)).closest?.('.shape-box, .shape-handle')) select(s, null);
+  });
+  s.canvas.layer('labels')?.addEventListener('focusin', (event) => {
+    const place = /** @type {HTMLElement} */ (event.target).dataset?.place;
+    if (place !== undefined) select(s, Number(place));
+  });
+  const narrow = typeof window !== 'undefined' ? window.matchMedia?.(NARROW) : null;
+  if (narrow) {
+    s.editable = !narrow.matches;
+    narrow.addEventListener?.('change', () => setEditable(s, !narrow.matches));
+  }
+}
+
+/**
+ * Makes the shape layer of a canvas.
+ * @param {object} o What it draws on and what it tells.
+ * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
+ * @param {string[]} o.classes The project's classes (their order gives the colours; the list may grow).
+ * @param {(labels: import('./box_geometry.js').ShapeLabel[], key: string|null) => void} o.onChange Told each finished
+ *   change, with the new labels and the image they belong to.
+ * @param {(place: number|null) => void} [o.onSelect] Told when the selection changes.
+ * @param {Look} [o.look] The tag and dimming of a label (default: its class).
+ * @returns {{
+ *   notice: HTMLElement, show: (labels: object[], o?: object) => void, select: (place: number|null) => void,
+ *   selected: () => number|null, nudge: (px: number, py: number) => boolean, remove: () => boolean,
+ *   setClass: (name: string) => boolean, setEditable: (on: boolean) => void, editable: () => boolean,
+ *   setZoom: (zoom: number) => void, flush: () => void, labels: () => object[],
+ * }} The editor: `notice` (to place over the canvas, shown when read only) and its commands; the commands that act
+ *   on the selection say whether they did anything.
+ */
+export function createShapeEditor({ canvas, classes, onChange, onSelect = () => {}, look = (lb) => ({ tag: lb.label }) }) {
+  const s = {
+    canvas, classes, onChange, onSelect, look, labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
+    selected: /** @type {number|null} */ (null), editable: true, pending: /** @type {any} */ (null), drag: null, down: null,
+    notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
+  };
+  listen(s);
+  s.notice.hidden = s.editable;
+  return {
+    notice: s.notice,
+    show: (labels, o) => show(s, /** @type {any} */ (labels), o),
+    select: (place) => select(s, place),
+    selected: () => s.selected,
+    nudge: (px, py) => nudge(s, px, py),
+    remove: () => remove(s),
+    setClass: (name) => setClass(s, name),
+    setEditable: (on) => setEditable(s, on),
+    editable: () => s.editable,
+    setZoom: (zoom) => { canvas.element.style.setProperty('--shape-zoom', String(zoom || 1)); },
+    flush: () => flush(s),
+    labels: () => s.labels,
+  };
+}

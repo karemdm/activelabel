@@ -63,16 +63,8 @@ test('#1422: the list marks a prediction under the threshold, the accepted one a
   assert.equal(panel.element.querySelector('.review-empty').hidden, false);
 });
 
-test('#1422: predictions are boxes in the suggestions layer (dashed, dimmed under the threshold), confirmed labels in the labels layer', () => {
-  const layers = { suggestions: document.createElement('div'), labels: document.createElement('div') };
-  const canvas = { layer: (name) => layers[name] };
-  const labels = [{ label: 'cat', bbox: [0.1, 0.2, 0.3, 0.4], score: 0.9, model: 'm1' }, { label: 'dog', bbox: [0, 0, 0.5, 0.5], score: 0.2, model: 'm1' }, { label: 'cow', bbox: [0, 0, 1, 1] }, { label: 'x' }];
-  v.drawBoxes(canvas, labels, ['cat', 'dog', 'cow'], 0.8, 0);
-  const boxes = layers.suggestions.querySelectorAll('.review-box');
-  assert.equal(boxes.length, 2);
-  assert.ok(boxes[0].classList.contains('is-prediction') && boxes[0].classList.contains('is-selected') && !boxes[0].classList.contains('is-low'));
-  assert.ok(boxes[1].classList.contains('is-low'));
-  assert.equal(boxes[0].style.left, '10%');
-  assert.equal(layers.labels.querySelectorAll('.review-box').length, 1);
-  assert.ok(!layers.labels.querySelector('.review-box').classList.contains('is-prediction'));
+test('#1422, #1423: on the canvas a prediction shows its class and score, dimmed under the threshold; a confirmed label shows its class', () => {
+  assert.deepEqual(v.reviewLook({ label: 'cat', bbox: [0.1, 0.2, 0.3, 0.4], score: 0.9, model: 'm1' }, 0.8), { tag: 'cat 0.9', dim: false });
+  assert.deepEqual(v.reviewLook({ label: 'dog', score: 0.2, model: 'm1' }, 0.8), { tag: 'dog 0.2', dim: true });
+  assert.deepEqual(v.reviewLook({ label: 'cow', bbox: [0, 0, 1, 1] }, 0.8), { tag: 'cow', dim: false });
 });

@@ -4149,5 +4149,13 @@
   "review.skipped_other": "{n} imagens ficaram como estavam porque mudaram ou não puderam ser salvas.",
   "review.empty": "Nenhuma predição espera revisão nesta fila.",
   "review.only_types": "A revisão no app cobre projetos de classificação e detecção. Use a etapa Anotações neste projeto.",
-  "error.score_invalid": "O escore deve estar entre 0 e 1."
+  "error.score_invalid": "O escore deve estar entre 0 e 1.",
+  "shapes.box": "{label}, caixa {n}",
+  "shapes.read_only": "Para editar formas, use uma tela de 768 px ou mais",
+  "shapes.tools": "Ferramentas",
+  "shapes.tool_select": "Seleção",
+  "shapes.key_nudge": "Mover a forma selecionada 1 pixel",
+  "shapes.key_nudge_big": "Mover a forma selecionada 10 pixels",
+  "shapes.key_delete": "Apagar a forma selecionada",
+  "shapes.key_deselect": "Tirar a seleção"
 }
