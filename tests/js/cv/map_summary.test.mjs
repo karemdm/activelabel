@@ -141,3 +141,10 @@ test('#1291: the summary of a cluster or a group offers the actions on all its i
   ]);
   assert.equal(wholeMap(INFO).querySelector('.sim-sum-actions'), null);
 });
+
+test('#1356: the summary of a drawn group is read in the task of the map', async () => {
+  const info = { ...INFO, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 6, status: 'ok', ids: ['a'] }] };
+  const panel = summaryPanel({ projectId: 3, task: () => 7, onView: () => {}, onOpen: () => {} });
+  const asked = await withApi(SUMMARY, () => panel.show('group:g1', info, 'v1:task7'));
+  assert.deepEqual(asked, ['/api/projects/3/curation/groups/g1/summary?task=7']);
+});

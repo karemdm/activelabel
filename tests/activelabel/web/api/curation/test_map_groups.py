@@ -95,6 +95,23 @@ def test_the_summary_of_a_group_says_the_clusters_its_images_come_from(tmp_path)
     assert missing.status_code == 404 and missing.json()["code"] == "group_not_found"
 
 
+def test_the_summary_of_a_group_counts_only_the_images_of_the_task_asked_for(tmp_path):
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
+    for batch, first in (("a", 0), ("b", 10)):
+        paths = [make_image(tmp_path / batch / f"{k}.png", seed=first + k, fmt="PNG") for k in range(2)]
+        assert upload(test_client, 1, paths).status_code == 200
+    tasks = [t["id"] for t in test_client.get("/api/projects/1/tasks").json()["tasks"]]
+    ids = [
+        i["id"] for t in tasks for i in test_client.get(f"/api/projects/1/images?task={t}").json()["items"]
+    ]
+    write_map(state, ids, "v1")
+    made = test_client.post(URL, json={"name": "All", "polygon": [[0, 0], [1, 0], [1, 1], [0, 1]]}).json()
+    assert test_client.get(f"{URL}/{made['id']}/summary").json()["size"] == 4
+    in_task = test_client.get(f"{URL}/{made['id']}/summary", params={"task": tasks[0]}).json()
+    assert in_task["size"] == 2 and in_task["share"] == 0.5
+
+
 def test_a_provisional_map_does_not_outdate_the_drawn_groups(tmp_path):
     test_client, state, ids = mapped(tmp_path)
     group = test_client.post(URL, json={"name": "G", "polygon": SQUARE}).json()
