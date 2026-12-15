@@ -1,0 +1,210 @@
+{
+ "classes": [
+  "pug",
+  "siamese",
+  "samoyed",
+  "sphynx"
+ ],
+ "images": [
+  {
+   "file": "pug_01.jpg",
+   "class": "pug",
+   "labelled": true
+  },
+  {
+   "file": "pug_02.jpg",
+   "class": "pug",
+   "labelled": true
+  },
+  {
+   "file": "pug_03.jpg",
+   "class": "pug",
+   "labelled": true
+  },
+  {
+   "file": "pug_04.jpg",
+   "class": "pug",
+   "labelled": true
+  },
+  {
+   "file": "pug_05.jpg",
+   "class": "pug",
+   "labelled": true
+  },
+  {
+   "file": "pug_06.jpg",
+   "class": "pug",
+   "labelled": true
+  },
+  {
+   "file": "pug_07.jpg",
+   "class": "pug",
+   "labelled": false
+  },
+  {
+   "file": "pug_08.jpg",
+   "class": "pug",
+   "labelled": false
+  },
+  {
+   "file": "pug_09.jpg",
+   "class": "pug",
+   "labelled": false
+  },
+  {
+   "file": "pug_10.jpg",
+   "class": "pug",
+   "labelled": false
+  },
+  {
+   "file": "siamese_01.jpg",
+   "class": "siamese",
+   "labelled": true
+  },
+  {
+   "file": "siamese_02.jpg",
+   "class": "siamese",
+   "labelled": true
+  },
+  {
+   "file": "siamese_03.jpg",
+   "class": "siamese",
+   "labelled": true
+  },
+  {
+   "file": "siamese_04.jpg",
+   "class": "siamese",
+   "labelled": true
+  },
+  {
+   "file": "siamese_05.jpg",
+   "class": "siamese",
+   "labelled": true
+  },
+  {
+   "file": "siamese_06.jpg",
+   "class": "siamese",
+   "labelled": true
+  },
+  {
+   "file": "siamese_07.jpg",
+   "class": "siamese",
+   "labelled": false
+  },
+  {
+   "file": "siamese_08.jpg",
+   "class": "siamese",
+   "labelled": false
+  },
+  {
+   "file": "siamese_09.jpg",
+   "class": "siamese",
+   "labelled": false
+  },
+  {
+   "file": "siamese_10.jpg",
+   "class": "siamese",
+   "labelled": false
+  },
+  {
+   "file": "samoyed_01.jpg",
+   "class": "samoyed",
+   "labelled": true
+  },
+  {
+   "file": "samoyed_02.jpg",
+   "class": "samoyed",
+   "labelled": true
+  },
+  {
+   "file": "samoyed_03.jpg",
+   "class": "samoyed",
+   "labelled": true
+  },
+  {
+   "file": "samoyed_04.jpg",
+   "class": "samoyed",
+   "labelled": true
+  },
+  {
+   "file": "samoyed_05.jpg",
+   "class": "samoyed",
+   "labelled": true
+  },
+  {
+   "file": "samoyed_06.jpg",
+   "class": "samoyed",
+   "labelled": true
+  },
+  {
+   "file": "samoyed_07.jpg",
+   "class": "samoyed",
+   "labelled": false
+  },
+  {
+   "file": "samoyed_08.jpg",
+   "class": "samoyed",
+   "labelled": false
+  },
+  {
+   "file": "samoyed_09.jpg",
+   "class": "samoyed",
+   "labelled": false
+  },
+  {
+   "file": "samoyed_10.jpg",
+   "class": "samoyed",
+   "labelled": false
+  },
+  {
+   "file": "sphynx_01.jpg",
+   "class": "sphynx",
+   "labelled": true
+  },
+  {
+   "file": "sphynx_02.jpg",
+   "class": "sphynx",
+   "labelled": true
+  },
+  {
+   "file": "sphynx_03.jpg",
+   "class": "sphynx",
+   "labelled": true
+  },
+  {
+   "file": "sphynx_04.jpg",
+   "class": "sphynx",
+   "labelled": true
+  },
+  {
+   "file": "sphynx_05.jpg",
+   "class": "sphynx",
+   "labelled": true
+  },
+  {
+   "file": "sphynx_06.jpg",
+   "class": "sphynx",
+   "labelled": true
+  },
+  {
+   "file": "sphynx_07.jpg",
+   "class": "sphynx",
+   "labelled": false
+  },
+  {
+   "file": "sphynx_08.jpg",
+   "class": "sphynx",
+   "labelled": false
+  },
+  {
+   "file": "sphynx_09.jpg",
+   "class": "sphynx",
+   "labelled": false
+  },
+  {
+   "file": "sphynx_10.jpg",
+   "class": "sphynx",
+   "labelled": false
+  }
+ ]
+}

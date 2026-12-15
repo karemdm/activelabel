@@ -39,6 +39,7 @@ from activelabel.web.api.model import run_detail as run_detail_api
 from activelabel.web.api.model import training as training_api
 from activelabel.web.api.model import training_catalog as training_catalog_api
 from activelabel.web.api.workspace import backups as backups_api
+from activelabel.web.api.workspace import example as example_api
 from activelabel.web.api.workspace import features as features_api
 from activelabel.web.api.workspace import history as history_api
 from activelabel.web.api.workspace import integrity as integrity_api
@@ -59,6 +60,7 @@ def make_client(tmp_path: Path, import_root: Path | None = None) -> tuple[TestCl
     app = FastAPI()
     app.state.activelabel = state
     install_error_handlers(app)
+    app.include_router(example_api.router)
     app.include_router(projects_api.router)
     app.include_router(images_api.router)
     app.include_router(image_list_api.router)

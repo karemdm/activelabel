@@ -34,29 +34,21 @@ test('#1385: one button opens a menu of four entries, each with a line of descri
   wrap.remove();
 });
 
-test('#1385: the example is a classification project; a taken name gets a number', async () => {
+test('#1457: the example is made by the backend, which numbers a taken name', async () => {
   const calls = [];
   const real = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     calls.push([String(url), init]);
-    if (String(url).endsWith('/projects') && calls.filter((c) => c[0].endsWith('/projects')).length === 1) {
-      return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'project_name_taken', detail: 'taken' }), json: async () => ({}) };
-    }
     return { ok: true, status: 200, text: async () => JSON.stringify({ id: 7 }) };
   };
-  const canvas = window.HTMLCanvasElement.prototype;
-  canvas.getContext = () => ({ fillRect() {}, set fillStyle(v) {} });
-  canvas.toBlob = (cb) => cb(new window.Blob(['x'], { type: 'image/png' }));
   try {
     const project = await createExample();
     assert.equal(project.id, 7);
   } finally {
     globalThis.fetch = real;
   }
-  const made = calls.filter((c) => c[0].endsWith('/projects')).map((c) => JSON.parse(c[1].body));
-  assert.deepEqual(made.map((m) => m.name), ['Example project', 'Example project 2']);
-  assert.equal(made[1].task, 'classification');
-  assert.deepEqual(made[1].classes, ['red', 'green', 'blue']);
-  assert.ok(calls.at(-1)[0].endsWith('/projects/7/images'));
-  assert.equal(calls.at(-1)[1].body.getAll('files').length, 9);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0][0].endsWith('/projects/example'));
+  assert.equal(calls[0][1].method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0][1].body), { name: 'Example project', description: 'd' });
 });

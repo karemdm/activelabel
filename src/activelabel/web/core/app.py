@@ -57,6 +57,7 @@ from activelabel.web.api.model import weights_cache as weights_cache_api
 from activelabel.web.api.workspace import backups as backups_api
 from activelabel.web.api.workspace import client_errors as client_errors_api
 from activelabel.web.api.workspace import diagnostics as diagnostics_api
+from activelabel.web.api.workspace import example as example_api
 from activelabel.web.api.workspace import features as features_api
 from activelabel.web.api.workspace import history as history_api
 from activelabel.web.api.workspace import integrity as integrity_api
@@ -186,6 +187,7 @@ def create_app(
         app.add_middleware(TokenGate, token=access_token)  # inside the Host and Origin checks
     app.add_middleware(LocalOnly, allowed_hosts=state.settings.allowed_hosts)
     app.add_exception_handler(StarletteHTTPException, pages.unknown_address)
+    app.include_router(example_api.router)
     app.include_router(projects_api.router)
     app.include_router(images_api.router)
     app.include_router(image_list_api.router)
