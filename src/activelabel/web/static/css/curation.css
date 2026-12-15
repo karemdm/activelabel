@@ -277,3 +277,24 @@
 .th-count { margin: 0.15rem 0 0; font-size: var(--text-sm); }
 .sel-hint { margin: var(--space-2) 0; font-size: var(--text-sm); }
 .sel-hint-link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text, inherit); text-decoration: underline; cursor: pointer; }
+/* ---- the bar of the map and the "Compute map" dialog (#1398) ---- */
+.sim:has(.map-bar) { margin-top: var(--space-4); }
+.map-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+.map-bar-tools { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.map-bar-tools .sim-bar { margin: 0; }
+.map-bar-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-left: auto; }
+.map-bar-model { font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.map-bar .btn.ghost { background: transparent; border-color: transparent; color: var(--accent-text); }
+.map-bar .btn.ghost:hover { background: var(--bg-hover); }
+.sim-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.sim-empty { display: grid; justify-items: center; align-content: center; min-height: 14rem; text-align: center; }
+.sim-empty .ds-empty { padding: var(--space-4); }
+dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
+.sim-models { margin: var(--space-3) 0; padding: 0; border: 0; min-width: 0; }
+.sim-models legend { padding: 0; margin-bottom: var(--space-1); font-weight: var(--weight-medium); }
+.sim-model-row > span { display: grid; }
+.sim-model-facts { font-size: var(--text-xs); color: var(--text-secondary); }
+.sim-advanced { margin: var(--space-3) 0 0; }
+.sim-advanced > summary { cursor: pointer; font-weight: var(--weight-medium); min-height: var(--control-h); display: flex; align-items: center; }
+.sim-advanced[open] > summary { margin-bottom: var(--space-2); }
+@media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } .map-bar-model { flex: 1 1 100%; white-space: normal; } }

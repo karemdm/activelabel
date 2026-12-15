@@ -3,10 +3,11 @@
  * a 2-D map where similar images sit together, and groups of similar images. The same map opens in the FiftyOne
  * App (Embeddings panel). */
 import { api, jobFailure } from '../shell/api.js';
-import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
+import { fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { num, parseNumber, t, tn, tr } from '../shell/i18n.js';
-import { confirmDialog, openModal, returnFocus } from '../shell/dialogs.js';
+import { emptyState, errorState } from '../shell/widgets.js';
+import { num, t, tn, tr } from '../shell/i18n.js';
+import { confirmDialog, returnFocus } from '../shell/dialogs.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -19,10 +20,8 @@ import { foldList } from './map_fold.js';
 import { outdatedGroups, staleAlert, staleRing } from './map_stale.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
-import { deviceName } from './names.js';
-
-const MAX_GROUPS = 50;     // most groups a person may ask for (the server refuses more)
-const MIN_GROUP_SIZE = 2;  // smallest "smallest group" for HDBSCAN
+import { mapBar, modelLine } from './map_bar.js';
+import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
 
 /** The line that says where a computation is. */
 export function statusText(state) {
@@ -50,17 +49,6 @@ export function clusterStatusText(state) {
   return '';
 }
 
-/** The text of one embedding model in the list: its name, the licence of its weights and their download size. */
-export function modelOptionText(model) {
-  return t('sim.model_option', { label: model.label, licence: model.licence, size: num(model.size_mb) });
-}
-
-/** The model of a map as the person reads it (its name, or the key of a model this version no longer offers). */
-export function modelLabel(models, key) {
-  const found = (models || []).find((m) => m.key === key);
-  return found ? found.label : key;
-}
-
 /** The model to use: the one picked, else the one of the map (to compute it again), else the default of the server. */
 export function chosenModel(models, picked, state, fallback) {
   const known = (key) => !!key && (models || []).some((m) => m.key === key);
@@ -72,70 +60,6 @@ export function chosenModel(models, picked, state, fallback) {
 export function noiseCount(points) {
   return ((points && points.group) || []).filter((g) => g === NO_GROUP).length;
 }
-
-/** The dialog that asks how to group the map again. Resolves with {method, groups, min_size}, or null when cancelled. */
-export function regroupDialog({ images, current = /** @type {{method?: string, groups?: number, min_size?: number}} */ ({}) }) {
-  const fm = { images, current };
-
-  return new Promise((resolve) => {
-    let method = ['auto', 'kmeans', 'hdbscan'].includes(fm.current.method) ? fm.current.method : 'auto';
-    let result = null;
-    const groupsInput = el('input', { id: 'rg-groups', type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(fm.current.groups >= 2 ? fm.current.groups : 4), 'aria-describedby': 'rg-error' });
-    const sizeInput = el('input', { id: 'rg-size', type: 'text', inputmode: 'numeric', autocomplete: 'off', value: String(fm.current.min_size >= MIN_GROUP_SIZE ? fm.current.min_size : 5), 'aria-describedby': 'rg-error' });
-    const error = el('p', { class: 'tr-form-error', id: 'rg-error', role: 'alert', hidden: true });
-    const options = el('div', { class: 'rg-options' });
-    const choice = (value, extra) => el('div', { class: 'rg-choice' },
-      el('label', { class: 'radio-row' },
-        el('input', { type: 'radio', name: 'rg-method', value, checked: value === method, onchange: () => { method = value; error.hidden = true; drawOptions(); } }),
-        el('span', null, el('strong', null, t(`sim.regroup.${value}`)), el('span', { class: 'muted' }, ` — ${t(`sim.regroup.${value}.help`)}`))),
-      value === method ? extra : null);
-    const drawOptions = () => {
-      fill(options,
-        choice('auto', null),
-        choice('kmeans', el('div', { class: 'field inline rg-field' }, el('label', { for: 'rg-groups' }, t('sim.regroup.groups')), groupsInput)),
-        choice('hdbscan', el('div', { class: 'field inline rg-field' }, el('label', { for: 'rg-size' }, t('sim.regroup.min_size')), sizeInput, el('p', { class: 'hint' }, t('sim.regroup.noise_hint')))));
-    };
-    const fail = (key, vars, input) => {
-      error.textContent = t(key, vars);
-      error.hidden = false;
-      input.setAttribute('aria-invalid', 'true');
-      input.focus();
-    };
-    const submit = (e) => {
-      e.preventDefault();
-      error.hidden = true;
-      groupsInput.removeAttribute('aria-invalid');
-      sizeInput.removeAttribute('aria-invalid');
-      const body = { method, groups: 0, min_size: 5 };
-      if (method === 'kmeans') {
-        const n = parseNumber(groupsInput.value);
-        const most = Math.min(MAX_GROUPS, fm.images || MAX_GROUPS);
-        if (!Number.isInteger(n) || n < 2 || n > most) return fail('sim.regroup.groups_invalid', { max: num(most) }, groupsInput);
-        body.groups = n;
-      } else if (method === 'hdbscan') {
-        const n = parseNumber(sizeInput.value);
-        if (!Number.isInteger(n) || n < MIN_GROUP_SIZE) return fail('sim.regroup.min_size_invalid', { min: num(MIN_GROUP_SIZE) }, sizeInput);
-        body.min_size = n;
-      }
-      result = body;
-      dlg.close('ok');
-    };
-    const dlg = el('dialog', { class: 'dialog', 'aria-label': t('sim.regroup.title') },
-      el('form', { class: 'dialog-body', novalidate: true, onsubmit: submit },
-        el('h2', null, t('sim.regroup.title')),
-        el('p', { class: 'muted' }, t('sim.regroup.intro')),
-        options,
-        error,
-        el('div', { class: 'form-actions' },
-          el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, t('common.cancel')),
-          el('button', { type: 'submit', class: 'btn primary' }, t('sim.regroup.start')))));
-    drawOptions();
-    dlg.addEventListener('close', () => { dlg.remove(); resolve(dlg.returnValue === 'ok' ? result : null); });
-    document.body.appendChild(dlg);
-    openModal(dlg);
-  });
-}
-
 
 /** The similarity block. `page` gives {projectId, ctx, jobStarted, onMap, tools, scope, onScope, onView, onOpen,
  *  actions}:
@@ -166,13 +90,15 @@ function similarityBlockStage1(fm) {
   fm.ctx = fm.page.ctx;
   fm.jobStarted = fm.page.jobStarted;
   fm.onMap = fm.page.onMap;
-  fm.node = el('section', { class: 'sim', 'aria-labelledby': 'h-sim' });
+  fm.node = el('section', { class: 'sim', 'aria-label': t('sim.title') });
   fm.live = el('p', { class: 'sr-only', 'aria-live': 'polite' });
   fm.state = {}; // the state of the computation, without the points (#814)
   fm.map = null; // {version, points}: the points, read once per map and kept
   fm.cluster = {}; // the regrouping of the map (#614)
   fm.reqs = null; // what the map needs (#664): packages to install, devices, images
   fm.device = 'auto';
+  fm.pending = null; // the grouping chosen with the computation, asked for when its map is done
+  fm.loaded = false; // the first read of the map is done
   fm.picked = null; // the embedding model the person chose (#627); null: the map's own, else the default
   fm.canvas = mapCanvas();
   fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
@@ -256,12 +182,18 @@ function showMap(fm) {
 function hasMap(fm) {
   return mapPoints(fm).ids.length > 0;
 }
+/** A read that failed: the block shows what it has (no map) instead of waiting, and does not poll. */
+function unread(fm) {
+  fm.loaded = true;
+  draw(fm);
+  return false;
+}
 async function read(fm) {
   try {
     fm.cluster = (await api('GET', `/projects/${fm.projectId}/curation/similarity/clustering`)) || {};   // first: the groups it made are in the map read next
   } catch (err) {
     if (err.status !== 404) toastError(err);
-    return false;
+    return unread(fm);
   }
   try {
     fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0${pickedQuery(fm, '&')}${taskParam(taskOf(fm), '&')}`)) || {};   // while it runs: the state only
@@ -271,9 +203,11 @@ async function read(fm) {
     if (hasMap(fm)) await readDrawn(fm);
   } catch (err) {
     if (err.status !== 404) toastError(err);
-    return false;
+    return unread(fm);
   }
   if (!fm.reqs) await requirements(fm);
+  await applyPending(fm);
+  fm.loaded = true;
   draw(fm);
   return isActiveJob(fm.state) || isActiveJob(fm.cluster);
 }
@@ -303,10 +237,6 @@ async function cancelRegroup(fm) {
 async function ready(fm) {
   const need = await requirements(fm);
   if (!need) return true;
-  if (need.images < need.min_images) {
-    toast(t('sim.too_few', { min: num(need.min_images), n: num(need.images) }), 'error', 6000);
-    return false;
-  }
   if (!need.install_needed) return true;
   return confirmDialog({
     title: t('sim.install_title'),
@@ -315,18 +245,47 @@ async function ready(fm) {
     danger: false,
   });
 }
+/** Asks what to compute with (the dialog), then computes. The grouping chosen under "Advanced" is asked for once the
+ *  map is done (`applyPending`): the computation has no grouping of its own. */
 async function start(fm, button) {
   button.disabled = true;
   try {
-    if (!(await ready(fm))) { button.disabled = false; return; }
+    const need = fm.reqs || (await requirements(fm));
+    if (need && need.images < need.min_images) {
+      toast(t('sim.too_few', { min: num(need.min_images), n: num(need.images) }), 'error', 6000);
+      return;
+    }
+    const choice = await computeDialog({
+      models: (need && need.models) || [], devices: need && need.devices, model: model(fm), device: fm.device, mapModel: fm.state.backbone,
+      images: need ? need.images : 0, current: fm.cluster, onModel: (key) => { fm.picked = key; },
+    });
+    if (!choice) return;
+    if (choice.model) fm.picked = choice.model;
+    fm.device = choice.device;
+    if (!(await ready(fm))) return;
     takeState(fm, await api('POST', `/projects/${fm.projectId}/curation/similarity`, { json: { device: fm.device, model: model(fm) } }));
+    fm.pending = choice.grouping.method === 'auto' ? null : choice.grouping;
     toast(t('sim.started'), 'info', 4000);
     draw(fm);
     fm.poller.start(1000);
   } catch (err) {
     toastError(err);
+  } finally {
     button.disabled = false;
+    returnFocus(button, fm.node.querySelector('#sim-recompute'), fm.node.querySelector('#sim-compute'));
   }
+}
+/** Asks for the grouping chosen with the computation once its map is done; a map that failed or was cancelled drops it. */
+async function applyPending(fm) {
+  if (!fm.pending) return;
+  if (fm.state.status === 'failed' || fm.state.status === 'cancelled') { fm.pending = null; return; }
+  if (fm.state.status !== 'done' || isActiveJob(fm.cluster)) return;
+  const body = fm.pending;
+  fm.pending = null;
+  try {
+    fm.cluster = await api('POST', `/projects/${fm.projectId}/curation/similarity/clustering`, { json: body });
+    toast(t('sim.regroup.started'), 'info', 4000);
+  } catch (err) { toastError(err); }
 }
 async function cancel(fm) {
   try {
@@ -381,61 +340,57 @@ async function groupDeleted(fm, group) {
 function pick(fm, scope) {
   if (fm.page.onScope) fm.page.onScope(scope);
 }
+/** The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it. */
+function progressLine(fm, status) {
+  const regrouping = isActiveJob(fm.cluster);
+  return el('div', { class: 'sim-progress', id: 'sim-progress' },
+    el('span', { class: 'muted' }, status),
+    el('button', { type: 'button', class: 'btn small', onclick: regrouping ? fm.cancelRegroupFn : fm.cancelFn }, regrouping ? t('sim.regroup.cancel') : t('sim.cancel')));
+}
+/** What the panel shows without a map (#1398): a sentence and the one primary button, the progress of a computation,
+ *  or why the last one failed; nothing but "Loading" before the first read. */
+function emptyPanel(fm, status) {
+  if (!fm.loaded) return el('p', { class: 'muted sim-loading' }, t('common.loading'));
+  const few = fm.reqs && fm.reqs.images < fm.reqs.min_images;
+  const compute = el('button', { type: 'button', class: 'btn primary', id: 'sim-compute', disabled: few, onclick: (e) => start(fm, e.currentTarget) }, t('sim.compute'));
+  if (isActiveJob(fm.state) || isActiveJob(fm.cluster)) return el('div', { class: 'sim-empty' }, progressLine(fm, status));
+  if (fm.state.status === 'failed') {
+    return errorState(status, el('button', { type: 'button', class: 'btn', id: 'sim-retry', onclick: (e) => start(fm, e.currentTarget) }, t('sim.retry')),
+      el('a', { class: 'btn', href: '/activity' }, t('sim.details')));
+  }
+  return el('div', { class: 'sim-empty' }, emptyState('grid', { text: status && fm.state.status === 'cancelled' ? status : t('sim.empty'), compact: true }, compute),
+    few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(fm.reqs.min_images), n: num(fm.reqs.images) })) : null);
+}
+/** The bar of a finished map, with the model it was made with and the licence of its weights in the menu. */
+function barOf(fm) {
+  const models = (fm.reqs && fm.reqs.models) || [];
+  const made = models.find((m) => m.key === fm.state.backbone);
+  const few = !!fm.reqs && fm.reqs.images < fm.reqs.min_images;
+  return mapBar({
+    left: [fm.page.tools || null], busy: isActiveJob(fm.state) || isActiveJob(fm.cluster), few,
+    model: fm.state.backbone ? modelLine(modelLabel(models, fm.state.backbone), fm.state.finished) : '',
+    licence: made ? t('sim.model_licence', { licence: made.licence }) : '',
+    on: { compute: (button) => start(fm, button), regroup: (button) => regroup(fm, button), openApp: fm.openAppFn },
+  });
+}
 function draw(fm) {
   const active = isActiveJob(fm.state);
   const regrouping = isActiveJob(fm.cluster);
   const done = hasMap(fm);
   if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? infoOf(fm).drawn : [] });   // sized in the task of the map, as the list is
-  /* an optional part of the curation: outlined, the step's one primary is the analysis or its exclusion (#336) */
-  const startBtn = el('button', { type: 'button', class: 'btn', disabled: active || regrouping, onclick: (e) => start(fm, e.currentTarget) },
-    done ? t('sim.recompute') : t('sim.compute'));
-  const few = fm.reqs && fm.reqs.images < fm.reqs.min_images;
-  if (few) startBtn.disabled = true;
-  const devices = (fm.reqs && fm.reqs.devices) || ['auto', 'cpu'];
-  const deviceSel = el('select', { id: 'sim-device', class: 'tr-select', disabled: active, onchange: (e) => { fm.device = e.target.value; } },
-    ...devices.map((d) => el('option', { value: d, selected: d === fm.device }, deviceName(d))));
-  const deviceField = el('label', { class: 'sim-device', for: 'sim-device' }, t('tr.device_label'), ' ', deviceSel);
-  const models = (fm.reqs && fm.reqs.models) || [];
-  const modelKey = model(fm);
-  const modelSel = el('select', { id: 'sim-model', class: 'tr-select', disabled: active, 'aria-describedby': 'sim-model-note', onchange: async (e) => { fm.picked = e.target.value; await requirements(fm); draw(fm); } },
-    ...models.map((m) => el('option', { value: m.key, selected: m.key === modelKey }, modelOptionText(m))));
-  const modelField = models.length ? el('label', { class: 'sim-device', for: 'sim-model' }, t('sim.model_label'), ' ', modelSel) : null;
-  const actions = el('div', { class: 'cur-actions' }, modelField, deviceField, startBtn,
-    active ? el('button', { type: 'button', class: 'btn', onclick: fm.cancelFn }, t('sim.cancel')) : null,
-    done && !regrouping ? el('button', { type: 'button', class: 'btn', id: 'sim-regroup', disabled: active, 'aria-describedby': active ? 'sim-regroup-reason' : null, onclick: (e) => regroup(fm, e.currentTarget) }, t('sim.regroup')) : null,
-    regrouping ? el('button', { type: 'button', class: 'btn', onclick: fm.cancelRegroupFn }, t('sim.regroup.cancel')) : null,
-    done && !active ? fiftyoneButton(el('button', { type: 'button', class: 'btn', onclick: fm.openAppFn }, t('sim.open_fo'))) : null);
   fm.drawTool.allow(!active && !regrouping && !fm.state.provisional, fm.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
   const status = statusText(fm.state) || clusterStatusText(fm.cluster);
   fm.live.textContent = status;
-  const chosen = models.find((m) => m.key === modelKey);
-  const replaces = done && fm.state.backbone && modelKey !== fm.state.backbone;   // a map of another model is replaced, never mixed
-  const modelNote = chosen ? el('p', { class: 'hint', id: 'sim-model-note' },
-    t('sim.model_licence', { licence: chosen.licence }), ' ', t(`sim.model_source.${chosen.source}`, { size: num(chosen.size_mb), checkpoint: chosen.checkpoint }),
-    replaces ? ` ${t('sim.model_replaces', { old: modelLabel(models, fm.state.backbone), new: chosen.label })}` : '') : null;
   const body = [];
   if (done) {
     groupList(fm);
     showMap(fm);
-    const groups = (fm.state.groups || []).length;
-    body.push(el('p', null, tn('sim.summary', mapPoints(fm).ids.length, { groups: num(groups), method: tr(`sim.method.${fm.state.method}`, fm.state.method || '') }),
-      fm.state.backbone ? ` ${t('sim.model_used', { model: modelLabel(models, fm.state.backbone) })}` : ''));
-    if (fm.cluster.status === 'done' && fm.cluster.method && !fm.state.provisional) body.push(el('p', null, t(`sim.regroup.done.${fm.cluster.method}`, { groups: num(fm.cluster.groups || 0), min_size: num(fm.cluster.min_size || 0), noise: num(fm.cluster.noise || 0) })));
+    body.push(barOf(fm), active || regrouping ? progressLine(fm, status) : null);
     if (fm.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
     const stale = staleAlert({ groups: fm.drawn, projectId: fm.projectId, onDone: () => groupsChanged(fm, drawnScope(outdatedGroups(fm.drawn)[0].id)) });
-    body.push(fm.page.tools || null, stale, fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, foldList({ list: fm.list, title: t('sim.lists'), open: !!fm.foldOpen, onToggle: (open) => { fm.foldOpen = open; } }), fm.summary.node));
-    body.push(el('p', { class: 'muted' }, t('sim.fo_hint')));
-  }
-  fill(fm.node,
-    el('h3', { id: 'h-sim' }, t('sim.title')),
-    el('p', { class: 'muted' }, t('sim.intro')),
-    actions,
-    modelNote,
-    few ? el('p', { class: 'hint' }, t('sim.too_few', { min: num(fm.reqs.min_images), n: num(fm.reqs.images) })) : null,
-    done && active ? el('p', { class: 'hint', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null,
-    status ? el('p', { class: active || regrouping ? 'muted' : 'sim-note' }, status) : null,
-    ...body,
-    fm.live);
+    body.push(stale, fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, foldList({ list: fm.list, title: t('sim.lists'), open: !!fm.foldOpen, onToggle: (open) => { fm.foldOpen = open; } }), fm.summary.node));
+  } else body.push(emptyPanel(fm, status));
+  fill(fm.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null, fm.live);
 }
