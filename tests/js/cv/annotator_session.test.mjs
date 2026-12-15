@@ -107,3 +107,12 @@ test('#1425: `queued` counts the saves waiting or running, the one just done sti
   assert.deepEqual(seen, [2, 1], 'only the last one finds nothing newer behind it');
   assert.equal(session.queued(), 0);
 });
+
+test('#1427: forget drops what was read, so the next read asks the server again', async () => {
+  let reads = 0;
+  const s = (await import('../../../src/activelabel/web/static/js/cv/annotator_session.js')).createSession({ projectId: 1, call: async () => ({ labels: [], revision: `r${(reads += 1)}` }) });
+  assert.equal((await s.read('a')).revision, 'r1');
+  assert.equal((await s.read('a')).revision, 'r1');
+  s.forget();
+  assert.equal((await s.read('a')).revision, 'r2');
+});

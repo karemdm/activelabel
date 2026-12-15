@@ -21,7 +21,19 @@ from activelabel.core.storage import DamagedFile, read_json
 from activelabel.labels.model import AnnotationSet, annotations_lock, annotations_path, save_annotations
 from activelabel.workspace.projects import ProjectStore
 
-REASONS = ("bulk", "classes", "task", "apply", "sync", "rename", "replace", "add", "restore", "review")
+REASONS = (
+    "bulk",
+    "classes",
+    "task",
+    "apply",
+    "sync",
+    "rename",
+    "replace",
+    "add",
+    "restore",
+    "review",
+    "neighbours",
+)
 KEEP_BACKUPS = 20  # copies kept per project; older ones are deleted when a new one is made
 MAX_BACKUP_BYTES = 512 * 1024**2  # and at most this much disk for them (the newest copy is always kept)
 STAMP = "%Y%m%dT%H%M%S"

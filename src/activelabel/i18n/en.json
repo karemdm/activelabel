@@ -4208,5 +4208,15 @@
   "annotator.fo_opened": "Image opened in FiftyOne. When you finish, bring the edits in at Annotate › Import and sync.",
   "open.fo_edit_boxes": "Edit boxes in {tool}",
   "open.fo_default_editor": "The default editor is the ActiveLabel one.",
-  "open.fo_open_annotator": "Open the annotator"
+  "open.fo_open_annotator": "Open the annotator",
+  "annotator.nb_suggest": "Suggest by neighbours",
+  "annotator.nb_hint": "Gives the unlabelled images the class of the most similar labelled ones. They are suggestions: you review them in Review.",
+  "annotator.nb_done_one": "{n} suggestion made. Review it in Review.",
+  "annotator.nb_done_other": "{n} suggestions made. Review them in Review.",
+  "annotator.nb_none": "No unlabelled image with an embedding to suggest for.",
+  "annotator.nb_go_map": "Open the map",
+  "error.neighbours_not_classification": "Suggest by neighbours is for classification projects only.",
+  "error.neighbours_no_embeddings": "The images have no embeddings yet. Compute the similarity map in Explore › Map and try again.",
+  "error.neighbours_few_examples": "Each class needs {needed} labelled images, and at least two classes must have them (now: {counts}). Nothing was suggested.",
+  "ann.backup_reason_neighbours": "before suggesting classes by neighbours"
 }
