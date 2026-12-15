@@ -278,3 +278,20 @@ test('#1420: the top bar has "Label | Review (N)" with the images of the queue t
   assert.match(options[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&image=\w&mode=review$/);
   screen.keys.destroy();
 });
+
+test('#1485: the count of "Review (N)" is read again after each save in label mode', async () => {
+  localStorage.setItem(ADVANCE_KEY, 'off');
+  const server = serve();
+  server.reviewItems.push({ id: 'b' }, { id: 'c' });
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  const reads = () => server.calls.filter((c) => c.startsWith('GET /api/projects/5/review')).length;
+  const before = reads();
+  server.reviewItems.pop(); // a prediction was accepted elsewhere
+  press('Digit1');
+  await settle();
+  assert.equal(reads(), before + 1);
+  assert.equal(root.querySelectorAll('.annot-mode-opt')[1].textContent, 'Review (1)');
+  screen.keys.destroy();
+});

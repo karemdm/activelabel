@@ -128,6 +128,7 @@
 /* Annotate in the app (#1420): the primary, the review link and the table of tasks with their jobs */
 .annot-tab-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .annot-tab-head p { margin: 0; }
+.annot-unsent-notice { margin: 0 0 var(--space-3); font-size: var(--text-sm); }
 .annot-review-link { margin: 0 0 var(--space-3); font-size: var(--text-sm); }
 .annot-table td { vertical-align: middle; }
 .annot-table .task-name { font-weight: 500; }

@@ -2,10 +2,13 @@
 /* "Annotate in the app", a tab of the Annotations step (#1420): the way into the full-screen annotator. The primary
  * button opens it on every image; the table lists the tasks with their jobs, the progress of each (images with a
  * confirmed label; a model's guess waits for review and does not count) and "Annotate here", which opens the queue of
- * that task or job. Above the table, a link opens the review of the pre-annotations when there are some. */
+ * that task or job. Above the table, a link opens the review of the pre-annotations when there are some. In a project linked to
+ * CVAT a notice counts the images changed here and not sent (read locally; nothing is sent), with a link to compare, and
+ * opening a task or job first offers that comparison (#1485). */
 import { ANNOTATOR_TYPES, annotatorPath } from './annotator_queue.js';
 import { api } from '../shell/api.js';
 import { dataTable } from '../shell/data_table.js';
+import { choiceDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
@@ -70,12 +73,48 @@ export function annotateTable(projectId, tasks) {
 }
 
 /**
+ * The notice of the images changed here and not sent to CVAT.
+ * @param {number} count The images (more than zero).
+ * @param {() => void} compare Opens the comparison (Import and sync).
+ * @returns {HTMLElement} The line, with its link.
+ */
+function unsentNotice(count, compare) {
+  const link = el('a', { href: '#annotations', onclick: (/** @type {Event} */ e) => { e.preventDefault(); compare(); } }, t('annot_tab.compare'));
+  return el('p', { class: 'annot-unsent-notice', role: 'status' }, tn('annotator.unsent', count), ' · ', link);
+}
+
+/**
+ * Offers the comparison with CVAT before a task or job opens, when images changed here are not sent.
+ * @param {number} count The images changed here and not sent.
+ * @param {string} href Where the task or job opens.
+ * @param {() => void} compare Opens the comparison.
+ * @returns {Promise<void>} Done once the person chose (cancelling does nothing).
+ */
+async function inviteToCompare(count, href, compare) {
+  const choice = await choiceDialog({
+    title: t('annot_tab.invite_title'), text: tn('annot_tab.invite_text', count),
+    choices: [{ value: 'compare', label: t('annot_tab.compare'), primary: true }, { value: 'open', label: t('annot_tab.open_anyway') }],
+  });
+  if (choice === 'compare') compare();
+  else if (choice === 'open') window.location.assign(href);
+}
+
+/**
  * The block of the tab.
  * @param {{ctx: any, projectId: number}} page The project page (its project and counts).
+ * @param {{compare?: () => void}} [ways] `compare` opens Import and sync, where the comparison with CVAT is.
  * @returns {{node: HTMLElement, load: () => Promise<void>}} The block and the read of its tasks, run when the tab shows.
  */
-export function annotateTabBlock(page) {
+export function annotateTabBlock(page, ways = {}) {
   const node = el('div', { class: 'annot-tab' });
+  const compare = () => ways.compare?.();
+  let unsent = 0;
+  node.addEventListener('click', (e) => {
+    const link = unsent && ways.compare ? /** @type {HTMLAnchorElement|null} */ ((/** @type {Element} */ (e.target)).closest?.('a.annotate-here')) : null;
+    if (!link) return;
+    e.preventDefault();
+    inviteToCompare(unsent, link.getAttribute('href') || '', compare);
+  });
   const draw = (/** @type {any[]} */ tasks) => {
     const project = page.ctx.project || {};
     const counts = project.counts || {};
@@ -87,10 +126,20 @@ export function annotateTabBlock(page) {
     const open = el('a', { class: 'btn primary', id: 'annotate-open', href: counts.active ? annotatorPath(page.projectId) : null, 'aria-disabled': counts.active ? null : 'true' }, t('annot_tab.open'));
     fill(node,
       el('div', { class: 'annot-tab-head' }, el('p', { class: 'muted' }, t('annot_tab.intro')), open),
+      unsent && ways.compare ? unsentNotice(unsent, compare) : null,
       waiting ? el('p', { class: 'annot-review-link' }, el('a', { id: 'annotate-review', href: annotatorPath(page.projectId, {}, true) }, tn('annot_tab.review', waiting))) : null,
       tasks.length ? annotateTable(page.projectId, tasks) : el('p', { class: 'muted' }, t('annot_tab.no_tasks')));
   };
+  const readUnsent = async () => {
+    try {
+      const data = await api('GET', `/projects/${page.projectId}/sync/cvat/unsent`);
+      unsent = data.linked ? data.count : 0;
+    } catch {
+      unsent = 0; // a failed read just hides the notice
+    }
+  };
   const load = async () => {
+    await readUnsent();
     try {
       draw(((await api('GET', `/projects/${page.projectId}/tasks?remote_state=false`)).tasks || []).filter((/** @type {any} */ x) => x.images));
     } catch (err) {

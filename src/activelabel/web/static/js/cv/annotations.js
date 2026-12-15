@@ -62,7 +62,7 @@ function stage1(fm) {
   });
   /* masks from boxes (#626): a segmentation project only; its masks are pre-annotations, reviewed above */
   fm.masks = boxMasksBlock(fm.page, { changed: () => { loadGt(fm); fm.refreshProject(); fm.pre.load(); } });
-  fm.annotateTab = annotateTabBlock(fm.page);
+  fm.annotateTab = annotateTabBlock(fm.page, { compare: () => fm.annTabs.select('sync', true) });
   fm.next = nextImagesBlock(fm.page, {
     openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
     preannotate: () => fm.annTabs.select('preannotate', true),

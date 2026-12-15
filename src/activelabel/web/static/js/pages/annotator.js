@@ -278,6 +278,7 @@ function onSaved(a, id, data) {
   }
   a.failed.delete(id);
   refreshUnsent(a);
+  refreshPending(a);
   if (a.items[a.at]?.id === id && a.session.queued() <= 1) showLabels(a, a.items[a.at], data.labels); // not over a newer change still being saved
   a.float.setUndo(a.session.canUndo());
   drawQueue(a);

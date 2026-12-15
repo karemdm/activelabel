@@ -10,6 +10,8 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { annotateHere, annotateTabBlock } = await import('../../../src/activelabel/web/static/js/cv/annotate_tab.js');
 
+window.HTMLDialogElement.prototype.showModal ||= function showModal() { this.setAttribute('open', ''); };
+window.HTMLDialogElement.prototype.close ||= function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 setMessages(JSON.parse(fs.readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8')), 'en');
 
 const job = (n, first, last, annotated) => ({ n, first, last, images: last - first + 1, active: last - first + 1, annotated });
@@ -20,11 +22,11 @@ const TASKS = [
 ];
 
 /** Mounts the block with the API answering the tasks. */
-async function mount(project) {
+async function mount(project, unsent = { linked: false, count: 0 }, ways = {}) {
   const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ tasks: TASKS }) });
+  globalThis.fetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(String(url).includes('/unsent') ? unsent : { tasks: TASKS }) });
   try {
-    const made = annotateTabBlock({ ctx: { project }, projectId: 7 });
+    const made = annotateTabBlock({ ctx: { project }, projectId: 7 }, ways);
     document.body.replaceChildren(made.node);
     await made.load();
     return made.node;
@@ -69,4 +71,36 @@ test('#1420: another project type says what the screen labels, and no images kee
   node = await mount({ task: 'classification', counts: { active: 0 } });
   assert.equal(node.querySelector('#annotate-open').getAttribute('aria-disabled'), 'true');
   assert.equal(node.querySelector('#annotate-open').getAttribute('href'), null);
+});
+
+test('#1485: a CVAT project with unsent changes shows the count with a link to compare; otherwise no notice', async () => {
+  const project = { task: 'classification', counts: { active: 13 } };
+  let compared = 0;
+  let node = await mount(project, { linked: true, count: 3 }, { compare: () => { compared += 1; } });
+  const notice = node.querySelector('.annot-unsent-notice');
+  assert.match(notice.textContent, /3 changed here, not sent to CVAT · Compare with CVAT/);
+  notice.querySelector('a').click();
+  assert.equal(compared, 1);
+  node = await mount(project, { linked: false, count: 3 }, { compare: () => {} });
+  assert.equal(node.querySelector('.annot-unsent-notice'), null, 'not linked to CVAT: nothing to compare');
+  node = await mount(project, { linked: true, count: 0 }, { compare: () => {} });
+  assert.equal(node.querySelector('.annot-unsent-notice'), null);
+});
+
+test('#1485: opening a job with unsent changes asks first to compare; without them it opens at once', async () => {
+  const project = { task: 'classification', counts: { active: 13 } };
+  let node = await mount(project, { linked: true, count: 2 }, { compare: () => {} });
+  const link = node.querySelector('.annotate-here');
+  const event = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+  link.dispatchEvent(event);
+  assert.equal(event.defaultPrevented, true);
+  const dialog = document.querySelector('dialog');
+  assert.match(dialog.textContent, /2 images changed here are not sent to CVAT yet/);
+  assert.deepEqual([...dialog.querySelectorAll('.choices button')].map((b) => b.textContent), ['Compare with CVAT', 'Open anyway']);
+  dialog.remove();
+  node = await mount(project, { linked: true, count: 0 }, { compare: () => {} });
+  const plain = new window.MouseEvent('click', { bubbles: true, cancelable: true });
+  node.querySelector('.annotate-here').addEventListener('click', (e) => e.preventDefault(), { once: true });
+  node.querySelector('.annotate-here').dispatchEvent(plain);
+  assert.equal(document.querySelector('dialog'), null);
 });
