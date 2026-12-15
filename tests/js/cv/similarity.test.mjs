@@ -10,16 +10,19 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { chosenModel, clusterStatusText, modelLabel, modelOptionText, noiseCount, regroupDialog, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
+const { chosenModel, clusterStatusText, noiseCount, similarityBlock, statusText } = await import('../../../src/activelabel/web/static/js/cv/similarity.js');
+const { modelFacts, modelLabel } = await import('../../../src/activelabel/web/static/js/cv/map_dialogs.js');
 const { NO_GROUP, groupColour } = await import('../../../src/activelabel/web/static/js/cv/map_canvas.js');
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'sim.title': 'Similarity map',
-  'sim.compute': 'Compute map',
-  'sim.recompute': 'Compute again',
+  'sim.compute': 'Compute map', 'sim.compute_start': 'Compute', 'sim.advanced': 'Advanced',
+  'sim.empty': 'The map groups similar images.', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
+  'sim.menu': 'More options of the map', 'sim.menu.licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
+  'sim.recompute': 'Recompute',
   'sim.cancel': 'Cancel',
-  'sim.open_fo': 'Open in FiftyOne',
+  'sim.open_fo': 'FiftyOne ↗',
   'sim.queued': 'Queued',
   'sim.embedding': 'Reading {done} of {total}',
   'sim.phase.environment': 'Preparing',
@@ -27,8 +30,6 @@ setMessages({
   'sim.failed': 'Failed: {error}', 'error.sim_test_code': 'Translated text',
   'sim.interrupted': 'closed',
   'sim.cancelled': 'Cancelled',
-  'sim.summary_one': '{n} image; groups: {groups} ({method})', 'sim.summary_other': '{n} images; groups: {groups} ({method})',
-  'sim.method.tsne': 't-SNE',
   'sim.outdated': 'Outdated',
   'sim.provisional': 'Provisional map',
   'sim.group': 'Group {n}',
@@ -38,12 +39,10 @@ setMessages({
   'sim.too_few': 'Needs {min} images, has {n}',
   'sim.install_title': 'Install PyTorch for the map?',
   'sim.model_label': 'Model',
-  'sim.model_option': '{label} ({licence}, ~{size} MB)',
   'sim.model_licence': 'Licence of the weights: {licence}.',
   'sim.model_source.torchvision': 'From torchvision.',
   'sim.model_source.huggingface': '{checkpoint} from Hugging Face ({size} MB).',
   'sim.model_replaces': 'Made with {old}: {new} replaces it.',
-  'sim.model_used': 'Embeddings by {model}.',
   'sim.install_confirm': 'Install and compute',
   'tr.packages_note': 'This computer still needs: {list}.',
   'tr.device_label': 'Device',
@@ -66,8 +65,6 @@ setMessages({
   'sim.regroup.started': 'Regrouping queued',
   'sim.regroup.cancel': 'Cancel regrouping',
   'sim.regroup.wait': 'Wait for the map to finish',
-  'sim.regroup.done.kmeans': '{groups} groups asked for',
-  'sim.regroup.done.hdbscan': 'Free size, smallest {min_size}, {noise} without group',
   'sim.cluster.queued': 'Regrouping queued',
   'sim.cluster.running': 'Regrouping',
   'sim.cluster.failed': 'Not regrouped: {error}',
@@ -125,7 +122,7 @@ test('the status line follows the phase of the computation', () => {
   assert.equal(statusText({ status: 'done' }), '');
 });
 
-test('a finished map shows its summary, groups and actions', async () => {
+test('a finished map shows its bar, groups and the lists', async () => {
   const state = {
     status: 'done', method: 'tsne', outdated: true,
     groups: [{ group: 0, size: 2, typical: 'a' }, { group: 1, size: 1, typical: 'c' }],
@@ -137,11 +134,12 @@ test('a finished map shows its summary, groups and actions', async () => {
     ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity?points=0'],
     ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/groups'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
   const text = block.node.textContent;
-  assert.match(text, /3 images; groups: 2 \(t-SNE\)/);
   assert.match(text, /Outdated/);
   assert.match(text, /Cluster 1\s*2/);
-  assert.match(text, /Compute again/);
-  assert.match(text, /Open in FiftyOne/);
+  assert.match(text, /Recompute/);
+  assert.match(text, /FiftyOne ↗/);
+  assert.doesNotMatch(text, /Similarity map|groups: 2/);   // no title, no explaining paragraph (#1398)
+  assert.equal(block.node.firstElementChild.className, 'map-bar');   // the bar is the first thing above the map
   assert.equal(block.node.querySelectorAll('.sim-row-thumb')[1].getAttribute('src'), '/api/projects/3/images/c/thumb');
 });
 
@@ -156,33 +154,61 @@ test('#1294: a provisional map says so, in place of the outdated note', async ()
   assert.doesNotMatch(block.node.textContent, /Outdated/);
 });
 
-test('without a map the block offers to compute it, and starting posts the request', async () => {
+/** Loads the block, opens its "Compute map" dialog with the button of the panel and returns the dialog. */
+async function openCompute(block, reqs = READY, state = {}, label = 'Compute map') {
+  await withApi(state, () => block.load(), reqs);
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  button(block.node, label).click();
+  await until(() => document.querySelector('dialog'));
+  return document.querySelector('dialog');
+}
+const startBtn = (dialog) => button(dialog, 'Compute');
+
+test('#1398: without a map the panel says what the map is and offers the one primary button', async () => {
   const block = similarityBlock({ projectId: 3 });
-  assert.match(block.node.textContent, /Compute map/);
-  assert.doesNotMatch(block.node.textContent, /Open in FiftyOne/);
-  const button = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Compute map');
-  const asked = await withApi({ status: 'queued' }, async () => { button.click(); await tick(); await tick(); });
-  assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/similarity/requirements']);
-  assert.deepEqual(asked[1], ['POST', '/api/projects/3/curation/similarity', { device: 'auto' }]);
+  assert.match(block.node.textContent, /Loading/);   // nothing to offer before the first read
+  assert.equal(button(block.node, 'Compute map'), undefined);
+  await withApi({}, () => block.load());
+  assert.match(block.node.textContent, /The map groups similar images\./);
+  assert.ok(button(block.node, 'Compute map').classList.contains('primary'));
+  assert.equal(block.node.querySelector('.map-bar'), null);
+  assert.doesNotMatch(block.node.textContent, /FiftyOne|Regroup/);
+});
+
+test('#1398: Compute map opens the dialog, and its button posts the request', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block);
+  assert.equal(dialog.className, 'dialog map-compute');
+  assert.match(dialog.textContent, /Device/);
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
+  assert.deepEqual(asked.at(-1).slice(0, 2), ['POST', '/api/projects/3/curation/similarity']);
   assert.match(block.node.textContent, /Queued/);
-  assert.match(block.node.textContent, /Cancel/);
+  assert.ok(button(block.node, 'Cancel'));
+});
+
+test('#1398: Cancel in the compute dialog asks nothing and gives the focus back', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  document.body.appendChild(block.node);
+  const dialog = await openCompute(block);
+  const asked = await withApi({}, async () => { button(dialog, 'Cancel').click(); await tick(); await tick(); });
+  assert.equal(asked.filter((a) => a[0] === 'POST').length, 0);
+  assert.equal(document.querySelector('dialog'), null);
+  assert.equal(document.activeElement, block.node.querySelector('#sim-compute'));
+  block.node.remove();
 });
 
 test('#664: the chosen device is sent, and too few images keep the button off', async () => {
   const block = similarityBlock({ projectId: 3 });
-  await withApi({}, () => block.load());
-  const select = block.node.querySelector('#sim-device');
+  const dialog = await openCompute(block);
+  const select = dialog.querySelector('#sim-device');
   assert.deepEqual([...select.options].map((o) => o.value), ['auto', 'cpu', 'cuda:0']);
   select.value = 'cuda:0';
-  select.dispatchEvent(new window.Event('change'));
-  const button = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Compute map');
-  const asked = await withApi({ status: 'queued' }, async () => { button.click(); await tick(); await tick(); });
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
   assert.deepEqual(asked.at(-1), ['POST', '/api/projects/3/curation/similarity', { device: 'cuda:0' }]);
 
   const few = similarityBlock({ projectId: 4 });
   await withApi({}, () => few.load(), { ...READY, images: 2 });
-  const off = [...few.node.querySelectorAll('button')].find((b) => b.textContent === 'Compute map');
-  assert.equal(off.disabled, true);
+  assert.equal(button(few.node, 'Compute map').disabled, true);
   assert.match(few.node.textContent, /Needs 5 images, has 2/);
 });
 
@@ -190,19 +216,75 @@ test('#664: the first map asks before installing PyTorch, and nothing starts whe
   const need = { ...READY, missing: ['torch', 'torchvision'], install_needed: true };
   for (const answer of ['ok', 'cancel']) {
     const block = similarityBlock({ projectId: 3 });
-    const button = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Compute map');
+    const dialog = await openCompute(block, need);
     const asked = await withApi({ status: 'queued' }, async () => {
-      button.click();
-      await tick(); await tick();
-      const dialog = document.querySelector('dialog');
-      assert.match(dialog.textContent, /This computer still needs: torch, torchvision\./);
-      assert.match(dialog.textContent, /Install and compute/);
-      dialog.close(answer);
+      startBtn(dialog).click();
+      await until(() => document.querySelector('dialog') && /Install and compute/.test(document.querySelector('dialog').textContent));
+      const confirm = document.querySelector('dialog');
+      assert.match(confirm.textContent, /This computer still needs: torch, torchvision\./);
+      confirm.close(answer);
       await tick(); await tick();
     }, need);
     const posted = asked.filter((a) => a[0] === 'POST');
     assert.equal(posted.length, answer === 'ok' ? 1 : 0);
   }
+});
+
+test('#1398: the grouping under Advanced is closed at first and asked for when the map is done', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block);
+  const advanced = dialog.querySelector('details.sim-advanced');
+  assert.equal(advanced.open, false);
+  assert.deepEqual([...advanced.querySelectorAll('input[type=radio]')].map((r) => r.value), ['auto', 'kmeans', 'hdbscan']);
+  const radio = advanced.querySelector('input[value=kmeans]');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  dialog.querySelector('#rg-groups').value = '1';
+  dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  assert.equal(advanced.open, true);   // the error is shown where it is
+  assert.match(dialog.querySelector('#rg-error').textContent, /from 2 to 9/);
+  assert.equal(dialog.open || dialog.hasAttribute('open'), true);
+  dialog.querySelector('#rg-groups').value = '3';
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
+  assert.equal(asked.filter((a) => a[1].endsWith('/clustering') && a[0] === 'POST').length, 0);   // not while the map is computed
+  const finished = { ...DONE, groups: [{ group: 0, size: 2, typical: 'a' }] };
+  const after = await withApi(finished, () => block.load());
+  assert.deepEqual(after.find((a) => a[0] === 'POST'), ['POST', '/api/projects/3/curation/similarity/clustering', { method: 'kmeans', groups: 3, min_size: 5 }]);
+  const again = await withApi(finished, () => block.load());
+  assert.equal(again.filter((a) => a[0] === 'POST').length, 0);   // asked once
+});
+
+test('#1398: a map that failed or was cancelled drops the grouping it was waiting for', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block);
+  const radio = dialog.querySelector('input[value=hdbscan]');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
+  await withApi({ status: 'cancelled' }, () => block.load());
+  const later = await withApi(DONE, () => block.load());
+  assert.equal(later.filter((a) => a[0] === 'POST').length, 0);
+});
+
+test('#1398: a failed computation shows the error with Try again and a link to the details', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi({ status: 'failed', error: 'interrupted' }, () => block.load());
+  assert.match(block.node.textContent, /Failed: closed/);
+  assert.ok(button(block.node, 'Try again'));
+  assert.equal(block.node.querySelector('a[href="/activity"]').textContent, 'See details');
+  assert.equal(button(block.node, 'Compute map'), undefined);
+});
+
+test('#1398: while it computes without a map, the panel shows where it is and Cancel', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const asked = await withApi({ status: 'running', phase: 'embedding', done: 2, total: 9 }, async () => {
+    await block.load();
+    assert.match(block.node.textContent, /Reading 2 of 9/);
+    assert.equal(button(block.node, 'Compute map'), undefined);
+    button(block.node, 'Cancel').click();
+    await tick(); await tick();
+  });
+  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/similarity/cancel'));
 });
 
 const DONE = {
@@ -245,7 +327,7 @@ test('#667: the regroup button appears with a map, is off while the map computes
   const regrouping = similarityBlock({ projectId: 3 });
   const asked = await withApi(DONE, async () => {
     await regrouping.load();
-    assert.equal(button(regrouping.node, 'Regroup'), undefined);
+    assert.equal(button(regrouping.node, 'Regroup').disabled, true);   // the bar stays; the cancel is on the progress line
     assert.match(regrouping.node.textContent, /Regrouping/);
     button(regrouping.node, 'Cancel regrouping').click();
     await tick(); await tick();
@@ -365,32 +447,44 @@ test('the model to use is the pick, else the map\'s own, else the default', () =
   assert.equal(chosenModel(undefined, null, {}, undefined), undefined);
   assert.equal(modelLabel(MODELS, 'dinov2_small'), 'DINOv2 small');
   assert.equal(modelLabel(MODELS, 'old_model'), 'old_model');
-  assert.equal(modelOptionText(MODELS[1]), 'DINOv2 small (Apache-2.0, ~90 MB)');
+  assert.equal(modelFacts(MODELS[1]), 'Apache-2.0 · ~90 MB');
 });
 
-test('the model is chosen where the map is computed, with its licence, and the request carries it', async () => {
+test('the model is chosen in the dialog, with its licence and size, and the request carries it', async () => {
   const block = similarityBlock({ projectId: 3 });
-  await withApi({}, () => block.load(), WITH_MODELS);
-  const select = block.node.querySelector('#sim-model');
-  assert.deepEqual([...select.options].map((o) => o.textContent), ['MobileNetV3 small (BSD-3-Clause, ~10 MB)', 'DINOv2 small (Apache-2.0, ~90 MB)']);
-  assert.equal(select.value, 'mobilenet_v3_small');
-  assert.match(block.node.textContent, /Licence of the weights: BSD-3-Clause/);
-  const asked = await withApi({}, async () => { select.value = 'dinov2_small'; select.dispatchEvent(new window.Event('change')); await tick(); await tick(); }, WITH_MODELS);
+  const dialog = await openCompute(block, WITH_MODELS);
+  const rows = [...dialog.querySelectorAll('.sim-model-row')];
+  assert.deepEqual(rows.map((r) => r.textContent), ['MobileNetV3 smallBSD-3-Clause · ~10 MB', 'DINOv2 smallApache-2.0 · ~90 MB']);
+  assert.equal(dialog.querySelector('input[name="sim-model"]:checked').value, 'mobilenet_v3_small');
+  assert.match(dialog.querySelector('#sim-model-note').textContent, /From torchvision/);
+  const radio = dialog.querySelector('input[value="dinov2_small"]');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  assert.match(dialog.querySelector('#sim-model-note').textContent, /facebook\/dinov2-small from Hugging Face \(90 MB\)/);
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); }, WITH_MODELS);
   assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/similarity/requirements?model=dinov2_small']);   // its packages
-  assert.match(block.node.textContent, /Licence of the weights: Apache-2\.0\. facebook\/dinov2-small from Hugging Face \(90 MB\)/);
-  const start = [...block.node.querySelectorAll('button')].find((b) => b.textContent === 'Compute map');
-  const posted = await withApi({ status: 'queued' }, async () => { start.click(); await tick(); await tick(); }, WITH_MODELS);
-  assert.deepEqual(posted.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small' });
+  assert.deepEqual(asked.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small' });
 });
 
-test('a map shows its model, and another choice says that it replaces the map', async () => {
+test('#1398: the bar shows the model of the map with its date, and the menu its licence', async () => {
   const block = similarityBlock({ projectId: 3 });
-  await withApi(MAP, () => block.load(), WITH_MODELS);
-  assert.match(block.node.textContent, /Embeddings by MobileNetV3 small\./);
-  assert.doesNotMatch(block.node.textContent, /replaces it/);
-  const select = block.node.querySelector('#sim-model');
-  await withApi(MAP, async () => { select.value = 'dinov2_small'; select.dispatchEvent(new window.Event('change')); await tick(); await tick(); }, WITH_MODELS);
-  assert.match(block.node.textContent, /Made with MobileNetV3 small: DINOv2 small replaces it\./);
+  await withApi({ ...MAP, finished: '2026-12-13T14:05:00' }, () => block.load(), WITH_MODELS);
+  const bar = block.node.querySelector('.map-bar');
+  assert.match(bar.querySelector('#sim-model-line').textContent, /^MobileNetV3 small · 12\/13, 0?2:05/);
+  assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['Recompute', 'Regroup', 'FiftyOne ↗']);
+  bar.querySelector('.map-bar-menu').click();
+  assert.match(bar.querySelector('[role=menu]').textContent, /Licence of the model\s*Licence of the weights: BSD-3-Clause/);
+  assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the licence or the model
+});
+
+test('#1398: another choice in the dialog says that it replaces the map', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block, WITH_MODELS, MAP, 'Recompute');
+  assert.doesNotMatch(dialog.querySelector('#sim-model-note').textContent, /replaces it/);
+  const radio = dialog.querySelector('input[value="dinov2_small"]');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  assert.match(dialog.querySelector('#sim-model-note').textContent, /Made with MobileNetV3 small: DINOv2 small replaces it\./);
 });
 
 test('#814: the points are read once per map; polling a running map asks for the state only', async () => {
