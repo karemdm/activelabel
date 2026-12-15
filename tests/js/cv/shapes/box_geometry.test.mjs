@@ -62,3 +62,22 @@ test('#1423: a change touches one label and keeps every field it does not change
   assert.deepEqual(g.withoutLabel(labels, 0), [other]);
   assert.equal(g.clamp(5, 0, 1), 1);
 });
+
+test('#1424: the box between two corners is the same whichever way it was dragged, and stays on the image', () => {
+  near(g.boxBetween({ x: 0.2, y: 0.3 }, { x: 0.6, y: 0.9 }), [0.2, 0.3, 0.4, 0.6]);
+  near(g.boxBetween({ x: 0.6, y: 0.9 }, { x: 0.2, y: 0.3 }), [0.2, 0.3, 0.4, 0.6]);
+  near(g.boxBetween({ x: 0.5, y: 0.5 }, { x: 1.5, y: -1 }), [0.5, 0, 0.5, 0.5]);
+});
+
+test('#1424: a drawn box needs 4 image pixels on each side; a new box and a copy are plain labels', () => {
+  assert.equal(g.isDrawable([0, 0, 0.02, 0.02], { width: 200, height: 200 }), true);
+  assert.equal(g.isDrawable([0, 0, 0.01, 0.5], { width: 200, height: 200 }), false);
+  assert.equal(g.isDrawable([0, 0, 0.005, 0.5], null), true);
+  const labels = [{ label: 'cat', bbox: [0.1, 0.1, 0.2, 0.2], track: 4, score: 0.9, model: 'm' }];
+  const added = g.withNewBox(labels, 'dog', [0.5, 0.5, 0.1, 0.1]);
+  assert.deepEqual(added[1], { label: 'dog', bbox: [0.5, 0.5, 0.1, 0.1] });
+  assert.equal(added[0], labels[0]);
+  const copy = g.withDuplicate(labels, 0, { width: 100, height: 100 })[1];
+  assert.deepEqual(Object.keys(copy).sort(), ['bbox', 'label']);
+  near(copy.bbox, [0.22, 0.22, 0.2, 0.2]);
+});

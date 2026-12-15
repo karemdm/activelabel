@@ -14,8 +14,8 @@ setMessages({ 'shapes.box': '{label}, box {n}', 'shapes.read_only': 'Read only h
 /** A stand-in canvas: an element with the labels and handles layers, the image 200 × 100 px on screen. */
 function fakeCanvas() {
   const element = document.createElement('div');
-  const layers = { labels: document.createElement('div'), handles: document.createElement('div') };
-  element.append(layers.labels, layers.handles);
+  const layers = { labels: document.createElement('div'), suggestions: document.createElement('div'), handles: document.createElement('div') };
+  element.append(layers.labels, layers.suggestions, layers.handles);
   document.body.replaceChildren(element);
   for (const layer of Object.values(layers)) layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 });
   return { element, layer: (name) => layers[name], layers };
@@ -144,4 +144,90 @@ test('#1423: the look of a label gives its tag and dimming', () => {
   const { canvas } = make({ look: (lb) => ({ tag: `${lb.label}!`, dim: lb.label === 'dog' }) });
   assert.equal(canvas.layers.labels.querySelector('[data-place="0"] .shape-tag').textContent, 'cat!');
   assert.ok(canvas.layers.labels.querySelector('[data-place="1"]').classList.contains('is-dim'));
+});
+
+test('#1424: with the Box tool a drag draws a box of the current class, selects it and hands over one change', () => {
+  const { canvas, editor, changes, selections } = make({ currentClass: () => 'dog' });
+  editor.setTool('box');
+  assert.ok(canvas.element.classList.contains('is-drawing-box'));
+  pointer('pointerdown', canvas.layers.labels, 100, 50);
+  pointer('pointermove', canvas.layers.labels, 140, 80);
+  assert.ok(canvas.layers.suggestions.querySelector('.shape-draft'), 'the box in progress shows');
+  pointer('pointerup', canvas.layers.labels, 140, 80);
+  assert.equal(canvas.layers.suggestions.children.length, 0);
+  assert.equal(changes.length, 1);
+  const added = changes[0].labels.at(-1);
+  assert.equal(added.label, 'dog');
+  assert.deepEqual(Object.keys(added).sort(), ['bbox', 'label']);
+  assert.deepEqual(added.bbox.map((v) => Math.round(v * 1000) / 1000), [0.5, 0.5, 0.2, 0.3]);
+  assert.equal(changes[0].labels.length, LABELS.length + 1);
+  assert.equal(editor.selected(), LABELS.length);
+  assert.equal(selections.at(-1), LABELS.length);
+});
+
+test('#1424: a drag from the bottom right corner up to the top left draws the same box, kept on the image', () => {
+  const { canvas, editor, changes } = make({ currentClass: () => 'cat' });
+  editor.setTool('box');
+  pointer('pointerdown', canvas.layers.labels, 150, 90);
+  pointer('pointermove', canvas.layers.labels, 100, 40);
+  pointer('pointerup', canvas.layers.labels, 100, 40);
+  pointer('pointerdown', canvas.layers.labels, 150, 90);
+  pointer('pointermove', canvas.layers.labels, 500, 500);
+  pointer('pointerup', canvas.layers.labels, 500, 500);
+  assert.deepEqual(changes[0].labels.at(-1).bbox.map((v) => Math.round(v * 1000) / 1000), [0.5, 0.4, 0.25, 0.5]);
+  assert.deepEqual(changes[1].labels.at(-1).bbox.map((v) => Math.round(v * 1000) / 1000), [0.75, 0.9, 0.25, 0.1]);
+});
+
+test('#1424: two clicks draw a box; a box under the minimum size and a drawn box in the select tool are not made', () => {
+  const { canvas, editor, changes } = make({ currentClass: () => 'cat' });
+  pointer('pointerdown', canvas.layers.labels, 100, 50);
+  pointer('pointerup', canvas.layers.labels, 140, 80);
+  assert.equal(changes.length, 0, 'the select tool does not draw');
+  editor.setTool('box');
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointerup', canvas.layers.labels, 20, 20);
+  pointer('pointermove', canvas.layers.labels, 60, 60);
+  assert.ok(canvas.layers.suggestions.querySelector('.shape-draft'), 'after the first click the box follows the pointer');
+  pointer('pointerdown', canvas.layers.labels, 60, 60);
+  pointer('pointerup', canvas.layers.labels, 60, 60);
+  assert.deepEqual(changes[0].labels.at(-1).bbox.map((v) => Math.round(v * 1000) / 1000), [0.1, 0.2, 0.2, 0.4]);
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointermove', canvas.layers.labels, 22, 21);
+  pointer('pointerup', canvas.layers.labels, 22, 21);
+  assert.equal(changes.length, 1, 'a box under the minimum size is dropped');
+  assert.equal(editor.cancel(), true, 'the click left a box waiting for its second click');
+});
+
+test('#1424: Esc and another tool let a box in progress go; a read only layer does not draw', () => {
+  const { canvas, editor, changes } = make({ currentClass: () => 'cat' });
+  editor.setTool('box');
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointermove', canvas.layers.labels, 80, 60);
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  pointer('pointerup', canvas.layers.labels, 80, 60);
+  assert.equal(changes.length, 0);
+  assert.equal(canvas.layers.suggestions.children.length, 0);
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointermove', canvas.layers.labels, 80, 60);
+  editor.setTool('select');
+  pointer('pointerup', canvas.layers.labels, 80, 60);
+  assert.equal(changes.length, 0);
+  editor.setTool('box');
+  editor.setEditable(false);
+  pointer('pointerdown', canvas.layers.labels, 20, 20);
+  pointer('pointermove', canvas.layers.labels, 80, 60);
+  pointer('pointerup', canvas.layers.labels, 80, 60);
+  assert.equal(changes.length, 0);
+});
+
+test('#1424: duplicating the selected box adds a plain copy a little apart and selects it', () => {
+  const { editor, changes } = make();
+  assert.equal(editor.duplicate(), false);
+  editor.select(0);
+  assert.equal(editor.duplicate(), true);
+  const copy = changes[0].labels.at(-1);
+  assert.deepEqual(Object.keys(copy).sort(), ['bbox', 'label']);
+  assert.equal(copy.label, 'cat');
+  assert.ok(copy.bbox[0] > 0.1 && copy.bbox[1] > 0.1);
+  assert.equal(editor.selected(), LABELS.length);
 });

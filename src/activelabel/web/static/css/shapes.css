@@ -34,3 +34,6 @@
   .shape-tools { display: none; }
   .annot-body:has(.shape-tools), .annot-body:has(.shape-tools):has(.annot-queue[hidden]) { grid-template-columns: minmax(0, 1fr); }
 }
+.shape-draft { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) dashed var(--mark-edge); background: color-mix(in srgb, var(--mark-edge) 12%, transparent); pointer-events: none; }
+.is-drawing-box { cursor: crosshair; }
+.is-drawing-box .shape-box, .is-drawing-box .shape-handle { cursor: crosshair; }
