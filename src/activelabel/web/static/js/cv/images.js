@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
+import { ANNOTATOR_TYPES } from './annotator_queue.js';
 import { scopeInfo } from './cluster_scope.js';
 import { loadDrawn } from './map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
@@ -163,7 +164,7 @@ function stage3(fm) {
   });
   /* what the table of the tasks needs of the step */
   fm.tasksEnv = {
-    projectId: fm.projectId, view: fm.view, expanded: fm.expanded, openItems: fm.openItems, filter: () => fm.filter, select: (task, job) => taskSelectSync(fm, task, job), redraw: () => drawTasks(fm), reload: (refresh) => loadTasks(fm, refresh),
+    projectId: fm.projectId, view: fm.view, expanded: fm.expanded, openItems: fm.openItems, canAnnotate: () => ANNOTATOR_TYPES.includes(fm.ctx.project && fm.ctx.project.task), filter: () => fm.filter, select: (task, job) => taskSelectSync(fm, task, job), redraw: () => drawTasks(fm), reload: (refresh) => loadTasks(fm, refresh),
     remove: (task) => deleteTask(fm, task), changed: (err) => reloadIfChanged(fm, err),
   };
   /* check of files, versions and annotations, with its two repairs (#847) */

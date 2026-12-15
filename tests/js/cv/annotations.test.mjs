@@ -418,7 +418,7 @@ test('#1401: the tabs are simple, and the import report counts in stat tiles', a
   await withFetch(() => ({ report }), async () => {
     const panel = await mountPanel(page);
     assert.equal(seen.groups, undefined, 'no groups');
-    assert.deepEqual(seen.list.map((x) => x.id), ['rounds', 'summary', 'preannotate', 'sync']);
+    assert.deepEqual(seen.list.map((x) => x.id), ['rounds', 'annotate', 'summary', 'preannotate', 'sync']);
     assert.deepEqual([...panel.node.querySelectorAll('.sync-panel')].map((d) => d.dataset.panel), ['files', 'cvat', 'fiftyone']);
     const tiles = [...panel.node.querySelectorAll('.ann-report .stat-tile')].map((d) => `${d.querySelector('dt').textContent}=${d.querySelector('dd').textContent}`);
     assert.deepEqual(tiles, ['Matched=2', 'Without labels=1', 'Labels=3']);

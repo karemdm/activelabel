@@ -124,3 +124,19 @@
 .sync-panel { min-width: 0; padding: var(--space-4); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
 .sync-panel > h3 { margin: 0 0 var(--space-3); }
 .sync-panel .annot-section { margin: 0; padding-top: 0; border-top: 0; }
+
+/* Annotate in the app (#1420): the primary, the review link and the table of tasks with their jobs */
+.annot-tab-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.annot-tab-head p { margin: 0; }
+.annot-review-link { margin: 0 0 var(--space-3); font-size: var(--text-sm); }
+.annot-table td { vertical-align: middle; }
+.annot-table .task-name { font-weight: 500; }
+.annot-table td.dt-menu { text-align: right; white-space: nowrap; }
+.annot-jobs { margin: 0; padding: var(--space-1) 0 var(--space-2) var(--space-4); display: grid; gap: var(--space-1); }
+.annot-job { display: grid; grid-template-columns: 4rem 6rem minmax(8rem, 20rem) auto; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
+@media (max-width: 767px) {
+  .annot-job { grid-template-columns: 3rem minmax(3rem, 1fr) auto; }
+  .annot-job .job-range { display: none; }
+  .annot-table .task-progress { min-width: 3rem; }
+  .annot-table .task-progress-text { display: none; }
+}

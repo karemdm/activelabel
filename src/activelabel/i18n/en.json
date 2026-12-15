@@ -4175,5 +4175,18 @@
   "shapes.key_visibility": "Make the selected point hidden or visible",
   "shapes.key_skip": "Leave the next point of the pose out",
   "shapes.key_delete_pose": "Delete the whole selected pose",
-  "annotator.only_types": "This screen labels classification, detection and keypoints projects. Use the Annotations step for this project."
+  "annotator.only_types": "This screen labels classification, detection and keypoints projects. Use the Annotations step for this project.",
+  "ann.tab_annotate": "Annotate in the app",
+  "annot_tab.open": "Open annotator",
+  "annot_tab.intro": "Label the images here, by task or by job. Progress counts images with a confirmed label.",
+  "annot_tab.here": "Annotate here",
+  "annot_tab.here_task": "Annotate here: {name}",
+  "annot_tab.here_job": "Annotate here: job {n} of {name}",
+  "annot_tab.review_one": "Review pre-annotations ({n} image)",
+  "annot_tab.review_other": "Review pre-annotations ({n} images)",
+  "annot_tab.no_tasks": "There are no tasks yet. Add images in Images, then come back to annotate them.",
+  "annot_tab.caption": "Tasks and jobs to annotate in the app",
+  "annotator.mode": "Mode",
+  "annotator.mode_label": "Label",
+  "annotator.mode_review": "Review ({n})"
 }

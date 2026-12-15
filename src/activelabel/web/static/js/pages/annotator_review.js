@@ -54,7 +54,7 @@ function build(root, project, review, scope, tasks, back) {
   const editor = { canvas: a.canvas, classes: project.classes, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
   a.shapes = project.task === 'keypoints' ? createPointEditor({ ...editor, names: project.keypoint_names ?? [], skeleton: project.keypoint_skeleton ?? [] }) : createShapeEditor(editor);
   a.picker = createClassPicker({ classes: project.classes, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
-  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
+  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
   a.bar = reviewBar({ models: review.models, classes: project.classes, threshold: a.threshold, modeHref: withMode(location.href, false), onModel: (m) => { a.model = m; refresh(a); }, onClass: (c) => { a.label = c; refresh(a); }, onThreshold: (v) => setThreshold(a, v), onAcceptAll: () => acceptAll(a) });
@@ -105,6 +105,7 @@ function refresh(a) {
 function drawQueue(a) {
   const reviewed = a.items.filter((i) => !i.predictions.length).length;
   a.queue.render(a.items, rowsOf(a.items, a.filter), a.at, a.failed);
+  a.top.setPending(a.items.length - reviewed);
   a.top.setProgress(a.at, a.items.length, reviewed);
   a.float.setPosition(a.at, a.items.length);
   a.bar.setCounts(aboveCount(a.items, choiceOf(a), a.threshold));

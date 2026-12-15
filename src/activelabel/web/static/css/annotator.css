@@ -74,6 +74,8 @@
 @media (max-width: 767px) {
   .annot-crumb, .annot-queue-btn, .annot-help-btn, .annot-float { display: none; }
   .annot-bar .progress { width: 64px; }
+  .annot-done { display: none; }
+  .annot-mode-opt { padding: 0 var(--space-2); }
   .annot-body, .annot-body:has(.annot-queue[hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55dvh minmax(0, 1fr); }
   .annot-panel { border-left: 0; border-top: 1px solid var(--border-default); }
   .annot-tabpanel .picker-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
@@ -81,3 +83,12 @@
   .annot-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); height: 56px; padding: var(--space-1) var(--space-3); background: var(--bg-surface); border-top: 1px solid var(--border-default); }
   .annot-big { min-height: 44px; font-size: var(--text-lg); }
 }
+
+/* the control "Label | Review (N)" of the top bar (#1420) */
+.annot-mode { display: inline-flex; border: 1px solid var(--border-default); border-radius: var(--radius-md); overflow: hidden; flex: none; }
+.annot-mode-opt { display: inline-flex; align-items: center; height: 30px; padding: 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); text-decoration: none; white-space: nowrap; background: var(--bg-surface); }
+.annot-mode-opt + .annot-mode-opt { border-left: 1px solid var(--border-default); }
+a.annot-mode-opt:hover { background: var(--bg-hover); color: var(--text-primary); }
+.annot-mode-opt.is-on { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.annot-mode-opt[aria-disabled="true"] { opacity: 0.5; }
+.annot-mode-opt:focus-visible { outline: 3px solid var(--border-focus); outline-offset: -3px; }

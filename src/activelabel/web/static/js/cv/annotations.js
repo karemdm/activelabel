@@ -1,6 +1,7 @@
 // @ts-check
 /* Step 2, Annotations: the summary of the project's labels, importing annotation files, and the tabs of
  * pre-annotation, of the next images to annotate (active learning, #149) and of the external tools. */
+import { annotateTabBlock } from './annotate_tab.js';
 import { valueLabel } from './attributes.js';
 import { boxMasksBlock } from './box_masks.js';
 import { taskName } from './names.js';
@@ -61,6 +62,7 @@ function stage1(fm) {
   });
   /* masks from boxes (#626): a segmentation project only; its masks are pre-annotations, reviewed above */
   fm.masks = boxMasksBlock(fm.page, { changed: () => { loadGt(fm); fm.refreshProject(); fm.pre.load(); } });
+  fm.annotateTab = annotateTabBlock(fm.page);
   fm.next = nextImagesBlock(fm.page, {
     openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
     preannotate: () => fm.annTabs.select('preannotate', true),
@@ -68,9 +70,10 @@ function stage1(fm) {
 }
 
 function stage2(fm) {
-  /* simple tabs (#1401): the rounds first, then what the project has, pre-annotation, and the ways to bring annotations in */
+  /* simple tabs (#1401): the rounds first, then the way into the annotator (#1420), what the project has, pre-annotation, and the ways to bring annotations in */
   fm.annTabs = fm.tabsView('annotations', t('step.annotations'), [
     { id: 'rounds', label: t('ann.tab_rounds'), nodes: [fm.next.node], onShow: () => fm.next.load() },
+    { id: 'annotate', label: t('ann.tab_annotate'), nodes: [fm.annotateTab.node], onShow: () => fm.annotateTab.load() },
     { id: 'summary', label: t('ann.tab_summary'), nodes: [fm.gtBox, fm.backupsBox] },
     { id: 'preannotate', label: t('pre.tab'), nodes: [fm.pre.node, fm.masks.node], onShow: () => { fm.pre.load(); fm.masks.load(); } },
     { id: 'sync', label: t('ann.tab_sync'), nodes: [syncPanels(fm)] },

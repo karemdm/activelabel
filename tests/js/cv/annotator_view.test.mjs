@@ -105,3 +105,22 @@ test('#1419: the conflict notice offers to read the image again', () => {
   notice.querySelector('.annot-reload').click();
   assert.equal(reloaded, 1);
 });
+
+test('#1420: the top bar has "Label | Review (N)": the other mode is a link on the same queue, the current one is not', () => {
+  setMessages({ 'annotator.mode': 'Mode', 'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})' }, 'en');
+  const base = { back: '/', compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
+  const href = (review) => (review ? '/projects/1/annotate?mode=review' : '/projects/1/annotate');
+  const bar = v.topBar({ ...base, mode: 'label', pending: 48, modeHref: href });
+  const opts = () => [...bar.element.querySelectorAll('.annot-mode-opt')];
+  assert.deepEqual(opts().map((o) => o.textContent), ['Label', 'Review (48)']);
+  assert.equal(opts()[0].getAttribute('aria-current'), 'page');
+  assert.equal(opts()[1].getAttribute('href'), '/projects/1/annotate?mode=review');
+  bar.setPending(0);
+  assert.equal(opts()[1].getAttribute('href'), null, 'nothing to review: not a link');
+  assert.equal(opts()[1].getAttribute('aria-disabled'), 'true');
+  const review = v.topBar({ ...base, mode: 'review', pending: 3, modeHref: href });
+  const rOpts = [...review.element.querySelectorAll('.annot-mode-opt')];
+  assert.equal(rOpts[1].getAttribute('aria-current'), 'page');
+  assert.equal(rOpts[0].getAttribute('href'), '/projects/1/annotate');
+  assert.equal(v.topBar(base).element.querySelector('.annot-mode').hidden, true, 'without addresses the control is hidden');
+});
