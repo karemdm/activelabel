@@ -84,3 +84,8 @@ test('#1420: the address of the annotator on a queue, with its review mode; a jo
   assert.deepEqual(q.queueScope(q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1] ? `?${q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1]}` : ''), { task: 2, job: 1, image: null });
   assert.ok(q.ANNOTATOR_TYPES.includes('detection'));
 });
+
+test('the address of the annotator can open on a given image', () => {
+  assert.equal(q.annotatorPath(3, { image: 'ab12' }), '/projects/3/annotate?image=ab12');
+  assert.equal(q.annotatorPath(3, { task: 2, job: 1, image: 'ab12' }, true), '/projects/3/annotate?task=2&job=1&image=ab12&mode=review');
+});
