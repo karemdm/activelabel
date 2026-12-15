@@ -87,7 +87,8 @@ async function openEditDialog(project, sent) {
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method || 'GET';
     if (method === 'PATCH') sent.push(JSON.parse(init.body));
-    const body = url === `/api/projects/${project.id}` ? { ...project, counts: {}, steps: {} } : {};
+    const rounds = { runs: [], rounds: [], methods: ['none'], pool: 0, annotated: 0, review: 0, max_count: 1, default_count: 1 };   // the first tab of Annotations reads it
+    const body = url === `/api/projects/${project.id}` ? { ...project, counts: {}, steps: {} } : String(url).endsWith('/active-learning') ? rounds : {};
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
   initProject();
@@ -320,7 +321,7 @@ test('#1103: before the project is read no step is stacked on screen: the panels
   const released = new Promise((resolve) => { release = resolve; });
   globalThis.fetch = async (url) => {
     await released;   // nothing answers until the test says so
-    return { ok: true, status: 200, text: async () => JSON.stringify(url.endsWith('/projects/5') ? { id: 5, name: 'P', task: 'detection', classes: [], counts: { active: 0 } } : {}) };
+    return { ok: true, status: 200, text: async () => JSON.stringify(url.endsWith('/projects/5') ? { id: 5, name: 'P', task: 'detection', classes: [], counts: { active: 0 } } : url.endsWith('/active-learning') ? { runs: [], rounds: [], methods: ['none'], pool: 0, annotated: 0, review: 0, max_count: 1, default_count: 1 } : {}) };
   };
   try {
     initProject();

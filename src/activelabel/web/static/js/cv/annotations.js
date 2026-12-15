@@ -54,8 +54,8 @@ function stage1(fm) {
   /* the classes with their counts: the biggest few, a search and "see all" when there are many; `colourOf` gives a
    * bar the colour of its class, as in the gallery and the viewer (attribute values keep the accent) */
   fm.pre = preannotateBlock(fm.page, {
-    reviewCvat: (taskId) => { fm.annTabs.select('cvat'); fm.annotate.focusCvatTask(taskId); },
-    reviewFiftyone: () => { fm.annTabs.select('fiftyone'); fm.annotate.focusScope('preannotated'); },
+    reviewCvat: (taskId) => { fm.annTabs.select('sync'); fm.annotate.focusCvatTask(taskId); },
+    reviewFiftyone: () => { fm.annTabs.select('sync'); fm.annotate.focusScope('preannotated'); },
     reviewImages: (taskId) => { fm.ctx.panels.images.showTask(taskId); fm.page.showTab('images', true); },   // suggested values (#712)
     changed: () => { loadGt(fm); fm.refreshProject(); },
   });
@@ -68,18 +68,13 @@ function stage1(fm) {
 }
 
 function stage2(fm) {
-  /* two groups (#867): what the project has (summary, next images) and the ways to bring annotations in */
+  /* simple tabs (#1401): the rounds first, then what the project has, pre-annotation, and the ways to bring annotations in */
   fm.annTabs = fm.tabsView('annotations', t('step.annotations'), [
-    { id: 'summary', group: 'see', label: t('ann.tab_summary'), nodes: [fm.gtBox, fm.backupsBox] },
-    { id: 'next', group: 'see', label: t('al.tab'), nodes: [fm.next.node], onShow: () => fm.next.load() },
-    { id: 'preannotate', group: 'bring', label: t('pre.tab'), nodes: [fm.pre.node, fm.masks.node], onShow: () => { fm.pre.load(); fm.masks.load(); } },
-    { id: 'files', group: 'bring', label: t('ann.tab_import'), nodes: [el('section', { class: 'annot-section load-files', 'aria-labelledby': 'h-load' },
-      el('h3', { id: 'h-load' }, t('ann.load_title')),
-      el('p', { class: 'muted' }, t('ann.load_intro')),
-      fm.taskBox, fm.drop, fm.fileInput, fm.reportBox)] },
-    { id: 'cvat', group: 'bring', label: toolName('cvat'), nodes: [fm.annotate.cvatSection] },
-    { id: 'fiftyone', group: 'bring', label: toolName('fiftyone'), nodes: [fm.annotate.fiftyoneSection] },
-  ], 'summary', [['see', t('ann.group_see')], ['bring', t('ann.group_bring')]]);
+    { id: 'rounds', label: t('ann.tab_rounds'), nodes: [fm.next.node], onShow: () => fm.next.load() },
+    { id: 'summary', label: t('ann.tab_summary'), nodes: [fm.gtBox, fm.backupsBox] },
+    { id: 'preannotate', label: t('pre.tab'), nodes: [fm.pre.node, fm.masks.node], onShow: () => { fm.pre.load(); fm.masks.load(); } },
+    { id: 'sync', label: t('ann.tab_sync'), nodes: [syncPanels(fm)] },
+  ], 'rounds');
   add(fm.node,
     el('h2', { id: 'h-annotations' }, t('step.annotations')),
     fm.annTabs.node);
@@ -95,10 +90,10 @@ function stage2(fm) {
   fm.panel.refresh = () => { placeTabs(fm); loadGt(fm); loadVideoTasks(fm); fm.annotate.refresh(); };
   fm.panel.show = fm.annotate.show;
   /* from step 1, after a zip with annotation files: open "Load files" on the report the server kept for them */
-  fm.panel.openFiles = () => { fm.annTabs.select('files', true); loadPending(fm, true); };
+  fm.panel.openFiles = () => { fm.annTabs.select('sync', true); loadPending(fm, true); };
   /* a finished activity opens the tab it belongs to, then its card */
   fm.panel.preannotateWith = (number) => { fm.pre.choose(number); fm.annTabs.select('preannotate'); };
-  fm.panel.reveal = (sessionId) => { fm.annTabs.select(sessionId === 'sync' ? 'cvat' : 'fiftyone'); fm.annotate.reveal(sessionId); };
+  fm.panel.reveal = (sessionId) => { fm.annTabs.select('sync'); fm.annotate.reveal(sessionId); };
 }
 
 /* numbers per image: CVAT has no place for them, so a regression project has no CVAT tab (#619); the project is read after the panels are built */
@@ -406,4 +401,14 @@ function draw(fx) {
   fx.more.hidden = !!fx.query || fx.classes.length <= BARS_SHOWN;
   fx.more.textContent = fx.all ? t('ann.show_less') : t('ann.show_all', { n: num(fx.classes.length) });
 }
-function placeTabs(fm) { if (isRegression(fm)) fm.annTabs.hide('cvat'); }
+function placeTabs(fm) { fm.cvatPanel.hidden = isRegression(fm); }
+/** The three ways to bring annotations in, side by side (#1401): files, CVAT and FiftyOne, each with its own title. */
+function syncPanels(fm) {
+  const panel = (key, title, ...nodes) => el('section', { class: 'sync-panel', 'data-panel': key, 'aria-labelledby': `h-sync-${key}` },
+    el('h3', { id: `h-sync-${key}` }, title), ...nodes);
+  fm.cvatPanel = panel('cvat', toolName('cvat'), fm.annotate.cvatSection);
+  return el('div', { class: 'sync-panels' },
+    panel('files', t('ann.sync_files'), el('p', { class: 'muted' }, t('ann.load_intro')), fm.taskBox, fm.drop, fm.fileInput, fm.reportBox),
+    fm.cvatPanel,
+    panel('fiftyone', toolName('fiftyone'), fm.annotate.fiftyoneSection));
+}

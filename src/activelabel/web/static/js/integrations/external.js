@@ -79,11 +79,9 @@ function stage1(fm) {
     el('summary', null, t('annotate.choose')), fm.scopeBox);
   fm.sessionsBox = el('div', { class: 'sessions' });
   fm.sync = fm.syncBlock();
-  fm.cvatSection = el('section', { class: 'annot-section', id: 'annotate-cvat', 'aria-labelledby': 'h-cvat' },
-    el('h3', { id: 'h-cvat', class: 'sr-only' }, toolName('cvat')),
+  fm.cvatSection = el('section', { class: 'annot-section', id: 'annotate-cvat' },
     fm.cvatCtaBox, fm.cvatCard, fm.sync.node);
-  fm.fiftyoneSection = el('section', { class: 'annot-section', id: 'annotate-fiftyone', 'aria-labelledby': 'h-fiftyone' },
-    el('h3', { id: 'h-fiftyone', class: 'sr-only' }, t('annotate.edit_title', { tool: toolName('fiftyone') })),
+  fm.fiftyoneSection = el('section', { class: 'annot-section', id: 'annotate-fiftyone' },
     fm.foOpenBox, fm.editedBox, fm.prefsBox, fm.chooseBox,
     el('div', { class: 'sessions-section', id: 'annotate-sessions', role: 'region', 'aria-labelledby': 'h-sessions' },
       el('h4', { id: 'h-sessions' }, t('annotate.sessions')),

@@ -28,27 +28,35 @@ test('the Annotations step is a hidden panel with its tabs, and it can open pre-
   const panel = annotationsPanel(page);
   assert.equal(panel.node.id, 'panel-annotations');
   assert.equal(panel.node.hidden, true);
-  assert.ok(tabs.includes('preannotate') && tabs.includes('next') && tabs.includes('cvat') && tabs.includes('fiftyone'));
+  assert.ok(tabs.includes('preannotate') && tabs.includes('rounds') && tabs.includes('sync') && tabs.includes('summary'));
+  assert.ok(!tabs.includes('next') && !tabs.includes('cvat') && !tabs.includes('files'), 'the old tabs are merged (#1401)');
+  assert.equal(tabs.indexOf('rounds'), 0, 'Rounds comes first');
   panel.preannotateWith(3);
   assert.ok(tabs.includes('selected:preannotate'));
 });
 
-test('a regression project has no CVAT tab, even though the project is read after the panel is built (#619)', () => {
+test('a regression project has no CVAT panel, even though the project is read after the panel is built (#619)', () => {
   const hidden = [];
   const page = {
     ctx: { project: null, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
     projectId: 1, refreshProject: async () => true,
-    tabsView: () => ({ node: document.createElement('div'), select: () => {}, hide: (id) => hidden.push(id), current: () => 'summary', setCount: () => {} }),
+    tabsView: (key, label, list) => {
+      const node = document.createElement('div');
+      list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
+      return { node, select: () => {}, hide: (id) => hidden.push(id), current: () => 'summary', setCount: () => {} };
+    },
     isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
     syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
   };
   const panel = annotationsPanel(page);
   page.ctx.project = { id: 1, task: 'detection', classes: [], counts: {} };
   panel.refresh();
-  assert.deepEqual(hidden, [], 'other types keep the CVAT tab');
+  assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, false, 'other types keep the CVAT panel');
   page.ctx.project = { id: 1, task: 'regression', classes: ['age'], counts: {} };
   panel.refresh();
-  assert.deepEqual(hidden, ['cvat']);
+  assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, true);
+  assert.deepEqual(hidden, []);
+  assert.equal(panel.node.querySelectorAll('.sync-panels > .sync-panel').length, 3, 'files, CVAT and FiftyOne side by side');
 });
 
 test('the import report comes back after a reload, with one message for the unmatched annotations', async () => {
@@ -189,7 +197,7 @@ test('classes the file names with no label are not listed, and a hint counts the
   }
 });
 
-test('the link of the FiftyOne button opens the FiftyOne tab on the session card (#703)', async () => {
+test('the link of the FiftyOne button opens the Import and sync tab on the session card (#703)', async () => {
   const selected = [];
   const page = reportPage();
   page.tabsView = (key, label, list) => {
@@ -205,7 +213,7 @@ test('the link of the FiftyOne button opens the FiftyOne tab on the session card
       document.body.append(panel.node);
       panel.mount();
       await wait();
-      assert.ok(selected.includes('fiftyone'));
+      assert.ok(selected.includes('sync'));
       panel.node.remove();
     });
     selected.length = 0;
@@ -394,12 +402,12 @@ test('openFiles shows the report the server kept after an upload in step 1 (#873
   });
 });
 
-test('#867: the tabs come in two groups and the import report counts in stat tiles', async () => {
+test('#1401: the tabs are simple, and the import report counts in stat tiles', async () => {
   setMessages({ 'ann.matched': 'Matched', 'ann.unlabeled': 'Without labels', 'ann.labels': 'Labels' }, 'en');
   let seen = null;
   const page = reportPage();
   page.tabsView = (key, label, list, initial, groups) => {
-    seen = { list, groups };
+    seen = { list, groups, initial };
     const node = document.createElement('div');
     list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
     return { node, select: () => {}, current: () => list[0].id, setCount: () => {}, hide: () => {} };
@@ -409,9 +417,9 @@ test('#867: the tabs come in two groups and the import report counts in stat til
     counts: { images_matched: 2, images_without_labels: 1, labels_total: 3, labels_per_class: { cat: 3 } } });
   await withFetch(() => ({ report }), async () => {
     const panel = await mountPanel(page);
-    assert.deepEqual(seen.groups.map(([id]) => id), ['see', 'bring']);
-    assert.deepEqual(seen.list.map((x) => `${x.group}:${x.id}`),
-      ['see:summary', 'see:next', 'bring:preannotate', 'bring:files', 'bring:cvat', 'bring:fiftyone']);
+    assert.equal(seen.groups, undefined, 'no groups');
+    assert.deepEqual(seen.list.map((x) => x.id), ['rounds', 'summary', 'preannotate', 'sync']);
+    assert.deepEqual([...panel.node.querySelectorAll('.sync-panel')].map((d) => d.dataset.panel), ['files', 'cvat', 'fiftyone']);
     const tiles = [...panel.node.querySelectorAll('.ann-report .stat-tile')].map((d) => `${d.querySelector('dt').textContent}=${d.querySelector('dd').textContent}`);
     assert.deepEqual(tiles, ['Matched=2', 'Without labels=1', 'Labels=3']);
     assert.equal(panel.node.querySelectorAll('.ann-report .facts').length, 0);
