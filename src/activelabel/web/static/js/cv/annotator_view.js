@@ -3,6 +3,7 @@
  * queue and help buttons), the queue list, the floating bar over the canvas, the side panel (Classes and Info), the
  * conflict notice and the bottom bar of a phone. Each part is built once and updated with its own `set...`
  * functions; the page (pages/annotator.js) wires them. */
+import { menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { progressBar } from '../shell/widgets.js';
@@ -26,10 +27,11 @@ export function saveText(state) {
  *   scope: {task: number|null, job: number|null, round?: number|null}, scopeName: (scope: {task: number|null, job: number|null, round?: number|null}) => string,
  *   onScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void, onQueue: () => void, onHelp: () => void,
  *   onRetry: () => void, progress?: string, done?: string, mode?: 'label'|'review', pending?: number,
- *   modeHref?: (review: boolean) => string}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
+ *   modeHref?: (review: boolean) => string, menu?: () => {label: string, reason?: string, disabled?: boolean, onclick: () => void}[]}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
  *   offers, the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
  *   of the progress bar and of the count, the labelling ones by default; `mode`, `pending` and `modeHref`: the screen
- *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)").
+ *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)"; `menu`: the
+ *   items of the "⋯" menu, read when it opens (no menu when none is given or it gives none)).
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void, setQueueOpen: (open: boolean) => void,
  *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void,
@@ -64,7 +66,7 @@ export function topBar(o) {
     el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope),
     mode,
     el('div', { class: 'annot-progress' }, position, bar, done),
-    el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?')));
+    el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?'), o.menu?.().length ? menuButton('more', t('annotator.more'), o.menu, 'annot-more') : null));
   const setScope = (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => {
     const choices = o.scopes.some((s) => scopeKey(s) === scopeKey(now)) ? o.scopes : [...o.scopes, now]; // an address may name a queue the list lacks
     fill(scope, ...choices.map((s) => el('option', { value: scopeKey(s) }, o.scopeName(s))));
