@@ -21,6 +21,9 @@ export const PROGRESS_STEPS = STEPS.filter((step) => step !== 'explore');
 /** The tabs that moved from Curation to Explore (#1397): their old addresses (#curation/map) open the new ones. */
 const MOVED_TABS = ['map', 'search', 'similar', 'uniqueness'];
 
+/** The tabs of Annotations that were merged (#1401): next images is Rounds; files, CVAT and FiftyOne are one tab. */
+const ANNOTATION_TABS = { next: 'rounds', files: 'sync', cvat: 'sync', fiftyone: 'sync' };
+
 /** The overview of a project (#861): the page of the project with no step in the address, and #overview. */
 export const OVERVIEW = 'overview';
 
@@ -31,12 +34,13 @@ const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
 
 /**
- * The step and the tab of an address, with the old addresses of the tabs that moved to Explore taken to the new ones.
+ * The step and the tab of an address, with the old addresses of the tabs that moved to Explore (or merged in Annotations) taken to the new ones.
  * @param {string} hash The address after '#' (`images/tasks`).
  * @returns {[string, string]} The step and the tab (`['images', 'tasks']`); the tab is '' when there is none.
  */
 export function routeOf(hash) {
   const [step, tab = ''] = hash.replace('#', '').split('/');
+  if (step === 'annotations' && ANNOTATION_TABS[tab]) return [step, ANNOTATION_TABS[tab]];
   return step === 'curation' && MOVED_TABS.includes(tab) ? ['explore', tab] : [step, tab];
 }
 
