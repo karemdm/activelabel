@@ -53,3 +53,25 @@
 .shape-status { position: absolute; left: var(--space-3); top: var(--space-3); margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); pointer-events: none; }
 .is-placing-point { cursor: crosshair; }
 .is-placing-point .shape-point { cursor: crosshair; }
+/* polygons (#1426): outline and light fill in the class colour (a prediction dashed), the selected one thicker with
+   its vertices (12 px dots) and a small dot on the middle of each edge that adds a vertex; the outline keeps its width
+   at any zoom, the dots are divided by the zoom */
+.shape-polys { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.shape-poly { fill: color-mix(in srgb, var(--c) 16%, transparent); stroke: var(--c); stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: auto; cursor: move; outline: 0; }
+.shape-poly.is-prediction { stroke-dasharray: 6 4; }
+.shape-poly.is-dim { opacity: 0.55; }
+.shape-poly.is-selected { stroke-width: 3px; fill: color-mix(in srgb, var(--c) 26%, transparent); }
+.shape-poly:focus-visible { stroke: var(--border-focus); stroke-width: 3px; }
+.shape-poly:not([tabindex]) { pointer-events: none; cursor: default; }
+.shape-vertex, .shape-midpoint { position: absolute; box-sizing: border-box; border-radius: 50%; pointer-events: auto; touch-action: none; transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); outline: 0; }
+.shape-vertex { width: 12px; height: 12px; background: var(--mark-edge); border: 1.5px solid var(--mark-ink); cursor: grab; }
+.shape-vertex::before, .shape-midpoint::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
+.shape-vertex.is-selected { width: 16px; height: 16px; background: var(--accent); box-shadow: 0 0 0 2px var(--mark-edge); }
+.shape-vertex:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); }
+.shape-midpoint { width: 8px; height: 8px; background: transparent; border: 1.5px solid var(--mark-edge); box-shadow: 0 0 0 1px var(--mark-ink); cursor: copy; opacity: 0.8; }
+.shape-midpoint:hover { background: var(--mark-edge); opacity: 1; }
+.shape-draft-line { fill: color-mix(in srgb, var(--mark-edge) 12%, transparent); stroke: var(--mark-edge); stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.shape-draft-dot { position: absolute; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; background: var(--mark-edge); border: 1.5px solid var(--mark-ink); transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); pointer-events: none; }
+.shape-draft-dot.is-first { width: 14px; height: 14px; background: var(--accent); }
+.is-drawing-polygon { cursor: crosshair; }
+.is-drawing-polygon .shape-poly, .is-drawing-polygon .shape-vertex, .is-drawing-polygon .shape-midpoint { cursor: crosshair; }

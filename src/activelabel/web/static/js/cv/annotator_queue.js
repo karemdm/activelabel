@@ -5,8 +5,8 @@
 
 /** The queue filters, in the order of the menu. */
 export const FILTERS = ['all', 'todo', 'done'];
-/** The project types the annotator labels: a class per image, boxes, or poses. */
-export const ANNOTATOR_TYPES = ['classification', 'detection', 'keypoints'];
+/** The project types the annotator labels: a class per image, boxes, polygons, or poses. */
+export const ANNOTATOR_TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
 /** The images asked per call of the image list (its largest page). */
 export const PAGE = 500;
 

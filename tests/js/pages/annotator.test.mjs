@@ -15,8 +15,8 @@ const { initAnnotator, scopeName, ADVANCE_KEY } = await import('../../../src/act
 
 setMessages({
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
-  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection and keypoints only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
-  'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}',
+  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection, polygon and keypoints only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+  'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}', 'shapes.poly_vertex': 'Vertex {n} of {total}', 'shapes.poly_start': 'Start a {label}',
   'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
@@ -173,11 +173,40 @@ test('#1425: in keypoints the poses are edited: H hides the selected point, Dele
   screen.keys.destroy();
 });
 
+test('#1426: in segmentation the polygons are edited: a vertex is deleted and saved with the revision, Undo puts it back, G picks the Polygon tool', async () => {
+  const server = serve({ id: 5, name: 'Shapes', task: 'segmentation', classes: ['cat', 'dog'], segmentation_mode: 'instance' });
+  const square = [[0.1, 0.1], [0.5, 0.1], [0.5, 0.5], [0.1, 0.5]];
+  const label = { label: 'cat', bbox: [0.1, 0.1, 0.4, 0.4], polygons: [square], track: 7 };
+  server.labels.a = { labels: [label], revision: 'r0' };
+  const before = location.href;
+  history.replaceState(null, '', '/projects/5/annotate?image=a');
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.equal(root.querySelectorAll('.shape-poly').length, 1);
+  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'polygon']);
+  root.querySelector('.shape-poly').focus();
+  assert.equal(root.querySelectorAll('.shape-vertex').length, 4);
+  root.querySelector('.shape-vertex[data-index="3"]').focus();
+  press('Delete');
+  await settle();
+  assert.deepEqual(server.labels.a.labels[0], { ...label, bbox: [0.1, 0.1, 0.4, 0.4], polygons: [square.slice(0, 3)] });
+  assert.ok(server.calls.includes('PUT /api/projects/5/images/a/labels'));
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.equal(server.labels.a.labels[0].polygons[0].length, 4, 'Undo puts the vertex back');
+  press('KeyG');
+  assert.equal(root.querySelector('.shape-tool[data-tool="polygon"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(root.querySelector('.shape-status').textContent, 'Start a cat');
+  history.replaceState(null, '', before);
+  screen.keys.destroy();
+});
+
 test('#1419: another project type and an empty queue get a message with the way back', async () => {
   serve({ id: 5, name: 'Values', task: 'regression', classes: ['car'] });
   let root = mount();
   await initAnnotator();
-  assert.match(root.textContent, /Classification, detection and keypoints only\./);
+  assert.match(root.textContent, /Classification, detection, polygon and keypoints only\./);
   assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5#images');
   serve(undefined, []);
   root = mount();

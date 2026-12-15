@@ -15,7 +15,7 @@ const { initReview, loadReview } = await import('../../../src/activelabel/web/st
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
-  'review.only_types': 'Classification, detection and keypoints only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
+  'review.only_types': 'Classification, detection, polygon and keypoints only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text': '{n} at {score}',
   'review.confirm': 'Accept', 'common.cancel': 'Cancel',
 }, 'en');
@@ -157,6 +157,29 @@ test('#1423: a box picked on the canvas is nudged with the arrows (saved as a pr
   screen.keys.destroy();
 });
 
+test('#1426: a predicted polygon is dashed, a vertex moved with the arrows is saved as a prediction, and Enter accepts it', async () => {
+  const server = serve('segmentation');
+  const ring = [[0.1, 0.1], [0.5, 0.1], [0.3, 0.5]];
+  server.labels.a = { labels: [{ label: 'cat', bbox: [0.1, 0.1, 0.4, 0.4], polygons: [ring], score: 0.9, model: 'm1' }], revision: 'r0' };
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  assert.equal(root.querySelectorAll('.shape-poly.is-prediction').length, 1);
+  root.querySelector('.shape-poly').focus();
+  root.querySelector('.shape-vertex[data-index="0"]').focus();
+  press('ArrowRight', { shiftKey: true });
+  screen.shapes.flush();
+  await settle();
+  const moved = server.labels.a.labels[0];
+  assert.equal(moved.model, 'm1', 'a moved prediction still waits for review');
+  assert.ok(Math.abs(moved.polygons[0][0][0] - (0.1 + 10 / 40)) < 1e-9);
+  assert.match(location.search, /image=a/, 'the arrow moved the vertex, not the queue');
+  press('Enter');
+  await settle();
+  assert.deepEqual(server.labels.a.labels, [{ ...moved, score: null, model: null }]);
+  screen.keys.destroy();
+});
+
 test('#1423: Esc lets the box go, and the arrows move through the queue again', async () => {
   serve();
   const root = mount();
@@ -175,7 +198,7 @@ test('#1422: other project types get a message, and the queue address carries th
   serve('regression');
   const root = mount();
   assert.equal(await initReview(), null);
-  assert.match(root.textContent, /Classification, detection and keypoints only/);
+  assert.match(root.textContent, /Classification, detection, polygon and keypoints only/);
   serve();
   assert.equal(typeof (await loadReview(5, { task: 2, job: null })).items.length, 'number');
 });
