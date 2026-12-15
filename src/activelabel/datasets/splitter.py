@@ -673,7 +673,7 @@ def _balance(
     """
     if uses_map and not on_map:
         raise CodedError(
-            "split_no_map", "The groups of the similarity map are needed: compute the map in Curation first."
+            "split_no_map", "The groups of the similarity map are needed: compute the map in Explore first."
         )
     if not options.balance_map:
         return strata

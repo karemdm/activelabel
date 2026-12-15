@@ -18,7 +18,7 @@ const STEPS = [
   ['images', 'Imagens', 'Images'],
   ['explore', 'Explorar', 'Explore'],
   ['curation', 'Curadoria', 'Curation'],
-  ['annotations', 'Anotações', 'Annotations'],
+  ['annotations', 'Anotar', 'Annotate'],
   ['datasets', 'Divisão dos dados', 'Data split'],
   ['training', 'Treinamento', 'Training'],
   ['models', 'Modelos', 'Models'],
