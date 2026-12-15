@@ -16,15 +16,16 @@ import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
 import { createLabelCanvas } from '../cv/label_canvas.js';
-import { classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator_queue.js';
+import { ANNOTATOR_TYPES, classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator_queue.js';
 import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
 import { createPointEditor } from '../cv/shapes/point_editor.js';
+import { reviewPath, withMode } from '../cv/review_queue.js';
 import { createShapeEditor } from '../cv/shapes/shape_editor.js';
 import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/shapes/tools.js';
 
 /** The project types the screen labels: a class per image, boxes, or poses. */
-export const TYPES = ['classification', 'detection', 'keypoints'];
+export const TYPES = ANNOTATOR_TYPES;
 
 /** Where the "go to the next image after a class" choice is kept (on unless turned off). */
 export const ADVANCE_KEY = 'al-annotator-advance';
@@ -97,7 +98,7 @@ function build(root, project, items, scope, tasks, back) {
   if (project.task === 'detection') addShapes(a);
   else if (project.task === 'keypoints') addPoints(a);
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
-  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
+  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
@@ -110,6 +111,7 @@ function build(root, project, items, scope, tasks, back) {
   fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, a.tools?.element ?? null, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.float.setUndo(false);
   refreshUnsent(a);
+  refreshPending(a);
   if (window.matchMedia?.('(max-width: 1279px)').matches) toggleQueue(a); // the queue opens over the canvas there
   const first = scope.image ? items.findIndex((i) => i.id === scope.image) : -1;
   go(a, first >= 0 ? first : 0);
@@ -165,6 +167,15 @@ async function refreshUnsent(a) {
   }
 }
 
+/** Asks how many images of the queue wait for review and shows it in "Review (N)" (a failed read leaves the count as it was). */
+async function refreshPending(a) {
+  const asked = (a.pendingAsked = (a.pendingAsked || 0) + 1);
+  try {
+    const data = await api('GET', reviewPath(a.project.id, a.scope));
+    if (asked === a.pendingAsked) a.top.setPending(data.items.length);
+  } catch { /* the control keeps its count */ }
+}
+
 /** Reads the queue of another task or job and shows it in place (nothing else of the screen is rebuilt). */
 async function switchScope(a, scope) {
   try {
@@ -179,6 +190,7 @@ async function switchScope(a, scope) {
     a.failed.clear();
     a.top.setScope(scope);
     history.replaceState(null, '', withScope(location.href, scope));
+    refreshPending(a);
     go(a, 0);
   } catch (err) {
     a.top.setScope(a.scope);

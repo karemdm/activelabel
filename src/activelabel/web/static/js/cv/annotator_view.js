@@ -25,13 +25,15 @@ export function saveText(state) {
  * @param {{back: string, compare: string, project: string, scopes: {task: number|null, job: number|null}[],
  *   scope: {task: number|null, job: number|null}, scopeName: (scope: {task: number|null, job: number|null}) => string,
  *   onScope: (scope: {task: number|null, job: number|null}) => void, onQueue: () => void, onHelp: () => void,
- *   onRetry: () => void, progress?: string, done?: string}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
+ *   onRetry: () => void, progress?: string, done?: string, mode?: 'label'|'review', pending?: number,
+ *   modeHref?: (review: boolean) => string}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
  *   offers, the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
- *   of the progress bar and of the count, the labelling ones by default).
+ *   of the progress bar and of the count, the labelling ones by default; `mode`, `pending` and `modeHref`: the screen
+ *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)").
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void, setQueueOpen: (open: boolean) => void,
- *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null}) => void}} The bar
- *   and its updates (`setUnsent`: images changed here and not sent
+ *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null}) => void,
+ *   setPending: (count: number) => void}} The bar and its updates (`setUnsent`: images changed here and not sent
  *   to CVAT; null when the project is not linked).
  */
 export function topBar(o) {
@@ -43,9 +45,24 @@ export function topBar(o) {
   const unsent = el('a', { class: 'annot-unsent', href: o.compare, hidden: true, title: t('annotator.unsent_compare') });
   const retry = el('button', { type: 'button', class: 'btn small annot-retry', hidden: true, onclick: o.onRetry }, t('annotator.retry'));
   const queue = el('button', { type: 'button', class: 'btn small annot-queue-btn', 'aria-pressed': 'true', 'aria-controls': 'annot-queue', onclick: o.onQueue }, t('annotator.queue'));
+  const mode = el('nav', { class: 'annot-mode', 'aria-label': t('annotator.mode') });
+  const drawMode = (/** @type {number} */ pending) => {
+    const review = o.mode === 'review';
+    const part = (/** @type {boolean} */ isReview, /** @type {string} */ text) => {
+      const on = isReview === review;
+      const off = isReview && !on && !pending; // nothing to review: not a link
+      return on || off
+        ? el('span', { class: `annot-mode-opt${on ? ' is-on' : ''}`, 'aria-current': on ? 'page' : null, 'aria-disabled': off ? 'true' : null }, text)
+        : el('a', { class: 'annot-mode-opt', href: o.modeHref?.(isReview) ?? '#' }, text);
+    };
+    fill(mode, part(false, t('annotator.mode_label')), part(true, t('annotator.mode_review', { n: num(pending) })));
+  };
+  drawMode(o.pending ?? 0);
+  mode.hidden = !o.modeHref;
   const element = el('header', { class: 'annot-top' },
     el('a', { class: 'annot-back', href: o.back }, el('span', { 'aria-hidden': 'true' }, '← '), t('annotator.back')),
     el('span', { class: 'annot-crumb' }, el('span', { class: 'annot-project' }, o.project), el('span', { 'aria-hidden': 'true' }, ' › '), scope),
+    mode,
     el('div', { class: 'annot-progress' }, position, bar, done),
     el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?')));
   const setScope = (/** @type {{task: number|null, job: number|null}} */ now) => {
@@ -54,10 +71,13 @@ export function topBar(o) {
     scope.value = scopeKey(now);
   };
   setScope(o.scope);
+  let pendingNow = o.pending ?? 0;
   return {
     element,
-    setScope,
+    setScope: (/** @type {{task: number|null, job: number|null}} */ now) => { setScope(now); drawMode(pendingNow); },
+    setPending(count) { pendingNow = count; drawMode(count); },
     setProgress(at, total, count) {
+      drawMode(pendingNow); // the address carries the image now
       position.textContent = total ? `${num(at + 1)} / ${num(total)}` : '';
       fill(bar, progressBar(count, total, t(o.progress ?? 'annotator.progress')));
       done.textContent = tn(o.done ?? 'annotator.done', count);

@@ -120,3 +120,14 @@ test('tasksTable: a task cut off midway and the excluded images say so on the ro
   assert.ok(table.querySelector('.task-incomplete'));
   assert.equal(rowOf(table).querySelectorAll('td')[1].textContent, '10 / 12');
 });
+
+test('#1420: with canAnnotate, a task row and each job row have "Annotate here" opening that queue', () => {
+  const { env } = envOf({ canAnnotate: () => true });
+  env.expanded.add(4);
+  const t1 = task({ id: 4 });
+  const table = tasksTable([t1], env);
+  assert.equal(rowOf(table, '4').querySelector('.annotate-here').getAttribute('href'), '/projects/3/annotate?task=4');
+  assert.deepEqual([...table.querySelectorAll('.job-li .annotate-here')].map((a) => a.getAttribute('href')), ['/projects/3/annotate?task=4&job=1', '/projects/3/annotate?task=4&job=2']);
+  const off = tasksTable([t1], envOf().env);
+  assert.equal(off.querySelector('.annotate-here'), null, 'a project type the annotator does not label has no button');
+});

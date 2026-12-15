@@ -17,6 +17,7 @@ setMessages({
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
   'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection and keypoints only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
   'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}',
+  'annotator.mode_label': 'Label', 'annotator.mode_review': 'Review ({n})', 'annotator.mode': 'Mode',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -28,6 +29,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
   const unsent = { linked: false, count: 0 };
   const queues = {}; // 'task.job' -> the items of that queue
   const tasks = [];
+  const reviewItems = [];
   const labels = Object.fromEntries(items.map((i) => [i.id, { labels: [], revision: 'r0' }]));
   globalThis.fetch = async (url, options = {}) => {
     const method = options.method || 'GET';
@@ -37,7 +39,8 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
       const q = new URL(url, 'http://x').searchParams;
       const queue = queues[[q.get('task'), q.get('job')].filter(Boolean).join('.')] || items;
       body = { total: queue.length, items: structuredClone(queue) };
-    } else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks };
+    } else if (url.startsWith('/api/projects/5/review')) body = { items: structuredClone(reviewItems) };
+    else if (url === '/api/projects/5/tasks?remote_state=false') body = { tasks };
     else if (url === '/api/projects/5') body = project;
     else if (url === '/api/projects/5/sync/cvat/unsent') body = unsent;
     else if (url.endsWith('/labels')) {
@@ -51,7 +54,7 @@ function serve(project = { id: 5, name: 'Pets', task: 'classification', classes:
     }
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  return { calls, labels, unsent, queues, tasks };
+  return { calls, labels, unsent, queues, tasks, reviewItems };
 }
 
 const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code.replace('Digit', ''), bubbles: true, cancelable: true, ...extra }));
@@ -231,5 +234,18 @@ test('#1463: the progress ignores a model guess, and the scope selector changes 
   assert.doesNotMatch(location.search, /image=a|image=p/);
   assert.equal(root.querySelectorAll('.annot-row').length, 2);
   assert.equal(root.querySelector('.annot-scope').value, '2.2');
+  screen.keys.destroy();
+});
+
+test('#1420: the top bar has "Label | Review (N)" with the images of the queue that wait for review, as a link to review mode', async () => {
+  const server = serve();
+  server.reviewItems.push({ id: 'b' }, { id: 'c' });
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.ok(server.calls.some((c) => /^GET \/api\/projects\/5\/review\?task=2&job=\d$/.test(c)), 'asks for the queue now only');
+  const options = [...root.querySelectorAll('.annot-mode-opt')];
+  assert.deepEqual(options.map((o) => o.textContent), ['Label', 'Review (2)']);
+  assert.match(options[1].getAttribute('href'), /^\/projects\/5\/annotate\?task=2&job=\d&image=\w&mode=review$/);
   screen.keys.destroy();
 });

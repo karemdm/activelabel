@@ -2,6 +2,7 @@
 /* The tasks of the Images step (Tasks tab) as the table of the collections (#1433): one row of 44 px per task with
  * the name (or its rename form), the numbers, the progress and a menu of actions; a task with several jobs unfolds
  * them under its row. The step gives the table the state the rows share and the actions it cannot do alone. */
+import { annotateHere } from './annotate_tab.js';
 import { toolName } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
 import { dataTable, dateCell } from '../shell/data_table.js';
@@ -130,6 +131,7 @@ function jobsList(task, env, cid, filtered, open) {
           badge,
           j.images > j.active ? el('span', { class: 'job-excluded muted' }, tn('tasks.job_excluded', j.images - j.active)) : null,
           who ? el('span', { class: 'job-who muted small' }, who) : null),
+          j.active && env.canAnnotate?.() ? annotateHere(env.projectId, task, j.n) : null,
           openMenu(task, env, j.n));
       }))
     : null;
@@ -202,6 +204,7 @@ function columns(env) {
     { key: 'progress', label: t('tasks.col_progress'), value: share, cell: progressCell },
     { key: 'video', label: t('tasks.col_video'), secondary: true, cell: (x) => everyText(x.source && x.source.video ? x.source : null) || '—' },
     { key: 'edited', label: t('tasks.col_edited'), secondary: true, value: (x) => (x.last_session ? String(x.last_session.at) : ''), cell: editedCell },
+    { key: 'annotate', label: el('span', { class: 'sr-only' }, t('annot_tab.here')), cell: (x) => (x.active && env.canAnnotate?.() ? annotateHere(env.projectId, x) : null) },
     { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('tasks.col_actions')), cell: (x) => (env.view.renaming === x.id ? null : rowMenu(x, env)) },
   ];
 }
@@ -215,6 +218,7 @@ function columns(env) {
  *   The state the rows share: the task being renamed, the text typed so far, the selector to focus once the table is
  *   drawn and the sorted column.
  * @param {Set<string>} env.expanded The tasks whose jobs are unfolded.
+ * @param {() => boolean} [env.canAnnotate] Whether the annotator labels this project's type (then each row has "Annotate here").
  * @param {() => {task: *, job: *}} env.filter The filter of the gallery now.
  * @param {(task: object, job: number|null) => object[]} env.openItems The tools a task or a job opens in (menu items).
  * @param {(task: string, job: number|null) => void} env.select Filters the gallery by a task or a job.

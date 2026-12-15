@@ -74,3 +74,13 @@ test('#1419: the address keeps the image shown and the rest of the query', () =>
   assert.equal(q.withImage('http://h/projects/1/annotate?task=2#x', 'ab'), '/projects/1/annotate?task=2&image=ab#x');
   assert.equal(q.withImage('http://h/projects/1/annotate?image=old', 'new'), '/projects/1/annotate?image=new');
 });
+
+test('#1420: the address of the annotator on a queue, with its review mode; a job needs its task', () => {
+  assert.equal(q.annotatorPath(3), '/projects/3/annotate');
+  assert.equal(q.annotatorPath(3, { task: 2 }), '/projects/3/annotate?task=2');
+  assert.equal(q.annotatorPath(3, { task: 2, job: 1 }), '/projects/3/annotate?task=2&job=1');
+  assert.equal(q.annotatorPath(3, { task: null, job: 1 }), '/projects/3/annotate');
+  assert.equal(q.annotatorPath(3, { task: 2 }, true), '/projects/3/annotate?task=2&mode=review');
+  assert.deepEqual(q.queueScope(q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1] ? `?${q.annotatorPath(3, { task: 2, job: 1 }).split('?')[1]}` : ''), { task: 2, job: 1, image: null });
+  assert.ok(q.ANNOTATOR_TYPES.includes('detection'));
+});

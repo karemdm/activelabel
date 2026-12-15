@@ -5,6 +5,8 @@
 
 /** The queue filters, in the order of the menu. */
 export const FILTERS = ['all', 'todo', 'done'];
+/** The project types the annotator labels: a class per image, boxes, or poses. */
+export const ANNOTATOR_TYPES = ['classification', 'detection', 'keypoints'];
 /** The images asked per call of the image list (its largest page). */
 export const PAGE = 500;
 
@@ -193,4 +195,22 @@ export function withImage(href, imageId) {
   const url = new URL(href);
   url.searchParams.set('image', imageId);
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/**
+ * The address of the annotator (or of its review mode) on a queue.
+ * @param {number|string} projectId The project.
+ * @param {{task?: number|null, job?: number|null}} [scope] The queue (every image when empty; a job needs its task).
+ * @param {boolean} [review] True for the review of pre-annotations.
+ * @returns {string} For example `/projects/3/annotate?task=2&job=1`.
+ */
+export function annotatorPath(projectId, scope = {}, review = false) {
+  const q = new URLSearchParams();
+  if (scope.task) {
+    q.set('task', String(scope.task));
+    if (scope.job) q.set('job', String(scope.job));
+  }
+  if (review) q.set('mode', 'review');
+  const query = q.toString();
+  return `/projects/${projectId}/annotate${query ? `?${query}` : ''}`;
 }
