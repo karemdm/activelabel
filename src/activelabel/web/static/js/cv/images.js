@@ -5,6 +5,7 @@ import { ANNOTATOR_TYPES, annotatorPath } from './annotator_queue.js';
 import { scopeInfo } from './cluster_scope.js';
 import { loadDrawn } from './map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
+import { exploreCard } from './explore_card.js';
 import { galleryFilters } from './gallery_filters.js';
 import { columnsControl } from './grid_columns.js';
 import { imageGrid } from './grid.js';
@@ -77,6 +78,8 @@ function stage1(fm) {
      the selector to focus once the cards are drawn */
   fm.view = { renaming: null, renameDraft: null, focusAfter: null };
   fm.expanded = new Set();
+  fm.mapTotal = 0; // the images on the similarity map
+  fm.exploreCard = exploreCard({ projectId: fm.projectId });
   fm.excludedNote = el('div', { class: 'callout', role: 'status', hidden: true });
   fm.versions = []; // the dataset versions, newest first: their parts filter the gallery (#863)
   fm.tasksBox = el('div', { class: 'tasks-wrap' });
@@ -172,7 +175,7 @@ function stage3(fm) {
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' },
       el('div', { class: 'grid-head-actions' }, fm.filterBox,
-        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => fm.openNewTask() }, icon('plus', 16), t('images.add')))), fm.excludedNote,
+        el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => fm.openNewTask() }, icon('plus', 16), t('images.add')))), fm.excludedNote, fm.exploreCard.node,
       fm.taskTabs, el('div', { class: 'gf-layout' }, fm.side.panel, el('div', { class: 'gf-main' }, fm.side.bar, fm.grid.node, fm.bulk.notice, fm.selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [fm.tasksBox] },
     { id: 'integrity', label: t('images.tab_integrity'), nodes: [fm.integrity.node], onShow: () => fm.integrity.showOnce() },
@@ -239,6 +242,7 @@ function allExcluded(fm) {
   return excludedCount(fm) > 0 && !((fm.ctx.project || {}).counts || {}).active;
 }
 function drawExcludedNote(fm) {
+  fm.exploreCard.update((fm.ctx.project || {}).counts, fm.mapTotal);
   fm.excludedNote.hidden = !allExcluded(fm);
   if (fm.excludedNote.hidden) return;
   fill(fm.excludedNote, icon('info'), el('div', null,
@@ -258,10 +262,13 @@ async function loadVersions(fm) {
 async function loadMap(fm) {
   try {
     const [state, drawn] = await Promise.all([api('GET', `/projects/${fm.projectId}/curation/similarity?points=0`), loadDrawn(fm.projectId)]);
+    fm.mapTotal = scopeInfo(state).total;
     fm.side.setMap({ ...scopeInfo(state), drawn: drawn.groups });
   } catch (err) {
+    fm.mapTotal = 0;
     fm.side.setMap(null);   // no map, or it cannot be read now: the gallery works without the group
   }
+  drawExcludedNote(fm);
 }
 function taskById(fm, id) {
   return fm.tasks.find((x) => x.id === id);
