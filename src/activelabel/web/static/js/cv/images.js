@@ -1,7 +1,7 @@
 // @ts-check
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
-import { ANNOTATOR_TYPES } from './annotator_queue.js';
+import { ANNOTATOR_TYPES, annotatorPath } from './annotator_queue.js';
 import { scopeInfo } from './cluster_scope.js';
 import { loadDrawn } from './map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
@@ -424,26 +424,29 @@ function drawTasks(fm) {
     if (f) f.focus();
   }
 }
-/** What the lightbox of this step offers: edit in FiftyOne, or the point editor (`editing`: open with it on). */
-function lightboxOptions(fm, where, editing = false) {
-  return { ...where, edit: fm.canEditInApp() ? fm.editImage : null, points: fm.canEditPoints(), editing,
+/** What the lightbox of this step offers: edit in FiftyOne, or the link to the annotator (keypoints projects). */
+function lightboxOptions(fm, where) {
+  return { ...where, edit: fm.canEditInApp() ? fm.editImage : null, annotate: fm.canEditPoints(),
     changed: () => { fm.refreshCounts(); fm.grid.reload(); } };
 }
 /** The link of "Editar no ActiveLabel" in the FiftyOne App (#807): `?image=<id>&edit=points` opens that image with
- *  its point editor on. The two parameters are then taken out of the address, so a reload does not open it again. */
+ *  the annotator on it (#1483); without `edit` the image opens in the lightbox. The parameters are taken out of the
+ *  address, so a reload does not open it again. */
 async function openFromLink(fm) {
   const params = new URLSearchParams(window.location.search);
   const id = params.get('image');
   if (!id) return;
-  const editing = params.get('edit') === 'points';
+  if (params.get('edit') === 'points') {
+    window.location.replace(annotatorPath(fm.projectId, { image: id }));
+    return;
+  }
   params.delete('image');
-  params.delete('edit');
   const query = params.toString();
   window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
   try {
     const found = await api('GET', `/projects/${fm.projectId}/images?status=all&limit=1&ids=${encodeURIComponent(id)}`);
     const items = (found && found.items) || [];
-    if (items.length) openLightbox(fm.projectId, items, 0, lightboxOptions(fm, {}, editing));
+    if (items.length) openLightbox(fm.projectId, items, 0, lightboxOptions(fm, {}));
     else toast(t('kpedit.not_found'), 'error', 8000);
   } catch (err) { toastError(err); }
 }

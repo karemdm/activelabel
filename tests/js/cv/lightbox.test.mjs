@@ -253,37 +253,28 @@ test('#339: Exclude and Include in the lightbox use the exclude and restore call
   } finally { globalThis.fetch = real; }
 });
 
-test('#807: a keypoints project gets "Edit points" in the lightbox; it turns the point editor on, and Done turns it off', async () => {
+test('#1483: a keypoints project gets "Open in annotator" in the lightbox, a link to the annotator on the image shown', async () => {
   // a module of its own: a test above took the shared lightbox out of the page
-  const { openLightbox } = await import('../../../src/activelabel/web/static/js/cv/lightbox.js?points');
+  const { openLightbox } = await import('../../../src/activelabel/web/static/js/cv/lightbox.js?annotate');
   document.querySelectorAll('dialog.lightbox').forEach((old) => old.remove());   // the one of the module above
-  setMessages({ 'lightbox.edit_points': 'Edit points', 'kpedit.done': 'Done', 'kpedit.undo': 'Undo' }, 'en');
+  setMessages({ 'lightbox.annotate': 'Open in annotator' }, 'en');
   const real = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({
-    labels: [{ label: 'person', keypoints: [[0.2, 0.2, 2]] }], classes: ['person'], revision: 'r', keypoints: { names: ['head'], skeleton: [] }, tags: [] }) });
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ labels: [], classes: [], revision: 'r', tags: [] }) });
   try {
     const items = images(2);
     items[1].status = 'excluded';
-    openLightbox(3, items, 0, { points: true });
+    openLightbox(3, items, 0, { annotate: true });
     const box = document.querySelector('dialog.lightbox');
     assert.equal(box.querySelector('[data-action="edit-fo"]'), null);
-    box.querySelector('[data-action="edit-points"]').click();
-    await tick(); await tick();
-    assert.equal(box.querySelector('[data-action="edit-points"]'), null);   // on: the button gives way to the editor
-    assert.ok(box.querySelector('.lb-host').classList.contains('is-editing'));
-    assert.equal(box.querySelectorAll('.kpe-handle').length, 1);
-    box.querySelector('[data-action="kp-done"]').click();
-    await tick(); await tick();
-    assert.ok(box.querySelector('[data-action="edit-points"]'));
-    assert.equal(box.querySelector('.lb-host').classList.contains('is-editing'), false);
+    const link = box.querySelector('[data-action="annotate"]');
+    assert.equal(link.getAttribute('href'), '/projects/3/annotate?image=i0');
+    assert.equal(link.textContent, 'Open in annotator');
     box.close();
-    openLightbox(3, items, 1, { points: true, editing: true });   // an excluded image is not edited
-    assert.equal(box.querySelector('[data-action="edit-points"]'), null);
-    assert.equal(box.querySelector('.lb-host').classList.contains('is-editing'), false);
+    openLightbox(3, items, 1, { annotate: true });   // an excluded image is not annotated
+    assert.equal(box.querySelector('[data-action="annotate"]'), null);
     box.close();
-    openLightbox(3, items, 0, { points: true, editing: true });   // the link from the FiftyOne App: on at once
-    await tick(); await tick();
-    assert.equal(box.querySelectorAll('.kpe-handle').length, 1);
+    openLightbox(3, items, 0);   // a project that is not keypoints: no link
+    assert.equal(box.querySelector('[data-action="annotate"]'), null);
     box.close();
   } finally { globalThis.fetch = real; }
 });
