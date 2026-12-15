@@ -90,6 +90,10 @@
 .ps-general textarea { width: 100%; }
 .ps-type { min-height: var(--control-h, 2.25rem); display: flex; align-items: center; }
 .ps-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.ps-section { min-width: 0; }   /* a wide table inside scrolls by itself, the page does not */
+.ps-cvat .ps-actions, .ps-danger { margin-top: var(--space-3); }
+.ps-danger { border-color: color-mix(in srgb, var(--danger-text) 40%, transparent); max-width: 720px; }
+.integrity-last { margin: 0 0 var(--space-3); }
 .ps-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .ps-head h2 { margin: 0; }
 .ps-add { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }

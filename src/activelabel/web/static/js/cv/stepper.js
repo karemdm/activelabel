@@ -24,6 +24,9 @@ const MOVED_TABS = ['map', 'search', 'similar', 'uniqueness'];
 /** The tabs of Annotations that were merged (#1401): next images is Rounds; files, CVAT and FiftyOne are one tab. */
 const ANNOTATION_TABS = { next: 'rounds', files: 'sync', cvat: 'sync', fiftyone: 'sync' };
 
+/** The tabs that left Images for the settings of the project (#1392): their old addresses open the sections. */
+const SETTINGS_TABS = { images: ['integrity'] };
+
 /** The overview of a project (#861): the page of the project with no step in the address, and #overview. */
 export const OVERVIEW = 'overview';
 
@@ -43,6 +46,7 @@ const tabStore = (projectId, key) => `al.tab.${projectId}.${key}`;
  */
 export function routeOf(hash) {
   const [step, tab = ''] = hash.replace('#', '').split('/');
+  if ((SETTINGS_TABS[step] || []).includes(tab)) return ['settings', tab];
   if (step === 'annotations' && ANNOTATION_TABS[tab]) return [step, ANNOTATION_TABS[tab]];
   return step === 'curation' && MOVED_TABS.includes(tab) ? ['explore', tab] : [step, tab];
 }
@@ -54,17 +58,6 @@ export function hashParts() {
   const address = tab ? `#${step}/${tab}` : `#${step}`;
   if (location.hash && location.hash !== address) history.replaceState(null, '', address);
   return [step, tab];
-}
-
-/**
- * Remembers a tab of a step, so the project page opens on it (the settings page sends to a project's Integrity
- * tab this way, #867).
- * @param {number|string} projectId The project.
- * @param {string} key The step whose tabs it is (e.g. 'images').
- * @param {string} tab The tab's id (e.g. 'integrity').
- */
-export function rememberTab(projectId, key, tab) {
-  try { localStorage.setItem(tabStore(projectId, key), tab); } catch (err) { /* not remembered */ }
 }
 
 /**

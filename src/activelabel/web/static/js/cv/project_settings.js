@@ -1,9 +1,12 @@
 // @ts-check
-/* The settings of a project (#1391): one page with anchors, not tabs. A subnavigation on the left (a strip on a small
- * screen) marks the section in view; General (name and description, the type only read) and Classes come first, and
- * the sections after them (CVAT, integrity, delete: #1392) join `sections`. Until those exist, "More options" opens
- * the window that still holds the points, attributes, storage, packages and delete. Each section saves by itself. */
+/* The settings of a project (#1391, #1392): one page with anchors, not tabs. A subnavigation on the left (a strip on a
+ * small screen) marks the section in view; General (name and description, the type only read) and Classes come first,
+ * then CVAT, Integrity and, last, Delete. Until the other sections come, "More options" opens the window that still
+ * holds the points, attributes, storage and packages. Each section saves by itself. */
 import { classesSection } from './settings_classes.js';
+import { cvatSection } from './settings_cvat.js';
+import { deleteSection } from './settings_delete.js';
+import { integritySection } from './integrity.js';
 import { segModeOf } from './seg_mode.js';
 import { taskBadge } from './names.js';
 import { api } from '../shell/api.js';
@@ -19,10 +22,10 @@ export const sectionId = (name) => `settings/${name}`;
 /**
  * The sections the page shows for a project, in order.
  * @param {{task: string}} project The project.
- * @returns {string[]} Their names; a regression project (its classes are targets) has no Classes section.
+ * @returns {string[]} Their names; a regression project (its classes are targets) has no Classes section, and Delete is always the last.
  */
 export function sectionsOf(project) {
-  return ['general', ...(project.task === 'regression' ? [] : ['classes']), 'more'];
+  return ['general', ...(project.task === 'regression' ? [] : ['classes']), 'cvat', 'integrity', 'more', 'delete'];
 }
 
 /**
@@ -87,12 +90,12 @@ function moreSection(page) {
 
 /**
  * The settings panel. `page` gives ctx and refreshProject; it mounts and redraws like a step.
- * @param {{ctx: any, refreshProject: () => Promise<boolean>}} page The page object.
+ * @param {any} page The page object.
  * @returns {{node: HTMLElement, mounted: boolean, mount: () => Promise<void>, show: () => void, refresh: () => void}} The panel.
  */
 export function settingsPanel(page) {
   const node = el('div', { class: 'ps-page settings-layout', hidden: true });
-  /** @type {{general: ReturnType<typeof generalSection>, classes: ReturnType<typeof classesSection> | null} | null} */
+  /** @type {{general: ReturnType<typeof generalSection>, classes: ReturnType<typeof classesSection> | null, cvat: ReturnType<typeof cvatSection>, integrity: ReturnType<typeof integritySection>} | null} */
   let parts = null;
   let shown = '';   // the sections drawn: a change of type (regression has no classes) draws the page again
   const build = () => {
@@ -101,16 +104,21 @@ export function settingsPanel(page) {
     shown = names.join();
     const general = generalSection(page);
     const classes = names.includes('classes') ? classesSection(page, sectionId('classes')) : null;
-    const nodes = { general: general.node, classes: classes && classes.node, more: moreSection(page) };
-    const spy = subnav(names.map((n) => ({ id: sectionId(n), label: t(`ps.nav_${n}`) })), { label: t('ps.nav_label') });
+    const cvat = cvatSection(page, sectionId('cvat'));
+    const integrity = integritySection(page, sectionId('integrity'));
+    const nodes = { general: general.node, classes: classes && classes.node, cvat: cvat.node, integrity: integrity.node, more: moreSection(page), delete: deleteSection(page, sectionId('delete')) };
+    const spy = subnav(names.map((n) => ({ id: sectionId(n), label: t(`ps.nav_${n}`), danger: n === 'delete' })), { label: t('ps.nav_label') });
     fill(node, spy.nav, el('div', { class: 'settings-body' }, ...names.map((n) => nodes[n])));
-    parts = { general, classes };
+    parts = { general, classes, cvat, integrity };
   };
   const panel = {
     node, mounted: false,
     async mount() {
       build();
-      if (parts && parts.classes) await parts.classes.load();
+      if (!parts) return;
+      const loading = [parts.cvat.load(), parts.classes ? parts.classes.load() : null];
+      if (location.hash === `#${sectionId('integrity')}`) parts.integrity.run();   // the old address of the check (#images/integrity) lands here and checks
+      await Promise.all(loading);
       const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
       if (target && target.classList.contains('ps-section')) target.scrollIntoView({ block: 'start' });
     },
@@ -119,6 +127,7 @@ export function settingsPanel(page) {
       if (sectionsOf(page.ctx.project).join() !== shown) { panel.mount(); return; }
       if (!parts.general.dirty()) parts.general.reset();   // what was typed and not saved stays
       if (parts.classes) parts.classes.draw();
+      parts.cvat.load();   // the link may have changed in Annotations
     },
     refresh() { panel.show(); },
   };
