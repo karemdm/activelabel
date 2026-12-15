@@ -6,9 +6,10 @@ import { scopeInfo } from './cluster_scope.js';
 import { loadDrawn } from './map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
 import { galleryFilters } from './gallery_filters.js';
+import { columnsControl } from './grid_columns.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
-import { THUMB_SIZE, thumbLabels } from './thumb_labels.js';
+import { thumbLabels } from './thumb_labels.js';
 import { integrityCard } from './integrity.js';
 import { nextTaskNumber, partName } from './names.js';
 import { newTaskDialog } from './new_task.js';
@@ -16,7 +17,7 @@ import { tasksTable } from './tasks_table.js';
 import { taskOpening } from './task_open.js';
 import { dropEntries } from './upload_report.js';
 import { api, errorParams } from '../shell/api.js';
-import { confirmDialog, once } from '../shell/dialogs.js';
+import { confirmDialog, menuButton, once } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
@@ -48,6 +49,8 @@ function stage1(fm) {
   fm.showTab = fm.page.showTab;
   fm.tabsView = fm.page.tabsView;
   fm.node = el('section', { class: 'panel', id: 'panel-images', 'aria-labelledby': 'h-images' });
+  /* the one visible title of the step is the h1 of the page; this heading names the panel for screen readers and takes the focus when the selection bar goes away */
+  fm.gridTitle = el('h2', { id: 'h-images', class: 'sr-only', tabindex: '-1' }, t('step.images'));
   fm.panel = { node: fm.node, mounted: false };
   /* the dialog that makes a task from files or a video; after a task was made the page redraws itself here */
   fm.newTask = newTaskDialog(fm.page, {
@@ -85,29 +88,10 @@ function stage2(fm) {
   /* the view of the gallery (#863): labels over the thumbnails, their size and the order */
   fm.thumbs = thumbLabels({ projectId: fm.projectId });
   fm.sort = '';
-  fm.thumbSize = THUMB_SIZE.start;
-  try { fm.thumbSize = Number(localStorage.getItem('al-gallery-thumb')) || THUMB_SIZE.start; } catch (err) { /* no storage */ }
   fm.labelsButton = el('button', { type: 'button', class: fm.thumbs.on() ? 'chip-btn active' : 'chip-btn', id: 'gallery-labels', 'aria-pressed': String(fm.thumbs.on()) }, t('gal.labels'));
-  fm.sizeRange = el('input', { type: 'range', id: 'gallery-size', min: String(THUMB_SIZE.min), max: String(THUMB_SIZE.max), step: String(THUMB_SIZE.step), value: String(fm.thumbSize), 'aria-label': t('gal.thumb_size') });
   fm.sortSelect = el('select', { id: 'gallery-sort' },
     ...[['', 'gal.sort_default'], ['added', 'gal.sort_added'], ['name', 'gal.sort_name'], ['objects', 'gal.sort_objects']]
       .map(([value, key]) => el('option', { value }, t(key))));
-  fm.tools = el('div', { class: 'gf-tools' }, fm.labelsButton,
-    el('span', { class: 'gf-size' }, icon('grid', 16), fm.sizeRange),
-    el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), fm.sortSelect);
-  /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
-  fm.side = galleryFilters({
-    task: () => (fm.ctx.project ? fm.ctx.project.task : ''),
-    classes: () => (fm.ctx.project ? fm.ctx.project.classes : []),
-    onChange: () => fm.grid.reload(),
-    tools: fm.tools,
-    /* the parts of the newest dataset version (or of the one step 4 sent), as one more group (#863) */
-    split: {
-      version: () => (fm.filter.dataset && fm.versions.find((v) => v.version === fm.filter.dataset.n)) || fm.versions[0] || null,
-      current: () => fm.filter.dataset,
-      choose: (part) => { fm.filter = { ...fm.filter, dataset: part }; drawFilter(fm); fm.grid.reload(); },
-    },
-  });
   fm.grid = imageGrid({
     projectId: fm.projectId,
     selectable: true,
@@ -126,11 +110,26 @@ function stage2(fm) {
     onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, lightboxOptions(fm, where)),
     targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
     onValue: () => fm.refreshCounts(),
-    onLoad: (total, facets) => { drawExcludedNote(fm); fm.side.setFacets(facets, total); fm.galleryTotal = total; drawSelection(fm); },
+    onLoad: (total, facets) => { drawExcludedNote(fm); fm.side.setFacets(facets, total); fm.galleryTotal = total; fm.columns.refresh(); drawSelection(fm); },
     decorate: fm.thumbs.decorate,
     classes: () => (fm.ctx.project ? fm.ctx.project.classes : []),
   });
-  sizeGrid(fm);
+  fm.columns = columnsControl(fm.grid.node);
+  fm.tools = el('div', { class: 'gf-tools' }, fm.labelsButton, fm.columns.node,
+    el('label', { class: 'sr-only', for: 'gallery-sort' }, t('gal.sort')), fm.sortSelect);
+  /* the side filters (#863): status, classes, size and objects per image, with the counts of the server */
+  fm.side = galleryFilters({
+    task: () => (fm.ctx.project ? fm.ctx.project.task : ''),
+    classes: () => (fm.ctx.project ? fm.ctx.project.classes : []),
+    onChange: () => fm.grid.reload(),
+    tools: fm.tools,
+    /* the parts of the newest dataset version (or of the one step 4 sent), as one more group (#863) */
+    split: {
+      version: () => (fm.filter.dataset && fm.versions.find((v) => v.version === fm.filter.dataset.n)) || fm.versions[0] || null,
+      current: () => fm.filter.dataset,
+      choose: (part) => { fm.filter = { ...fm.filter, dataset: part }; drawFilter(fm); fm.grid.reload(); },
+    },
+  });
   fm.grid.node.classList.add('gallery-grid'); // whole images, so the labels near an edge show
   fm.grid.node.classList.toggle('no-labels', !fm.thumbs.on());
   fm.labelsButton.addEventListener('click', () => {
@@ -140,13 +139,7 @@ function stage2(fm) {
     fm.labelsButton.classList.toggle('active', on);
     fm.grid.node.classList.toggle('no-labels', !on);
   });
-  fm.sizeRange.addEventListener('input', () => {
-    fm.thumbSize = Number(fm.sizeRange.value);
-    try { localStorage.setItem('al-gallery-thumb', String(fm.thumbSize)); } catch (err) { /* not remembered */ }
-    sizeGrid(fm);
-  });
   fm.sortSelect.addEventListener('change', () => { fm.sort = fm.sortSelect.value; fm.grid.reload(); });
-  fm.gridTitle = el('h3', { class: 'section-title', id: 'h-images-grid', tabindex: '-1' }, t('images.grid_title'));
 }
 
 function stage3(fm) {
@@ -154,9 +147,10 @@ function stage3(fm) {
      stays at the bottom of the view while the grid scrolls */
   fm.galleryTotal = 0;
   fm.selCount = el('span', { class: 'sel-count', 'aria-live': 'polite' });
+  fm.selLead = el('span', { class: 'sel-lead' });
   fm.selActions = el('span', { class: 'sel-actions' });
   fm.selBar = el('div', { class: 'sel-bar', id: 'gallery-selection', role: 'region', 'aria-label': t('gal.selection'), hidden: true },
-    fm.selCount, fm.selActions);
+    fm.selLead, fm.selActions);
   /* the class of the selected images (#1415) */
   fm.bulk = bulkClassBar({
     projectId: fm.projectId, project: () => fm.ctx.project, grid: fm.grid,
@@ -176,7 +170,7 @@ function stage3(fm) {
   });
   fm.imageTabs = fm.tabsView('images', t('step.images'), [
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
-    { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' }, fm.gridTitle,
+    { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' },
       el('div', { class: 'grid-head-actions' }, fm.filterBox,
         el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => fm.openNewTask() }, icon('plus', 16), t('images.add')))), fm.excludedNote,
       fm.taskTabs, el('div', { class: 'gf-layout' }, fm.side.panel, el('div', { class: 'gf-main' }, fm.side.bar, fm.grid.node, fm.bulk.notice, fm.selBar))] },
@@ -184,7 +178,7 @@ function stage3(fm) {
     { id: 'integrity', label: t('images.tab_integrity'), nodes: [fm.integrity.node], onShow: () => fm.integrity.showOnce() },
   ], 'gallery');
   add(fm.node,
-    el('h2', { id: 'h-images' }, t('step.images')),
+    fm.gridTitle,
     fm.imageTabs.node,
     ...fm.newTask.nodes);
   /* a project without images opens on its tasks, where images are added (unless the person chose a tab before) */
@@ -272,26 +266,26 @@ async function loadMap(fm) {
 function taskById(fm, id) {
   return fm.tasks.find((x) => x.id === id);
 }
-function sizeGrid(fm) {
-  const list = fm.grid.node.querySelector('.thumb-grid');
-  if (list) list.style.setProperty('--thumb-min', `${fm.thumbSize}px`);
-}
 function drawSelection(fm) {
   const n = fm.grid.selected.size;
   fm.selBar.hidden = !n;
   fm.selCount.textContent = n ? tn('cur.selected', n) : '';
-  if (!n) { fill(fm.selActions); return; }
+  if (!n) { fill(fm.selActions); fill(fm.selLead); return; }
   fm.bulk.update();
+  /* one 44 px line (#1395): clear and count on the left, the class in the middle, the rare actions behind the menu and
+     the one primary action at the right */
+  fill(fm.selLead,
+    el('button', { type: 'button', class: 'icon-btn small', id: 'gallery-clear-selection', 'aria-label': t('cur.clear'), title: t('cur.clear'), onclick: () => clearSelection(fm) }, icon('close', 16)),
+    fm.selCount);
   fill(fm.selActions,
     fm.bulk.node,
     n < fm.galleryTotal
       ? el('button', { type: 'button', class: 'btn small', id: 'gallery-select-all', onclick: once(() => selectAllImages(fm)) }, t('cur.select_all_n', { n: num(fm.galleryTotal) }))
       : null,
+    menuButton('more', t('gal.more_actions'), () => [{ label: t('cur.exclude'), onclick: () => excludeSelected(fm) }], 'sel-menu'),
     fm.canEditInApp()
       ? el('button', { type: 'button', class: 'btn small primary', id: 'gallery-edit', onclick: once(() => fm.editImages([...fm.grid.selected])) }, t('tasks.menu_edit_fo'))
-      : null,
-    el('button', { type: 'button', class: 'btn small', id: 'gallery-exclude', onclick: once(() => excludeSelected(fm)) }, t('cur.exclude')),
-    el('button', { type: 'button', class: 'icon-btn small', id: 'gallery-clear-selection', 'aria-label': t('cur.clear'), title: t('cur.clear'), onclick: () => clearSelection(fm) }, icon('close', 16)));
+      : null);
 }
 /** Selects every image of the gallery filter, on every page (one request for the ids, #855). */
 async function selectAllImages(fm) {
