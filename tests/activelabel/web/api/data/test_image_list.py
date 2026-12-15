@@ -234,3 +234,14 @@ def test_a_bad_image_filter_is_a_coded_400(tmp_path):
     ):
         answer = client.get("/api/projects/1/images", params=params)
         assert answer.status_code == 400 and answer.json()["code"] == code
+
+
+def test_the_image_list_filters_by_part_of_the_file_name(tmp_path):
+    client, (a, b, c, d) = _filtered_project(tmp_path)
+    assert _ids(client, name="1.PNG") == {b}  # case does not matter
+    assert _ids(client, name=" 2 ") == {c}
+    assert _ids(client, name=".png") == {a, b, c, d} and _ids(client, name="") == {a, b, c, d}
+    assert _ids(client, name="nothing like this") == set()
+    assert _ids(client, name=".png", classes="dog", size="large") == {b, c}  # with the other filters
+    answer = client.get("/api/projects/1/images", params={"name": ".png", "limit": 2, "offset": 2}).json()
+    assert answer["total"] == 4 and len(answer["items"]) == 2

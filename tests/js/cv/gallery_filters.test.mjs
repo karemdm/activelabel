@@ -19,7 +19,7 @@ setMessages({
 }, 'en');
 
 test('#863: no filter adds nothing to the query; both status values keep every image', () => {
-  assert.deepEqual(filterQuery(noFilters()), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: null });
+  assert.deepEqual(filterQuery(noFilters()), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: null, name: '' });
   const both = { ...noFilters(), annotated: ['yes', 'no'] };
   assert.equal(filterQuery(both).annotated, '');
   assert.equal(filterQuery({ ...noFilters(), annotated: ['no'] }).annotated, 'no');
@@ -30,8 +30,8 @@ test('#863: classes and sizes are OR lists, objects per image is one range, a cu
   f = toggled(f, 'classes', 'bus', true);
   f = toggled(f, 'size', 'tiny', true);
   f = { ...f, objects: '0', issue: true };
-  assert.deepEqual(filterQuery(f), { annotated: '', issue: 'any', classes: ['car', 'bus'], size: ['tiny'], objectsMin: 0, objectsMax: 0, group: null, drawn: null });
-  assert.deepEqual(filterQuery({ ...noFilters(), objects: '11+' }), { annotated: '', issue: '', classes: [], size: [], objectsMin: 11, objectsMax: null, group: null, drawn: null });
+  assert.deepEqual(filterQuery(f), { annotated: '', issue: 'any', classes: ['car', 'bus'], size: ['tiny'], objectsMin: 0, objectsMax: 0, group: null, drawn: null, name: '' });
+  assert.deepEqual(filterQuery({ ...noFilters(), objects: '11+' }), { annotated: '', issue: '', classes: [], size: [], objectsMin: 11, objectsMax: null, group: null, drawn: null, name: '' });
   assert.deepEqual(toggled(f, 'classes', 'car', false).classes, ['bus']);
 });
 
@@ -173,6 +173,14 @@ test('#1288: a cluster the new map no longer has is dropped and the gallery relo
 test('#1290: a drawn group filters the gallery with drawn= and its chip names it', () => {
   const info = { total: 4, clusters: [], noise: 4, drawn: [{ id: 'g1', name: 'Night', color_index: 0, size: 2, status: 'ok' }] };
   const f = { ...noFilters(), scope: 'group:g1' };
-  assert.deepEqual(filterQuery(f), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: 'g1' });
+  assert.deepEqual(filterQuery(f), { annotated: '', issue: '', classes: [], size: [], objectsMin: null, objectsMax: null, group: null, drawn: 'g1', name: '' });
   assert.deepEqual(activeChips(f, info), [{ group: 'scope', value: 'group:g1', label: 'Group Night' }]);
+});
+
+test('#1396: the file name is a filter of its own: in the query, one chip, and its × clears it', () => {
+  setMessages({ 'gal.search_chip': 'Name: {name}' }, 'en');
+  const f = { ...noFilters(), name: 'cat' };
+  assert.equal(filterQuery(f).name, 'cat');
+  assert.deepEqual(activeChips(f).map((c) => [c.group, c.label]), [['name', 'Name: cat']]);
+  assert.equal(withoutValue(f, 'name', 'cat').name, '');
 });

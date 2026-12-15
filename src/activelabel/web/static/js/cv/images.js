@@ -105,7 +105,7 @@ function stage2(fm) {
       ...fm.side.query(),
       sort: fm.sort,
       facets: true,
-      emptyText: fm.side.active() ? t('gal.empty') : fm.filter.task != null || fm.filter.dataset || fm.filter.ids ? t('tasks.filter_empty') : allExcluded(fm) ? t('images.none_active') : t('grid.no_images'),
+      emptyText: fm.side.query().name ? t('gal.search_empty', { name: fm.side.query().name }) : fm.side.active() ? t('gal.empty') : fm.filter.task != null || fm.filter.dataset || fm.filter.ids ? t('tasks.filter_empty') : allExcluded(fm) ? t('images.none_active') : t('grid.no_images'),
     }),
     onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, lightboxOptions(fm, where)),
     targets: () => (fm.ctx.project && fm.ctx.project.task === 'regression' ? fm.ctx.project.classes : null),
