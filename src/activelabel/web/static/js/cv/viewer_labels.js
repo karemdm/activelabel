@@ -6,23 +6,10 @@ import { api } from '../shell/api.js';
 import { el, fill } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 import { labelValues, valueText } from './attributes.js';
+import { classColour } from './class_colors.js';
 
-const CLASS_COLOURS = 12;   // --cls-1..12 in tokens.css; a project with more classes reuses the colours
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const PREF_KEY = 'al-lightbox-annotations';
-
-/** The colour token of a class: its place in the project's class list picks one of the palette, so the same class
- *  has the same colour in every image; a class the project does not list gets the neutral colour. */
-export function classColour(classes, name) {
-  const at = (classes || []).indexOf(name);
-  return at < 0 ? 'var(--cls-none)' : `var(--cls-${(at % CLASS_COLOURS) + 1})`;
-}
-
-/** The CSS class of a class chip: `is-repeat` (dashed edge) from the 13th class on, whose colour repeats one of the
- *  first twelve, so two classes never look identical in a legend; empty for the others. */
-export function classChipClass(classes, name) {
-  return (classes || []).indexOf(name) >= CLASS_COLOURS ? 'is-repeat' : '';
-}
 
 /** Where an image of `imgW` x `imgH` is drawn inside a box of `boxW` x `boxH` with `object-fit: contain`
  *  (centred, scaled to fit): the rectangle, in the box's pixels, the annotation layer must cover. */
@@ -49,14 +36,17 @@ function boxOf(bbox) {
  *  `{x, y, v, name?}` (v: 1 hidden, 2 visible; points not labeled, v 0, are left out; `name` when the project names
  *  its points) and `lines` of a keypoints shape `{from: {x, y}, to: {x, y}}`: the project's skeleton lines whose two
  *  points are both labeled (#315). `schema` is the project's `{names, skeleton}` (the API's `keypoints`). Each shape
- *  has the `values` of the project's label attributes for its class (#702, see `labelValues`; empty without any). */
-export function shapesOf(labels, classes, schema, attributes) {
+ *  has the `values` of the project's label attributes for its class (#702, see `labelValues`; empty without any) and the
+ *  colour of its class (#1503, see `classColour`): `colour` for the photo (the dark variant), `swatch` for the legend.
+ *  `colors` is the project's `class_colors`. */
+export function shapesOf(labels, classes, schema, attributes, colors = {}) {
   const names = (schema && schema.names) || [];
   const skeleton = (schema && schema.skeleton) || [];
+  const project = { classes, class_colors: colors };
   const shapes = [];
   for (const lb of labels || []) {
     if (typeof lb.value === 'number') continue;
-    const shape = { label: lb.label, colour: classColour(classes, lb.label), pre: typeof lb.score === 'number', score: lb.score ?? null,
+    const shape = { label: lb.label, colour: classColour(project, lb.label, true).color, swatch: classColour(project, lb.label).color, pre: typeof lb.score === 'number', score: lb.score ?? null,
       values: labelValues(attributes, lb) };
     if (Array.isArray(lb.keypoints) && lb.keypoints.length) {
       const placed = lb.keypoints.map((p, i) => (p[2] > 0 ? { x: pct(p[0]), y: pct(p[1]), v: p[2], ...(names[i] ? { name: names[i] } : {}) } : null));
@@ -88,11 +78,11 @@ export function anchorOf(shape) {
   return null;
 }
 
-/** One entry per class present: `{name, colour, count, pre}` (pre: how many are pre-annotations), most frequent first. */
+/** One entry per class present: `{name, colour, swatch, count, pre}` (pre: how many are pre-annotations), most frequent first. */
 export function legendOf(shapes) {
   const byName = new Map();
   for (const s of shapes) {
-    const entry = byName.get(s.label) || { name: s.label, colour: s.colour, count: 0, pre: 0 };
+    const entry = byName.get(s.label) || { name: s.label, colour: s.colour, swatch: s.swatch ?? s.colour, count: 0, pre: 0 };
     entry.count += 1;
     if (s.pre) entry.pre += 1;
     byName.set(s.label, entry);
@@ -163,7 +153,7 @@ export function showClass(host, name, on) {
 export function legendList(shapes, host = null) {
   const entries = legendOf(shapes);
   return el('ul', { class: 'lb-legend' }, ...entries.map((e, i) => {
-    const swatch = el('span', { class: 'lb-swatch', style: `--c:${e.colour}`, 'aria-hidden': 'true' });
+    const swatch = el('span', { class: 'lb-swatch', style: `--c:${e.swatch}`, 'aria-hidden': 'true' });
     const name = el('span', { class: 'lb-legend-name' }, e.name);
     const count = el('span', { class: 'muted' }, `× ${e.count}`);
     const pre = e.pre ? el('span', { class: 'tag tag-pre' }, t('lightbox.annot_pre', { n: e.pre })) : null;
@@ -187,7 +177,7 @@ export function attributeList(shapes) {
   if (!rows.length) return null;
   return el('div', { class: 'lb-attrs' }, el('h4', null, t('lightbox.attributes')),
     el('ul', { class: 'plain lb-attr-list' }, ...rows.map(({ s, n }) => el('li', null,
-      el('span', { class: 'lb-swatch', style: `--c:${s.colour}`, 'aria-hidden': 'true' }),
+      el('span', { class: 'lb-swatch', style: `--c:${s.swatch ?? s.colour}`, 'aria-hidden': 'true' }),
       el('strong', null, `${s.label} ${n}`),
       el('span', { class: 'lb-attr-values' }, ...s.values.map((v) => el('span', { class: `lb-attr${v.isDefault ? ' is-default' : ''}`,
         title: v.isDefault ? t('lightbox.attr_default') : null }, `${v.name}: ${valueText(v.value)}`)))))));
@@ -234,7 +224,7 @@ const toggleButton = (host) => {
 export function mountAnnotations(projectId, imageId, host, panel) {
   const controller = new AbortController();
   api('GET', `/projects/${projectId}/images/${imageId}/labels`, { signal: controller.signal }).then((data) => {
-    const shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes);
+    const shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes, data.class_colors);
     if (!shapes.length) {
       fill(panel, (data.labels || []).length ? null : el('p', { class: 'muted' }, t('lightbox.annot_none')));
       return;

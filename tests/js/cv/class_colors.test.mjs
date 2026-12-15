@@ -8,16 +8,22 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 
-const { colorOfClass, colorPicker, materialised } = await import('../../../src/activelabel/web/static/js/cv/class_colors.js');
+const { classColour, colorPicker, materialised } = await import('../../../src/activelabel/web/static/js/cv/class_colors.js');
 
 setMessages({ 'ps.color_of': 'Color of {name}', 'ps.palette': 'Palette', 'ps.color_n': 'Color {n}', 'ps.custom_color': 'Custom' }, 'en');
 
-test('a class has its own colour (slot or hex), else the palette colour of its place', () => {
-  assert.deepEqual(colorOfClass({ a: 'cat-4' }, 'a', 0), { color: 'var(--cat-4)', dashed: false });
-  assert.deepEqual(colorOfClass({ a: '#aabbcc' }, 'a', 0), { color: '#aabbcc', dashed: false });
-  assert.deepEqual(colorOfClass({}, 'b', 1), { color: 'var(--cat-2)', dashed: false });
-  assert.deepEqual(colorOfClass({ a: 'cat-99' }, 'a', 12), { color: 'var(--cat-1)', dashed: true });
-  assert.deepEqual(colorOfClass(undefined, 'a', 0), { color: 'var(--cat-1)', dashed: false });
+test('a class has its own colour (slot or hex), else the palette colour of its place; the 13th is dashed', () => {
+  const project = (class_colors, classes = ['a', 'b']) => ({ classes, class_colors });
+  assert.deepEqual(classColour(project({ a: 'cat-4' }), 'a'), { color: 'var(--cat-4)', dashed: false });
+  assert.deepEqual(classColour(project({ a: 'cat-4' }), 'a', true), { color: 'var(--cat-4-dark)', dashed: false });
+  assert.deepEqual(classColour(project({ a: '#aabbcc' }), 'a', true), { color: '#aabbcc', dashed: false });
+  assert.deepEqual(classColour(project({}), 'b'), { color: 'var(--cat-2)', dashed: false });
+  const many = Array.from({ length: 13 }, (_, i) => `c${i}`);
+  assert.deepEqual(classColour(project({ c12: 'cat-99' }, many), 'c12'), { color: 'var(--cat-1)', dashed: true });
+  assert.deepEqual(classColour(project({}, many), 'c11', true), { color: 'var(--cat-12-dark)', dashed: false });
+  assert.deepEqual(classColour(project(undefined), 'a'), { color: 'var(--cat-1)', dashed: false });
+  assert.deepEqual(classColour(null, 'a'), { color: 'var(--cls-none)', dashed: false });
+  assert.deepEqual(classColour(project({}), 'zzz'), { color: 'var(--cls-none)', dashed: false });
 });
 
 test('materialised gives every class the colour it shows, so a reorder keeps it', () => {

@@ -66,9 +66,9 @@ function build(root, project, review, scope, tasks, back) {
   const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
-  const editor = { canvas: a.canvas, classes: project.classes, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
+  const editor = { canvas: a.canvas, classes: project.classes, colors: () => project.class_colors, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
   a.shapes = editorOf(project, editor);
-  a.picker = createClassPicker({ classes: project.classes, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
+  a.picker = createClassPicker({ classes: project.classes, colors: project.class_colors, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
@@ -129,7 +129,7 @@ function drawQueue(a) {
 /** Draws the labels of the image now: the boxes, the list of predictions and what the decision bar can do. */
 function draw(a) {
   const classes = a.project.classes;
-  a.panel.render(a.labels, classes, a.threshold, a.selected);
+  a.panel.render(a.labels, classes, a.threshold, a.selected, a.project.class_colors);
   const item = a.items[a.at];
   a.shapes.show(a.labels, { key: item?.id ?? null, size: item?.width ? item : null, selected: a.selected });
   a.decide.setEnabled(pendingIndexes(a.labels).length > 0);
@@ -140,7 +140,7 @@ function selectFromCanvas(a, place) {
   a.follow?.(place);
   if (place === a.selected) return;
   a.selected = place;
-  a.panel.render(a.labels, a.project.classes, a.threshold, a.selected);
+  a.panel.render(a.labels, a.project.classes, a.threshold, a.selected, a.project.class_colors);
 }
 
 /** A box moved or resized on the canvas: the labels of its image are saved (it stays a prediction until accepted). */

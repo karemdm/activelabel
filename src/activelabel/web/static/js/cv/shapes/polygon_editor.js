@@ -14,7 +14,7 @@
  * 768 px the polygons are read only, with a notice. */
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
-import { classColor } from '../class_picker.js';
+import { classColour } from '../class_colors.js';
 import { withClass } from './box_geometry.js';
 import { createPolygonDrawer } from './polygon_draw.js';
 import { edgeMiddle, hasRings, isRing, insertVertex, moveRings, moveVertex, nudgeRings, paintOrder, withInsertedVertex, withNewPolygon, withPolygonCopy, withRings, withoutVertex } from './polygon_geometry.js';
@@ -44,7 +44,7 @@ function render(s) {
   for (const place of paintOrder(s.labels)) {
     const lb = s.labels[place];
     const { dim = false } = s.look(lb, place);
-    const { color } = classColor(Math.max(0, s.classes.indexOf(lb.label)), true);
+    const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
     lb.polygons.forEach((ring, index) => {
       if (!isRing(ring)) return;
       const attrs = { class: `shape-poly${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`, style: `--c:${color}`, points: pointsOf(ring), 'data-place': String(place), 'data-ring': String(index) };
@@ -465,7 +465,8 @@ function listen(s) {
  * wires any of them the same way.
  * @param {object} o What it draws on and what it tells.
  * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
- * @param {string[]} o.classes The project's classes (their order gives the colours).
+ * @param {string[]} o.classes The project's classes (their order gives the colours of those without one of their own).
+ * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the colour each class was given).
  * @param {(labels: object[], key: string|null) => void} o.onChange Told each finished change, with the new labels and
  *   the image they belong to.
  * @param {(place: number|null) => void} [o.onSelect] Told when the selected polygon changes.
@@ -481,9 +482,9 @@ function listen(s) {
  * }} The editor: `notice` and `status` (to place over the canvas) and its commands; those that act on the selection
  *   say whether they did anything.
  */
-export function createPolygonEditor({ canvas, classes, onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null, semantic = false }) {
+export function createPolygonEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null, semantic = false }) {
   const s = {
-    canvas, classes, onChange, onSelect, look, currentClass, semantic, tool: 'select', drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
+    canvas, classes, colors, onChange, onSelect, look, currentClass, semantic, tool: 'select', drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: /** @type {any} */ (null),
     selected: /** @type {number|null} */ (null), vertex: /** @type {{ring: number, index: number}|null} */ (null), restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),

@@ -2,7 +2,7 @@
 /* The table of the classes in the project settings (#1391): a handle to reorder, the colour square, the name
  * (edited in place), the images and objects that have the class, and a menu (rename, delete). It draws what it is
  * given and calls back; the page asks the server and draws it again. */
-import { colorOfClass, colorPicker } from './class_colors.js';
+import { classColour, colorPicker } from './class_colors.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el, icon } from '../shell/dom.js';
 import { num, t } from '../shell/i18n.js';
@@ -93,7 +93,7 @@ export function classTable({ classes, colors, counts, query, on }) {
     const nameField = nameInput(name, on);
     row.append(
       el('td', { class: 'ps-col-grip' }, filtering ? null : handle(name, index, classes.length, row, on)),
-      el('td', { class: 'ps-col-color' }, colorPicker({ name, current: colorOfClass(colors, name, index), value: colors[name], onPick: (v) => on.recolor(name, v) })),
+      el('td', { class: 'ps-col-color' }, colorPicker({ name, current: classColour({ classes, class_colors: colors }, name), value: colors[name], onPick: (v) => on.recolor(name, v) })),
       el('td', { class: 'ps-col-name' }, nameField),
       el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
       el('td', { class: 'num', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name])),

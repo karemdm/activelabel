@@ -5,7 +5,7 @@
  * that `fillDetails` gives back. The sort is made by the heads of the table. */
 import { taskBadge } from '../cv/names.js';
 import { segModeOf } from '../cv/seg_mode.js';
-import { classColor } from '../cv/class_picker.js';
+import { classColour } from '../cv/class_colors.js';
 import { PROGRESS_STEPS } from '../cv/stepper.js';
 import { dataTable, tableDate } from '../shell/data_table.js';
 import { menuButton } from '../shell/dialogs.js';
@@ -31,9 +31,9 @@ export function annotatedOf(p) {
   return { n, pct: total ? Math.round((100 * n) / total) : 0 };
 }
 
-/** The colour square of a class, by its place in the project (dashed from the 13th class on). */
-function classSquare(index) {
-  const { color, dashed } = classColor(index);
+/** The colour square of a class: the colour it was given, else by its place in the project (dashed from the 13th class on). */
+function classSquare(p, name) {
+  const { color, dashed } = classColour(p, name);
   return el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c:${color}`, 'aria-hidden': 'true' });
 }
 
@@ -41,18 +41,18 @@ function classSquare(index) {
  * The classes of a row: up to CHIPS_SHOWN chips with their name and a "+N" pill (its tooltip has every name); on a
  * medium screen the same cell shows SQUARES_SHOWN squares and the total. A regression project has targets, not
  * classes, so its cell is a dash.
- * @param {{task: string, classes?: string[]}} p The project.
+ * @param {{task: string, classes?: string[], class_colors?: Record<string, string>}} p The project.
  * @returns {HTMLElement|string} The cell.
  */
 export function classesCell(p) {
   const names = p.classes || [];
   if (p.task === 'regression' || !names.length) return '—';
   const rest = names.length - CHIPS_SHOWN;
-  const chips = names.slice(0, CHIPS_SHOWN).map((name, i) =>
-    el('span', { class: 'pt-chip', title: name }, classSquare(i), el('span', { class: 'pt-chip-name' }, name)));
+  const chips = names.slice(0, CHIPS_SHOWN).map((name) =>
+    el('span', { class: 'pt-chip', title: name }, classSquare(p, name), el('span', { class: 'pt-chip-name' }, name)));
   return el('span', { class: 'pt-classes', title: names.join(', ') },
     el('span', { class: 'pt-chips-full' }, ...chips, rest > 0 ? el('span', { class: 'pt-more' }, `+${num(rest)}`) : null),
-    el('span', { class: 'pt-chips-compact' }, ...names.slice(0, SQUARES_SHOWN).map((_, i) => classSquare(i)), el('span', { class: 'pt-total' }, num(names.length))));
+    el('span', { class: 'pt-chips-compact' }, ...names.slice(0, SQUARES_SHOWN).map((name) => classSquare(p, name)), el('span', { class: 'pt-total' }, num(names.length))));
 }
 
 /**

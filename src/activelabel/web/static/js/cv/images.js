@@ -116,6 +116,7 @@ function stage2(fm) {
     onLoad: (total, facets) => { drawExcludedNote(fm); fm.side.setFacets(facets, total); fm.galleryTotal = total; fm.columns.refresh(); drawSelection(fm); },
     decorate: fm.thumbs.decorate,
     classes: () => (fm.ctx.project ? fm.ctx.project.classes : []),
+    colors: () => (fm.ctx.project ? fm.ctx.project.class_colors : {}),
   });
   fm.columns = columnsControl(fm.grid.node);
   fm.tools = el('div', { class: 'gf-tools' }, fm.labelsButton, fm.columns.node,
@@ -124,6 +125,7 @@ function stage2(fm) {
   fm.side = galleryFilters({
     task: () => (fm.ctx.project ? fm.ctx.project.task : ''),
     classes: () => (fm.ctx.project ? fm.ctx.project.classes : []),
+    colors: () => (fm.ctx.project ? fm.ctx.project.class_colors : {}),
     onChange: () => fm.grid.reload(),
     tools: fm.tools,
     /* the parts of the newest dataset version (or of the one step 4 sent), as one more group (#863) */

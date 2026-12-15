@@ -56,11 +56,6 @@ dialog::backdrop { background: var(--bg-overlay); }
 .lb-legend { list-style: none; margin: var(--space-2) 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
 .lb-legend li { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; min-width: 0; }
 .lb-legend-label { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; cursor: pointer; }
-.lb-layer, .thumb-labels {   /* the photo is a dark ground in both themes: the dark variant of the palette */
-  --cls-1: var(--cat-1-dark); --cls-2: var(--cat-2-dark); --cls-3: var(--cat-3-dark); --cls-4: var(--cat-4-dark);
-  --cls-5: var(--cat-5-dark); --cls-6: var(--cat-6-dark); --cls-7: var(--cat-7-dark); --cls-8: var(--cat-8-dark);
-  --cls-9: var(--cat-9-dark); --cls-10: var(--cat-10-dark); --cls-11: var(--cat-11-dark); --cls-12: var(--cat-12-dark);
-}
 .lb-layer .is-cls-off { display: none; }
 .lb-legend-name { overflow-wrap: anywhere; font-weight: 600; }
 .lb-attrs h4 { margin: var(--space-3) 0 var(--space-1); }

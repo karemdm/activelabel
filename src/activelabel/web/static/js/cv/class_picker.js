@@ -7,6 +7,7 @@
  * themselves are shortcuts of the annotator (shell/hotkeys.js `digitBindings` calling `pickByNumber`): while the search
  * box has the focus the digits are typed. */
 import { el, fill } from '../shell/dom.js';
+import { classColour } from './class_colors.js';
 import { t, tn, num } from '../shell/i18n.js';
 import { fold } from '../shell/search.js';
 
@@ -14,23 +15,9 @@ import { fold } from '../shell/search.js';
 export const KEYED = 9;
 /** How many recent classes the picker shows. */
 export const RECENT_MAX = 3;
-/** The palette has this many colours; the next class repeats the first one with a dashed chip. */
-export const PALETTE = 12;
-
 const RECENT_KEY = 'al-recent-classes:';
 
 let counter = 0;
-
-/**
- * The colour of a class, by its place in the project.
- * @param {number} index The place of the class (0 for the first).
- * @param {boolean} [dark] The variant for a dark ground (the annotation canvas), in both themes.
- * @returns {{color: string, dashed: boolean}} A CSS colour (`var(--cat-N)`), and whether the chip is dashed (from the
- *   13th class on, so two classes are never identical in a legend).
- */
-export function classColor(index, dark = false) {
-  return { color: `var(--cat-${(index % PALETTE) + 1}${dark ? '-dark' : ''})`, dashed: index >= PALETTE };
-}
 
 /**
  * The classes used last in a project, kept in the browser.
@@ -81,6 +68,7 @@ export function filterClasses(classes, query) {
  * @param {Record<string, number>} [o.counts] The images or objects per class name, shown on each row.
  * @param {string[]} [o.recent] The classes used last, newest first (shown when there are more than nine classes).
  * @param {string|null} [o.current] The class now (marked as selected).
+ * @param {Record<string, string>} [o.colors] The project's `class_colors` (the colour each class was given).
  * @param {boolean} [o.dark] Colours for a dark ground.
  * @param {(name: string, how: 'click'|'key'|'number'|'recent') => void} o.onPick Called with the class chosen and how.
  * @param {() => void} [o.onEscape] Called when Esc is pressed with nothing typed.
@@ -103,7 +91,7 @@ export function createClassPicker(o) {
   const uid = `picker-${counter}`;
   const s = {
     uid, classes: [...o.classes], counts: o.counts || {}, recent: o.recent || [], current: o.current ?? null,
-    dark: Boolean(o.dark), onPick: o.onPick, onEscape: o.onEscape, query: '', shown: /** @type {string[]} */ ([]),
+    colors: o.colors || {}, dark: Boolean(o.dark), onPick: o.onPick, onEscape: o.onEscape, query: '', shown: /** @type {string[]} */ ([]),
     active: /** @type {string|null} */ (null),
     input: el('input', {
       type: 'search', class: 'picker-input', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': `${uid}-list`,
@@ -156,10 +144,15 @@ function pick(s, name, how) {
   s.onPick(name, how);
 }
 
+/** The colour of a class in the picker: the one the project gave it, else by its place in the list. */
+function chipColour(s, name) {
+  return classColour({ classes: s.classes, class_colors: s.colors }, name, s.dark);
+}
+
 /** The row of a class. */
 function option(s, name) {
   const index = s.classes.indexOf(name);
-  const { color, dashed } = classColor(index, s.dark);
+  const { color, dashed } = chipColour(s, name);
   const count = s.counts[name] ?? 0;
   return el('li', {
     class: `picker-option${name === s.active ? ' is-active' : ''}${name === s.current ? ' is-current' : ''}`, role: 'option',
@@ -176,7 +169,7 @@ function render(s) {
   s.shown = filterClasses(s.classes, s.query);
   const recent = s.query ? [] : recentNames(s);
   fill(s.recentBox, ...recent.map((name, i) => {
-    const { color, dashed } = classColor(s.classes.indexOf(name), s.dark);
+    const { color, dashed } = chipColour(s, name);
     return el('li', {}, el('button', { type: 'button', class: 'picker-recent-item', 'data-name': name, title: name, onclick: () => pick(s, name, 'recent') },
       el('kbd', { class: 'picker-key', 'aria-hidden': 'true' }, `⇧${i + 1}`), el('span', { class: `picker-chip${dashed ? ' is-dashed' : ''}`, style: `--c: ${color}`, 'aria-hidden': 'true' }), name));
   }));

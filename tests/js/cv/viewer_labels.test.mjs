@@ -10,7 +10,7 @@ for (const [name, value] of Object.entries({
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const {
-  classColour, classChipClass, containedRect, shapesOf, anchorOf, legendOf, chipText, annotationLayer, legendList, showClass, placeLayer,
+  containedRect, shapesOf, anchorOf, legendOf, chipText, annotationLayer, legendList, showClass, placeLayer,
   mountAnnotations, showAnnotations, rememberShow, attributeList,
 } = await import('../../../src/activelabel/web/static/js/cv/viewer_labels.js');
 
@@ -21,19 +21,6 @@ setMessages({
 }, 'en');
 
 const CLASSES = ['cat', 'dog'];
-
-test('#339: a class has the colour of its place in the project list; an unknown class is neutral; the palette wraps', () => {
-  assert.equal(classColour(CLASSES, 'cat'), 'var(--cls-1)');
-  assert.equal(classColour(CLASSES, 'dog'), 'var(--cls-2)');
-  assert.equal(classColour(CLASSES, 'bird'), 'var(--cls-none)');
-  const many = Array.from({ length: 13 }, (_, i) => `c${i}`);
-  assert.equal(classColour(many, 'c11'), 'var(--cls-12)');
-  assert.equal(classColour(many, 'c12'), 'var(--cls-1)');
-  assert.equal(classChipClass(many, 'c11'), '');
-  assert.equal(classChipClass(many, 'c12'), 'is-repeat');
-  assert.equal(classChipClass(many, 'nope'), '');
-  assert.equal(classColour(null, 'x'), 'var(--cls-none)');
-});
 
 test('#339: the image is drawn inside its box like object-fit: contain, and the layer covers just that', () => {
   assert.deepEqual(containedRect(400, 400, 200, 100), { x: 0, y: 100, w: 400, h: 200 });   // wide image: bars above and below
@@ -51,7 +38,8 @@ test('#339: coordinates are relative 0..1 and become percent of the image, clamp
   const [poly] = shapesOf([{ label: 'dog', polygons: [[[0, 0], [1.5, 0], [0.5, 0.25]]] }], CLASSES);
   assert.equal(poly.kind, 'polygon');
   assert.deepEqual(poly.rings, [[[0, 0], [100, 0], [50, 25]]]);
-  assert.equal(poly.colour, 'var(--cls-2)');
+  assert.equal(poly.colour, 'var(--cat-2-dark)');   // the photo is a dark ground
+  assert.equal(poly.swatch, 'var(--cat-2)');         // the legend follows the theme
 });
 
 test('#339: keypoints keep hidden and visible points and drop the ones not labeled', () => {
@@ -112,7 +100,7 @@ test('#339: the layer draws boxes, polygons and keypoints, dashed when pre-annot
   assert.deepEqual([...layer.querySelectorAll('.lb-chip')].map((c) => c.textContent), ['cat', 'dog 90%', 'cat', 'cat']);
   assert.ok(layer.querySelector('.lb-corner .lb-chip.static'));   // the class of the whole image
   assert.equal(layer.getAttribute('aria-hidden'), 'true');
-  assert.equal(layer.querySelector('rect').getAttribute('style'), '--c:var(--cls-1)');
+  assert.equal(layer.querySelector('rect').getAttribute('style'), '--c:var(--cat-1-dark)');
 });
 
 test('#339: the layer is placed over the drawn image, not over its letterboxed box', () => {
@@ -216,7 +204,7 @@ test('#315: the layer draws one line per skeleton line (dashed for a pre-annotat
   const lines = [...layer.querySelectorAll('line.lb-line')];
   assert.equal(lines.length, 6);
   assert.deepEqual(['x1', 'y1', 'x2', 'y2'].map((a) => lines[0].getAttribute(a)), ['20', '20', '40', '20']);
-  assert.equal(lines[0].getAttribute('style'), '--c:var(--cls-1)');
+  assert.equal(lines[0].getAttribute('style'), '--c:var(--cat-1-dark)');
   assert.ok(lines.slice(3).every((l) => l.getAttribute('class').includes('is-pre')));
   assert.equal(lines[0].getAttribute('vector-effect'), 'non-scaling-stroke');
   assert.deepEqual([...layer.querySelectorAll('.lb-dot')].slice(0, 3).map((d) => d.getAttribute('title')), ['nose', 'left_eye', 'right_eye']);
@@ -268,4 +256,10 @@ test('#702: the viewer shows the attributes the labels answer carries, and nothi
   assert.match(panel.querySelector('.lb-attrs').textContent, /cat 1.*color: blue.*parked: no/);
   const plain = await mountWith({ labels: [{ label: 'cat', bbox: [0, 0, 0.5, 0.5] }], classes: CLASSES });
   assert.equal(plain.panel.querySelector('.lb-attrs'), null);
+});
+
+test('#1503: the shapes and the legend use the colour the project gave the class', () => {
+  const shapes = shapesOf([{ label: 'cat', bbox: [0, 0, 0.5, 0.5] }, { label: 'dog', bbox: [0, 0, 0.5, 0.5] }], CLASSES, null, [], { cat: '#aabbcc', dog: 'cat-5' });
+  assert.deepEqual(shapes.map((s) => [s.colour, s.swatch]), [['#aabbcc', '#aabbcc'], ['var(--cat-5-dark)', 'var(--cat-5)']]);
+  assert.deepEqual(legendOf(shapes).map((e) => e.swatch), ['#aabbcc', 'var(--cat-5)']);
 });

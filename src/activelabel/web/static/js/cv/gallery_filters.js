@@ -8,7 +8,7 @@ import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName,
 import { nameSearch } from './gallery_search.js';
 import { groupColour } from './map_canvas.js';
 import { partName } from './names.js';
-import { classChipClass, classColour } from './viewer_labels.js';
+import { classColour } from './class_colors.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 
@@ -209,9 +209,9 @@ function group(id, title, inUse, clear, options) {
 /**
  * The filters of the gallery: the side panel, and the bar with the Filters button (narrow screens), the chips in use,
  * the number of results and Clear filters.
- * @param {{task: () => string, classes: () => string[], onChange: () => void, tools?: HTMLElement,
- *   split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o The annotation type and the classes of
- *   the project, what runs when a filter changes (the grid reloads), the view controls that end the bar, and the
+ * @param {{task: () => string, classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement,
+ *   split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o The annotation type, the classes of
+ *   the project and the colour each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, and the
  *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
  * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
  *   setFacets: (facets: *, total: number) => void, setMap: (info: import('./cluster_scope.js').ScopeInfo|null) => void,
@@ -282,6 +282,7 @@ function removeChip(fm, c) {
 function draw(fm) {
   const task = fm.o.task();
   const classes = fm.o.classes() || [];
+  const colors = (fm.o.colors && fm.o.colors()) || {};
   const boxes = BOX_TASKS.includes(task);
   const groups = [
     group('gf-h-status', t('gal.status'), fm.f.annotated.length > 0 || fm.f.issue, () => change(fm, { ...fm.f, annotated: [], issue: false }), [
@@ -290,7 +291,10 @@ function draw(fm) {
     ]),
     task !== 'regression' && classes.length
       ? group('gf-h-classes', t('gal.classes'), fm.f.classes.length > 0, () => change(fm, { ...fm.f, classes: [] }),
-        classes.map((c, i) => option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: fm.f.classes.includes(c), label: c, colour: classColour(classes, c), chip: classChipClass(classes, c), count: counted(fm, 'classes', c), onchange: (on) => change(fm, toggled(fm.f, 'classes', c, on)) })))
+        classes.map((c, i) => {
+          const { color, dashed } = classColour({ classes, class_colors: colors }, c);
+          return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: fm.f.classes.includes(c), label: c, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(fm, 'classes', c), onchange: (on) => change(fm, toggled(fm.f, 'classes', c, on)) });
+        }))
       : null,
     boxes
       ? group('gf-h-size', t('gal.size'), fm.f.size.length > 0, () => change(fm, { ...fm.f, size: [] }),

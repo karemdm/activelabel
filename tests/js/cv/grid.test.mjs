@@ -133,7 +133,7 @@ test('#863: given the classes, a card shows its labels, a dot per class and a fl
     assert.equal(cards[0].querySelector('.thumb-flag').getAttribute('title'), cards[0].querySelector('.thumb-flag .sr-only').textContent);
     assert.ok(!grid.node.querySelector('.thumb-grid').classList.contains('finding-filtered'));
     assert.equal(cards[1].querySelector('.thumb-flag'), null);
-    assert.equal(cards[1].querySelector('.gf-dot').getAttribute('style'), 'background:var(--cls-2)');
+    assert.equal(cards[1].querySelector('.gf-dot').getAttribute('style'), 'background:var(--cat-2)');
     const plain = imageGrid({ projectId: 1, query: () => ({}) });
     await plain.reload();
     assert.equal(plain.node.querySelector('.thumb-info, .thumb-flag'), null);   // other grids stay as they were

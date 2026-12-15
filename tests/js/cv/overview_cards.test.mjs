@@ -65,8 +65,8 @@ test('#861: the bars use the colours of the classes and say how many more classe
   const fig = classBars(summary({ classes }), project);
   const fills = fig.querySelectorAll('.bar-fill');
   assert.equal(fills.length, 8);
-  assert.match(fills[0].getAttribute('style'), /background:var\(--cls-1\)/);
-  assert.match(fills[1].getAttribute('style'), /background:var\(--cls-2\)/);
+  assert.match(fills[0].getAttribute('style'), /background:var\(--cat-1\)/);
+  assert.match(fills[1].getAttribute('style'), /background:var\(--cat-2\)/);
   assert.equal(fig.querySelector('.ov-more').textContent, '1 more class in Curation');
 });
 

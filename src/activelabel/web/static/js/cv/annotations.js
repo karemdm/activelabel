@@ -7,7 +7,7 @@ import { boxMasksBlock } from './box_masks.js';
 import { taskName } from './names.js';
 import { nextImagesBlock } from './next_images.js';
 import { preannotateBlock } from './preannotate.js';
-import { classColour } from './viewer_labels.js';
+import { classColour } from './class_colors.js';
 import { annotateBlock } from '../integrations/external.js';
 import { toolName } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
@@ -373,7 +373,7 @@ async function loadGt(fm) {
       tile(t('ann.tile_images'), images), tile(t('ann.tile_labels'), labels), tile(t('ann.tile_classes'), classes.length),
       waitingReview ? tile(t('ann.tile_review'), waitingReview, ' is-attention', review) : null),
     waitingNote,
-    classes.length ? classBars(fm, classes, t('ann.classes_title'), (name) => classColour(fm.ctx.project.classes, name)) : el('span'),
+    classes.length ? classBars(fm, classes, t('ann.classes_title'), (name) => classColour(fm.ctx.project, name).color) : el('span'),
     attributeBars(fm, data.attribute_counts || {}),
     waitingReview ? null : nextStep(t('step.datasets'), () => fm.page.showTab('datasets', true)));
 }

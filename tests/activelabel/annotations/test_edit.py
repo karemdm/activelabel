@@ -63,6 +63,7 @@ def test_image_labels_with_and_without_labels(tmp_path):
     assert empty == {
         "labels": [],
         "classes": ["cat", "dog"],
+        "class_colors": {},
         "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
         "attributes": [],
         "revision": edit.revision([]),
