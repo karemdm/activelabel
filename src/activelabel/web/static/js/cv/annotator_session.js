@@ -32,11 +32,13 @@ import { api } from '../shell/api.js';
  *   redo: () => Promise<string|null>,
  *   retry: () => Promise<boolean>,
  *   state: () => SaveState,
+ *   queued: () => number,
  *   canUndo: () => boolean,
  *   canRedo: () => boolean,
  * }} `read`: the labels of an image (from the server once, or `again`); `save`: writes the labels of an image and
  *   says whether it worked; `undo`/`redo`: put back the labels before/after the last change and give its image
- *   (null when there is nothing to do or it failed); `retry`: sends again what failed.
+ *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `queued`: how many saves are
+ *   waiting or running (the one that just finished still counts in `onSaved`).
  */
 export function createSession({ projectId, call = api, onState = () => {}, onSaved = () => {} }) {
   const s = {
@@ -47,6 +49,7 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     chain: Promise.resolve(true),
     state: /** @type {SaveState} */ ('idle'),
     pending: /** @type {{id: string, labels: Array<{label: string}>, record: string}|null} */ (null),
+    queued: 0,
   };
   return {
     read: (imageId, again = false) => read(s, imageId, again),
@@ -55,6 +58,7 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     redo: () => travel(s, s.future, s.past, 'after'),
     retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record) : Promise.resolve(false)),
     state: () => s.state,
+    queued: () => s.queued,
     canUndo: () => s.past.length > 0,
     canRedo: () => s.future.length > 0,
   };
@@ -82,7 +86,8 @@ async function read(s, imageId, again) {
 
 /** Puts a save after the ones already running. `record`: `new` (a change: undo history, redo cleared) or `none`. */
 function queue(s, imageId, labels, record) {
-  s.chain = s.chain.then(() => write(s, imageId, labels, record));
+  s.queued += 1;
+  s.chain = s.chain.then(() => write(s, imageId, labels, record)).finally(() => { s.queued -= 1; });
   return s.chain;
 }
 

@@ -60,10 +60,28 @@ test('#1424: B picks the box tool and Ctrl+D copies the selected shape', () => {
   const b = tools.toolBindings((id) => picked.push(id)).find((x) => x.codes[0] === 'KeyB');
   b.handler();
   assert.deepEqual(picked, ['box']);
-  assert.deepEqual(tools.TOOLS.map((x) => x.id), ['select', 'box']);
+  assert.deepEqual(tools.TOOLS.map((x) => x.id), ['select', 'box', 'point']);
   let copied = 0;
   const dup = tools.shapeBindings({ nudge() {}, remove() {}, select() {}, duplicate: () => { copied += 1; } }).find((x) => x.id === 'shapes.duplicate');
   assert.equal(dup.mod, true);
   dup.handler();
   assert.equal(copied, 1);
+});
+
+test('#1425: the tools follow the project type, and a pose editor adds H, N and Shift+Delete to the keys', () => {
+  assert.deepEqual(tools.toolsFor('detection').map((x) => x.id), ['select', 'box']);
+  assert.deepEqual(tools.toolsFor('keypoints').map((x) => x.id), ['select', 'point']);
+  assert.deepEqual(tools.toolsFor('classification').map((x) => x.id), ['select']);
+  const picked = [];
+  const p = tools.toolBindings((id) => picked.push(id), tools.toolsFor('keypoints')).find((x) => x.codes[0] === 'KeyP');
+  p.handler();
+  assert.deepEqual(picked, ['point']);
+  const seen = [];
+  const editor = { nudge() {}, remove: () => seen.push('remove'), select() {}, toggleVisible: () => seen.push('visible'), skip: () => seen.push('skip'), removePose: () => seen.push('pose') };
+  const all = tools.shapeBindings(editor);
+  for (const id of ['shapes.visibility', 'shapes.skip', 'shapes.delete', 'shapes.delete_pose']) all.find((b) => b.id === id).handler();
+  assert.deepEqual(seen, ['visible', 'skip', 'remove', 'pose']);
+  assert.equal(all.find((b) => b.id === 'shapes.delete_pose').shift, true);
+  assert.equal(tools.shapeBindings(editor, { remove: false }).some((b) => b.id === 'shapes.delete_pose'), false);
+  assert.equal(tools.shapeBindings({ nudge() {}, remove() {}, select() {} }).some((b) => b.id === 'shapes.visibility'), false);
 });

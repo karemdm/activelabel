@@ -37,3 +37,19 @@
 .shape-draft { position: absolute; box-sizing: border-box; border: calc(2px / var(--shape-zoom, 1)) dashed var(--mark-edge); background: color-mix(in srgb, var(--mark-edge) 12%, transparent); pointer-events: none; }
 .is-drawing-box { cursor: crosshair; }
 .is-drawing-box .shape-box, .is-drawing-box .shape-handle { cursor: crosshair; }
+/* keypoints (#1425): a pose is a skeleton of lines and dots in the class colour; the selected point gets a white halo,
+   a hidden point is hollow, a prediction dashed; the status line says which point comes next */
+.shape-skeleton { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.shape-bone { stroke: var(--c); stroke-width: 2px; fill: none; }
+.shape-bone.is-prediction { stroke-dasharray: 6 4; }
+.shape-bone.is-dim, .shape-point.is-dim { opacity: 0.55; }
+.shape-point { position: absolute; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; background: var(--c); border: 1.5px solid var(--mark-edge); box-shadow: 0 0 0 1px var(--mark-ink); transform: translate(-50%, -50%) scale(calc(1 / var(--shape-zoom, 1))); pointer-events: auto; cursor: grab; touch-action: none; outline: 0; }
+.shape-point::before { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
+.shape-point:not([tabindex]) { pointer-events: none; cursor: default; }
+.shape-point.is-hidden { background: transparent; border-color: var(--c); box-shadow: 0 0 0 1px var(--mark-edge); }
+.shape-point.is-prediction { border-style: dashed; }
+.shape-point.is-selected { width: 16px; height: 16px; box-shadow: 0 0 0 2px var(--mark-edge), 0 0 0 3px var(--mark-ink); }
+.shape-point:focus-visible { box-shadow: 0 0 0 3px var(--border-focus); }
+.shape-status { position: absolute; left: var(--space-3); top: var(--space-3); margin: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--bg-overlay); color: var(--gray-0); font-size: var(--text-sm); pointer-events: none; }
+.is-placing-point { cursor: crosshair; }
+.is-placing-point .shape-point { cursor: crosshair; }

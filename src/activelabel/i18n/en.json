@@ -4154,7 +4154,7 @@
   "review.skipped_one": "{n} image was left as it was because it changed or could not be saved.",
   "review.skipped_other": "{n} images were left as they were because they changed or could not be saved.",
   "review.empty": "No predictions are waiting for review in this queue.",
-  "review.only_types": "The review in the app covers classification and detection projects. Use the Annotations step for this project.",
+  "review.only_types": "The review in the app covers classification, detection and keypoints projects. Use the Annotations step for this project.",
   "error.score_invalid": "The score must be between 0 and 1.",
   "shapes.box": "{label}, box {n}",
   "shapes.read_only": "To edit shapes, use a screen of 768 px or wider",
@@ -4166,5 +4166,14 @@
   "shapes.key_delete": "Delete the selected shape",
   "shapes.key_duplicate": "Copy the selected box",
   "shapes.key_deselect": "Clear the selection",
-  "annotator.only_types": "This screen labels classification and detection projects. Use the Annotations step for this project."
+  "shapes.tool_point": "Point",
+  "shapes.point": "{label}, point {name}",
+  "shapes.point_next": "Click to place {name} ({n} of {total}); N leaves it out",
+  "shapes.point_new": "Click to start a new {label}, from {name}",
+  "shapes.point_state": "{name}: {state}; H changes it",
+  "shapes.point_no_schema": "Name the points in the project settings to draw a new pose",
+  "shapes.key_visibility": "Make the selected point hidden or visible",
+  "shapes.key_skip": "Leave the next point of the pose out",
+  "shapes.key_delete_pose": "Delete the whole selected pose",
+  "annotator.only_types": "This screen labels classification, detection and keypoints projects. Use the Annotations step for this project."
 }

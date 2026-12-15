@@ -5,7 +5,8 @@
  * class, moves the threshold, or accepts every prediction above a score in one step. Each decision is saved through
  * PUT .../labels with the revision read (cv/annotator_session.js), so the image changes and stops being "not
  * reviewed"; nothing is sent to CVAT. A box can also be selected, moved, resized and nudged before the decision
- * (cv/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. main.js starts it when the address
+ * (cv/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. In a keypoints project the poses are
+ * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/shapes/point_editor.js, #1425). main.js starts it when the address
  * has `mode=review`. */
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
@@ -20,12 +21,13 @@ import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator_view.js';
 import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/review_view.js';
+import { createPointEditor } from '../cv/shapes/point_editor.js';
 import { createShapeEditor } from '../cv/shapes/shape_editor.js';
 import { followSelection } from '../cv/shapes/tools.js';
 import { loadTasks, message, scopeName } from './annotator.js';
 
-/** The project types the review draws: a class per image, or boxes. */
-const TYPES = ['classification', 'detection'];
+/** The project types the review draws: a class per image, boxes, or poses. */
+const TYPES = ['classification', 'detection', 'keypoints'];
 
 /**
  * Asks for the queue of the review.
@@ -38,7 +40,7 @@ export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId,
 /**
  * Builds the screen and its state once the project and the queue are read.
  * @param {HTMLElement} root The page root.
- * @param {{id: number, name: string, classes: string[], task: string}} project The project.
+ * @param {import('../shell/types.js').Project} project The project.
  * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
  * @param {{task: number|null, job: number|null, image: string|null}} scope The queue asked for.
  * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
@@ -49,7 +51,8 @@ function build(root, project, review, scope, tasks, back) {
   const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
-  a.shapes = createShapeEditor({ canvas: a.canvas, classes: project.classes, onChange: (labels, id) => edit(a, labels, id), onSelect: (place) => selectFromCanvas(a, place), look: (lb) => reviewLook(/** @type {any} */ (lb), a.threshold) });
+  const editor = { canvas: a.canvas, classes: project.classes, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
+  a.shapes = project.task === 'keypoints' ? createPointEditor({ ...editor, names: project.keypoint_names ?? [], skeleton: project.keypoint_skeleton ?? [] }) : createShapeEditor(editor);
   a.picker = createClassPicker({ classes: project.classes, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done' });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
@@ -60,7 +63,7 @@ function build(root, project, review, scope, tasks, back) {
   a.notice = conflictNotice(() => reload(a));
   a.end = el('div', { class: 'review-end', hidden: true }, el('p', {}, t('review.end')), el('a', { class: 'btn primary', href: `/projects/${project.id}#annotations` }, t('review.end_back')));
   a.meta = el('div', { class: 'annot-meta' });
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.shapes.notice, a.decide.element, a.float.element, a.end);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.shapes.notice, a.shapes.status ?? null, a.decide.element, a.float.element, a.end);
   root.removeAttribute('aria-busy');
   root.classList.add('annot-review');
   fill(root, a.top.element, a.bar.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, stage, a.panel.element), bottomBar((where) => goBy(a, where)));

@@ -15,7 +15,8 @@ const { initAnnotator, scopeName, ADVANCE_KEY } = await import('../../../src/act
 
 setMessages({
   'annotator.scope_all': 'All images', 'annotator.scope_task': 'Task {n}', 'annotator.scope_job': 'Job {n}', 'annotator.done_one': '{n} labeled', 'annotator.done_other': '{n} labeled',
-  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification and detection only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+  'annotator.save_saved': 'Saved', 'annotator.only_types': 'Classification, detection and keypoints only.', 'annotator.empty': 'This queue has no images.', 'annotator.conflict': 'Changed elsewhere.',
+  'shapes.point_next': 'Place {name} ({n} of {total})', 'kpedit.point_n': 'Point {n}',
   'annotator.unsent_one': '{n} changed here, not sent to CVAT', 'annotator.unsent_other': '{n} changed here, not sent to CVAT',
 }, 'en');
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -140,11 +141,40 @@ test('#1423: in detection the boxes are edited: a class key changes the selected
   screen.keys.destroy();
 });
 
+test('#1425: in keypoints the poses are edited: H hides the selected point, Delete takes it off, Undo puts it back, P places a point', async () => {
+  const server = serve({ id: 5, name: 'Poses', task: 'keypoints', classes: ['person'], keypoint_names: ['nose', 'eye', 'ear'], keypoint_skeleton: [[0, 1]] });
+  const pose = { label: 'person', keypoints: [[0.1, 0.1, 2], [0.5, 0.5, 2], [0, 0, 0]], track: 7 };
+  server.labels.a = { labels: [pose], revision: 'r0' };
+  const before = location.href;
+  history.replaceState(null, '', '/projects/5/annotate?image=a');
+  const root = mount();
+  const screen = await initAnnotator();
+  await settle();
+  assert.equal(root.querySelectorAll('.shape-point').length, 2);
+  assert.deepEqual([...root.querySelectorAll('.shape-tool')].map((b) => b.dataset.tool), ['select', 'point']);
+  root.querySelector('.shape-point[data-point="1"]').focus();
+  press('KeyH');
+  await settle();
+  assert.deepEqual(server.labels.a.labels[0], { ...pose, keypoints: [[0.1, 0.1, 2], [0.5, 0.5, 1], [0, 0, 0]] });
+  press('Delete');
+  await settle();
+  assert.deepEqual(server.labels.a.labels[0].keypoints[1], [0, 0, 0]);
+  assert.equal(root.querySelectorAll('.shape-point').length, 1);
+  press('KeyZ', { ctrlKey: true });
+  await settle();
+  assert.deepEqual(server.labels.a.labels[0].keypoints[1], [0.5, 0.5, 1], 'Undo puts the point back');
+  press('KeyP');
+  assert.equal(root.querySelector('.shape-tool[data-tool="point"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(root.querySelector('.shape-status').textContent, 'Place ear (3 of 3)');
+  history.replaceState(null, '', before);
+  screen.keys.destroy();
+});
+
 test('#1419: another project type and an empty queue get a message with the way back', async () => {
-  serve({ id: 5, name: 'Points', task: 'keypoints', classes: ['car'] });
+  serve({ id: 5, name: 'Values', task: 'regression', classes: ['car'] });
   let root = mount();
   await initAnnotator();
-  assert.match(root.textContent, /Classification and detection only\./);
+  assert.match(root.textContent, /Classification, detection and keypoints only\./);
   assert.equal(root.querySelector('a').getAttribute('href'), '/projects/5#images');
   serve(undefined, []);
   root = mount();
