@@ -329,8 +329,11 @@ def test_a_run_whose_model_was_deleted_cannot_be_saved_again():
     assert "run_no_weights" in JS
     assert "r.has_weights === false" in JS  # the list says so, also after a reload
     card = JS[JS.index("const noWeights") :]
-    assert "saveButton.disabled = true" in card[:400]
-    assert "md.no_weights" in card[:1500]
+    assert "disabled: noWeights(fm, r)" in card  # the "Saved model" column button
+    assert (
+        "{ label: t('md.save'), disabled: true, reason: t('md.no_weights') }" in card
+    )  # and the row menu entry
+    assert "t('md.no_weights')" in card[:1500]  # the note under the row
     remove = JS[JS.index("async function removeModel") :]
     assert "md.delete_text_current" in remove[:600]
 
@@ -781,7 +784,10 @@ def test_runs_show_coded_warnings_and_failures_and_offer_resume():
     """#560: warnings by ``tr.warn.<code>``, a failure by ``error.<code>``, Resume calls the resume route."""
     assert "tr(`tr.warn.${w.code}`, w.message, errorParams(w.params))" in JS
     assert "fm.runError = (r) => jobFailure(r);" in JS
-    assert "/runs/${r.number}/resume`" in JS and "'data-act': 'resume'" in JS
+    assert "/runs/${r.number}/resume`" in JS  # the route, called by the row menu's Resume entry
+    assert (
+        "label: t('tr.resume'), reason: t('tr.resume_from'" in JS and "onclick: () => resumeRun(fm, r)" in JS
+    )
     for lang in ("pt", "en"):
         texts = json.loads((SRC / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         for key in ("tr.resume", "tr.resume_from", "tr.resumed", "tr.warnings", "error.resume_no_checkpoint"):
