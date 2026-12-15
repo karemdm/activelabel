@@ -1,8 +1,8 @@
 // @ts-check
 /* The tools of the shape layer (#1423) and their keys. A tool is an entry of TOOLS (its id, key and name); the tool
- * column of the annotator lists them and a key picks one. Only Select (V) is here; a drawing tool is added as a new
- * entry plus the module that handles its pointer. While a shape is selected the scope `shapes` is active, on top of
- * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Delete takes it away and Esc lets it go; with
+ * column of the annotator lists them and a key picks one. Select (V) and Box (B); a drawing tool is added as a new
+ * entry plus the module that handles its pointer (box: shape_draw.js). While a shape is selected the scope `shapes` is active, on top of
+ * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
  * nothing selected the arrows go back to moving through the queue. */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
@@ -18,7 +18,10 @@ export const BIG_STEP = 10;
  */
 
 /** @type {Tool[]} The tools, in the order of the column. */
-export const TOOLS = [{ id: 'select', code: 'KeyV', label: 'V', text: 'shapes.tool_select' }];
+export const TOOLS = [
+  { id: 'select', code: 'KeyV', label: 'V', text: 'shapes.tool_select' },
+  { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box' },
+];
 
 /**
  * The tool column.
@@ -49,7 +52,7 @@ export const toolBindings = (onPick, tools = TOOLS) => tools.map((tool) => ({
 
 /**
  * The keys that act on the selected shape.
- * @param {{nudge: (px: number, py: number) => boolean, remove: () => boolean, select: (place: number|null) => void}} editor
+ * @param {{nudge: (px: number, py: number) => boolean, remove: () => boolean, duplicate?: () => boolean, select: (place: number|null) => void}} editor
  *   The shape editor.
  * @param {{remove?: boolean}} [o] `remove: false` leaves Delete to the page (the review rejects with it).
  * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
@@ -63,7 +66,8 @@ export function shapeBindings(editor, { remove = true } = {}) {
       description: () => t(shift ? 'shapes.key_nudge_big' : 'shapes.key_nudge'), handler: () => { editor.nudge(Number(x) * step, Number(y) * step); },
     };
   }));
-  const out = [...nudges, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
+  const out = [...nudges,
+    { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, label: 'Ctrl + D', description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
   if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { editor.remove(); } });
   return out;
 }

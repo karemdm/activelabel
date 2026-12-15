@@ -115,14 +115,22 @@ function build(root, project, items, scope, tasks, back) {
 
 /** The shape layer of a detection project: the boxes on the canvas and the tool column. */
 function addShapes(a) {
-  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place) });
-  a.tools = toolBar({ current: 'select', onPick: (id) => a.tools.setCurrent(id) });
+  a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  a.tools = toolBar({ current: 'select', onPick: (id) => pickTool(a, id) });
+}
+
+/** A tool picked (by a click or its key): the column and the shape layer follow. */
+function pickTool(a, id) {
+  a.tools.setCurrent(id);
+  a.shapes.setTool(id);
 }
 
 /** A box selected (or let go): its keys follow, and the class list shows its class. */
 function selectBox(a, place) {
   a.follow?.(place);
-  if (place !== null) a.picker.setCurrent(a.shapes.labels()[place]?.label ?? null);
+  if (place === null) return;
+  a.cls = a.shapes.labels()[place]?.label ?? a.cls;
+  a.picker.setCurrent(a.shapes.labels()[place]?.label ?? null);
 }
 
 /** Shows the labels of the image now: its boxes (detection) or its class. */
@@ -212,6 +220,7 @@ function showClass(a, name) {
 function pick(a, name) {
   const item = a.items[a.at];
   if (!item) return;
+  a.cls = name;
   rememberClass(String(a.project.id), name);
   a.picker.setRecent(readRecent(String(a.project.id)));
   if (a.shapes) { a.shapes.setClass(name); a.picker.setCurrent(name); return; }
@@ -300,7 +309,7 @@ export function annotatorKeys(a) {
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
-    ...(a.tools ? toolBindings((id) => a.tools.setCurrent(id)) : []),
+    ...(a.tools ? toolBindings((id) => pickTool(a, id)) : []),
   ]);
   keys.activate('annotator');
   if (a.shapes) a.follow = followSelection(keys, a.shapes);

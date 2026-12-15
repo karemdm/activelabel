@@ -149,3 +149,53 @@ export const withClass = (labels, place, name) => labels.map((lb, i) => (i === p
  * @returns {L[]} The new list (the others in their order).
  */
 export const withoutLabel = (labels, place) => labels.filter((_, i) => i !== place);
+
+/** The smallest side of a box that is drawn, in image pixels (a smaller drag is a click, not a box). */
+export const DRAW_PIXELS = 4;
+
+/** How far a duplicated box is moved from its original, in image pixels. */
+export const DUPLICATE_PIXELS = 12;
+
+/**
+ * The box between two corners, whichever way they were dragged, kept on the image.
+ * @param {{x: number, y: number}} a One corner (relative).
+ * @param {{x: number, y: number}} b The opposite corner (relative).
+ * @returns {Box} The box.
+ */
+export function boxBetween(a, b) {
+  const left = clamp(Math.min(a.x, b.x), 0, 1);
+  const top = clamp(Math.min(a.y, b.y), 0, 1);
+  return [left, top, clamp(Math.max(a.x, b.x), 0, 1) - left, clamp(Math.max(a.y, b.y), 0, 1) - top];
+}
+
+/**
+ * Whether a drawn box is big enough to keep.
+ * @param {Box} box The box.
+ * @param {{width?: number, height?: number}|null} size The image in pixels (unknown: 1000 × 1000).
+ * @returns {boolean} True when both sides are at least {@link DRAW_PIXELS} image pixels.
+ */
+export const isDrawable = (box, size) => box[2] * (size?.width || 1000) >= DRAW_PIXELS && box[3] * (size?.height || 1000) >= DRAW_PIXELS;
+
+/**
+ * The labels with a new box of a class added at the end (a plain label: no track, score or model).
+ * @template {ShapeLabel} L
+ * @param {L[]} labels The labels of the image.
+ * @param {string} name The class.
+ * @param {Box} box The box.
+ * @returns {L[]} The new list.
+ */
+export const withNewBox = (labels, name, box) => [...labels, /** @type {L} */ ({ label: name, bbox: [...box] })];
+
+/**
+ * The labels with a copy of one box added at the end: the same class, moved a little, as a plain ground-truth label.
+ * @template {ShapeLabel} L
+ * @param {L[]} labels The labels of the image.
+ * @param {number} place The place of the label to copy.
+ * @param {{width?: number, height?: number}|null} size The image in pixels.
+ * @returns {L[]} The new list.
+ */
+export function withDuplicate(labels, place, size) {
+  const source = labels[place];
+  const box = nudgeBox(/** @type {Box} */ (source.bbox), DUPLICATE_PIXELS, DUPLICATE_PIXELS, size);
+  return withNewBox(labels, source.label, box);
+}

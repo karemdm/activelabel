@@ -4163,9 +4163,11 @@
   "shapes.read_only": "To edit shapes, use a screen of 768 px or wider",
   "shapes.tools": "Tools",
   "shapes.tool_select": "Select",
+  "shapes.tool_box": "Box",
   "shapes.key_nudge": "Move the selected shape by 1 pixel",
   "shapes.key_nudge_big": "Move the selected shape by 10 pixels",
   "shapes.key_delete": "Delete the selected shape",
+  "shapes.key_duplicate": "Copy the selected box",
   "shapes.key_deselect": "Clear the selection",
   "annotator.only_types": "This screen labels classification and detection projects. Use the Annotations step for this project."
 }

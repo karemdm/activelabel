@@ -13,14 +13,14 @@ setMessages({ 'shapes.tool_select': 'Select', 'shapes.tools': 'Tools' }, 'en');
 
 test('#1423: the tool column lists the tools with their key, marks the one in use and tells a click', () => {
   const picked = [];
-  const bar = tools.toolBar({ current: 'select', onPick: (id) => picked.push(id), tools: [...tools.TOOLS, { id: 'box', code: 'KeyB', label: 'B', text: 'x' }] });
+  const bar = tools.toolBar({ current: 'select', onPick: (id) => picked.push(id), tools: [tools.TOOLS[0], { id: 'other', code: 'KeyO', label: 'O', text: 'x' }] });
   const buttons = bar.element.querySelectorAll('.shape-tool');
   assert.equal(buttons.length, 2);
   assert.equal(buttons[0].getAttribute('aria-pressed'), 'true');
   assert.equal(buttons[0].title, 'Select (V)');
   buttons[1].click();
-  bar.setCurrent('box');
-  assert.deepEqual(picked, ['box']);
+  bar.setCurrent('other');
+  assert.deepEqual(picked, ['other']);
   assert.equal(buttons[1].getAttribute('aria-pressed'), 'true');
   assert.equal(buttons[0].getAttribute('aria-pressed'), 'false');
 });
@@ -53,4 +53,17 @@ test('#1423: the shapes scope is active only while a shape is selected', () => {
   assert.deepEqual(active, [tools.SHAPES_SCOPE]);
   follow(null);
   assert.deepEqual(active, []);
+});
+
+test('#1424: B picks the box tool and Ctrl+D copies the selected shape', () => {
+  const picked = [];
+  const b = tools.toolBindings((id) => picked.push(id)).find((x) => x.codes[0] === 'KeyB');
+  b.handler();
+  assert.deepEqual(picked, ['box']);
+  assert.deepEqual(tools.TOOLS.map((x) => x.id), ['select', 'box']);
+  let copied = 0;
+  const dup = tools.shapeBindings({ nudge() {}, remove() {}, select() {}, duplicate: () => { copied += 1; } }).find((x) => x.id === 'shapes.duplicate');
+  assert.equal(dup.mod, true);
+  dup.handler();
+  assert.equal(copied, 1);
 });

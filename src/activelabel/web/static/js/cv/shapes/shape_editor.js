@@ -6,11 +6,13 @@
  * whole new list of the image (the page saves it with the revision, so Undo is the saving's). A run of arrow keys
  * becomes one change after a short pause. Labels without a box are kept and not drawn; a label keeps every field the
  * editor does not change. On a narrow screen (below 768 px) the shapes are read only, with a notice. The pointer
- * work is in shape_drag.js; the tools (only Select here; drawing tools come next) in tools.js. */
+ * work is in shape_drag.js; the tools (Select and Box) in tools.js. With the Box tool a drag (or two clicks) draws a new box
+ * of the current class (shape_draw.js), which is selected at once; Esc lets a box in progress go. */
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { classColor } from '../class_picker.js';
-import { handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withoutLabel } from './box_geometry.js';
+import { handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
+import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';
 
 /** How long after the last arrow key the nudged box is handed over as one change, in ms. */
@@ -207,6 +209,52 @@ function setClass(s, name) {
 }
 
 /**
+ * Adds a label at the end and selects it.
+ * @param {object} s The state.
+ * @param {import('./box_geometry.js').ShapeLabel[]} labels The new labels (the new one last).
+ */
+function addLast(s, labels) {
+  change(s, labels);
+  s.selected = labels.length - 1;
+  render(s);
+  s.onSelect(s.selected);
+}
+
+/**
+ * Adds a drawn box, in the current class, and selects it.
+ * @param {object} s The state.
+ * @param {number[]} box The box.
+ */
+function addBox(s, box) {
+  const name = s.currentClass() ?? s.classes[0];
+  if (name === undefined || !s.editable) return;
+  addLast(s, withNewBox(s.labels, name, /** @type {any} */ (box)));
+}
+
+/**
+ * Copies the selected box (the same class, a little apart) and selects the copy.
+ * @param {object} s The state.
+ * @returns {boolean} Whether a box was copied.
+ */
+function duplicate(s) {
+  if (!s.editable || s.selected === null) return false;
+  flush(s);
+  addLast(s, withDuplicate(s.labels, s.selected, s.size));
+  return true;
+}
+
+/**
+ * Picks the tool in use; a box in progress is let go.
+ * @param {object} s The state.
+ * @param {string} id The tool (`select` or `box`).
+ */
+function setTool(s, id) {
+  s.drawer.cancel();
+  s.tool = id;
+  s.canvas.element.classList.toggle('is-drawing-box', id === 'box');
+}
+
+/**
  * Turns the editing on or off (off: the boxes are only drawn, the notice says why).
  * @param {object} s The state.
  * @param {boolean} on Whether the shapes can be edited.
@@ -215,7 +263,7 @@ function setEditable(s, on) {
   flush(s);
   s.editable = on;
   s.notice.hidden = on;
-  if (!on) select(s, null);
+  if (!on) { select(s, null); s.drawer.cancel(); }
   render(s);
 }
 
@@ -271,6 +319,16 @@ function listen(s) {
     layer?.addEventListener('pointerup', (event) => onUp(s, event, true));
     layer?.addEventListener('pointercancel', (event) => onUp(s, event, false));
   }
+  const drawing = () => s.editable && s.tool === 'box';
+  element.addEventListener('pointerdown', (event) => {  // before the canvas pans and before a box below is grabbed
+    if (drawing() && s.drawer.down(event)) { event.stopPropagation(); event.preventDefault(); }
+  }, true);
+  element.addEventListener('pointermove', (event) => s.drawer.move(event));
+  element.addEventListener('pointerup', (event) => s.drawer.up(event));
+  element.addEventListener('pointercancel', () => s.drawer.cancel());
+  window.addEventListener('keydown', (event) => {  // Esc lets the box in progress go, before anything else takes it
+    if (event.key === 'Escape' && s.drawer.cancel()) { event.stopImmediatePropagation(); event.preventDefault(); }
+  }, true);
   element.addEventListener('pointerdown', (event) => { s.down = { x: event.clientX, y: event.clientY }; }, true);
   element.addEventListener('click', (event) => {
     const far = s.down && Math.hypot(event.clientX - s.down.x, event.clientY - s.down.y) > 4;
@@ -296,20 +354,23 @@ function listen(s) {
  *   change, with the new labels and the image they belong to.
  * @param {(place: number|null) => void} [o.onSelect] Told when the selection changes.
  * @param {Look} [o.look] The tag and dimming of a label (default: its class).
+ * @param {() => string|null} [o.currentClass] The class a new box gets (default: the first class).
  * @returns {{
  *   notice: HTMLElement, show: (labels: object[], o?: object) => void, select: (place: number|null) => void,
  *   selected: () => number|null, nudge: (px: number, py: number) => boolean, remove: () => boolean,
  *   setClass: (name: string) => boolean, setEditable: (on: boolean) => void, editable: () => boolean,
- *   setZoom: (zoom: number) => void, flush: () => void, labels: () => object[],
+ *   setZoom: (zoom: number) => void, flush: () => void, labels: () => object[], setTool: (id: string) => void,
+ *   tool: () => string, duplicate: () => boolean, cancel: () => boolean,
  * }} The editor: `notice` (to place over the canvas, shown when read only) and its commands; the commands that act
  *   on the selection say whether they did anything.
  */
-export function createShapeEditor({ canvas, classes, onChange, onSelect = () => {}, look = (lb) => ({ tag: lb.label }) }) {
+export function createShapeEditor({ canvas, classes, onChange, onSelect = () => {}, look = (lb) => ({ tag: lb.label }), currentClass = () => null }) {
   const s = {
-    canvas, classes, onChange, onSelect, look, labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
+    canvas, classes, onChange, onSelect, look, currentClass, tool: 'select', drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
     selected: /** @type {number|null} */ (null), editable: true, pending: /** @type {any} */ (null), drag: null, down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
   };
+  s.drawer = createDrawer({ canvas, size: () => s.size, done: (box) => addBox(s, box) });
   listen(s);
   s.notice.hidden = s.editable;
   return {
@@ -325,5 +386,9 @@ export function createShapeEditor({ canvas, classes, onChange, onSelect = () => 
     setZoom: (zoom) => { canvas.element.style.setProperty('--shape-zoom', String(zoom || 1)); },
     flush: () => flush(s),
     labels: () => s.labels,
+    setTool: (id) => setTool(s, id),
+    tool: () => s.tool,
+    duplicate: () => duplicate(s),
+    cancel: () => s.drawer.cancel(),
   };
 }
