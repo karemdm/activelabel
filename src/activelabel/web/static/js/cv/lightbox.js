@@ -1,9 +1,9 @@
 // @ts-check
 /* The image window of the grids: one image large, with its labels, its position among the images of the filter, its
  * facts, the zoom and the actions of the step that opened it (Edit in FiftyOne, Show similar, Exclude / Include,
- * Edit points). */
+ * Open in annotator). */
 import { shown, score } from './grid.js';
-import { keypointEditor } from './keypoint_editor.js';
+import { annotatorPath } from './annotator_queue.js';
 import { breakableName, issueTag } from './names.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
 import { MAX_ZOOM, ZOOM_STEP, zoomable } from './zoom.js';
@@ -35,11 +35,9 @@ const lightboxPositionText = (offset, index, count, total) => {
  * @param {number} [options.offset] Where the page begins among the images of the filter.
  * @param {number|null} [options.total] The images of the filter (the page length when not given).
  * @param {() => void} [options.changed] Adds Exclude / Include (the exclude and restore calls of the Curation step);
- *   called after one is done, and when the window closes after points were saved.
- * @param {boolean} [options.points] Adds "Edit points" (a keypoints project, #807): the points become draggable and
- *   each change is saved at once (see keypoint_editor.js).
- * @param {boolean} [options.editing] Opens the window with the point editor on (the link of "Editar no ActiveLabel"
- *   in the FiftyOne App).
+ *   called after one is done.
+ * @param {boolean} [options.annotate] Adds "Open in annotator" (#1483): a link to the full-screen annotator on the image
+ *   shown, where its points, boxes and polygons are edited.
  * @param {(offset: number) => Promise<{items: object[], total: number}>} [options.fetchPage] Answers a page of the
  *   filter the grid had when it opened; with it the window goes on past the page, `size` images at a time (#851).
  * @param {number} [options.size] The images of one page of `fetchPage`.
@@ -47,8 +45,8 @@ const lightboxPositionText = (offset, index, count, total) => {
  *   shown last.
  * @returns {void}
  */
-export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, points = false, editing = false, fetchPage = null, size = 0, onClose = null } = {}) {
-  const fm = { projectId, pageItems, index, edit, similar, offset, total, changed, points, editing, fetchPage, size, onClose };
+export function openLightbox(projectId, pageItems, index, { edit = null, similar = null, offset = 0, total = null, changed = null, annotate = false, fetchPage = null, size = 0, onClose = null } = {}) {
+  const fm = { projectId, pageItems, index, edit, similar, offset, total, changed, annotate, fetchPage, size, onClose };
 
   openLightboxStage1(fm);
 }
@@ -64,10 +62,8 @@ function openLightboxStage1(fm) {
     lightbox.addEventListener('click', (e) => { if (e.target === lightbox) lightbox.close(); });
   }
   fm.i = fm.index;
-  fm.reading = null; // the request for the labels of the image shown (or its point editor): one per image opened
-  fm.editingPoints = fm.points && fm.editing; // the point editor stays on from one image to the next
-  fm.pointsSaved = false;
-  fm.zoom = null; // the zoom of the image shown (none while its points are edited): the buttons and the keys use it
+  fm.reading = null; // the request for the labels of the image shown: one per image opened
+  fm.zoom = null; // the zoom of the image shown: the buttons and the keys use it
   draw(fm);
   if (!lightbox.open) {
     lightbox.showModal();
@@ -77,7 +73,6 @@ function openLightboxStage1(fm) {
   }
   lightbox.onclose = () => {
     if (fm.reading) fm.reading.abort();
-    if (fm.pointsSaved && fm.changed) fm.changed();
     if (fm.onClose) fm.onClose({ position: fm.start + fm.i, id: fm.items[fm.i].id });
   };
   lightbox.onkeydown = (e) => {
@@ -134,12 +129,11 @@ async function toggleExclusion(fm, img) {
 function draw(fm, focus = null) {
   const img = fm.items[fm.i];
   const metrics = Object.entries(img.metrics || {}).filter(([, v]) => typeof v === 'number');
-  const canPoints = fm.points && img.status !== 'excluded';
-  if (!canPoints) fm.editingPoints = false;
+  const canAnnotate = fm.annotate && img.status !== 'excluded';
   const photo = el('img', { src: `/api/projects/${fm.projectId}/images/${img.id}/file`, alt: img.name });
   const host = el('div', { class: 'lb-host' });   // the annotations, over the image (#339)
   const annots = el('div', { class: 'lb-annots', 'aria-live': 'polite', tabindex: '-1' });
-  /* zoom and pan (#864): the image and its annotations move together; the point editor keeps the whole image */
+  /* zoom and pan (#864): the image and its annotations move together */
   const zoomBox = el('div', { class: 'lb-zoom' }, photo, host);
   const view = el('div', { class: 'lb-view' }, zoomBox);
   fm.zoom = null;
@@ -152,7 +146,7 @@ function draw(fm, focus = null) {
       el('div', { class: 'lightbox-stage' },
         el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.prev'), 'data-nav': 'prev', disabled: atStart(fm), onclick: () => go(fm, -1) }, '‹'),
         el('div', { class: 'lb-frame' }, view),
-        fm.editingPoints ? null : el('div', { class: 'lb-zoom-bar', role: 'group', 'aria-label': t('lightbox.zoom') }, zoomOut, zoomIn, zoomFit),
+        el('div', { class: 'lb-zoom-bar', role: 'group', 'aria-label': t('lightbox.zoom') }, zoomOut, zoomIn, zoomFit),
         el('button', { type: 'button', class: 'btn lb-nav', 'aria-label': t('lightbox.next'), 'data-nav': 'next', disabled: atEnd(fm), onclick: () => go(fm, 1) }, '›')),
       el('aside', { class: 'lightbox-side' },
         el('div', { class: 'lightbox-head' },
@@ -161,11 +155,11 @@ function draw(fm, focus = null) {
         el('p', { class: 'muted lb-where' },
           el('span', { class: 'lb-position' }, t('lightbox.position', lightboxPositionText(fm.start, fm.i, fm.items.length, fm.count))),
           img.task ? el('span', { class: 'lb-task' }, ' · ', el('span', { class: 'sr-only' }, `${t('lightbox.task')}: `), img.task.name) : null),
-        (fm.edit && img.status !== 'excluded') || (canPoints && !fm.editingPoints) || fm.similar || fm.changed
+        (fm.edit && img.status !== 'excluded') || canAnnotate || fm.similar || fm.changed
           ? el('p', { class: 'lightbox-actions' },
-            canPoints && !fm.editingPoints
-              ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-points', onclick: () => { fm.editingPoints = true; draw(fm, 'points'); } },
-                icon('edit', 18), t('lightbox.edit_points'))
+            canAnnotate
+              ? el('a', { class: 'btn primary', 'data-action': 'annotate', href: annotatorPath(fm.projectId, { image: img.id }) },
+                icon('edit', 18), t('lightbox.annotate'))
               : null,
             fm.edit && img.status !== 'excluded'
               ? el('button', { type: 'button', class: 'btn primary', 'data-action': 'edit-fo', onclick: () => { lightbox.close(); fm.edit(img); } },
@@ -213,24 +207,12 @@ function draw(fm, focus = null) {
           ? el('dl', { class: 'facts compact' }, ...metrics.map(([k, v]) => el('div', null, el('dt', null, tr(`metric.${k}`, k)), el('dd', null, nf1.format(v)))))
           : null)));
   followImage(photo, host, { w: img.width, h: img.height });
-  if (!fm.editingPoints) {
-    fm.zoom = zoomable(view, zoomBox, {
-      onChange: (v) => { zoomOut.disabled = v.s <= 1; zoomFit.disabled = v.s <= 1; zoomIn.disabled = v.s >= MAX_ZOOM; },
-    });
-  }
+  fm.zoom = zoomable(view, zoomBox, {
+    onChange: (v) => { zoomOut.disabled = v.s <= 1; zoomFit.disabled = v.s <= 1; zoomIn.disabled = v.s >= MAX_ZOOM; },
+  });
   if (fm.reading) fm.reading.abort();
-  fm.reading = fm.editingPoints
-    ? keypointEditor(fm.projectId, img.id, host, annots, {
-      onClose: () => { fm.editingPoints = false; draw(fm, 'points-done'); },
-      onSaved: () => { fm.pointsSaved = true; },
-    })
-    : mountAnnotations(fm.projectId, img.id, host, annots);
-  if (focus === 'points') {
-    lightbox.querySelector('.lb-annots').focus();
-  } else if (focus === 'points-done') {
-    const again = lightbox.querySelector('[data-action="edit-points"]');
-    if (again) again.focus();
-  } else if (focus === 'exclusion') {
+  fm.reading = mountAnnotations(fm.projectId, img.id, host, annots);
+  if (focus === 'exclusion') {
     lightbox.querySelector('[data-action="exclusion"]').focus();
   } else if (focus) {
     const target = [focus, focus === 'prev' ? 'next' : 'prev'].map((k) => lightbox.querySelector(`[data-nav="${k}"]:not(:disabled)`)).find(Boolean);
