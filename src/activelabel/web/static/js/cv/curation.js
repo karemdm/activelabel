@@ -125,7 +125,7 @@ function stage2(fm) {
   fm.pullFoBtn = fiftyoneButton(el('button', { type: 'button', class: 'btn', title: t('cur.fo_hint'), onclick: once(() => pullExclusions(fm)) }, t('cur.pull_fo')));
   /* one subject per tab under the tiles (#865): the problems and their images first; the map is in Explore (#1397) */
   fm.sections = fm.tabsView('curation', t('cur.sections'), [
-    { id: 'problems', label: t('cur.tab.problems'), nodes: [el('div', { class: 'cur-split' },
+    { id: 'problems', label: t('cur.tab.problems'), nodes: [fm.noticeBox, el('div', { class: 'cur-split' },
       el('div', { class: 'cur-main' }, fm.tabs, fm.chipsBox, fm.groupsBox, fm.toolbar, fm.hint.node, fm.selLine.node, fm.grid.node),
       el('aside', { class: 'cur-side', 'aria-label': t('cur.side') },
         el('section', { class: 'cur-side-map', 'aria-labelledby': 'h-cur-side-map' },
@@ -138,7 +138,6 @@ function stage2(fm) {
   ], 'problems');
   add(fm.node,
     el('h2', { id: 'h-curation' }, t('step.curation')),
-    fm.noticeBox,
     fm.actionsBar,
     fm.nextBox,
     fm.tilesBox,
@@ -255,8 +254,8 @@ function drawNotice(fm) {
     const totals = fm.summary.totals || {};
     fill(fm.noticeBox, el('p', { class: 'muted' }, tn('cur.measured', totals.active || 0, { measured: num(totals.measured || 0) })));
   } else {
-    fill(fm.noticeBox, el('div', { class: 'callout' }, icon('info'),
-      el('div', null, el('strong', null, t('cur.not_analyzed')), el('p', { class: 'muted' }, t('cur.intro')), analyzeBtn(fm, false))));
+    /* one line, only in the Problems tab (#1399) */
+    fill(fm.noticeBox, el('div', { class: 'callout cur-callout-line' }, icon('info'), el('strong', null, t('cur.not_analyzed')), analyzeBtn(fm, false)));
   }
 }
 /* the actions of the step, at the top (#336): "Exclude suggested" is the one primary while nothing is selected

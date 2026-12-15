@@ -54,6 +54,8 @@ test('the Curation step loads the analysis, updates the step bar and draws the n
   assert.equal(stepper, 1);
   assert.equal(ctx.project.counts.analyzed, 0);
   assert.match(panel.node.textContent, /not been analyzed/);
+  const notice = panel.node.querySelector('.cur-notice');
+  assert.notEqual(notice.parentElement, panel.node, '#1399: the notice is inside the Problems tab, not above the tabs');
   panel.node.remove();
 });
 test('the Curation step shows the distribution of the annotations, also before the analysis, and an empty state without them (#1378)', async () => {
