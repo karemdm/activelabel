@@ -55,3 +55,15 @@ def test_accept_above_clears_model_and_score_and_the_queue_shrinks(tmp_path):
     assert "score" not in saved and "model" not in saved
     assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[1]]
     assert client.post("/api/projects/1/review/accept", json={"min_score": 2}).status_code == 422
+
+
+def test_the_queue_of_a_round_keeps_only_its_images(tmp_path):
+    client, _state, ids = setup(tmp_path)
+    put(client, ids[0], [guess("cat", 0.9)])
+    put(client, ids[1], [guess("dog", 0.4)])
+    made = client.post("/api/projects/1/active-learning/rounds", json={"images": [ids[1]]}).json()
+    number = made["round"]["number"]
+    assert [i["id"] for i in client.get(f"/api/projects/1/review?round={number}").json()["items"]] == [ids[1]]
+    answer = client.post("/api/projects/1/review/accept", json={"min_score": 0.1, "round": number})
+    assert answer.json()["images"] == 1
+    assert [i["id"] for i in client.get("/api/projects/1/review").json()["items"]] == [ids[0]]

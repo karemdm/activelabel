@@ -25,6 +25,7 @@ class AcceptBody(BaseModel):
         min_score: the lowest score accepted (0 to 1).
         task: only the images of this task.
         job: with ``task``: only this job.
+        round: only the images of this round of active learning.
         model: only the pre-annotations of this model.
         label: only this class.
     """
@@ -32,26 +33,32 @@ class AcceptBody(BaseModel):
     min_score: float = Field(ge=0, le=1)
     task: int | None = None
     job: int | None = None
+    round: int | None = None
     model: str | None = None
     label: str | None = None
 
 
-def _scope(task: int | None, job: int | None) -> dict[str, Any]:
-    """The image-list filter of a task and job.
+def _scope(task: int | None, job: int | None, round: int | None = None) -> dict[str, Any]:
+    """The image-list filter of a task and job, or of a round.
 
     Args:
         task: the task or None.
         job: the job or None.
+        round: the round of active learning or None.
 
     Returns:
         The filter for :func:`filtered_ids`.
     """
-    return {k: v for k, v in (("task", task), ("job", job)) if v is not None}
+    return {k: v for k, v in (("task", task), ("job", job), ("round", round)) if v is not None}
 
 
 @router.get("/projects/{project_id}/review")
 def get_review(
-    project_id: int, task: int | None = None, job: int | None = None, state: AppState = STATE
+    project_id: int,
+    task: int | None = None,
+    job: int | None = None,
+    round: int | None = None,
+    state: AppState = STATE,
 ) -> dict[str, Any]:
     """The active images of a scope that still have pre-annotations, with each one's predictions.
 
@@ -59,6 +66,7 @@ def get_review(
         project_id: Id of the project.
         task: Only the images of this task.
         job: With ``task``: only this job.
+        round: Only the images of this round of active learning.
         state: The shared state of the application.
 
     Returns:
@@ -67,7 +75,7 @@ def get_review(
         that made them, ``classes`` those of the project, ``task`` the project type.
     """
     project = state.project(project_id)
-    ids = filtered_ids(state, project_id, _scope(task, job))
+    ids = filtered_ids(state, project_id, _scope(task, job, round))
     found = load_annotations_readonly(state.store.dir(project_id))
     images = found.images if found else {}
     records = {r.id: r for r in state.manifest(project_id).all_readonly()}
@@ -98,7 +106,7 @@ def post_accept(project_id: int, body: AcceptBody, state: AppState = STATE) -> d
         ApiError: 400 for a refusal of :func:`activelabel.annotations.review.accept_above`.
     """
     state.project(project_id)
-    ids = filtered_ids(state, project_id, _scope(body.task, body.job))
+    ids = filtered_ids(state, project_id, _scope(body.task, body.job, body.round))
     state.busy(project_id)
     try:
         result = review.accept_above(state.store, project_id, ids, body.min_score, body.model, body.label)

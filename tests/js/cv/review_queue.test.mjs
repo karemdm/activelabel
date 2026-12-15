@@ -62,4 +62,5 @@ test('#1422: rejecting takes the predictions away and leaves the rest', () => {
 test('#1422: the address of the queue carries the task and job', () => {
   assert.equal(q.reviewPath(5, { task: null, job: null }), '/projects/5/review');
   assert.equal(q.reviewPath(5, { task: 2, job: 3 }), '/projects/5/review?task=2&job=3');
+  assert.equal(q.reviewPath(5, { task: null, job: null, round: 4 }), '/projects/5/review?round=4');
 });

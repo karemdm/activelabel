@@ -4123,6 +4123,7 @@
   "annotator.scope_all": "All images",
   "annotator.scope_task": "Task {n}",
   "annotator.scope_job": "Job {n}",
+  "annotator.scope_round": "Round {n}",
   "annotator.key_class": "Give the class with this number",
   "annotator.key_recent": "Give a recent class",
   "annotator.key_search": "Search a class",

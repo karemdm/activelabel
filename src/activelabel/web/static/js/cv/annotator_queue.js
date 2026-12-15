@@ -1,6 +1,6 @@
 // @ts-check
 /* The queue of the full-screen annotator (#1419), as plain functions: which images the address asks for (a task, one
- * of its jobs, or every active image of the project), how many of them have a confirmed label (a model's guess waits
+ * of its jobs, a round of active learning, or every active image of the project), how many of them have a confirmed label (a model's guess waits
  * for review and does not count; the progress is worked out from the labels each time, never stored), the rows the queue filter keeps and where "next" and "previous" go. */
 
 /** The queue filters, in the order of the menu. */
@@ -27,26 +27,28 @@ function positive(text) {
 /**
  * The queue the address asks for.
  * @param {string} search The query of the address (`?task=2&job=3&image=ab12`).
- * @returns {{task: number|null, job: number|null, image: string|null}} The task and job (a job without its task is
- *   left out, as the server refuses it) and the image to open first.
+ * @returns {{task: number|null, job: number|null, round: number|null, image: string|null}} The round (it wins over a
+ *   task), or the task and job (a job without its task is left out, as the server refuses it), and the image to open first.
  */
 export function queueScope(search) {
   const q = new URLSearchParams(search);
-  const task = positive(q.get('task'));
-  return { task, job: task === null ? null : positive(q.get('job')), image: q.get('image') || null };
+  const round = positive(q.get('round'));
+  const task = round === null ? positive(q.get('task')) : null;
+  return { task, job: task === null ? null : positive(q.get('job')), round, image: q.get('image') || null };
 }
 
 /**
  * The address of one page of the queue in the image list.
  * @param {number|string} projectId The project.
- * @param {{task: number|null, job: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @param {number} offset The images to skip.
- * @returns {string} The API path (active images only, in task order).
+ * @returns {string} The API path (active images only, in task or round order).
  */
 export function listPath(projectId, scope, offset) {
   const q = new URLSearchParams({ status: 'active', limit: String(PAGE), offset: String(offset) });
   if (scope.task !== null) q.set('task', String(scope.task));
   if (scope.job !== null) q.set('job', String(scope.job));
+  if (scope.round != null) q.set('round', String(scope.round));
   return `/projects/${projectId}/images?${q}`;
 }
 
@@ -152,34 +154,35 @@ export function scopeChoices(tasks) {
 }
 
 /**
- * The text that stands for a scope in the selector (`''` all images, `2` a task, `2.3` a job of it).
- * @param {{task: number|null, job: number|null}} scope The scope.
+ * The text that stands for a scope in the selector (`''` all images, `2` a task, `2.3` a job of it, `r4` a round).
+ * @param {{task: number|null, job: number|null, round?: number|null}} scope The scope.
  * @returns {string} The key.
  */
-export const scopeKey = (scope) => (scope.task === null ? '' : scope.job === null ? String(scope.task) : `${scope.task}.${scope.job}`);
+export const scopeKey = (scope) => (scope.round != null ? `r${scope.round}` : scope.task === null ? '' : scope.job === null ? String(scope.task) : `${scope.task}.${scope.job}`);
 
 /**
  * The scope a key stands for.
  * @param {string} key A key made by {@link scopeKey}.
- * @returns {{task: number|null, job: number|null}} The scope.
+ * @returns {{task: number|null, job: number|null, round?: number|null}} The scope.
  */
 export function scopeOfKey(key) {
+  if (key.startsWith('r')) return { task: null, job: null, round: positive(key.slice(1)) };
   const [task, job] = key.split('.');
   return { task: positive(task || null), job: positive(job || null) };
 }
 
 /**
- * The address with another queue in it: the task and job are replaced and the image is dropped.
+ * The address with another queue in it: the task, job and round are replaced and the image is dropped.
  * @param {string} href The address now.
- * @param {{task: number|null, job: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @returns {string} The address of the same screen on that queue.
  */
 export function withScope(href, scope) {
   const url = new URL(href);
   url.searchParams.delete('image');
-  for (const name of ['task', 'job']) {
-    const value = scope[/** @type {'task'|'job'} */ (name)];
-    if (value === null) url.searchParams.delete(name);
+  for (const name of ['task', 'job', 'round']) {
+    const value = scope[/** @type {'task'|'job'|'round'} */ (name)];
+    if (value == null) url.searchParams.delete(name);
     else url.searchParams.set(name, String(value));
   }
   return `${url.pathname}${url.search}${url.hash}`;
@@ -200,14 +203,15 @@ export function withImage(href, imageId) {
 /**
  * The address of the annotator (or of its review mode) on a queue.
  * @param {number|string} projectId The project.
- * @param {{task?: number|null, job?: number|null, image?: string|null}} [scope] The queue (every image when empty; a job needs
- *   its task) and the image to open first.
+ * @param {{task?: number|null, job?: number|null, round?: number|null, image?: string|null}} [scope] The queue (every image
+ *   when empty; a job needs its task; a round stands alone) and the image to open first.
  * @param {boolean} [review] True for the review of pre-annotations.
  * @returns {string} For example `/projects/3/annotate?task=2&job=1`.
  */
 export function annotatorPath(projectId, scope = {}, review = false) {
   const q = new URLSearchParams();
-  if (scope.task) {
+  if (scope.round) q.set('round', String(scope.round));
+  else if (scope.task) {
     q.set('task', String(scope.task));
     if (scope.job) q.set('job', String(scope.job));
   }
