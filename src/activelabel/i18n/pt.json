@@ -4262,5 +4262,8 @@
   "error.class_color_invalid": "A cor da classe '{name}' deve ser uma cor da paleta ou #rrggbb.",
   "error.class_not_found": "A classe '{name}' não existe neste projeto.",
   "error.class_exists": "Já existe uma classe chamada '{name}'.",
-  "error.class_name_empty": "Dê um nome à classe."
+  "error.class_name_empty": "Dê um nome à classe.",
+  "explore_card.title": "Explore os clusters antes de anotar.",
+  "explore_card.open": "Abrir o mapa",
+  "explore_card.close": "Fechar o aviso"
 }
