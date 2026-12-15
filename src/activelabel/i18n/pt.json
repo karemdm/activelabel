@@ -539,7 +539,6 @@
   "summary.imported": "Importadas",
   "summary.images_matched": "Imagens encontradas",
   "summary.labels_total": "Anotações",
-  "cur.intro": "Mede brilho, contraste, nitidez e quase duplicatas, e aponta as imagens que podem prejudicar seu conjunto. Nada é removido se você não escolher.",
   "cur.not_analyzed": "As imagens ainda não foram analisadas.",
   "cur.analyze": "Analisar imagens",
   "cur.reanalyze": "Analisar de novo",

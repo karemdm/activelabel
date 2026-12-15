@@ -539,7 +539,6 @@
   "summary.imported": "Imported",
   "summary.images_matched": "Images matched",
   "summary.labels_total": "Labels",
-  "cur.intro": "Measures brightness, contrast, sharpness and near duplicates, and flags the images that may hurt your dataset. Nothing is removed unless you choose.",
   "cur.not_analyzed": "The images have not been analyzed yet.",
   "cur.analyze": "Analyze images",
   "cur.reanalyze": "Analyze again",
