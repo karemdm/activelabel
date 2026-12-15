@@ -5,6 +5,7 @@
  * version (train, validation, test or the folds) are one more group, when the project has a version; the clusters of
  * the similarity map another (one at a time, #1288), when the project has a map. */
 import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName, scopeQuery, scopeSwatch } from './cluster_scope.js';
+import { nameSearch } from './gallery_search.js';
 import { groupColour } from './map_canvas.js';
 import { partName } from './names.js';
 import { classChipClass, classColour } from './viewer_labels.js';
@@ -37,18 +38,18 @@ const OBJECTS_LABEL = { 0: 'gal.objects_0', 1: 'gal.objects_1', '2-3': 'gal.obje
 
 /**
  * No filter in use.
- * @returns {{annotated: string[], issue: boolean, classes: string[], size: string[], objects: string|null, scope: string}}
- *   The filters (`scope`: the cluster of the map, see cluster_scope.js).
+ * @returns {{annotated: string[], issue: boolean, classes: string[], size: string[], objects: string|null, scope: string, name: string}}
+ *   The filters (`scope`: the cluster of the map, see cluster_scope.js; `name`: part of a file name, #1396).
  */
 export function noFilters() {
-  return { annotated: [], issue: false, classes: [], size: [], objects: null, scope: ALL };
+  return { annotated: [], issue: false, classes: [], size: [], objects: null, scope: ALL, name: '' };
 }
 
 /**
  * What the filters add to the query of the grid: both status values, or none, keep every image.
  * @param {ReturnType<typeof noFilters>} f The filters in use.
  * @returns {{annotated: string, issue: string, classes: string[], size: string[], objectsMin: number|null, objectsMax: number|null,
- *   group: number|null}} The values of the query (empty when not filtered).
+ *   group: number|null, name: string}} The values of the query (empty when not filtered).
  */
 export function filterQuery(f) {
   const bucket = OBJECT_BUCKETS.find((b) => b.key === f.objects) || null;
@@ -59,6 +60,7 @@ export function filterQuery(f) {
     size: [...f.size],
     objectsMin: bucket ? bucket.min : null,
     objectsMax: bucket ? bucket.max : null,
+    name: f.name,
     ...scopeQuery(f.scope),
   };
 }
@@ -71,6 +73,7 @@ export function filterQuery(f) {
  */
 export function activeChips(f, info = null) {
   return [
+    ...(f.name ? [{ group: 'name', value: f.name, label: t('gal.search_chip', { name: f.name }) }] : []),
     ...f.annotated.map((v) => ({ group: 'annotated', value: v, label: t(STATUS_LABEL[v]) })),
     ...(f.issue ? [{ group: 'issue', value: 'any', label: t('gal.issue') }] : []),
     ...f.classes.map((v) => ({ group: 'classes', value: v, label: v })),
@@ -91,6 +94,7 @@ export function withoutValue(f, group, value) {
   if (group === 'issue') return { ...f, issue: false };
   if (group === 'objects') return { ...f, objects: null };
   if (group === 'scope') return { ...f, scope: ALL };
+  if (group === 'name') return { ...f, name: '' };
   return { ...f, [group]: f[group].filter((v) => v !== value) };
 }
 
@@ -236,12 +240,13 @@ function galleryFiltersStage1(fm) {
   fm.facets = null;
   fm.total = null;
   fm.map = null; // the sizes on the similarity map (#1288)
+  fm.search = nameSearch({ value: () => fm.f.name, apply: (name) => change(fm, { ...fm.f, name }) });
   fm.panel = el('aside', { class: 'gf-panel card', id: 'gallery-filters', 'aria-label': t('gal.filters') });
   fm.toggle = el('button', { type: 'button', class: 'btn gf-toggle', id: 'gallery-filters-toggle', 'aria-controls': 'gallery-filters', 'aria-expanded': 'false' });
   fm.chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
   fm.count = el('span', { class: 'gf-results muted', role: 'status' });
   fm.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
-  fm.bar = el('div', { class: 'gf-bar' }, fm.toggle, fm.chips, fm.count, fm.clearAll, fm.o.tools || null);
+  fm.bar = el('div', { class: 'gf-bar' }, fm.toggle, fm.search.bar, fm.chips, fm.count, fm.clearAll, fm.o.tools || null);
   fm.toggle.addEventListener('click', () => setOpen(fm, fm.toggle.getAttribute('aria-expanded') !== 'true'));
   /* on a medium screen the panel is a drawer over the page (#1395): Escape closes it */
   fm.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fm.panel.classList.contains('is-open')) { setOpen(fm, false); fm.toggle.focus(); } });
@@ -301,7 +306,8 @@ function draw(fm) {
   ];
   if (fm.map) groups.splice(2, 0, scopeGroupBox(fm.f, fm.map, (scope) => change(fm, { ...fm.f, scope })));   // after the classes
   const focused = document.activeElement && fm.panel.contains(document.activeElement) ? document.activeElement.id : null;
-  fill(fm.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(fm, false); fm.toggle.focus(); } }, icon('close', 16)), ...groups);
+  fill(fm.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(fm, false); fm.toggle.focus(); } }, icon('close', 16)), fm.search.panel, ...groups);
+  fm.search.sync();
   if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
   const inUse = activeChips(fm.f, fm.map);
   fill(fm.toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);

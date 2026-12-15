@@ -177,6 +177,7 @@ class ImageQuery:
         text_count: With ``text_query``: how many images.
         zero_shot: Keep the images the last zero-shot classification suggested this class for, the most
             confident first.
+        name: Keep the images whose file name contains this text (case does not matter).
         annotated: ``yes`` (at least one label) or ``no`` (#901, :mod:`activelabel.images.filters`).
         classes: Comma-separated class names: keep the images with a label of any of them.
         objects_min: Keep the images with at least this many labels.
@@ -209,6 +210,7 @@ class ImageQuery:
     text_query: str = ""
     text_count: int = Query(TEXT_COUNT, ge=1, le=MAX_PAGE)
     zero_shot: str = ""
+    name: str = ""
     annotated: str = ""
     classes: str = ""
     objects_min: int | None = Query(None, ge=0)
@@ -269,6 +271,7 @@ def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = ST
         state, project_id, records, query.dataset, query.part, query.fold, query.task is None
     )
     records = _flagged(records, query.status, query.issue, query.ids)
+    records = _named(records, query.name)
     if query.group is not None:
         in_group = _map_group(state, project_id)
         records = [r for r in records if in_group.get(r.id) == query.group]
@@ -449,6 +452,22 @@ def _flagged(records: list[ImageRecord], status: str, issue: str, ids: str) -> l
         given = {image_id: k for k, image_id in enumerate(ids.split(","))}
         records = sorted((r for r in records if r.id in given), key=lambda r: given[r.id])
     return records
+
+
+def _named(records: list[ImageRecord], name: str) -> list[ImageRecord]:
+    """The images whose file name (or an alias of it) contains a text, ignoring case.
+
+    Args:
+        records: the images kept so far.
+        name: the text to look for; empty keeps every image.
+
+    Returns:
+        The images kept.
+    """
+    needle = name.strip().casefold()
+    if not needle:
+        return records
+    return [r for r in records if any(needle in n.casefold() for n in (r.name, *r.aliases))]
 
 
 def _sorted(
