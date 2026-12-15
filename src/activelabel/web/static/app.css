@@ -53,15 +53,6 @@
 .cur-limits-box .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-2) 0 var(--space-4); }
 .cur-limits-box .hists { margin-bottom: var(--space-2); }
 
-/* #341: run, version and model cards share the whole row (auto-fit: two cards no longer leave a third of
-   the width empty); on a phone the delete button sits beside the first action instead of on a line alone */
-.tr-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
-@media (max-width: 480px) {
-  .tr-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .tr-actions > * { grid-column: 1; }
-  .tr-actions > .tr-del { grid-column: 2; grid-row: 1; margin-left: 0; }
-}
-
 /* #342: the four project types in a 2 x 2 grid (they wrapped 3 + 1); on a phone a compact card, the icon
    beside the title; the main action of Annotations is the same size as the other buttons */
 .task-cards:not(.tool-cards) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

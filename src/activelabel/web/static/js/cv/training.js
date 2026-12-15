@@ -13,7 +13,7 @@ import { openRunDetail } from './training/run_detail.js';
 import { REPLICAS } from './training/new_run_replicas.js';
 import { datasetText, deviceOf, durationOf, fmtDuration, fmtScore, fmtVal, foldsNote, percentOf, phaseText } from './training/run_format.js';
 import { api, errorParams, jobFailure } from '../shell/api.js';
-import { confirmDialog, once, openModal } from '../shell/dialogs.js';
+import { confirmDialog, menuButton, once, openModal } from '../shell/dialogs.js';
 import { add, el, fill, icon, redraw } from '../shell/dom.js';
 import { I18N, LOCALE, decimalSign, listSeparator, runName, num, t, tn, tr } from '../shell/i18n.js';
 import { isActiveJob, poll } from '../shell/poll.js';
@@ -41,7 +41,6 @@ export function trainingPanel(page) {
   fm.renderStepper = fm.page.renderStepper;
   fm.node = el('section', { class: 'panel', id: 'panel-training', 'aria-labelledby': 'h-training' });
   fm.panel = { node: fm.node, mounted: false };
-  fm.listBox = el('div', { class: 'tr-list' });
   fm.tableBox = el('div', { class: 'rt-box' });
   fm.statsBox = el('div', { class: 'rt-stats', hidden: true });
   fm.cmpBarBox = el('div', { class: 'cmp-bar-box' });
@@ -51,7 +50,6 @@ export function trainingPanel(page) {
   fm.catalog = null;
   fm.quiet = false; // set by `load(true)`: the read does not toast its error
   fm.loaded = false;
-  fm.cards = new Map(); // run number -> {sig, node}
   fm.lastText = new Map(); // run number -> last announced status text
   fm.modelOf = (id) => ((fm.catalog && fm.catalog.models) || []).find((m) => m.id === id);
   /* a run whose configuration file is damaged comes without model, dataset or start, with `config_error` instead */
@@ -69,24 +67,15 @@ export function trainingPanel(page) {
   fm.alertsOf = (r) => (r.status === 'done' ? r.alerts || [] : []);
   /* a failed or cancelled single run with a checkpoint goes on from it (same number); grids and all-folds runs later */
   fm.resumable = (r) => (r.status === 'failed' || r.status === 'cancelled') && !!r.checkpoint_epoch && r.has_checkpoint !== false && !['grid', 'random', 'replicas'].includes(r.mode) && r.fold !== 'all';
-  // ---------------------------------------------------------------- the runs as a table, or as cards (#866)
-  fm.VIEW_KEY = 'al-runs-view';
-  fm.view = 'table';
-  try { fm.view = localStorage.getItem(fm.VIEW_KEY) === 'cards' ? 'cards' : 'table'; } catch (e) { /* no storage */ }
+  // ---------------------------------------------------------------- the runs as a table (#866)
   /** @type {{key: string, dir: 'ascending'|'descending'}} */
   fm.runSort = { key: 'number', dir: 'descending' };
   fm.runFilter = { text: '', tags: new Set() };
   fm.searchInput = el('input', { type: 'search', id: 'tr-filter', class: 'rt-search', autocomplete: 'off', placeholder: t('rt.filter'), 'aria-label': t('rt.filter') });
   fm.searchInput.addEventListener('input', () => { fm.runFilter.text = fm.searchInput.value; draw(fm); });
   fm.tagBox = el('div', { class: 'rt-tag-filter', role: 'group', 'aria-label': t('rt.tags') });
-  fm.viewBtns = {};
-  fm.viewSwitch = el('div', { class: 'tabs rt-view', role: 'group', 'aria-label': t('rt.view') },
-    ...['table', 'cards'].map((v) => (fm.viewBtns[v] = el('button', {
-      type: 'button', class: `tab${v === fm.view ? ' active' : ''}`, 'aria-pressed': v === fm.view ? 'true' : 'false', 'data-view': v,
-      'aria-label': t(`rt.view_${v}`), title: t(`rt.view_${v}`), onclick: () => setView(fm, v),
-    }, icon(v === 'table' ? 'list' : 'grid', 16)))));
   fm.csvLink = el('a', { class: 'btn small', id: 'tr-runs-csv', download: '' }, icon('download', 16), t('rt.csv'));
-  fm.toolbar = el('div', { class: 'rt-toolbar', hidden: true }, fm.searchInput, fm.tagBox, el('span', { class: 'rt-gap' }), fm.csvLink, fm.viewSwitch);
+  fm.toolbar = el('div', { class: 'rt-toolbar', hidden: true }, fm.searchInput, fm.tagBox, el('span', { class: 'rt-gap' }), fm.csvLink);
   fm.tagSig = '';
   fm.tableSig = '';
   fm.durationMs = (r) => (r.started && r.phase !== 'environment' ? (r.finished ? Date.parse(r.finished) : Date.now()) - Date.parse(r.started) : null);
@@ -133,7 +122,6 @@ function stage1(fm) {
     fm.toolbar,
     fm.cmpBarBox,
     fm.tableBox,
-    fm.listBox,
     fm.cmpBox);
   fm.panel.mount = () => fm.load();
   fm.panel.show = () => fm.load(true);
@@ -142,7 +130,6 @@ function stage1(fm) {
   /** The project changed (its task type may have): the models on offer and their names are asked again. */
   fm.panel.refresh = () => {
     fm.catalog = null;
-    fm.cards.clear();
     fm.tableSig = '';
     fm.statsSig = '';
     if (fm.panel.mounted) fm.load(true);
@@ -216,58 +203,41 @@ async function resumeRun(fm, r) {
   await fm.load(true);
 }
 // ---- list
-/** One run's card; `lead` makes its "Save as model" the screen's one primary button (#336). */
-function runCard(fm, r, lead = false) {
-  const m = fm.modelOf(r.model);
-  const metric = (m && m.default_metric) || '';
-  const pct = percentOf(r);
-  const id = `run-${r.number}`;
-  const best = r.best && r.best.value != null ? `${metricName(metric)} ${fmtVal(r.best.value)}${isBestFold(r) ? ` (${t('tr.mean_of_folds')})` : ''}` : '';
-  const meta = r.config_error ? [] : [datasetText(r), startName(r.start), ['grid', 'random', 'replicas'].includes(r.mode) ? t(`tr.mode_${r.mode}`) : null, r.trainings ? tn('tr.trainings', r.trainings) : null].filter(Boolean);
-  const facts = [durationOf(r), deviceOf(r)].filter(Boolean);
-  const act = (name, label, fn, cls = '') => el('button', { type: 'button', class: `btn small ${cls}`, 'data-act': name, onclick: fn }, label);
-  const noWeights = r.status === 'done' && !r.model_number && (r.has_weights === false || fm.ctx.weightless.has(r.number));
-  const saveButton = act('save', t('md.save'), () => saveModel(fm, r), lead ? 'primary' : '');
-  if (noWeights) {
-    saveButton.disabled = true;
-    saveButton.setAttribute('aria-describedby', `${id}-noweights`);
-  }
-  return el('li', { class: `tr-run card st-${r.status}`, id, 'aria-labelledby': `${id}-t` },
-    el('div', { class: 'tr-run-head' },
-      fm.comparableRun(r) ? compareCheck({ id: `${id}-cmp`, label: runName(r.number), checked: fm.chosen.has(r.number), onChange: (on) => choose(fm, [r.number], on) }) : null,
-      el('h3', { id: `${id}-t` }, runName(r.number)),
-      el('span', { class: 'tr-model' }, r.models && r.models.length > 1 ? tn('tr.models_count', r.models.length) : m ? modelName(m) : r.model),
-      badge(fm, r)),
-    el('p', { class: 'muted tr-meta' }, meta.join(' · ')),
-    pct != null ? el('progress', { class: 'tr-progress', max: '100', value: String(pct), 'aria-label': t('common.progress') }) : null,
+/** Whether a finished run that was not saved has lost its weights (the save button is then off). */
+const noWeights = (fm, r) => r.status === 'done' && !r.model_number && (r.has_weights === false || fm.ctx.weightless.has(r.number));
+/** The notes under a run's row: what it says while it runs, why it failed, its warnings and alerts (null when it has none). */
+function runNotes(fm, r) {
+  const parts = [
     r.status === 'running' && r.message ? el('p', { class: 'muted tr-msg' }, r.message) : null,
     fm.configError(r),
     r.status === 'failed' && fm.runError(r) ? el('p', { class: 'tr-fail' }, icon('error', 16), el('span', null, fm.runError(r))) : null,
     warningsBlock(fm, r),
     alertsBadge(fm, r),
-    noWeights ? el('p', { class: 'muted tr-msg tr-noweights', id: `${id}-noweights` }, icon('info', 14), t('md.no_weights')) : null,
-    best || facts.length
-      ? el('p', { class: 'tr-facts' }, best ? el('strong', { title: isBestFold(r) ? foldsNote(false, r.best.fold_epoch === 'last') : null }, best) : null, best && facts.length ? ' · ' : null, el('span', { class: 'muted' }, facts.join(' · ')))
-      : null,
-    el('div', { class: 'tr-actions' },
-      act('detail', t('tr.details'), () => fm.openDetail(r.number)),
-      r.status === 'done' && r.model_number
-        ? el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('star', 14), t('md.saved_as', { n: r.model_number }))
-        : null,
-      r.status === 'done' && !r.model_number ? saveButton : null,
-      isActiveJob(r) ? act('cancel', t('tr.cancel'), () => cancelRun(fm, r), 'danger-outline') : null,
-      fm.resumable(r) ? el('button', { type: 'button', class: 'btn small', 'data-act': 'resume', title: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: once(() => resumeRun(fm, r)) }, t('tr.resume')) : null,
-      r.config_error ? null : repeatButton(fm, r),
-      isActiveJob(r) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('tr.delete_aria', { n: r.number }), title: t('tr.delete'), onclick: () => removeRun(fm, r) }, icon('trash', 18))));
+    noWeights(fm, r) ? el('p', { class: 'muted tr-msg tr-noweights' }, icon('info', 14), t('md.no_weights')) : null,
+  ].filter(Boolean);
+  return parts.length ? el('div', { class: 'rt-notes' }, ...parts) : null;
 }
-function setView(fm, v) {
-  fm.view = v;
-  try { localStorage.setItem(fm.VIEW_KEY, v); } catch (e) { /* not remembered */ }
-  for (const [k, b] of Object.entries(fm.viewBtns)) {
-    b.classList.toggle('active', k === v);
-    b.setAttribute('aria-pressed', k === v ? 'true' : 'false');
-  }
-  draw(fm);
+/** The model column: the button that saves a finished run (the screen's one primary when `lead`) or the link to its model. */
+function savedCell(fm, r, lead) {
+  if (r.status !== 'done') return null;
+  if (r.model_number) return el('a', { class: 'btn small tr-saved', href: '#models', 'data-act': 'model' }, icon('star', 14), t('md.saved_as', { n: r.model_number }));
+  return el('button', { type: 'button', class: `btn small${lead ? ' primary' : ''}`, 'data-act': 'save', disabled: noWeights(fm, r), onclick: () => saveModel(fm, r) }, t('md.save'));
+}
+/** The menu of a run's row: Details, Save as model (the button of the model column is hidden on a phone), Cancel, Resume, Repeat (and with seeds) and Delete. */
+function runMenu(fm, r) {
+  return menuButton('more', t('rt.menu_of', { n: runName(r.number) }), () => {
+    const trigger = /** @type {HTMLElement} */ (document.activeElement);
+    const again = (change = {}) => repeatRun(fm, r, trigger, change);
+    return [
+      { label: t('tr.details'), onclick: () => fm.openDetail(r.number) },
+      ...(r.status === 'done' && !r.model_number ? [noWeights(fm, r) ? { label: t('md.save'), disabled: true, reason: t('md.no_weights') } : { label: t('md.save'), onclick: () => saveModel(fm, r) }] : []),
+      ...(isActiveJob(r) ? [{ label: t('tr.cancel'), onclick: () => cancelRun(fm, r) }] : []),
+      ...(fm.resumable(r) ? [{ label: t('tr.resume'), reason: t('tr.resume_from', { epoch: num(r.checkpoint_epoch) }), onclick: () => resumeRun(fm, r) }] : []),
+      ...(r.config_error ? [] : [{ label: t('tr.reproduce'), onclick: () => again() }]),
+      ...(r.status === 'done' && !r.config_error && r.mode === 'single' ? [{ label: t('tr.replicas_repeat', { count: num(REPLICAS.preset) }), onclick: () => again({ mode: 'replicas', replicas: REPLICAS.preset }) }] : []),
+      ...(isActiveJob(r) ? [] : [{ separator: true }, { label: t('tr.delete'), onclick: () => removeRun(fm, r) }]),
+    ];
+  }, 'rt-menu');
 }
 /* one chip per tag of the runs; the chosen ones keep only the runs that have them all */
 function drawTagFilter(fm) {
@@ -303,7 +273,8 @@ function drawStats(fm) {
 function drawTable(fm, shown) {
   const metrics = fm.metricsOf(shown);
   const slots = fm.slotsNow();
-  const sig = JSON.stringify([shown, fm.runSort, [...fm.chosen], fm.catalog ? 1 : 0]);
+  const lead = leadRun(fm.runs, fm.ctx.weightless);
+  const sig = JSON.stringify([shown, fm.runSort, [...fm.chosen], fm.catalog ? 1 : 0, [...fm.ctx.weightless], lead]);
   if (sig === fm.tableSig) return;
   fm.tableSig = sig;
   const focused = document.activeElement && fm.tableBox.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
@@ -323,6 +294,8 @@ function drawTable(fm, shown) {
     },
     modelText: fm.modelText, metricLabel: metrics.size === 1 ? metricName([...metrics][0]) : '', fmtVal: fmtScore, durationMs: fm.durationMs, fmtDuration,
     colorOf: (n) => (slots.size >= 2 ? slots.get(n) || null : null),
+    foldNote: (r) => (isBestFold(r) ? `${t('tr.mean_of_folds')}. ${foldsNote(false, r.best.fold_epoch === 'last')}` : null),
+    saved: (r) => savedCell(fm, r, lead === r.number), menu: (r) => runMenu(fm, r), notes: (r) => runNotes(fm, r),
   }));
   if (again) {
     const target = (again.id && document.getElementById(again.id))
@@ -332,53 +305,23 @@ function drawTable(fm, shown) {
   }
 }
 function draw(fm) {
-  const ul = fm.listBox.querySelector('ul.tr-cards');
   fm.newBtn.hidden = !fm.runs.length;
   fm.toolbar.hidden = !fm.runs.length;
-  fm.tableBox.hidden = !fm.runs.length || fm.view !== 'table';
-  fm.listBox.hidden = !!fm.runs.length && fm.view !== 'cards';
   if (!fm.runs.length) {
-    fm.cards.clear();
-    fill(fm.tableBox);
     fm.tableSig = '';
+    fill(fm.tableBox, emptyState('chart', t('tr.empty'),
+      el('button', { type: 'button', class: 'btn primary', onclick: once(() => fm.openNew(fm.newBtn)) }, icon('plus', 16), t('tr.new'))));
     fill(fm.cmpBarBox);
     fill(fm.cmpBox);
     fm.statsBox.hidden = true;
-    fill(fm.listBox, emptyState('chart', t('tr.empty'),
-      el('button', { type: 'button', class: 'btn primary', onclick: once(() => fm.openNew(fm.newBtn)) }, icon('plus', 16), t('tr.new'))));
     return;
   }
-  const list = ul || el('ul', { class: 'tr-cards' });
-  const focused = /** @type {HTMLElement|null} */ (document.activeElement);
-  const act = focused && list.contains(focused) && focused.dataset ? focused.dataset.act : null;
-  const owner = act ? [...list.children].findIndex((li) => li.contains(focused)) : -1;
-  const ownerNumber = owner >= 0 ? Number(list.children[owner].id.replace('run-', '')) : null;
-  const keep = new Set();
-  const lead = leadRun(fm.runs, fm.ctx.weightless);
-  fm.newBtn.classList.toggle('primary', lead == null);
+  fm.newBtn.classList.toggle('primary', leadRun(fm.runs, fm.ctx.weightless) == null);
   fm.csvLink.href = `/api/projects/${fm.projectId}/runs.csv?lang=${LOCALE.slice(0, 2)}`;
   drawTagFilter(fm);
   drawStats(fm);
-  const shown = filterRuns(fm.runs, fm.runFilter);
-  if (fm.view === 'table') drawTable(fm, shown);
-  const nodes = shown.map((r) => {
-    keep.add(r.number);
-    const sig = JSON.stringify(r) + (fm.catalog ? '1' : '0') + (fm.ctx.weightless.has(r.number) ? 'w' : '') + (fm.chosen.has(r.number) ? 'c' : '') + (lead === r.number ? 'l' : '');
-    const old = fm.cards.get(r.number);
-    if (old && old.sig === sig) return old.node;
-    const fresh = runCard(fm, r, lead === r.number);
-    fm.cards.set(r.number, { sig, node: fresh });
-    return fresh;
-  });
-  for (const k of [...fm.cards.keys()]) if (!keep.has(k)) fm.cards.delete(k);
-  const same = nodes.length === list.children.length && nodes.every((n, i) => list.children[i] === n);
-  if (!same) fill(list, ...nodes);
-  if (!ul) fill(fm.listBox, list);
+  drawTable(fm, filterRuns(fm.runs, fm.runFilter));
   drawCompare(fm).catch(toastError);
-  if (act && ownerNumber != null && fm.cards.has(ownerNumber) && !list.contains(document.activeElement)) {
-    const again = fm.cards.get(ownerNumber).node.querySelector(`[data-act="${act}"]`);
-    if (again) again.focus();
-  }
 }
 function choose(fm, numbers, on) {
   numbers.forEach((n) => (on ? fm.chosen.add(n) : fm.chosen.delete(n)));

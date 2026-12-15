@@ -203,7 +203,6 @@ def test_phone_targets_are_44_px_wide_as_well_as_high():
     block = CSS[CSS.index("every target is at least 44x44 px (#334)") :]
     for selector in (
         ".icon-btn.small",
-        ".tr-del",
         ".pager .btn",
         ".lb-nav",
         ".crumbs a",
@@ -245,14 +244,11 @@ def test_curation_histograms_fill_the_row_and_limits_show_their_state():
     assert "el('details', { class: 'cur-limits', id: 'cur-limits'" in JS
 
 
-def test_cards_use_the_whole_row_and_delete_is_not_alone_on_a_phone():
-    """#341 items 4 and 5 (the versions are a table now, #1433)."""
-    block = CSS[CSS.index("/* #341:") :]
-    assert re.search(
-        r"\.tr-cards \{ grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 340px\)", block
-    )
-    assert re.search(r"\.tr-actions > \.tr-del \{ grid-column: 2; grid-row: 1;", block)
-    assert ".ds-cards" not in CSS and ".ds-del" not in CSS
+def test_runs_have_no_cards_and_the_remaining_tables_use_the_shared_one():
+    """#341 (the cards are gone, #1479): runs, pre-annotations and storage are shared data tables."""
+    assert ".tr-cards" not in CSS and ".tr-del" not in CSS and ".ds-cards" not in CSS and ".ds-del" not in CSS
+    assert "'tr-table pre-table'" not in JS and "'tr-table storage-table'" not in JS
+    assert "dataTable({" in JS
 
 
 def test_small_ux_fixes_of_the_audit():

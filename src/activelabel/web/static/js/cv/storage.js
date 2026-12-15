@@ -2,6 +2,7 @@
 /* The Storage section of the project's edit dialog (#892): what the project takes on disk by category, the removal of
  * the checkpoints of the runs that were not saved as a model, and the deletion of the old ones. */
 import { api } from '../shell/api.js';
+import { dataTable } from '../shell/data_table.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { fmtBytes, num, t, tn } from '../shell/i18n.js';
@@ -10,21 +11,36 @@ import { toast, toastError } from '../shell/toast.js';
 export const CATEGORIES = ['images', 'datasets', 'runs', 'checkpoints', 'models', 'exports', 'backups', 'analyses', 'other'];
 const DEFAULT_DAYS = 30;
 
-/** The rows of the usage table: the categories that hold something (all of them when the project is empty), then the total. */
+/**
+ * The rows of the usage table: the categories that hold something (all of them when the project is empty), then the total.
+ * @param {{total: number, categories: Record<string, number>}} usage What GET /storage gives.
+ * @returns {{cat: string, bytes: number}[]} One row per category and the last one with the total.
+ */
 export function usageRows(usage) {
   const used = CATEGORIES.filter((c) => usage.categories[c] > 0);
-  const rows = (used.length ? used : CATEGORIES).map((c) => el('tr', { 'data-cat': c },
-    el('th', { scope: 'row' }, t(`storage.cat.${c}`)),
-    el('td', { class: 'num' }, fmtBytes(usage.categories[c] || 0))));
-  rows.push(el('tr', { class: 'total', 'data-cat': 'total' }, el('th', { scope: 'row' }, t('storage.total')), el('td', { class: 'num' }, fmtBytes(usage.total || 0))));
-  return rows;
+  return [...(used.length ? used : CATEGORIES).map((c) => ({ cat: c, bytes: usage.categories[c] || 0 })), { cat: 'total', bytes: usage.total || 0 }];
+}
+
+/**
+ * The usage as a table in the shared style (#1479): the category and its size.
+ * @param {{total: number, categories: Record<string, number>}} usage What GET /storage gives.
+ * @returns {HTMLElement} The table in its box.
+ */
+export function usageTable(usage) {
+  return dataTable({
+    rows: usageRows(usage), rowKey: (r) => r.cat, rowClass: (r) => (r.cat === 'total' ? 'total' : ''), className: 'storage-table', caption: t('storage.title'),
+    columns: [
+      { key: 'cat', label: t('storage.col_category'), cell: (r) => (r.cat === 'total' ? t('storage.total') : t(`storage.cat.${r.cat}`)) },
+      { key: 'size', label: t('md.col_size'), numeric: true, cell: (r) => fmtBytes(r.bytes) },
+    ],
+  });
 }
 
 /** Reads the usage and draws it: the table, the checkpoint line and button, the trash line. */
 async function load(ctx) {
   try {
     const usage = await api('GET', `/projects/${ctx.projectId}/storage`);
-    fill(ctx.body, ...usageRows(usage));
+    fill(ctx.table, usageTable(usage));
     ctx.checkpointsHint.textContent = usage.checkpoints.runs
       ? tn('storage.checkpoints_hint', usage.checkpoints.runs, { size: fmtBytes(usage.checkpoints.bytes) })
       : t('storage.checkpoints_none');
@@ -83,7 +99,7 @@ async function deleteOldRuns(ctx) {
 export function storageSection(projectId) {
   const ctx = {
     projectId,
-    body: el('tbody'),
+    table: el('div', { class: 'storage-box' }),
     trash: el('p', { class: 'hint', hidden: true }),
     checkpointsHint: el('p', { class: 'hint', id: 'st-checkpoints-hint' }),
     checkpointsBtn: el('button', { type: 'button', class: 'btn', 'data-act': 'remove-checkpoints', 'aria-describedby': 'st-checkpoints-hint' }, t('storage.checkpoints_button')),
@@ -97,7 +113,7 @@ export function storageSection(projectId) {
   return el('section', { class: 'storage-section', 'aria-labelledby': 'st-title' },
     el('h3', { id: 'st-title' }, t('storage.title')),
     el('p', { class: 'hint' }, t('storage.help')),
-    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table storage-table' }, el('caption', { class: 'sr-only' }, t('storage.title')), ctx.body)),
+    ctx.table,
     ctx.trash,
     el('div', { class: 'storage-actions' },
       el('div', { class: 'storage-action' }, ctx.checkpointsBtn, ctx.checkpointsHint),
