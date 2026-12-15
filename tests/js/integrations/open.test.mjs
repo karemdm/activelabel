@@ -16,7 +16,7 @@ setMessages({
   'open.cvat_project': 'Open the project in CVAT', 'open.cvat_task': 'Open task {task} in CVAT', 'open.cvat_job': 'Open job {n} of task {task} in CVAT',
   'open.cvat_back': 'Edits come back through the comparison.', 'open.cvat_not_configured': 'CVAT is not set up.',
   'open.cvat_not_synced': 'Not in CVAT yet.',
-  'open.fo_edit': 'Edit in {tool}', 'open.fo_view': 'Open in {tool} (view only)', 'open.fo_keypoints': 'Keypoints can only be viewed here.', 'open.fo_regression': 'Edit values in ActiveLabel; FiftyOne is for looking.', 'annotate.will_send_one': '{n} image opens in {tool}.', 'annotate.will_send_other': '{n} images open in {tool}.', 'annotate.nothing_to_send': 'No images.', 'open.fo_no_images': 'Add images first.',
+  'open.fo_edit': 'Edit in {tool}', 'open.fo_edit_boxes': 'Edit boxes in {tool}', 'open.fo_default_editor': 'The default editor is the ActiveLabel one.', 'open.fo_open_annotator': 'Open the annotator', 'open.fo_view': 'Open in {tool} (view only)', 'open.fo_keypoints': 'Keypoints can only be viewed here.', 'open.fo_regression': 'Edit values in ActiveLabel; FiftyOne is for looking.', 'annotate.will_send_one': '{n} image opens in {tool}.', 'annotate.will_send_other': '{n} images open in {tool}.', 'annotate.nothing_to_send': 'No images.', 'open.fo_no_images': 'Add images first.',
   'tasks.cvat_not_synced': 'Synchronise to create this task there', 'open.cvat_remote_gone': 'The CVAT project was deleted.', 'tasks.fo_no_keypoints': 'FiftyOne does not edit keypoints',
 }, 'en');
 
@@ -59,7 +59,7 @@ test('one FiftyOne button edits the chosen images; keypoints only look, with the
   let edited = 0;
   const row = fiftyoneOpenRow(page, { edit: () => { edited += 1; }, count: 3 });
   assert.equal(row.querySelectorAll('button').length, 1, 'one button, not Open and Send');
-  assert.match(row.querySelector('#fo-open').textContent, /Edit in FiftyOne/);
+  assert.match(row.querySelector('#fo-open').textContent, /Edit boxes in FiftyOne/);
   assert.equal(row.querySelector('#fo-open').disabled, false);
   assert.match(row.textContent, /3 images open in FiftyOne\./);
   row.querySelector('#fo-open').click();
@@ -128,8 +128,20 @@ test('the CVAT tab of a deleted CVAT project says why instead of a dead link (#6
   assert.equal(cvatOpenRow({ link: LINK, configured: true, task, gone: true }).querySelector('a#cvat-open').getAttribute('href'), 'http://cvat.test/tasks/9');
 });
 
-test('#336: "Edit in FiftyOne" is outlined, at the size of the other buttons, while a session waits for its next step', () => {
+test('#1428: in a detection project FiftyOne is an option beside the annotator, never the primary button', () => {
   const page = { projectId: 4, ctx: { project: { task: 'detection', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
+  const row = fiftyoneOpenRow(page, { edit: () => {}, count: 3 });
+  assert.equal(row.querySelector('#fo-open').classList.contains('primary'), false);
+  assert.match(row.querySelector('#fo-open-default').textContent, /default editor/);
+  assert.equal(row.querySelector('#fo-open-default a').getAttribute('href'), '/projects/4/annotate');
+  const poly = { projectId: 4, ctx: { project: { task: 'segmentation', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
+  const other = fiftyoneOpenRow(poly, { edit: () => {}, count: 3 });
+  assert.match(other.querySelector('#fo-open').textContent, /Edit in FiftyOne/);
+  assert.equal(other.querySelector('#fo-open-default'), null);
+});
+
+test('#336: "Edit in FiftyOne" is outlined, at the size of the other buttons, while a session waits for its next step', () => {
+  const page = { projectId: 4, ctx: { project: { task: 'segmentation', counts: { active: 3 } }, links: [], openWhenDone: new Map() } };
   const lead = fiftyoneOpenRow(page, { edit: () => {}, count: 3 }).querySelector('#fo-open');
   assert.ok(lead.classList.contains('primary'));
   assert.equal(lead.classList.contains('big'), false);

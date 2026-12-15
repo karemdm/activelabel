@@ -88,6 +88,7 @@ export function cvatOpenRow({ link, configured, task, job, gone = false }) {
 /** The one button of the FiftyOne tab (#699): "Edit in FiftyOne" sends the images chosen (all, by default) and opens
  *  the App; a keypoints project, which the App cannot edit (or a regression project, whose values are edited in ActiveLabel), gets "Open in FiftyOne" to look, with the reason on one
  *  line; without images or without FiftyOne the button says why not.
+ *  A detection project's button reads "Edit boxes in FiftyOne" and is never the primary: the editor of the app is the default (#1428).
  *  `page` is the project page; `edit` sends the images and opens the App (it brings its own new tab), `count` is
  *  how many images it sends and `primary` is false while an edit session waits for its next step, whose button is
  *  then the tab's one primary (#336). */
@@ -97,15 +98,17 @@ export function fiftyoneOpenRow(page, { edit = () => openInFiftyOne(page), count
   const keypoints = kind === 'keypoints' || kind === 'regression';   // the App only shows them (#619 for values)
   const missing = reason === 'open.fo_not_installed';
   const go = () => (sayFiftyoneMissing() ? null : (keypoints ? openInFiftyOne(page) : edit()));
-  const label = keypoints ? t('open.fo_view', { tool: toolName('fiftyone') }) : t('open.fo_edit', { tool: toolName('fiftyone') });
+  const boxes = kind === 'detection';   // the editor of the app is the default there; FiftyOne is an option (#1428)
+  const label = keypoints ? t('open.fo_view', { tool: toolName('fiftyone') }) : t(boxes ? 'open.fo_edit_boxes' : 'open.fo_edit', { tool: toolName('fiftyone') });
   const help = reason || (keypoints ? (kind === 'regression' ? 'open.fo_regression' : 'open.fo_keypoints') : null);
   return el('div', { class: 'open-row' },
     /* without FiftyOne: dimmed, not disabled, so a tap says how to install it (#675); without images: disabled */
-    fiftyoneButton(el('button', { type: 'button', class: `btn${primary ? ' primary' : ''}${missing ? ' is-unavailable' : ''}`, id: 'fo-open',
+    fiftyoneButton(el('button', { type: 'button', class: `btn${primary && !boxes ? ' primary' : ''}${missing ? ' is-unavailable' : ''}`, id: 'fo-open',
       disabled: (!!reason && !missing) || (!keypoints && !reason && count === 0), 'aria-disabled': missing ? 'true' : null, 'aria-describedby': 'fo-open-help', onclick: go },
       icon('fiftyone', 20), label)),
     missing
       ? el('div', { id: 'fo-open-help' }, fiftyoneMissingNote())
       : el('p', { class: 'muted small', id: 'fo-open-help', 'aria-live': 'polite' },
-        help ? t(help) : (count ? tn('annotate.will_send', count, { tool: toolName('fiftyone') }) : t('annotate.nothing_to_send'))));
+        help ? t(help) : (count ? tn('annotate.will_send', count, { tool: toolName('fiftyone') }) : t('annotate.nothing_to_send'))),
+    boxes ? el('p', { class: 'muted small', id: 'fo-open-default' }, `${t('open.fo_default_editor')} `, el('a', { href: `/projects/${page.projectId}/annotate` }, t('open.fo_open_annotator'))) : null);
 }

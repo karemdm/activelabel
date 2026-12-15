@@ -4200,5 +4200,13 @@
   "annot_tab.caption": "Tasks and jobs to annotate in the app",
   "annotator.mode": "Mode",
   "annotator.mode_label": "Label",
-  "annotator.mode_review": "Review ({n})"
+  "annotator.mode_review": "Review ({n})",
+  "annotator.more": "More options",
+  "annotator.fo_edit": "Edit in {tool}",
+  "annotator.fo_hint": "An option for the boxes of this image; the editor of this screen stays the default.",
+  "annotator.fo_failed": "The image could not be opened in FiftyOne.",
+  "annotator.fo_opened": "Image opened in FiftyOne. When you finish, bring the edits in at Annotate › Import and sync.",
+  "open.fo_edit_boxes": "Edit boxes in {tool}",
+  "open.fo_default_editor": "The default editor is the ActiveLabel one.",
+  "open.fo_open_annotator": "Open the annotator"
 }

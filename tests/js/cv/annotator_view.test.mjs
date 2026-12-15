@@ -124,3 +124,18 @@ test('#1420: the top bar has "Label | Review (N)": the other mode is a link on t
   assert.equal(rOpts[0].getAttribute('href'), '/projects/1/annotate');
   assert.equal(v.topBar(base).element.querySelector('.annot-mode').hidden, true, 'without addresses the control is hidden');
 });
+
+test('#1428: the top bar has a "⋯" menu only when it is given items, and reads them when it opens', () => {
+  const base = { back: '/b', compare: '/c', project: 'Cats', scopes: [{ task: null, job: null }], scope: { task: null, job: null }, scopeName: () => 'All', onScope: () => {}, onQueue: () => {}, onHelp: () => {}, onRetry: () => {} };
+  assert.equal(v.topBar(base).element.querySelector('.menu-wrap'), null);
+  assert.equal(v.topBar({ ...base, menu: () => [] }).element.querySelector('.menu-wrap'), null);
+  let clicked = 0;
+  const bar = v.topBar({ ...base, menu: () => [{ label: 'Edit in FiftyOne', onclick: () => { clicked += 1; } }] });
+  document.body.append(bar.element);
+  bar.element.querySelector('.menu-wrap button').click();
+  const item = bar.element.querySelector('[role="menuitem"]');
+  assert.equal(item.textContent, 'Edit in FiftyOne');
+  item.click();
+  assert.equal(clicked, 1);
+  bar.element.remove();
+});

@@ -14,10 +14,12 @@ import { openModal } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { t } from '../shell/i18n.js';
+import { loadFeatures } from '../shell/features.js';
 import { toastError } from '../shell/toast.js';
 import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
 import { createLabelCanvas } from '../cv/label_canvas.js';
 import { ANNOTATOR_TYPES, classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator_queue.js';
+import { fiftyoneItems } from '../cv/annotator_fiftyone.js';
 import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
 import { createPointEditor } from '../cv/shapes/point_editor.js';
@@ -103,7 +105,7 @@ function build(root, project, items, scope, tasks, back) {
   else if (project.task === 'keypoints') addPoints(a);
   else if (project.task === 'segmentation') addPolygons(a);
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
-  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review) });
+  a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review), menu: () => fiftyoneItems({ projectId: project.id, task: project.task, imageId: () => a.items[a.at]?.id ?? null }) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
   a.float = floatBar({ go: (where) => goBy(a, where), zoom: (d) => a.canvas.zoomBy(d), fit: () => a.canvas.fit(), undo: () => travel(a, 'undo') });
   a.panel = sidePanel({ picker: a.picker.element, advance: a.advance, onAdvance: (on) => { a.advance = on; localStorage.setItem(ADVANCE_KEY, on ? 'on' : 'off'); } });
@@ -368,6 +370,7 @@ export async function initAnnotator() {
   const scope = queueScope(location.search);
   try {
     const project = await api('GET', `/projects/${projectId}`);
+    loadFeatures(); // whether FiftyOne is installed, for the menu
     const known = TYPES.includes(project.task);
     const items = known ? await loadQueue(projectId, scope) : [];
     const tasks = items.length ? await loadTasks(projectId) : [];

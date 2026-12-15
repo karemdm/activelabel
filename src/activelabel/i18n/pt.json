@@ -4200,5 +4200,13 @@
   "annot_tab.caption": "Tasks e jobs para anotar no app",
   "annotator.mode": "Modo",
   "annotator.mode_label": "Rotular",
-  "annotator.mode_review": "Revisar ({n})"
+  "annotator.mode_review": "Revisar ({n})",
+  "annotator.more": "Mais opções",
+  "annotator.fo_edit": "Editar no {tool}",
+  "annotator.fo_hint": "Opção para as caixas desta imagem; o editor desta tela continua sendo o padrão.",
+  "annotator.fo_failed": "Não foi possível abrir a imagem no FiftyOne.",
+  "annotator.fo_opened": "Imagem aberta no FiftyOne. Ao terminar, traga as edições em Anotar › Importar e sincronizar.",
+  "open.fo_edit_boxes": "Editar caixas no {tool}",
+  "open.fo_default_editor": "O editor padrão é o do ActiveLabel.",
+  "open.fo_open_annotator": "Abrir anotador"
 }
