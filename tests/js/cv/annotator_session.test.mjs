@@ -94,3 +94,16 @@ test('#1419: a failed call keeps what was not saved, and Try again sends it', as
   assert.equal(session.canUndo(), true);
   assert.equal(await session.retry(), false);
 });
+
+test('#1425: `queued` counts the saves waiting or running, the one just done still counting while it is told', async () => {
+  const fake = fakeApi();
+  const seen = [];
+  let session;
+  session = createSession({ projectId: 3, call: fake.call, onSaved: () => seen.push(session.queued()) });
+  const first = session.save('a', [{ label: 'cat' }]);
+  const second = session.save('a', [{ label: 'dog' }]);
+  assert.equal(session.queued(), 2);
+  await Promise.all([first, second]);
+  assert.deepEqual(seen, [2, 1], 'only the last one finds nothing newer behind it');
+  assert.equal(session.queued(), 0);
+});

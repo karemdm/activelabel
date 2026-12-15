@@ -4154,7 +4154,7 @@
   "review.skipped_one": "{n} imagem ficou como estava porque mudou ou não pôde ser salva.",
   "review.skipped_other": "{n} imagens ficaram como estavam porque mudaram ou não puderam ser salvas.",
   "review.empty": "Nenhuma predição espera revisão nesta fila.",
-  "review.only_types": "A revisão no app cobre projetos de classificação e detecção. Use a etapa Anotações neste projeto.",
+  "review.only_types": "A revisão no app cobre projetos de classificação, detecção e pontos-chave. Use a etapa Anotações neste projeto.",
   "error.score_invalid": "O escore deve estar entre 0 e 1.",
   "shapes.box": "{label}, caixa {n}",
   "shapes.read_only": "Para editar formas, use uma tela de 768 px ou mais",
@@ -4166,5 +4166,14 @@
   "shapes.key_delete": "Apagar a forma selecionada",
   "shapes.key_duplicate": "Copiar a caixa selecionada",
   "shapes.key_deselect": "Tirar a seleção",
-  "annotator.only_types": "Esta tela rotula projetos de classificação e detecção. Use a etapa Anotações neste projeto."
+  "shapes.tool_point": "Ponto",
+  "shapes.point": "{label}, ponto {name}",
+  "shapes.point_next": "Clique para colocar {name} ({n} de {total}); N pula este ponto",
+  "shapes.point_new": "Clique para começar um novo {label}, pelo ponto {name}",
+  "shapes.point_state": "{name}: {state}; H alterna",
+  "shapes.point_no_schema": "Dê nome aos pontos nas configurações do projeto para desenhar uma nova pose",
+  "shapes.key_visibility": "Deixar o ponto selecionado oculto ou visível",
+  "shapes.key_skip": "Pular o próximo ponto da pose",
+  "shapes.key_delete_pose": "Apagar a pose inteira selecionada",
+  "annotator.only_types": "Esta tela rotula projetos de classificação, detecção e pontos-chave. Use a etapa Anotações neste projeto."
 }

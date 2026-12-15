@@ -132,7 +132,7 @@ export function change(s, labels) {
  * Hands over a nudge that waits for its pause, at once.
  * @param {object} s The state.
  */
-function flush(s) {
+export function flush(s) {
   if (s.pending !== null) change(s, s.labels);
 }
 

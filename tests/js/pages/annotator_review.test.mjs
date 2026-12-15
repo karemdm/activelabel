@@ -15,7 +15,7 @@ const { initReview, loadReview } = await import('../../../src/activelabel/web/st
 
 setMessages({
   'review.done_one': '{n} reviewed', 'review.done_other': '{n} reviewed', 'review.above_one': '{n} above', 'review.above_other': '{n} above', 'review.empty': 'Nothing waits.',
-  'review.only_types': 'Classification and detection only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
+  'review.only_types': 'Classification, detection and keypoints only.', 'review.end': 'Nothing more to review in this queue.', 'review.accepted': 'accepted',
   'review.accept_all': 'Accept all above {score} ({n})', 'annotator.save_saved': 'Saved', 'review.confirm_title': 'Accept?', 'review.confirm_text': '{n} at {score}',
   'review.confirm': 'Accept', 'common.cancel': 'Cancel',
 }, 'en');
@@ -172,10 +172,10 @@ test('#1423: Esc lets the box go, and the arrows move through the queue again', 
 });
 
 test('#1422: other project types get a message, and the queue address carries the scope', async () => {
-  serve('keypoints');
+  serve('regression');
   const root = mount();
   assert.equal(await initReview(), null);
-  assert.match(root.textContent, /Classification and detection only/);
+  assert.match(root.textContent, /Classification, detection and keypoints only/);
   serve();
   assert.equal(typeof (await loadReview(5, { task: 2, job: null })).items.length, 'number');
 });

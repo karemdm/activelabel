@@ -1,10 +1,11 @@
 // @ts-check
-/* The full-screen annotator of a classification or detection project (#1419, #1423), at
+/* The full-screen annotator of a classification, detection or keypoints project (#1419, #1423, #1425), at
  * /projects/{id}/annotate?task=&job=: the queue on the left, the image on the layered canvas (zoom and pan), the
  * classes on the right. In classification a number key (or a click on a class) gives the image its class, saved at
  * once through PUT .../labels with the revision read (cv/annotator_session.js), and by default goes on to the next
  * image. In detection the boxes are edited on the canvas (cv/shapes: select, move, resize, nudge, delete) and a class
- * picked goes to the selected box; each change is saved the same way. The progress comes from the labels of the
+ * picked goes to the selected box; each change is saved the same way. In keypoints the poses are edited on the canvas
+ * the same way (cv/shapes/point_editor.js: select and move a point, hide it, place the missing points in order). The progress comes from the labels of the
  * queue every time. Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
 import { api } from '../shell/api.js';
@@ -18,11 +19,12 @@ import { createLabelCanvas } from '../cv/label_canvas.js';
 import { classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator_queue.js';
 import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
+import { createPointEditor } from '../cv/shapes/point_editor.js';
 import { createShapeEditor } from '../cv/shapes/shape_editor.js';
-import { followSelection, toolBar, toolBindings } from '../cv/shapes/tools.js';
+import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/shapes/tools.js';
 
-/** The project types the screen labels: a class per image, or boxes. */
-export const TYPES = ['classification', 'detection'];
+/** The project types the screen labels: a class per image, boxes, or poses. */
+export const TYPES = ['classification', 'detection', 'keypoints'];
 
 /** Where the "go to the next image after a class" choice is kept (on unless turned off). */
 export const ADVANCE_KEY = 'al-annotator-advance';
@@ -93,6 +95,7 @@ function build(root, project, items, scope, tasks, back) {
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   if (project.task === 'detection') addShapes(a);
+  else if (project.task === 'keypoints') addPoints(a);
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry() });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
@@ -102,7 +105,7 @@ function build(root, project, items, scope, tasks, back) {
   a.meta = el('div', { class: 'annot-meta' });
   a.tag = el('div', { class: 'annot-tag', 'aria-live': 'polite' });
   a.tag.hidden = Boolean(a.shapes);
-  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.shapes?.notice ?? null, a.float.element);
+  const stage = el('section', { class: 'annot-stage', 'aria-label': t('annotator.canvas') }, a.canvas.element, a.meta, a.tag, a.shapes?.notice ?? null, a.shapes?.status ?? null, a.float.element);
   root.removeAttribute('aria-busy');
   fill(root, a.top.element, a.notice, el('div', { class: 'annot-body' }, a.queue.element, a.tools?.element ?? null, stage, a.panel.element), bottomBar((where) => goBy(a, where)));
   a.float.setUndo(false);
@@ -116,7 +119,19 @@ function build(root, project, items, scope, tasks, back) {
 /** The shape layer of a detection project: the boxes on the canvas and the tool column. */
 function addShapes(a) {
   a.shapes = createShapeEditor({ canvas: a.canvas, classes: a.project.classes, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
-  a.tools = toolBar({ current: 'select', onPick: (id) => pickTool(a, id) });
+  addTools(a);
+}
+
+/** The shape layer of a keypoints project: the poses on the canvas and the tool column. */
+function addPoints(a) {
+  const { keypoint_names: names = [], keypoint_skeleton: skeleton = [] } = a.project;
+  a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, names, skeleton, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  addTools(a);
+}
+
+/** The tool column of the project type. */
+function addTools(a) {
+  a.tools = toolBar({ current: 'select', tools: toolsFor(a.project.task), onPick: (id) => pickTool(a, id) });
 }
 
 /** A tool picked (by a click or its key): the column and the shape layer follow. */
@@ -125,7 +140,7 @@ function pickTool(a, id) {
   a.shapes.setTool(id);
 }
 
-/** A box selected (or let go): its keys follow, and the class list shows its class. */
+/** A box or pose selected (or let go): its keys follow, and the class list shows its class. */
 function selectBox(a, place) {
   a.follow?.(place);
   if (place === null) return;
@@ -240,7 +255,7 @@ function onSaved(a, id, data) {
   }
   a.failed.delete(id);
   refreshUnsent(a);
-  if (a.items[a.at]?.id === id) showLabels(a, a.items[a.at], data.labels);
+  if (a.items[a.at]?.id === id && a.session.queued() <= 1) showLabels(a, a.items[a.at], data.labels); // not over a newer change still being saved
   a.float.setUndo(a.session.canUndo());
   drawQueue(a);
 }
@@ -309,7 +324,7 @@ export function annotatorKeys(a) {
     { id: 'annotator.zoom_out', codes: ['Minus', 'NumpadSubtract'], label: '−', description: () => t('annotator.zoom_out'), handler: () => a.canvas.zoomBy(-1) },
     { id: 'annotator.search', codes: ['Slash'], label: '/', description: () => t('annotator.key_search'), handler: () => a.picker.focusSearch() },
     { id: 'annotator.help', codes: [], byKey: true, label: '?', description: () => t('annotator.help'), handler: () => openHelp(a) },
-    ...(a.tools ? toolBindings((id) => pickTool(a, id)) : []),
+    ...(a.tools ? toolBindings((id) => pickTool(a, id), toolsFor(a.project.task)) : []),
   ]);
   keys.activate('annotator');
   if (a.shapes) a.follow = followSelection(keys, a.shapes);
