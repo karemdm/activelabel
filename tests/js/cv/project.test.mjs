@@ -94,7 +94,9 @@ async function openEditDialog(project, sent) {
   initProject();
   await new Promise((resolve) => setTimeout(resolve, 80));
   const edit = root.querySelector('[data-act="edit-project"]');
-  edit.click();
+  edit.click();   // the settings page; its "more options" button opens the window with the points, attributes, storage and delete
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  root.querySelector('[data-act="more-options"]').click();
   return { root, restore: () => { globalThis.fetch = real; root.remove(); document.querySelectorAll('dialog').forEach((d) => d.remove()); if (page) page.id = 'project-root'; } };
 }
 
@@ -310,6 +312,7 @@ test('#986: another type hides the mode and sends none', async () => {
 });
 
 test('#1103: before the project is read no step is stacked on screen: the panels are hidden and a loading line is shown', async () => {
+  history.replaceState(null, '', '#');   // an earlier test left the settings page in the address
   const page = document.getElementById('project-root');
   if (page) page.id = '';
   const root = document.createElement('div');

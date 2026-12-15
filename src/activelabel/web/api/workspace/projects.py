@@ -39,7 +39,7 @@ from activelabel.workspace.projects import (
     check_new_project_needs,
     clean_classes,
 )
-from activelabel.workspace.renames import case_renames, rename_classes
+from activelabel.workspace.renames import case_renames, rename_classes, rename_project_classes
 from activelabel.workspace.tasks_store import TaskStore
 
 router = APIRouter(prefix="/api")
@@ -74,10 +74,18 @@ class ProjectChanges(BaseModel):
     keypoint_skeleton: list[list[int]] | None = None
     attributes: list[dict[str, Any]] | None = None
     segmentation_mode: str | None = None  # instance or semantic (#986)
+    class_colors: dict[str, str] | None = None  # the colour of each class (#1391)
     annotations: Literal["convert", "discard"] | None = (
         None  # what to do with the ground truth on a task change
     )
     classes_action: Literal["remove_annotations"] | None = None  # when removed classes are still in use
+
+
+class ClassRename(BaseModel):
+    """Body of POST /projects/{id}/classes/rename."""
+
+    old: str
+    new: str
 
 
 class DeleteProject(BaseModel):
@@ -523,6 +531,48 @@ def _update_project_locked(project_id: int, body: ProjectChanges, state: AppStat
     if classes_result is not None:
         overview["classes_result"] = classes_result
     return overview
+
+
+@router.post("/projects/{project_id}/classes/rename")
+def rename_class(project_id: int, body: ClassRename, state: AppState = STATE) -> dict[str, Any]:
+    """Rename one class everywhere: the project, its labels, colour, saved models and runs (#1391).
+
+    A backup of the annotations is kept. It waits for running jobs and for training (HTTP 409).
+
+    Args:
+        project_id: Id of the project.
+        body: The class and its new name.
+        state: The shared state of the application.
+
+    Returns:
+        The project (see :func:`project_overview`).
+
+    Raises:
+        ApiError: 404 ``class_not_found``; 409 ``class_exists`` (another class has the name, apart from
+            its letter case); 400 for a bad name.
+    """
+    project = state.project(project_id)
+    new = body.new.strip()
+    if body.old not in project.classes:
+        raise ApiError(
+            404, "class_not_found", f"The class '{body.old[:30]}' does not exist.", name=body.old[:30]
+        )
+    try:
+        check_classes([new])
+        check_class_spelling([new], project.classes)
+    except ValueError as exc:
+        raise bad_request(exc) from exc
+    if not new:
+        raise ApiError(400, "class_name_empty", "Give the class a name.")
+    taken = [c for c in project.classes if c != body.old and c.lower() == new.lower()]
+    if taken:
+        raise ApiError(
+            409, "class_exists", f"A class named '{taken[0][:30]}' already exists.", name=taken[0][:30]
+        )
+    if new != body.old:
+        state.busy(project_id, training=True)
+        rename_project_classes(state.store, project_id, [{"from": body.old, "to": new}])
+    return project_overview(state, state.project(project_id))
 
 
 @router.delete("/projects/{project_id}")

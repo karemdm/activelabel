@@ -6,12 +6,10 @@ from dataclasses import replace
 from typing import Any
 
 from activelabel.annotate.base import ToolError, ToolSettings
-from activelabel.labels.model import Label, annotations_lock, load_annotations, save_annotations
+from activelabel.labels.model import Label
 from activelabel.sync.constants import BOTH, PULL_ONLY, PUSH_ONLY
 from activelabel.sync.remote import RemoteInfo, RemoteProject, RemoteTask
-from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import Project, ProjectStore
-from activelabel.workspace.renames import rename_classes
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 
@@ -112,38 +110,6 @@ def renamed_classes(
             out.append({"from": mine[old.casefold()], "to": new})
     order = {c: n for n, c in enumerate(project.classes)}
     return sorted(out, key=lambda r: order[r["from"]])
-
-
-def _rename_classes(store: ProjectStore, project_id: int, renames: list[dict[str, str]]) -> str:
-    """Rename classes of the project, of every label of its ground truth (after a backup) and of its models.
-
-    The saved models, training runs and pre-annotation runs follow the new name (see
-    :mod:`activelabel.workspace.renames`).
-
-    Args:
-        store: The projects.
-        project_id: The project.
-        renames: ``[{"from": old name, "to": new name}]``.
-
-    Returns:
-        The name of the backup of ``annotations.json`` ("" when there was nothing to back up).
-    """
-    names = {r["from"]: r["to"] for r in renames}
-    project_dir = store.dir(project_id)
-    backup = ""
-    with annotations_lock(project_dir):
-        found = load_annotations(project_dir)
-        if found is not None:
-            backup = make_backup(project_dir, "rename")
-            for labels in found.images.values():
-                for lb in labels:
-                    lb.label = names.get(lb.label, lb.label)
-            found.classes = [names.get(c, c) for c in found.classes]
-            save_annotations(project_dir, found)
-        project = store.get(project_id)
-        store.update(project_id, classes=[names.get(c, c) for c in project.classes])
-        rename_classes(project_dir, names)  # models and runs keep class lists of their own
-    return backup
 
 
 def _plan_renames(

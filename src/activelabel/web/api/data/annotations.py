@@ -332,7 +332,8 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         state: The shared state of the application.
 
     Returns:
-        The task, classes and counts of the ground truth, or ``{loaded: false}``. ``attribute_counts`` is
+        The task, classes and counts of the ground truth, or ``{loaded: false}``.
+        ``images_per_class`` is how many images have each class (#1391). ``attribute_counts`` is
         ``{attribute: {value: labels}}`` over the reviewed labels of the classes each attribute is for, a
         label without a value counted under the default (#702; empty when the project has no attributes).
     """
@@ -342,6 +343,7 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         return {"loaded": False}
     active = {r.id for r in state.manifest(project_id).active()}
     per_class: dict[str, int] = {}
+    class_images: dict[str, set[str]] = {}
     specs = project.attribute_specs()
     per_value: dict[str, Counter[str]] = {s.name: Counter() for s in specs}
     images = 0
@@ -359,6 +361,7 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         images += 1
         for label in labels:
             per_class[label.label] = per_class.get(label.label, 0) + 1
+            class_images.setdefault(label.label, set()).add(image_id)
             for name, value in effective_values(specs, label.label, label.attributes).items():
                 per_value[name][as_text(value)] += 1
     return {
@@ -371,6 +374,7 @@ def annotations_summary(project_id: int, state: AppState = STATE) -> dict[str, A
         "images_preannotated": waiting,
         "labels_total": sum(per_class.values()),
         "labels_per_class": dict(sorted(per_class.items(), key=lambda kv: -kv[1])),
+        "images_per_class": {name: len(ids) for name, ids in class_images.items()},
         "attribute_counts": {name: dict(counts.most_common()) for name, counts in per_value.items()},
         "source": {
             k: v for k, v in ground_truth.source.items() if k in ("format", "saved", "files", "last_session")

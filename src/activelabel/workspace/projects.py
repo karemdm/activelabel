@@ -7,6 +7,7 @@ never reused, even after a project is deleted.
 from __future__ import annotations
 
 import builtins
+import re
 import shutil
 import threading
 import uuid
@@ -30,6 +31,8 @@ MAX_CLASSES = 1000
 SEGMENTATION_MODES = ("instance", "semantic")
 DEFAULT_SEGMENTATION_MODE = "instance"  # a project with no mode (made before it existed) is an instance one
 KEYPOINT_FIELDS = frozenset({"keypoint_names", "keypoint_flip_pairs", "keypoint_skeleton"})
+#: A class colour: a slot of the palette of 12 (``cat-1`` to ``cat-12``) or a custom ``#rrggbb``.
+CLASS_COLOR = re.compile(r"^(cat-([1-9]|1[0-2])|#[0-9a-fA-F]{6})$")
 RESERVED_CLASS_NAMES = frozenset({"background", "__background__"})  # the detectors' own name for "no object"
 
 
@@ -55,6 +58,8 @@ class Project:
             gives them (empty: none).
         segmentation_mode: ``instance`` or ``semantic`` for a segmentation project (``None`` in a file made
             before it existed: see :meth:`effective_segmentation_mode`), always ``None`` for another task.
+        class_colors: the colour a class was given in the settings (``{class: "cat-3" | "#rrggbb"}``); a class
+            without one has the palette colour of its place in ``classes``.
         created: ISO time (UTC).
         updated: ISO time (UTC).
     """
@@ -71,6 +76,7 @@ class Project:
     keypoint_skeleton: list[list[int]] = field(default_factory=list)
     attributes: list[dict[str, Any]] = field(default_factory=list)
     segmentation_mode: str | None = None
+    class_colors: dict[str, str] = field(default_factory=dict)
 
     def effective_segmentation_mode(self) -> str | None:
         """The mode of a segmentation project, with the default for one that has none stored.
@@ -214,6 +220,32 @@ def check_classes(classes: list[str] | tuple[str, ...]) -> None:
             raise CodedError(
                 "class_name_invalid", "Class names cannot contain control characters.", name=name[:30]
             )
+
+
+def clean_class_colors(colors: dict[str, str], classes: list[str] | tuple[str, ...]) -> dict[str, str]:
+    """Check the colours given to classes and keep the ones of the classes the project has.
+
+    Args:
+        colors: ``{class: colour}`` as sent (a colour is ``cat-1`` to ``cat-12`` or ``#rrggbb``).
+        classes: the classes of the project; a colour of another name is dropped, and one whose name differs
+            only in letter case from a class goes to the class's spelling.
+
+    Returns:
+        ``{class: colour}`` for the classes that have one, in the order of ``classes``.
+
+    Raises:
+        CodedError: ``class_color_invalid`` (param ``name``).
+    """
+    spelling = {c.lower(): c for c in classes}
+    found: dict[str, str] = {}
+    for name, color in colors.items():
+        if not isinstance(color, str) or not CLASS_COLOR.match(color):
+            raise CodedError(
+                "class_color_invalid", "A class colour is cat-1 to cat-12 or #rrggbb.", name=name[:30]
+            )
+        if name.lower() in spelling:
+            found[spelling[name.lower()]] = color.lower() if color.startswith("#") else color
+    return {c: found[c] for c in classes if c in found}
 
 
 def check_class_spelling(
@@ -470,7 +502,8 @@ class ProjectStore:
         Args:
             project_id: the project.
             **changes: any of ``name``, ``description``, ``task``, ``classes``, ``keypoint_names``,
-                ``keypoint_flip_pairs``, ``keypoint_skeleton``, ``attributes`` and ``segmentation_mode``; the
+                ``keypoint_flip_pairs``, ``keypoint_skeleton``, ``attributes``, ``segmentation_mode`` and
+                ``class_colors``; the
                 three keypoint fields are checked together with the ones that stay.
 
         Returns:
@@ -488,6 +521,7 @@ class ProjectStore:
             "classes",
             "attributes",
             "segmentation_mode",
+            "class_colors",
             *KEYPOINT_FIELDS,
         }
         unknown = set(changes) - allowed
@@ -504,6 +538,10 @@ class ProjectStore:
             if "classes" in changes:
                 check_classes(changes["classes"])
                 project.classes = clean_classes(changes["classes"])
+            if "classes" in changes or "class_colors" in changes:
+                project.class_colors = clean_class_colors(
+                    changes.get("class_colors", project.class_colors), project.classes
+                )
             if KEYPOINT_FIELDS & set(changes):
                 project.keypoint_names, project.keypoint_flip_pairs, project.keypoint_skeleton = check_schema(
                     changes.get("keypoint_names", project.keypoint_names),

@@ -98,7 +98,7 @@ function rowMenu(p, onDelete) {
   const href = `/projects/${p.id}`;
   return menuButton('more', t('projects.actions', { name: p.name }), () => [
     { label: t('projects.open'), href },
-    { label: t('projects.settings'), href: `${href}#overview` },
+    { label: t('projects.settings'), href: `${href}#settings` },
     { separator: true },
     { label: t('projects.delete'), onclick: () => onDelete(p) },
   ], 'pt-menu');
