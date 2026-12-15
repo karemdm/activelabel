@@ -351,7 +351,7 @@ test('#336: "Pre-annotate with this one" is filled only on the current model, an
     else if (/evaluation/.test(String(url))) body = { active: null };
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  const filled = () => [...panel.node.querySelectorAll('li .btn.primary')].map((b) => `${b.closest('li').id}:${b.dataset.act}`);
+  const filled = () => [...panel.node.querySelectorAll('.md-detail .btn.primary')].map((b) => `${b.closest('.md-detail').id}:${b.dataset.act}`);
   try {
     document.body.appendChild(panel.node);
     panel.mount();
@@ -387,11 +387,11 @@ test('a public segmentation model says its mask mAP or mIoU, and the VOC weights
   assert.equal(publicLicenceKey({ task_kind: 'instance', family: null, open_vocabulary: false }), 'md.public_license');
 });
 
-test('#867: a model card says its kind in a chip and its metric value in mono', async () => {
+test('#867: a model row says its kind in a chip, with its result in a column', async () => {
   setMessages({ 'md.trained_badge': 'Trained', 'md.public_badge': 'Public', 'md.own_badge': 'Own', 'tr.metric.map50_95': 'mAP50-95' }, 'en');
   const ctx = { project: { id: 8, task: 'detection', classes: ['car'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
   const panel = modelsPanel({ ctx, projectId: 8, renderStepper: () => {}, showTab: () => {} });
-  const trained = { number: 1, model: 'yolo11n', metric: 'map50_95', results: { val: { map50_95: 0.612 } }, dataset: 1, run: 1, size: 10 };
+  const trained = { number: 1, current: true, model: 'yolo11n', metric: 'map50_95', results: { val: { map50_95: 0.612 } }, dataset: 1, run: 1, size: 10 };
   const pub = { number: 2, source: 'public', model: 'yolo11n', mapping: { car: 'car' } };
   const own = { number: 3, source: 'own', format: 'onnx', model: '', licence: 'MIT', mapping: { car: 'car' }, check: { status: 'done' }, blocker: '', settings: {}, kinds: ['detection'] };
   const real = globalThis.fetch;
@@ -405,16 +405,18 @@ test('#867: a model card says its kind in a chip and its metric value in mono', 
     document.body.appendChild(panel.node);
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    const kind = (n) => panel.node.querySelector(`#model-${n} .tr-run-head .md-kind`);
+    const kind = (n) => panel.node.querySelector(`tr[data-key="${n}"] .md-kind`);
     assert.deepEqual([1, 2, 3].map((n) => [kind(n).dataset.kind, kind(n).textContent]), [['trained', 'Trained'], ['public', 'Public'], ['own', 'Own']]);
     assert.equal(panel.node.querySelector('#model-1 .tr-facts .md-metric-v').textContent, '0.612');
     assert.match(panel.node.querySelector('#model-1 .tr-facts').textContent, /^mAP50-95 0\.612/);
     assert.ok(!panel.node.querySelector('#model-2 .tr-meta').textContent.includes('Public'), 'the kind is said once, in the chip');
-    /* #1166: every head starts with the name; the compare box (trained only) and Current sit together at the end */
-    assert.deepEqual([1, 2, 3].map((n) => panel.node.querySelector(`#model-${n} .tr-run-head`).firstElementChild.tagName), ['H3', 'H3', 'H3']);
-    assert.ok(panel.node.querySelector('#model-1 .md-head-end .cmp-check'));
-    assert.equal(panel.node.querySelector('#model-2 .md-head-end .cmp-check'), null);
-    assert.ok(panel.node.querySelector('#model-2 .md-head-end [data-act="current"]'));
+    /* #1433: the row has the name, the compare box (trained only) and Current or Make current */
+    assert.deepEqual([1, 2, 3].map((n) => panel.node.querySelector(`tr[data-key="${n}"] .md-name strong`).textContent), ['m1', 'm2', 'm3']);
+    assert.ok(panel.node.querySelector('tr[data-key="1"] .cmp-check'));
+    assert.equal(panel.node.querySelector('tr[data-key="2"] .cmp-check'), null);
+    assert.ok(panel.node.querySelector('tr[data-key="2"] [data-act="current"]'));
+    assert.ok(panel.node.querySelector('tr[data-key="1"] .md-current'));
+    assert.equal(panel.node.querySelector('tr[data-key="1"] td.num').textContent, '0.612', 'the result of the model has its own column');
   } finally {
     globalThis.fetch = real;
     panel.node.remove();
@@ -444,7 +446,7 @@ test('#1105: a model that cannot predict has no pre-annotate, evaluate or TTA bu
       assert.ok(fine.querySelector(`[data-act="${act}"]`), act);
     }
     assert.match(blocked.textContent, /Cannot predict here/);
-    assert.equal(blocked.querySelector('[data-act="current"]').disabled, true, 'a model that cannot predict cannot lead');
+    assert.equal(panel.node.querySelector('tr[data-key="1"] [data-act="current"]').disabled, true, 'a model that cannot predict cannot lead');
     assert.doesNotMatch(fine.textContent, /Cannot predict here/);
   } finally {
     globalThis.fetch = real;

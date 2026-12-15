@@ -265,10 +265,10 @@ function roundsTable(fm, list) {
   const columns = [
     { key: 'number', label: '#', numeric: true, value: (r) => r.number },
     { key: 'when', label: t('al.col_when'), value: (r) => String(r.created || ''), cell: (r) => dateCell(r.created) },
-    { key: 'choice', label: t('al.col_choice'), cell: choiceText },
-    { key: 'model', label: t('al.col_model'), cell: (r) => (r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—') },
+    { key: 'choice', label: t('al.col_choice'), secondary: true, cell: choiceText },
+    { key: 'model', label: t('al.col_model'), secondary: true, cell: (r) => (r.model != null ? `m${r.model} · ${metricText(r.metric, r.value)}` : '—') },
     { key: 'annotated', label: t('al.col_annotated'), numeric: true, value: (r) => r.annotated, cell: (r) => `${num(r.annotated)} / ${num(r.size)}` },
-    { key: 'after', label: t('al.col_after'), cell: afterCell },
+    { key: 'after', label: t('al.col_after'), secondary: true, cell: afterCell },
     { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')),
       cell: (r) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open')) },
   ];

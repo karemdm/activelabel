@@ -1,0 +1,97 @@
+// @ts-check
+/* The saved models of the Models step as the table of the collections (#1433): one row of 44 px per model with its
+ * name, kind, architecture, result, size, date, whether it is the current one and a menu; the facts, the note, the
+ * actions and the evaluation unfold under the row. */
+import { compareCheck } from './compare.js';
+import { metricName } from './names.js';
+import { isOwn } from './own_model.js';
+import { dataTable, dateCell } from '../shell/data_table.js';
+import { menuButton } from '../shell/dialogs.js';
+import { el, icon } from '../shell/dom.js';
+import { fmtBytes, fmtMetric, t } from '../shell/i18n.js';
+
+const isPublic = (m) => m.source === 'public';
+/** The value of a model's own metric on the validation images (null when it has none). */
+const valueOf = (m) => {
+  const v = ((m.results || {}).val || {})[m.metric];
+  return typeof v === 'number' ? v : null;
+};
+const testOf = (m) => {
+  const v = ((m.results || {}).test || {})[m.metric];
+  return typeof v === 'number' ? v : null;
+};
+
+/**
+ * The kind of a model as a chip (#867): trained here, public or own.
+ * @param {object} m The model.
+ * @returns {HTMLElement} The chip.
+ */
+export function kindChip(m) {
+  const kind = isOwn(m) ? 'own' : isPublic(m) ? 'public' : 'trained';
+  return el('span', { class: `md-kind kind-${kind}`, 'data-kind': kind }, t(`md.${kind}_badge`));
+}
+
+/** The name cell: the unfold button and "m3" (a star for the current model). */
+function nameCell(m, env) {
+  const open = env.open.has(m.number);
+  return el('span', { class: 'md-name' },
+    el('button', { type: 'button', class: 'icon-btn small md-toggle', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `model-${m.number}`,
+      'aria-label': `${open ? t('ds.hide_details') : t('ds.show_details')}: m${m.number}`, title: open ? t('ds.hide_details') : t('ds.show_details'),
+      onclick: () => env.toggle(m.number) }, icon('chevron', 16)),
+    el('strong', null, `m${m.number}`));
+}
+
+/** The current model's badge, or the button that makes a model the current one. */
+function currentCell(m, env) {
+  if (m.current) return el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'));
+  return el('button', { type: 'button', class: 'btn small', 'data-act': 'current', disabled: m.can_predict === false, title: m.can_predict === false ? t('md.cannot_predict') : null,
+    onclick: () => env.makeCurrent(m) }, t('md.make_current'));
+}
+
+/** The menu of a row: Delete (a model being exported cannot be deleted yet). */
+function rowMenu(m, env) {
+  return menuButton('more', t('md.delete_aria', { n: m.number }), () => [
+    ...(m.current || m.can_predict === false ? [] : [{ label: t('md.make_current'), onclick: () => env.makeCurrent(m) }, { separator: true }]),
+    env.busy(m) ? { label: t('md.delete'), disabled: true } : { label: t('md.delete'), onclick: () => env.remove(m) },
+  ], 'md-menu');
+}
+
+/**
+ * The table of the models.
+ * @param {object} fm The step (`chosen`).
+ * @param {object[]} models The models, as GET /models gives them.
+ * @param {object} env What the step gives the table.
+ * @param {Set<number>} env.open The models unfolded.
+ * @param {{key: string, dir: 'ascending'|'descending'}|null} env.sort The sorted column.
+ * @param {(m: object) => string} env.arch The architecture of a model, by its name.
+ * @param {(m: object) => Node} env.detail What a model unfolds.
+ * @param {(m: object) => boolean} env.busy Whether a model is being exported.
+ * @param {(number: number) => void} env.toggle Unfolds or folds a model.
+ * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} env.onSort Called when a head is clicked.
+ * @param {(number: number, on: boolean) => void} env.choose Chooses a model for the comparison, or leaves it out.
+ * @param {(m: object) => void} env.makeCurrent Makes a model the current one.
+ * @param {(m: object) => void} env.remove Deletes a model (after asking).
+ * @returns {HTMLElement} The table in its scrolling box.
+ */
+export function modelsTable(fm, models, env) {
+  /** @type {import('../shell/data_table.js').Column[]} */
+  const columns = [
+    { key: 'cmp', label: el('span', { class: 'sr-only' }, t('cmp.bar')),
+      cell: (m) => (isPublic(m) || isOwn(m) ? null : compareCheck({ id: `model-${m.number}-cmp`, label: `m${m.number}`, checked: fm.chosen.has(m.number), onChange: (on) => env.choose(m.number, on) })) },
+    { key: 'number', label: t('md.col_model'), value: (m) => m.number, cell: (m) => nameCell(m, env) },
+    { key: 'kind', label: t('md.col_kind'), secondary: true, cell: kindChip },
+    { key: 'arch', label: t('md.col_arch'), value: env.arch, cell: (m) => el('span', { class: 'md-arch-cell', title: env.arch(m) }, env.arch(m)) },
+    { key: 'metric', label: t('md.col_result'), numeric: true, value: valueOf,
+      cell: (m) => (valueOf(m) == null ? '—' : el('span', { title: metricName(m.metric) }, fmtMetric(valueOf(m)))) },
+    { key: 'test', label: t('md.col_test'), numeric: true, secondary: true, value: testOf, cell: (m) => (testOf(m) == null ? '—' : fmtMetric(testOf(m))) },
+    { key: 'size', label: t('md.col_size'), numeric: true, secondary: true, value: (m) => m.size || 0, cell: (m) => fmtBytes(m.size || 0) },
+    { key: 'created', label: t('md.col_created'), secondary: true, value: (m) => String(m.created || ''), cell: (m) => dateCell(m.created) },
+    { key: 'current', label: t('md.col_current'), cell: (m) => currentCell(m, env) },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('md.col_actions')), cell: (m) => rowMenu(m, env) },
+  ];
+  return dataTable({
+    columns, rows: models, sort: env.sort, onSort: env.onSort, rowKey: (m) => String(m.number), caption: t('md.caption'), className: 'models-table',
+    rowClass: (m) => (m.current ? 'is-current' : ''),
+    rowDetail: (m) => (env.open.has(m.number) ? env.detail(m) : null),
+  });
+}
