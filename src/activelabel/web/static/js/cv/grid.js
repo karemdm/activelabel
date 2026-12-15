@@ -7,7 +7,7 @@ import { el, fill, icon } from '../shell/dom.js';
 import { nf2, nf4, nfExact, num, parseNumber, t, tn, tr } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
 import { findingIcon } from './thumb_finding.js';
-import { classChipClass, classColour } from './viewer_labels.js';
+import { classColour } from './class_colors.js';
 
 const SIZES = [60, 120, 240];
 
@@ -183,14 +183,17 @@ function columnsOf(list) {
  * The objects of an image on its gallery card (#863): a dot in the colour of each class it has (classification) and
  * how many labels it has.
  * @param {*} img The image.
- * @param {string[]} classes The classes of the project, for the colours.
+ * @param {{classes: string[], class_colors: Record<string, string>}} project The classes of the project and their colours.
  * @returns {HTMLElement|null} The line, or null for an image without labels.
  */
-function infoLine(img, classes) {
+function infoLine(img, project) {
   const names = img.classes || [];
   if (!img.labels && !names.length) return null;
   return el('span', { class: 'thumb-info' },
-    ...names.map((c) => el('span', { class: `gf-dot ${classChipClass(classes, c)}`.trim(), style: `background:${classColour(classes, c)}`, title: c, 'aria-hidden': 'true' })),
+    ...names.map((c) => {
+      const { color, dashed } = classColour(project, c);
+      return el('span', { class: `gf-dot${dashed ? ' is-repeat' : ''}`, style: `background:${color}`, title: c, 'aria-hidden': 'true' });
+    }),
     names.length ? el('span', { class: 'sr-only' }, names.join(', ')) : null,
     img.labels ? el('span', { class: 'thumb-count' }, tn('gal.labels_n', img.labels, { n: num(img.labels) })) : null);
 }
@@ -202,16 +205,16 @@ function infoLine(img, classes) {
  * every card shows an editable value for each (#619); `onValue()` is called after one is saved; `onLoad(total,
  * facets)` after a page is drawn, with the number of images of the filter and its facets when the query asks (#863);
  * `decorate(card, image)` after each card is in the grid (the gallery draws the labels over it). Given the classes of
- * the project (the gallery), a card also shows its labels and a flag when it has a curation issue (#863).
+ * the project (the gallery) and the colour each was given (`colors`), a card also shows its labels and a flag when it has a curation issue (#863).
  * @param {{projectId: number, query: function(): object, selectable?: boolean, onSelect?: function(*): void,
  *   onOpen?: function(object[], number, object): void, targets?: (function(): string[])|null,
  *   onValue?: function(): void, onLoad?: function(number, *): void, decorate?: function(HTMLElement, *): void,
- *   classes?: (function(): string[])|null}} options
+ *   classes?: (function(): string[])|null, colors?: (function(): Record<string, string>)|null}} options
  *   What the grid shows and tells.
  * @returns {*} The grid: its `node`, `selected`, `reload` and the other handles.
  */
-export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null }) {
-  const fm = { projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes };
+export function imageGrid({ projectId, query, selectable = false, onSelect, onOpen, targets = null, onValue, onLoad, decorate, classes = null, colors = null }) {
+  const fm = { projectId, query, selectable, onSelect, onOpen, targets, onValue, onLoad, decorate, classes, colors };
   fm.showAtFn = (...args) => showAt(fm, ...args);
   fm.allIdsFn = () => allIds(fm);
   fm.setSelectedFn = (ids) => setSelected(fm, ids);
@@ -322,7 +325,7 @@ function card(fm, img, index) {
     box,
     el('div', { class: 'thumb-meta' },
       el('span', { class: 'thumb-name', title: img.name }, img.name),
-      fm.classes ? infoLine(img, fm.classes() || []) : null,
+      fm.classes ? infoLine(img, { classes: fm.classes() || [], class_colors: fm.colors ? fm.colors() : {} }) : null,
       valueLine(fm.projectId, img, fm.targets && fm.targets(), fm.onValue),
       !fm.classes && (img.issues || []).length
         ? el('span', { class: 'thumb-tags' }, ...img.issues.map((i) => el('span', { class: `tag tag-${i}`, title: tr(`issue.${i}.help`, '') }, issueTag(i))))

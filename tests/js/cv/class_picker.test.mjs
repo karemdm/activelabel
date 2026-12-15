@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { classColor, createClassPicker, filterClasses, readRecent, rememberClass, RECENT_MAX } = await import('../../../src/activelabel/web/static/js/cv/class_picker.js');
+const { createClassPicker, filterClasses, readRecent, rememberClass, RECENT_MAX } = await import('../../../src/activelabel/web/static/js/cv/class_picker.js');
 
 setMessages({
   'picker.search': 'Search class', 'picker.label': 'Classes', 'picker.recent': 'Recent classes', 'picker.none': 'No class matches.',
@@ -30,10 +30,10 @@ const make = (classes, extra = {}) => {
 };
 const many = Array.from({ length: 14 }, (_, i) => `class ${i + 1}`);
 
-test('the colour of a class follows the palette, the dark variant is for the canvas, and the 13th is dashed', () => {
-  assert.deepEqual(classColor(0), { color: 'var(--cat-1)', dashed: false });
-  assert.deepEqual(classColor(11, true), { color: 'var(--cat-12-dark)', dashed: false });
-  assert.deepEqual(classColor(12), { color: 'var(--cat-1)', dashed: true });
+test('the chips use the colour the project gave a class, the dark variant on the canvas', () => {
+  const { picker } = make(['a', 'b'], { colors: { a: '#aabbcc', b: 'cat-7' }, dark: true });
+  const chips = [...picker.element.querySelectorAll('.picker-list .picker-chip')].map((c) => c.getAttribute('style'));
+  assert.deepEqual(chips, ['--c: #aabbcc', '--c: var(--cat-7-dark)']);
 });
 
 test('filtering ignores case and accents and puts the names that start with the text first', () => {

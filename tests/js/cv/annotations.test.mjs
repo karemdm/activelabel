@@ -332,7 +332,7 @@ test('the class bars of the summary take each class\'s colour, and the next step
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 40));
     const fills = [...panel.node.querySelectorAll('.class-bars .bar-fill')].map((f) => f.getAttribute('style'));
-    assert.deepEqual(fills, ['width:100%;background:var(--cls-2)', 'width:25%;background:var(--cls-1)', 'width:0%;background:var(--cls-none)']);
+    assert.deepEqual(fills, ['width:100%;background:var(--cat-2)', 'width:25%;background:var(--cat-1)', 'width:0%;background:var(--cls-none)']);
     const bars = panel.node.querySelector('.class-bars');
     const next = panel.node.querySelector('[data-act="next-step"]');
     assert.ok(bars.compareDocumentPosition(next) & window.Node.DOCUMENT_POSITION_FOLLOWING);

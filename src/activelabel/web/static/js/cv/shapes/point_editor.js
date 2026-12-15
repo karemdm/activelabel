@@ -11,7 +11,7 @@
  * of a pose is in point_geometry.js. Below 768 px the points are read only, with a notice. */
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
-import { classColor } from '../class_picker.js';
+import { classColour } from '../class_colors.js';
 import { withClass } from './box_geometry.js';
 import { HIDDEN, VISIBLE, isLabeled, isPose, nextMissing, nudgePoint, skeletonLines, withNewPose, withPoint, withPoseCopy, withVisibility, withoutPoint, withoutPose } from './point_geometry.js';
 import { change, flush, NARROW, NUDGE_WAIT } from './shape_editor.js';
@@ -67,7 +67,7 @@ function render(s) {
   s.labels.forEach((lb, place) => {
     if (!isPose(lb)) return;
     const { dim = false } = s.look(lb, place);
-    const { color } = classColor(Math.max(0, s.classes.indexOf(lb.label)), true);
+    const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
     const state = `${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}`;
     drawing.append(...skeletonLines(lb, s.skeleton).map((bone) => lineElement(place, bone, `shape-bone${state}`, color)));
     lb.keypoints.forEach((p, index) => {
@@ -414,7 +414,8 @@ function listen(s) {
  * wires either one the same way.
  * @param {object} o What it draws on and what it tells.
  * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
- * @param {string[]} o.classes The project's classes (their order gives the colours).
+ * @param {string[]} o.classes The project's classes (their order gives the colours of those without one of their own).
+ * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the colour each class was given).
  * @param {string[]} [o.names] The project's point names, in the order of a pose.
  * @param {number[][]} [o.skeleton] The project's skeleton, as pairs of point places.
  * @param {(labels: object[], key: string|null) => void} o.onChange Told each finished change, with the new labels and
@@ -432,9 +433,9 @@ function listen(s) {
  * }} The editor: `notice` and `status` (to place over the canvas) and its commands; those that act on the selection
  *   say whether they did anything.
  */
-export function createPointEditor({ canvas, classes, names = [], skeleton = [], onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null }) {
+export function createPointEditor({ canvas, classes, colors = () => ({}), names = [], skeleton = [], onChange, onSelect = () => {}, look = () => ({}), currentClass = () => null }) {
   const s = {
-    canvas, classes, names, skeleton, onChange, onSelect, look, currentClass, tool: 'select', labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
+    canvas, classes, colors, names, skeleton, onChange, onSelect, look, currentClass, tool: 'select', labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
     selected: /** @type {number|null} */ (null), point: /** @type {number|null} */ (null), cursor: 0, restoring: false, editable: true, pending: /** @type {any} */ (null), drag: /** @type {any} */ (null), down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
     status: el('p', { class: 'shape-status', role: 'status', 'aria-live': 'polite', hidden: true }),

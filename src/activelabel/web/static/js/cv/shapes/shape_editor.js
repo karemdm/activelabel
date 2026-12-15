@@ -10,7 +10,7 @@
  * of the current class (shape_draw.js), which is selected at once; Esc lets a box in progress go. */
 import { el, fill } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
-import { classColor } from '../class_picker.js';
+import { classColour } from '../class_colors.js';
 import { handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
 import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';
@@ -45,7 +45,7 @@ const boxStyle = (box, color) => `left:${box[0] * 100}%;top:${box[1] * 100}%;wid
 function boxElement(s, place) {
   const lb = s.labels[place];
   const { tag, dim = false } = s.look(lb, place);
-  const { color } = classColor(Math.max(0, s.classes.indexOf(lb.label)), true);
+  const { color } = classColour({ classes: s.classes, class_colors: s.colors() }, lb.label, true);
   const selected = place === s.selected;
   const cls = `shape-box${isPrediction(lb) ? ' is-prediction' : ''}${dim ? ' is-dim' : ''}${selected ? ' is-selected' : ''}`;
   const props = { class: cls, style: boxStyle(lb.bbox, color), 'data-place': String(place) };
@@ -349,7 +349,8 @@ function listen(s) {
  * Makes the shape layer of a canvas.
  * @param {object} o What it draws on and what it tells.
  * @param {{element: HTMLElement, layer: (name: string) => HTMLElement|undefined}} o.canvas The canvas.
- * @param {string[]} o.classes The project's classes (their order gives the colours; the list may grow).
+ * @param {string[]} o.classes The project's classes (their order gives the colours of those without one of their own; the list may grow).
+ * @param {() => Record<string, string>} [o.colors] The project's `class_colors` now (the colour each class was given).
  * @param {(labels: import('./box_geometry.js').ShapeLabel[], key: string|null) => void} o.onChange Told each finished
  *   change, with the new labels and the image they belong to.
  * @param {(place: number|null) => void} [o.onSelect] Told when the selection changes.
@@ -364,9 +365,9 @@ function listen(s) {
  * }} The editor: `notice` (to place over the canvas, shown when read only) and its commands; the commands that act
  *   on the selection say whether they did anything.
  */
-export function createShapeEditor({ canvas, classes, onChange, onSelect = () => {}, look = (lb) => ({ tag: lb.label }), currentClass = () => null }) {
+export function createShapeEditor({ canvas, classes, colors = () => ({}), onChange, onSelect = () => {}, look = (lb) => ({ tag: lb.label }), currentClass = () => null }) {
   const s = {
-    canvas, classes, onChange, onSelect, look, currentClass, tool: 'select', drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
+    canvas, classes, colors, onChange, onSelect, look, currentClass, tool: 'select', drawer: /** @type {any} */ (null), labels: /** @type {any[]} */ ([]), key: /** @type {string|null} */ (null), size: null,
     selected: /** @type {number|null} */ (null), editable: true, pending: /** @type {any} */ (null), drag: null, down: null,
     notice: el('p', { class: 'shape-notice', role: 'status', hidden: true }, t('shapes.read_only')),
   };

@@ -8,7 +8,7 @@
 import { barList, SHOWN } from './distributions.js';
 import { FOLD_COLOURS, issueName, ISSUES, partName } from './names.js';
 import { isOwn } from './own_model.js';
-import { classColour } from './viewer_labels.js';
+import { classColour } from './class_colors.js';
 import { el, icon } from '../shell/dom.js';
 import { fmtDateTime, fmtMetric, nf1, num, t, tn, tr } from '../shell/i18n.js';
 import { isActiveJob } from '../shell/poll.js';
@@ -82,7 +82,7 @@ export function classBars(s, project) {
   const classes = s.classes || [];
   if (project.task === 'regression' || !classes.length) return null;
   const unit = project.task === 'classification' ? 'images' : 'objects';
-  const rows = classes.slice(0, SHOWN).map((c) => ({ label: c.name, value: c[unit] || 0, colour: classColour(project.classes, c.name) }));
+  const rows = classes.slice(0, SHOWN).map((c) => ({ label: c.name, value: c[unit] || 0, colour: classColour(project, c.name).color }));
   const more = classes.length - rows.length;
   return el('figure', { class: 'ov-bars' },
     el('figcaption', null, el('strong', null, t(`ovc.by_class_${unit}`))),

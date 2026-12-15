@@ -6,7 +6,7 @@
  * `set...` functions; pages/annotator_review.js wires them. */
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
-import { classColor } from './class_picker.js';
+import { classColour } from './class_colors.js';
 import { isAbove } from './review_queue.js';
 
 /** A score as people read it (two decimals). */
@@ -79,7 +79,7 @@ export function decisionBar(o) {
  *   onReject: (place: number) => void}} o The picker element and what a row and its buttons do (a place is the place
  *   of the label in the image).
  * @returns {{element: HTMLElement, render: (labels: import('./review_queue.js').ReviewLabel[], classes: string[],
- *   threshold: number, selected: number|null) => void, setChanging: (on: boolean) => void,
+ *   threshold: number, selected: number|null, colors?: Record<string, string>) => void, setChanging: (on: boolean) => void,
  *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates.
  */
 export function predictionsPanel(o) {
@@ -91,11 +91,11 @@ export function predictionsPanel(o) {
     el('h2', { class: 'review-title' }, t('review.predictions')), list, empty, picker, info);
   return {
     element,
-    render(labels, classes, threshold, selected) {
+    render(labels, classes, threshold, selected, colors = {}) {
       empty.hidden = labels.length > 0;
       fill(list, ...labels.map((lb, i) => {
         const waiting = lb.score != null || lb.model != null;
-        const { color } = classColor(Math.max(0, classes.indexOf(lb.label)), true);
+        const { color } = classColour({ classes, class_colors: colors }, lb.label, true);
         const low = waiting && !isAbove({ score: lb.score ?? null }, threshold);
         return el('li', { class: `review-row${i === selected ? ' is-selected' : ''}${low ? ' is-low' : ''}${waiting ? '' : ' is-accepted'}` },
           el('button', { type: 'button', class: 'review-row-main', 'aria-pressed': String(i === selected), onclick: () => o.onSelect(i === selected ? null : i) },

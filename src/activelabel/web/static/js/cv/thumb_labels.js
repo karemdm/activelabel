@@ -110,7 +110,7 @@ async function draw(fm, li) {
   if (!shapes) {
     try {
       const data = await api('GET', `/projects/${fm.o.projectId}/images/${img.id}/labels`);
-      shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes);
+      shapes = shapesOf(data.labels, data.classes, data.keypoints, data.attributes, data.class_colors);
     } catch (err) {
       return;   // the thumbnail stays as it is; the image window says why when it is opened
     }

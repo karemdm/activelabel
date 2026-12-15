@@ -1,26 +1,33 @@
 // @ts-check
-/* The colour of a class in the project settings (#1391): the one it was given (a slot of the palette of 12 or a custom
- * #rrggbb, kept in the project's `class_colors`) or the palette colour of its place in the list; and the small
- * popover that picks one (the 12 slots and a custom colour). */
-import { PALETTE, classColor } from './class_picker.js';
+/* The colour of a class (#1391, #1503): the one it was given in the project settings (a slot of the palette of 12 or a
+ * custom #rrggbb, kept in the project's `class_colors`) or the palette colour of its place in the list, the same on
+ * every screen; and the small popover that picks one (the 12 slots and a custom colour). */
 import { el } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
 
+/** The palette has this many colours (--cat-1..12); the next class repeats the first one with a dashed chip. */
+export const PALETTE = 12;
 const HEX = /^#[0-9a-f]{6}$/i;
+const NEUTRAL = 'var(--cls-none)';   // a class the project does not list
 
 /**
- * The CSS colour of a class.
- * @param {Record<string, string>} colors The project's `class_colors` (may be empty or missing).
+ * The CSS colour of a class on every screen (#1503): the one it was given in the settings, else the palette colour of
+ * its place in the class list.
+ * @param {{classes?: string[], class_colors?: Record<string, string>} | null | undefined} project The project (its
+ *   class list and `class_colors`; both may be missing).
  * @param {string} name The class.
- * @param {number} index Its place in the project's class list.
- * @returns {{color: string, dashed: boolean}} A CSS colour; `dashed` only for a class from the 13th on that has no colour of its own.
+ * @param {boolean} [dark] The variant for a dark ground (the annotation canvas and the shapes over a photo), in both themes.
+ * @returns {{color: string, dashed: boolean}} A CSS colour; `dashed` only for a class from the 13th on that has no
+ *   colour of its own, so two classes never look identical in a legend. A class not in the list is neutral.
  */
-export function colorOfClass(colors, name, index) {
-  const own = (colors || {})[name];
+export function classColour(project, name, dark = false) {
+  const own = ((project && project.class_colors) || {})[name];
   if (own && HEX.test(own)) return { color: own, dashed: false };
   const slot = own && /^cat-(\d+)$/.exec(own);
-  if (slot && +slot[1] >= 1 && +slot[1] <= PALETTE) return { color: `var(--cat-${slot[1]})`, dashed: false };
-  return classColor(index);
+  if (slot && +slot[1] >= 1 && +slot[1] <= PALETTE) return { color: `var(--cat-${slot[1]}${dark ? '-dark' : ''})`, dashed: false };
+  const index = ((project && project.classes) || []).indexOf(name);
+  if (index < 0) return { color: NEUTRAL, dashed: false };
+  return { color: `var(--cat-${(index % PALETTE) + 1}${dark ? '-dark' : ''})`, dashed: index >= PALETTE };
 }
 
 /**

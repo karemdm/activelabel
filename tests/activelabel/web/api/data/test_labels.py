@@ -64,6 +64,7 @@ def test_get_without_labels_and_with_labels(tmp_path):
     assert empty.json() == {
         "labels": [],
         "classes": ["cat", "dog"],
+        "class_colors": {},
         "keypoints": {"names": [], "flip_pairs": None, "skeleton": []},
         "attributes": [],
         "revision": edit.revision([]),
