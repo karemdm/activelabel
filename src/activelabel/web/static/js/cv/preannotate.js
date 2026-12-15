@@ -3,9 +3,10 @@
  * result. */
 import { deviceName, metricName } from './names.js';
 import { api } from '../shell/api.js';
-import { confirmDialog } from '../shell/dialogs.js';
+import { dataTable, dateCell } from '../shell/data_table.js';
+import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtDateTime, fmtMetric, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
+import { fmtMetric, nf3, nf4, num, t, tn, tr } from '../shell/i18n.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { blockedState } from '../shell/widgets.js';
@@ -525,18 +526,21 @@ function historyBlock(fm) {
   };
   return el('details', { class: 'pre-section pre-history' },
     el('summary', null, t('pre.history', { n: num(runs.length) })),
-    el('div', { class: 'tr-table-wrap' }, el('table', { class: 'tr-table pre-table' },
-      el('thead', null, el('tr', null, ...['#', t('pre.model'), t('pre.task'), t('pre.settings_col'), t('pre.outcome'), t('pre.when'), ''].map((h) => el('th', { scope: 'col' }, h)))),
-      el('tbody', null, ...runs.map((r) => el('tr', null,
-        el('th', { scope: 'row' }, String(r.number)),
-        el('td', null, `m${r.model} · ${r.model_label || ''}`),
-        el('td', null, `${r.task_name || r.task} · ${t(r.scope === 'unlabeled' ? tk(fm, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}`),
-        el('td', null, runSettings(fm, r)),
-        el('td', { class: r.status === 'failed' ? 'pre-fail' : null }, status(r)),
-        el('td', null, fmtDateTime(r.finished || r.created)),
-        el('td', null, (fm.data.models || []).some((m) => m.number === r.model && m.supported)
-          ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('pre.repeat_aria', { n: r.number }), onclick: () => repeatRun(fm, r) }, t('pre.repeat'))
-          : null)))))));
+    dataTable({
+      rows: runs, caption: t('pre.history', { n: num(runs.length) }), className: 'pre-table', rowKey: (r) => String(r.number), sort: { key: 'number', dir: 'descending' },
+      columns: [
+        { key: 'number', label: '#', numeric: true, value: (r) => r.number },
+        { key: 'model', label: t('pre.model'), secondary: true, cell: (r) => `m${r.model} · ${r.model_label || ''}` },
+        { key: 'task', label: t('pre.task'), secondary: true, cell: (r) => `${r.task_name || r.task} · ${t(r.scope === 'unlabeled' ? tk(fm, 'pre.scope_unlabeled') : 'pre.scope_unreviewed')}` },
+        { key: 'settings', label: t('pre.settings_col'), secondary: true, cell: (r) => el('span', { class: 'pre-wrap' }, runSettings(fm, r)) },
+        { key: 'outcome', label: t('pre.outcome'), cell: (r) => el('span', { class: `pre-wrap${r.status === 'failed' ? ' pre-fail' : ''}` }, status(r)) },
+        { key: 'when', label: t('pre.when'), secondary: true, cell: (r) => dateCell(r.finished || r.created) },
+        { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('pre.actions')),
+          cell: (r) => ((fm.data.models || []).some((m) => m.number === r.model && m.supported)
+            ? menuButton('more', t('pre.repeat_aria', { n: r.number }), () => [{ label: t('pre.repeat'), onclick: () => repeatRun(fm, r) }])
+            : null) },
+      ],
+    }));
 }
 function draw(fm, force = false) {
   if (!fm.data) { fill(fm.node, el('p', { class: 'muted' }, t('common.loading'))); return; }

@@ -10,6 +10,8 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { allTags, filterRuns, runStats, runsTable } = await import('../../../src/activelabel/web/static/js/cv/runs_table.js');
 
 setMessages({ 'rt.run': 'Run', 'rt.name': 'Name', 'rt.details_of': 'Details of {n}', 'run.name': 'run-{n}' }, 'en');
+/** What the step gives the table besides the runs. */
+const PARTS = { foldNote: () => null, saved: () => null, menu: () => document.createElement('span'), notes: () => null };
 const RUNS = [
   { number: 1, name: 'baseline', tags: ['yolo', 'small'], note: 'first try', status: 'done', best: { value: 0.61 } },
   { number: 2, name: '', tags: ['yolo'], note: '', status: 'failed', best: null },
@@ -33,19 +35,18 @@ test('#866: the runs table shows name and tags, sorts by the best result and ope
     runs: RUNS, sort: { key: 'best', dir: 'descending' }, onSort: () => {}, chosen, comparable: (r) => r.status === 'done',
     onChoose: (n, on) => (on ? chosen.add(n) : chosen.delete(n)), onOpen: (n) => opened.push(n),
     status: (r) => r.status, modelText: () => 'YOLO', metricLabel: 'mAP', fmtVal: (v) => v.toFixed(2),
-    durationMs: () => 60000, fmtDuration: () => '1m',
+    durationMs: () => 60000, fmtDuration: () => '1m', ...PARTS,
   });
   assert.deepEqual([...table.querySelectorAll('tbody tr')].map((tr) => tr.dataset.key), ['3', '1', '2']);
   assert.ok(table.querySelector('tr[data-key="3"]').classList.contains('is-chosen'));
   assert.ok(table.querySelector('tr[data-key="3"] .dt-best'));
   assert.deepEqual([...table.querySelectorAll('tr[data-key="1"] .chip')].map((c) => c.textContent), ['yolo', 'small']);
   assert.equal(table.querySelector('tr[data-key="2"] input[type="checkbox"]'), null);   // a failed run is not compared
-  table.querySelector('tr[data-key="1"] [data-act="open"]').click();
   table.querySelector('tr[data-key="3"] [data-act="detail"]').click();
-  assert.deepEqual(opened, [1, 3]);
+  assert.deepEqual(opened, [3]);
   const mixed = runsTable({
     runs: RUNS, sort: null, onSort: () => {}, chosen, comparable: () => false, onChoose: () => {}, onOpen: () => {},
-    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String,
+    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String, ...PARTS,
   });
   assert.equal(mixed.querySelector('.dt-best'), null);   // different metrics do not rank
 });
@@ -65,7 +66,7 @@ test('#866: the stats strip counts the runs, the time trained and the best resul
 test('#866: a compared run shows the colour of its curves beside its checkbox', () => {
   const table = runsTable({
     runs: RUNS, sort: null, onSort: () => {}, chosen: new Set([3, 1]), comparable: (r) => r.status === 'done', onChoose: () => {}, onOpen: () => {},
-    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String,
+    status: (r) => r.status, modelText: () => '', metricLabel: '', fmtVal: String, durationMs: () => null, fmtDuration: String, ...PARTS,
     colorOf: (n) => ({ 3: 'r1', 1: 'r2' }[n] || null),
   });
   assert.ok(table.querySelector('tr[data-key="3"] .rt-cmp .tr-swatch.r1'));

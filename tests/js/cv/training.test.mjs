@@ -8,7 +8,6 @@ for (const [name, value] of Object.entries({
 })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-window.localStorage.setItem('al-runs-view', 'cards');   // these tests read the cards; the table has its own (#866)
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
@@ -45,6 +44,18 @@ async function withApi(fn) {
   } finally {
     globalThis.fetch = real;
   }
+}
+
+/** Opens the menu of a run's row. */
+const openMenu = (panel, n) => panel.node.querySelector(`tr[data-key="${n}"] .menu-wrap > button`).click();
+/** The item of the open menu of a run's row with this label. */
+const menuItem = (panel, n, label) => [...panel.node.querySelectorAll(`tr[data-key="${n}"] .menu-item`)].find((b) => b.querySelector('.menu-label').textContent === label);
+/** The labels of the menu of a run's row (it opens and closes it). */
+function menuLabels(panel, n) {
+  openMenu(panel, n);
+  const labels = [...panel.node.querySelectorAll(`tr[data-key="${n}"] .menu-item .menu-label`)].map((x) => x.textContent);
+  openMenu(panel, n);
+  return labels;
 }
 
 const ctx = { project: { id: 5, task: 'detection', classes: ['a'] }, jobs: [], panels: {}, watchers: [], weightless: new Set() };
@@ -198,11 +209,11 @@ test('a failed run says why and warns in the interface language, and offers Resu
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
-  const failed = panel.node.querySelector('#run-2');
+  const failed = panel.node.querySelector('tr[data-detail="2"]');
   assert.equal(failed.querySelector('.tr-fail').textContent, 'The training stopped with an error.');
   assert.deepEqual([...failed.querySelectorAll('.tr-warnings li')].map((li) => li.textContent), ['Batch 16 → 8.', 'old text']);
-  assert.equal(failed.querySelector('[data-act="resume"]').textContent, 'Resume');
-  assert.equal(panel.node.querySelector('#run-1 [data-act="resume"]'), null);  // a grid resumes later
+  assert.ok(menuLabels(panel, 2).includes('Resume'));
+  assert.ok(!menuLabels(panel, 1).includes('Resume'));  // a grid resumes later
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
 });
@@ -224,11 +235,11 @@ test('a finished run with quality alerts shows a badge on the card and the list 
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
-  const badge = panel.node.querySelector('#run-3 .tr-badge.alert');
+  const badge = panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert');
   assert.equal(badge.textContent, '2 quality alerts');
   assert.match(badge.title, /Class car was never found\./);
-  assert.equal(panel.node.querySelector('#run-2 .tr-badge.alert'), null);
-  assert.equal(panel.node.querySelector('#run-1 .tr-badge.alert'), null);  // only a finished run has them
+  assert.equal(panel.node.querySelector('tr[data-detail="2"] .tr-badge.alert'), null);
+  assert.equal(panel.node.querySelector('tr[data-detail="1"] .tr-badge.alert'), null);  // only a finished run has them
   ANSWERS['/api/projects/5/runs'] = { runs: [] };
   panel.node.remove();
 });
@@ -247,7 +258,7 @@ test('#341: the alerts badge of a card is a button that opens the details of tha
   await withApi(async () => {
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    const badge = panel.node.querySelector('#run-3 .tr-badge.alert');
+    const badge = panel.node.querySelector('tr[data-detail="3"] .tr-badge.alert');
     assert.equal(badge.tagName, 'BUTTON');
     badge.click();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -280,9 +291,9 @@ test('Repeat opens the new-run dialog filled with the configuration of the run (
     await withApi(async () => {
       panel.mount();
       await new Promise((resolve) => setTimeout(resolve, 50));
-      const again = panel.node.querySelector('#run-3 [data-act="again"]');
-      assert.equal(again.textContent, 'Repeat');
-      again.click();
+      assert.ok(menuLabels(panel, 3).includes('Repeat'));
+      openMenu(panel, 3);
+      menuItem(panel, 3, 'Repeat').click();
       await new Promise((resolve) => setTimeout(resolve, 80));
     });
     const dialog = document.querySelector('dialog[open]');
@@ -321,9 +332,9 @@ test('#336: only the newest finished run not saved yet fills "Save as model"; wi
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
   const primaries = [...panel.node.querySelectorAll('.btn.primary')];
-  assert.deepEqual(primaries.map((b) => b.closest('li') && b.closest('li').id), ['run-3']);
-  assert.equal(panel.node.querySelector('#run-2 [data-act="save"]').classList.contains('primary'), false);
-  assert.equal(panel.node.querySelector('#run-1 [data-act="resume"]').classList.contains('primary'), false);
+  assert.deepEqual(primaries.map((b) => b.closest('tr') && b.closest('tr').dataset.key), ['3']);
+  assert.equal(panel.node.querySelector('tr[data-key="2"] [data-act="save"]').classList.contains('primary'), false);
+  assert.ok(menuLabels(panel, 1).includes('Resume'));
   assert.equal(panel.node.querySelector('#tr-new').classList.contains('primary'), false);
   ANSWERS['/api/projects/5/runs'] = { runs: [done(3, { model_number: 1 })] };
   await withApi(async () => {
@@ -436,8 +447,8 @@ test('a grid that compared models names them in the ranking, marks a partial res
   await withApi(async () => {
     panel.mount();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.match(panel.node.querySelector('#run-4 .tr-model').textContent, /3/);
-    const open = panel.node.querySelector('#run-4 [data-act="detail"]');
+    assert.match(panel.node.querySelector('tr[data-key="4"]').textContent, /3/);
+    const open = panel.node.querySelector('tr[data-key="4"] [data-act="detail"]');
     open.click();
     await new Promise((resolve) => setTimeout(resolve, 80));
   });
@@ -454,8 +465,7 @@ test('a grid that compared models names them in the ranking, marks a partial res
   panel.node.remove();
 });
 
-test('#866: the runs show as a table by default, filtered by tag, with the CSV of the runs', async () => {
-  window.localStorage.setItem('al-runs-view', 'table');
+test('#866: the runs show as a table, filtered by tag, with the CSV of the runs', async () => {
   const runs = [
     { number: 1, status: 'done', model: 'yolo', name: 'baseline', tags: ['a'], best: { value: 0.5 } },
     { number: 2, status: 'done', model: 'yolo', name: 'second', tags: ['b'], best: { value: 0.6 } },
@@ -470,23 +480,18 @@ test('#866: the runs show as a table by default, filtered by tag, with the CSV o
       await new Promise((resolve) => setTimeout(resolve, 50));
       const rows = () => [...panel.node.querySelectorAll('.rt-table tbody tr')].map((tr) => tr.dataset.key);
       assert.deepEqual(rows(), ['2', '1']);
-      assert.equal(panel.node.querySelector('.tr-list').hidden, true);
       assert.match(panel.node.querySelector('#tr-runs-csv').getAttribute('href'), /\/api\/projects\/5\/runs\.csv\?lang=/);
       panel.node.querySelector('.rt-tag-filter [data-tag="a"]').click();
       assert.deepEqual(rows(), ['1']);
-      panel.node.querySelector('[data-view="cards"]').click();
-      assert.equal(panel.node.querySelector('.rt-box').hidden, true);
-      assert.equal(panel.node.querySelectorAll('.tr-run').length, 1);   // the cards keep the filter
+      assert.equal(panel.node.querySelector('[data-view]'), null);   // the cards are gone: one view
       panel.node.remove();
     });
   } finally {
     ANSWERS['/api/projects/5/runs'] = saved;
-    window.localStorage.setItem('al-runs-view', 'cards');
   }
 });
 
-test('#980: the card of a run over the folds says why its mean is optimistic', async () => {
-  window.localStorage.setItem('al-runs-view', 'cards');
+test('#980: the best result of a run over the folds says why its mean is optimistic', async () => {
   setMessages({ 'tr.mean_of_folds': 'mean over the folds', 'tr.folds_optimistic': 'Optimistic.' }, 'en');
   const runs = [{ number: 1, status: 'done', model: 'yolo', fold: 'all', tags: [], best: { value: 0.5 } }, { number: 2, status: 'done', model: 'yolo', tags: [], best: { value: 0.6 } }];
   const saved = ANSWERS['/api/projects/5/runs'];
@@ -497,10 +502,9 @@ test('#980: the card of a run over the folds says why its mean is optimistic', a
       document.body.replaceChildren(panel.node);
       panel.mount();
       await new Promise((resolve) => setTimeout(resolve, 50));
-      const best = (n) => panel.node.querySelector(`#run-${n} .tr-facts strong`);
-      assert.match(best(1).textContent, /mean over the folds/);
-      assert.equal(best(1).title, 'Optimistic.');
-      assert.equal(best(2).title, '');
+      const best = (n) => panel.node.querySelector(`tr[data-key="${n}"] .rt-fold`);
+      assert.match(best(1).title, /mean over the folds\. Optimistic\./);
+      assert.equal(best(2), null);
       panel.node.remove();
     });
   } finally {
@@ -509,7 +513,6 @@ test('#980: the card of a run over the folds says why its mean is optimistic', a
 });
 
 test('#1045: the strip and the table name the metric the runs used, with the same decimals on every row', async () => {
-  window.localStorage.setItem('al-runs-view', 'table');
   setMessages({ 'rs.best': 'Best {metric}', 'rt.best': 'Best result', 'tr.metric.map': 'mAP50-95', 'tr.metric.map50': 'mAP50', 'rt.run': 'Run', 'run.name': 'run-{n}' }, 'en');
   const runs = [
     { number: 1, status: 'done', model: 'yolo', metric: 'map50', tags: [], best: { value: 0.41 } },
@@ -532,7 +535,6 @@ test('#1045: the strip and the table name the metric the runs used, with the sam
     });
   } finally {
     ANSWERS['/api/projects/5/runs'] = saved;
-    window.localStorage.setItem('al-runs-view', 'cards');
   }
 });
 
@@ -622,13 +624,13 @@ test('#1106: the detail of a finished run has "Save as model" and "Repeat", or t
     await withApi(async () => {
       panel.mount();
       await new Promise((resolve) => setTimeout(resolve, 50));
-      panel.node.querySelector('#run-1 [data-act="detail"]').click();
+      panel.node.querySelector('tr[data-key="1"] [data-act="detail"]').click();
       await new Promise((resolve) => setTimeout(resolve, 80));
       const first = document.querySelector('dialog.tr-dialog');
       assert.ok(first.querySelector('.tr-detail-actions [data-act="save"]'));
       assert.ok(first.querySelector('.tr-detail-actions [data-act="again"]'));
       first.close();
-      panel.node.querySelector('#run-2 [data-act="detail"]').click();
+      panel.node.querySelector('tr[data-key="2"] [data-act="detail"]').click();
       await new Promise((resolve) => setTimeout(resolve, 80));
       const second = document.querySelector('dialog.tr-dialog');
       assert.equal(second.querySelector('.tr-detail-actions [data-act="save"]'), null);

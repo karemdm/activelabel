@@ -1,6 +1,7 @@
 // @ts-check
 /* The runs of the Training step as a table (#866): name, tags and note, status, model, best result and duration,
-   sorted by any column and filtered by text and by tags; the cards stay as the other view. */
+   sorted by any column and filtered by text and by tags, with the button that saves a run as a model, a menu with the
+   other actions and the notes of a run (failure, warnings, alerts) under its row. */
 import { compareCheck } from './compare.js';
 import { dataTable } from '../shell/data_table.js';
 import { el, icon } from '../shell/dom.js';
@@ -47,6 +48,10 @@ export function filterRuns(runs, { text = '', tags = [] } = {}) {
  * @param {(r: object) => boolean} o.comparable Whether a run can be compared.
  * @param {(n: number, on: boolean) => void} o.onChoose Called when a run is chosen or left out.
  * @param {(n: number) => void} o.onOpen Opens the details of a run.
+ * @param {(r: object) => (Node|null)} o.saved The button that saves a run as a model, or the link to its model.
+ * @param {(r: object) => (string|null)} o.foldNote Why the best result of a run over the folds is optimistic (null for other runs).
+ * @param {(r: object) => Node} o.menu The menu of a run's row.
+ * @param {(r: object) => (Node|null)} o.notes What is written under a run's row, if anything.
  * @param {(r: object) => Node} o.status The badge of a run (with its progress while it trains).
  * @param {(r: object) => string} o.modelText The model of a run.
  * @param {string} o.metricLabel The name of the metric of the best result, empty when the runs have different ones.
@@ -75,17 +80,21 @@ export function runsTable(o) {
     { key: 'model', label: t('rt.model'), secondary: true, value: (r) => o.modelText(r) },
     /* a star only when every run has the same metric: values of different metrics do not rank */
     { key: 'best', label: o.metricLabel || t('rt.best'), numeric: true, best: o.metricLabel ? 'max' : undefined, value: best,
-      cell: (r) => (best(r) == null ? '—' : o.fmtVal(best(r))) },
+      cell: (r) => {
+        const note = best(r) == null ? null : o.foldNote(r);
+        if (best(r) == null) return '—';
+        return note ? el('span', { class: 'rt-fold', title: note }, o.fmtVal(best(r)), icon('info', 14)) : o.fmtVal(best(r));
+      } },
     { key: 'duration', label: t('rt.duration'), numeric: true, secondary: true, value: (r) => o.durationMs(r),
       cell: (r) => (o.durationMs(r) == null ? '—' : o.fmtDuration(o.durationMs(r))) },
     { key: 'note', label: t('rt.note'), secondary: true, value: (r) => r.note || '',
       cell: (r) => (r.note ? el('span', { class: 'rt-note muted', title: r.note }, r.note) : null) },
-    { key: 'go', menu: true, label: el('span', { class: 'sr-only' }, t('rt.details')),
-      cell: (r) => el('button', { type: 'button', class: 'icon-btn small', 'data-act': 'open', 'aria-label': t('rt.details_of', { n: runName(r.number) }), title: t('rt.details'), onclick: () => o.onOpen(r.number) }, icon('chevron', 16)) },
+    { key: 'saved', label: t('rt.col_saved'), cell: o.saved },
+    { key: 'menu', menu: true, label: el('span', { class: 'sr-only' }, t('rt.details')), cell: o.menu },
   ];
   return dataTable({
     columns, rows: o.runs, sort: o.sort, onSort: o.onSort, caption: t('rt.caption'), className: 'rt-table',
-    rowKey: (r) => String(r.number), rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
+    rowKey: (r) => String(r.number), rowDetail: o.notes, rowClass: (r) => (o.chosen.has(r.number) ? 'is-chosen' : ''),
   });
 }
 

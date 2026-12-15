@@ -1,12 +1,6 @@
 /* Step 5, Training: the runs, the new-run dialog, the detail and the comparison.
    The rules sit in the order of the cascade: this file loads after the ones before it in base.html. */
 /* ---- step 5: training runs ---- */
-.tr-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: var(--space-4); }
-.tr-run { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.tr-run-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-.tr-run-head h3 { margin: 0; font-size: var(--text-xl); }
-.tr-model { font-weight: 600; overflow-wrap: anywhere; }
-.tr-run-head .tr-badge { margin-left: auto; }
 .tr-meta, .tr-facts, .tr-msg { margin: 0; overflow-wrap: anywhere; }
 .tr-noweights { display: flex; gap: 0.4rem; align-items: flex-start; }
 .tr-fail { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0; color: var(--danger-text); overflow-wrap: anywhere; }
@@ -15,7 +9,6 @@
 .tr-warnings li { display: flex; gap: 0.4rem; align-items: flex-start; overflow-wrap: anywhere; }
 .tr-warnings .icon { color: var(--warning-text); flex: none; margin-top: 0.1rem; }
 .tr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: auto; }
-.tr-del { margin-left: auto; width: 32px; height: 32px; }
 .tr-badge { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--border-default); border-radius: var(--radius-full); padding: 0.1rem 0.7rem; font-size: var(--text-sm); font-weight: 700; background: var(--bg-sunken); color: var(--text-secondary); }
 .tr-badge.running { color: var(--text-primary); border-color: var(--text-secondary); background: var(--bg-sunken); }
 .tr-badge.done { color: var(--success-text); border-color: var(--success-text); background: var(--success-soft); }
@@ -31,10 +24,12 @@ button.tr-badge:hover { filter: brightness(0.96); }
 .tr-badge.running .tr-dot { animation: tr-pulse 1.2s ease-in-out infinite; }
 @keyframes tr-pulse { 50% { opacity: 0.25; } }
 .tr-progress { width: 100%; height: 10px; accent-color: var(--accent); }
-/* the runs as a table (#866): a filter by text and tags, the CSV and the switch to the cards above it */
+/* the runs as a table (#866): a filter by text and tags and the CSV above it */
+/* the notes of a run under its row: what it says while it runs, why it failed, warnings and alerts */
+.rt-notes { display: grid; gap: var(--space-1); }
+.rt-notes > * { margin: 0; }
 .rt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-3) 0; }
 .rt-toolbar[hidden], .rt-box[hidden] { display: none; }
-.rt-toolbar .rt-view { margin-bottom: 0; }
 .rt-search { flex: 1 1 14rem; max-width: 22rem; }
 .rt-tag-filter { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .rt-tag-filter:empty { display: none; }
@@ -72,10 +67,9 @@ table.dt td.dt-menu { width: 44px; padding: 0; text-align: center; }
 table.dt tr.dt-detail:hover { background: transparent; }
 table.dt tr.dt-detail > td { height: auto; max-width: 0; padding: var(--space-2) 12px var(--space-3); white-space: normal; background: var(--bg-surface-2); }   /* max-width 0: the details wrap in the width of the rows, they do not widen the table */
 @media (max-width: 767px) { .dt .dt-secondary { display: none; } }
-@media (max-width: 767px) {   /* a phone: the runs keep number, status and result; name, tags and the progress bar are in the details */
-  .rt-table th, .rt-table td { padding: 0 8px; }
+@media (max-width: 767px) {   /* a phone: the runs keep number, status, result and the menu; name, tags and the progress bar are in the details */
+  table.rt-table th, table.rt-table td { padding: 0 4px; }
   .rt-table .rt-progress { display: none; }
-  .rt-table th:last-child, .rt-table td:last-child { display: none; }   /* the run number opens the details */
 }
 
 dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
@@ -286,15 +280,20 @@ dialog.tr-dialog { max-width: min(1200px, calc(100vw - 1.5rem)); }
 .tr-table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .tr-table th, .tr-table td { padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--border-default); text-align: right; white-space: nowrap; }
 .tr-table th[scope="row"], .tr-table thead th:first-child { text-align: left; }
-/* a laptop with the side menu open: the model name wraps, so the whole run table fits without scrolling */
-@media (max-width: 1280px) { .dt td.dt-secondary:not(.num) { white-space: normal; } .dt .rt-name { min-width: 7rem; } }
+/* a laptop with the side menu open: the secondary columns (name, model, duration, note) fold away, as in the other tables */
+@media (max-width: 1279px) { .rt-table .dt-secondary { display: none; } }
+/* a phone: the model column (the one before the menu) folds away, its button is in the menu */
+@media (max-width: 767px) {
+  .rt-table :is(th, td):nth-last-child(2) { display: none; }
+  table.rt-table thead th { white-space: normal; }
+}
 .tr-table th[scope="row"], .tr-confusion thead th { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .tr-confusion td, .tr-confusion th { text-align: center; }
 .tr-confusion th[scope="row"] { text-align: left; }
 .tr-cell { background: color-mix(in srgb, var(--accent) var(--share, 0%), var(--bg-surface)); }
 .tr-cell.diag { font-weight: 700; }
 .tr-cell.zero { color: var(--text-secondary); }
-@media (max-width: 480px) { .tr-actions .btn.small { flex: 1 1 auto; } .tr-del { margin-left: 0; } }
+@media (max-width: 480px) { .tr-actions .btn.small { flex: 1 1 auto; } }
 
 /* grid search / all folds: the trainings of a run */
 .tr-rank td.num { text-align: right; white-space: nowrap; }
@@ -341,7 +340,6 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 /* choosing what to compare (#214): the checkbox of a card and the bar above the list */
 .cmp-check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--text-xs); color: var(--text-secondary); cursor: pointer; }
 .cmp-check input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.tr-run-head .cmp-check { order: -1; }
 .cmp-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
 .cmp-bar .cmp-check { font-size: inherit; color: inherit; }
 .cmp-count { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-secondary); }
@@ -486,8 +484,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 .pre-row-text { display: flex; flex-direction: column; min-width: 0; }
 .pre-row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .pre-history > summary { cursor: pointer; font-weight: 600; margin-bottom: var(--space-2); }
-.pre-table td, .pre-table th { text-align: left; }
 .pre-fail { color: var(--danger-text); }
+.pre-wrap { display: block; min-width: 10rem; max-width: 28rem; white-space: normal; padding: var(--space-1) 0; }
+@media (max-width: 1279px) { .pre-table .dt-secondary { display: none; } }
 /* Next images (active learning, #149): the form takes the width of its fields, the scores sit under the names */
 .al-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .al-result { margin-top: var(--space-4); }
@@ -554,9 +553,9 @@ table.dt tr.is-current > td:first-child { box-shadow: inset 2px 0 0 var(--accent
 /* phones and small tablets: every target is at least 44x44 px (#334), not only 44 px high. Kept last so it
    wins over the fixed sizes above; the look on a desktop does not change. */
 @media (max-width: 760px) {
-  .icon-btn, .icon-btn.small, .tr-del, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
+  .icon-btn, .icon-btn.small, .lb-nav, .pager .btn, .lang-switch a, .lb-zoom-bar .btn { min-width: 44px; min-height: 44px; }
   .task-tab, .pl-search input, .rt-search { min-height: 44px; }
-  .icon-btn, .icon-btn.small, .tr-del { width: 44px; height: 44px; }
+  .icon-btn, .icon-btn.small { width: 44px; height: 44px; }
   .lang-switch a { justify-content: center; }
   .brand, .crumbs a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .step-tab, .task-title, .job-row { min-height: 44px; }

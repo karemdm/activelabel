@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { storageSection, usageRows } = await import('../../../src/activelabel/web/static/js/cv/storage.js');
+const { storageSection, usageRows, usageTable } = await import('../../../src/activelabel/web/static/js/cv/storage.js');
 
 setMessages({
   'storage.title': 'Storage', 'storage.total': 'Total', 'storage.cat.images': 'Images', 'storage.cat.checkpoints': 'Checkpoints',
@@ -35,8 +35,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 test('the usage table lists the categories that hold something and the total', () => {
   const rows = usageRows(usage);
-  assert.deepEqual(rows.map((r) => r.dataset.cat), ['images', 'checkpoints', 'total']);
-  assert.equal(rows[2].textContent, 'Total2 KB');
+  assert.deepEqual(rows.map((r) => r.cat), ['images', 'checkpoints', 'total']);
+  const table = usageTable(usage);
+  assert.equal(table.querySelector('tr[data-key="total"]').textContent, 'Total2 KB');
+  assert.equal(table.querySelector('tr[data-key="total"] td.num').textContent, '2 KB');
   assert.equal(usageRows({ total: 0, categories: {} }).length, 10);   // an empty project still shows every row
 });
 
