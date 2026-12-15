@@ -35,7 +35,7 @@ async function withApi(answers, fn) {
   return asked;
 }
 
-test('an integrity row counts the problems and opens the Integrity tab of the project only when there are some (#867)', () => {
+test('an integrity row counts the problems and opens the Integrity section of the project only when there are some (#867)', () => {
   assert.equal(s.problemCount(BAD), 3);
   assert.equal(s.problemCount(OK), 0);
   assert.equal(s.problemCount({ ...BAD, point_count_mismatch: ['p1', 'p2'] }), 5);   // #992
@@ -46,8 +46,7 @@ test('an integrity row counts the problems and opens the Integrity tab of the pr
   assert.equal(bad.querySelector('.status-badge').dataset.status, 'warn');
   const open = bad.querySelector('.settings-act a');
   assert.equal(open.textContent, 'See and fix');
-  open.dispatchEvent(new window.Event('click'));
-  assert.equal(localStorage.getItem('al.tab.7.images'), 'integrity', 'the project opens on its Integrity tab');
+  assert.equal(open.getAttribute('href'), '/projects/7#settings/integrity', 'the project opens on its Integrity section');
   const ok = s.integrityRow({ id: 8, name: 'Fruit' }, OK);
   assert.equal(ok.querySelector('.status-badge').textContent, 'No problems');
   assert.equal(ok.querySelector('.settings-act a'), null);

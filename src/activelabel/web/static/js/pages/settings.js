@@ -2,8 +2,7 @@
 /* The settings page (#867): language and theme, the installed parts (FiftyOne and the training environment,
  * GET /api/features) and the workspace tools: the diagnostics package (GET /api/diagnostics, #849) and the
  * integrity check of every project, one after the other (GET /api/projects/<id>/integrity, #847). The check only
- * reads; the repairs stay on the Integrity tab of each project, which a row opens. */
-import { rememberTab } from '../cv/stepper.js';
+ * reads; the repairs are in the Integrity section of the settings of each project, which a row opens. */
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -129,13 +128,14 @@ export const problemCount = (report) => ['missing_files', 'versions', 'orphan_an
 
 /** One row of the integrity table: the project, the images checked, the result and the way to its repairs. */
 export function integrityRow(project, report) {
-  const href = `/projects/${encodeURIComponent(project.id)}#images`;
+  const base = `/projects/${encodeURIComponent(project.id)}`;
+  const href = `${base}#images`;
   const n = report ? problemCount(report) : 0;
   const result = !report
     ? statusBadge('failed', t('settings.integrity_failed'))
     : n ? statusBadge('warn', tn('settings.integrity_problems', n)) : statusBadge('ok', t('settings.integrity_ok'));
   const open = report && n
-    ? el('a', { class: 'btn small', href, onclick: () => rememberTab(project.id, 'images', 'integrity') }, t('settings.integrity_open'))
+    ? el('a', { class: 'btn small', href: `${base}#settings/integrity` }, t('settings.integrity_open'))
     : null;
   return el('tr', { 'data-project': String(project.id) },
     el('th', { scope: 'row' }, el('a', { href }, project.name || `#${project.id}`)),

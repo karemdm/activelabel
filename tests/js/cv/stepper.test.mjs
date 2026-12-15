@@ -238,3 +238,11 @@ test('#1401: the old addresses of the Annotations tabs open the merged ones', ()
   assert.deepEqual(hashParts(), ['annotations', 'rounds']);
   assert.equal(location.hash, '#annotations/rounds');
 });
+
+test('#1392: the old address of the Integrity tab opens its section of the settings', () => {
+  assert.deepEqual(routeOf('#images/integrity'), ['settings', 'integrity']);
+  assert.deepEqual(routeOf('#images/tasks'), ['images', 'tasks']);
+  history.replaceState(null, '', '/projects/1#images/integrity');
+  assert.deepEqual(hashParts(), ['settings', 'integrity']);
+  assert.equal(location.hash, '#settings/integrity');
+});

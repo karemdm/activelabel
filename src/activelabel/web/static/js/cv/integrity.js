@@ -1,12 +1,13 @@
 // @ts-check
-/* The integrity check of a project (#847): images whose file is gone, dataset versions with images that left
- * the project or lost their file, and annotations of ids the project does not have. The check only reads (the
- * report is the one GET /api/projects/<id>/integrity returns, so a diagnostic package can carry the same data);
- * two repairs, each after a confirmation, remove the images without file and rebuild the thumbnails. */
+/* The integrity check of a project (#847), the Integrity section of its settings (#1392): images whose file is
+ * gone, dataset versions with images that left the project or lost their file, and annotations of ids the project
+ * does not have. The check only reads (the report is the one GET /api/projects/<id>/integrity returns, so a
+ * diagnostic package can carry the same data); two repairs, each after a confirmation, remove the images without
+ * file and rebuild the thumbnails. */
 import { api, errorParams } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { t, tn } from '../shell/i18n.js';
+import { fmtDateTime, t, tn } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 
 /** Most rows a list of the report shows (the count in its title is always the full one). */
@@ -65,17 +66,18 @@ export function versionsText(params) {
 }
 
 /**
- * The integrity card of a project: help text, "Check now", the two repairs and the last report.
- * `run()` checks; `showOnce()` checks the first time the tab is shown and then returns that same check.
+ * The integrity card of a project: help text, "Check now", the two repairs, the date of the last check and its report.
+ * `run()` checks; nothing is read until it is called.
  * @param {object} page The project page (`projectId`, `ctx`, `jobStarted`, `kindActive`).
  * @param {function} [onRemoved] Called after images were removed (the gallery and counts redraw).
+ * @returns {{node: HTMLElement, run: function(): Promise<void>}} The card and the way to check now.
  */
 export function integrityCard(page, onRemoved = () => {}) {
   const fm = { page, onRemoved };
   fm.runFn = () => run(fm);
 
   integrityCardStage1(fm);
-  return { node: fm.node, run: fm.runFn, showOnce: () => { fm.first = fm.first || run(fm); return fm.first; } };
+  return { node: fm.node, run: fm.runFn };
 }
 
 function integrityCardStage1(fm) {
@@ -87,7 +89,7 @@ function integrityCardStage1(fm) {
   fm.result = el('div', { class: 'integrity-result', 'aria-live': 'polite' });
   fm.button = el('button', { type: 'button', class: 'btn primary', onclick: () => run(fm) }, icon('refresh', 16), t('integrity.check'));
   fm.thumbsBtn = el('button', { type: 'button', class: 'btn', onclick: () => rebuildThumbnails(fm) }, t('integrity.thumbs'));
-  fm.first = null; // the check made when the tab is first shown
+  fm.last = el('p', { class: 'muted integrity-last' }, t('integrity.never'));
   fm.rebuilding = false;
   /* the thumbnails job: its button waits while it runs, and the report is read again when it ends */
   fm.ctx.watchers.push(() => {
@@ -97,9 +99,9 @@ function integrityCardStage1(fm) {
     fm.rebuilding = active;
   });
   fm.node = el('div', { class: 'integrity' },
-    el('h3', { class: 'section-title' }, t('integrity.title')),
     el('p', { class: 'muted' }, t('integrity.help')),
     el('p', { class: 'integrity-actions' }, fm.button, fm.thumbsBtn),
+    fm.last,
     fm.result);
 }
 
@@ -107,11 +109,13 @@ function integrityCardStage1(fm) {
 function removeButton(fm, count) {
   return el('button', { type: 'button', class: 'btn danger', onclick: () => removeMissing(fm, count) }, icon('trash', 16), t('integrity.remove'));
 }
+/** Checks the project and draws the report under the date of the check. */
 async function run(fm) {
   fm.button.disabled = true;
   fill(fm.result, el('p', { class: 'muted' }, t('integrity.checking')));
   try {
     const report = await api('GET', fm.base);
+    fm.last.textContent = t('integrity.last', { date: fmtDateTime(new Date().toISOString()) });
     fill(fm.result, ...reportNodes(report),
       report.missing_files.length ? el('p', null, removeButton(fm, report.missing_files.length)) : null);
   } catch (err) {
@@ -151,4 +155,20 @@ async function rebuildThumbnails(fm) {
   } catch (err) {
     toastError(err);
   }
+}
+
+/**
+ * The Integrity section of the project settings: its own heading over the card of the check.
+ * @param {object} page The project page.
+ * @param {string} id The id of the section (the anchor of the subnavigation).
+ * @returns {{node: HTMLElement, run: function(): Promise<void>}} The section; `run` checks now (the address of the section does it).
+ */
+export function integritySection(page, id) {
+  const card = integrityCard(page, async () => {
+    await page.refreshProject();
+    Object.values(page.ctx.panels).forEach((panel) => { if (panel.mounted && panel.refresh && panel !== page.ctx.panels.settings) panel.refresh(); });
+  });
+  const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
+    el('h2', { id: `${id}-title` }, t('integrity.title')), card.node);
+  return { node, run: card.run };
 }

@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { MAX_ROWS, integrityCard, problemList, reportNodes, versionRow, versionsText } = await import('../../../src/activelabel/web/static/js/cv/integrity.js');
+const { MAX_ROWS, integrityCard, integritySection, problemList, reportNodes, versionRow, versionsText } = await import('../../../src/activelabel/web/static/js/cv/integrity.js');
 
 const en = JSON.parse(fs.readFileSync(new URL('../../../src/activelabel/i18n/en.json', import.meta.url), 'utf8'));
 setMessages(en, 'en');
@@ -67,16 +67,18 @@ function stubFetch(report, asked) {
   };
 }
 
-test('the card reads the report of its project once on show and again on "Check now"', async () => {
+test('the card reads nothing until "Check now", then shows the report and the date of the check', async () => {
   const asked = [];
   const real = globalThis.fetch;
   stubFetch(BROKEN, asked);
   try {
     const card = integrityCard(makePage());
-    await card.showOnce();
-    await card.showOnce();
+    assert.deepEqual(asked, []);
+    assert.match(card.node.textContent, /Not checked yet/);
+    await card.run();
     assert.deepEqual(asked, ['/api/projects/7/integrity']);
     assert.match(card.node.textContent, /cat\.png/);
+    assert.match(card.node.textContent, /Last check: /);
     await card.run();
     assert.equal(asked.length, 2);
   } finally {
@@ -138,4 +140,20 @@ test('poses whose number of points is not the project\'s get their own list (#99
   assert.match(all, /Poses with a number of points other than the project's in 2 images/);
   assert.match(all, /p1/);
   assert.equal(reportNodes(BROKEN).filter((n) => n && n.tagName === 'DETAILS').length, 3);   // an older report has no such field
+});
+
+test('the Integrity section has its own heading and the id of the anchor, and "Check now" is its card', async () => {
+  const real = globalThis.fetch;
+  const asked = [];
+  stubFetch(SOUND, asked);
+  try {
+    const section = integritySection(makePage(), 'settings/integrity');
+    assert.equal(section.node.id, 'settings/integrity');
+    assert.equal(section.node.querySelector('h2').textContent, 'Integrity check');
+    await section.run();
+    assert.deepEqual(asked, ['/api/projects/7/integrity']);
+    assert.match(section.node.textContent, /All good: 3 images checked/);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

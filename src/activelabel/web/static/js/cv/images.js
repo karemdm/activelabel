@@ -11,7 +11,6 @@ import { columnsControl } from './grid_columns.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { thumbLabels } from './thumb_labels.js';
-import { integrityCard } from './integrity.js';
 import { nextTaskNumber, partName } from './names.js';
 import { newTaskDialog } from './new_task.js';
 import { tasksTable } from './tasks_table.js';
@@ -25,7 +24,7 @@ import { toast, toastError } from '../shell/toast.js';
 import { dropZone } from '../shell/widgets.js';
 
 /**
- * The Images step: the gallery with its filters, the tasks and jobs, and the integrity check.
+ * The Images step: the gallery with its filters, the tasks and jobs.
  * @param {object} page What the project page gives each step (`ctx`, `projectId`, `refreshProject`, `tabsView`, ...).
  * @returns {object} The panel: its `node` (the section of the step), `mounted`, and the functions the page calls
  *   (`mount`, `refresh`, `show`, `showDataset`, `showTask`, `showIds`, `forgetDataset`).
@@ -166,13 +165,6 @@ function stage3(fm) {
     projectId: fm.projectId, view: fm.view, expanded: fm.expanded, openItems: fm.openItems, canAnnotate: () => ANNOTATOR_TYPES.includes(fm.ctx.project && fm.ctx.project.task), filter: () => fm.filter, select: (task, job) => taskSelectSync(fm, task, job), redraw: () => drawTasks(fm), reload: (refresh) => loadTasks(fm, refresh),
     remove: (task) => deleteTask(fm, task), changed: (err) => reloadIfChanged(fm, err),
   };
-  /* check of files, versions and annotations, with its two repairs (#847) */
-  fm.integrity = integrityCard(fm.page, () => {
-    fm.refreshProject();
-    loadTasks(fm);
-    fm.grid.reload();
-    if (fm.ctx.panels.datasets.mounted) fm.ctx.panels.datasets.refresh(); else fm.ctx.panels.datasets.count();
-  });
   fm.imageTabs = fm.tabsView('images', t('step.images'), [
     /* the gallery's one primary action (#336): adding images opens the New task dialog, as in Tasks and jobs */
     { id: 'gallery', label: t('images.tab_gallery'), nodes: [el('div', { class: 'grid-head' },
@@ -180,7 +172,6 @@ function stage3(fm) {
         el('button', { type: 'button', class: 'btn primary', id: 'gallery-add', onclick: () => fm.openNewTask() }, icon('plus', 16), t('images.add')))), fm.excludedNote, fm.exploreCard.node,
       fm.taskTabs, el('div', { class: 'gf-layout' }, fm.side.panel, el('div', { class: 'gf-main' }, fm.side.bar, fm.grid.node, fm.bulk.notice, fm.selBar))] },
     { id: 'tasks', label: t('images.tab_tasks'), nodes: [fm.tasksBox] },
-    { id: 'integrity', label: t('images.tab_integrity'), nodes: [fm.integrity.node], onShow: () => fm.integrity.showOnce() },
   ], 'gallery');
   add(fm.node,
     fm.gridTitle,

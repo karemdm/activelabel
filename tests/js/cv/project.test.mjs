@@ -199,25 +199,24 @@ test('#702: a regression project hides the attribute editor and sends no attribu
   } finally { restore(); }
 });
 
-test('#817: the header has no Delete button; Delete is in the danger zone of the edit dialog and asks for the name', async () => {
-  setMessages({ ...KEYPOINT_TEXTS, 'project.delete': 'Delete', 'project.danger_title': 'Danger zone', 'delete.title': 'Delete this project?', 'delete.confirm': 'Delete project' }, 'en');
+test('#817, #1392: the header has no Delete button; Delete is the last section of the settings and asks for the name', async () => {
+  setMessages({ ...KEYPOINT_TEXTS, 'ps.nav_delete': 'Delete project', 'project.danger_text': 'Deleting removes it.', 'delete.title': 'Delete this project?', 'delete.confirm': 'Delete project' }, 'en');
   const project = { id: 22, name: 'Birds', description: '', task: 'detection', classes: ['bird'] };
   const { root, restore } = await openEditDialog(project, []);
   try {
     assert.equal(root.querySelector('.step-head [data-act="delete-project"]'), null);
-    assert.ok(![...root.querySelectorAll('.step-head .btn, .sidebar .side-link')].some((b) => b.textContent === 'Delete'));
-    const dialog = document.querySelector('dialog[aria-label="Edit"]');
-    assert.equal(dialog.querySelector('.danger-zone h3').textContent, 'Danger zone');
-    dialog.querySelector('.danger-zone [data-act="delete-project"]').click();
+    assert.equal(document.querySelector('dialog[aria-label="Edit"] [data-act="delete-project"]'), null, 'the old window has no Delete any more');
+    const button = root.querySelector('#settings\\/delete [data-act="delete-project"]');
+    assert.ok(button, 'the Delete section has the button');
+    button.click();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(dialog.hasAttribute('open'), false);
     const confirm = [...document.querySelectorAll('dialog')].find((d) => d.textContent.includes('Delete this project?'));
     assert.ok(confirm, 'the confirmation dialog opens');
     assert.ok(confirm.querySelector('input'), 'it asks to type the project name');
-    /* Cancel gives the focus back to Edit, not to the page body */
+    /* Cancel gives the focus back to the button, not to the page body */
     [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(document.activeElement, root.querySelector('[data-act="edit-project"]'));
+    assert.equal(document.activeElement, button);
   } finally { restore(); }
 });
 
