@@ -1,17 +1,18 @@
 // @ts-check
-/* The overview of a project (#861): what the project holds (images, tasks, classes, last change), the one way
- * on ("Continue: <step>", or "Add images" while it is empty) and its seven steps in three groups, each with its
- * state, its number and its summary, leading to the step. It reads nothing of its own: it draws what the page
- * already knows (the project and the counts of versions, trainings and models) and follows each redraw of the
- * steps in the sidebar. Below the steps, the health and curation cards read GET /projects/{id}/summary once
- * per change of the project's counts, and the versions, models, training and activity cards draw the lists the
- * page already read (overview_cards.js); the mini curve of the training reads its run once per epoch. */
+/* The overview of a project (#861): the project's description, the one way
+ * on ("Continue: <step>") and, while the project is new, the checklist of its first steps (#1393; the steps
+ * themselves are in the sidebar, #1394). It draws what the page already knows (the project and the counts of
+ * versions, trainings and models) and follows each redraw of the steps in the sidebar. The health and curation
+ * cards read GET /projects/{id}/summary once per change of the project's counts, and the versions, models,
+ * training and activity cards draw the lists the page already read (overview_cards.js); only cards with data
+ * are drawn. The mini curve of the training reads its run once per epoch. */
 import { activityCard, curationCard, healthCard, modelsCard, shownRun, trainingCard, versionsCard } from './overview_cards.js';
 import { modelName } from './model_picker.js';
-import { PROGRESS_STEPS, STEPS, STEP_GROUPS, stepMetric, stepState, stepStatus } from './stepper.js';
+import { checklistPanel, isNewProject } from './overview_checklist.js';
+import { PROGRESS_STEPS, stepState } from './stepper.js';
 import { api } from '../shell/api.js';
 import { el, fill, icon } from '../shell/dom.js';
-import { fmtDate, t, tn } from '../shell/i18n.js';
+import { t } from '../shell/i18n.js';
 import { errorState } from '../shell/widgets.js';
 
 /**
@@ -24,54 +25,38 @@ export function nextOf(ctx) {
 }
 
 /**
- * The one primary action of the overview: "Add images" for a project without images, "Continue: <step>"
- * otherwise, nothing when every step is done.
+ * The one primary action of the overview once the project is not new: "Continue: <step>", nothing when every
+ * step is done.
  * @param {object} ctx The page context.
  * @returns {{step: string, label: string} | null} Where it leads and what it says.
  */
 export function overviewAction(ctx) {
-  const c = (ctx.project && ctx.project.counts) || {};
-  if (!(c.active || c.excluded)) return { step: 'images', label: t('overview.add_images') };
   const step = nextOf(ctx);
   return step ? { step, label: t('overview.continue', { step: t(`step.${step}`) }) } : null;
 }
 
-/** The marker of a step: a check when done, "!" when it needs attention, else its number. */
-function marker(step, state) {
-  return el('span', { class: 'ov-mark', 'aria-hidden': 'true' },
-    state === 'done' ? icon('check', 12) : state === 'attention' ? '!' : String(STEPS.indexOf(step) + 1));
-}
-
 /**
- * One step of the pipeline: a link to it with its state, its number (a dash while it has none) and its summary.
- * @param {string} step The step.
+ * The cards that have data, in their order: the health and curation cards from the summary (the health one
+ * only once the project has annotations, so not while the checklist shows), the others from the lists the steps
+ * read. A card without data is not drawn.
  * @param {object} ctx The page context.
- * @returns {HTMLElement} The item of the list.
+ * @param {object|null} summary The answer of /summary, or null while it is not read.
+ * @param {(step: string) => void} showTab Opens a step.
+ * @param {{metrics: object[]|null, label: string}} curve The mini curve of the training card and its model name.
+ * @returns {HTMLElement[]} The cards.
  */
-export function stageItem(step, ctx) {
-  const state = stepState(step, ctx);
-  const name = t(`step.${step}`);
-  const summary = stepStatus(step, ctx);
-  return el('li', null,
-    el('a', {
-      class: `ov-stage is-${state}`, href: `#${step}`, 'data-step': step,
-      'aria-label': `${name}${state === 'todo' ? '' : ` (${t(`step.state_${state}`)})`} · ${summary}`,
-    },
-      el('span', { class: 'ov-stage-top' }, marker(step, state), name),
-      el('span', { class: 'ov-stage-k', 'aria-hidden': 'true' }, stepMetric(step, ctx) || '—'),
-      el('span', { class: 'ov-stage-s', 'aria-hidden': 'true' }, summary)));
-}
-
-/** The line under the title: images, tasks, classes (targets in a regression project) and the last change. */
-function metaLine(p) {
-  const c = p.counts || {};
-  const classes = (p.classes || []).length;
-  const when = fmtDate(p.updated || p.created);
-  return el('p', { class: 'ov-meta' },
-    el('span', null, icon('images', 14), tn('status.images_active', c.active || 0)),
-    el('span', null, tn('overview.tasks', c.tasks || 0)),
-    el('span', null, tn(p.task === 'regression' ? 'status.targets' : 'status.classes', classes)),
-    when ? el('span', null, `${t('projects.updated')} ${when}`) : null);
+export function dataCards(ctx, summary, showTab, curve) {
+  const p = ctx.project;
+  const counts = p.counts || {};
+  const some = (list) => Array.isArray(list) && list.length > 0;
+  return [
+    counts.active > 0 && !isNewProject(ctx) ? healthCard(summary, p, showTab) : null,
+    counts.analyzed > 0 ? curationCard(summary, counts, showTab) : null,
+    some(ctx.versions) ? versionsCard(ctx.versions, counts, showTab) : null,
+    some(ctx.models) ? modelsCard(ctx.models, counts, showTab) : null,
+    some(ctx.runs) ? trainingCard(ctx.runs, counts, showTab, curve.metrics, curve.label) : null,
+    some(ctx.jobs) ? activityCard(ctx.jobs) : null,
+  ].filter(Boolean);
 }
 
 /**
@@ -115,11 +100,8 @@ export function overviewPanel(page) {
         el('button', { type: 'button', class: 'btn', onclick: () => { read.key = null; draw(); } }, t('ovc.retry'))));
       return;
     }
-    const counts = p.counts || {};
     jobsSeen = jobsKey();
-    fill(cards, healthCard(read.summary, p, showTab), curationCard(read.summary, counts, showTab),
-      versionsCard(ctx.versions, counts, showTab), modelsCard(ctx.models, counts, showTab),
-      trainingCard(ctx.runs, counts, showTab, curve.metrics, runLabel()), activityCard(ctx.jobs));
+    fill(cards, ...dataCards(ctx, read.summary, showTab, { metrics: curve.metrics, label: runLabel() }));
   };
   const load = async (key) => {
     read.key = key;
@@ -145,17 +127,14 @@ export function overviewPanel(page) {
   const draw = () => {
     const p = ctx.project;
     if (!p) return;
-    const action = overviewAction(ctx);
+    const action = isNewProject(ctx) ? null : overviewAction(ctx);   // the checklist's current row is the way on
     fill(node,
       el('div', { class: 'ov-head' },
-        el('div', null, el('h2', { id: 'ov-title', class: 'sr-only' }, t('step.overview')), metaLine(p)),
+        el('h2', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
+        p.description ? el('p', { class: 'ov-desc', title: p.description }, p.description) : null,
         action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
           action.label, icon('chevron', 14)) : null),
-      el('nav', { class: 'card ov-pipeline', 'aria-label': t('project.steps') },
-        ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'ov-group' },
-          el('h3', { class: 'ov-group-title', id: `ov-g-${group}` }, t(`project.group_${group}`)),
-          el('ol', { class: 'ov-stages', 'aria-labelledby': `ov-g-${group}`, start: String(STEPS.indexOf(steps[0]) + 1) },
-            ...steps.map((step) => stageItem(step, ctx)))))),
+      isNewProject(ctx) ? checklistPanel(ctx) : null,
       cards);
     const key = JSON.stringify([p.counts || {}, p.classes || []]);
     if (key !== read.key) {

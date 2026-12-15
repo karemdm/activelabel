@@ -19,14 +19,14 @@ setMessages({
   'ovc.no_issues': 'No problems', 'ovc.review': 'Review', 'ovc.curation_none': 'Not analyzed yet.',
   'ovc.curation_clean': 'No problem found.', 'status.issues_other': '{n} images with problems', 'step.curation': 'Curation',
   'issue.blurry': 'Blurry', 'issue.dark': 'Dark', 'common.loading': 'Loading…',
-  'ovc.versions': 'Dataset versions', 'ovc.open_versions': 'Open data split', 'ovc.versions_none': 'No version yet.',
-  'ovc.open_models': 'Open models', 'ovc.models_none': 'No model yet.', 'step.models': 'Models',
+  'ovc.versions': 'Dataset versions', 'ovc.open_versions': 'Open data split',
+  'ovc.open_models': 'Open models', 'step.models': 'Models',
   'status.versions_other': '{n} versions', 'status.models_other': '{n} models', 'ds.fold': 'Fold {n}',
   'ds.part_train': 'Train', 'ds.part_val': 'Validation', 'ds.part_test': 'Test', 'md.current': 'Current',
   'md.trained_badge': 'Trained', 'md.public_badge': 'Public', 'md.own_badge': 'Own', 'ovc.images_one': '{n} image',
-  'step.training': 'Training', 'ovc.open_training': 'Open training', 'ovc.training_none': 'No training yet.',
+  'step.training': 'Training', 'ovc.open_training': 'Open training',
   'ovc.curve_label_one': 'Validation {metric} over {n} epoch', 'ovc.curve_label_other': 'Validation {metric} over {n} epochs', 'ovc.curve_caption': 'Validation {metric} per epoch',
-  'ovc.activity': 'Recent activity', 'ovc.activity_none': 'No job yet.', 'status.runs_other': '{n} runs', 'status.runs_one': '{n} run',
+  'ovc.activity': 'Recent activity', 'status.runs_other': '{n} runs', 'status.runs_one': '{n} run',
   'tr.run_n': 'Run {n}', 'tr.ph_epoch': 'Training, epoch {e}/{n}', 'tr.ph_training': 'Training', 'tr.st_done': 'Done',
   'tr.st_queued': 'Queued', 'tr.metric.map50': 'mAP50', 'job.kind.analyze': 'Analyze images', 'job.status.done': 'Done',
   'job.status.running': 'Running',
@@ -125,10 +125,6 @@ test('#861: the versions card lists the newest versions with their split, and sa
   assert.deepEqual([...card.querySelectorAll('.ov-legend li')].map((li) => li.textContent), ['Train', 'Validation', 'Test']);
   card.querySelector('[data-step="datasets"]').click();
   assert.deepEqual(opened, ['datasets']);
-  assert.equal(versionsCard(undefined, { active: 10 }, () => {}).querySelector('.muted').textContent, 'Loading…');
-  const none = versionsCard([], {}, () => {});
-  assert.equal(none.querySelector('.ds-empty p').textContent, 'No version yet.');
-  assert.equal(none.querySelector('button'), null);
 });
 
 test('#861: the models card puts the current model first, with its kind and metric', () => {
@@ -147,9 +143,6 @@ test('#861: the models card puts the current model first, with its kind and metr
   assert.equal(rows[2].querySelector('.md-kind').textContent, 'Own');
   assert.equal(rows[2].querySelector('.ov-name').textContent, 'my net');
   assert.equal(rows[1].querySelector('.ov-n'), null);
-  const none = modelsCard([], { active: 10 }, () => {});
-  assert.equal(none.querySelector('.ds-empty p').textContent, 'No model yet.');
-  assert.ok(none.querySelector('[data-step="models"]'));
 });
 
 test('#861: the training card shows the run going on, else the newest', () => {
@@ -194,10 +187,6 @@ test('#861: the training card has the run, its state, model, best value and curv
   assert.equal(bare.querySelector('.ov-name').textContent, 'resnet18');   // no catalog name yet: the id
   assert.equal(bare.querySelector('.ov-curve'), null);
   assert.equal(bare.querySelector('.ov-n'), null);
-  assert.equal(trainingCard(undefined, { active: 5 }, () => {}).querySelector('.muted').textContent, 'Loading…');
-  const none = trainingCard([], {}, () => {});
-  assert.equal(none.querySelector('.ds-empty p').textContent, 'No training yet.');
-  assert.equal(none.querySelector('button'), null);
 });
 
 test('#861: the activity card lists the newest jobs with their kind, state and time', () => {
@@ -212,6 +201,4 @@ test('#861: the activity card lists the newest jobs with their kind, state and t
   assert.deepEqual(rows.map((li) => li.querySelector('.ov-act-name').textContent), ['Analyze images', 'mystery', 'Analyze images']);
   assert.equal(rows[0].querySelector('.status-badge').textContent, 'Running');
   assert.ok(rows[0].querySelector('.ov-when').textContent);
-  assert.equal(activityCard([]).querySelector('.ds-empty p').textContent, 'No job yet.');
-  assert.equal(activityCard(undefined).querySelector('.muted').textContent, 'Loading…');
 });
