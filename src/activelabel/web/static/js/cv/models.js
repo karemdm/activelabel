@@ -3,12 +3,13 @@
  * chosen ones, downloading, choosing the current one and pre-annotating with one. */
 import { openBatchPredict } from './batch_predict.js';
 import { mappingEditor } from './class_mapping.js';
-import { compareBar, compareCheck, compareTable, isBestFold, mapSource } from './compare.js';
+import { compareBar, compareTable, isBestFold, mapSource } from './compare.js';
 import { configFields } from './compare_config.js';
 import { evaluateControl, evaluationResult, evaluationStore, openApp, ttaControl } from './model_evaluation.js';
 import { offersMaps, openGradcam } from './model_gradcam.js';
 import { addModelMenu } from './model_add_menu.js';
 import { modelName } from './model_picker.js';
+import { modelsTable } from './models_table.js';
 import { metricName, startName } from './names.js';
 import { importPackageDialog, isImported, originText } from './model_package.js';
 import { blockerText, cancelCheck, checkLine, checking, isOwn, ownSettingsDialog, ownUploadDialog, startCheck } from './own_model.js';
@@ -23,6 +24,8 @@ import { toast, toastError } from '../shell/toast.js';
 import { emptyState } from '../shell/widgets.js';
 
 const FORMAT_NAMES = { onnx: 'ONNX', torchscript: 'TorchScript' };
+/** Up to this many models the table opens with every row unfolded. */
+const UNFOLDED_AT_FIRST = 6;
 
 /** The facts of a public model: its accuracy (mask or box mAP on COCO, top-1 on ImageNet, mIoU, when known) and download. */
 export function publicStats(m) {
@@ -78,6 +81,9 @@ function stage1(fm) {
      that a later version no longer offers stays downloadable */
   /* the models chosen for the comparison (#214): only trained ones have metrics to compare */
   fm.chosen = new Set();
+  fm.open = new Set();   // the models unfolded under their row
+  fm.opened = false;
+  fm.sort = null;
   fm.poller = poll(() => read(fm), { every: 2000, tries: Infinity });
   fm.addWays = {
     publicAvailable: () => fm.publicAvailable !== false,  // no public model for this type: the entry says so
@@ -226,29 +232,14 @@ function exportBlocks(fm, m) {
 function renamedClasses(m) {
   return (m.trained_classes || []).map((c, i) => [c, (m.classes || [])[i]]).filter(([from, to]) => to && from !== to);
 }
-/* the kind of a model as a chip in its card's head (#867): trained here, public or own */
-function kindChip(m) {
-  const kind = isOwn(m) ? 'own' : isPublic(m) ? 'public' : 'trained';
-  return el('span', { class: `md-kind kind-${kind}`, 'data-kind': kind }, t(`md.${kind}_badge`));
-}
-function card(fm, m) {
+/* what a model unfolds under its row (#1433): where it comes from, its results, the note, the actions and the evaluation */
+function modelDetail(fm, m) {
   const res = m.results || {};
   const val = (res.val || {})[m.metric];
   const test = (res.test || {})[m.metric];
   const id = `model-${m.number}`;
   const evaluated = evaluationResult(m, fm.evals.get(m.number), fm.evalWays);
-  return el('li', { class: `tr-run card md-model${m.current ? ' current' : ''}${evaluated ? ' has-eval' : ''}`, id, 'aria-labelledby': `${id}-t` },
-    /* the same head on every card (#1166): name, kind and architecture on the left; the compare box (trained
-       models only) and Current or Make current on the right, so the cards line up side by side */
-    el('div', { class: 'tr-run-head' },
-      el('h3', { id: `${id}-t` }, `m${m.number}`),
-      kindChip(m),
-      el('span', { class: 'tr-model' }, archName(fm, m)),
-      el('div', { class: 'md-head-end' },
-        isPublic(m) || isOwn(m) ? null : compareCheck({ id: `${id}-cmp`, label: `m${m.number}`, checked: fm.chosen.has(m.number), onChange: (on) => choose(fm, [m.number], on) }),
-        m.current
-        ? el('span', { class: 'tr-badge done md-current' }, icon('star', 14), t('md.current'))
-        : el('button', { type: 'button', class: 'btn small', 'data-act': 'current', disabled: m.can_predict === false, title: m.can_predict === false ? t('md.cannot_predict') : null, onclick: () => change(fm, m, { current: true }, t('md.made_current', { n: m.number })) }, t('md.make_current')))),
+  return el('div', { class: `md-detail${evaluated ? ' has-eval' : ''}`, id },
     isOwn(m) ? ownMeta(m) : isPublic(m)
       ? el('p', { class: 'muted tr-meta' }, t(m.open_vocabulary ? 'md.public_meta_open' : 'md.public_meta', { date: fmtDateTime(m.created) }))
       : el('p', { class: 'muted tr-meta' }, (isImported(m) ? [originText(m), startName(m.start), fmtDateTime(m.created)] : [t('tr.dataset_short', { n: m.dataset }), startName(m.start), t('md.from_run', { n: m.run }), fmtDateTime(m.created)]).join(' · ')),
@@ -285,7 +276,7 @@ function card(fm, m) {
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: download(fm, m, 'pytorch'), download: '', 'data-act': 'pt' }, icon('download', 14), t('md.download_pt')),
       isPublic(m) || isOwn(m) ? null : el('a', { class: 'btn small', href: `/api/projects/${fm.projectId}/models/${m.number}/package`, download: '', 'data-act': 'package', title: t('md.download_package_help') }, icon('download', 14), t('md.download_package')),
       ...(isPublic(m) || isOwn(m) ? [] : exportBlocks(fm, m)),
-      busy(m) ? null : el('button', { type: 'button', class: 'icon-btn danger tr-del', 'data-act': 'delete', 'aria-label': t('md.delete_aria', { n: m.number }), title: t('md.delete'), onclick: () => removeModel(fm, m) }, icon('trash', 18))),
+      ),
     evaluated);
 }
 function comparable(fm) {
@@ -347,7 +338,7 @@ function addOwn(fm, trigger) {
 function refocus(fm, redraw) {
   const a = /** @type {HTMLElement|null} */ (document.activeElement);
   const act = a && fm.box.contains(a) && a.dataset ? a.dataset.act : null;
-  const owner = act ? a.closest('li[id]') : null;
+  const owner = act ? a.closest('[id^="model-"]') : null;
   const ownerId = owner ? owner.id : null;
   redraw();
   if (!act) return;
@@ -429,8 +420,19 @@ function drawMapping(fx) {
   fill(fx.mapField, el('legend', null, t('md.mapping')), openVocab(fx) ? el('p', { class: 'hint md-open-vocab' }, tn('md.public_open_vocab', fx.data.project_classes.length)) : fx.editor.node);
   fx.licence.textContent = t(publicLicenceKey(modelOf(fx)));
 }
+/* what the table of the models needs of the step (#1433) */
+function tableEnv(fm) {
+  return {
+    open: fm.open, sort: fm.sort, arch: (m) => archName(fm, m), detail: (m) => modelDetail(fm, m), busy,
+    toggle: (n) => { if (fm.open.has(n)) fm.open.delete(n); else fm.open.add(n); fm.sig = ''; draw(fm); },
+    onSort: (sort) => { fm.sort = sort; fm.sig = ''; draw(fm); },
+    choose: (n, on) => choose(fm, [n], on),
+    makeCurrent: (m) => change(fm, m, { current: true }, t('md.made_current', { n: m.number })),
+    remove: (m) => removeModel(fm, m),
+  };
+}
 function draw(fm) {
-  const s = JSON.stringify(fm.models) + fm.publicAvailable + [...fm.chosen].join(',') + fm.evals.signature();
+  const s = JSON.stringify(fm.models) + fm.publicAvailable + [...fm.chosen].join(',') + fm.evals.signature() + [...fm.open].join(',') + JSON.stringify(fm.sort);
   if (s === fm.sig) return;
   fm.sig = s;
   if (!fm.models.length) {
@@ -441,12 +443,16 @@ function draw(fm) {
     return;
   }
   fm.mdActions.hidden = false;
+  if (!fm.opened) {   // a short list unfolds whole at first; a long one only the current model and the ones evaluated
+    fm.opened = true;
+    fm.models.filter((m) => fm.models.length <= UNFOLDED_AT_FIRST || m.current || fm.evals.get(m.number)).forEach((m) => fm.open.add(m.number));
+  }
   refocus(fm, () => fill(fm.box, ...[
     comparable(fm).length >= 2
       ? compareBar({ prefix: 'md-cmp', chosen: comparable(fm).filter((m) => fm.chosen.has(m.number)).length, total: comparable(fm).length,
         onAll: (on) => choose(fm, comparable(fm).map((m) => m.number), on), onClear: () => choose(fm, [...fm.chosen], false) })
       : null,
-    el('ul', { class: 'tr-cards' }, ...fm.models.map((m) => card(fm, m))),
+    modelsTable(fm, fm.models, tableEnv(fm)),
     compareBlock(fm),
     fm.models.some((m) => !isPublic(m) && exportFormats(fm, m).length) ? el('p', { class: 'muted md-help' }, icon('info', 14), t('md.export_help')) : null,
   ].filter(Boolean)));

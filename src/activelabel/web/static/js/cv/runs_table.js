@@ -69,7 +69,7 @@ export function runsTable(o) {
         o.colorOf && o.colorOf(r.number) ? el('span', { class: `tr-swatch ${o.colorOf(r.number)}`, 'aria-hidden': 'true' }) : null) : null) },
     { key: 'number', label: t('rt.run'), numeric: true, value: (r) => r.number,
       cell: (r) => el('button', { type: 'button', class: 'rt-open', 'data-act': 'detail', onclick: () => o.onOpen(r.number) }, runName(r.number)) },
-    { key: 'name', label: t('rt.name'), value: (r) => r.name || '',
+    { key: 'name', label: t('rt.name'), secondary: true, value: (r) => r.name || '',
       cell: (r) => el('span', { class: 'rt-name' }, r.name ? el('strong', null, r.name) : el('span', { class: 'muted' }, '—'), tagChips(r)) },
     { key: 'status', label: t('rt.status'), value: (r) => STATUS_ORDER[r.status] ?? 9, cell: (r) => o.status(r) },
     { key: 'model', label: t('rt.model'), secondary: true, value: (r) => o.modelText(r) },
