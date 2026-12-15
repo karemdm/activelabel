@@ -504,7 +504,9 @@ test('#853, #1397: Exclude on the selection posts the ids with the reason, tells
     const boxes = panel.node.querySelectorAll('.thumb-check input');
     tick(boxes[0]);
     tick(boxes[2]);
-    panel.node.querySelector('#gallery-exclude').click();
+    panel.node.querySelector('#gallery-selection .sel-menu').click();   // Exclude is behind the bar's menu (#1395)
+    assert.equal(panel.node.querySelector('#gallery-exclude'), null);
+    panel.node.querySelector('#gallery-selection [role="menuitem"]').click();
     await settle();
     const post = seen.find(([method, url]) => method === 'POST' && url.endsWith('/images/exclude'));
     assert.deepEqual(post[2], { ids: ['a', 'c'], reason: 'manual' });
@@ -590,7 +592,7 @@ test('#853: renaming a task sends the new name, an unchanged or empty name sends
   } finally { done(); document.getElementById('toasts')?.remove(); }
 });
 
-test('#853: the label switch, the thumbnail size and the order of the gallery act on the grid and are remembered', async () => {
+test('#853: the label switch, the columns and the order of the gallery act on the grid and are remembered', async () => {
   localStorage.clear();
   const { panel, seen, done } = await openStep({ items: PHOTOS });
   try {
@@ -602,10 +604,11 @@ test('#853: the label switch, the thumbnail size and the order of the gallery ac
       assert.equal(grid.classList.contains('no-labels'), !before);
     }
     const range = panel.node.querySelector('input[type="range"]');
-    range.value = '200';
+    range.value = '9';
     range.dispatchEvent(new window.Event('input'));
-    assert.equal(localStorage.getItem('al-gallery-thumb'), '200');
-    assert.equal(panel.node.querySelector('.thumb-grid').style.getPropertyValue('--thumb-min'), '200px');
+    assert.equal(localStorage.getItem('al-gallery-cols'), '9');
+    assert.equal(grid.style.getPropertyValue('--cols'), '9');
+    assert.ok(grid.classList.contains('has-cols'));
     const sort = panel.node.querySelector('.gallery-tools select, select[id*="sort"]');
     if (sort && sort.options.length > 1) {
       sort.value = sort.options[1].value;
@@ -614,4 +617,15 @@ test('#853: the label switch, the thumbnail size and the order of the gallery ac
       assert.ok(seen.some(([, url]) => url.includes('sort=')));
     }
   } finally { done(); localStorage.clear(); }
+});
+
+test('#1395: the gallery has one title (the panel heading is for screen readers) and a Columns slider from 4 to 12', async () => {
+  const { panel, done } = await openStep({ items: PHOTOS });
+  try {
+    assert.equal(panel.node.querySelector('h3#h-images-grid'), null, 'no second title over the grid');
+    const heading = panel.node.querySelector('h2#h-images');
+    assert.ok(heading.classList.contains('sr-only'));
+    const range = panel.node.querySelector('#gallery-cols');
+    assert.deepEqual([range.min, range.max], ['4', '12']);
+  } finally { done(); }
 });

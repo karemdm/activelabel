@@ -242,11 +242,9 @@ function galleryFiltersStage1(fm) {
   fm.count = el('span', { class: 'gf-results muted', role: 'status' });
   fm.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
   fm.bar = el('div', { class: 'gf-bar' }, fm.toggle, fm.chips, fm.count, fm.clearAll, fm.o.tools || null);
-  fm.toggle.addEventListener('click', () => {
-    const open = fm.toggle.getAttribute('aria-expanded') !== 'true';
-    fm.toggle.setAttribute('aria-expanded', String(open));
-    fm.panel.classList.toggle('is-open', open);
-  });
+  fm.toggle.addEventListener('click', () => setOpen(fm, fm.toggle.getAttribute('aria-expanded') !== 'true'));
+  /* on a medium screen the panel is a drawer over the page (#1395): Escape closes it */
+  fm.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fm.panel.classList.contains('is-open')) { setOpen(fm, false); fm.toggle.focus(); } });
   fm.clearAll.addEventListener('click', () => {
     change(fm, noFilters());
     const first = document.getElementById('gf-annotated-yes');   // the button goes away: focus the panel, or its button
@@ -255,6 +253,11 @@ function galleryFiltersStage1(fm) {
   draw(fm);
 }
 
+/** Opens or closes the panel behind the Filters button (an inline block on a phone, a drawer on a medium screen). */
+function setOpen(fm, open) {
+  fm.toggle.setAttribute('aria-expanded', String(open));
+  fm.panel.classList.toggle('is-open', open);
+}
 function counted(fm, groupName, key) {
   return (fm.facets && fm.facets[groupName] && key in fm.facets[groupName] ? fm.facets[groupName][key] : null);
 }
@@ -298,7 +301,7 @@ function draw(fm) {
   ];
   if (fm.map) groups.splice(2, 0, scopeGroupBox(fm.f, fm.map, (scope) => change(fm, { ...fm.f, scope })));   // after the classes
   const focused = document.activeElement && fm.panel.contains(document.activeElement) ? document.activeElement.id : null;
-  fill(fm.panel, ...groups);
+  fill(fm.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(fm, false); fm.toggle.focus(); } }, icon('close', 16)), ...groups);
   if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
   const inUse = activeChips(fm.f, fm.map);
   fill(fm.toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);

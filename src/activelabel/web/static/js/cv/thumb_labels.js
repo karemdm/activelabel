@@ -9,9 +9,6 @@ import { el } from '../shell/dom.js';
 /** Requests of labels running at the same time. */
 export const AT_ONCE = 4;
 
-/** The thumbnail sizes the slider offers, in pixels (the narrowest column of the grid). */
-export const THUMB_SIZE = { min: 120, max: 320, step: 10, start: 170 };
-
 const PREF_KEY = 'al-gallery-labels';
 
 /**
