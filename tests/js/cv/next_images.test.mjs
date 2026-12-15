@@ -39,7 +39,7 @@ async function withApi(answers, fn) {
 
 function block(opened = []) {
   const page = { ctx: { project: { task: 'classification' }, openWhenDone: new Map() }, projectId: 1, jobStarted: async () => {} };
-  const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']) };
+  const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']), computeMap: (button) => opened.push(['map', button.id]) };
   const made = nextImagesBlock(page, ways);
   document.body.appendChild(made.node);
   return made;
@@ -113,14 +113,12 @@ test('the newest run, its first strategy and k-center are chosen, and the sugges
   made.node.remove();
 });
 
-test('without embeddings the diversity is off and without a run nothing can be suggested', async () => {
+test('with a run but no map the diversity is off for the methods that need the map', async () => {
   const made = block();
-  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false, rounds: [] } }, () => made.load());
+  await withApi({ '/active-learning': { ...OVERVIEW, embeddings: false, rounds: [] } }, () => made.load());
   const methods = [...made.node.querySelectorAll('#al-diversity option')];
   assert.equal(made.node.querySelector('#al-diversity').value, 'none');
   assert.ok(methods.find((o) => o.value === 'kcenter').disabled);
-  assert.ok(made.node.querySelector('#al-suggest').disabled);
-  assert.equal(made.node.querySelector('#al-stop').textContent, EN['al.needs_something']);
   assert.ok(made.node.textContent.includes(EN['al.rounds_none']));
   made.node.remove();
 });
@@ -233,5 +231,32 @@ test('a suggestion refused for the missing map says so and reloads', async () =>
   } finally { globalThis.fetch = real; }
   assert.equal(made.node.querySelector('#al-diversity').value, 'kcenter');
   assert.ok(made.node.querySelector('#al-diversity-hint').textContent.includes(EN['al.needs_clusters']));
+  made.node.remove();
+});
+
+test('without a map and a pre-annotation one panel says what is missing and offers the fixes, with no form', async () => {
+  const opened = [];
+  const made = block(opened);
+  await withApi({ '/active-learning': { ...OVERVIEW, runs: [], embeddings: false } }, () => made.load());
+  assert.equal(made.node.querySelector('#al-missing p').textContent, 'To suggest the next images, compute the map or pre-annotate.');
+  assert.equal(made.node.querySelector('#al-run'), null);
+  assert.equal(made.node.querySelector('#al-diversity'), null);
+  assert.equal(made.node.querySelector('#al-suggest'), null);
+  made.node.querySelector('#al-compute-map').click();
+  made.node.querySelector('#al-go-preannotate').click();
+  assert.deepEqual(opened, [['map', 'al-compute-map'], ['preannotate']]);
+  assert.ok(made.node.querySelector('#al-compute-map').classList.contains('primary'));
+  made.node.remove();
+});
+
+test('a round can be annotated in the app, from the table and from a fresh suggestion', async () => {
+  const made = block();
+  await withApi({ '/active-learning': OVERVIEW, '/active-learning/suggest': SUGGESTION }, async () => {
+    await made.load();
+    assert.match(made.node.querySelector('.al-table').textContent, /Annotate in the app/);
+    made.node.querySelector('#al-suggest').click();
+    await tick(); await tick();
+    assert.equal(made.node.querySelector('#al-annotate').textContent, 'Annotate in the app');
+  });
   made.node.remove();
 });

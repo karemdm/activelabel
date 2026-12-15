@@ -3,6 +3,7 @@
  * images to annotate (the most uncertain for a model, from a pre-annotation run, spread over the similarity map),
  * opens them in Images or in FiftyOne as a new round, orders the review of pre-annotations by confidence, and shows
  * the rounds with the model saved after each (docs/ACTIVE_LEARNING.md). */
+import { annotatorPath } from './annotator_queue.js';
 import { openLightbox } from './lightbox.js';
 import { api } from '../shell/api.js';
 import { dataTable, dateCell } from '../shell/data_table.js';
@@ -48,12 +49,13 @@ export function choiceText(entry) {
   return parts.join(' · ');
 }
 
-/** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate()}. Returns {node, load}. */
+/** The block. `page` is the project page; `ways` = {openImages(ids, text), preannotate(), computeMap(button)}. Returns {node, load}. */
 export function nextImagesBlock(page, ways) {
   const fm = { page, ways, roundSort: null };
   fm.suggestFn = () => suggest(fm);
   fm.openInImagesFn = () => openInImages(fm);
   fm.sendToFiftyoneFn = () => sendToFiftyone(fm);
+  fm.annotateInAppFn = () => annotateInApp(fm);
   fm.reviewFn = () => review(fm);
   fm.loadFn = () => load(fm);
 
@@ -166,6 +168,20 @@ async function sendToFiftyone(fm) {
     await fm.jobStarted(started);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
+/** Opens the annotator on the first image of a round (the queue is every image; the round's own images come first in its list). */
+function annotateAt(fm, images) {
+  window.location.assign(annotatorPath(fm.projectId, { image: images[0] || null }));
+}
+async function annotateInApp(fm) {
+  try {
+    annotateAt(fm, (await startRound(fm)).images);
+  } catch (err) { toastError(err); }
+}
+async function annotateRound(fm, entry) {
+  try {
+    annotateAt(fm, (await api('GET', `/projects/${fm.projectId}/active-learning/rounds/${entry.number}`)).images);
+  } catch (err) { toastError(err); }
+}
 async function openRound(fm, entry) {
   try {
     const round = await api('GET', `/projects/${fm.projectId}/active-learning/rounds/${entry.number}`);
@@ -182,6 +198,18 @@ async function review(fm) {
 }
 function field(id, label, control, hint) {
   return el('div', { class: 'field' }, el('label', { for: id }, label), control, hint ? el('p', { class: 'hint', id: `${id}-hint` }, hint) : null);
+}
+/** Whether nothing yet ranks the images: no similarity map and no pre-annotation with confidences. */
+function missingPrerequisite(fm) {
+  return !fm.data.embeddings && !fm.data.runs.length;
+}
+/** The single panel shown instead of the form while nothing ranks the images: what is missing and the two ways to fix it. */
+function prerequisiteNode(fm) {
+  return el('div', { class: 'al-missing', id: 'al-missing' },
+    el('p', null, t('al.missing')),
+    el('div', { class: 'pre-actions' },
+      el('button', { type: 'button', class: 'btn primary', id: 'al-compute-map', onclick: (e) => fm.ways.computeMap(e.currentTarget) }, t('al.compute_map')),
+      el('button', { type: 'button', class: 'btn', id: 'al-go-preannotate', onclick: fm.ways.preannotate }, t('al.preannotate'))));
 }
 function formNode(fm) {
   const run = runOf(fm);
@@ -230,7 +258,8 @@ function resultNode(fm) {
     el('p', { class: 'report-line ok' }, icon('check'), tn(fm.result.kind ? 'al.result' : 'al.result_diversity', fm.result.items.length, { pool: num(fm.result.pool) })),
     fm.result.empty_share > 0 ? el('p', { class: 'hint', id: 'al-empty-count' }, t('al.empty_count', { n: num(fm.result.empty || 0) })) : null,
     el('div', { class: 'cur-actions' },
-      el('button', { type: 'button', class: 'btn primary', id: 'al-open', onclick: fm.openInImagesFn }, t('al.open_images')),
+      el('button', { type: 'button', class: 'btn primary', id: 'al-annotate', onclick: fm.annotateInAppFn }, t('al.annotate_app')),
+      el('button', { type: 'button', class: 'btn', id: 'al-open', onclick: fm.openInImagesFn }, t('al.open_images')),
       canFiftyone(fm) ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: fm.sendToFiftyoneFn }, t('al.open_fiftyone')) : null),
     el('p', { class: 'hint' }, t('al.round_hint')),
     el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...fm.result.items.map((x, i) => el('li', { class: 'thumb', 'data-id': x.id },
@@ -270,7 +299,9 @@ function roundsTable(fm, list) {
     { key: 'annotated', label: t('al.col_annotated'), numeric: true, value: (r) => r.annotated, cell: (r) => `${num(r.annotated)} / ${num(r.size)}` },
     { key: 'after', label: t('al.col_after'), secondary: true, cell: afterCell },
     { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')),
-      cell: (r) => el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open')) },
+      cell: (r) => el('span', { class: 'row-actions' },
+        el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateRound(fm, r) }, t('al.annotate_app')),
+        el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open'))) },
   ];
   return dataTable({ columns, rows: list, sort: fm.roundSort, onSort: (sort) => { fm.roundSort = sort; draw(fm); },
     rowKey: (r) => String(r.number), caption: t('al.rounds_title'), className: 'al-table' });
@@ -288,8 +319,8 @@ function draw(fm) {
   fill(fm.node,
     el('section', { class: 'pre-section', 'aria-labelledby': 'al-h' },
       el('h3', { id: 'al-h' }, t('al.title')),
-      el('p', { class: 'muted' }, tn('al.intro', fm.data.pool, { done: num(fm.data.annotated) })),
-      formNode(fm),
+      missingPrerequisite(fm) ? null : el('p', { class: 'muted' }, tn('al.intro', fm.data.pool, { done: num(fm.data.annotated) })),
+      missingPrerequisite(fm) ? prerequisiteNode(fm) : formNode(fm),
       resultNode(fm)),
     reviewNode(fm),
     roundsNode(fm),

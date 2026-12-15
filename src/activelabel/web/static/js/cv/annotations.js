@@ -66,7 +66,18 @@ function stage1(fm) {
   fm.next = nextImagesBlock(fm.page, {
     openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
     preannotate: () => fm.annTabs.select('preannotate', true),
+    computeMap: (button) => computeMap(fm, button),
   });
+}
+
+/** "Calculate map" of the rounds: starts the similarity map and shows it, where its progress is. */
+function computeMap(fm, button) {
+  const explore = fm.ctx.panels && fm.ctx.panels.explore;
+  if (!explore) return;
+  explore.compute(button);
+  const tabs = fm.ctx.subtabs && fm.ctx.subtabs.explore;
+  if (tabs) tabs.select('map');
+  fm.page.showTab('explore', true);
 }
 
 function stage2(fm) {
