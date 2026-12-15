@@ -22,9 +22,9 @@ export function saveText(state) {
 
 /**
  * The top bar.
- * @param {{back: string, compare: string, project: string, scopes: {task: number|null, job: number|null}[],
- *   scope: {task: number|null, job: number|null}, scopeName: (scope: {task: number|null, job: number|null}) => string,
- *   onScope: (scope: {task: number|null, job: number|null}) => void, onQueue: () => void, onHelp: () => void,
+ * @param {{back: string, compare: string, project: string, scopes: {task: number|null, job: number|null, round?: number|null}[],
+ *   scope: {task: number|null, job: number|null, round?: number|null}, scopeName: (scope: {task: number|null, job: number|null, round?: number|null}) => string,
+ *   onScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void, onQueue: () => void, onHelp: () => void,
  *   onRetry: () => void, progress?: string, done?: string, mode?: 'label'|'review', pending?: number,
  *   modeHref?: (review: boolean) => string}} o Where back goes, where "Compare with CVAT" goes, the project name, the queues the selector
  *   offers, the queue now, its name and what the selector and the buttons do (`progress` and `done`: the keys of the texts
@@ -32,7 +32,7 @@ export function saveText(state) {
  *   now, the images waiting for review and the address of each mode, for the control "Label | Review (N)").
  * @returns {{element: HTMLElement, setProgress: (at: number, total: number, done: number) => void,
  *   setSave: (state: import('./annotator_session.js').SaveState) => void, setQueueOpen: (open: boolean) => void,
- *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null}) => void,
+ *   setUnsent: (count: number|null) => void, setScope: (scope: {task: number|null, job: number|null, round?: number|null}) => void,
  *   setPending: (count: number) => void}} The bar and its updates (`setUnsent`: images changed here and not sent
  *   to CVAT; null when the project is not linked).
  */
@@ -65,7 +65,7 @@ export function topBar(o) {
     mode,
     el('div', { class: 'annot-progress' }, position, bar, done),
     el('div', { class: 'annot-top-end' }, save, unsent, retry, queue, tool('icon-btn small annot-help-btn', t('annotator.help'), o.onHelp, '?')));
-  const setScope = (/** @type {{task: number|null, job: number|null}} */ now) => {
+  const setScope = (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => {
     const choices = o.scopes.some((s) => scopeKey(s) === scopeKey(now)) ? o.scopes : [...o.scopes, now]; // an address may name a queue the list lacks
     fill(scope, ...choices.map((s) => el('option', { value: scopeKey(s) }, o.scopeName(s))));
     scope.value = scopeKey(now);
@@ -74,7 +74,7 @@ export function topBar(o) {
   let pendingNow = o.pending ?? 0;
   return {
     element,
-    setScope: (/** @type {{task: number|null, job: number|null}} */ now) => { setScope(now); drawMode(pendingNow); },
+    setScope: (/** @type {{task: number|null, job: number|null, round?: number|null}} */ now) => { setScope(now); drawMode(pendingNow); },
     setPending(count) { pendingNow = count; drawMode(count); },
     setProgress(at, total, count) {
       drawMode(pendingNow); // the address carries the image now

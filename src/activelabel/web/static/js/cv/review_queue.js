@@ -139,12 +139,13 @@ export const predictionsOf = (labels) => pendingIndexes(labels).map((index) => (
 /**
  * The address of the review queue.
  * @param {number|string} projectId The project.
- * @param {{task: number|null, job: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @returns {string} The API path.
  */
 export function reviewPath(projectId, scope) {
   const q = new URLSearchParams();
   if (scope.task !== null) q.set('task', String(scope.task));
   if (scope.job !== null) q.set('job', String(scope.job));
+  if (scope.round != null) q.set('round', String(scope.round));
   return `/projects/${projectId}/review${q.size ? `?${q}` : ''}`;
 }

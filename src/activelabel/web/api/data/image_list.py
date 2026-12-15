@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
+from activelabel.active_learning.rounds import RoundStore
 from activelabel.core.storage import cached_read, read_json
 from activelabel.curation.checks import issues
 from activelabel.curation.similarity import drawn_groups
@@ -155,6 +156,7 @@ class ImageQuery:
         ids: Comma-separated image ids to keep, in this order (a ``sort`` or ``similar_to`` still wins).
         task: Keep the images of this task.
         job: Keep the images of this job (1-based; needs ``task``).
+        round: Keep the images of this round of active learning, in the order they were chosen.
         dataset: Keep the images of this dataset version.
         part: With ``dataset``: ``train``, ``val`` or ``test``.
         fold: With ``dataset``: keep this fold (0-based).
@@ -194,6 +196,7 @@ class ImageQuery:
     ids: str = ""
     task: int | None = None
     job: int | None = None
+    round: int | None = None
     dataset: int | None = None
     part: str | None = None
     fold: int | None = None
@@ -230,6 +233,7 @@ def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = ST
     waiting for review is not one); in a regression project it has ``values``: its number per target
     (``{target: value}``).
 
+    With ``round`` the items are the round's, in the order they were chosen.
     With ``task`` the items are in task order; ``job`` (1-based) needs ``task``. ``dataset`` keeps the
     images of a dataset version, of one ``part`` (train, val, test) or ``fold`` (0-based).
 
@@ -260,6 +264,7 @@ def list_images(project_id: int, query: ImageQuery = QUERY, state: AppState = ST
         raise bad_request(error) from None
     records = manifest.all_readonly()  # only read here, built once while the file does not change (#1009)
     records = _in_task(state, project_id, records, query.task, query.job)
+    records = _in_round(state, project_id, records, query.round)
     records = _in_dataset(
         state, project_id, records, query.dataset, query.part, query.fold, query.task is None
     )
@@ -349,6 +354,32 @@ def _in_task(
         order = found[0].image_ids
     by_id = {r.id: r for r in records}
     return [by_id[i] for i in order if i in by_id]
+
+
+def _in_round(
+    state: AppState, project_id: int, records: list[ImageRecord], number: int | None
+) -> list[ImageRecord]:
+    """The images of a round of active learning, in the order they were chosen (all of them without a round).
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        records: the images kept so far.
+        number: the round to keep (None: no filter).
+
+    Returns:
+        The images kept.
+
+    Raises:
+        ApiError: 404 ``al_round_not_found``.
+    """
+    if number is None:
+        return records
+    found = next((r for r in RoundStore(state.store.dir(project_id)).list() if r["number"] == number), None)
+    if found is None:
+        raise ApiError(404, "al_round_not_found", "This round does not exist.", number=number)
+    by_id = {r.id: r for r in records}
+    return [by_id[i] for i in found["images"] if i in by_id]
 
 
 def _in_dataset(

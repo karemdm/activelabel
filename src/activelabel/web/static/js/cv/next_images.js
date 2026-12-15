@@ -168,18 +168,13 @@ async function sendToFiftyone(fm) {
     await fm.jobStarted(started);
   } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
 }
-/** Opens the annotator on the first image of a round (the queue is every image; the round's own images come first in its list). */
-function annotateAt(fm, images) {
-  window.location.assign(annotatorPath(fm.projectId, { image: images[0] || null }));
+/** Opens the annotator on the queue of one round (only its images, in the order they were chosen). */
+function annotateAt(fm, number) {
+  window.location.assign(annotatorPath(fm.projectId, { round: number }));
 }
 async function annotateInApp(fm) {
   try {
-    annotateAt(fm, (await startRound(fm)).images);
-  } catch (err) { toastError(err); }
-}
-async function annotateRound(fm, entry) {
-  try {
-    annotateAt(fm, (await api('GET', `/projects/${fm.projectId}/active-learning/rounds/${entry.number}`)).images);
+    annotateAt(fm, (await startRound(fm)).number);
   } catch (err) { toastError(err); }
 }
 async function openRound(fm, entry) {
@@ -300,7 +295,7 @@ function roundsTable(fm, list) {
     { key: 'after', label: t('al.col_after'), secondary: true, cell: afterCell },
     { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')),
       cell: (r) => el('span', { class: 'row-actions' },
-        el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateRound(fm, r) }, t('al.annotate_app')),
+        el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateAt(fm, r.number) }, t('al.annotate_app')),
         el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open'))) },
   ];
   return dataTable({ columns, rows: list, sort: fm.roundSort, onSort: (sort) => { fm.roundSort = sort; draw(fm); },

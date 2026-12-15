@@ -359,3 +359,11 @@ def test_suggest_with_an_empty_share_reserves_images_without_detections_and_the_
     assert entry["empty_share"] == 0.25 and entry["strategy"] == ""
     bad = client.post(f"{URL}/suggest", json={**body, "empty_share": 2})
     assert bad.status_code == 400 and bad.json()["code"] == "al_empty_share_invalid"
+
+
+def test_the_image_list_keeps_only_the_images_of_a_round_in_their_order(setup):
+    client, _, ids = setup
+    number = client.post(f"{URL}/rounds", json={"images": [ids[4], ids[1]]}).json()["round"]["number"]
+    body = client.get(f"/api/projects/1/images?round={number}").json()
+    assert body["total"] == 2 and [i["id"] for i in body["items"]] == [ids[4], ids[1]]
+    assert client.get("/api/projects/1/images?round=99").status_code == 404

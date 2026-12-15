@@ -36,7 +36,7 @@ export const ADVANCE_KEY = 'al-annotator-advance';
 /**
  * Every image of the queue, page by page.
  * @param {number} projectId The project.
- * @param {{task: number|null, job: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @returns {Promise<import('../cv/annotator_queue.js').QueueItem[]>} The images, in queue order.
  */
 export async function loadQueue(projectId, scope) {
@@ -64,10 +64,11 @@ export async function loadTasks(projectId) {
 
 /**
  * The name of the queue for the top bar.
- * @param {{task: number|null, job: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @returns {string} "Task 2 · Job 3", "Task 2" or "All images".
  */
 export function scopeName(scope) {
+  if (scope.round != null) return t('annotator.scope_round', { n: scope.round });
   if (scope.task === null) return t('annotator.scope_all');
   const task = t('annotator.scope_task', { n: scope.task });
   return scope.job === null ? task : `${task} · ${t('annotator.scope_job', { n: scope.job })}`;
@@ -89,13 +90,13 @@ export function message(root, text, back) {
  * @param {HTMLElement} root The page root.
  * @param {{id: number, name: string, classes: string[], task: string}} project The project.
  * @param {import('../cv/annotator_queue.js').QueueItem[]} items The queue.
- * @param {{task: number|null, job: number|null, image: string|null}} scope The queue asked for.
+ * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
  * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
 function build(root, project, items, scope, tasks, back) {
-  const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job }, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
+  const a = /** @type {any} */ ({ project, items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'all', failed: new Set(), advance: localStorage.getItem(ADVANCE_KEY) !== 'off' });
   a.session = createSession({ projectId: project.id, onState: (state, id) => onState(a, state, id), onSaved: (id, data) => onSaved(a, id, data) });
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   if (project.task === 'detection') addShapes(a);

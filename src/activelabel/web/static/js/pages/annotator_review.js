@@ -47,7 +47,7 @@ function editorOf(project, editor) {
 /**
  * Asks for the queue of the review.
  * @param {number} projectId The project.
- * @param {{task: number|null, job: number|null}} scope The queue.
+ * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
  * @returns {Promise<{items: import('../cv/review_queue.js').ReviewItem[], models: string[], classes: string[], task: string}>} The answer.
  */
 export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId, scope));
@@ -57,13 +57,13 @@ export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId,
  * @param {HTMLElement} root The page root.
  * @param {import('../shell/types.js').Project} project The project.
  * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
- * @param {{task: number|null, job: number|null, image: string|null}} scope The queue asked for.
+ * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
  * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */
 function build(root, project, review, scope, tasks, back) {
-  const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
+  const a = /** @type {any} */ ({ project, items: review.items, scope: { task: scope.task, job: scope.job, round: scope.round }, at: 0, filter: 'todo', model: '', label: '', threshold: readThreshold(), selected: null, labels: [], failed: new Set(), changing: false });
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
@@ -248,7 +248,7 @@ async function acceptAll(a) {
   const ok = await confirmDialog({ title: t('review.confirm_title'), text: t('review.confirm_text', { n: count, score: a.threshold }), confirmLabel: t('review.confirm'), danger: false, cancelLabel: t('common.cancel') });
   if (!ok) return;
   try {
-    const body = { min_score: a.threshold, task: a.scope.task, job: a.scope.job, model: a.model || null, label: a.label || null };
+    const body = { min_score: a.threshold, task: a.scope.task, job: a.scope.job, round: a.scope.round ?? null, model: a.model || null, label: a.label || null };
     const done = await api('POST', `/projects/${a.project.id}/review/accept`, { json: body });
     if (done.skipped.length) toastError(new Error(tn('review.skipped', done.skipped.length)));
     await reloadQueue(a, a.scope);
