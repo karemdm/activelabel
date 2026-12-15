@@ -298,7 +298,7 @@ function renderHeader(fm) {
      settings have them). */
   fill(fm.headerBox,
     el('div', { class: 'step-title-row' },
-      el('h1', { title: p.description || null }, t(`step.${fm.ctx.tab}`)),
+      el('h1', { title: p.description || null }, fm.ctx.tab === OVERVIEW ? p.name : t(`step.${fm.ctx.tab}`)),
       taskBadge(p.task, segModeOf(p)),
       fm.ctx.links.length ? fm.ctx.links.map(linkBadge) : originBadge(p.origin),
       el('div', { class: 'step-primary' })),

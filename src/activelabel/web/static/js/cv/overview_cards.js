@@ -4,7 +4,7 @@
  * problems of the curation by kind. From the lists the steps already read (ctx.versions, ctx.models): the newest
  * versions of the dataset with their split, and the models with the current one first; from ctx.runs and
  * ctx.jobs: the training going on (or the last one) with a mini curve of its validation metric, and the newest
- * jobs of the project. Each card leads to its step and says it briefly when it has nothing. */
+ * jobs of the project. Each card leads to its step; the overview draws only the cards that have data. */
 import { barList, SHOWN } from './distributions.js';
 import { FOLD_COLOURS, issueName, ISSUES, partName } from './names.js';
 import { isOwn } from './own_model.js';
@@ -161,17 +161,15 @@ function versionRow(v) {
 
 /**
  * The versions card: the newest CARD_ROWS versions with their split and, under them, what the colours are.
- * @param {object[]|undefined} versions The versions of the project (undefined while not read yet).
+ * @param {object[]} versions The versions of the project (at least one).
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
  * @returns {HTMLElement} The card.
  */
 export function versionsCard(versions, counts, showTab) {
-  const head = cardHead(t('ovc.versions'), versions && versions.length ? statusBadge('', tn('status.versions', versions.length)) : null,
+  const head = cardHead(t('ovc.versions'), statusBadge('', tn('status.versions', versions.length)),
     counts.active > 0 ? { label: t('ovc.open_versions'), step: 'datasets' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-versions' }, head, ...body);
-  if (!versions) return card(el('p', { class: 'muted' }, t('common.loading')));
-  if (!versions.length) return card(emptyState('images', { text: t('ovc.versions_none'), compact: true }));
   const shown = versions.slice().sort((a, b) => b.version - a.version).slice(0, CARD_ROWS);
   const kinds = [...new Map(shown.flatMap(versionParts).filter((p) => p.n > 0).map((p) => [p.cls, p])).values()]   // the colours drawn,
     .sort((a, b) => partOrder(a.cls) - partOrder(b.cls));   // in the order of a split, whichever version has them
@@ -197,17 +195,15 @@ function modelRow(m) {
 
 /**
  * The models card: the current model first, then the newest, CARD_ROWS of them.
- * @param {object[]|undefined} models The models of the project (undefined while not read yet).
+ * @param {object[]} models The models of the project (at least one).
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
  * @returns {HTMLElement} The card.
  */
 export function modelsCard(models, counts, showTab) {
-  const head = cardHead(t('step.models'), models && models.length ? statusBadge('', tn('status.models', models.length)) : null,
+  const head = cardHead(t('step.models'), statusBadge('', tn('status.models', models.length)),
     counts.active > 0 ? { label: t('ovc.open_models'), step: 'models' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-models' }, head, ...body);
-  if (!models) return card(el('p', { class: 'muted' }, t('common.loading')));
-  if (!models.length) return card(emptyState('star', { text: t('ovc.models_none'), compact: true }));
   const shown = models.slice().sort((a, b) => (Number(!!b.current) - Number(!!a.current)) || b.number - a.number).slice(0, CARD_ROWS);
   return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map(modelRow)));
 }
@@ -279,7 +275,7 @@ function runState(r) {
 /**
  * The training card: the run going on (or the last one) with its state, its model, its best validation value
  * and a mini curve of that metric per epoch when it has two epochs or more.
- * @param {object[]|undefined} runs The runs of the project (undefined while not read yet).
+ * @param {object[]} runs The runs of the project (at least one).
  * @param {object} counts The counts of the project (active).
  * @param {(step: string) => void} showTab Opens a step.
  * @param {object[]|null} [metrics] The metrics per epoch of the run shown, when read.
@@ -287,12 +283,10 @@ function runState(r) {
  * @returns {HTMLElement} The card.
  */
 export function trainingCard(runs, counts, showTab, metrics = null, modelLabel = '') {
-  const head = cardHead(t('step.training'), runs && runs.length ? statusBadge('', tn('status.runs', runs.length)) : null,
+  const head = cardHead(t('step.training'), statusBadge('', tn('status.runs', runs.length)),
     counts.active > 0 ? { label: t('ovc.open_training'), step: 'training' } : null, showTab);
   const card = (...body) => el('section', { class: 'card ov-card ov-training' }, head, ...body);
-  if (!runs) return card(el('p', { class: 'muted' }, t('common.loading')));
   const r = shownRun(runs);
-  if (!r) return card(emptyState('chart', { text: t('ovc.training_none'), compact: true }));
   const metric = runMetric(r);
   const name = tr(`tr.metric.${metric}`, String(metric || '').replace(/_/g, ' '));
   const best = r.best && Number.isFinite(r.best.value) ? r.best.value : null;
@@ -310,14 +304,12 @@ export function trainingCard(runs, counts, showTab, metrics = null, modelLabel =
 
 /**
  * The recent activity card: the newest CARD_ROWS jobs of the project with their kind, state and time.
- * @param {object[]|undefined} jobs The jobs of the project (undefined while not read yet).
+ * @param {object[]} jobs The jobs of the project (at least one).
  * @returns {HTMLElement} The card.
  */
 export function activityCard(jobs) {
   const head = cardHead(t('ovc.activity'), null, null, () => {});
   const card = (...body) => el('section', { class: 'card ov-card ov-activity' }, head, ...body);
-  if (!jobs) return card(el('p', { class: 'muted' }, t('common.loading')));
-  if (!jobs.length) return card(emptyState('list', { text: t('ovc.activity_none'), compact: true }));
   const when = (j) => j.finished || j.started || j.created || '';
   const shown = jobs.slice().sort((a, b) => String(when(b)).localeCompare(String(when(a)))).slice(0, CARD_ROWS);
   return card(el('ul', { class: 'ov-list ov-rows' }, ...shown.map((j) => el('li', null,
