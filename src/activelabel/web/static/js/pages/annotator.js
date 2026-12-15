@@ -1,11 +1,12 @@
 // @ts-check
-/* The full-screen annotator of a classification, detection or keypoints project (#1419, #1423, #1425), at
+/* The full-screen annotator of a classification, detection, segmentation or keypoints project (#1419, #1423, #1425, #1426), at
  * /projects/{id}/annotate?task=&job=: the queue on the left, the image on the layered canvas (zoom and pan), the
  * classes on the right. In classification a number key (or a click on a class) gives the image its class, saved at
  * once through PUT .../labels with the revision read (cv/annotator_session.js), and by default goes on to the next
  * image. In detection the boxes are edited on the canvas (cv/shapes: select, move, resize, nudge, delete) and a class
  * picked goes to the selected box; each change is saved the same way. In keypoints the poses are edited on the canvas
- * the same way (cv/shapes/point_editor.js: select and move a point, hide it, place the missing points in order). The progress comes from the labels of the
+ * the same way (cv/shapes/point_editor.js: select and move a point, hide it, place the missing points in order); in segmentation the polygons are edited on the canvas
+ * (cv/shapes/polygon_editor.js: move a polygon or a vertex, add and delete vertices, draw a new polygon). The progress comes from the labels of the
  * queue every time. Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
 import { api } from '../shell/api.js';
@@ -21,10 +22,12 @@ import { createSession } from '../cv/annotator_session.js';
 import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
 import { createPointEditor } from '../cv/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/review_queue.js';
+import { createPolygonEditor } from '../cv/shapes/polygon_editor.js';
+import { segModeOf } from '../cv/seg_mode.js';
 import { createShapeEditor } from '../cv/shapes/shape_editor.js';
 import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/shapes/tools.js';
 
-/** The project types the screen labels: a class per image, boxes, or poses. */
+/** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
 
 /** Where the "go to the next image after a class" choice is kept (on unless turned off). */
@@ -97,6 +100,7 @@ function build(root, project, items, scope, tasks, back) {
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   if (project.task === 'detection') addShapes(a);
   else if (project.task === 'keypoints') addPoints(a);
+  else if (project.task === 'segmentation') addPolygons(a);
   a.picker = createClassPicker({ classes: project.classes, counts: classCounts(items), recent: readRecent(String(project.id)), dark: true, onPick: (name) => pick(a, name) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), mode: 'label', pending: 0, modeHref: (review) => withMode(location.href, review) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); } });
@@ -128,6 +132,12 @@ function addShapes(a) {
 function addPoints(a) {
   const { keypoint_names: names = [], keypoint_skeleton: skeleton = [] } = a.project;
   a.shapes = createPointEditor({ canvas: a.canvas, classes: a.project.classes, names, skeleton, onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
+  addTools(a);
+}
+
+/** The shape layer of a segmentation project: the polygons on the canvas and the tool column. */
+function addPolygons(a) {
+  a.shapes = createPolygonEditor({ canvas: a.canvas, classes: a.project.classes, semantic: segModeOf(a.project) === 'semantic', onChange: (labels, id) => { if (id) a.session.save(id, labels); }, onSelect: (place) => selectBox(a, place), currentClass: () => a.cls ?? a.project.classes[0] ?? null });
   addTools(a);
 }
 

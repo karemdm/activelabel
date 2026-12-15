@@ -1,7 +1,7 @@
 // @ts-check
 /* The tools of the shape layer (#1423) and their keys. A tool is an entry of TOOLS (its id, key and name); the tool
- * column of the annotator lists them and a key picks one. Select (V), Box (B, detection) and Point (P, keypoints); a drawing tool is added as a new
- * entry plus the module that handles its pointer (box: shape_draw.js; point: point_editor.js). While a shape is selected the scope `shapes` is active, on top of
+ * column of the annotator lists them and a key picks one. Select (V), Box (B, detection), Point (P, keypoints) and Polygon (G, segmentation); a drawing tool is added as a new
+ * entry plus the module that handles its pointer (box: shape_draw.js; point: point_editor.js; polygon: polygon_draw.js). While a shape is selected the scope `shapes` is active, on top of
  * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
  * nothing selected the arrows go back to moving through the queue. */
 import { el } from '../../shell/dom.js';
@@ -22,6 +22,7 @@ export const TOOLS = [
   { id: 'select', code: 'KeyV', label: 'V', text: 'shapes.tool_select' },
   { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box', tasks: ['detection'] },
   { id: 'point', code: 'KeyP', label: 'P', text: 'shapes.tool_point', tasks: ['keypoints'] },
+  { id: 'polygon', code: 'KeyG', label: 'G', text: 'shapes.tool_polygon', tasks: ['segmentation'] },
 ];
 
 /**
@@ -61,7 +62,7 @@ export const toolBindings = (onPick, tools = TOOLS) => tools.map((tool) => ({
 /**
  * The keys that act on the selected shape.
  * @param {{nudge: (px: number, py: number) => boolean, remove: () => boolean, duplicate?: () => boolean, select: (place: number|null) => void,
- *   toggleVisible?: () => boolean, skip?: () => boolean, removePose?: () => boolean}} editor
+ *   toggleVisible?: () => boolean, skip?: () => boolean, removePose?: () => boolean, insertVertex?: () => boolean}} editor
  *   The shape editor.
  * @param {{remove?: boolean}} [o] `remove: false` leaves Delete to the page (the review rejects with it).
  * @returns {import('../../shell/hotkeys.js').Binding[]} The bindings.
@@ -79,6 +80,7 @@ export function shapeBindings(editor, { remove = true } = {}) {
     { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, label: 'Ctrl + D', description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
   if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], label: 'H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
   if (editor.skip) out.push({ id: 'shapes.skip', codes: ['KeyN'], label: 'N', description: () => t('shapes.key_skip'), handler: () => { editor.skip?.(); } });
+  if (editor.insertVertex) out.push({ id: 'shapes.insert_vertex', codes: ['KeyI'], label: 'I', description: () => t('shapes.key_insert'), handler: () => { editor.insertVertex?.(); } });
   if (editor.removePose && remove) out.push({ id: 'shapes.delete_pose', codes: ['Delete', 'Backspace'], shift: true, label: '⇧ Del', description: () => t('shapes.key_delete_pose'), handler: () => { editor.removePose?.(); } });
   if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { editor.remove(); } });
   return out;

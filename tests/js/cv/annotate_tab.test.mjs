@@ -63,9 +63,9 @@ test('#1420: the review link shows the images waiting, and goes to review mode; 
 });
 
 test('#1420: another project type says what the screen labels, and no images keeps the primary from opening', async () => {
-  let node = await mount({ task: 'segmentation', counts: { active: 3 } });
+  let node = await mount({ task: 'regression', counts: { active: 3 } });
   assert.equal(node.querySelector('#annotate-open'), null);
-  assert.match(node.textContent, /classification, detection and keypoints/);
+  assert.match(node.textContent, /classification, detection, polygon and keypoints/);
   node = await mount({ task: 'classification', counts: { active: 0 } });
   assert.equal(node.querySelector('#annotate-open').getAttribute('aria-disabled'), 'true');
   assert.equal(node.querySelector('#annotate-open').getAttribute('href'), null);

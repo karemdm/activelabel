@@ -6,7 +6,8 @@
  * PUT .../labels with the revision read (cv/annotator_session.js), so the image changes and stops being "not
  * reviewed"; nothing is sent to CVAT. A box can also be selected, moved, resized and nudged before the decision
  * (cv/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. In a keypoints project the poses are
- * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/shapes/point_editor.js, #1425). main.js starts it when the address
+ * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/shapes/point_editor.js, #1425); the
+ * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/shapes/polygon_editor.js, #1426). main.js starts it when the address
  * has `mode=review`. */
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
@@ -22,12 +23,26 @@ import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } fr
 import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/review_queue.js';
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/review_view.js';
 import { createPointEditor } from '../cv/shapes/point_editor.js';
+import { createPolygonEditor } from '../cv/shapes/polygon_editor.js';
+import { segModeOf } from '../cv/seg_mode.js';
 import { createShapeEditor } from '../cv/shapes/shape_editor.js';
 import { followSelection } from '../cv/shapes/tools.js';
 import { loadTasks, message, scopeName } from './annotator.js';
 
-/** The project types the review draws: a class per image, boxes, or poses. */
-const TYPES = ['classification', 'detection', 'keypoints'];
+/** The project types the review draws: a class per image, boxes, polygons, or poses. */
+const TYPES = ['classification', 'detection', 'segmentation', 'keypoints'];
+
+/**
+ * The shape layer for the type of a project.
+ * @param {import('../shell/types.js').Project} project The project.
+ * @param {object} editor What every shape layer takes (canvas, classes, what it tells and how a label looks).
+ * @returns {any} The box, polygon or keypoint layer.
+ */
+function editorOf(project, editor) {
+  if (project.task === 'keypoints') return createPointEditor({ ...editor, names: project.keypoint_names ?? [], skeleton: project.keypoint_skeleton ?? [] });
+  if (project.task === 'segmentation') return createPolygonEditor({ ...editor, semantic: segModeOf(project) === 'semantic' });
+  return createShapeEditor(editor);
+}
 
 /**
  * Asks for the queue of the review.
@@ -52,7 +67,7 @@ function build(root, project, review, scope, tasks, back) {
   a.session = makeSession(a);
   a.canvas = createLabelCanvas({ onZoom: (zoom) => { a.float.setZoom(zoom); a.shapes?.setZoom(zoom); } });
   const editor = { canvas: a.canvas, classes: project.classes, onChange: (/** @type {any[]} */ labels, /** @type {string|null} */ id) => edit(a, labels, id), onSelect: (/** @type {number|null} */ place) => selectFromCanvas(a, place), look: (/** @type {any} */ lb) => reviewLook(lb, a.threshold) };
-  a.shapes = project.task === 'keypoints' ? createPointEditor({ ...editor, names: project.keypoint_names ?? [], skeleton: project.keypoint_skeleton ?? [] }) : createShapeEditor(editor);
+  a.shapes = editorOf(project, editor);
   a.picker = createClassPicker({ classes: project.classes, recent: readRecent(String(project.id)), dark: true, onPick: (name) => changeTo(a, name), onEscape: () => setChanging(a, false) });
   a.top = topBar({ back, project: project.name, scopes: scopeChoices(tasks), scope, scopeName, onScope: (next) => switchScope(a, next), compare: `/projects/${project.id}#annotations`, onQueue: () => toggleQueue(a), onHelp: () => openHelp(a), onRetry: () => a.session.retry(), progress: 'review.progress', done: 'review.done', mode: 'review', pending: review.items.length, modeHref: (to) => withMode(location.href, to) });
   a.queue = queueList({ thumb: (id) => `/api/projects/${project.id}/images/${encodeURIComponent(id)}/thumb`, onPick: (at) => go(a, at), onFilter: (f) => { a.filter = f; drawQueue(a); }, filters: REVIEW_FILTERS, filterText: (f) => t(f === 'todo' ? 'review.filter_todo' : 'review.filter_all'), isDone: (item) => !item.predictions.length });
