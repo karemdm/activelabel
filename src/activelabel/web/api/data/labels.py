@@ -18,6 +18,7 @@ from activelabel.labels.attributes import clean_label
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.web.api.data.labels_bulk import router as bulk_router
+from activelabel.web.api.data.neighbours import router as neighbours_router
 from activelabel.web.api.data.review import router as review_router
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
@@ -25,6 +26,7 @@ from activelabel.web.core.state import AppState, get_state
 router = APIRouter(prefix="/api")
 router.include_router(bulk_router)
 router.include_router(review_router)
+router.include_router(neighbours_router)
 STATE = Depends(get_state)
 CONFLICTS = ("labels_changed", "classes_new")  # answered with HTTP 409; the other refusals are 400
 log = logging.getLogger(__name__)

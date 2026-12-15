@@ -4208,5 +4208,15 @@
   "annotator.fo_opened": "Imagem aberta no FiftyOne. Ao terminar, traga as edições em Anotar › Importar e sincronizar.",
   "open.fo_edit_boxes": "Editar caixas no {tool}",
   "open.fo_default_editor": "O editor padrão é o do ActiveLabel.",
-  "open.fo_open_annotator": "Abrir anotador"
+  "open.fo_open_annotator": "Abrir anotador",
+  "annotator.nb_suggest": "Sugerir por vizinhos",
+  "annotator.nb_hint": "Dá às imagens sem rótulo a classe das mais parecidas já rotuladas. São sugestões: você as revisa em Revisar.",
+  "annotator.nb_done_one": "{n} sugestão criada. Revise em Revisar.",
+  "annotator.nb_done_other": "{n} sugestões criadas. Revise em Revisar.",
+  "annotator.nb_none": "Nenhuma imagem sem rótulo e com embedding para sugerir.",
+  "annotator.nb_go_map": "Abrir o mapa",
+  "error.neighbours_not_classification": "Sugerir por vizinhos só vale para projetos de classificação.",
+  "error.neighbours_no_embeddings": "Ainda não há embeddings das imagens. Calcule o mapa de similaridade em Explorar › Mapa e tente de novo.",
+  "error.neighbours_few_examples": "Cada classe precisa de {needed} imagens rotuladas, e ao menos duas classes devem ter isso (agora: {counts}). Nada foi sugerido.",
+  "ann.backup_reason_neighbours": "antes de sugerir classes por vizinhos"
 }

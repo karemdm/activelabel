@@ -31,13 +31,15 @@ import { api } from '../shell/api.js';
  *   undo: () => Promise<string|null>,
  *   redo: () => Promise<string|null>,
  *   retry: () => Promise<boolean>,
+ *   forget: () => void,
  *   state: () => SaveState,
  *   queued: () => number,
  *   canUndo: () => boolean,
  *   canRedo: () => boolean,
  * }} `read`: the labels of an image (from the server once, or `again`); `save`: writes the labels of an image and
  *   says whether it worked; `undo`/`redo`: put back the labels before/after the last change and give its image
- *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `queued`: how many saves are
+ *   (null when there is nothing to do or it failed); `retry`: sends again what failed; `forget`: drops what was read, so the next
+ *   read asks the server (labels were written by something else, as the suggestions of the neighbours); `queued`: how many saves are
  *   waiting or running (the one that just finished still counts in `onSaved`).
  */
 export function createSession({ projectId, call = api, onState = () => {}, onSaved = () => {} }) {
@@ -56,6 +58,7 @@ export function createSession({ projectId, call = api, onState = () => {}, onSav
     save: (imageId, labels) => queue(s, imageId, labels, 'new'),
     undo: () => travel(s, s.past, s.future, 'before'),
     redo: () => travel(s, s.future, s.past, 'after'),
+    forget: () => { s.data.clear(); },
     retry: () => (s.pending ? queue(s, s.pending.id, s.pending.labels, s.pending.record) : Promise.resolve(false)),
     state: () => s.state,
     queued: () => s.queued,
