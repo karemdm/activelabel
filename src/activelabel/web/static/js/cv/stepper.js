@@ -27,6 +27,9 @@ const ANNOTATION_TABS = { next: 'rounds', files: 'sync', cvat: 'sync', fiftyone:
 /** The overview of a project (#861): the page of the project with no step in the address, and #overview. */
 export const OVERVIEW = 'overview';
 
+/** The settings of a project (#1391): a page like the overview, with no number; #settings and #settings/<section>. */
+export const SETTINGS = 'settings';
+
 /** The counts of the project, empty before it is read. */
 const countsOf = (ctx) => (ctx.project && ctx.project.counts) || {};
 
@@ -191,9 +194,9 @@ function renderStepper(fm) {
     ...STEP_GROUPS.map(([group, steps]) => el('div', { class: 'step-group', role: 'group', 'aria-labelledby': `sg-${group}`, 'data-group': group },
       el('p', { class: 'step-group-title', id: `sg-${group}` }, t(`project.group_${group}`)),
       ...steps.map(item))),
-    /* the settings of the project (the edit window until the settings page exists): after a line, no number */
-    p && fm.ctx.openSettings ? el('div', { class: 'step-settings' },
-      el('button', { type: 'button', class: 'side-link', 'data-act': 'edit-project', onclick: fm.ctx.openSettings }, icon('gear', 18), el('span', { class: 'side-label' }, t('project.settings')))) : null);
+    /* the settings page of the project: after a line, no number */
+    p ? el('div', { class: 'step-settings' },
+      el('button', { type: 'button', class: `side-link${fm.ctx.tab === SETTINGS ? ' current' : ''}`, 'aria-current': fm.ctx.tab === SETTINGS ? 'page' : null, 'data-act': 'edit-project', onclick: () => showTab(fm, SETTINGS) }, icon('gear', 18), el('span', { class: 'side-label' }, t('project.settings')))) : null);
   /* the overview shows the same states and numbers: it follows each redraw */
   const overview = fm.ctx.panels && fm.ctx.panels[OVERVIEW];
   if (fm.ctx.tab === OVERVIEW && overview && overview.mounted && overview.refresh) overview.refresh();
@@ -303,9 +306,10 @@ function showTab(fm, step, scrollToPanel = false) {
   /* a step the person opens is a history entry (Back goes to the previous step); the first one and redraws are not */
   const sub = fm.ctx.subtabs[step] ? fm.ctx.subtabs[step].current() : null;
   const address = sub ? `#${step}/${sub}` : `#${step}`;
-  if (location.hash !== address) history[fm.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
+  const inside = location.hash.startsWith(`${address}/`);   // #settings/classes is already this page
+  if (location.hash !== address && !inside) history[fm.ctx.shown ? 'pushState' : 'replaceState'](null, '', address);
   fm.ctx.shown = true;
-  const noImages = step !== 'images' && step !== OVERVIEW && step !== 'models' && !hasImages(fm);
+  const noImages = step !== 'images' && step !== OVERVIEW && step !== SETTINGS && step !== 'models' && !hasImages(fm);
   const noDataset = step === 'training' && !noImages && !fm.ctx.datasetCount;
   const gated = noImages || noDataset;
   for (const s of Object.keys(fm.ctx.panels)) fm.ctx.panels[s].node.hidden = gated || s !== step;
@@ -314,7 +318,7 @@ function showTab(fm, step, scrollToPanel = false) {
   if (noImages) drawGate(fm, fm.gateNode, step, t('gate.need_images'), 'images', t('gate.go_images'));
   if (noDataset) drawGate(fm, fm.gateDatasetNode, step, t('gate.need_dataset'), 'datasets', t('gate.go_datasets'));
   renderStepper(fm);
-  setCrumbs(crumbsFor('project', { projectId: fm.projectId, project: fm.ctx.project, step, steps: [OVERVIEW, ...fm.STEPS] }));
+  setCrumbs(crumbsFor('project', { projectId: fm.projectId, project: fm.ctx.project, step, steps: [OVERVIEW, ...fm.STEPS, SETTINGS] }));
   if (fm.ctx.renderHeader) fm.ctx.renderHeader();  // the title of the header is the step
   if (gated) return;
   const panel = fm.ctx.panels[step];

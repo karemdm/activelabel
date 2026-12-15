@@ -35,8 +35,9 @@ from activelabel.sync.plan_files import load_plan
 from activelabel.sync.plan_read import remote_name
 from activelabel.sync.remote import RemoteItem, RemoteProject
 from activelabel.sync.remote_import import _import_remote_task, _key_frame, _key_task, _video_of
-from activelabel.sync.renames import _rename_classes, renamed_classes
+from activelabel.sync.renames import renamed_classes
 from activelabel.workspace.projects import Project, ProjectStore
+from activelabel.workspace.renames import rename_project_classes
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -473,7 +474,7 @@ def _follow_class_renames(run: _Run, rid: str) -> list[dict[str, str]]:
         return []
     renames = renamed_classes(run.project, old_link["classes"], run.remote.classes(run.settings, rid))
     if renames:
-        _rename_classes(run.store, run.project_id, renames)
+        rename_project_classes(run.store, run.project_id, renames)
         run.project = run.store.get(run.project_id)
         run.local = _local_labels(run.project_dir)
     return renames

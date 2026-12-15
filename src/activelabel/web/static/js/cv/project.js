@@ -17,7 +17,8 @@ import { rememberProject } from '../shell/project_switcher.js';
 import { downloadPackages, packageSection } from './package_export.js';
 import { overviewPanel } from './overview.js';
 import { storageSection } from './storage.js';
-import { OVERVIEW, STEPS, createStepper, hashParts } from './stepper.js';
+import { OVERVIEW, SETTINGS, STEPS, createStepper, hashParts } from './stepper.js';
+import { settingsPanel } from './project_settings.js';
 import { trainingPanel } from './training.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
@@ -124,7 +125,7 @@ function stage1(fm) {
     openWhenDone: new Map(),  // job id -> the tab reserved for its App (or null)
     stopPolling: () => {},   // set when the activity strip is made
     renderHeader: () => {},  // redraws the header (set by stage2; the stepper calls it when the step changes)
-    openSettings: () => {},  // opens the settings of the project (set by stage2; the sidebar calls it)
+    openSettings: () => {},  // opens the window with the options the settings page does not have yet (set by stage2)
     panels: {},
     subtabs: {},  // the tabs inside each step, by step (the address names the open one, #1054)
     weightless: new Set(),  // runs whose weights just went with a deleted model (until the list says has_weights: false)
@@ -196,9 +197,9 @@ function stage2(fm) {
   delete fm.sync.loadLinks;
   Object.assign(fm.page, fm.sync);
   // ---- assemble
-  fm.ctx.panels = { [OVERVIEW]: overviewPanel(fm.page), images: imagesPanel(fm.page), explore: explorePanel(fm.page), annotations: annotationsPanel(fm.page), curation: curationPanel(fm.page), datasets: datasetsPanel(fm.page), training: trainingPanel(fm.page), models: modelsPanel(fm.page) };
+  fm.ctx.panels = { [OVERVIEW]: overviewPanel(fm.page), images: imagesPanel(fm.page), explore: explorePanel(fm.page), annotations: annotationsPanel(fm.page), curation: curationPanel(fm.page), datasets: datasetsPanel(fm.page), training: trainingPanel(fm.page), models: modelsPanel(fm.page), [SETTINGS]: settingsPanel(fm.page) };
   Object.values(fm.ctx.panels).forEach((panel) => { panel.node.hidden = true; });
-  add(fm.panelsBox, fm.loadingLine, fm.gateNode, fm.gateDatasetNode, fm.ctx.panels[OVERVIEW].node, ...STEPS.map((s) => fm.ctx.panels[s].node));
+  add(fm.panelsBox, fm.loadingLine, fm.gateNode, fm.gateDatasetNode, fm.ctx.panels[OVERVIEW].node, ...STEPS.map((s) => fm.ctx.panels[s].node), fm.ctx.panels[SETTINGS].node);
   if (fm.sideSlot) fill(fm.sideSlot, fm.stepper);
   fill(fm.root, fm.headerBox, el('div', { class: 'project-body' }, fm.sideSlot ? null : fm.stepper, fm.panelsBox), fm.jobsBox);
   fm.renderJobs();
@@ -208,7 +209,7 @@ function stage2(fm) {
 
 function stage3(fm) {
   /* no step in the address (or #overview) opens the overview (#861); the links to a step (#images...) still work */
-  fm.ctx.tab = STEPS.includes(fm.startStep) ? fm.startStep : OVERVIEW;
+  fm.ctx.tab = STEPS.includes(fm.startStep) || fm.startStep === SETTINGS ? fm.startStep : OVERVIEW;
   /* FiftyOne may not be installed (#218): its buttons say so once the server answered (#658) */
   fm.ctx.editedWatchers.push(() => { if (fm.ctx.project) renderHeader(fm); });
   refreshEdited(fm.page).catch(() => { /* the count is a hint: the Annotations step asks again */ });
@@ -236,7 +237,7 @@ function stage3(fm) {
   /* a link to another step of this page (#annotations...) changes the step without reloading */
   window.addEventListener('hashchange', async () => {
     const [step, tab] = hashParts();
-    if (!(STEPS.includes(step) || step === OVERVIEW)) return;
+    if (!(STEPS.includes(step) || step === OVERVIEW || step === SETTINGS)) return;
     const tabs = fm.ctx.subtabs[step];
     /* the same step: only its tab may change (a link "#images/tasks", Back or Forward); an unknown tab is ignored */
     if (step === fm.ctx.tab) {

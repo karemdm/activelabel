@@ -20,9 +20,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from activelabel.labels.model import annotations_lock, load_annotations, save_annotations
 from activelabel.preannotate.run import PreannotationStore
 from activelabel.training.models.store import ModelStore
 from activelabel.training.runs.store import RunStore
+from activelabel.workspace.backups import make_backup
+from activelabel.workspace.projects import ProjectStore
 
 
 def case_renames(old: list[str], new: list[str]) -> dict[str, str]:
@@ -138,3 +141,39 @@ def rename_classes(project_dir: Path, renames: dict[str, str]) -> dict[str, int]
         "runs": _rename_runs(project_dir, renames),
         "preannotations": _rename_preannotations(project_dir, renames),
     }
+
+
+def rename_project_classes(store: ProjectStore, project_id: int, renames: list[dict[str, str]]) -> str:
+    """Rename classes of a project: its list, colours, ground truth (after a backup) and models.
+
+    The saved models, training runs and pre-annotation runs follow the new name (see
+    :mod:`activelabel.workspace.renames`).
+
+    Args:
+        store: The projects.
+        project_id: The project.
+        renames: ``[{"from": old name, "to": new name}]``.
+
+    Returns:
+        The name of the backup of ``annotations.json`` ("" when there was nothing to back up).
+    """
+    names = {r["from"]: r["to"] for r in renames}
+    project_dir = store.dir(project_id)
+    backup = ""
+    with annotations_lock(project_dir):
+        found = load_annotations(project_dir)
+        if found is not None:
+            backup = make_backup(project_dir, "rename")
+            for labels in found.images.values():
+                for lb in labels:
+                    lb.label = names.get(lb.label, lb.label)
+            found.classes = [names.get(c, c) for c in found.classes]
+            save_annotations(project_dir, found)
+        project = store.get(project_id)
+        store.update(
+            project_id,
+            classes=[names.get(c, c) for c in project.classes],
+            class_colors={names.get(c, c): v for c, v in project.class_colors.items()},
+        )
+        rename_classes(project_dir, names)  # models and runs keep class lists of their own
+    return backup

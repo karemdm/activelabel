@@ -81,3 +81,45 @@
 .panel { scroll-margin-top: 4rem; }
 .section-title { margin-top: var(--space-6); }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+
+/* the settings of a project (#1391): the subnavigation and the sections come from .settings-layout; General is a
+   form of two columns up to 1120 px, Classes a table over the full width */
+.ps-page { display: grid; width: 100%; }
+.ps-general { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-6); max-width: 1120px; margin-top: var(--space-3); }
+.ps-general .ps-wide { grid-column: 1 / -1; }
+.ps-general textarea { width: 100%; }
+.ps-type { min-height: var(--control-h, 2.25rem); display: flex; align-items: center; }
+.ps-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.ps-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.ps-head h2 { margin: 0; }
+.ps-add { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.ps-add input { width: 16rem; max-width: 100%; }
+.ps-search { margin-bottom: var(--space-3); width: 16rem; max-width: 100%; }
+.ps-table-wrap.table-wrap { overflow: visible; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-surface); }
+.ps-table { width: 100%; border-collapse: collapse; font-size: var(--text-md, 13px); }
+.ps-table th { text-align: left; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--text-secondary); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.ps-table td { padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+.ps-table tr:last-child td { border-bottom: 0; }
+.ps-table .num { text-align: right; font-variant-numeric: tabular-nums; width: 7rem; }
+.ps-col-grip, .ps-col-menu { width: 2.75rem; }
+.ps-col-color { width: 4rem; }
+.ps-table tr.is-dragging { opacity: 0.5; }
+.ps-table tr.is-over td { box-shadow: inset 0 2px 0 var(--accent); }
+.ps-grip { display: inline-flex; padding: 4px; border: 0; background: none; color: var(--text-secondary); cursor: grab; border-radius: var(--radius-xs); }
+.ps-grip:hover { color: var(--text-primary); background: var(--bg-hover); }
+.ps-name-input { width: 100%; min-width: 8rem; border: 1px solid transparent; background: transparent; padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); font: inherit; color: var(--text-primary); }
+.ps-name-input:hover { border-color: var(--border-default); }
+.ps-name-input:focus { border-color: var(--accent); background: var(--bg-surface); }
+.ps-color { position: relative; display: inline-block; }
+.ps-swatch { width: 22px; height: 22px; padding: 0; border-radius: var(--radius-xs); border: 0; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 1px var(--class-ring, rgba(0, 0, 0, 0.2)); }
+.ps-swatch.is-dashed { background: transparent; border: 1px dashed var(--c); box-shadow: none; }
+.ps-swatch[aria-pressed="true"] { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.ps-palette { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: grid; grid-template-columns: repeat(6, 22px); gap: var(--space-2); padding: var(--space-3); background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); }
+.ps-palette[hidden] { display: none; }
+.ps-custom { grid-column: 1 / -1; width: 100%; height: 28px; padding: 0; border: 1px solid var(--border-default); border-radius: var(--radius-xs); background: none; cursor: pointer; }
+@media (max-width: 1279px) { .ps-general { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767px) {
+  .ps-add, .ps-add input, .ps-search { width: 100%; }
+  .ps-table .num { width: auto; }
+  .ps-grip { min-width: 2.5rem; min-height: 2.5rem; justify-content: center; align-items: center; }
+}
