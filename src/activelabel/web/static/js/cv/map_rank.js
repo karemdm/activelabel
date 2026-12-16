@@ -122,13 +122,23 @@ export function coverageCells(stat) {
 }
 
 /**
+ * The entropy of the classes in words, "1 bit" in the singular.
+ * @param {number} bits The entropy.
+ * @returns {string} The text.
+ */
+function mixText(bits) {
+  const shown = nf1.format(bits);
+  return tn('sim.mix_bits', Number(shown.replace(',', '.')), { bits: shown });
+}
+
+/**
  * The icon of a cluster whose classes are mixed, with the entropy in its tooltip.
  * @param {ClusterStat|undefined} stat The cluster (none: nothing is shown).
  * @returns {HTMLElement|null} The icon, or null for a cluster that is not mixed.
  */
 export function mixCell(stat) {
   if (!stat || stat.bits == null || stat.bits < MIXED_FROM) return null;
-  const text = t('sim.mix_bits', { bits: nf1.format(stat.bits) });
+  const text = mixText(stat.bits);
   return el('span', { class: 'sim-mix', title: text }, icon('mix', 14), el('span', { class: 'sr-only' }, text));
 }
 
@@ -140,6 +150,6 @@ export function mixCell(stat) {
  */
 export function mixNote(bits, onCheck) {
   if (bits == null || bits < MIXED_FROM) return null;
-  return el('p', { class: 'sim-mix-note' }, icon('mix', 14), el('span', null, t('sim.mix_bits', { bits: nf1.format(bits) })),
+  return el('p', { class: 'sim-mix-note' }, icon('mix', 14), el('span', null, mixText(bits)),
     onCheck ? el('button', { type: 'button', class: 'btn small', onclick: onCheck }, t('scopeact.check')) : null);
 }

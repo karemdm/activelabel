@@ -414,3 +414,11 @@ def test_the_selection_bar_of_the_map_sits_under_the_map_and_never_over_its_poin
     bar = re.search(r"^\.sim-selbar \{([^}]*)\}", CSS, re.M)
     assert bar and "position" not in bar.group(1)
     assert re.search(r"^\.sim-mapcol \{[^}]*flex-direction: column", CSS, re.M)
+
+
+def test_cluster_names_wrap_instead_of_being_cut():
+    """#1536: a row of the cluster list wraps its badge below the name, and the name is never ellipsised."""
+    main = re.search(r"^\.sim-row-main \{[^}]*\}", CSS, re.M).group(0)
+    assert "flex-wrap: wrap" in main
+    name = re.search(r"^\.sim-row-name \{[^}]*\}", CSS, re.M).group(0)
+    assert "text-overflow" not in name and "nowrap" not in name and "overflow-wrap: anywhere" in name

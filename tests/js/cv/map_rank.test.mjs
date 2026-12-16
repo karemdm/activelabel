@@ -11,7 +11,7 @@ const { MIXED_FROM, ORDERS, coverageCells, mixCell, mixNote, orderControl, order
 
 setMessages({
   'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage',
-  'sim.order.mixed': 'Most mixed', 'sim.mix_bits': 'Mixed classes: {bits} bits', 'scopeact.check': 'Check labels',
+  'sim.order.mixed': 'Most mixed', 'sim.mix_bits_one': 'Mixed classes: {bits} bit', 'sim.mix_bits_other': 'Mixed classes: {bits} bits', 'scopeact.check': 'Check labels',
   'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
 }, 'en');
 
@@ -88,7 +88,8 @@ test('the mix icon shows from the threshold with the entropy in its tooltip; the
   assert.equal(mixCell(stat(0, 10, 10, null)[1]), null);
   assert.equal(mixCell(stat(0, 10, 10, MIXED_FROM - 0.01)[1]), null);   // almost pure
   const icon = mixCell(stat(0, 10, 10, 1)[1]);
-  assert.equal(icon.title, 'Mixed classes: 1 bits');
+  assert.equal(icon.title, 'Mixed classes: 1 bit');
+  assert.equal(mixCell(stat(0, 10, 10, 1.5)[1]).title, 'Mixed classes: 1.5 bits');
   assert.ok(icon.querySelector('svg'));
   assert.equal(mixNote(0.1, () => {}), null);
   assert.equal(mixNote(null, () => {}), null);
