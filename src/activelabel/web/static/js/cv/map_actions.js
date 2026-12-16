@@ -80,7 +80,7 @@ async function askTag(env, o) {
 /** Confirms with the count of the whole scope, then excludes its images. */
 async function askExclude(env, o) {
   const ok = await confirmDialog({
-    title: tn('scopeact.exclude_title', o.n), text: t('scopeact.exclude_text', { name: o.name }), confirmLabel: tn('scopeact.exclude_confirm', o.n),
+    title: tn('scopeact.exclude_title', o.n), text: o.ids ? tn('scopeact.exclude_text_sel', o.n) : t('scopeact.exclude_text', { name: o.name }), confirmLabel: tn('scopeact.exclude_confirm', o.n),
   });
   if (!ok) return;
   try {
@@ -99,10 +99,11 @@ async function askExclude(env, o) {
 export function tagDialog(o) {
   return new Promise((resolve) => {
     const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', id: 'scope-tag', maxlength: String(TAG_MAX), autocomplete: 'off', required: true }));
-    const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog', 'aria-label': t('scopeact.tag_title', { name: o.name }) },
+    const title = o.ids ? t('scopeact.tag_title_sel') : t('scopeact.tag_title', { name: o.name });
+    const dlg = /** @type {HTMLDialogElement} */ (el('dialog', { class: 'dialog', 'aria-label': title },
       el('form', { method: 'dialog', class: 'dialog-body' },
-        el('h2', null, t('scopeact.tag_title', { name: o.name })),
-        el('p', null, tn('scopeact.tag_text', o.n)),
+        el('h2', null, title),
+        el('p', null, tn(o.ids ? 'scopeact.tag_text_sel' : 'scopeact.tag_text', o.n)),
         el('div', { class: 'field' }, el('label', { for: 'scope-tag' }, t('scopeact.tag_label')), input),
         el('div', { class: 'form-actions' },
           el('button', { type: 'button', class: 'btn', onclick: () => dlg.close('cancel') }, t('common.cancel')),

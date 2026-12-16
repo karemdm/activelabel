@@ -308,7 +308,7 @@ function close(g) {
 /** Adds a tag to the marked images. */
 async function tagMarked(g) {
   const ids = [...g.marked];
-  const tag = await tagDialog({ scope: '', n: ids.length, name: g.title, label: '' });
+  const tag = await tagDialog({ scope: '', n: ids.length, name: g.title, label: '', ids });
   if (!tag) return;
   try {
     const r = await api('POST', `/projects/${g.o.projectId}/curation/scope/tag`, { json: { ids, tag } });
@@ -319,7 +319,7 @@ async function tagMarked(g) {
 /** Excludes the marked images (they can be brought back) and takes them off the gallery. */
 async function excludeMarked(g) {
   const ids = [...g.marked];
-  const ok = await confirmDialog({ title: tn('scopeact.exclude_title', ids.length), text: t('scopeact.exclude_text', { name: g.title }), confirmLabel: tn('scopeact.exclude_confirm', ids.length) });
+  const ok = await confirmDialog({ title: tn('scopeact.exclude_title', ids.length), text: tn('scopeact.exclude_text_sel', ids.length), confirmLabel: tn('scopeact.exclude_confirm', ids.length) });
   if (!ok) return;
   try {
     const r = await api('POST', `/projects/${g.o.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
