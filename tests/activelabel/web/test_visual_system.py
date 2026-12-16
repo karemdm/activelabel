@@ -422,3 +422,9 @@ def test_cluster_names_wrap_instead_of_being_cut():
     assert "flex-wrap: wrap" in main
     name = re.search(r"^\.sim-row-name \{[^}]*\}", CSS, re.M).group(0)
     assert "text-overflow" not in name and "nowrap" not in name and "overflow-wrap: anywhere" in name
+
+
+def test_a_table_wrap_clips_its_hidden_text_cells():
+    """#1542: a .sr-only header is absolute; without a positioned wrap it widens the page on a phone."""
+    wrap = re.search(r"^\.tr-table-wrap \{[^}]*\}", CSS, re.M).group(0)
+    assert "position: relative" in wrap and "overflow-x: auto" in wrap
