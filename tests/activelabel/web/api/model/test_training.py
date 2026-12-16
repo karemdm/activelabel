@@ -18,7 +18,7 @@ CHECK_PATH = environment.TrainingEnvironment.check_path  # the real check, which
 PINS = PINNED_VERSIONS  # torch and torchvision count as installed only at these versions
 
 
-def test_create_list_get_reproduce_delete(tmp_path):
+def test_create_list_get_delete(tmp_path):
     client, _ = training_project(tmp_path)
     created = client.post(
         RUNS, json={"dataset": 1, "model": "fasterrcnn_resnet50_fpn", "params": {"epochs": 2}}
@@ -33,14 +33,9 @@ def test_create_list_get_reproduce_delete(tmp_path):
     assert one["config"]["params"] == {"epochs": 2} and one["config"]["metric"] == "map50_95"
     assert one["config"]["dataset_fingerprint"] and one["metrics"] == [] and one["results"] is None
 
-    again = client.post(f"{RUNS}/1/reproduce")
-    assert again.status_code == 200 and again.json()["number"] == 2
-    assert client.get(f"{RUNS}/2").json()["config"] == one["config"]
-
     assert client.request("DELETE", f"{RUNS}/1").status_code == 400
     assert client.request("DELETE", f"{RUNS}/1", json={"confirm": True}).json() == {"deleted": True}
     assert client.get(f"{RUNS}/1").status_code == 404
-    assert client.post(f"{RUNS}/9/reproduce").status_code == 404
 
 
 def test_readable_errors(tmp_path):
@@ -139,7 +134,6 @@ def test_a_damaged_run_does_not_hide_the_others(tmp_path):
     assert damaged["config_error"] == "config_damaged" and str(state.store.dir(1)) not in str(damaged)
     one = client.get(f"{RUNS}/1")
     assert one.status_code == 200 and one.json()["config"] is None
-    assert client.post(f"{RUNS}/1/reproduce").status_code == 409
 
 
 def test_a_version_without_training_images_is_refused(tmp_path):

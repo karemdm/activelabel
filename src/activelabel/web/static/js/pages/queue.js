@@ -17,12 +17,6 @@ import { MAX_RECENT, menuBody } from '../cv/activity/activity_menu.js';
  *  them): the projects list follows it instead of reading the queue itself (#862). */
 export const QUEUE_ROWS = 'queue:rows';
 
-/* the rows of the last read, for a screen that starts listening after it */
-let lastRows = null;
-
-/** The rows of the last read of the queue, or null before the first one. */
-export const queueRows = () => lastRows;
-
 /** The kinds of work the queue shows (one at a time per device; the light jobs are not in it). */
 export const HEAVY_KINDS = ['training', 'preannotate', 'analyze', 'export', 'box_masks'];
 
@@ -191,7 +185,6 @@ async function read(fm) {
   const finished = fm.rows.length < before;   // something left the queue: it may have failed, and it is news for the list
   draw(fm);
   if (finished) { checkFailures(fm); if (!fm.panel.hidden) loadRecent(fm); }
-  lastRows = fm.rows;
   document.dispatchEvent(new CustomEvent(QUEUE_ROWS, { detail: { rows: fm.rows } }));
 }
 function refresh(fm) {

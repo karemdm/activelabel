@@ -6,16 +6,12 @@ const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
-if (!globalThis.ResizeObserver) {
-  // jsdom has no layout: an observer that never fires
-  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
-}
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { blockedState, chipsInput, fieldError, classList, classLine, dropZone, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
+const { blockedState, chipsInput, fieldError, classList, dropZone, problemRow, progressBar, emptyState, errorState, statusBadge } = await import(
   '../../../src/activelabel/web/static/js/shell/widgets.js'
 );
 
-setMessages({ 'field.classes': 'Classes', 'classes.repeated': 'Not added, already in the list: {names}', 'classes.too_long': 'Too long (max {max}): {names}', 'classes.less': 'Less', 'classes.see_all': 'See all', 'common.progress': 'Progress' }, 'en');
+setMessages({ 'field.classes': 'Classes', 'classes.repeated': 'Not added, already in the list: {names}', 'classes.too_long': 'Too long (max {max}): {names}', 'classes.less': 'Less', 'common.progress': 'Progress' }, 'en');
 
 const key = (input, name) => input.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true }));
 
@@ -87,12 +83,6 @@ test('classList shows the first 12 classes and a button for the rest', () => {
   assert.equal(toggle.textContent, 'Less');
   assert.equal([...box.querySelectorAll('.chip')].filter((c) => c.hidden).length, 0);
   assert.equal(classList(['a']).querySelector('button'), null);
-});
-
-test('classLine names the count and keeps "see all" hidden until a class does not fit', () => {
-  const line = classLine(['a', 'b']);
-  assert.match(line.textContent, /Classes \(2\)/);
-  assert.equal(line.querySelector('button').hidden, true);
 });
 
 test('progressBar rounds and caps the percentage; emptyState shows its actions', () => {

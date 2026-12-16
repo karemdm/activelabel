@@ -12,7 +12,7 @@ const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close() { this.removeAttribute('open'); };
 const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
-const { EXPLORE_TABS, explorePanel, exploreQuery } = await import('../../../../src/activelabel/web/static/js/cv/explore/explore.js');
+const { explorePanel, exploreQuery } = await import('../../../../src/activelabel/web/static/js/cv/explore/explore.js');
 
 setMessages({ 'step.explore': 'Explore' }, 'en');
 
@@ -29,8 +29,7 @@ test('#1397: the step has the four tabs of the map, map first, and its grid quer
   const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
   const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
   assert.equal(panel.node.id, 'panel-explore');
-  assert.deepEqual(SECTIONS.ids, EXPLORE_TABS);
-  assert.deepEqual(EXPLORE_TABS, ['map', 'search', 'similar', 'uniqueness']);
+  assert.deepEqual(SECTIONS.ids, ['map', 'search', 'similar', 'uniqueness']);
   const base = { similar: null, textFilter: null, uniqueness: { sort: 'uniqueness_desc', uniqueBelow: null }, scope: 'all', task: null };
   assert.equal(exploreQuery(base).sort, 'uniqueness_desc');
   assert.equal(exploreQuery(base).status, 'active');

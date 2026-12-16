@@ -8,7 +8,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const queue = await import('../../../src/activelabel/web/static/js/pages/queue.js');
-const { HEAVY_KINDS, QUEUE_ROWS, SEEN_KEY, initQueue, loadQueue, queueRows, rowsFromQueue } = queue;
+const { HEAVY_KINDS, QUEUE_ROWS, SEEN_KEY, initQueue, loadQueue, rowsFromQueue } = queue;
 const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
 
 setMessages({
@@ -93,12 +93,10 @@ test('#862: each read of the queue is sent to the page and kept for a screen tha
   try {
     assert.ok(await until(() => heard.length === 1));
     assert.deepEqual(heard[0], []);
-    assert.deepEqual(queueRows(), []);
     /* a job that starts after an empty read comes with the next one */
     snapshot = { items: [{ id: 'q9', project_id: 1, kind: 'export', status: 'running' }] };
     panel.open();
     assert.ok(await until(() => heard.length >= 2 && heard[heard.length - 1][0] === 'q9'));
-    assert.deepEqual(queueRows().map((r) => r.id), ['q9']);
     panel.close(false);
   } finally {
     panel.stop();

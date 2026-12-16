@@ -144,19 +144,6 @@ export function insertVertex(rings, ring, index, x, y) {
 export const removeVertex = (rings, ring, index) => rings.map((r, i) => (i === ring ? r.filter((_, j) => j !== index) : r)).filter((r) => r.length >= MIN_POINTS);
 
 /**
- * The labels with one vertex of one polygon put somewhere else.
- * @template {PolygonLabel} L
- * @param {L[]} labels The labels of the image.
- * @param {number} place The place of the label.
- * @param {number} ring The place of the ring.
- * @param {number} index The place of the vertex.
- * @param {number} x The new x (relative).
- * @param {number} y The new y (relative).
- * @returns {L[]} The new list.
- */
-export const withVertex = (labels, place, ring, index, x, y) => withRings(labels, place, moveVertex(/** @type {Ring[]} */ (labels[place].polygons), ring, index, x, y));
-
-/**
  * The labels without one vertex of a polygon; the label goes when no ring is left.
  * @template {PolygonLabel} L
  * @param {L[]} labels The labels of the image.

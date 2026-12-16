@@ -1,6 +1,6 @@
 import random
 
-from training_api_cases import BODY, RUNS, fake_gpus, training_project
+from training_api_cases import RUNS, training_project
 
 from activelabel.training.runs.store import RunStore
 from activelabel.web.api.model.run_detail import _tail
@@ -31,27 +31,6 @@ def test_log_tail_reads_only_the_end(tmp_path):
     assert _tail(tmp_path / "missing.txt", 5) == []
 
 
-def test_reproducing_keeps_the_device_choice(tmp_path, monkeypatch):
-    fake_gpus(monkeypatch, count=1)
-    client, state = training_project(tmp_path)
-    assert client.post(RUNS, json={**BODY, "device": "cuda:0"}).status_code == 200
-    assert client.post(RUNS, json=BODY).status_code == 200
-    assert client.post(f"{RUNS}/1/reproduce").json()["number"] == 3
-    assert client.post(f"{RUNS}/2/reproduce").json()["number"] == 4
-    store = RunStore(state.store.dir(1))
-    assert [store.get(n)["device_choice"] for n in (3, 4)] == ["cuda:0", "auto"]
-
-
-def test_reproducing_a_run_without_a_stored_device_uses_auto(tmp_path, monkeypatch):
-    fake_gpus(monkeypatch)
-    client, state = training_project(tmp_path)
-    client.post(RUNS, json=BODY)
-    store = RunStore(state.store.dir(1))
-    store.update(1, device_choice=None)
-    assert client.post(f"{RUNS}/1/reproduce").status_code == 200
-    assert store.get(2)["device_choice"] == "auto"
-
-
 # -- the model as a grid dimension and the plan of a run (#730) --------------------------------------------
 
 
@@ -68,7 +47,6 @@ def test_describe_run_name_note_tags(tmp_path):
     listed = client.get(RUNS).json()["runs"][0]
     assert (listed["name"], listed["note"], listed["tags"]) == ("Strong aug", "good", ["x", "y"])
     assert client.get(f"{RUNS}/1").json()["note"] == "good"
-    assert client.post(f"{RUNS}/1/reproduce").json()["name"] == ""  # a new run starts unnamed
 
 
 def test_describe_run_refusals_have_codes(tmp_path):

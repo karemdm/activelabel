@@ -1,7 +1,6 @@
 // @ts-check
 /* Small shared widgets: chips input, class chips, progress bar, empty and blocked states, drop zone and the
  * next-step line. */
-import { openModal } from './dialogs.js';
 import { add, el, fill, icon } from './dom.js';
 import { num, t, tr } from './i18n.js';
 
@@ -143,48 +142,6 @@ export function classList(classes) {
     collapse(false);
   }
   return box;
-}
-
-/* The classes of the project on one line of the page header: the first ones that fit, and "see all" for the rest. */
-/* a regression project calls its classes targets (#619) */
-const classesTitle = (task) => t(task === 'regression' ? 'field.targets' : 'field.classes');
-
-/**
- * The classes on one line of the page header: the first ones that fit, and "see all" for the rest.
- * @param {string[]} classes The class names.
- * @param {string} task The project task (a regression project calls them targets).
- * @returns {HTMLElement} The line.
- */
-export function classLine(classes, task) {
-  const title = classesTitle(task);
-  const chip = (c) => el('span', { class: 'chip static' }, c);
-  const open = (e) => {
-    const list = el('ul', { class: 'chips' }, ...classes.map((c) => el('li', null, chip(c))));
-    const search = el('input', { type: 'search', placeholder: t('ann.classes_search'), 'aria-label': t('ann.classes_search'),
-      oninput: (ev) => {
-        const q = ev.target.value.trim().toLowerCase();
-        fill(list, ...classes.filter((c) => c.toLowerCase().includes(q)).map((c) => el('li', null, chip(c))));
-      } });
-    const dlg = el('dialog', { class: 'dialog', 'aria-label': `${title} (${num(classes.length)})` },
-      el('div', { class: 'dialog-body' }, el('h2', null, `${title} (${num(classes.length)})`),
-        classes.length > 12 ? el('div', { class: 'field' }, search) : null, list,
-        el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, t('common.close')))));
-    dlg.addEventListener('close', () => { dlg.remove(); e.target.focus(); });
-    document.body.appendChild(dlg);
-    openModal(dlg);
-  };
-  const chips = el('span', { class: 'class-line-chips' }, ...classes.map(chip));
-  const btn = el('button', { type: 'button', class: 'btn small', onclick: open, hidden: true }, t('classes.see_all'));
-  /* the button and the fade appear only when a class does not fit on the line */
-  const measure = () => {
-    const over = chips.scrollWidth > chips.clientWidth + 1;
-    btn.hidden = !over;
-    chips.classList.toggle('overflowing', over);
-  };
-  new ResizeObserver(measure).observe(chips);
-  return el('div', { class: 'class-line' },
-    el('span', { class: 'muted class-line-label' }, `${title} (${num(classes.length)})`),
-    chips, btn);
 }
 
 /**

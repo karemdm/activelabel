@@ -5,9 +5,7 @@ domain packages (``datasets``, ``curation``, ``preannotate``, ``training``, ``sy
 ``annotate``, ``importing``, ``exporting``, ``active_learning``); ``web``; ``cli``. A module never imports a
 layer above its own, with the exceptions listed in ``UPWARD``, which may only shrink.
 
-The check reads the imports with ``ast`` (including the ones inside functions), so it holds while modules move
-into packages: ``MODULE_PACKAGE`` names the package each top-level module belongs to once the reorganisation
-into packages is done, and a package that already exists maps to itself.
+The check reads the imports with ``ast`` (including the ones inside functions).
 """
 
 import ast
@@ -38,38 +36,6 @@ LAYERS: dict[str, int] = {
     "cli": 5,
 }
 
-#: Top-level module (or package) -> the package it belongs to; unlisted names are packages themselves.
-MODULE_PACKAGE: dict[str, str] = {
-    "errors": "core",
-    "constants": "core",
-    "config": "core",
-    "optional": "core",
-    "server_log": "core",
-    "textcheck": "core",
-    "storage": "core",
-    "workspace_lock": "core",
-    "labels": "labels",
-    "keypoints": "labels",
-    "attributes": "labels",
-    "tasks": "labels",
-    "projects": "workspace",
-    "tasks_store": "workspace",
-    "backups": "workspace",
-    "migrations": "workspace",
-    "integrity": "workspace",
-    "renames": "workspace",
-    "diagnostics": "workspace",
-    "jobs": "jobs",
-    "scheduler": "jobs",
-    "datasets": "datasets",
-    "preannotate": "preannotate",
-    "preannotate_options": "preannotate",
-    "box_masks": "preannotate",
-    "fiftyone_names": "fiftyone_bridge",
-    "fiftyone_bridge": "fiftyone_bridge",
-    "fiftyone_plugin": "fiftyone_bridge",
-}
-
 #: Imports that go up a layer, each with the reason it stays: (package of the importer, file name, package
 #: imported) -> why. A new one fails the test; fix the import and remove its line in the same change.
 UPWARD: dict[tuple[str, str, str], str] = {
@@ -83,7 +49,7 @@ UPWARD: dict[tuple[str, str, str], str] = {
 def _package(dotted: str) -> str | None:
     """The package a dotted module name under ``activelabel`` belongs to (``None`` for the package root)."""
     parts = dotted.split(".")[1:]
-    return MODULE_PACKAGE.get(parts[0], parts[0]) if parts else None
+    return parts[0] if parts else None
 
 
 def _imported(tree: ast.AST) -> set[str]:
@@ -113,9 +79,7 @@ def _edges() -> set[tuple[str, str, str]]:
         relative = path.relative_to(SOURCE)
         if len(relative.parts) == 1 and relative.stem in ("__init__", "__main__"):
             continue
-        owner = MODULE_PACKAGE.get(
-            relative.parts[0].removesuffix(".py"), relative.parts[0].removesuffix(".py")
-        )
+        owner = relative.parts[0].removesuffix(".py")
         for target in _imported(ast.parse(path.read_text(encoding="utf-8"))):
             if target != owner:
                 edges.add((owner, path.name, target))
