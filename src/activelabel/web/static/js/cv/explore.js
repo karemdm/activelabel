@@ -145,6 +145,7 @@ function stage2(fm) {
     compute: (button) => fm.sim.compute(button),
     onMap: (fn) => { fm.listeners.push(fn); },
     showSimilar: (img) => showSimilar(fm, img, 'similar'),
+    showPicks: (ids) => showPicks(fm, ids),
   };
 }
 
@@ -233,6 +234,14 @@ function showSimilar(fm, img, tab) {
   fm.sections.select(tab);
   if (fm.ctx.tab !== 'explore' && fm.page.showTab) fm.page.showTab('explore');
   fm.grid.reload();
+}
+/** "View on the map" of a round (#1409): the Map tab opens with the images of the round as the selection (the bar counts
+ *  them); the ones the map does not have are left out. */
+async function showPicks(fm, ids) {
+  fm.sections.select('map');
+  fm.page.showTab('explore', true);
+  await loadMap(fm);
+  if (!fm.sim.selectIds(ids)) toast(t('sel.round_none'), 'info', 5000);
 }
 /** "View images" of the selection on the map (#1406): the grid keeps those images until the line above it is cleared. */
 function showPicked(fm, ids) {

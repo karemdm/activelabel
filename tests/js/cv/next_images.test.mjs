@@ -39,7 +39,7 @@ async function withApi(answers, fn) {
 
 function block(opened = []) {
   const page = { ctx: { project: { task: 'classification' }, openWhenDone: new Map() }, projectId: 1, jobStarted: async () => {} };
-  const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']), computeMap: (button) => opened.push(['map', button.id]) };
+  const ways = { openImages: (ids, text) => opened.push([ids, text]), preannotate: () => opened.push(['preannotate']), computeMap: (button) => opened.push(['map', button.id]), showOnMap: (ids) => opened.push(['on-map', ids]) };
   const made = nextImagesBlock(page, ways);
   document.body.appendChild(made.node);
   return made;
@@ -259,4 +259,24 @@ test('a round can be annotated in the app, from the table and from a fresh sugge
     assert.equal(made.node.querySelector('#al-annotate').textContent, 'Annotate in the app');
   });
   made.node.remove();
+});
+
+test('"View on map" sends the suggested images, or those of a round, to the map; without a map it is not offered (#1409)', async () => {
+  const opened = [];
+  const made = block(opened);
+  await withApi({ '/active-learning': OVERVIEW, '/active-learning/suggest': SUGGESTION, '/active-learning/rounds/1': { images: ['x', 'y', 'z'] } }, async () => {
+    await made.load();
+    made.node.querySelector('#al-suggest').click();
+    await tick(); await tick();
+    made.node.querySelector('#al-on-map').click();
+    byText(made.node.querySelector('.al-table'), EN['al.on_map']).click();
+    await tick(); await tick();
+  });
+  assert.deepEqual(opened, [['on-map', ['a', 'b']], ['on-map', ['x', 'y', 'z']]]);
+  made.node.remove();
+  const bare = block();
+  await withApi({ '/active-learning': { ...OVERVIEW, embeddings: false } }, () => bare.load());
+  assert.equal(bare.node.querySelector('#al-on-map'), null);
+  assert.equal(byText(bare.node, EN['al.on_map']), undefined);
+  bare.node.remove();
 });

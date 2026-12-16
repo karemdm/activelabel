@@ -183,6 +183,15 @@ async function openRound(fm, entry) {
     fm.ways.openImages(round.images, tn('al.chip_round', round.images.length, { round: round.number }));
   } catch (err) { toastError(err); }
 }
+/** Opens the Explore map with the images of a batch (a suggestion not yet kept, or a round) as the selection. */
+function showOnMap(fm, ids) {
+  fm.ways.showOnMap(ids);
+}
+async function openRoundOnMap(fm, entry) {
+  try {
+    showOnMap(fm, (await api('GET', `/projects/${fm.projectId}/active-learning/rounds/${entry.number}`)).images);
+  } catch (err) { toastError(err); }
+}
 async function review(fm) {
   try {
     /* the least confident ones first, as many as a batch (their ids go in the address of the gallery) */
@@ -255,6 +264,7 @@ function resultNode(fm) {
     el('div', { class: 'cur-actions' },
       el('button', { type: 'button', class: 'btn primary', id: 'al-annotate', onclick: fm.annotateInAppFn }, t('al.annotate_app')),
       el('button', { type: 'button', class: 'btn', id: 'al-open', onclick: fm.openInImagesFn }, t('al.open_images')),
+      fm.data.embeddings ? el('button', { type: 'button', class: 'btn', id: 'al-on-map', onclick: () => showOnMap(fm, items.map((x) => x.id)) }, t('al.on_map')) : null,
       canFiftyone(fm) ? el('button', { type: 'button', class: 'btn', id: 'al-fiftyone', onclick: fm.sendToFiftyoneFn }, t('al.open_fiftyone')) : null),
     el('p', { class: 'hint' }, t('al.round_hint')),
     el('ul', { class: 'thumb-grid al-grid', 'aria-label': t('al.result_list') }, ...fm.result.items.map((x, i) => el('li', { class: 'thumb', 'data-id': x.id },
@@ -296,7 +306,8 @@ function roundsTable(fm, list) {
     { key: 'open', menu: true, label: el('span', { class: 'sr-only' }, t('al.round_open')),
       cell: (r) => el('span', { class: 'row-actions' },
         el('button', { type: 'button', class: 'btn small primary', 'aria-label': t('al.annotate_round_aria', { n: r.number }), onclick: () => annotateAt(fm, r.number) }, t('al.annotate_app')),
-        el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open'))) },
+        el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.round_open_aria', { n: r.number }), onclick: () => openRound(fm, r) }, t('al.round_open')),
+        fm.data.embeddings ? el('button', { type: 'button', class: 'btn small', 'aria-label': t('al.on_map_aria', { n: r.number }), onclick: () => openRoundOnMap(fm, r) }, t('al.on_map')) : null) },
   ];
   return dataTable({ columns, rows: list, sort: fm.roundSort, onSort: (sort) => { fm.roundSort = sort; draw(fm); },
     rowKey: (r) => String(r.number), caption: t('al.rounds_title'), className: 'al-table' });

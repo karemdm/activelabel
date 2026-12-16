@@ -85,7 +85,7 @@ export function similarityBlock(page) {
   fm.mapPointsFn = () => mapPoints(fm);
 
   similarityBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button), refresh: () => showMap(fm), drawing: () => fm.drawTool.active(), cancelDraw: () => fm.drawTool.cancel(), selected: () => !!liveSelection(fm), clearSelection: () => clearSelection(fm) };
+  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button), refresh: () => showMap(fm), drawing: () => fm.drawTool.active(), cancelDraw: () => fm.drawTool.cancel(), selected: () => !!liveSelection(fm), clearSelection: () => clearSelection(fm), selectIds: (ids) => selectIds(fm, ids) };
 }
 
 function similarityBlockStage1(fm) {
@@ -398,6 +398,14 @@ function select(fm, ids, polygon) {
   fm.sel = ids.length ? { ids: new Set(ids), polygon, scope: null } : null;
   if (!ids.length) toast(t('sel.empty'), 'info', 3000);
   showMap(fm);
+}
+/** Makes the images of a round (or any list) the selection, the ones the map has; the bar then counts them. Returns how many are on the map. */
+function selectIds(fm, ids) {
+  const onMap = new Set(mapPoints(fm).ids);
+  const kept = ids.filter((id) => onMap.has(id));
+  fm.sel = kept.length ? { ids: new Set(kept), polygon: null, scope: null } : null;
+  showMap(fm);
+  return kept.length;
 }
 /** Clears the selection (Esc, or the ✕ of the bar); one made by a cluster also leaves its scope. */
 function clearSelection(fm) {
