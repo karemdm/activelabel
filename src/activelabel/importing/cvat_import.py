@@ -23,7 +23,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.annotate.fo_labels import labels_from_fo
 from activelabel.annotations.models import Problem
 from activelabel.core.errors import CodedError
@@ -41,6 +40,7 @@ from activelabel.labels.tasks import Task
 from activelabel.sync import apply as sync_apply
 from activelabel.sync import links
 from activelabel.sync import plan as sync_plan
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.http import Http, RemoteNotFound
 from activelabel.sync.registry import get_remote

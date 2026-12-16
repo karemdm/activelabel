@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 
-from activelabel.annotate.base import ToolError
+from activelabel.sync.contract import ToolError
 
 log = logging.getLogger(__name__)
 PULL, PUSH, CONFLICT, SAME, ADD = "pull", "push", "conflict", "same", "add"

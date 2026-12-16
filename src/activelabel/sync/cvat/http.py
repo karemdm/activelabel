@@ -10,7 +10,7 @@ from typing import Any
 
 import requests
 
-from activelabel.annotate.base import ToolError, ToolSettings
+from activelabel.sync.contract import ToolError, ToolSettings
 
 TIMEOUT = 30
 PAGE = 100

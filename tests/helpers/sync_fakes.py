@@ -10,11 +10,11 @@ from make_video import make_video
 from PIL import Image
 from sample_images import make_image
 
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteJob, RemoteTask
 from activelabel.workspace.projects import Project, ProjectStore

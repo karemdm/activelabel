@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate.base import Pulled
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import image_tags as clean_tags
 from activelabel.images.tags import load_tags, set_tags
@@ -27,6 +26,7 @@ from activelabel.labels.model import (
 )
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import is_preannotation
+from activelabel.sync.contract import Pulled
 from activelabel.sync.links import label_hash
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import Project, ProjectStore
@@ -331,7 +331,7 @@ def settle(
     summary before applying), and the image is listed.
 
     Args:
-        pulled: what the tool's pull returned (a :class:`~activelabel.annotate.base.Pulled`, or a plain
+        pulled: what the tool's pull returned (a :class:`~activelabel.sync.contract.Pulled`, or a plain
             dict when the tool cannot tell which images were edited: then all of them are taken).
         current: the project's labels now, by image id.
 

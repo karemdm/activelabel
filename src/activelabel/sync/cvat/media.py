@@ -7,9 +7,9 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs.jobs import check_cancelled
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.api import (
     DOWNLOAD_CHUNK,

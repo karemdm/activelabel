@@ -11,7 +11,6 @@ from fiftyone.utils import cvat as fouc
 from import_fakes import FakeResp, FakeSession, make_images
 from sync_fakes import FakeRemote, box
 
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.core import optional
 from activelabel.fiftyone_bridge import app
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -24,6 +23,7 @@ from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import links, registry
 from activelabel.sync import plan as sync_plan
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.workspace.origin import read_origin
 from activelabel.workspace.projects import ProjectStore

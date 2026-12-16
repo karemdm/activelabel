@@ -7,10 +7,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.images.manifest import ImageRecord
 from activelabel.jobs.jobs import check_cancelled
 from activelabel.labels.model import Label
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.api import BATCH, MAX_POLLS, POLL_INTERVAL, UPLOAD_TIMEOUT, _Api, _sleep, log
 from activelabel.sync.cvat.attributes import AttributeMap
 from activelabel.sync.cvat.http import RemoteNotFound

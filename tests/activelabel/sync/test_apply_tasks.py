@@ -25,12 +25,12 @@ from engine_tasks_cases import (  # noqa: F401  (pytest fixtures)
 )
 from sync_fakes import SETTINGS, box
 
-from activelabel.annotate.base import ToolError
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.sync import links
+from activelabel.sync.contract import ToolError
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 

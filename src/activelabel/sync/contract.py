@@ -2,8 +2,9 @@
 
 A tool takes the project's FiftyOne dataset (already refreshed from the project, with the
 current ground truth in ``ground_truth``) and a list of image ids, lets people edit the
-annotations somewhere, and gives them back as internal labels. The session bookkeeping, the
-diff and the apply step are the same for every tool and live in :mod:`activelabel.annotate.sessions`.
+annotations somewhere, and gives them back as internal labels. The session bookkeeping
+(:mod:`activelabel.annotate.sessions`), the diff and the apply step (:mod:`activelabel.sync.diff`) are the
+same for every tool. The contract lives with the sync, the lowest package that uses it.
 """
 
 from __future__ import annotations

@@ -7,12 +7,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate import diff as diffing
-from activelabel.annotate.base import ToolSettings
 from activelabel.core.storage import now, write_json
 from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
+from activelabel.sync import diff as diffing
 from activelabel.sync import links
 from activelabel.sync.compare import Compared, Sides, _local_labels, _push_summary, compare_images
 from activelabel.sync.constants import (
@@ -34,6 +33,7 @@ from activelabel.sync.constants import (
     SAME,
     SyncError,
 )
+from activelabel.sync.contract import ToolSettings
 from activelabel.sync.plan_files import _prune, plans_dir
 from activelabel.sync.plan_read import _known_tasks, _read_remote, _Request, _scope, _Seen, remote_name
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject

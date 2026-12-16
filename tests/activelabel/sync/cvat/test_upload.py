@@ -13,7 +13,7 @@ from cvat_remote_cases import (
     seeded,
 )
 
-from activelabel.annotate.base import ToolError
+from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.remote import CvatRemote
 
 

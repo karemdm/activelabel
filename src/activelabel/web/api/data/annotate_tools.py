@@ -13,12 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials
-from activelabel.annotate.base import TOOLS, ToolError, ToolSettings
 from activelabel.annotate.registry import get_tool
 from activelabel.core.errors import CodedError
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 from activelabel.labels.model import load_annotations
+from activelabel.sync.contract import TOOLS, ToolError, ToolSettings
 from activelabel.sync.registry import get_remote
 from activelabel.web.core.errors import ApiError, bad_request, tool_failure
 from activelabel.web.core.state import AppState, get_state

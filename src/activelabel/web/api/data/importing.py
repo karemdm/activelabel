@@ -10,11 +10,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.importing import cvat_import
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.sync import remote_import
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.registry import get_remote
 from activelabel.web.core.errors import ApiError, need_fiftyone, tool_failure

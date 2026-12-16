@@ -18,9 +18,9 @@ from engine_cases import (
 )
 from sync_fakes import box
 
-from activelabel.annotate import diff as diffing
 from activelabel.core.storage import write_json
 from activelabel.images.manifest import Manifest
+from activelabel.sync import diff as diffing
 from activelabel.sync import links
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.training.models.store import ModelStore

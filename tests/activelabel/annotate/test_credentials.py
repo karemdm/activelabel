@@ -4,9 +4,9 @@ import pytest
 
 from activelabel.annotate import credentials
 from activelabel.annotate import credentials as cred
-from activelabel.annotate.base import ToolError
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import FORMAT_VERSION
+from activelabel.sync.contract import ToolError
 
 
 def test_secret_only_in_keyring(tmp_path, fake_keyring):

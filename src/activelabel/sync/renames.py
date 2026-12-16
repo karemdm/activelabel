@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.labels.model import Label
 from activelabel.sync.constants import BOTH, PULL_ONLY, PUSH_ONLY
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.remote import RemoteInfo, RemoteProject, RemoteTask
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
