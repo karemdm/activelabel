@@ -95,6 +95,7 @@ function stage1(fm) {
     ...fm.page,
     tools: el('div', { class: 'sim-bar' }, fm.taskPicker.node, fm.mapScope.node), task: () => fm.task,
     actions: fm.scopeActions,
+    onCheck: (scope, name) => checkLabels(fm, scope, name),
     scope: () => fm.scope,
     onScope: (scope) => setScope(fm, scope),
     onView: (scope) => { setScope(fm, scope); fm.grid.node.scrollIntoView({ block: 'start' }); },

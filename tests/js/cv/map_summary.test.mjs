@@ -12,7 +12,7 @@ const { classMix, clusterSummary, drawnSummary, summaryPanel, wholeMap } = await
 setMessages({
   'scope.all': 'All', 'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'sim.sum.images': 'Images', 'sim.sum.share': 'Of the dataset', 'sim.sum.annotated': 'Annotated',
-  'sim.sum.mix': 'Class mix', 'sim.sum.other': 'others ({n})', 'sim.sum.no_labels': 'no annotation',
+  'sim.sum.mix': 'Class mix', 'sim.mix_bits': 'Mixed classes: {bits} bits', 'scopeact.check': 'Check labels', 'sim.sum.other': 'others ({n})', 'sim.sum.no_labels': 'no annotation',
   'sim.sum.typical': 'Typical image', 'sim.sum.typical_help': 'The closest to the centre of the cluster.',
   'sim.sum.open_typical': 'Open the typical image {name}', 'sim.sum.sample': 'Some images',
   'sim.sum.view_one': 'View the {n} image', 'sim.sum.view_other': 'View the {n} images',
@@ -147,4 +147,15 @@ test('#1356: the summary of a drawn group is read in the task of the map', async
   const panel = summaryPanel({ projectId: 3, task: () => 7, onView: () => {}, onOpen: () => {} });
   const asked = await withApi(SUMMARY, () => panel.show('group:g1', info, 'v1:task7'));
   assert.deepEqual(asked, ['/api/projects/3/curation/groups/g1/summary?task=7']);
+});
+
+test('#1412: a mixed cluster says so under the class mix and checks its labels; a pure one has no note', () => {
+  const checked = [];
+  const mixed = { ...SUMMARY, mix: { ...SUMMARY.mix, bits: 1 } };
+  const node = clusterSummary({ projectId: 3, onView: () => {}, onOpen: () => {}, onCheck: (scope, name) => checked.push([scope, name]) }, 'cluster:1', mixed);
+  assert.match(node.querySelector('.sim-mix-note').textContent, /Mixed classes: 1 bits/);
+  node.querySelector('.sim-mix-note button').click();
+  assert.deepEqual(checked, [['cluster:1', 'Cluster 2']]);
+  const pure = clusterSummary({ projectId: 3, onView: () => {}, onOpen: () => {}, onCheck: () => {} }, 'cluster:1', { ...SUMMARY, mix: { ...SUMMARY.mix, bits: 0 } });
+  assert.equal(pure.querySelector('.sim-mix-note'), null);
 });

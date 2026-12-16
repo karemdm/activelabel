@@ -356,6 +356,7 @@ def test_the_coverage_of_each_cluster_comes_from_the_stored_labels(tmp_path):
     found = {c["group"]: c for c in test_client.get(url).json()["clusters"]}
     assert (found[0]["size"], found[0]["labelled"], found[0]["annotated"]) == (2, 1, 0.5)
     assert (found[1]["size"], found[1]["labelled"], found[1]["annotated"]) == (2, 0, 0.0)
+    assert found[0]["bits"] == 0.0 and found[1]["bits"] is None  # one class so far; no label to mix
     test_client.post("/api/projects/1/images/exclude", json={"ids": [ids[1]], "reason": "x"})
     assert test_client.get(url).json()["clusters"][0]["annotated"] == 1.0  # only the active images count
 

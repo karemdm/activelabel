@@ -1,3 +1,6 @@
+import math
+from collections import Counter
+
 import pytest
 
 from activelabel.curation.similarity import summary
@@ -144,19 +147,60 @@ def test_stats_give_the_coverage_of_each_cluster_and_of_the_images_without_one()
         "i5": [Label("dog")],
         "i7": [Label("cat")],
     }
-    found = summary.cluster_stats(DATA, ACTIVE - {"i6"}, annotations(Task.CLASSIFICATION, images))
+    found = summary.cluster_stats(
+        DATA, ACTIVE - {"i6"}, annotations(Task.CLASSIFICATION, images), Task.CLASSIFICATION
+    )
     assert found == [
-        {"group": 0, "size": 5, "labelled": 2, "annotated": 2 / 5},
-        {"group": 1, "size": 1, "labelled": 1, "annotated": 1.0},  # the excluded image is left out
-        {"group": -1, "size": 1, "labelled": 1, "annotated": 1.0},
+        {"group": 0, "size": 5, "labelled": 2, "annotated": 2 / 5, "bits": 0.0},
+        {
+            "group": 1,
+            "size": 1,
+            "labelled": 1,
+            "annotated": 1.0,
+            "bits": 0.0,
+        },  # the excluded image is left out
+        {"group": -1, "size": 1, "labelled": 1, "annotated": 1.0, "bits": 0.0},
     ]
 
 
 def test_stats_without_annotations_are_all_zero_and_a_cluster_without_images_stays():
-    found = summary.cluster_stats(DATA, {"i0", "i7"}, None)
-    assert [(c["group"], c["size"], c["annotated"]) for c in found] == [
-        (0, 1, 0.0),
-        (1, 0, 0.0),
-        (-1, 1, 0.0),
+    found = summary.cluster_stats(DATA, {"i0", "i7"}, None, Task.CLASSIFICATION)
+    assert [(c["group"], c["size"], c["annotated"], c["bits"]) for c in found] == [
+        (0, 1, 0.0, None),  # nothing to mix without a label
+        (1, 0, 0.0, None),
+        (-1, 1, 0.0, None),
     ]
-    assert summary.cluster_stats({}, ACTIVE, None) == []
+    assert summary.cluster_stats({}, ACTIVE, None, Task.CLASSIFICATION) == []
+
+
+def test_bits_tell_a_half_and_half_cluster_from_a_pure_one_and_count_objects_in_detection():
+    images = {
+        "i0": [Label("cat")],
+        "i1": [Label("dog")],  # cluster 0: one cat, one dog
+        "i5": [Label("cat")],
+        "i6": [Label("cat")],  # cluster 1: only cats
+    }
+    found = {
+        c["group"]: c["bits"]
+        for c in summary.cluster_stats(
+            DATA, ACTIVE, annotations(Task.CLASSIFICATION, images), Task.CLASSIFICATION
+        )
+    }
+    assert found[0] == pytest.approx(1.0) and found[1] == 0.0
+    boxes = {"i0": [Label("a", bbox=(0, 0, 1, 1))] * 3 + [Label("b", bbox=(0, 0, 1, 1))]}
+    one = summary.cluster_stats(DATA, ACTIVE, annotations(Task.DETECTION, boxes), Task.DETECTION)[0]
+    assert one["bits"] == pytest.approx(-(0.75 * math.log2(0.75) + 0.25 * math.log2(0.25)))  # 3 and 1 objects
+    four = Counter({"a": 1, "b": 1, "c": 1, "d": 1})
+    assert summary.mix_bits(four) == pytest.approx(2.0) and summary.mix_bits(Counter()) is None
+
+
+def test_a_regression_project_has_no_bits_and_the_summary_of_a_cluster_carries_them():
+    values = {"i0": [Label("w", value=1.0)]}
+    stats = summary.cluster_stats(DATA, ACTIVE, annotations(Task.REGRESSION, values, ("w",)), Task.REGRESSION)
+    assert all(c["bits"] is None for c in stats)
+    images = {"i0": [Label("cat")], "i1": [Label("dog")]}
+    mix = summary.cluster_summary(
+        DATA, 0, ACTIVE, annotations(Task.CLASSIFICATION, images), Task.CLASSIFICATION
+    )["mix"]
+    assert mix["bits"] == pytest.approx(1.0)
+    assert summary.cluster_summary(DATA, 0, ACTIVE, None, Task.CLASSIFICATION)["mix"]["bits"] is None

@@ -5,7 +5,7 @@
 import { ALL, NONE, clusterScope, drawnScope, scopeChoices, scopeGroup, scopeSwatch } from './cluster_scope.js';
 import { GROUP_COLOURS, NO_GROUP, groupColour } from './map_canvas.js';
 import { NAME_MAX, nameProblem } from './map_draw.js';
-import { coverageCells, orderControl, rankChoices } from './map_rank.js';
+import { coverageCells, mixCell, orderControl, ordersOf, rankChoices } from './map_rank.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, icon } from '../shell/dom.js';
@@ -39,17 +39,18 @@ export function clusterList(o) {
       scopeSwatch(c.value),
       thumb(o, c.value),
       el('span', { class: 'sim-row-name' }, c.label),
-      ...coverageOf(o, c.value),
+      mixCell(statOf(o, c.value)),
+      ...coverageCells(statOf(o, c.value)),
       el('span', { class: 'sim-row-count' }, num(c.count))))));
   return el('section', { class: 'sim-panel' },
     el('div', { class: 'sim-panel-head' }, el('h4', null, t('scope.clusters')), el('span', { class: 'count' }, num(choices.length)),
-      o.stats.size ? orderControl({ order: o.order, onOrder: o.onOrder }) : null),
+      o.stats.size ? orderControl({ order: o.order, orders: ordersOf(o.stats), onOrder: o.onOrder }) : null),
     el('div', { class: 'sim-panel-body' }, list));
 }
 
-/** The badge and the bar of how much of a cluster is annotated (the images without a cluster have the number -1). */
-function coverageOf(o, scope) {
-  return coverageCells(o.stats.get(scope === NONE ? NO_GROUP : /** @type {number} */ (scopeGroup(scope))));
+/** How much of a cluster is annotated and how mixed it is (the images without a cluster have the number -1). */
+function statOf(o, scope) {
+  return o.stats.get(scope === NONE ? NO_GROUP : /** @type {number} */ (scopeGroup(scope)));
 }
 
 /** The thumbnail of the typical image of a cluster (decorative: the row says the cluster). */

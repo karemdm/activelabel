@@ -105,14 +105,14 @@ function similarityBlockStage1(fm) {
   fm.mode = readMode(fm.projectId, projectOf(fm).task);   // what colours the dots (#1403): cluster, annotated or class
   fm.clusters = readClusters(fm.projectId);   // the outline of the cluster picked is drawn
   fm.stats = new Map(); // how much of each cluster is annotated (#1404), read with the map
-  fm.order = readOrder(fm.projectId); // how the list orders the clusters: by size or lowest coverage
+  fm.order = readOrder(fm.projectId); // how the list orders the clusters: by size, lowest coverage or most mixed
   fm.marks = null; // the annotated images and their classes, read once the map is coloured by them
   fm.painted = null; // the points with the colour of each dot, kept while nothing they depend on changes
   fm.legend = el('div', { class: 'map-legend-host' });
   fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
   fm.drawn = []; // the groups drawn on the map (#1290)
   fm.limit = GROUP_LIMIT; // the most groups a project has
-  fm.summary = summaryPanel({ projectId: fm.projectId, task: () => taskOf(fm), onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image), actions: fm.page.actions });
+  fm.summary = summaryPanel({ projectId: fm.projectId, task: () => taskOf(fm), onView: (scope) => fm.page.onView?.(scope), onOpen: (image) => fm.page.onOpen?.(image), actions: fm.page.actions, onCheck: fm.page.onCheck });
   fm.picker = mapPicker({
     canvas: fm.canvas, points: fm.mapPointsFn, info: () => infoOf(fm), scope: () => scopeOf(fm),
     onPick: (scope) => pick(fm, scope), draw: () => showMap(fm),
