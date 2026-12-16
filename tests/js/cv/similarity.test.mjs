@@ -209,7 +209,7 @@ test('#664: the chosen device is sent, and too few images keep the button off', 
   assert.deepEqual([...select.options].map((o) => o.value), ['auto', 'cpu', 'cuda:0']);
   select.value = 'cuda:0';
   const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
-  assert.deepEqual(asked.at(-1), ['POST', '/api/projects/3/curation/similarity', { device: 'cuda:0' }]);
+  assert.deepEqual(asked.at(-1), ['POST', '/api/projects/3/curation/similarity', { device: 'cuda:0', grouping: { method: 'auto', groups: 0, min_size: 5 } }]);
 
   const few = similarityBlock({ projectId: 4 });
   await withApi({}, () => few.load(), { ...READY, images: 2 });
@@ -235,7 +235,7 @@ test('#664: the first map asks before installing PyTorch, and nothing starts whe
   }
 });
 
-test('#1398: the grouping under Advanced is closed at first and asked for when the map is done', async () => {
+test('#1398, #1505: the grouping under Advanced is closed at first and goes in the request to compute', async () => {
   const block = similarityBlock({ projectId: 3 });
   const dialog = await openCompute(block);
   const advanced = dialog.querySelector('details.sim-advanced');
@@ -251,24 +251,12 @@ test('#1398: the grouping under Advanced is closed at first and asked for when t
   assert.equal(dialog.open || dialog.hasAttribute('open'), true);
   dialog.querySelector('#rg-groups').value = '3';
   const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
-  assert.equal(asked.filter((a) => a[1].endsWith('/clustering') && a[0] === 'POST').length, 0);   // not while the map is computed
-  const finished = { ...DONE, groups: [{ group: 0, size: 2, typical: 'a' }] };
-  const after = await withApi(finished, () => block.load());
-  assert.deepEqual(after.find((a) => a[0] === 'POST'), ['POST', '/api/projects/3/curation/similarity/clustering', { method: 'kmeans', groups: 3, min_size: 5 }]);
-  const again = await withApi(finished, () => block.load());
-  assert.equal(again.filter((a) => a[0] === 'POST').length, 0);   // asked once
-});
-
-test('#1398: a map that failed or was cancelled drops the grouping it was waiting for', async () => {
-  const block = similarityBlock({ projectId: 3 });
-  const dialog = await openCompute(block);
-  const radio = dialog.querySelector('input[value=hdbscan]');
-  radio.checked = true;
-  radio.dispatchEvent(new window.Event('change'));
-  await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
-  await withApi({ status: 'cancelled' }, () => block.load());
-  const later = await withApi(DONE, () => block.load());
-  assert.equal(later.filter((a) => a[0] === 'POST').length, 0);
+  const posts = asked.filter((a) => a[0] === 'POST');
+  assert.equal(posts.length, 1);   // one request: the grouping goes with it, nothing is asked once the map is done
+  assert.equal(posts[0][1], '/api/projects/3/curation/similarity');
+  assert.deepEqual(posts[0][2].grouping, { method: 'kmeans', groups: 3, min_size: 5 });
+  const after = await withApi({ ...DONE, groups: [{ group: 0, size: 2, typical: 'a' }] }, () => block.load());
+  assert.equal(after.filter((a) => a[0] === 'POST').length, 0);
 });
 
 test('#1398: a failed computation shows the error with Try again and a link to the details', async () => {
@@ -468,7 +456,7 @@ test('the model is chosen in the dialog, with its licence and size, and the requ
   assert.match(dialog.querySelector('#sim-model-note').textContent, /facebook\/dinov2-small from Hugging Face \(90 MB\)/);
   const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); }, WITH_MODELS);
   assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/similarity/requirements?model=dinov2_small']);   // its packages
-  assert.deepEqual(asked.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small' });
+  assert.deepEqual(asked.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small', grouping: { method: 'auto', groups: 0, min_size: 5 } });
 });
 
 test('#1398: the bar shows the model of the map with its date, and the menu its licence', async () => {

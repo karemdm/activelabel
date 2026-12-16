@@ -278,3 +278,34 @@ def test_an_unknown_model_is_refused_before_anything_is_queued(setup):
         similarity_job.start(runner, state.project(1), state.store.dir(1), model="dinov3_small")
     assert error.value.code == "embedding_model_unknown"
     assert similarity.SimilarityStore(state.store.dir(1)).read() == {}
+
+
+def test_a_chosen_grouping_is_applied_by_the_job_and_saved_with_the_map(setup):
+    client, state, runner, _ = setup
+    grouping = {"method": "kmeans", "groups": 2, "min_size": 5}
+    similarity_job.start(runner, state.project(1), state.store.dir(1), grouping=grouping)
+    done = wait_for(finished(state))
+    assert done["status"] == "done", done.get("error")
+    assert sorted(g["size"] for g in done["groups"]) == [4, 5] or len(done["groups"]) == 2
+    assert set(done["points"]["group"]) == {0, 1}
+    assert done["clustering"]["method"] == "kmeans" and done["clustering"]["groups"] == 2
+    assert done["clustering"]["status"] == "done"
+
+
+def test_the_automatic_grouping_leaves_the_map_as_it_is(setup):
+    client, state, runner, _ = setup
+    similarity_job.start(runner, state.project(1), state.store.dir(1), grouping={"method": "auto"})
+    done = wait_for(finished(state))
+    assert len(done["groups"]) == 3 and done["clustering"] == {}
+
+
+def test_a_grouping_out_of_range_is_refused_before_queueing(setup):
+    client, state, runner, _ = setup
+    with pytest.raises(CodedError) as err:
+        similarity_job.start(
+            runner, state.project(1), state.store.dir(1), grouping={"method": "kmeans", "groups": 1}
+        )
+    assert err.value.code == "cluster_groups_range"
+    assert similarity.SimilarityStore(state.store.dir(1)).read().get("status") is None
+    response = client.post("/api/projects/1/curation/similarity", json={"grouping": {"method": "nope"}})
+    assert response.status_code == 400 and response.json()["code"] == "cluster_method_unknown"

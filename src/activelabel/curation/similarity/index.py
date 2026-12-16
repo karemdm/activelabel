@@ -30,6 +30,7 @@ from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
 from sklearn.metrics import silhouette_score
 
+from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
 from activelabel.core.storage import read_json, write_json
 
@@ -225,6 +226,30 @@ def _reduced(vectors: np.ndarray) -> np.ndarray:
     if dims >= vectors.shape[1]:
         return vectors
     return np.asarray(PCA(n_components=dims, random_state=SEED).fit_transform(vectors))
+
+
+def check_grouping(method: str, groups: int, min_size: int) -> None:
+    """Refuse a grouping method or a number out of range before anything is queued (#614, #1505).
+
+    Args:
+        method: The method asked for.
+        groups: The number of groups asked for (``kmeans``).
+        min_size: The smallest group asked for (``hdbscan``).
+
+    Raises:
+        CodedError: ``cluster_method_unknown`` (with ``methods``), ``cluster_groups_range`` (with ``min`` and
+            ``max``) or ``cluster_min_size_small`` (with ``min``), each translated in the interface.
+    """
+    if method not in CLUSTER_METHODS:
+        methods = ", ".join(CLUSTER_METHODS)
+        raise CodedError("cluster_method_unknown", f"The method must be one of: {methods}.", methods=methods)
+    if method == "kmeans" and not 2 <= groups <= MAX_CHOSEN_GROUPS:
+        top = MAX_CHOSEN_GROUPS
+        raise CodedError(
+            "cluster_groups_range", f"The number of groups must be from 2 to {top}.", min=2, max=top
+        )
+    if method == "hdbscan" and min_size < 2:
+        raise CodedError("cluster_min_size_small", "The smallest group must have at least 2 images.", min=2)
 
 
 def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size: int = 5) -> np.ndarray:
