@@ -68,3 +68,35 @@ def test_the_summary_counts_the_images_of_each_class(tmp_path):
         "cat": 2,
         "dog": 1,
     }
+
+
+def test_merge_moves_labels_dedupes_image_classes_and_removes_the_source(tmp_path):
+    client, state, ids = _project(tmp_path)
+    client.patch("/api/projects/1", json={"class_colors": {"cat": "cat-3", "dog": "cat-4"}})
+    response = client.post("/api/projects/1/classes/merge", json={"source": "dog", "target": "cat"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["classes"] == ["cat"] and body["class_colors"] == {"cat": "cat-3"}
+    assert body["merge"]["moved"] == 1 and body["merge"]["duplicates"] == 1 and body["merge"]["backup"]
+    found = load_annotations(state.store.dir(1))
+    assert found.classes == ["cat"]
+    assert [lb.label for lb in found.images[ids[0]]] == ["cat"] and [
+        lb.label for lb in found.images[ids[1]]
+    ] == ["cat"]
+    assert list(state.store.dir(1).glob("annotations.*.bak.json"))
+
+
+def test_merge_keeps_every_object_and_refuses_bad_requests(tmp_path):
+    client, state, ids = _project(tmp_path)
+    boxes = {ids[0]: [Label("cat", bbox=[0, 0, 0.5, 0.5]), Label("dog", bbox=[0.5, 0.5, 0.2, 0.2])]}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.DETECTION, ["cat", "dog"], boxes, {}))
+    assert (
+        client.post("/api/projects/1/classes/merge", json={"source": "dog", "target": "cat"}).status_code
+        == 200
+    )
+    kept = load_annotations(state.store.dir(1)).images[ids[0]]
+    assert [lb.label for lb in kept] == ["cat", "cat"]  # two boxes stay two boxes
+    same = client.post("/api/projects/1/classes/merge", json={"source": "cat", "target": "cat"})
+    assert same.status_code == 400 and same.json()["code"] == "class_merge_same"
+    unknown = client.post("/api/projects/1/classes/merge", json={"source": "bird", "target": "cat"})
+    assert unknown.status_code == 404 and unknown.json()["code"] == "class_not_found"

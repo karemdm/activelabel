@@ -38,6 +38,7 @@ export function matching(classes, query) {
  * @typedef {object} ClassTableHandlers
  * @property {(name: string, value: string) => void} recolor A colour was picked.
  * @property {(name: string, to: string, undo: () => void) => void} rename A name was edited; `undo` puts the old one back.
+ * @property {(name: string) => void} merge Merge with… was chosen.
  * @property {(name: string) => void} remove Delete was chosen.
  * @property {(from: number, to: number) => void} move A class was moved to another place of the full list.
  */
@@ -99,6 +100,7 @@ export function classTable({ classes, colors, counts, query, on }) {
       el('td', { class: 'num', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name])),
       el('td', { class: 'ps-col-menu' }, menuButton('more', t('ps.menu', { name }), () => [
         { label: t('ps.rename'), onclick: () => { nameField.focus(); nameField.select(); } },
+        { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
         { separator: true },
         { label: t('ps.delete'), onclick: () => on.remove(name) },
       ], 'ps-menu')));

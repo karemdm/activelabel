@@ -2,14 +2,15 @@
 /* The Classes section of the project settings (#1391): the count and "New class" on top, the table below (colour,
  * name in place, images, objects, order) and a search box from 13 classes on. Each change is one request: add and
  * reorder and colour are a PATCH of the project, rename is POST .../classes/rename (the labels, models and runs
- * follow the new name), delete is a PATCH that asks first when annotations use the class. */
+ * follow the new name), merge is POST .../classes/merge (#1504), delete is a PATCH that asks first when annotations use the class. */
 import { materialised } from './class_colors.js';
+import { mergeDialog } from './class_merge.js';
 import { classTable, moved } from './class_table.js';
 import { api } from '../shell/api.js';
 import { confirmDialog } from '../shell/dialogs.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
-import { toastError } from '../shell/toast.js';
+import { toast, toastError } from '../shell/toast.js';
 import { fieldError } from '../shell/widgets.js';
 
 /** From this many classes on the section has a search box. */
@@ -86,6 +87,10 @@ export function classesSection(page, id) {
       const ok = await patch({ classes: moved(classes(), from, to), class_colors: materialised(classes(), colors()) });
       const grip = ok && [...body.querySelectorAll('tr[data-class]')].find((row) => /** @type {HTMLElement} */ (row).dataset.class === name);
       if (grip) /** @type {HTMLElement | null} */ (grip.querySelector('.ps-grip'))?.focus();   // the keyboard goes on from the moved class
+    },
+    merge: async (name) => {
+      const target = await mergeDialog({ source: name, classes: classes(), labels: state.counts && state.counts.labels_per_class });
+      if (target && await send(() => api('POST', `/projects/${ctx.project.id}/classes/merge`, { json: { source: name, target } }))) toast(t('ps.merged', { source: name, target }));
     },
     remove: (name) => patch({ classes: classes().filter((c) => c !== name) }),
     rename: async (name, next, undo) => {

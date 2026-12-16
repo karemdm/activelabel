@@ -31,6 +31,7 @@ from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 from activelabel.workspace.backups import make_backup
+from activelabel.workspace.class_merge import merge_project_classes
 from activelabel.workspace.projects import (
     Project,
     ProjectNotFound,
@@ -86,6 +87,13 @@ class ClassRename(BaseModel):
 
     old: str
     new: str
+
+
+class ClassMerge(BaseModel):
+    """Body of POST /projects/{id}/classes/merge."""
+
+    source: str
+    target: str
 
 
 class DeleteProject(BaseModel):
@@ -573,6 +581,36 @@ def rename_class(project_id: int, body: ClassRename, state: AppState = STATE) ->
         state.busy(project_id, training=True)
         rename_project_classes(state.store, project_id, [{"from": body.old, "to": new}])
     return project_overview(state, state.project(project_id))
+
+
+@router.post("/projects/{project_id}/classes/merge")
+def merge_classes(project_id: int, body: ClassMerge, state: AppState = STATE) -> dict[str, Any]:
+    """Merge one class into another: its labels take the target name, the source class goes (#1504).
+
+    A backup of the annotations is kept; an image that ends up with the target as image class twice keeps one.
+    Saved models and runs are not rewritten (see :mod:`activelabel.workspace.class_merge`). It waits for
+    running jobs and for training (HTTP 409).
+
+    Args:
+        project_id: Id of the project.
+        body: The class that goes away and the class that receives its labels.
+        state: The shared state of the application.
+
+    Returns:
+        The project (see :func:`project_overview`) with ``merge``: ``{backup, moved, duplicates}``.
+
+    Raises:
+        ApiError: 404 ``class_not_found``; 400 ``class_merge_same`` when both are the same class.
+    """
+    project = state.project(project_id)
+    for name in (body.source, body.target):
+        if name not in project.classes:
+            raise ApiError(404, "class_not_found", f"The class '{name[:30]}' does not exist.", name=name[:30])
+    if body.source == body.target:
+        raise ApiError(400, "class_merge_same", "Choose another class to merge with.")
+    state.busy(project_id, training=True)
+    result = merge_project_classes(state.store, project_id, body.source, body.target)
+    return {**project_overview(state, state.project(project_id)), "merge": result}
 
 
 @router.delete("/projects/{project_id}")
