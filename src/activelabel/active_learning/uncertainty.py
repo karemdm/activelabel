@@ -1,7 +1,7 @@
 """How unsure a model was about an image: a number from 0 (sure) to 1 (as unsure as it gets).
 
 The prediction worker (``training/workers/predict.py``) sends, with each image of a pre-annotation run, a
-small summary of its confidence (the *signals*, kept by :mod:`activelabel.active_learning.signals`):
+small summary of its confidence (the *signals*, kept by :mod:`activelabel.preannotate.signals`):
 
 - a classification model: ``p1`` and ``p2``, the two highest class probabilities, and ``entropy``, the entropy
   of the whole distribution divided by its largest possible value (so 0..1);

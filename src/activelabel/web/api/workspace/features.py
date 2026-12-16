@@ -14,9 +14,9 @@ from pydantic import BaseModel
 from activelabel.core import optional
 from activelabel.curation.similarity.job import KIND as SIMILARITY_KIND
 from activelabel.curation.text_search.job import SEARCH, ZERO_SHOT
-from activelabel.preannotate.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.training.environment.setup import TrainingEnvironment
 from activelabel.training.environment.shell import remove_tree
+from activelabel.training.inference.box_masks import KIND as BOX_MASKS_KIND
 from activelabel.training.runs.spec import RUNNER_KINDS
 from activelabel.training.storage import folder_size
 from activelabel.web.core.errors import ApiError

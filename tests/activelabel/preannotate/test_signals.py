@@ -1,4 +1,4 @@
-from activelabel.active_learning import signals
+from activelabel.preannotate import signals
 
 IMAGES = {"a": {"p1": 0.6, "p2": 0.3, "entropy": 0.7}, "b": {"p1": 0.9, "p2": 0.05, "entropy": 0.2}}
 

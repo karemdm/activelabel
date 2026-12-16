@@ -9,7 +9,7 @@ from activelabel.core.errors import CodedError
 from activelabel.images.manifest import EXCLUDED
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import box_masks
+from activelabel.training.inference import box_masks
 from activelabel.training.runs.runner import TrainingRunner
 from activelabel.workspace.tasks_store import TaskStore
 

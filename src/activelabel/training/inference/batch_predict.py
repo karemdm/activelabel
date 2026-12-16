@@ -23,10 +23,10 @@ from typing import IO, Any
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.curation.runs.state_store import StateStore
 from activelabel.i18n import translate
 from activelabel.images.ingest import IMAGE_EXTENSIONS, MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, read_image
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ACTIVE, ToolJob
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate.run import decode_mask

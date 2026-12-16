@@ -22,13 +22,14 @@ from typing import Any
 
 import numpy as np
 
-from activelabel.active_learning import diversity, signals, uncertainty
+from activelabel.active_learning import diversity, uncertainty
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
 from activelabel.curation.checks.issues import load_duplicate_of
 from activelabel.curation.similarity.index import NOISE, SimilarityStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.labels.model import is_preannotation, load_annotations
+from activelabel.preannotate import signals
 from activelabel.preannotate.run import PreannotationStore, image_state
 
 SHORTLIST = 3  # candidates kept by uncertainty for each image to pick, before diversity chooses among them
@@ -255,7 +256,7 @@ def run_scores(kept: dict[str, Any], kind: str, strategy: str, todo: list[str]) 
     """The uncertainty of the images still to annotate that a run kept a summary for.
 
     Args:
-        kept: The summaries of the run (:func:`activelabel.active_learning.signals.load`).
+        kept: The summaries of the run (:func:`activelabel.preannotate.signals.load`).
         kind: Kind of the run's model.
         strategy: The uncertainty strategy.
         todo: The images still to annotate.
@@ -274,7 +275,7 @@ def empty_images(kept: dict[str, Any], kind: str, todo: list[str]) -> list[str]:
     """The images still to annotate where a run saw no candidate object.
 
     Args:
-        kept: The summaries of the run (:func:`activelabel.active_learning.signals.load`).
+        kept: The summaries of the run (:func:`activelabel.preannotate.signals.load`).
         kind: Kind of the run's model (only detection, keypoints and instance runs list objects).
         todo: The images still to annotate, in the order of the project.
 

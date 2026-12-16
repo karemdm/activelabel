@@ -28,7 +28,6 @@ from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.curation.runs.state_store import StateStore
 from activelabel.curation.similarity import embedding_models
 from activelabel.curation.similarity import index as similarity
 from activelabel.curation.text_search import fiftyone as text_search_fiftyone
@@ -37,6 +36,7 @@ from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.scheduler import CPU
+from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import load_annotations
 from activelabel.labels.tasks import Task

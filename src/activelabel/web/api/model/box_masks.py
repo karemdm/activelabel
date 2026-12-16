@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 from activelabel.core.errors import CodedError
 from activelabel.images.video import MAX_TASK_FRAMES
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import box_masks
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
+from activelabel.training.inference import box_masks
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.projects import Project

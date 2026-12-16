@@ -1,7 +1,7 @@
 """The lifecycle shared by the analysis jobs of the global queue.
 
 Similarity map, uniqueness, label checks, evaluations, text search, regrouping, masks from boxes and the
-check of an own model (#810) keep their state in a state file (:mod:`activelabel.curation.runs.state_store`)
+check of an own model (#810) keep their state in a state file (:mod:`activelabel.jobs.state_store`)
 and run as jobs of the queue; :class:`ToolJob` starts, reads and cancels one of them.
 """
 
