@@ -35,6 +35,7 @@ test('#1288: a scope is every image, one cluster or the images without one, and 
 test('#1288: the sizes come from the state of the map; the rest of the images have no cluster', () => {
   assert.deepEqual(scopeInfo({ points_count: 10, groups: [{ group: 0, size: 6, typical: 'a' }, { group: 2, size: 0 }] }), INFO);
   assert.deepEqual(scopeInfo(null), { total: 0, clusters: [], noise: 0 });
+  assert.deepEqual(scopeInfo({ points_count: 7, provisional: true, groups: [] }), { total: 7, clusters: [], noise: 0 }, '#1535: a provisional map has no clusters, so no image is without one');
   assert.equal(scopeSize(ALL, INFO), 10);
   assert.equal(scopeSize(NONE, INFO), 4);
   assert.equal(scopeSize('cluster:0', INFO), 6);

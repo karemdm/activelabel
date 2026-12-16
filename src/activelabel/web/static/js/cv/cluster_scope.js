@@ -91,14 +91,15 @@ export function scopeGroup(scope) {
 
 /**
  * The sizes on the map, from the state of the similarity map (each image is in one cluster or in none).
- * @param {{points_count?: number, groups?: {group: number, size: number}[]}|null} state The state, with or without
- *   its points.
+ * @param {{points_count?: number, provisional?: boolean, groups?: {group: number, size: number}[]}|null} state The
+ *   state, with or without its points (a provisional map has no clusters, so none of its images is "without one").
  * @returns {ScopeInfo} The sizes.
  */
 export function scopeInfo(state) {
   const clusters = ((state && state.groups) || []).map((c) => ({ group: c.group, size: c.size }));
   const total = (state && state.points_count) || 0;
-  return { total, clusters, noise: Math.max(0, total - clusters.reduce((sum, c) => sum + c.size, 0)) };
+  const noise = state && state.provisional ? 0 : Math.max(0, total - clusters.reduce((sum, c) => sum + c.size, 0));
+  return { total, clusters, noise };
 }
 
 /**

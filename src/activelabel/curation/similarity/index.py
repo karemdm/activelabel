@@ -55,11 +55,11 @@ OUTLIER_MIN_IMAGES = 20  # below this many images no image is called atypical
 PAIR_LIMIT = 0.1
 PAIR_NEIGHBOURS = 5  # nearest neighbours of each image looked at for near pairs
 PAIR_BLOCK = 4_000_000  # distances computed at once (rows x images), to bound the memory
+NO_GROUP = -1  # the group of the images that have no cluster
 INSTANT_KEPT = 4  # provisional layouts kept in memory (one per map key)
-INSTANT_MAX_GROUPS = 8  # most groups of a provisional layout (k-means, no search for the best number)
 
 _lock = folder_lock_registry()
-_instant: OrderedDict[str, tuple[np.ndarray, np.ndarray]] = OrderedDict()
+_instant: OrderedDict[str, np.ndarray] = OrderedDict()
 _instant_guard = threading.Lock()
 
 
@@ -113,17 +113,18 @@ def project_points(vectors: np.ndarray) -> tuple[np.ndarray, str]:
     return (points - low) / span, method
 
 
-def instant_layout(key: str, vectors: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """A quick provisional map: PCA with k-means groups, remembered for the same map key.
+def instant_layout(key: str, vectors: np.ndarray) -> np.ndarray:
+    """A quick provisional layout (PCA), remembered for the same map key.
 
     It is what is shown while the saved map is missing or outdated and the t-SNE job runs; it is never saved.
+    It has no groups: the clusters belong to a computed map, so none are shown on a provisional one.
 
     Args:
         key: The map key of these embeddings (see :func:`map_key`).
         vectors: Embeddings, one row per image.
 
     Returns:
-        The points (``N x 2``, each axis scaled to 0..1) and the group of each image.
+        The points (``N x 2``, each axis scaled to 0..1).
     """
     with _instant_guard:
         kept = _instant.get(key)
@@ -137,15 +138,11 @@ def instant_layout(key: str, vectors: np.ndarray) -> tuple[np.ndarray, np.ndarra
         points[:, : raw.shape[1]] = raw
         low, high = points.min(axis=0), points.max(axis=0)
         points = (points - low) / np.where(high > low, high - low, 1.0)
-    labels = np.zeros(count, dtype=int)
-    if count >= 4 and not np.allclose(vectors, vectors[0]):
-        k = int(min(INSTANT_MAX_GROUPS, max(2, round((count / 2) ** 0.5)), count - 1))
-        labels = _by_size(KMeans(n_clusters=k, n_init=1, random_state=SEED).fit_predict(_reduced(vectors)))
     with _instant_guard:
-        _instant[key] = (points, labels)
+        _instant[key] = points
         while len(_instant) > INSTANT_KEPT:
             _instant.popitem(last=False)
-    return points, labels
+    return points
 
 
 def provisional_map(store: SimilarityStore, active_ids: set[str]) -> dict[str, Any] | None:
@@ -157,8 +154,8 @@ def provisional_map(store: SimilarityStore, active_ids: set[str]) -> dict[str, A
 
     Returns:
         ``{"method": "pca", "provisional": True, "fresh": False, "points", "groups"}`` (the points as in the
-        saved state, without typical images: the groups are only colours), or None when there are fewer than
-        two embedded active images.
+        saved state: every image without a group, as there are no clusters yet, and no typical images), or
+        None when there are fewer than two embedded active images.
     """
     saved = store.load_map_vectors()
     if saved is None:
@@ -168,7 +165,7 @@ def provisional_map(store: SimilarityStore, active_ids: set[str]) -> dict[str, A
     if len(rows) < 2:
         return None
     kept = [ids[k] for k in rows]
-    xy, labels = instant_layout(map_key(backbone, kept), vectors[rows])
+    xy = instant_layout(map_key(backbone, kept), vectors[rows])
     return {
         "method": "pca",
         "provisional": True,
@@ -176,10 +173,62 @@ def provisional_map(store: SimilarityStore, active_ids: set[str]) -> dict[str, A
         "points": {
             "ids": kept,
             "xy": [[round(float(x), 4), round(float(y), 4)] for x, y in xy],
-            "group": [int(g) for g in labels],
+            "group": [NO_GROUP] * len(kept),
         },
         "groups": [],
     }
+
+
+def points_of(state: dict[str, Any], keep: set[str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The points of a map restricted to some images, with the size of each cluster counted among them.
+
+    Args:
+        state: The saved state of a finished map (``points`` and ``groups``).
+        keep: Ids of the images to keep.
+
+    Returns:
+        The points (same coordinates and clusters) and the groups, each with its ``size`` among the kept
+        images (a cluster with none stays, with size 0).
+    """
+    shown = state.get("points") or {}
+    rows = [n for n, image_id in enumerate(shown.get("ids") or []) if image_id in keep]
+    points = {key: [shown[key][n] for n in rows] for key in ("ids", "xy", "group") if key in shown}
+    sizes: dict[int, int] = {}
+    for group in points.get("group") or []:
+        sizes[int(group)] = sizes.get(int(group), 0) + 1
+    return points, [{**g, "size": sizes.get(int(g.get("group", -2)), 0)} for g in state.get("groups") or []]
+
+
+def without_removed(
+    state: dict[str, Any], active_ids: set[str], backbone: str | None = None
+) -> dict[str, Any] | None:
+    """The saved map without the images that left the project, when that is the only way it is outdated.
+
+    The coordinates, clusters and outlines drawn on the map stay valid, so the map keeps being shown (marked
+    outdated by the caller) until it is computed again.
+
+    Args:
+        state: The saved state of a finished map.
+        active_ids: Ids of the active images now.
+        backbone: The network asked for now (None: the one of the saved map).
+
+    Returns:
+        The state with the points of the images still active and a ``points_version`` of its own; None when
+        an active image is not on the map (one was added), the network changed, or no image of the map is
+        left.
+    """
+    points = state.get("points") or {}
+    made_by = str(state.get("backbone") or "")
+    if backbone not in (None, made_by):
+        return None
+    on_map = set(points.get("ids") or [])
+    if not active_ids - set(state.get("unreadable") or []) <= on_map:
+        return None
+    kept, groups = points_of(state, active_ids)
+    if not kept.get("ids"):
+        return None
+    version = f"{state.get('points_version') or ''}:kept{len(kept['ids'])}"
+    return {**state, "points": kept, "groups": groups, "points_version": version}
 
 
 def find_groups(vectors: np.ndarray) -> np.ndarray:

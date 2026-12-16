@@ -129,3 +129,29 @@ def test_a_provisional_map_does_not_outdate_the_drawn_groups(tmp_path):
     assert shown["points_version"].startswith("provisional-")
     listed = {g["id"]: g for g in test_client.get(URL).json()["groups"]}
     assert listed[group["id"]]["status"] == "ok"
+
+
+def test_excluding_an_image_keeps_the_saved_map_and_its_outline(tmp_path):
+    """#1535: the map is outdated, not provisional: same clusters and coordinates, without the image."""
+    test_client, state, ids = mapped(tmp_path)
+    made = test_client.post(URL, json={"name": "G", "polygon": SQUARE}).json()
+    saved = {
+        **json.loads(similarity.SimilarityStore(state.store.dir(1)).state_path.read_text()),
+        "backbone": "resnet18",
+    }
+    saved["groups"] = [{"group": 0, "size": 2, "typical": ids[0]}, {"group": 1, "size": 2, "typical": ids[2]}]
+    similarity.SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(saved))
+    assert (
+        test_client.post(
+            "/api/projects/1/images/exclude", json={"ids": [ids[3]], "reason": "manual"}
+        ).status_code
+        == 200
+    )
+    shown = test_client.get("/api/projects/1/curation/similarity").json()
+    assert shown["outdated"] is True and not shown.get("provisional")
+    assert shown["points"]["ids"] == ids[:3] and shown["points"]["group"] == [0, 0, 1]
+    assert [g["size"] for g in shown["groups"]] == [2, 1] and shown["points_count"] == 3
+    assert test_client.get(URL).json()["groups"][0]["id"] == made["id"]
+    assert test_client.get(URL).json()["groups"][0]["status"] == "ok"
+    stats = test_client.get("/api/projects/1/curation/similarity/clusters").json()["clusters"]
+    assert [c["size"] for c in stats] == [2, 1]

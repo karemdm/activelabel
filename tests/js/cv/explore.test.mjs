@@ -223,3 +223,32 @@ test('#969: a classification project lists its confused class pairs; a pair show
   try { await other.mount(); } finally { globalThis.fetch = real; }
   assert.equal(other.node.querySelector('.cpair').hidden, true);
 });
+
+test('#1535, #1539: after images are excluded the map is read again (its clusters, coverage and outdated state)', async () => {
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  const maps = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    const path = url.split('?')[0];
+    if (path === '/api/projects/6/curation/similarity') maps.push(url);
+    if (path.endsWith('/images/exclude')) return { ok: true, status: 200, text: async () => JSON.stringify({ changed: 1 }) };
+    const body = path.endsWith('/images') ? { total: 1, ids: ['a'], items: [{ id: 'a', name: 'a.png', status: 'active' }] } : BODIES[path] || {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    await panel.mount();
+    await wait();
+    panel.node.querySelector('[data-act="all"]').click();
+    await wait();
+    const before = maps.length;
+    panel.node.querySelector('[data-act="exclude"]').click();
+    await wait();
+    assert.ok(maps.length > before, 'the map is asked again');
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});

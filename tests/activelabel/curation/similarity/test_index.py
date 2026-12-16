@@ -105,13 +105,12 @@ def test_the_map_key_ignores_the_order_and_follows_the_network_and_images():
     assert key != similarity.map_key("resnet18", ["a", "b", "c"])
 
 
-def test_the_instant_layout_is_scaled_grouped_and_kept_by_key():
+def test_the_instant_layout_is_scaled_and_kept_by_key():
     vectors, _ = blobs([12, 8, 5])
-    points, labels = similarity.instant_layout("k1", vectors)
+    points = similarity.instant_layout("k1", vectors)
     assert points.shape == (25, 2) and points.min() >= 0 and points.max() <= 1
-    assert len(set(labels.tolist())) >= 2
     again = similarity.instant_layout("k1", vectors[:3])  # same key: the remembered answer
-    assert again[0] is points
+    assert again is points
 
 
 def test_the_provisional_map_covers_the_embedded_active_images(tmp_path):
@@ -123,7 +122,30 @@ def test_the_provisional_map_covers_the_embedded_active_images(tmp_path):
     found = similarity.provisional_map(store, set(ids[:6]) | {"new"})
     assert found["provisional"] is True and found["fresh"] is False and found["method"] == "pca"
     assert found["points"]["ids"] == ids[:6] and found["groups"] == []
+    assert found["points"]["group"] == [-1] * 6  # no clusters on a provisional map (#1535)
     assert similarity.provisional_map(store, {"i0"}) is None
+
+
+def saved_map():
+    ids = ["a", "b", "c", "d"]
+    return {
+        "backbone": "resnet18",
+        "points_version": "v1",
+        "groups": [{"group": 0, "size": 2, "typical": "a"}, {"group": 1, "size": 2, "typical": "c"}],
+        "points": {"ids": ids, "xy": [[0.1, 0.1], [0.2, 0.2], [0.9, 0.9], [0.8, 0.1]], "group": [0, 0, 1, 1]},
+    }
+
+
+def test_a_map_outdated_only_by_removed_images_is_kept_without_them(tmp_path):
+    """#1535: clusters, colours and outlines stay valid, so the map is shown without the excluded image."""
+    found = similarity.without_removed(saved_map(), {"a", "c", "d"})
+    assert found["points"]["ids"] == ["a", "c", "d"] and found["points"]["group"] == [0, 1, 1]
+    assert found["points"]["xy"][0] == [0.1, 0.1]  # the same coordinates
+    assert [g["size"] for g in found["groups"]] == [1, 2]
+    assert found["points_version"] != "v1"  # the points changed: the interface reads them again
+    assert similarity.without_removed(saved_map(), {"a", "b", "c", "d", "new"}) is None  # an image was added
+    assert similarity.without_removed(saved_map(), {"a", "b"}, "dinov2") is None  # another network
+    assert similarity.without_removed(saved_map(), {"zzz"}) is None
 
 
 def test_cluster_auto_is_find_groups_with_the_atypical_images_marked():
