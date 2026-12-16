@@ -6,6 +6,8 @@ const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div>
 for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const kept = new Map();
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) }, configurable: true, writable: true });
 const proto = window.HTMLDialogElement.prototype;
 if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
 if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
@@ -21,6 +23,8 @@ setMessages({
   'sim.empty': 'The map groups similar images.', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
   'sim.menu': 'More options of the map', 'sim.menu.licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
   'sim.recompute': 'Recompute',
+  'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
+  'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
   'sim.cancel': 'Cancel',
   'sim.open_fo': 'FiftyOne ↗',
   'sim.queued': 'Queued',
@@ -91,7 +95,7 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
   globalThis.fetch = async (url, opts) => {
     asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
     if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
-    const answer = url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
+    const answer = url.endsWith('/similarity/marks') ? { annotated: ['a', 'b'], classes: { cat: ['a'], dog: ['b'] } } : url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
       : url.endsWith('/curation/groups') ? { groups: body.drawn || [], gone: body.gone || 0 } : asServer(body, url, opts);
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
@@ -519,4 +523,32 @@ test('#1289: the map is focusable, its keys pick through the step, and the scope
   canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.deepEqual(picks, ['cluster:0', 'all']);
   block.refresh();   // drawing again with the scope of the step does not break without a 2-D context
+});
+
+test('#1403: "Colour by" is in the bar, kept per project; annotated and class read the marks and show a legend', async () => {
+  kept.clear();
+  const ctx = { openWhenDone: new Map(), project: { id: 3, task: 'detection', classes: ['cat', 'dog'], class_colors: { cat: '#aabbcc' } } };
+  const block = similarityBlock({ projectId: 3, ctx });
+  const asked = await withApi(DONE, () => block.load());
+  assert.equal(asked.some((a) => a[1].endsWith('/similarity/marks')), false);   // the clusters need no marks
+  const select = block.node.querySelector('#sim-colour-by');
+  assert.deepEqual([...select.options].map((o) => o.value), ['cluster', 'annotated', 'class']);
+  assert.equal(block.node.querySelector('.map-bar #sim-show-clusters').checked, true);
+  assert.equal(block.node.querySelector('.map-legend').hidden, true);
+  const later = await withApi(DONE, async () => {
+    select.value = 'class';
+    select.dispatchEvent(new window.Event('change'));
+    await until(() => block.node.querySelector('.map-legend li'));
+  });
+  assert.ok(later.some((a) => a[1].endsWith('/similarity/marks')));
+  assert.equal(kept.get('al-map-colour:3'), 'class');
+  assert.deepEqual([...block.node.querySelectorAll('.map-legend li')].map((li) => li.textContent), ['cat', 'dog', 'No class']);
+  assert.equal(block.node.querySelector('.map-legend').hidden, false);
+  const again = similarityBlock({ projectId: 3, ctx });   // remembered: opens coloured by class
+  await withApi(DONE, () => again.load());
+  assert.equal(again.node.querySelector('#sim-colour-by').value, 'class');
+  const regression = similarityBlock({ projectId: 4, ctx: { openWhenDone: new Map(), project: { id: 4, task: 'regression', classes: ['x'] } } });
+  await withApi(DONE, () => regression.load());
+  assert.deepEqual([...regression.node.querySelectorAll('#sim-colour-by option')].map((o) => o.value), ['cluster', 'annotated']);
+  kept.clear();
 });

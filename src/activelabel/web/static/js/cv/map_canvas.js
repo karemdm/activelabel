@@ -1,6 +1,7 @@
 // @ts-check
-/* The canvas of the similarity map (#865, #902): one dot per image, coloured by its cluster, drawn sharp on dense
- * screens and again when the box or the theme changes. */
+/* The canvas of the similarity map (#865, #902): one dot per image, coloured by its cluster (or by what the points
+ * carry in `colour`, #1403: annotated or not, class), drawn sharp on dense screens and again when the box or the
+ * theme changes. */
 import { el } from '../shell/dom.js';
 import { num, tn } from '../shell/i18n.js';
 
@@ -60,16 +61,19 @@ function resolvedColour(token, canvas) {
 /**
  * The dots the map draws: all of them up to `most`, else every k-th image in the order of the map (an even
  * sample, so each group keeps about its share and the drawing stays quick with tens of thousands of images).
- * @param {{xy?: number[][], group?: number[]}|null} points The points of the map.
+ * @param {{xy?: number[][], group?: number[], colour?: string[]}|null} points The points of the map (`colour`: the
+ *   colour token of each dot, when it is not the one of its group).
  * @param {number} [most] The most dots drawn.
- * @returns {{xy: number[][], group: number[]}} The dots to draw, with their groups.
+ * @returns {{xy: number[][], group: number[], colour?: string[]}} The dots to draw, with their groups (and colours).
  */
 export function mapSample(points, most = MAP_DRAWN) {
   const xy = (points && points.xy) || [];
   const group = (points && points.group) || [];
-  if (xy.length <= most) return { xy, group };
+  const colour = points && points.colour;
+  if (xy.length <= most) return colour ? { xy, group, colour } : { xy, group };
   const picked = Array.from({ length: most }, (_, i) => Math.floor((i * xy.length) / most));
-  return { xy: picked.map((i) => xy[i]), group: picked.map((i) => group[i]) };
+  const sample = { xy: picked.map((i) => xy[i]), group: picked.map((i) => group[i]) };
+  return colour ? { ...sample, colour: picked.map((i) => colour[i]) } : sample;
 }
 
 /**
@@ -129,6 +133,20 @@ export function convexHull(points) {
   return hull.length >= 3 ? hull : [];
 }
 
+/** The dots of the map by group and by colour: `{group, token, dots}` each, the colour token being the group's own
+ *  unless the points carry one. */
+function bucketed(xy, groups, colours) {
+  const buckets = new Map();
+  xy.forEach((point, i) => {
+    const group = groups[i] ?? 0;
+    const token = (colours && colours[i]) || groupColour(group);
+    const key = `${group}|${token}`;
+    if (!buckets.has(key)) buckets.set(key, { group, token, dots: [] });
+    buckets.get(key).dots.push(point);
+  });
+  return [...buckets.values()];
+}
+
 /** Draws the dashed outline of the dots of the scope (a cluster with fewer than 3 dots has none). */
 function drawHull(ctx, canvas, dots, group, side) {
   const hull = convexHull(dots);
@@ -148,10 +166,11 @@ function drawHull(ctx, canvas, dots, group, side) {
  *  group by group (one colour change each, the group that stands out last), the dashed outline of the cluster of the
  *  scope, then the `marked` images on top, larger and dark with a light ring, and a ring in the colour of a warning
  *  around the images of `look.ring` (a drawn group whose outline is of an older map, #1290). `look` says what stands
- *  out (see groupAlpha). The canvas takes the size of its box, so it stays sharp on dense screens; nothing is drawn without a
- *  2-D context. */
+ *  out (see groupAlpha), whether the outline of the cluster of the scope is drawn (`hull`, on unless false) and the
+ *  colour token of the dots that fade into the background (`quiet`, #1403). The canvas takes the size of its box, so
+ *  it stays sharp on dense screens; nothing is drawn without a 2-D context. */
 export function drawMap(canvas, points, marked = null, look = {}) {
-  const { xy, group: groups } = mapSample(points);
+  const { xy, group: groups, colour: colours } = mapSample(points);
   const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
   const side = Math.max(1, Math.round((canvas.clientWidth || MAP_SIZE) * ratio));
   if (canvas.width !== side) canvas.width = side;
@@ -159,17 +178,12 @@ export function drawMap(canvas, points, marked = null, look = {}) {
   const ctx = canvas.getContext && canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, side, side);
-  const byGroup = new Map();
-  xy.forEach((point, i) => {
-    const group = groups[i] ?? 0;
-    if (!byGroup.has(group)) byGroup.set(group, []);
-    byGroup.get(group).push(point);
-  });
+  const buckets = bucketed(xy, groups, colours);
+  const alphaOf = (b) => groupAlpha(b.group, look) * (b.token === look.quiet ? 0.4 : 1);
   const r = dotRadius(((points && points.xy) || []).length) * side / MAP_SIZE;   // the size of the whole map, sampled or not
-  const order = [...byGroup].sort((a, b) => groupAlpha(a[0], look) - groupAlpha(b[0], look));
-  for (const [group, dots] of order) {
-    ctx.globalAlpha = groupAlpha(group, look);
-    ctx.fillStyle = resolvedColour(groupColour(group), canvas);
+  for (const { group, token, dots } of buckets.sort((a, b) => alphaOf(a) - alphaOf(b))) {
+    ctx.globalAlpha = alphaOf({ group, token });
+    ctx.fillStyle = resolvedColour(token, canvas);
     if (r <= 1.5) {   // tiny dots: squares are as good as circles and far cheaper
       for (const dot of dots) { const [x, y] = mapPosition(dot, side); ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
     } else {
@@ -178,7 +192,9 @@ export function drawMap(canvas, points, marked = null, look = {}) {
       ctx.fill();
     }
   }
-  if (look.scope != null && look.scope !== NO_GROUP && byGroup.has(look.scope)) drawHull(ctx, canvas, byGroup.get(look.scope), look.scope, side);
+  if (look.hull !== false && look.scope != null && look.scope !== NO_GROUP) {
+    drawHull(ctx, canvas, buckets.filter((b) => b.group === look.scope).flatMap((b) => b.dots), look.scope, side);
+  }
   const big = Math.max(r * 1.6, (3 * side) / MAP_SIZE);
   ctx.globalAlpha = 1;
   ctx.lineWidth = Math.max(1, side / MAP_SIZE);
@@ -203,7 +219,7 @@ export function drawMap(canvas, points, marked = null, look = {}) {
 
 /** Whether two looks of the map are the same (see groupAlpha). */
 const sameLook = (a, b) => (a.scope ?? null) === (b.scope ?? null) && (a.hover ?? null) === (b.hover ?? null) && !a.dim === !b.dim
-  && sameMarks(a.ring || null, b.ring || null);
+  && (a.hull !== false) === (b.hull !== false) && (a.quiet ?? null) === (b.quiet ?? null) && sameMarks(a.ring || null, b.ring || null);
 
 /** The canvas of the map. `canvas.show(points, marked, look)` draws a map, with the `marked` ids on top and `look`
  *  saying what stands out (see groupAlpha); the canvas

@@ -4284,5 +4284,14 @@
   "ps.cvat_menu": "Mais ações do CVAT",
   "ps.cvat_unsent": "Alteradas aqui, não enviadas",
   "integrity.never": "Ainda não verificado.",
-  "integrity.last": "Última verificação: {date}."
+  "integrity.last": "Última verificação: {date}.",
+  "sim.colour_by": "Colorir por",
+  "sim.colour.cluster": "Cluster",
+  "sim.colour.annotated": "Anotada × não anotada",
+  "sim.colour.class": "Classe",
+  "sim.show_clusters": "Mostrar clusters",
+  "sim.legend": "Legenda das cores do mapa",
+  "sim.legend.annotated": "Anotada",
+  "sim.legend.not_annotated": "Não anotada",
+  "sim.legend.no_class": "Sem classe"
 }

@@ -113,3 +113,24 @@ def test_a_drawn_group_gives_its_summary_and_the_clusters_its_images_come_from()
     assert out["mix"]["classes"] == [{"name": "cat", "share": 1 / 4}, {"name": "dog", "share": 1 / 4}]
     off_map = summary.group_summary({}, ["i1"], ACTIVE, None, Task.CLASSIFICATION)
     assert (off_map["size"], off_map["typical"], off_map["origin"]) == (1, None, [])
+
+
+def test_marks_tell_the_annotated_images_and_the_class_each_has_most_often():
+    images = {
+        "i0": [Label("cat")],
+        "i1": [
+            Label("dog", bbox=(0, 0, 1, 1)),
+            Label("cat", bbox=(0, 0, 1, 1)),
+            Label("cat", bbox=(0, 0, 1, 1)),
+        ],
+        "i2": [
+            Label("dog", bbox=(0, 0, 1, 1)),
+            Label("cat", bbox=(0, 0, 1, 1)),
+        ],  # a tie: the first class wins
+        "i3": [Label("cat", score=0.9)],  # a pre-annotation is not annotated
+        "i4": [],
+        "i5": [Label("dog")],  # excluded
+    }
+    out = summary.image_marks(annotations(Task.DETECTION, images), ACTIVE - {"i5"}, ["cat", "dog"])
+    assert out == {"annotated": ["i0", "i1", "i2"], "classes": {"cat": ["i0", "i1", "i2"]}}
+    assert summary.image_marks(None, ACTIVE, ["cat"]) == {"annotated": [], "classes": {}}

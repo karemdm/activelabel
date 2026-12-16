@@ -21,6 +21,7 @@ import { outdatedGroups, staleAlert, staleRing } from './map_stale.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
 import { mapBar, modelLine } from './map_bar.js';
+import { colourControl, legendBox, legendOf, marksOf, modesFor, paintOf, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
 
 /** The line that says where a computation is. */
@@ -101,6 +102,11 @@ function similarityBlockStage1(fm) {
   fm.loaded = false; // the first read of the map is done
   fm.picked = null; // the embedding model the person chose (#627); null: the map's own, else the default
   fm.canvas = mapCanvas();
+  fm.mode = readMode(fm.projectId, projectOf(fm).task);   // what colours the dots (#1403): cluster, annotated or class
+  fm.clusters = readClusters(fm.projectId);   // the outline of the cluster picked is drawn
+  fm.marks = null; // the annotated images and their classes, read once the map is coloured by them
+  fm.painted = null; // the points with the colour of each dot, kept while nothing they depend on changes
+  fm.legend = el('div', { class: 'map-legend-host' });
   fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
   fm.drawn = []; // the groups drawn on the map (#1290)
   fm.limit = GROUP_LIMIT; // the most groups a project has
@@ -114,7 +120,7 @@ function similarityBlockStage1(fm) {
     onSave: (body) => saveGroup(fm, body), onSaveOutline: (group, polygon) => changeGroup(fm.projectId, group.id, { polygon }),
     onChanged: (id) => groupsChanged(fm, drawnScope(id)), onMode: (on) => { fm.list?.toggleAttribute('inert', on); showMap(fm); },
   });
-  fm.picker.node.append(fm.drawTool.overlay);
+  fm.picker.node.append(fm.drawTool.overlay, fm.legend);
   fm.canvas.addEventListener('keydown', (e) => {   // D draws a group, as the spec of the map keys says
     if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fm.drawTool.start(); }
   });
@@ -136,6 +142,8 @@ async function requirements(fm) {
 }
 /** The query that tells the server which model is chosen (a map of another model is outdated), once one is picked. */
 const pickedQuery = (fm, joiner) => (fm.picked ? `${joiner}model=${encodeURIComponent(fm.picked)}` : '');
+/** The project of the page (empty while it is not read). */
+const projectOf = (fm) => (fm.ctx && fm.ctx.project) || {};
 /** The task whose map is shown (#1293; null: every image). */
 const taskOf = (fm) => (fm.page.task ? fm.page.task() : null);
 /** Reads the points when the map has some this page does not have yet (a new map or a regrouping), else keeps them. */
@@ -151,6 +159,32 @@ function takeState(fm, answer) {
 }
 function mapPoints(fm) {
   return (fm.map && fm.map.points) || { ids: [], xy: [], group: [] };
+}
+/** Reads which images are annotated and their classes, when the map is coloured by them (#1403). */
+async function loadMarks(fm) {
+  if (fm.mode === 'cluster') return;
+  try {
+    fm.marks = marksOf(await api('GET', `/projects/${fm.projectId}/curation/similarity/marks`));
+  } catch (err) {
+    if (err.status !== 404) toastError(err);
+  }
+}
+/** The points the canvas draws: the map's own, with the colour of each dot when it is coloured by annotation or class. */
+function paintedPoints(fm) {
+  const points = mapPoints(fm);
+  const project = projectOf(fm);
+  const kept = fm.painted;
+  if (kept && kept.points === points && kept.mode === fm.mode && kept.marks === fm.marks && kept.colors === project.class_colors) return kept.out;
+  const { colour, quiet } = paintOf(fm.mode, points, fm.marks, project);
+  fm.painted = { points, mode: fm.mode, marks: fm.marks, colors: project.class_colors, out: colour ? { ...points, colour } : points, quiet };
+  return fm.painted.out;
+}
+/** Colours the map in another way (#1403): kept for the project, with the marks read when they are needed. */
+async function colourBy(fm, mode) {
+  fm.mode = mode;
+  rememberMode(fm.projectId, mode);
+  await loadMarks(fm);
+  showMap(fm);
 }
 /** The sizes on the map, with the groups drawn on it. */
 function infoOf(fm) {
@@ -174,7 +208,9 @@ function showMap(fm) {
   const group = drawnOf(scopeOf(fm), infoOf(fm));
   const ring = fm.drawTool.guide() || (fm.drawTool.active() ? null : staleRing(group));
   const marked = fm.drawTool.draft() || (group && !ring ? new Set(group.ids || []) : null);
-  fm.canvas.show(mapPoints(fm), marked, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover(), dim: !!(marked || ring), ring });
+  const points = paintedPoints(fm);
+  fm.canvas.show(points, marked, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover(), dim: !!(marked || ring), ring, hull: fm.clusters, quiet: fm.painted.quiet });
+  fill(fm.legend, legendBox(legendOf(fm.mode, fm.marks, projectOf(fm))));
   fm.drawTool.outline(fm.drawn, group ? group.id : '');
   if (fm.list) markRows(fm.list, scopeOf(fm), fm.picker.hover());
   fm.summary.show(scopeOf(fm), infoOf(fm), String(fm.state.points_version || ''));
@@ -199,6 +235,7 @@ async function read(fm) {
     fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0${pickedQuery(fm, '&')}${taskParam(taskOf(fm), '&')}`)) || {};   // while it runs: the state only
     const before = fm.map && fm.map.version;
     await loadPoints(fm);
+    await loadMarks(fm);
     if (fm.drawTool.active() && fm.map && fm.map.version !== before) fm.drawTool.cancel(t('groups.draft_dropped'));
     if (hasMap(fm)) await readDrawn(fm);
   } catch (err) {
@@ -367,7 +404,10 @@ function barOf(fm) {
   const made = models.find((m) => m.key === fm.state.backbone);
   const few = !!fm.reqs && fm.reqs.images < fm.reqs.min_images;
   return mapBar({
-    left: [fm.page.tools || null], busy: isActiveJob(fm.state) || isActiveJob(fm.cluster), few,
+    left: [fm.page.tools || null, colourControl({
+      mode: fm.mode, modes: modesFor(projectOf(fm).task), clusters: fm.clusters, onMode: (mode) => colourBy(fm, mode),
+      onClusters: (on) => { fm.clusters = on; rememberClusters(fm.projectId, on); showMap(fm); },
+    })], busy: isActiveJob(fm.state) || isActiveJob(fm.cluster), few,
     model: fm.state.backbone ? modelLine(modelLabel(models, fm.state.backbone), fm.state.finished) : '',
     licence: made ? t('sim.model_licence', { licence: made.licence }) : '',
     on: { compute: (button) => start(fm, button), regroup: (button) => regroup(fm, button), openApp: fm.openAppFn },

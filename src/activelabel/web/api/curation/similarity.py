@@ -212,6 +212,23 @@ def cluster_summary_of(
     return {"ready": True, **found, "typical_image": image}
 
 
+@router.get("/projects/{project_id}/curation/similarity/marks")
+def similarity_marks(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+    """Which images are annotated and the class of each, to colour the dots of the map (#1403).
+
+    Args:
+        project_id: Id of the project.
+        state: The shared state of the application.
+
+    Returns:
+        ``{"annotated": [ids], "classes": {name: [ids]}}`` (see
+        :func:`activelabel.curation.similarity.summary.image_marks`).
+    """
+    project = state.project(project_id)
+    annotations = load_annotations_readonly(state.store.dir(project_id))
+    return cluster_summary.image_marks(annotations, _active_ids(state, project_id), list(project.classes))
+
+
 @router.get("/projects/{project_id}/curation/similarity/class-pairs")
 def confusable_classes(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """The pairs of classes the embeddings of the map mix up the most (#969), classification only.
