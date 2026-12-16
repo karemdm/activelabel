@@ -1,6 +1,6 @@
 import threading
 
-from activelabel.curation.runs.state_store import StateStore, _lock
+from activelabel.jobs.state_store import StateStore, _lock
 
 
 def test_nothing_is_saved_at_first(tmp_path):

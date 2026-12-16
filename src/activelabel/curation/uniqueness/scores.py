@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from activelabel.curation.runs.state_store import StateStore
+from activelabel.jobs.state_store import StateStore
 
 STATE_FILE = "uniqueness.json"
 #: Weights of the distances to the 1st, 2nd and 3rd nearest images (as in FiftyOne Brain).

@@ -33,9 +33,9 @@ from activelabel.curation.label_check import check as label_check
 from activelabel.curation.label_check import folds as label_check_folds
 from activelabel.curation.label_check import parts as label_check_parts
 from activelabel.curation.label_check import view as label_check_view
-from activelabel.curation.runs.state_store import StateStore
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, load_annotations
 from activelabel.preannotate import options as preannotate_options

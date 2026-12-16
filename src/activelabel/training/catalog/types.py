@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from activelabel.core.errors import CodedError
+from activelabel.labels.tasks import TILE_KINDS
 
 FAMILIES = ("torchvision", "timm", "smp", "transformers", "ultralytics")
 STARTS = ("transfer", "finetune", "scratch")
@@ -16,8 +17,6 @@ RESIZE_POLICIES = ("stretch", "letterbox", "center_crop")
 SCHEDULERS = ("none", "cosine", "step", "onecycle", "plateau")
 PROJECT_TYPES = ("classification", "detection", "segmentation", "keypoints", "regression")
 KINDS = ("int", "float", "choice", "bool")
-#: Kinds of task that can train and predict on tiles of large photos (#331).
-TILE_KINDS = ("detection", "instance")
 #: Selection metrics per kind of task: (allowed, default).
 METRICS: dict[str, tuple[tuple[str, ...], str]] = {
     "classification": (("accuracy", "macro_f1"), "accuracy"),

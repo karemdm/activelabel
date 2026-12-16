@@ -4,7 +4,7 @@ from sample_images import make_image
 
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.preannotate import box_masks
+from activelabel.training.inference import box_masks
 from activelabel.web.api.model import box_masks as box_masks_api
 from activelabel.workspace.tasks_store import TaskStore
 

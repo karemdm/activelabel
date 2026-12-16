@@ -26,5 +26,8 @@ class Task(StrEnum):
         }[self]
 
 
+#: Kinds of model task that can train and predict on tiles of large photos (#331).
+TILE_KINDS = ("detection", "instance")
+
 #: Why a regression project has no CVAT: it draws shapes and class tags, it keeps no number per image (#619).
 CVAT_NO_VALUES_MESSAGE = "CVAT keeps shapes and class tags, not a number per image: use a CSV or JSON file."

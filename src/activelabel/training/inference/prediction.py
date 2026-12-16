@@ -16,13 +16,13 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from activelabel.active_learning import signals
 from activelabel.core.storage import now
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress
 from activelabel.labels.model import Label
 from activelabel.preannotate import options as preannotate_options
 from activelabel.preannotate import run as preannotate
+from activelabel.preannotate import signals
 from activelabel.training.catalog.public_models import get_public
 from activelabel.training.catalog.registry import get_model
 from activelabel.training.catalog.types import ModelSpec
@@ -186,7 +186,7 @@ class Predictions(ProcessRunner):
         """Job of a pre-annotation: check the model and project, predict, then write the labels.
 
         The confidence summary of each image is kept for active learning
-        (:mod:`activelabel.active_learning.signals`).
+        (:mod:`activelabel.preannotate.signals`).
         Nothing is written when the project's type or classes changed meanwhile. The outcome (done with
         counts, cancelled or failed with a readable error) is written on the pre-annotation run.
 

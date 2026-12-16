@@ -27,7 +27,7 @@ import numpy as np
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json, write_json
-from activelabel.curation.runs.state_store import StateStore
+from activelabel.jobs.state_store import StateStore
 
 SEARCH_FILE = "text_search.json"
 ZERO_SHOT_FILE = "zero_shot.json"

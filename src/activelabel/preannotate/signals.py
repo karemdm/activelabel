@@ -1,4 +1,4 @@
-"""The confidence summary of each image of a pre-annotation run (see :mod:`.uncertainty`).
+"""The confidence summary of each image of a pre-annotation run (read by the active learning ranking).
 
 Kept in ``<project>/preannotations/p<number>.signals.json``, next to the run's log, when the run ends well::
 

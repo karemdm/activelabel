@@ -14,9 +14,10 @@ import yaml
 
 from activelabel.core.errors import CodedError
 from activelabel.core.textcheck import message_of
+from activelabel.labels.tasks import TILE_KINDS
 from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
-from activelabel.training.catalog.types import METRICS, STARTS, TILE_KINDS, TILE_PARAM_NAMES, ModelSpec
+from activelabel.training.catalog.types import METRICS, STARTS, TILE_PARAM_NAMES, ModelSpec
 from activelabel.training.runs import search as random_search
 from activelabel.training.workers import imbalance
 

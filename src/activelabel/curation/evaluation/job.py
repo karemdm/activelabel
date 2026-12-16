@@ -30,12 +30,12 @@ from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation.evaluation import fiftyone as evaluation_fiftyone
 from activelabel.curation.runs import fiftyone_runs
-from activelabel.curation.runs.state_store import StateStore
 from activelabel.datasets.store import DatasetStore
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
+from activelabel.jobs.state_store import StateStore
 from activelabel.jobs.tool_job import ToolJob
 from activelabel.labels.model import Label, image_values, load_annotations
 from activelabel.labels.tasks import Task

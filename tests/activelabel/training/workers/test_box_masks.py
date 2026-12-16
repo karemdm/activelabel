@@ -6,8 +6,8 @@ from PIL import Image
 from tiny_hf import tiny_sam2, tiny_sam2_video
 from worker_loader import load_worker
 
-from activelabel.preannotate import box_masks
 from activelabel.preannotate import run as preannotate
+from activelabel.training.inference import box_masks
 
 
 @pytest.fixture(scope="module")
