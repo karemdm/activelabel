@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from activelabel.annotate import sessions
 from activelabel.core.optional import F, fo, to_slug
+from activelabel.fiftyone_bridge import sessions
 from activelabel.fiftyone_bridge.edits import EXCLUDED_TAG, _write_project_labels, is_edited
 from activelabel.fiftyone_bridge.fields import fields_of
 from activelabel.images.curation_record import ISSUES, NEAR_DUPLICATE

@@ -7,8 +7,8 @@ from api_client import make_client, upload
 from sample_images import make_image
 from sync_fakes import FakeRemote
 
-from activelabel.annotate import sessions
 from activelabel.annotations import links
+from activelabel.fiftyone_bridge import sessions
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, save_annotations

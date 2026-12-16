@@ -5,7 +5,7 @@ import pytest
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.storage import write_json
-from activelabel.curation.video import fiftyone as vf
+from activelabel.fiftyone_bridge import video as vf
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label
 

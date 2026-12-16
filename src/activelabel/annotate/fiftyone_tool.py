@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel.annotate.fo_labels import labels_and_notes
 from activelabel.core.optional import F
 from activelabel.fiftyone_bridge import app, edits, fields
+from activelabel.fiftyone_bridge.labels import labels_and_notes
 from activelabel.labels.model import Label
 from activelabel.sync.contract import Pulled, Sent, ToolError, ToolSettings, need_dataset
 from activelabel.workspace.projects import Project

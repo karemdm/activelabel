@@ -11,9 +11,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from activelabel.annotate import credentials, sessions
+from activelabel.annotate import credentials
 from activelabel.annotations import links
 from activelabel.datasets.store import DatasetStore
+from activelabel.fiftyone_bridge import sessions
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.video import VideoStore
 from activelabel.labels.model import load_annotations

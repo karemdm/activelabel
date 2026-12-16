@@ -1,7 +1,7 @@
 """A saved workspace of the FiftyOne App with the charts of the project (#623).
 
 The workspace has the samples grid next to the Histograms panel and, once the similarity map exists
-(:data:`~activelabel.curation.similarity.fiftyone.BRAIN_KEY`), the Embeddings panel. It is only listed in the
+(:data:`~activelabel.fiftyone_bridge.names.BRAIN_KEY`), the Embeddings panel. It is only listed in the
 App's workspace menu: nothing is opened for the person.
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 from activelabel.core.optional import fo
-from activelabel.curation.similarity.fiftyone import BRAIN_KEY
+from activelabel.fiftyone_bridge.names import BRAIN_KEY
 
 log = logging.getLogger(__name__)
 

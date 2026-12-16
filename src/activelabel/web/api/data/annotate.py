@@ -11,10 +11,11 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from activelabel.annotate import credentials, edited, sessions
+from activelabel.annotate import credentials, edited
 from activelabel.annotations.links import label_hash
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.storage import now, read_json, write_json
+from activelabel.fiftyone_bridge import sessions
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.labels.tasks import Task

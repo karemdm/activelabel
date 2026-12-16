@@ -18,9 +18,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate import sessions
 from activelabel.core.optional import FIFTYONE
-from activelabel.fiftyone_bridge import edits
+from activelabel.fiftyone_bridge import edits, sessions
 from activelabel.labels.tasks import Task
 
 log = logging.getLogger(__name__)

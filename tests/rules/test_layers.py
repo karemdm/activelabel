@@ -3,7 +3,9 @@
 Layers, lowest first: ``core``; ``labels``; ``workspace``, ``jobs``, ``images`` and ``annotations``; the
 domain packages (``datasets``, ``curation``, ``preannotate``, ``training``, ``sync``, ``fiftyone_bridge``,
 ``annotate``, ``importing``, ``exporting``, ``active_learning``); ``web``; ``cli``. A module never imports a
-layer above its own, with the exceptions listed in ``UPWARD``, which may only shrink.
+layer above its own, with the exceptions listed in ``UPWARD``, which may only shrink. Packages of the same
+layer never import each other in a cycle: one of the two directions is chosen and kept (``CYCLES`` lists the
+exceptions and may only shrink; an import listed in ``UPWARD`` is not counted twice).
 
 The check reads the imports with ``ast`` (including the ones inside functions).
 """
@@ -44,6 +46,11 @@ UPWARD: dict[tuple[str, str, str], str] = {
     ("workspace", "renames.py", "training"): "a class rename also rewrites the runs and models",
     ("workspace", "diagnostics.py", "training"): "the diagnostics zip describes the training environment",
 }
+
+#: Imports that close a cycle between packages of the same layer, each with the reason it stays: (package of
+#: the importer, file name, package imported) -> why. A new cycle fails the test; break it, or list the import
+#: that closes it here with its reason. The list may only shrink.
+CYCLES: dict[tuple[str, str, str], str] = {}
 
 
 def _package(dotted: str) -> str | None:
@@ -102,3 +109,39 @@ def test_upward_list_has_no_stale_entries():
     up = {(o, f, t) for o, f, t in _edges() if LAYERS[t] > LAYERS[o]}
     stale = sorted(set(UPWARD) - up)
     assert not stale, f"fixed or moved: remove from UPWARD: {stale}"
+
+
+def _reach(graph: dict[str, set[str]], start: str) -> set[str]:
+    """The packages ``start`` reaches through ``graph`` (itself only when a path leads back to it)."""
+    seen: set[str] = set()
+    todo = list(graph.get(start, ()))
+    while todo:
+        node = todo.pop()
+        if node not in seen:
+            seen.add(node)
+            todo.extend(graph.get(node, ()))
+    return seen
+
+
+def _cycles(edges: set[tuple[str, str, str]]) -> list[list[str]]:
+    """The groups of packages that import each other in a cycle (strongly connected, two packages or more)."""
+    graph: dict[str, set[str]] = {}
+    for owner, _, target in edges:
+        graph.setdefault(owner, set()).add(target)
+    reach = {package: _reach(graph, package) for package in graph}
+    groups = {
+        tuple(sorted({package} | {other for other in reach[package] if package in reach.get(other, set())}))
+        for package in graph
+    }
+    return sorted(list(group) for group in groups if len(group) > 1)
+
+
+def test_no_cycle_between_packages():
+    allowed = set(UPWARD) | set(CYCLES)  # an upward import is listed (and explained) once, in UPWARD
+    cycles = _cycles({edge for edge in _edges() if edge not in allowed})
+    assert not cycles, f"packages import each other in a cycle (break it, see CYCLES): {cycles}"
+
+
+def test_cycle_list_has_no_stale_entries():
+    stale = sorted(set(CYCLES) - _edges())
+    assert not stale, f"fixed or moved: remove from CYCLES: {stale}"

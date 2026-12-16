@@ -28,9 +28,9 @@ sys.path[:0] = [str(HERE.parent / "helpers"), str(HERE.parents[1] / "src")]
 from api_client import make_client, upload  # noqa: E402
 from sample_images import make_image  # noqa: E402
 
-from activelabel.annotate import sessions  # noqa: E402
 from activelabel.annotations.links import new_link, save_link  # noqa: E402
 from activelabel.core.storage import FORMAT_KEY, write_json  # noqa: E402
+from activelabel.fiftyone_bridge import sessions  # noqa: E402
 from activelabel.fiftyone_bridge.names import record_name  # noqa: E402
 from activelabel.labels.model import AnnotationSet, Label, save_annotations  # noqa: E402
 from activelabel.labels.tasks import Task  # noqa: E402

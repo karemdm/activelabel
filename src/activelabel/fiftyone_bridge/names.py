@@ -10,6 +10,8 @@ from pathlib import Path
 from activelabel.core.storage import read_json, write_json
 
 RECORD_FILE = "fiftyone.json"
+#: The brain run of the similarity map in the project's dataset (the Embeddings panel shows it).
+BRAIN_KEY = "activelabel_similarity"
 
 
 def recorded_name(project_dir: Path) -> str | None:

@@ -8,8 +8,9 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.annotate import registry, sessions
+from activelabel.annotate import registry
 from activelabel.annotations.links import label_hash
+from activelabel.fiftyone_bridge import sessions
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import (
     AnnotationSet,

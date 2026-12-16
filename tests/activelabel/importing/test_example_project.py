@@ -1,6 +1,6 @@
 import json
 
-from activelabel.workspace import example_project
+from activelabel.importing import example_project
 
 
 def test_every_image_of_the_manifest_ships_and_the_set_stays_small():

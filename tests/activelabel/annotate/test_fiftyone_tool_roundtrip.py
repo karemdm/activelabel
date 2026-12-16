@@ -23,10 +23,9 @@ from fiftyone import ViewField as F
 from mongoengine.errors import ValidationError
 from sample_images import make_image
 
-from activelabel.annotate import sessions
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
 from activelabel.annotations.links import label_hash
-from activelabel.fiftyone_bridge import app, edits, fields, push
+from activelabel.fiftyone_bridge import app, edits, fields, push, sessions
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge.plugin.activelabel_annotate import labels as app_plugin
 from activelabel.images.manifest import EXCLUDED

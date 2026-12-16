@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from activelabel.annotate import edited, sessions
-from activelabel.fiftyone_bridge import edits
+from activelabel.annotate import edited
+from activelabel.fiftyone_bridge import edits, sessions
 from activelabel.labels.tasks import Task
 
 
