@@ -4284,5 +4284,14 @@
   "ps.cvat_menu": "More CVAT actions",
   "ps.cvat_unsent": "Changed here, not sent",
   "integrity.never": "Not checked yet.",
-  "integrity.last": "Last check: {date}."
+  "integrity.last": "Last check: {date}.",
+  "sim.colour_by": "Colour by",
+  "sim.colour.cluster": "Cluster",
+  "sim.colour.annotated": "Annotated × not annotated",
+  "sim.colour.class": "Class",
+  "sim.show_clusters": "Show clusters",
+  "sim.legend": "Legend of the colours of the map",
+  "sim.legend.annotated": "Annotated",
+  "sim.legend.not_annotated": "Not annotated",
+  "sim.legend.no_class": "No class"
 }

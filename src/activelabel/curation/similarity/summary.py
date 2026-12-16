@@ -157,6 +157,34 @@ def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dic
     }
 
 
+def image_marks(annotations: AnnotationSet | None, active: set[str], classes: list[str]) -> dict[str, Any]:
+    """Which images are annotated and the class of each, to colour the dots of the map (#1403).
+
+    Args:
+        annotations: The annotations of the project (None: none yet).
+        active: Ids of the active images of the project.
+        classes: The classes of the project, in order (they break a tie between two classes of one image).
+
+    Returns:
+        ``{"annotated": [ids], "classes": {name: [ids]}}``: the active images with a reviewed label, and
+        each of them under the class it has most often (an image of a regression project has none).
+    """
+    images = annotations.images if annotations else {}
+    annotated: list[str] = []
+    by_class: dict[str, list[str]] = {}
+    place = {name: n for n, name in enumerate(classes)}
+    for image_id in sorted(active & images.keys()):
+        labels = reviewed(images[image_id])
+        if not labels:
+            continue
+        annotated.append(image_id)
+        counts = Counter(lb.label for lb in labels if lb.label in place)
+        if counts:
+            top = min(counts, key=lambda name: (-counts[name], place[name]))
+            by_class.setdefault(top, []).append(image_id)
+    return {"annotated": annotated, "classes": by_class}
+
+
 def value_ranges(labels: dict[str, list[Label]], ids: list[str], targets: list[str]) -> list[dict[str, Any]]:
     """Minimum, mean and maximum of each target of a regression project over a cluster.
 

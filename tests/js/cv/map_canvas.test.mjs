@@ -132,3 +132,27 @@ test('#1290: the images of a group without an outline on this map are ringed, no
   assert.equal(calls.filter((c) => c[0] === 'stroke').length, 1);
   assert.equal(calls.filter((c) => c[0] === 'fill').length, 2);   // the two groups only: a ring is not filled
 });
+
+test('#1403: dots with a colour of their own are filled by colour (the quiet ones fade), and a sample keeps the colours', () => {
+  const points = { xy: [[0, 0], [1, 0], [0, 1], [1, 1]], group: [0, 0, 0, 1], colour: ['var(--a)', 'var(--b)', 'var(--b)', 'var(--b)'] };
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, points, null, { quiet: 'var(--b)' });
+  canvas.remove();
+  assert.equal(calls.filter((c) => c[0] === 'fill').length, 3);   // group 0 in a and b, group 1 in b
+  const alphas = calls.filter((c) => c[0] === 'set' && c[1] === 'globalAlpha').map((c) => c[2]);
+  assert.ok(alphas[0] < alphas[2], 'the quiet dots come first and fainter');
+  assert.ok(Math.abs(alphas[0] - 0.34) < 1e-9 && Math.abs(alphas[1] - 0.34) < 1e-9);
+  assert.equal(alphas[2], 0.85);
+  const sample = mapSample({ xy: [[0, 0], [1, 1], [2, 2], [3, 3]], group: [0, 0, 1, 1], colour: ['a', 'b', 'c', 'd'] }, 2);
+  assert.deepEqual(sample.colour, ['a', 'c']);
+});
+
+test('#1403: the outline of the cluster of the scope can be hidden', () => {
+  const points = { xy: [[0, 0], [1, 0], [0, 1], [0.5, 0.5]], group: [1, 1, 1, 0] };
+  const { canvas, calls } = recordingCanvas();
+  document.body.append(canvas);
+  drawMap(canvas, points, null, { scope: 1, hull: false });
+  canvas.remove();
+  assert.equal(calls.filter((c) => c[0] === 'stroke').length, 0);
+});

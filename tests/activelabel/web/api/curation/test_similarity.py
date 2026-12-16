@@ -336,6 +336,24 @@ def test_the_summary_of_a_cluster(tmp_path):
     assert missing.status_code == 404 and missing.json()["code"] == "cluster_not_found"
 
 
+def test_the_marks_of_the_map_tell_annotated_and_class(tmp_path):
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a", "b"]})
+    add_images(test_client, tmp_path, count=4)
+    url = "/api/projects/1/curation/similarity/marks"
+    assert test_client.get(url).json() == {"annotated": [], "classes": {}}
+    ids = sorted(item["id"] for item in test_client.get("/api/projects/1/images").json()["items"])
+    images = {ids[0]: [Label("a")], ids[1]: [Label("b")], ids[2]: [Label("a")]}
+    save_annotations(state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["a", "b"], images, {}))
+    assert test_client.get(url).json() == {
+        "annotated": ids[:3],
+        "classes": {"a": [ids[0], ids[2]], "b": [ids[1]]},
+    }
+    test_client.post("/api/projects/1/images/exclude", json={"ids": [ids[2]], "reason": "x"})
+    assert test_client.get(url).json()["annotated"] == ids[:2]
+    assert test_client.get("/api/projects/9/curation/similarity/marks").status_code == 404
+
+
 def test_the_map_of_a_task_keeps_the_coordinates_and_counts_its_images(tmp_path):
     test_client, state = make_client(tmp_path)
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a"]})
