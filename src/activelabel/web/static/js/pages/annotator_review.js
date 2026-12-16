@@ -183,6 +183,8 @@ async function go(a, at) {
   a.panel.setInfo([[t('annotator.info_name'), item.name], [t('annotator.info_size'), item.width ? `${item.width} × ${item.height}` : '—']]);
   history.replaceState(null, '', withImage(location.href, item.id));
   a.labels = [];
+  a.panel.clear();   // the predictions of the image before must not show while this one's are read (#1540)
+  a.decide.setEnabled(false);
   drawQueue(a);
   try {
     const data = await a.session.read(item.id);
