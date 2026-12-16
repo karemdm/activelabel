@@ -11,7 +11,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { classTable, matching, moved } = await import('../../../src/activelabel/web/static/js/cv/class_table.js');
 
 setMessages({ 'ps.classes_title': 'Classes', 'ps.col_order': 'Order', 'ps.col_color': 'Color', 'ps.col_name': 'Name', 'ps.col_images': 'Images', 'ps.col_objects': 'Objects', 'ps.col_actions': 'Actions',
-  'ps.handle': 'Reorder {name}', 'ps.name_of': 'Name of {name}', 'ps.menu': 'Actions of {name}', 'ps.rename': 'Rename', 'ps.delete': 'Delete', 'ps.color_of': 'Color of {name}' }, 'en');
+  'ps.handle': 'Reorder {name}', 'ps.name_of': 'Name of {name}', 'ps.menu': 'Actions of {name}', 'ps.rename': 'Rename', 'ps.merge': 'Merge with…', 'ps.delete': 'Delete', 'ps.color_of': 'Color of {name}' }, 'en');
 
 test('moved and matching are plain list helpers', () => {
   assert.deepEqual(moved(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a']);
@@ -22,7 +22,7 @@ test('moved and matching are plain list helpers', () => {
 
 const make = (query = '') => {
   const calls = [];
-  const on = { recolor: (...a) => calls.push(['recolor', ...a]), rename: (n, to, undo) => calls.push(['rename', n, to, undo]), remove: (n) => calls.push(['remove', n]), move: (f, to) => calls.push(['move', f, to]) };
+  const on = { recolor: (...a) => calls.push(['recolor', ...a]), rename: (n, to, undo) => calls.push(['rename', n, to, undo]), remove: (n) => calls.push(['remove', n]), merge: (n) => calls.push(['merge', n]), move: (f, to) => calls.push(['move', f, to]) };
   const table = classTable({ classes: ['cat', 'dog'], colors: { dog: '#112233' }, counts: { images: { cat: 3 }, objects: { cat: 5 } }, query, on });
   document.body.replaceChildren(table);
   return { table, calls };
@@ -67,4 +67,13 @@ test('while the search filters, the rows have no handle (the order is of the who
   const { table } = make('do');
   assert.equal(table.querySelectorAll('tbody tr').length, 1);
   assert.equal(table.querySelector('.ps-grip'), null);
+});
+
+test('the menu of a class has Merge with…, which asks the page', () => {
+  const { table, calls } = make();
+  table.querySelector('tbody tr .ps-menu button, tbody tr button.ps-menu')?.click();
+  const item = [...document.querySelectorAll('.menu-item')].find((b) => b.textContent.includes('Merge with'));
+  assert.ok(item);
+  item.click();
+  assert.deepEqual(calls, [['merge', 'cat']]);
 });
