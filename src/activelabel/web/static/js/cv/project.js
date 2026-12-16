@@ -1,22 +1,19 @@
 // @ts-check
-/* The project page: its header (open in CVAT and FiftyOne, edit), the step bar, the activity strip, the seven steps and the page
+/* The project page: its header (open in CVAT and FiftyOne), the step bar, the activity strip, the seven steps and the page
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './activities.js';
 import { annotationsPanel } from './annotations.js';
-import { attributeEditor } from './attributes.js';
 import { curationPanel } from './curation.js';
 import { datasetsPanel } from './datasets.js';
 import { explorePanel } from './explore.js';
 import { openLightbox } from './lightbox.js';
 import { imagesPanel } from './images.js';
-import { keypointEditor } from './keypoints.js';
 import { modelsPanel } from './models.js';
-import { issueName, taskBadge, taskName, taskPicker } from './names.js';
-import { segModeOf, segModePicker } from './seg_mode.js';
+import { issueName, taskBadge } from './names.js';
+import { segModeOf } from './seg_mode.js';
 import { rememberProject } from '../shell/project_switcher.js';
-import { downloadPackages, packageSection } from './package_export.js';
+import { downloadPackages } from './package_export.js';
 import { overviewPanel } from './overview.js';
-import { storageSection } from './storage.js';
 import { OVERVIEW, SETTINGS, STEPS, createStepper, hashParts } from './stepper.js';
 import { settingsPanel } from './project_settings.js';
 import { trainingPanel } from './training.js';
@@ -26,11 +23,11 @@ import { watchQuickEdits } from '../integrations/quick_apply.js';
 import { createSync } from '../integrations/sync.js';
 import { linkBadge, originBadge } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
-import { choiceDialog, closeOpenDialogs, confirmDialog, dirtyDialogOpen, fieldsChanged, openModal, requestClose } from '../shell/dialogs.js';
+import { closeOpenDialogs, dirtyDialogOpen } from '../shell/dialogs.js';
 import { add, el, fill, icon } from '../shell/dom.js';
-import { num, t, tn, tr } from '../shell/i18n.js';
-import { toast, toastError } from '../shell/toast.js';
-import { chipsInput, emptyState, fieldError, problemRow } from '../shell/widgets.js';
+import { num, t } from '../shell/i18n.js';
+import { toastError } from '../shell/toast.js';
+import { emptyState, problemRow } from '../shell/widgets.js';
 
 /** What changed when annotations came back: counts, per class, unknown classes, problems, examples. */
 export function diffView(projectId, diff) {
@@ -125,7 +122,6 @@ function stage1(fm) {
     openWhenDone: new Map(),  // job id -> the tab reserved for its App (or null)
     stopPolling: () => {},   // set when the activity strip is made
     renderHeader: () => {},  // redraws the header (set by stage2; the stepper calls it when the step changes)
-    openSettings: () => {},  // opens the window with the options the settings page does not have yet (set by stage2)
     panels: {},
     subtabs: {},  // the tabs inside each step, by step (the address names the open one, #1054)
     weightless: new Set(),  // runs whose weights just went with a deleted model (until the list says has_weights: false)
@@ -161,7 +157,6 @@ function stage2(fm) {
   // ---- header, stepper, panels skeleton
   fm.headerBox = el('header', { class: 'step-head' });
   fm.ctx.renderHeader = () => { if (fm.ctx.project) renderHeader(fm); };
-  fm.ctx.openSettings = () => openEdit(fm);
   /* the steps live in the sidebar (#860); a page without it (a test) keeps them above the panels */
   fm.sideSlot = document.getElementById('side-project');
   fm.stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
@@ -305,150 +300,6 @@ function renderHeader(fm) {
       el('div', { class: 'step-primary' })),
     /* edits made in the FiftyOne App that are not in the project yet (#700): the line leads to the session */
     editedNotice(fm.ctx.fiftyoneEdited, { id: 'head-edited', onReview: () => showEdited(fm) }));
-}
-// ---- edit
-function openEdit(fm) {
-  const fx = { fm };
-  fx.syncModeFn = () => syncMode(fx);
-  fx.wordingFn = () => wording(fx);
-
-  openEditStage1(fx);
-  openEditStage2(fx);
-  openEditStage3(fx);
-}
-
-function openEditStage1(fx) {
-  fx.p = fx.fm.ctx.project;
-  fx.nameInput = el('input', { id: 'e-name', type: 'text', value: fx.p.name, maxlength: '100', required: true,
-    'aria-describedby': fx.fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null });
-  fx.nameError = fieldError(fx.nameInput, 'e-name-error');
-  fx.descInput = el('textarea', { id: 'e-desc', rows: '3', maxlength: '2000' }, fx.p.description || '');
-  fx.picker = taskPicker('e-task', fx.p.task);
-  /* a segmentation project chooses between objects apart and regions by class (#986): the server refuses semantic
-     while instance models exist (409) and warns about overlapping objects when going back to instance */
-  fx.savedMode = segModeOf(fx.p);
-  fx.modes = segModePicker('e-segmode', fx.savedMode || 'instance');
-  fx.modeNote = el('p', { class: 'hint seg-mode-note', id: 'e-segmode-note', hidden: true }, t('error.segmentation_mode_overlap'));
-  fx.modeError = el('p', { class: 'field-error', id: 'e-segmode-error', role: 'alert', hidden: true });
-  fx.modeField = el('fieldset', { class: 'field', id: 'e-segmode-field' }, el('legend', null, t('segmode.field')), fx.modes.node, fx.modeNote, fx.modeError);
-  fx.modes.node.addEventListener('segmode', fx.syncModeFn);
-  fx.chips = chipsInput('e-classes', fx.p.classes || []);
-  /* a keypoints project also names its points and says which ones mirror each other (#315) */
-  fx.kp = keypointEditor({ names: fx.p.keypoint_names || [], flip_pairs: fx.p.keypoint_flip_pairs ?? null, skeleton: fx.p.keypoint_skeleton || [] });
-  /* label attributes (#702): every type but regression, whose values have none */
-  fx.attrs = attributeEditor(fx.p.attributes || [], () => fx.chips.get());
-  /* a regression project names its classes targets (#619); the label follows the type chosen here */
-  fx.classesLabel = el('label', { for: 'e-classes' }, '');
-  fx.picker.node.addEventListener('change', fx.wordingFn);
-  fx.picker.node.addEventListener('change', fx.syncModeFn);
-  wording(fx);
-  syncMode(fx);
-  fx.save = el('button', { type: 'submit', class: 'btn primary' }, t('common.save'));
-  fx.dlg = el('dialog', { class: 'dialog wide', 'aria-label': t('project.edit') },
-    el('form', { class: 'dialog-body form', method: 'dialog' },
-      el('h2', null, t('project.edit')),
-      el('div', { class: 'form-cols' },
-        el('div', null,
-          /* a project linked to CVAT: the new name goes there on the next comparison, like a task name (#587) */
-          el('div', { class: 'field' }, el('label', { for: 'e-name' }, t('field.name')), fx.nameInput,
-            fx.fm.ctx.links.some((l) => l.tool === 'cvat') ? el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat')) : null),
-          el('div', { class: 'field' }, el('label', { for: 'e-desc' }, t('field.description')), fx.descInput),
-          el('div', { class: 'field' }, fx.classesLabel, fx.chips.node)),
-        el('div', null, el('fieldset', { class: 'field' }, el('legend', null, t('field.task')), fx.picker.node), fx.modeField)),
-      fx.kp.node,
-      fx.attrs.node,
-      storageSection(fx.fm.projectId),
-      packageSection(fx.fm.page),
-      el('div', { class: 'form-actions' }, el('button', { type: 'button', class: 'btn', onclick: () => requestClose(fx.dlg) }, t('common.cancel')), fx.save)));
-  fx.dlg.querySelector('form').noValidate = true; // the app's own message, in the app's language, not the browser's bubble
-}
-
-function openEditStage2(fx) {
-  fx.dlg.querySelector('form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!fx.nameInput.value.trim()) { toastError(new Error(t('new.name_required'))); fx.nameError.show(t('new.name_required')); return; }
-    fx.save.disabled = true;
-    const body = { name: fx.nameInput.value.trim(), description: fx.descInput.value.trim(), task: fx.picker.get(), classes: fx.chips.get(),
-      ...(fx.picker.get() === 'keypoints' ? fx.kp.get() : {}), ...(fx.picker.get() === 'regression' ? {} : fx.attrs.get()),
-      ...(fx.picker.get() === 'segmentation' ? { segmentation_mode: fx.modes.get() } : {}) };
-    try {
-      /* the server may ask for decisions (task change, classes still in use); ask them one by one */
-      let updated = null;
-      const decisions = {};
-      for (let round = 0; round < 3 && !updated; round += 1) {
-        try {
-          updated = await api('PATCH', `/projects/${fx.fm.projectId}`, { json: { ...body, ...decisions } });
-        } catch (err) {
-          const d = err.detail;
-          if (err.status !== 409 || !d || !d.code) throw err;
-          if (d.code === 'task_change_annotations') {
-            const choice = await choiceDialog({
-              title: t('taskchange.title'),
-              text: tn('taskchange.text', d.images, { from: taskName(d.from_task), to: taskName(d.to_task), labels: num(d.labels) }),
-              choices: [
-                ...(d.options.includes('convert') ? [{ value: 'convert', primary: true, label: t('taskchange.convert', { to: taskName(d.to_task) }), help: t(`taskchange.convert_help.${d.to_task}`) }] : []),
-                { value: 'discard', danger: true, label: t('taskchange.discard'), help: t('taskchange.discard_help') },
-              ],
-            });
-            if (!choice) { fx.save.disabled = false; return; }
-            decisions.annotations = choice;
-          } else if (d.code === 'classes_in_use') {
-            const list = (d.classes || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
-            const ok = await confirmDialog({
-              title: t('classes.in_use_title'),
-              text: t('classes.in_use_text', { list }),
-              confirmLabel: t('classes.in_use_remove'),
-            });
-            if (!ok) { fx.save.disabled = false; return; }
-            decisions.classes_action = 'remove_annotations';
-          } else {
-            throw err;
-          }
-        }
-      }
-      if (!updated) { fx.save.disabled = false; return; }
-      fx.fm.ctx.project = { ...fx.fm.ctx.project, ...updated };
-      fx.dlg.close();
-      toast(t('project.saved'), 'success', 3000);
-      (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
-      await refreshProject(fx.fm);
-      Object.values(fx.fm.ctx.panels).forEach((panel) => panel.refresh && panel.refresh());
-    } catch (err) {
-      fx.save.disabled = false;
-      if (err && err.code === 'segmentation_mode_has_instance_models') {
-        fx.modeError.textContent = err.message;
-        fx.modeError.hidden = false;
-        const chosen = fx.modes.node.querySelector('input:checked');
-        if (chosen) /** @type {HTMLElement} */ (chosen).focus();
-        return;
-      }
-      if (err && err.code === 'project_name_taken') fx.nameError.show(err.message);
-      toastError(err);
-    }
-  });
-  fx.dlg.addEventListener('close', () => fx.dlg.remove());
-  document.body.appendChild(fx.dlg);
-}
-
-function openEditStage3(fx) {
-  /* Esc, X or Back with something changed ask first (#852); the classes, points, attributes and mode are not fields */
-  openModal(fx.dlg, { dirty: fieldsChanged(fx.dlg, () => [fx.chips.get(), fx.kp.get(), fx.attrs.get(), fx.modes.get()]) });
-  fx.nameInput.focus();
-}
-
-function syncMode(fx) {
-  fx.modeField.hidden = fx.picker.get() !== 'segmentation';
-  fx.modeNote.hidden = !(fx.savedMode === 'semantic' && fx.modes.get() === 'instance');
-  fx.modeError.hidden = true;
-  fx.picker.setMode(fx.modes.get());
-}
-function wording(fx) {
-  const targets = fx.picker.get() === 'regression';
-  fx.classesLabel.textContent = t(targets ? 'field.targets' : 'field.classes');
-  const input = fx.chips.node.querySelector('input');
-  if (input) input.placeholder = t(targets ? 'targets.placeholder' : 'classes.placeholder');
-  fx.kp.node.hidden = fx.picker.get() !== 'keypoints';
-  fx.attrs.node.hidden = targets;
 }
 // ---- what the steps share
 /* whether a comparison found nothing to review: nothing to bring, send, rename or decide */

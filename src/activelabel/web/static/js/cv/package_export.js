@@ -1,5 +1,5 @@
 // @ts-check
-/* The "Export project" section of the project's edit dialog (#896): the whole project as one zip (images, annotations,
+/* The "Export project" section of the project settings (#896, #1392): the whole project as one zip (images, annotations,
  * tasks, dataset versions and, when asked, the saved models and the runs) to open in another workspace. The server
  * starts an export job; the activity panel shows its progress and the browser downloads the zip when it is done. */
 import { api } from '../shell/api.js';
@@ -40,19 +40,20 @@ async function start(page, models, runs) {
 }
 
 /**
- * The section of the edit dialog that exports the project.
+ * The section of the project settings that exports the project.
  * @param {object} page The project page (`projectId`, `jobStarted`).
+ * @param {string} id The id of the section (the anchor of the subnavigation).
  * @returns {HTMLElement} The section.
  */
-export function packageSection(page) {
+export function packageSection(page, id) {
   const models = el('input', { type: 'checkbox', id: 'pk-models', name: 'models' });
   const runs = el('input', { type: 'checkbox', id: 'pk-runs', name: 'runs' });
   const button = el('button', {
     type: 'button', class: 'btn', 'data-act': 'export-package',
     onclick: once(async () => { try { await start(page, models, runs); } catch (err) { toastError(err); } }),
   }, icon('download', 14), t('package.button'));
-  return el('section', { class: 'package-section', 'aria-labelledby': 'pk-title' },
-    el('h3', { id: 'pk-title' }, t('package.title')),
+  return el('section', { class: 'settings-section ps-section package-section', id, 'aria-labelledby': 'pk-title' },
+    el('h2', { id: 'pk-title' }, t('package.title')),
     el('p', { class: 'hint' }, t('package.help')),
     el('label', { class: 'check', for: 'pk-models' }, models, t('package.models')),
     el('label', { class: 'check', for: 'pk-runs' }, runs, t('package.runs')),

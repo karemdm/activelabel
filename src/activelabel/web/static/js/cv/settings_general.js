@@ -1,0 +1,93 @@
+// @ts-check
+/* The General section of the project settings (#1391): name | type (the type only read), description across, and for
+ * a segmentation project its mode (#986, #1392); one Save for the section, active only with a change, and its error
+ * under the button with what was typed still in the fields. */
+import { segModeOf, segModePicker } from './seg_mode.js';
+import { taskBadge } from './names.js';
+import { api } from '../shell/api.js';
+import { el } from '../shell/dom.js';
+import { t, tr } from '../shell/i18n.js';
+import { toast, toastError } from '../shell/toast.js';
+import { fieldError } from '../shell/widgets.js';
+
+/**
+ * Whether the General form differs from the saved project.
+ * @param {{name: string, description?: string, task?: string, segmentation_mode?: string|null}} project The project.
+ * @param {{name: string, description: string, mode?: string|null}} form What the fields hold (`mode` only for a segmentation project).
+ * @returns {boolean} True when the name, the description or the segmentation mode changed.
+ */
+export function generalChanged(project, form) {
+  const mode = form.mode != null && form.mode !== segModeOf(project);
+  return form.name.trim() !== project.name || form.description.trim() !== (project.description || '') || mode;
+}
+
+/**
+ * The segmentation mode field: the two cards, the warning when going back to objects apart and the error of the server.
+ * @param {{segmentation_mode?: string|null, task?: string}} project The project.
+ * @param {() => void} onChange Called when the person chooses a mode.
+ * @returns {{node: HTMLElement, get: () => string, set: (mode: string) => void, fail: (message: string) => void}} The field.
+ */
+function modeField(project, onChange) {
+  const saved = segModeOf(project) || 'instance';
+  const picker = segModePicker('ps-segmode', saved);
+  const note = el('p', { class: 'hint seg-mode-note', hidden: true }, t('error.segmentation_mode_overlap'));
+  const error = el('p', { class: 'field-error', role: 'alert', hidden: true });
+  const show = () => { note.hidden = !(saved === 'semantic' && picker.get() === 'instance'); error.hidden = true; };
+  picker.node.addEventListener('segmode', () => { show(); onChange(); });
+  const node = el('fieldset', { class: 'field ps-wide' }, el('legend', null, t('segmode.field')), picker.node, note, error);
+  return { node, get: picker.get, set: picker.set, fail: (message) => { error.textContent = message; error.hidden = false; } };
+}
+
+/**
+ * The General section.
+ * @param {any} page The page object (`ctx`, `refreshProject`).
+ * @param {string} id The id of the section (the anchor of the subnavigation).
+ * @returns {{node: HTMLElement, reset: () => void, dirty: () => boolean}} The section; `reset` takes the saved values again, `dirty` says whether something is typed and not saved.
+ */
+export function generalSection(page, id) {
+  const { ctx } = page;
+  const p0 = ctx.project;
+  const name = /** @type {HTMLInputElement} */ (el('input', { id: 'ps-name', type: 'text', maxlength: '100', required: true, value: p0.name }));
+  const nameError = fieldError(name, 'ps-name-error');
+  const linked = (ctx.links || []).some((l) => l.tool === 'cvat');   // the new name reaches CVAT on the next comparison (#587)
+  if (linked) name.setAttribute('aria-describedby', 'ps-name-hint');
+  const desc = /** @type {HTMLTextAreaElement} */ (el('textarea', { id: 'ps-desc', rows: '3', maxlength: '2000' }, p0.description || ''));
+  const save = /** @type {HTMLButtonElement} */ (el('button', { type: 'submit', class: 'btn primary', disabled: true }, t('ps.save')));
+  const failure = el('p', { class: 'field-error', role: 'alert', hidden: true });
+  const mode = p0.task === 'segmentation' ? modeField(p0, () => sync()) : null;
+  const form = el('form', { class: 'ps-general', novalidate: true },
+    el('div', { class: 'field' }, el('label', { for: 'ps-name' }, t('field.name')), name, linked ? el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat')) : null),
+    el('div', { class: 'field' }, el('span', { class: 'label', id: 'ps-type-label' }, t('field.task')),
+      el('div', { class: 'ps-type', 'aria-labelledby': 'ps-type-label' }, taskBadge(p0.task, segModeOf(p0)))),
+    el('div', { class: 'field ps-wide' }, el('label', { for: 'ps-desc' }, t('field.description')), desc),
+    mode ? mode.node : null,
+    el('div', { class: 'ps-wide ps-actions' }, save, failure));
+  const values = () => ({ name: name.value, description: desc.value, mode: mode ? mode.get() : null });
+  const sync = () => { save.disabled = !generalChanged(ctx.project, values()); };
+  const reset = () => { name.value = ctx.project.name; desc.value = ctx.project.description || ''; if (mode) mode.set(segModeOf(ctx.project) || 'instance'); sync(); };
+  name.addEventListener('input', sync);
+  desc.addEventListener('input', sync);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!name.value.trim()) { nameError.show(t('new.name_required')); return; }
+    save.disabled = true;
+    failure.hidden = true;
+    try {
+      const body = { name: name.value.trim(), description: desc.value.trim(), ...(mode ? { segmentation_mode: mode.get() } : {}) };
+      const updated = await api('PATCH', `/projects/${ctx.project.id}`, { json: body });
+      ctx.project = { ...ctx.project, ...updated };
+      toast(t('project.saved'), 'success', 3000);
+      (updated.warnings || []).forEach((w) => toast(tr(`error.${w.code}`, w.message || w.code, w.params || {}), 'warning', 8000));
+      await page.refreshProject();
+    } catch (err) {
+      if (err && err.code === 'segmentation_mode_has_instance_models' && mode) mode.fail(err.message);
+      else if (err && err.code === 'project_name_taken') nameError.show(err.message);
+      else { failure.textContent = (err && err.message) || ''; failure.hidden = false; }   // under the button, with what was typed still in the fields
+      sync();
+      toastError(err);
+    }
+  });
+  const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
+    el('h2', { id: `${id}-title` }, t('ps.general')), form);
+  return { node, reset, dirty: () => !save.disabled };
+}

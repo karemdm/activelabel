@@ -222,10 +222,10 @@ def test_the_import_report_replaces_the_drop_zone_and_offers_other_files_when_no
 
 
 def test_the_new_project_form_is_one_column_and_the_cards_show_the_six_steps():
-    """New project is one column with the type cards first (#1429); the edit dialog keeps two columns;
+    """New project is one column with the type cards first (#1429);
     a project card shows its six steps as a bar (#862)."""
     template = (SRC / "web" / "templates" / "new_project.html").read_text(encoding="utf-8")
-    assert "form-cols" not in template and "form-cols" in JS and ".form-cols" in CSS
+    assert "form-cols" not in template and "form-cols" not in JS
     ids = ('id="task-picker"', 'id="f-name"', 'id="classes-field"', 'id="f-desc"')
     order = [template.index(i) for i in ids]
     assert order == sorted(order)
@@ -469,7 +469,7 @@ def test_a_count_in_an_error_or_a_summary_is_singular_for_one():
 
 def test_forms_answer_in_the_apps_language_before_saving():
     """Empty names get the app's own message; the delete dialog says why it is off (#433)."""
-    assert "error.task_name_empty" in JS and "noValidate = true" in JS
+    assert "error.task_name_empty" in JS and ("noValidate = true" in JS or "novalidate: true" in JS)
     assert JS.count("maxlength: '100'") >= 3  # new task, rename and project name: the server's limit
     assert "maxlength: '200'" not in JS
     assert "delete.mismatch" in JS
@@ -943,14 +943,11 @@ def test_a_plan_with_only_renames_can_be_applied():
         assert key in block, key
 
 
-def test_the_edit_dialog_says_the_new_name_reaches_cvat():
+def test_the_general_settings_say_the_new_name_reaches_cvat():
     """#587 (renaming is not blocked): a linked project says the name goes on the next comparison."""
-    project_js = (SRC / "web" / "static" / "js" / "cv" / "project.js").read_text(encoding="utf-8")
-    assert "el('p', { class: 'hint', id: 'e-name-hint' }, t('project.rename_cvat'))" in project_js
-    assert (
-        "'aria-describedby': fx.fm.ctx.links.some((l) => l.tool === 'cvat') ? 'e-name-hint' : null"
-        in project_js
-    )
+    general_js = (SRC / "web" / "static" / "js" / "cv" / "settings_general.js").read_text(encoding="utf-8")
+    assert "el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat'))" in general_js
+    assert "name.setAttribute('aria-describedby', 'ps-name-hint')" in general_js
     for lang in ("pt", "en"):
         assert _messages(lang)["project.rename_cvat"].endswith(".")
 

@@ -64,7 +64,6 @@ export interface Ctx {
   /** Redraws the step header (project.js writes; stepper.js calls it on a step change). */
   renderHeader: () => void;
   /** Opens the settings of the project (project.js writes; the sidebar button calls it). */
-  openSettings: () => void;
   /** The mounted step panels by name (stepper.js writes; all read). */
   panels: Record<string, Panel>;
   /** The tabs inside each step by step name, each with `select(id)` and `current()` (stepper.js writes; project.js reads). */

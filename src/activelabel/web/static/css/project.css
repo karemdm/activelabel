@@ -58,11 +58,10 @@
 .step-pulse { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--shell-busy); animation: step-pulse 1.4s ease-in-out infinite; }
 @keyframes step-pulse { 50% { opacity: 0.35; } }
 .danger-zone { margin-top: var(--space-4); padding: var(--space-3); border: 1px solid var(--danger-text); border-radius: var(--radius-lg); display: grid; gap: var(--space-2); justify-items: start; }
-.danger-zone h3 { margin: 0; color: var(--danger-text); font-size: var(--text-lg, 1rem); }
 .danger-zone .hint { margin: 0; }
-/* the Storage section of the edit dialog (#892): the usage table, then the two cleanups side by side, stacked on a phone */
-.storage-section { margin-top: var(--space-4); display: grid; gap: var(--space-2); }
-.storage-section h3 { margin: 0; }
+/* the Storage section of the project settings (#892): the usage table, then the two cleanups side by side, stacked on a phone */
+.storage-section { display: grid; gap: var(--space-2); }
+.storage-section h2 { margin: 0; }
 .storage-section .hint { margin: 0; }
 .storage-box { max-width: 32rem; }
 .storage-table tr.total td { font-weight: 600; border-top: 1px solid var(--border-default); }
@@ -93,6 +92,8 @@
 .ps-section { min-width: 0; }   /* a wide table inside scrolls by itself, the page does not */
 .ps-cvat .ps-actions, .ps-danger { margin-top: var(--space-3); }
 .ps-danger { border-color: color-mix(in srgb, var(--danger-text) 40%, transparent); max-width: 720px; }
+.ps-editor { margin-top: var(--space-3); }
+.ps-editor + .ps-actions { margin-top: var(--space-3); }
 .integrity-last { margin: 0 0 var(--space-3); }
 .ps-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .ps-head h2 { margin: 0; }
