@@ -176,7 +176,7 @@ def similarity_state(
 
 @router.get("/projects/{project_id}/curation/similarity/clusters")
 def cluster_stats_of(project_id: int, task: int | None = None, state: AppState = STATE) -> dict[str, Any]:
-    """How much of each cluster of the map is annotated (#1404), worked out from the stored labels.
+    """How annotated and how mixed each cluster is (#1404, #1412), from the stored labels.
 
     Args:
         project_id: Id of the project.
@@ -197,7 +197,9 @@ def cluster_stats_of(project_id: int, task: int | None = None, state: AppState =
     if not (data.get("points") or {}).get("ids"):
         return {"clusters": []}
     annotations = load_annotations_readonly(project_dir)
-    return {"clusters": cluster_summary.cluster_stats(data, _active_ids(state, project_id), annotations)}
+    project = state.project(project_id)
+    found = cluster_summary.cluster_stats(data, _active_ids(state, project_id), annotations, project.task)
+    return {"clusters": found}
 
 
 @router.get("/projects/{project_id}/curation/similarity/clusters/{group}")

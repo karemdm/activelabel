@@ -95,6 +95,7 @@ export const ICONS = {
   fiftyone: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
   cvat: '<path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>',
+  mix: '<circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   chart: '<path d="M4 20V4M4 20h16M8 15l4-5 3 3 5-7"/>',

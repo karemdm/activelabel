@@ -12,6 +12,7 @@ the cluster on the map (the same rule finds one for the images without a cluster
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any
@@ -125,6 +126,39 @@ def reviewed(labels: list[Label]) -> list[Label]:
     return [lb for lb in labels if not is_preannotation(lb)]
 
 
+def class_counts(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> Counter[str]:
+    """How many images (classification) or objects (the other types) of each class a cluster has.
+
+    Args:
+        task: The task of the project.
+        labels: The reviewed labels of each image of the cluster.
+        ids: The images of the cluster.
+
+    Returns:
+        The count of each class.
+    """
+    counts: Counter[str] = Counter()
+    for image_id in ids:
+        names = [lb.label for lb in labels.get(image_id, [])]
+        counts.update(set(names) if task is Task.CLASSIFICATION else names)
+    return counts
+
+
+def mix_bits(counts: Counter[str]) -> float | None:
+    """How mixed the classes of a cluster are: the entropy of their shares, in bits (#1412).
+
+    Args:
+        counts: The count of each class (see :func:`class_counts`).
+
+    Returns:
+        0 for one class, 1 for two classes in equal parts, more with more classes; None without any label.
+    """
+    total = sum(counts.values())
+    if not total:
+        return None
+    return max(0.0, -sum(n / total * math.log2(n / total) for n in counts.values()))
+
+
 def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dict[str, Any]:
     """The share of each class in a cluster, the most frequent first.
 
@@ -134,15 +168,13 @@ def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dic
         ids: The images of the cluster.
 
     Returns:
-        ``{"unit", "classes": [{"name", "share"}], "others": {"count", "share"}, "unlabelled"}``: up to
-        ``MIX_ROWS`` classes, the rest added up in ``others``, and the images without a label. The shares have
-        one base (the classes counted plus the images without a label) and add up to 1.
+        ``{"unit", "classes": [{"name", "share"}], "others": {"count", "share"}, "unlabelled", "bits"}``:
+        up to ``MIX_ROWS`` classes, the rest added up in ``others``, and the images without a label. The
+        shares have one base (the classes counted plus the images without a label) and add up to 1. ``bits``
+        says how mixed the classes are (see :func:`mix_bits`; None without a label).
     """
     unit = "images" if task is Task.CLASSIFICATION else "objects"
-    counts: Counter[str] = Counter()
-    for image_id in ids:
-        names = [lb.label for lb in labels.get(image_id, [])]
-        counts.update(set(names) if unit == "images" else names)
+    counts = class_counts(task, labels, ids)
     unlabelled = sum(1 for i in ids if not labels.get(i))
     total = (
         sum(counts.values()) + unlabelled
@@ -154,46 +186,53 @@ def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dic
         "classes": [{"name": name, "share": n / total} for name, n in ranked[:MIX_ROWS]],
         "others": {"count": len(rest), "share": sum(n for _, n in rest) / total},
         "unlabelled": unlabelled / total,
+        "bits": mix_bits(counts),
     }
 
 
 def cluster_stats(
-    data: dict[str, Any], active: set[str], annotations: AnnotationSet | None
+    data: dict[str, Any], active: set[str], annotations: AnnotationSet | None, task: Task
 ) -> list[dict[str, Any]]:
-    """How much of each cluster of the map is annotated (#1404), in one pass over the points.
+    """How much of each cluster of the map is annotated and how mixed its classes are (#1404, #1412).
 
     Args:
         data: The saved state of the map (``points`` and ``groups``).
         active: Ids of the active images of the project.
         annotations: The annotations of the project (None: none yet).
+        task: The task of the project (a regression project has no classes to mix).
 
     Returns:
-        ``[{"group", "size", "labelled", "annotated"}]``, one per cluster of the map (a cluster without active
-        images stays, with size 0) and a last one for the images without a cluster (``NO_GROUP``) when there
-        are some. ``labelled`` is how many images have a reviewed label, ``annotated`` that over ``size``.
+        ``[{"group", "size", "labelled", "annotated", "bits"}]``, one per cluster of the map (a cluster
+        without active images stays, with size 0) and a last one for the images without a cluster
+        (``NO_GROUP``) when there are some. ``labelled`` is how many images have a reviewed label,
+        ``annotated`` that over ``size`` and ``bits`` the entropy of the classes (see :func:`mix_bits`; None
+        without a class).
     """
     images = annotations.images if annotations else {}
     points = data.get("points") or {}
-    sizes: Counter[int] = Counter()
-    labelled: Counter[int] = Counter()
+    found: dict[int, list[str]] = {}
     for image_id, group in zip(points.get("ids") or [], points.get("group") or [], strict=False):
-        if str(image_id) not in active:
-            continue
-        sizes[int(group)] += 1
-        if reviewed(images.get(str(image_id), [])):
-            labelled[int(group)] += 1
+        if str(image_id) in active:
+            found.setdefault(int(group), []).append(str(image_id))
     groups = [int(g.get("group", -2)) for g in data.get("groups") or []]
-    if sizes[NO_GROUP]:
+    if found.get(NO_GROUP):
         groups.append(NO_GROUP)
-    return [
-        {
-            "group": g,
-            "size": sizes[g],
-            "labelled": labelled[g],
-            "annotated": labelled[g] / sizes[g] if sizes[g] else 0.0,
-        }
-        for g in groups
-    ]
+    out = []
+    for group in groups:
+        ids = found.get(group, [])
+        labels = {i: reviewed(images.get(i, [])) for i in ids}
+        labelled = sum(1 for i in ids if labels[i])
+        bits = None if task is Task.REGRESSION else mix_bits(class_counts(task, labels, ids))
+        out.append(
+            {
+                "group": group,
+                "size": len(ids),
+                "labelled": labelled,
+                "annotated": labelled / len(ids) if ids else 0.0,
+                "bits": bits,
+            }
+        )
+    return out
 
 
 def image_marks(annotations: AnnotationSet | None, active: set[str], classes: list[str]) -> dict[str, Any]:

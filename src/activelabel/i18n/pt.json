@@ -4298,5 +4298,7 @@
   "sim.order.coverage": "Menor cobertura",
   "sim.cov_none": "sem anotação",
   "sim.cov_of_one": "{done} de {n} imagem anotada",
-  "sim.cov_of_other": "{done} de {n} imagens anotadas"
+  "sim.cov_of_other": "{done} de {n} imagens anotadas",
+  "sim.order.mixed": "Mais misturados",
+  "sim.mix_bits": "Classes misturadas: {bits} bits"
 }

@@ -24,7 +24,7 @@ setMessages({
   'sim.menu': 'More options of the map', 'sim.menu.licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
   'sim.recompute': 'Recompute',
   'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
-  'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
+  'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.order.mixed': 'Most mixed', 'sim.mix_bits': 'Mixed classes: {bits} bits', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
   'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
   'sim.cancel': 'Cancel',
   'sim.open_fo': 'FiftyOne ↗',
@@ -566,5 +566,26 @@ test('#1404: each cluster shows how much is annotated, and "Lowest coverage" put
   await withApi({ ...map, stats: [{ group: 0, size: 2, labelled: 0, annotated: 0 }, { group: 1, size: 3, labelled: 3, annotated: 1 }] }, () => again.load());
   assert.equal(again.node.querySelector('#sim-order').value, 'coverage');
   assert.deepEqual([...again.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')].map((r) => r.dataset.scope), ['cluster:0', 'cluster:1']);
+  kept.clear();
+});
+
+test('#1412: "Most mixed" puts the cluster with two classes in equal parts before the pure one, with its mix icon', async () => {
+  kept.clear();
+  const map = {
+    ...DONE, groups: [{ group: 0, size: 3, typical: 'a' }, { group: 1, size: 2, typical: 'd' }],
+    points: { ids: ['a', 'b', 'c', 'd', 'e'], xy: [[0, 0], [0.1, 0.1], [0, 0.1], [1, 1], [1, 1.1]], group: [0, 0, 0, 1, 1] },
+    stats: [{ group: 0, size: 3, labelled: 3, annotated: 1, bits: 0 }, { group: 1, size: 2, labelled: 2, annotated: 1, bits: 1 }],
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi(map, () => block.load());
+  const rows = () => [...block.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')];
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:0', 'cluster:1']);   // by size
+  const select = block.node.querySelector('#sim-order');
+  assert.deepEqual([...select.options].map((o) => o.value), ['size', 'coverage', 'mixed']);
+  select.value = 'mixed';
+  select.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);
+  assert.ok(rows()[0].querySelector('.sim-mix'));
+  assert.equal(rows()[1].querySelector('.sim-mix'), null);
   kept.clear();
 });

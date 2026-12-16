@@ -6,6 +6,7 @@
 import { taskParam } from './map_task.js';
 import { ALL, NONE, clusterScope, drawnOf, scopeGroup, scopeName, scopeSwatch } from './cluster_scope.js';
 import { groupColour } from './map_canvas.js';
+import { mixNote } from './map_rank.js';
 import { api } from '../shell/api.js';
 import { el, fill } from '../shell/dom.js';
 import { nf1, num, t, tn } from '../shell/i18n.js';
@@ -14,9 +15,10 @@ import { toastError } from '../shell/toast.js';
 /**
  * The panel of the summary.
  * @param {{projectId: number, onView: (scope: string) => void, onOpen: (image: object) => void, task?: () => number|null,
- *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement}} o The project, what "View the N images" does
- *   (with the scope), what a click on the typical image does (with its image), the task whose map is shown (#1293) and
- *   the "Actions" menu of a scope.
+ *   actions?: (o: import('./map_actions.js').ActionsOf) => HTMLElement, onCheck?: (scope: string, name: string) => void}} o
+ *   The project, what "View the N images" does (with the scope), what a click on the typical image does (with its
+ *   image), the task whose map is shown (#1293), the "Actions" menu of a scope and what "Check labels" does on the note
+ *   of a mixed cluster (#1412).
  * @returns {{node: HTMLElement, show: (scope: string, info: import('./cluster_scope.js').ScopeInfo, version: string) => void}}
  *   The panel and how to show a scope (read again only when the scope or the version of the map changes).
  */
@@ -83,7 +85,7 @@ export function drawnSummary(o, scope, info, data = null) {
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, scopeSwatch(scope, info), el('h3', { id: 'sim-sum-title' }, scopeName(scope, info))),
     stats(numbers),
-    ...(data ? [origin(data.origin || [], info), ...details(o, data, groupColour(group?.color_index ?? 0), t('sim.sum.typical_help_group'))] : []),
+    ...(data ? [origin(data.origin || [], info), ...details(o, data, groupColour(group?.color_index ?? 0), t('sim.sum.typical_help_group'), mixOf(o, scope, info, data))] : []),
     el('div', { class: 'sim-sum-actions' },
       el('button', { type: 'button', class: 'btn primary', disabled: !size, onclick: () => o.onView(scope) }, tn('sim.sum.view', size)),
       actionsOf(o, scope, size, scopeName(scope, info))));
@@ -112,7 +114,7 @@ export function clusterSummary(o, scope, data) {
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, scopeSwatch(scope), el('h3', { id: 'sim-sum-title' }, scopeName(scope))),
     stats([[t('sim.sum.images'), num(data.size)], [t('sim.sum.share'), pct(data.share)], [t('sim.sum.annotated'), pct(data.annotated)]]),
-    ...details(o, data, colour, t('sim.sum.typical_help')),
+    ...details(o, data, colour, t('sim.sum.typical_help'), mixOf(o, scope, null, data)),
     el('div', { class: 'sim-sum-actions' },
       el('button', { type: 'button', class: 'btn primary', disabled: !data.size, onclick: () => o.onView(scope) }, tn('sim.sum.view', data.size)),
       actionsOf(o, scope, data.size, scopeName(scope))));
@@ -123,10 +125,15 @@ function actionsOf(o, scope, n, name) {
   return o.actions ? o.actions({ scope, n, name, label: t('scopeact.button') }) : null;
 }
 
+/** The note of a mixed cluster or group, with "Check labels" on its images (#1412). */
+function mixOf(o, scope, info, data) {
+  return data.mix ? mixNote(data.mix.bits, o.onCheck ? () => o.onCheck?.(scope, scopeName(scope, info)) : null) : null;
+}
+
 /** The class mix or the values, the typical image and a few images of a summary. */
-function details(o, data, colour, typicalHelp) {
+function details(o, data, colour, typicalHelp, note) {
   return [
-    data.values ? valueRanges(data.values) : classMix(data.mix, colour),
+    data.values ? valueRanges(data.values) : classMix(data.mix, colour, note),
     typicalImage(o, data.typical_image, typicalHelp),
     data.sample && data.sample.length ? el('div', null, el('h4', null, t('sim.sum.sample')),
       el('div', { class: 'sim-strip', 'aria-hidden': 'true' }, ...data.sample.map((id) => el('span', null, thumb(o.projectId, id))))) : null,
@@ -156,14 +163,16 @@ function mixRow(name, share, colour, extra = '') {
  * @param {{classes: {name: string, share: number}[], others: {count: number, share: number}, unlabelled: number}} mix
  *   The mix the server worked out.
  * @param {string} colour The colour of the cluster.
+ * @param {HTMLElement|null} [note] The note of a mixed cluster, after the bars.
  * @returns {HTMLElement} The block.
  */
-export function classMix(mix, colour) {
+export function classMix(mix, colour, note = null) {
   return el('div', null, el('h4', null, t('sim.sum.mix')),
     el('ul', { class: 'mix', 'aria-label': t('sim.sum.mix') },
       ...mix.classes.map((c) => mixRow(c.name, c.share, colour)),
       mix.others.count ? mixRow(t('sim.sum.other', { n: num(mix.others.count) }), mix.others.share, colour) : null,
-      mix.unlabelled ? mixRow(t('sim.sum.no_labels'), mix.unlabelled, '', 'mix-none') : null));
+      mix.unlabelled ? mixRow(t('sim.sum.no_labels'), mix.unlabelled, '', 'mix-none') : null),
+    note);
 }
 
 /** The range of each target of a regression project. */

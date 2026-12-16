@@ -40,6 +40,9 @@
 .sim-row-count { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .sim-order { margin-left: auto; }
 .sim-order-select { min-height: var(--control-h); font-size: var(--text-xs); max-width: 11rem; }
+.sim-mix { flex: none; display: inline-flex; color: var(--warning-text); }
+.sim-mix-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
+.sim-mix-note .btn { margin-left: auto; }
 .sim-row-none { color: var(--text-secondary); white-space: nowrap; }
 .sim-cov { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
 .sim-cov-bar { width: 48px; height: 6px; border-radius: 3px; background: var(--bg-sunken); border: 1px solid var(--border-default); overflow: hidden; }
