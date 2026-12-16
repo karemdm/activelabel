@@ -3312,6 +3312,8 @@
   "sel.clear_key": "Clear the selection (Esc)",
   "sel.count_one": "{n} selected",
   "sel.count_other": "{n} selected",
+  "sel.annotate_one": "Annotate {n}",
+  "sel.annotate_other": "Annotate {n}",
   "sel.view": "View images",
   "sel.save": "Save as group",
   "sel.more": "More actions on the selection",

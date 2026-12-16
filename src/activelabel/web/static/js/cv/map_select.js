@@ -88,8 +88,8 @@ export function toolSwitch(onTool) {
  * The bar floating at the foot of the map while something is selected: `✕ N selected · View images · Save as group ·
  * ⋯ · Annotate`.
  * @param {number} n The images selected.
- * @param {{clear: () => void, view: () => void, save: (() => void)|null}} on What the buttons do (`save` is null when
- *   the selection has no outline to keep: a click on a cluster).
+ * @param {{clear: () => void, view: () => void, save: (() => void)|null, annotate?: () => void}} on What the buttons do (`save` is null when
+ *   the selection has no outline to keep: a click on a cluster; `annotate` is the primary one, absent: no button).
  * @param {HTMLElement|null} actions The menu of the actions on the images (tag, exclude).
  * @returns {HTMLElement} The bar.
  */
@@ -99,5 +99,6 @@ export function selectionBar(n, on, actions) {
     el('span', { class: 'sim-sel-count', id: 'sim-sel-count', role: 'status' }, tn('sel.count', n, { n: num(n) })),
     el('button', { type: 'button', class: 'btn small', id: 'sim-sel-view', onclick: on.view }, t('sel.view')),
     on.save ? el('button', { type: 'button', class: 'btn small', id: 'sim-sel-save', onclick: on.save }, t('sel.save')) : null,
-    actions);
+    actions,
+    on.annotate ? el('button', { type: 'button', class: 'btn small primary', id: 'sim-sel-annotate', onclick: on.annotate }, tn('sel.annotate', n, { n: num(n) })) : null);
 }

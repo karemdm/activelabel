@@ -23,11 +23,11 @@ const INFO_CHUNK = 200;
 
 /**
  * @typedef {{projectId: number, ids: string[], title: string, host?: HTMLElement|null, below?: HTMLElement|null,
- *   step?: ((direction: number) => Promise<{ids: string[], title: string}|null>)|null, onChange?: () => void,
+ *   step?: ((direction: number) => Promise<{ids: string[], title: string}|null>)|null, onChange?: () => void, onAnnotate?: ((ids: string[]) => void)|null,
  *   bulk?: {project: () => {task: string, classes: string[]}|null, changed: () => void}|null}} GalleryOptions
  *   What the gallery needs: the project, the images and the name shown in the header, the element the overlay covers
  *   (the body of the step) and the one it starts under (its tabs), how to move to the next (+1) or previous (-1)
- *   cluster (none: the arrows are off), what runs after images were excluded and, for a project that gives it (a
+ *   cluster (none: the arrows are off), what runs after images were excluded, what "Annotate N" does with the marked ones (none: no button) and, for a project that gives it (a
  *   classification one), the class bar of the footer (`project`: the project now; `changed`: runs after labels changed).
  * @typedef {{node: HTMLElement, close: () => void, marked: () => string[], items: () => {id: string}[],
  *   unmark: (ids: string[]) => void, show: (ids: string[], title: string) => void}} GalleryApi
@@ -138,9 +138,11 @@ function header(g) {
   };
   const density = el('select', { class: 'mgal-density', 'aria-label': t('mgal.density'), onchange: (e) => { g.density = Number(e.target.value); save(g); sizeTiles(g); } },
     ...DENSITIES.map((_, i) => el('option', { value: String(i), selected: i === g.density }, t(`mgal.density_${i}`))));
+  const annotate = g.o.onAnnotate ? el('button', { type: 'button', class: 'btn small primary', id: 'mgal-annotate', onclick: () => g.o.onAnnotate([...g.marked]) }) : null;
+  if (annotate) g.buttons.annotate = /** @type {HTMLButtonElement} */ (annotate);
   return el('div', { class: 'mgal-head' }, g.head,
     el('div', { class: 'mgal-head-end' }, arrow('[', -1, t('mgal.prev')), arrow(']', 1, t('mgal.next')), density,
-      el('button', { type: 'button', class: 'btn small', id: 'mgal-close', title: `${t('mgal.close')} (Esc)`, onclick: () => close(g) }, icon('close', 14), t('mgal.close'))));
+      el('button', { type: 'button', class: 'btn small', id: 'mgal-close', title: `${t('mgal.close')} (Esc)`, onclick: () => close(g) }, icon('close', 14), t('mgal.close')), annotate));
 }
 
 /** The footer: mark all or none on the left, the actions on the marked images on the right. */
@@ -209,6 +211,10 @@ function refresh(g) {
   g.buttons.exclude.disabled = !g.marked.size;
   g.buttons.all.textContent = g.marked.size < g.ids.length ? t('mgal.mark_all') : t('mgal.unmark_all');
   g.buttons.all.disabled = !g.ids.length;
+  if (g.buttons.annotate) {
+    g.buttons.annotate.textContent = tn('sel.annotate', g.marked.size, { n: num(g.marked.size) });
+    g.buttons.annotate.disabled = !g.marked.size;
+  }
   g.buttons['step-1'].disabled = !g.o.step;
   g.buttons.step1.disabled = !g.o.step;
   if (g.bulk) g.bulk.update();

@@ -419,6 +419,7 @@ function drawSelection(fm, picked) {
   const polygon = picked.polygon;
   fill(fm.selHost, selectionBar(ids.length, {
     clear: () => clearSelection(fm), view: () => fm.page.onSelection?.(ids), save: polygon ? () => fm.drawTool.saveAs(polygon, ids) : null,
+    annotate: fm.page.onAnnotate ? () => fm.page.onAnnotate(ids) : undefined,
   }, actions));
 }
 /** The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it. */
