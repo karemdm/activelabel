@@ -31,14 +31,12 @@ export const EXPLORE_TABS = ['map', 'search', 'similar', 'uniqueness'];
  * The query of the grid of the step: the neighbours of an image or the border of a pair of classes first, then a
  * text search, else the uniqueness sort and filter; always within the scope of the map and its task.
  * @param {{similar: {id?: string, pair?: {border: string[]}}|null, textFilter: object|null, uniqueness: object,
- *   scope: string, task: number|null, picked?: string[]|null}} o What the step shows now (`picked`: the images
- *   selected on the map and opened with "View images", #1406).
+ *   scope: string, task: number|null}} o What the step shows now.
  * @returns {object} The query of the grid (see grid.js).
  */
 export function exploreQuery(o) {
   const within = gridScope(o.scope, o.task);
   const emptyText = t('cur.no_match');
-  if (o.picked) return { status: 'active', ...within, ids: o.picked, emptyText };
   if (o.similar) return { status: 'active', ...within, ...(o.similar.pair ? { ids: o.similar.pair.border } : { similar: o.similar.id }), emptyText };
   if (o.textFilter) return { ...o.textFilter, ...within, emptyText };
   return { ...o.uniqueness, ...within, status: 'active', emptyText };
@@ -64,7 +62,6 @@ function stage1(fm) {
   fm.projectId = fm.page.projectId;
   fm.node = el('section', { class: 'panel', id: 'panel-explore', hidden: true, 'aria-labelledby': 'h-explore' });
   fm.similar = null; // {id, name}: the neighbours of an image (#613); {pair}: the border of two classes (#969)
-  fm.picked = null; // the ids of the images selected on the map, shown in the grid (#1406)
   fm.textFilter = null; // a text search or the images of one zero-shot class (#624)
   fm.mapKey = ''; // the map and its model: the text search and the class pairs depend on them
   fm.scope = ALL; // the cluster or drawn group the grid shows (#1288), see cluster_scope.js
@@ -92,7 +89,7 @@ function stage1(fm) {
     ...fm.page,
     onFilter: (q) => {
       fm.textFilter = q;
-      if (q) { fm.similar = null; fm.picked = null; drawSimilar(fm); }
+      if (q) { fm.similar = null; drawSimilar(fm); }
       fm.grid.reload();
     },
   });
@@ -103,7 +100,7 @@ function stage1(fm) {
     onCheck: (scope, name) => checkLabels(fm, scope, name),
     scope: () => fm.scope,
     onScope: (scope) => setScope(fm, scope),
-    onSelection: (ids) => showPicked(fm, ids),
+    onSelection: (ids) => openSelection(fm, ids),
     onView: (scope) => openGallery(fm, scope),
     onAnnotate: (ids) => annotateSelection(fm, ids),
     onOpen: (image) => openLightbox(fm.projectId, [image], 0),
@@ -116,7 +113,7 @@ function stage2(fm) {
   fm.grid = imageGrid({
     projectId: fm.projectId,
     selectable: true,
-    query: () => exploreQuery({ similar: fm.similar, textFilter: fm.textFilter, uniqueness: fm.uniq.query(), scope: fm.scope, task: fm.task, picked: fm.picked }),
+    query: () => exploreQuery({ similar: fm.similar, textFilter: fm.textFilter, uniqueness: fm.uniq.query(), scope: fm.scope, task: fm.task }),
     onSelect: (sel) => { fm.selLine.selected(sel.size); drawToolbar(fm); },
     onLoad: (total) => { fm.filterTotal = total; fm.scopeRow.shown(total); drawToolbar(fm); },
     onOpen: (items, i, where) => openLightbox(fm.projectId, items, i, { ...where, similar: fm.sim.ready() ? (img) => showSimilar(fm, img, 'similar') : null, changed: () => after(fm) }),
@@ -209,14 +206,25 @@ function setScope(fm, scope) {
 async function openGallery(fm, scope) {
   try {
     const ids = await scopeImageIds(fm.projectId, scope, fm.task);
-    openMapGallery({
-      projectId: fm.projectId, ids, title: scopeName(scope, fm.mapInfo),
-      host: fm.node.parentElement, below: fm.sections.node.querySelector('.step-tabs'),
+    showGallery(fm, ids, scopeName(scope, fm.mapInfo), {
       step: (direction) => nextCluster(fm, scope, direction).then((next) => { if (next) scope = next.scope; return next; }),
-      onChange: () => after(fm), onAnnotate: (ids) => annotateSelection(fm, ids),
-      bulk: fm.ctx.project && fm.ctx.project.task === 'classification' ? { project: () => fm.ctx.project, changed: () => after(fm) } : null,
     });
   } catch (err) { toastError(err); }
+}
+/** "View images" of the selection on the map (#1529): the same gallery over the map, with the images picked all marked;
+ *  Esc closes it and the map keeps the selection. */
+function openSelection(fm, ids) {
+  showGallery(fm, ids, t('sel.gallery_title'), {});
+}
+/** Opens the gallery of the step on `ids`; `extra` adds what only a cluster has (the arrows to the next one). */
+function showGallery(fm, ids, title, extra) {
+  openMapGallery({
+    projectId: fm.projectId, ids, title,
+    host: fm.node.parentElement, below: fm.sections.node.querySelector('.step-tabs'),
+    onChange: () => after(fm), onAnnotate: (marked) => annotateSelection(fm, marked),
+    bulk: fm.ctx.project && fm.ctx.project.task === 'classification' ? { project: () => fm.ctx.project, changed: () => after(fm) } : null,
+    ...extra,
+  });
 }
 /** "Annotate N" (#1410): the images become a round and the annotator opens on it (the rounds, when the type has none). */
 function annotateSelection(fm, ids) {
@@ -237,7 +245,6 @@ async function nextCluster(fm, scope, direction) {
  *  the border images of a pair of classes, the most similar first (#969). `tab` is the tab to show. */
 function showSimilar(fm, img, tab) {
   fm.similar = img.pair ? { pair: img.pair } : { id: img.id, name: img.name };
-  fm.picked = null;
   fm.textFilter = null;
   fm.txt.clear();
   drawSimilar(fm);
@@ -253,23 +260,8 @@ async function showPicks(fm, ids) {
   await loadMap(fm);
   if (!fm.sim.selectIds(ids)) toast(t('sel.round_none'), 'info', 5000);
 }
-/** "View images" of the selection on the map (#1406): the grid keeps those images until the line above it is cleared. */
-function showPicked(fm, ids) {
-  fm.picked = ids;
-  fm.similar = null;
-  fm.textFilter = null;
-  fm.txt.clear();
-  drawSimilar(fm);
-  fm.grid.reload();
-  fm.grid.node.scrollIntoView({ block: 'start' });
-}
 function drawSimilar(fm) {
-  fm.similarBox.hidden = !fm.similar && !fm.picked;
-  if (fm.picked) {
-    fill(fm.similarBox, el('span', null, tn('sel.viewing', fm.picked.length, { n: num(fm.picked.length) })),
-      el('button', { type: 'button', class: 'btn small', id: 'sel-viewing-clear', onclick: () => { fm.picked = null; drawSimilar(fm); fm.grid.reload(); } }, t('cur.similar_clear')));
-    return;
-  }
+  fm.similarBox.hidden = !fm.similar;
   fill(fm.similarBox, fm.similar
     ? [el('span', null, fm.similar.pair ? borderText(fm.similar.pair) : t('cur.similar_to', { name: fm.similar.name })),
       el('button', { type: 'button', class: 'btn small', onclick: () => { fm.similar = null; drawSimilar(fm); fm.grid.reload(); } }, t('cur.similar_clear'))]
