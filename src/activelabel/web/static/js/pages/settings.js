@@ -12,6 +12,7 @@ import { THEMES, setTheme, themeChoice } from '../shell/theme.js';
 import { toastError } from '../shell/toast.js';
 import { subnav } from '../shell/subnav.js';
 import { statusBadge } from '../shell/widgets.js';
+import { integrationsSection } from './settings_integrations.js';
 import { weightsCacheCard } from './weights_cache.js';
 
 /** The languages of the interface, each named in itself. */
@@ -57,13 +58,6 @@ function weightsSection() {
   return el('section', { class: 'settings-section', id: 'weights', 'aria-labelledby': 'weights-section-title' },
     el('h2', { id: 'weights-section-title' }, t('settings.weights_title')),
     el('div', { class: 'feature-cards' }, weightsCacheCard()));
-}
-
-/** The integrations section: where the connections to other tools are set up. */
-function integrationsSection() {
-  return el('section', { class: 'settings-section', id: 'integrations', 'aria-labelledby': 'integrations-title' },
-    el('h2', { id: 'integrations-title' }, t('settings.integrations_title')),
-    el('p', { class: 'muted' }, t('settings.integrations_help')));
 }
 
 /**

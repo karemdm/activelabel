@@ -44,7 +44,10 @@ test('without a CVAT login the page offers the setup and does not ask CVAT for p
   const card = root.querySelector('.tool-card[data-tool="cvat"]');
   assert.ok(card.classList.contains('selected'));
   assert.equal(card.querySelector('.ready-badge').textContent, 'Not set up');
-  assert.equal(card.querySelector('.tool-card-foot button').textContent, 'Set up');
+  const link = card.querySelector('.tool-card-foot a');
+  assert.equal(link.textContent, 'Set up');
+  assert.equal(link.getAttribute('href'), '/settings#integrations', 'the connection is set up in the settings of the app (#1432)');
+  assert.equal(card.querySelector('.tool-card-foot button'), null, 'no second form of the connection here');
 });
 
 test('with a login it lists the remote projects', async () => {

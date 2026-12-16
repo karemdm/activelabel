@@ -4,14 +4,13 @@
 import { editedNotice, editedSession, refreshEdited, sessionEdited } from './edited.js';
 import { cvatOpenRow, cvatProjectGone, fiftyoneOpenRow } from './open.js';
 import { fiftyoneError, sayFiftyoneMissing } from '../shell/features.js';
-import { SESSION_TOOLS, TOOLS, imagesOf, isHttp, openCvatAudit, openToolSetup, serverName, statusLabel, toolName } from './tools.js';
+import { INTEGRATIONS_URL, SESSION_TOOLS, TOOLS, imagesOf, isHttp, openCvatAudit, serverName, statusLabel, toolName } from './tools.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
 import { el, externalLink, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn, tr } from '../shell/i18n.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { toast, toastError } from '../shell/toast.js';
-import { blockedState } from '../shell/widgets.js';
 
 const DIRECTIONS = ['both', 'pull', 'push'];
 
@@ -205,8 +204,10 @@ function drawCvatInfo(fm) {
   fm.cvatCtaBox.hidden = !fm.state.loaded || ready || !!link;
   fm.cvatCard.hidden = !fm.state.loaded || !(ready || link);
   if (!fm.state.loaded) return;
-  fill(fm.cvatCtaBox, blockedState({ title: name, level: 4, icon: 'cvat', text: t('sync.cta_text', { tool: name }) },
-    el('button', { type: 'button', class: 'btn primary', id: 'cvat-setup', onclick: () => openSetup(fm, 'cvat') }, t('sync.cta', { tool: name }))));
+  /* no title of its own: the panel above already names CVAT (#1432) */
+  fill(fm.cvatCtaBox, el('div', { class: 'callout blocked-callout' }, icon('info', 20),
+    el('div', { class: 'blocked-body' }, el('p', null, t('sync.cta_text', { tool: name })),
+      el('div', { class: 'blocked-actions' }, el('a', { class: 'btn primary', id: 'cvat-setup', href: INTEGRATIONS_URL }, t('ps.cvat_connect_button'))))));
   const unlink = el('button', { type: 'button', class: 'btn small', onclick: async () => {
     const ok = await confirmDialog({ title: t('sync.unlink_title', { tool: name }), text: t('sync.unlink_text', { tool: name }), confirmLabel: t('sync.unlink') });
     if (!ok) return;
@@ -220,11 +221,10 @@ function drawCvatInfo(fm) {
     } catch (err) { toastError(err); }
   } }, t('sync.unlink'));
   const head = el('div', { class: 'cvat-head' },
-    el('span', { class: 'session-tool' }, icon('cvat', 22), el('strong', null, name)),
     el('div', { class: 'cvat-head-actions' },
       ready ? el('button', { type: 'button', class: 'btn small', id: 'cvat-audit', onclick: openCvatAudit }, t('audit.button')) : null,
       link ? unlink : null,
-      el('button', { type: 'button', class: 'btn small', 'aria-label': t('annotate.setup_for', { tool: name }), onclick: () => openSetup(fm, 'cvat') }, t('annotate.settings'))));
+      el('a', { class: 'btn small', id: 'cvat-connection', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: name }) }, t('annotate.settings'))));
   const entry = fm.state.tools.cvat || {};
   /* the task list asks CVAT: when it did not answer, the connection is set up but not "connected" now (#602) */
   const down = cvatTasks(fm).some((x) => x.cvat === 'unreachable');
@@ -278,7 +278,7 @@ function cvatDraw(fm, force) {
   drawOpen(fm);
 }
 async function syncCvat(fm, button) {
-  if (!isReady(fm, 'cvat')) { openSetup(fm, 'cvat'); return; }
+  if (!isReady(fm, 'cvat')) { location.href = INTEGRATIONS_URL; return; }
   normaliseCvat(fm);
   const c = fm.state.cvat;
   const body = { scope: c.scope, direction: c.direction };
@@ -351,9 +351,6 @@ async function send(fm) {
   } finally {
     drawSend(fm);
   }
-}
-function openSetup(fm, tool) {
-  return openToolSetup(tool, fm.state.tools[tool], () => loadTools(fm));
 }
 // ---- sessions
 /** One edit session's card; `lead` fills the button of its next step, the tab's one primary (#336). */

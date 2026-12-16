@@ -40,6 +40,12 @@ test('the CVAT and FiftyOne tabs load the tools, sessions, tasks, pre-annotation
     const block = annotateBlock(page);
     assert.ok(block.cvatSection && block.fiftyoneSection);
     await block.mount();
+    // #1432: without a connection the section leads to the one in the settings, with no form and no second "CVAT" title
+    const cta = block.cvatSection.querySelector('#cvat-setup');
+    assert.equal(cta.tagName, 'A');
+    assert.equal(cta.getAttribute('href'), '/settings#integrations');
+    assert.equal(block.cvatSection.querySelector('.blocked-title'), null);
+    assert.equal(block.cvatSection.querySelector('.cvat-card button[id="cvat-connection"]'), null);
   } finally {
     globalThis.fetch = real;
   }

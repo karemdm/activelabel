@@ -30,6 +30,9 @@ export const TOOLS = ['fiftyone', 'cvat'];
 /* tools that run edit sessions; a session of another one (an old workspace may hold one) can only be closed */
 export const SESSION_TOOLS = ['fiftyone'];
 
+/** Where the connection to CVAT is set up (the only place with its form). */
+export const INTEGRATIONS_URL = '/settings#integrations';
+
 /** The address the form of a tool proposes (by tool); a tool without one asks for it. */
 export const DEFAULT_URLS = { cvat: 'https://app.cvat.ai' };
 

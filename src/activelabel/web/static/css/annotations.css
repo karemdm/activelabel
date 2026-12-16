@@ -84,7 +84,7 @@
 .backup-row { display: grid; grid-template-columns: minmax(8rem, auto) minmax(8rem, 1fr) minmax(10rem, 1.5fr) auto; gap: var(--space-3); align-items: center; }
 @media (max-width: 640px) { .backup-row { grid-template-columns: 1fr auto; } }
 .cvat-card, .cvat-cta { display: grid; gap: 0.2rem; }
-.cvat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.cvat-head { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); flex-wrap: wrap; }
 .audit-summary { font-weight: 600; margin: var(--space-3) 0; }
 .audit-groups { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
 .audit-group { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-surface); }
