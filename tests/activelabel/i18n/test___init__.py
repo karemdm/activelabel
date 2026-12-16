@@ -201,14 +201,14 @@ def test_every_rejection_reason_has_a_text():
 
 def test_session_scopes_have_a_label():
     """A session shows its scope as ``annotate.scope.<scope>``."""
-    sessions = (SRC / "annotate" / "sessions.py").read_text(encoding="utf-8")
+    sessions = (SRC / "fiftyone_bridge" / "sessions.py").read_text(encoding="utf-8")
     scopes = set(re.findall(r"scope == \"(\w+)\"", sessions))
     assert {"all", "unlabeled", "selected", "preannotated", "issue"} <= scopes
     assert [s for s in sorted(scopes) if f"annotate.scope.{s}" not in load("en")] == []
 
 
 def test_every_problem_of_a_pulled_session_has_a_text():
-    """The problems of a diff (``annotate/diff.py``) are shown by ``problem.<code>``, not by their message."""
+    """The problems of a diff (``sync/diff.py``) are shown by ``problem.<code>``, not by their message."""
 
     for lang in ("en", "pt"):
         messages = load(lang)
