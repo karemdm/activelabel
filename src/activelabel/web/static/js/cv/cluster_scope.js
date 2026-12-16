@@ -15,8 +15,8 @@ export const NONE = 'none';
 /**
  * @typedef {{id: string, name: string, color_index: number, size: number, status: string, ids?: string[],
  *   polygon?: number[][]}} DrawnInfo
- *   A group drawn on the map: its id, name, colour (0 to 7), number of images, state (`ok`, `outdated` or
- *   `ids_only`), and, as the server lists it, the ids of its images and the corners of its outline.
+ *   A group on the map: its id, name, colour (0 to 7), number of images, state (always `ok`) and, as the server
+ *   lists it, the ids of its images and the corners of its outline on the map now.
  * @typedef {{total: number, clusters: {group: number, size: number}[], noise: number, drawn?: DrawnInfo[]}} ScopeInfo
  *   The sizes on the map: every image, each cluster, the images without a cluster and the groups drawn on it.
  */

@@ -23,8 +23,8 @@ test('#1290: the images inside an outline follow the even-odd rule, as the serve
 
 test('#1290: the outlines of the groups are drawn in their colour; past 3 groups only the picked one is named', () => {
   const g = (id, status = 'ok') => ({ id, name: id, color_index: 1, status, polygon: SQUARE, size: 1 });
-  const few = groupOutlines([g('a'), g('b', 'outdated')], 'a');
-  assert.equal(few.querySelectorAll('.sim-outline').length, 1);   // an outdated outline is of another map
+  const few = groupOutlines([g('a'), { ...g('b'), polygon: [] }], 'a');
+  assert.equal(few.querySelectorAll('.sim-outline').length, 1);   // a group without an outline is not drawn
   assert.ok(few.querySelector('.sim-outline').classList.contains('is-picked'));
   assert.match(few.querySelector('.sim-outline').getAttribute('style'), /--group-2/);
   assert.equal(few.querySelector('text').textContent, 'a');

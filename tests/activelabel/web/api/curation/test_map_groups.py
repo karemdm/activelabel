@@ -40,7 +40,7 @@ def test_without_a_map_no_group_is_drawn(tmp_path):
     assert test_client.get("/api/projects/9/curation/groups").status_code == 404
 
 
-def test_a_group_is_saved_filters_the_gallery_and_goes_outdated(tmp_path):
+def test_a_group_is_saved_filters_the_gallery_and_stays_after_the_map_is_computed_again(tmp_path):
     test_client, state, ids = mapped(tmp_path)
     made = test_client.post(URL, json={"name": " Night ", "color_index": 2, "polygon": SQUARE}).json()
     assert (made["name"], made["size"], sorted(made["ids"])) == ("Night", 2, sorted(ids[:2]))
@@ -52,9 +52,9 @@ def test_a_group_is_saved_filters_the_gallery_and_goes_outdated(tmp_path):
     assert sorted(i["id"] for i in listed["items"]) == sorted(ids[:2])
     assert test_client.get("/api/projects/1/images?drawn=nope").json()["total"] == 0
     write_map(state, ids, "v2")
-    assert test_client.get(URL).json()["groups"][0]["status"] == "outdated"
-    assert test_client.post(f"{URL}/keep-all").json() == {"changed": 1}
-    assert test_client.get(URL).json()["groups"][0]["status"] == "ids_only"
+    again = test_client.get(URL).json()["groups"][0]
+    assert (again["status"], again["size"], len(again["polygon"]) >= 3) == ("ok", 2, True)
+    assert test_client.post(f"{URL}/keep-all").status_code in (404, 405)
 
 
 def test_a_group_is_changed_and_deleted(tmp_path):
@@ -65,11 +65,18 @@ def test_a_group_is_changed_and_deleted(tmp_path):
     assert (changed["name"], changed["color_index"], changed["size"]) == ("Rain", 5, 2)
     whole = [[0, 0], [1, 0], [1, 1], [0, 1]]
     assert test_client.patch(one, json={"polygon": whole}).json()["size"] == 4
-    assert test_client.patch(one, json={"status": "ids_only"}).json()["polygon"] == []
     assert test_client.patch(f"{URL}/nope", json={"name": "x"}).status_code == 404
     assert test_client.delete(one).json() == {"deleted": True}
     gone = test_client.delete(one)
     assert gone.status_code == 404 and gone.json()["code"] == "group_not_found"
+
+
+def test_a_group_is_saved_from_a_selection_by_its_ids(tmp_path):
+    test_client, _, ids = mapped(tmp_path)
+    made = test_client.post(URL, json={"name": "Pick", "ids": [ids[0], ids[2]]}).json()
+    assert sorted(made["ids"]) == sorted([ids[0], ids[2]]) and len(made["polygon"]) >= 3
+    empty = test_client.post(URL, json={"name": "Nothing", "ids": ["nope"]})
+    assert empty.status_code == 400
 
 
 def test_images_deleted_from_the_project_leave_their_groups(tmp_path):

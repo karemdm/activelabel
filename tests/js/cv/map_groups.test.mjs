@@ -14,9 +14,9 @@ const { FILTER_FROM, GROUP_LIMIT, clusterList, drawnList, focusRow, loadDrawn, m
 
 setMessages({
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.all': 'All', 'scope.clusters': 'Clusters',
-  'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name', 'groups.outdated_badge': 'Outdated',
-  'groups.ids_only_badge': 'Images only', 'groups.new': 'New group', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
-  'groups.redraw': 'Redraw', 'groups.keep_images': 'Keep the images', 'groups.edit_outline': 'Edit outline',
+  'groups.title': 'Drawn groups', 'groups.filter': 'Filter groups by name',
+  'groups.new': 'New group', 'groups.actions': 'Actions of {name}', 'groups.rename': 'Rename', 'groups.rename_label': 'New name of {name}', 'groups.change_colour': 'Change colour', 'groups.colour_n': 'Colour {n}', 'groups.delete_more': 'Delete group…', 'groups.delete': 'Delete group', 'groups.delete_title': 'Delete the group "{name}"?', 'groups.delete_text_one': 'The group has {n} image.', 'groups.delete_text_other': 'The group has {n} images.', 'groups.deleted': 'Group "{name}" deleted.', 'common.cancel': 'Cancel', 'error.group_name_taken': 'A group with this name already exists.', 'error.group_name_empty': 'Give the group a name.', 'groups.empty': 'No drawn groups.', 'error.group_limit': 'Limit of {max} groups per project.', 'groups.ids_only_help': 'no outline', 'sim.images_n_one': '{n} image', 'sim.images_n_other': '{n} images',
+  'groups.edit_outline': 'Edit outline',
 }, 'en');
 
 const INFO = { total: 4, clusters: [{ group: 0, size: 3 }, { group: 1, size: 0 }], noise: 1 };
@@ -78,8 +78,8 @@ test('#1289: the arrow keys, Home and End move the focus between the rows', () =
 
 const GROUPS = [
   { id: 'g1', name: 'Night', color_index: 0, size: 3, status: 'ok' },
-  { id: 'g2', name: 'Rain', color_index: 1, size: 2, status: 'outdated' },
-  { id: 'g3', name: 'Snow', color_index: 2, size: 1, status: 'ids_only' },
+  { id: 'g2', name: 'Rain', color_index: 1, size: 2, status: 'ok' },
+  { id: 'g3', name: 'Snow', color_index: 2, size: 1, status: 'ok' },
 ];
 
 test('#1290: the drawn groups list their name, images and state, and a row picks the group', () => {
@@ -89,9 +89,7 @@ test('#1290: the drawn groups list their name, images and state, and a row picks
   const rows = [...panel.querySelectorAll('.sim-row')];
   assert.deepEqual(rows.map((r) => r.getAttribute('data-scope')), ['group:g1', 'group:g2', 'group:g3']);
   assert.equal(panel.querySelector('h4').textContent, 'Drawn groups');
-  assert.ok(rows[1].classList.contains('is-outdated'));
-  assert.match(rows[1].textContent, /Outdated/);
-  assert.match(rows[2].textContent, /Images only/);
+  assert.ok(rows.every((r) => !r.querySelector('.badge, .sim-row-fix')), 'no state to fix on any row');
   assert.equal(rows[0].querySelector('.sim-row-name').getAttribute('title'), 'Night');
   assert.equal(panel.querySelector('.sim-filter'), null);   // few groups: no filter
   rows[0].querySelector('button').click();
@@ -143,7 +141,7 @@ test('#1290: "New group" draws one, is off at the limit, and the panel without g
 
 /** A list of the drawn groups in the page with the server answering `answer` (or `status`), and what it was asked. */
 function actions({ status = 200, answer = {} } = {}) {
-  const seen = { asked: [], changed: [], deleted: [], picked: [], edited: [], redrawn: [] };
+  const seen = { asked: [], changed: [], deleted: [], picked: [], edited: [] };
   globalThis.fetch = async (url, opts) => {
     seen.asked.push([opts.method, url, opts.body ? JSON.parse(opts.body) : undefined]);
     return { ok: status < 300, status, text: async () => JSON.stringify(answer) };
@@ -151,7 +149,7 @@ function actions({ status = 200, answer = {} } = {}) {
   const panel = drawnList({
     info: { ...INFO, drawn: GROUPS }, onPick: (s) => seen.picked.push(s), onNew: () => {}, limit: 50, projectId: 3,
     onChanged: (id) => seen.changed.push(id), onDeleted: (g) => seen.deleted.push(g.id),
-    onEdit: (g) => seen.edited.push(g.id), onRedraw: (g) => seen.redrawn.push(g.id),
+    onEdit: (g) => seen.edited.push(g.id),
   });
   document.body.replaceChildren(panel);
   return { panel, seen, row: (i) => panel.querySelectorAll('.sim-row')[i] };
@@ -227,25 +225,11 @@ test('#1290: the focus goes back to the row of a group drawn again', () => {
   assert.equal(document.activeElement, row(2).querySelector('.sim-row-main'));
 });
 
-test('#1290: an outdated group is drawn again or kept by its images from its row; the menu redraws a group without outline', async () => {
-  const real = globalThis.fetch;
-  try {
-    const { seen, row } = actions();
-    assert.equal(row(0).querySelector('.sim-row-fix'), null);   // a group with its outline: nothing to fix
-    assert.equal(row(2).querySelector('.sim-row-fix'), null);   // kept by its images already
-    const [redraw, keep] = row(1).querySelectorAll('.sim-row-fix button');
-    redraw.click();
-    assert.deepEqual(seen.redrawn, ['g2']);
-    keep.click();
-    await settle();
-    assert.deepEqual(seen.asked, [['PATCH', '/api/projects/3/curation/groups/g2', { status: 'ids_only' }]]);
-    assert.deepEqual(seen.changed, ['g2']);
-    menuItem(row(2), 'Redraw').click();
-    assert.deepEqual(seen.redrawn, ['g2', 'g3']);
-    assert.equal(menuItem(row(2), 'Edit outline'), undefined);
-    menuItem(row(0), 'Edit outline').click();
-    assert.deepEqual(seen.edited, ['g1']);
-  } finally { globalThis.fetch = real; }
+test('#1290: the menu of a group edits its outline', () => {
+  const { seen, row } = actions();
+  menuItem(row(0), 'Edit outline').click();
+  assert.deepEqual(seen.edited, ['g1']);
+  assert.equal(menuItem(row(1), 'Redraw'), undefined);
 });
 
 test('#1360: "New group" is off, with its reason, while no group can be drawn', () => {

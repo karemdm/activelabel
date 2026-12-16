@@ -17,7 +17,6 @@ import { NO_GROUP, mapCanvas } from './map_canvas.js';
 import { GROUP_LIMIT, changeGroup, clusterList, drawnList, focusRow, loadDrawn, markRows } from './map_groups.js';
 import { drawTool } from './map_draw.js';
 import { foldList } from './map_fold.js';
-import { outdatedGroups, staleAlert, staleRing } from './map_stale.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
 import { mapBar, modelLine } from './map_bar.js';
@@ -209,16 +208,14 @@ function scopeOf(fm) {
   return fm.page.scope ? fm.page.scope() : ALL;
 }
 /** Draws the map with the scope standing out (and the group under the pointer while nothing is picked); the images of
- *  a drawn group, or inside the outline being drawn, are marked on a faded map; those of a group without an outline on
- *  this map (or of the group drawn again) are ringed. */
+ *  a drawn group, or inside the outline being drawn, are marked on a faded map. */
 function showMap(fm) {
   if (!hasMap(fm)) return;
   const group = drawnOf(scopeOf(fm), infoOf(fm));
-  const ring = fm.drawTool.guide() || (fm.drawTool.active() ? null : staleRing(group));
   const picked = liveSelection(fm);
-  const marked = fm.drawTool.draft() || (picked ? picked.ids : null) || (group && !ring ? new Set(group.ids || []) : null);
+  const marked = fm.drawTool.draft() || (picked ? picked.ids : null) || (group ? new Set(group.ids || []) : null);
   const points = paintedPoints(fm);
-  fm.canvas.show(points, marked, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover(), dim: !!(marked || ring), ring, hull: fm.clusters, quiet: fm.painted.quiet });
+  fm.canvas.show(points, marked, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover(), dim: !!marked, hull: fm.clusters, quiet: fm.painted.quiet });
   fill(fm.legend, legendBox(legendOf(fm.mode, fm.marks, projectOf(fm))));
   fm.drawTool.outline(fm.drawn, group ? group.id : '');
   drawSelection(fm, picked);
@@ -346,7 +343,6 @@ function groupList(fm) {
     drawnList({
       info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), blocked: fm.state.provisional ? 'sim-draw-reason' : '', limit: fm.limit, projectId: fm.projectId,
       onChanged: (id) => groupsChanged(fm, drawnScope(id)), onDeleted: (g) => groupDeleted(fm, g), onEdit: (g) => fm.drawTool.edit(g),
-      onRedraw: (g) => fm.drawTool.redraw(g),
     }));
   return fm.list;
 }
@@ -422,7 +418,7 @@ function drawSelection(fm, picked) {
   const actions = fm.page.actions ? fm.page.actions({ scope: ALL, n: ids.length, name: t('sel.name'), label: t('sel.more'), icon: true, ids, after: () => clearSelection(fm) }) : null;
   const polygon = picked.polygon;
   fill(fm.selHost, selectionBar(ids.length, {
-    clear: () => clearSelection(fm), view: () => fm.page.onSelection?.(ids), save: polygon ? () => fm.drawTool.saveAs(polygon) : null,
+    clear: () => clearSelection(fm), view: () => fm.page.onSelection?.(ids), save: polygon ? () => fm.drawTool.saveAs(polygon, ids) : null,
   }, actions));
 }
 /** The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it. */
@@ -477,8 +473,7 @@ function draw(fm) {
     if (fm.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
-    const stale = staleAlert({ groups: fm.drawn, projectId: fm.projectId, onDone: () => groupsChanged(fm, drawnScope(outdatedGroups(fm.drawn)[0].id)) });
-    body.push(stale, fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, foldList({ list: fm.list, title: t('sim.lists'), open: !!fm.foldOpen, onToggle: (open) => { fm.foldOpen = open; } }), fm.summary.node));
+    body.push(fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, foldList({ list: fm.list, title: t('sim.lists'), open: !!fm.foldOpen, onToggle: (open) => { fm.foldOpen = open; } }), fm.summary.node));
   } else body.push(emptyPanel(fm, status));
   fill(fm.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null, fm.live);
 }
