@@ -17,6 +17,7 @@ const { modelFacts, modelLabel } = await import('../../../src/activelabel/web/st
 const { NO_GROUP, groupColour } = await import('../../../src/activelabel/web/static/js/cv/map_canvas.js');
 
 setMessages({
+  'sel.bar': 'Selection', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.clear': 'Clear', 'sel.clear_key': 'Clear (Esc)',
   'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
   'sim.title': 'Similarity map',
   'sim.compute': 'Compute map', 'sim.compute_start': 'Compute', 'sim.advanced': 'Advanced',
@@ -588,4 +589,16 @@ test('#1412: "Most mixed" puts the cluster with two classes in equal parts befor
   assert.ok(rows()[0].querySelector('.sim-mix'));
   assert.equal(rows()[1].querySelector('.sim-mix'), null);
   kept.clear();
+});
+
+test('#1409: selectIds makes the images of a round the selection, the bar counts the ones the map has, and clearing ends it', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi(DONE, () => block.load());
+  assert.equal(block.selectIds(['a', 'c', 'zzz']), 2);
+  assert.ok(block.selected());
+  assert.equal(block.node.querySelector('#sim-sel-count').textContent, '2 selected');
+  block.clearSelection();
+  assert.ok(!block.selected());
+  assert.equal(block.selectIds(['zzz']), 0);
+  assert.ok(!block.selected());
 });

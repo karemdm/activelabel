@@ -65,6 +65,7 @@ function stage1(fm) {
   fm.annotateTab = annotateTabBlock(fm.page, { compare: () => fm.annTabs.select('sync', true) });
   fm.next = nextImagesBlock(fm.page, {
     openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
+    showOnMap: (ids) => fm.ctx.panels.explore.showPicks(ids),
     preannotate: () => fm.annTabs.select('preannotate', true),
     computeMap: (button) => computeMap(fm, button),
   });
