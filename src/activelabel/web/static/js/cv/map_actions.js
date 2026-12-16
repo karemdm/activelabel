@@ -18,8 +18,10 @@ export const TAG_MAX = 50;
  *   The project, what runs after images were excluded (the step reads its counts again), what "Check labels"
  *   does with the scope and its name (it checks only the images of the scope, #1339) and the task whose map is
  *   shown (the actions then act only on its images, #1293).
- * @typedef {{scope: string, n: number, name: string, label: string}} ActionsOf
- *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button.
+ * @typedef {{scope: string, n: number, name: string, label: string, ids?: string[], after?: () => void, icon?: boolean}} ActionsOf
+ *   The scope (a cluster, the images without one or a drawn group), its images, its name and the text of the button;
+ *   for a selection made on the map (#1406) `ids` are its images (the actions then act on them, "Check labels" is not
+ *   offered) and `after` runs once they are excluded; with `icon` the button is the ⋯ icon (`label` is its name).
  */
 
 /**
@@ -29,7 +31,7 @@ export const TAG_MAX = 50;
  */
 export function scopeActions(env) {
   return (o) => menuButton('more', o.label, () => actionItems(env, o), 'scope-actions',
-    { text: o.label, head: () => tn('scopeact.head', o.n, { name: o.name }) });
+    { text: o.icon ? '' : o.label, head: () => tn('scopeact.head', o.n, { name: o.name }) });
 }
 
 /**
@@ -44,8 +46,7 @@ export function actionItems(env, o) {
   return [
     item(t('scopeact.tag'), () => askTag(env, o)),
     item(t('scopeact.exclude'), () => askExclude(env, o)),
-    { separator: true },
-    item(t('scopeact.check'), () => env.onCheck(o.scope, o.name)),
+    ...(o.ids ? [] : [{ separator: true }, item(t('scopeact.check'), () => env.onCheck(o.scope, o.name))]),
   ];
 }
 
@@ -53,11 +54,14 @@ export function actionItems(env, o) {
  * The body of a request on a scope.
  * @param {string} scope The scope.
  * @param {number|null} [task] The task whose images count (#1293); none: every image.
- * @returns {{group: number|null, drawn: string, task?: number}} The cluster or the drawn group, and the task.
+ * @param {string[]} [ids] The images of a selection made on the map (#1406); then they are the scope.
+ * @returns {{group?: number|null, drawn?: string, task?: number, ids?: string[]}} The cluster or the drawn group (or
+ *   the selection), and the task.
  */
-export function scopeBody(scope, task = null) {
+export function scopeBody(scope, task = null, ids = undefined) {
   const q = scopeQuery(scope);
-  return task == null ? { group: q.group, drawn: q.drawn || '' } : { group: q.group, drawn: q.drawn || '', task };
+  const body = ids ? { ids } : { group: q.group, drawn: q.drawn || '' };
+  return task == null ? body : { ...body, task };
 }
 
 /** The task of the actions (null: every image). */
@@ -68,7 +72,7 @@ async function askTag(env, o) {
   const tag = await tagDialog(o);
   if (!tag) return;
   try {
-    const r = await api('POST', `/projects/${env.projectId}/curation/scope/tag`, { json: { ...scopeBody(o.scope, taskOf(env)), tag } });
+    const r = await api('POST', `/projects/${env.projectId}/curation/scope/tag`, { json: { ...scopeBody(o.scope, taskOf(env), o.ids), tag } });
     toast(tn('scopeact.tagged', r.total, { tag }), 'success', 5000);
   } catch (err) { toastError(err); }
 }
@@ -80,8 +84,9 @@ async function askExclude(env, o) {
   });
   if (!ok) return;
   try {
-    const r = await api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: scopeBody(o.scope, taskOf(env)) });
+    const r = await api('POST', `/projects/${env.projectId}/curation/scope/exclude`, { json: scopeBody(o.scope, taskOf(env), o.ids) });
     toast(tn('cur.excluded_n', r.changed), 'success', 8000);
+    o.after?.();
     env.onDone();
   } catch (err) { toastError(err); }
 }

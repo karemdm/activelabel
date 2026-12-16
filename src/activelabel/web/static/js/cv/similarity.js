@@ -11,7 +11,7 @@ import { confirmDialog, returnFocus } from '../shell/dialogs.js';
 import { dropTab, reserveTab } from '../shell/newtab.js';
 import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
-import { ALL, drawnOf, drawnScope, scopeGroup, scopeInfo } from './cluster_scope.js';
+import { ALL, NONE, drawnOf, drawnScope, scopeCluster, scopeGroup, scopeInfo } from './cluster_scope.js';
 import { drawnInTask, taskParam } from './map_task.js';
 import { NO_GROUP, mapCanvas } from './map_canvas.js';
 import { GROUP_LIMIT, changeGroup, clusterList, drawnList, focusRow, loadDrawn, markRows } from './map_groups.js';
@@ -21,6 +21,7 @@ import { outdatedGroups, staleAlert, staleRing } from './map_stale.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
 import { mapBar, modelLine } from './map_bar.js';
+import { idsOfCluster, selectionBar } from './map_select.js';
 import { loadStats, readOrder, rememberOrder } from './map_rank.js';
 import { colourControl, legendBox, legendOf, marksOf, modesFor, paintOf, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
@@ -84,7 +85,7 @@ export function similarityBlock(page) {
   fm.mapPointsFn = () => mapPoints(fm);
 
   similarityBlockStage1(fm);
-  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button), refresh: () => showMap(fm), drawing: () => fm.drawTool.active(), cancelDraw: () => fm.drawTool.cancel() };
+  return { node: fm.node, load: fm.loadFn, ready: fm.hasMapFn, points: fm.mapPointsFn, compute: (button) => start(fm, button), refresh: () => showMap(fm), drawing: () => fm.drawTool.active(), cancelDraw: () => fm.drawTool.cancel(), selected: () => !!liveSelection(fm), clearSelection: () => clearSelection(fm) };
 }
 
 function similarityBlockStage1(fm) {
@@ -109,6 +110,9 @@ function similarityBlockStage1(fm) {
   fm.marks = null; // the annotated images and their classes, read once the map is coloured by them
   fm.painted = null; // the points with the colour of each dot, kept while nothing they depend on changes
   fm.legend = el('div', { class: 'map-legend-host' });
+  fm.sel = null; // the images picked on the map (#1406): {ids, polygon, scope}; not saved, gone with Esc
+  fm.selHost = el('div', { class: 'sim-selhost' });
+  fm.selShown = null; // the selection the bar was built for
   fm.list = null; // the lists of the clusters and of the drawn groups (map_groups.js), drawn with the map
   fm.drawn = []; // the groups drawn on the map (#1290)
   fm.limit = GROUP_LIMIT; // the most groups a project has
@@ -121,9 +125,11 @@ function similarityBlockStage1(fm) {
     points: fm.mapPointsFn, groups: () => fm.drawn, limit: () => fm.limit, onDraft: () => showMap(fm),
     onSave: (body) => saveGroup(fm, body), onSaveOutline: (group, polygon) => changeGroup(fm.projectId, group.id, { polygon }),
     onChanged: (id) => groupsChanged(fm, drawnScope(id)), onMode: (on) => { fm.list?.toggleAttribute('inert', on); showMap(fm); },
+    onSelect: (ids, polygon) => select(fm, ids, polygon),
   });
-  fm.picker.node.append(fm.drawTool.overlay, fm.legend);
-  fm.canvas.addEventListener('keydown', (e) => {   // D draws a group, as the spec of the map keys says
+  fm.picker.node.append(fm.drawTool.overlay, fm.legend, fm.selHost);
+  fm.canvas.addEventListener('keydown', (e) => {   // V, B and L pick the tools; D draws a group, as the spec of the map keys says
+    if (fm.drawTool.toolKey(e)) return;
     if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fm.drawTool.start(); }
   });
   fm.poller = poll(fm.readFn, { every: 2000, node: fm.node });
@@ -209,11 +215,13 @@ function showMap(fm) {
   if (!hasMap(fm)) return;
   const group = drawnOf(scopeOf(fm), infoOf(fm));
   const ring = fm.drawTool.guide() || (fm.drawTool.active() ? null : staleRing(group));
-  const marked = fm.drawTool.draft() || (group && !ring ? new Set(group.ids || []) : null);
+  const picked = liveSelection(fm);
+  const marked = fm.drawTool.draft() || (picked ? picked.ids : null) || (group && !ring ? new Set(group.ids || []) : null);
   const points = paintedPoints(fm);
   fm.canvas.show(points, marked, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover(), dim: !!(marked || ring), ring, hull: fm.clusters, quiet: fm.painted.quiet });
   fill(fm.legend, legendBox(legendOf(fm.mode, fm.marks, projectOf(fm))));
   fm.drawTool.outline(fm.drawn, group ? group.id : '');
+  drawSelection(fm, picked);
   if (fm.list) markRows(fm.list, scopeOf(fm), fm.picker.hover());
   fm.summary.show(scopeOf(fm), infoOf(fm), String(fm.state.points_version || ''));
 }
@@ -237,6 +245,7 @@ async function read(fm) {
     fm.state = (await api('GET', `/projects/${fm.projectId}/curation/similarity?points=0${pickedQuery(fm, '&')}${taskParam(taskOf(fm), '&')}`)) || {};   // while it runs: the state only
     const before = fm.map && fm.map.version;
     await loadPoints(fm);
+    if (fm.map && fm.map.version !== before) fm.sel = null;   // a new map: the images picked are not on it
     await loadMarks(fm);
     if (!isActiveJob(fm.state) && !isActiveJob(fm.cluster)) fm.stats = hasMap(fm) ? await loadStats(fm.projectId, taskOf(fm)) : new Map();   // not on every poll of a running job
     if (fm.drawTool.active() && fm.map && fm.map.version !== before) fm.drawTool.cancel(t('groups.draft_dropped'));
@@ -370,8 +379,43 @@ async function groupDeleted(fm, group) {
   draw(fm);
   /** @type {HTMLElement|null} */ (fm.list && fm.list.querySelector('.sim-new'))?.focus();
 }
+/** A pick of a scope (a click on a cluster of the map or on a row of the list): the step shows it, and a cluster
+ *  becomes the selection (#1407), the same one a box or a lasso make; any other scope drops the selection. */
 function pick(fm, scope) {
+  const group = scopeCluster(scope) != null || scope === NONE ? scopeGroup(scope) : null;
+  const ids = group == null ? [] : idsOfCluster(mapPoints(fm), group);
+  fm.sel = ids.length ? { ids: new Set(ids), polygon: null, scope } : null;
   if (fm.page.onScope) fm.page.onScope(scope);
+  showMap(fm);
+}
+/** The selection while it holds: one made by a click on a cluster ends when the scope is another. */
+function liveSelection(fm) {
+  if (fm.sel && fm.sel.scope != null && scopeOf(fm) !== fm.sel.scope) fm.sel = null;
+  return fm.sel;
+}
+/** Keeps the images a box or a lasso picked (none: nothing is selected). */
+function select(fm, ids, polygon) {
+  fm.sel = ids.length ? { ids: new Set(ids), polygon, scope: null } : null;
+  if (!ids.length) toast(t('sel.empty'), 'info', 3000);
+  showMap(fm);
+}
+/** Clears the selection (Esc, or the ✕ of the bar); one made by a cluster also leaves its scope. */
+function clearSelection(fm) {
+  if (fm.sel && fm.sel.scope != null) { pick(fm, ALL); return; }
+  fm.sel = null;
+  showMap(fm);
+}
+/** The bar of the selection at the foot of the map, built again only when the selection changes. */
+function drawSelection(fm, picked) {
+  if (fm.selShown === picked) return;
+  fm.selShown = picked;
+  if (!picked) { fill(fm.selHost); return; }
+  const ids = [...picked.ids];
+  const actions = fm.page.actions ? fm.page.actions({ scope: ALL, n: ids.length, name: t('sel.name'), label: t('sel.more'), icon: true, ids, after: () => clearSelection(fm) }) : null;
+  const polygon = picked.polygon;
+  fill(fm.selHost, selectionBar(ids.length, {
+    clear: () => clearSelection(fm), view: () => fm.page.onSelection?.(ids), save: polygon ? () => fm.drawTool.saveAs(polygon) : null,
+  }, actions));
 }
 /** The line under the bar while a map or a regrouping is being computed: where it is, and how to cancel it. */
 function progressLine(fm, status) {

@@ -51,3 +51,20 @@ test('Esc with the focus on a checkbox still clears the selection (#1359)', () =
   s.esc(box);
   assert.equal(s.grid.selected.size, 0);
 });
+
+test('#1406: Esc clears the images picked on the map before the selection of the grid', () => {
+  const drawing = { on: false };
+  const picked = { on: true };
+  const node = document.createElement('section');
+  const button = document.createElement('button');
+  node.append(button);
+  document.body.append(node);
+  const grid = { selected: new Set(['a']), setSelected(ids) { this.selected = new Set(ids); } };
+  clearOnEscape({ node, grid, map: { drawing: () => drawing.on, cancelDraw() {}, selected: () => picked.on, clearSelection: () => { picked.on = false; } } });
+  const esc = () => button.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  esc();
+  assert.equal(picked.on, false);
+  assert.equal(grid.selected.size, 1);
+  esc();
+  assert.equal(grid.selected.size, 0);
+});

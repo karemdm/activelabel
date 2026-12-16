@@ -61,6 +61,7 @@ test('the body names the cluster, the images without one or the drawn group', ()
   assert.deepEqual(scopeBody('cluster:3'), { group: 3, drawn: '' });
   assert.deepEqual(scopeBody('none'), { group: -1, drawn: '' });
   assert.deepEqual(scopeBody('group:abc'), { group: null, drawn: 'abc' });
+  assert.deepEqual(scopeBody('all', 4, ['a', 'b']), { ids: ['a', 'b'], task: 4 });   // a selection of the map (#1406)
 });
 
 test('the tag dialog gives the tag typed, or nothing when cancelled', async () => {
@@ -72,4 +73,11 @@ test('the tag dialog gives the tag typed, or nothing when cancelled', async () =
   const cancelled = tagDialog({ scope: 'cluster:0', n: 3, name: 'Cluster 1', label: '' });
   document.querySelector('dialog').close('cancel');
   assert.equal(await cancelled, '');
+});
+
+test('#1406: the actions on a selection of the map leave out "Check labels"', () => {
+  const env = { projectId: 1, onDone() {}, onCheck() {} };
+  const labels = (o) => actionItems(env, o).filter((i) => !i.separator).map((i) => i.label);
+  assert.equal(labels({ scope: 'cluster:1', n: 2, name: 'C', label: 'x' }).length, 3);
+  assert.equal(labels({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'] }).length, 2);
 });

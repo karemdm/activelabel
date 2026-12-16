@@ -319,3 +319,10 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .map-legend li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .map-legend li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } .map-bar-model { flex: 1 1 100%; white-space: normal; } }
+
+/* The bar of the images selected on the map (#1406), floating at the foot of the map. */
+.sim-selhost:empty { display: none; }
+.sim-selbar { position: absolute; inset-inline: var(--space-2); bottom: var(--space-2); min-height: 44px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); flex-wrap: wrap; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.sim-sel-count { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: auto; }
+.sim-selbar .menu-wrap { flex: none; }
+.sim-selbar .menu { top: auto; bottom: calc(100% + 6px); }   /* the bar is at the foot of the map: the menu opens upwards */

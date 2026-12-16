@@ -25,12 +25,14 @@ TAG_MAX = 50  # characters of a tag
 class Scope(BaseModel):
     """A scope of the map: a cluster (``group``, ``-1`` for the images left without one) or a drawn group.
 
-    With ``task``, only the images of that task count (the map of a task, #1293).
+    With ``task``, only the images of that task count (the map of a task, #1293). With ``ids``, the scope is a
+    selection made on the map (a box, a lasso or a click on a cluster, #1406): those images of the project.
     """
 
     group: int | None = Field(None, ge=-1)
     drawn: str = ""
     task: int | None = None
+    ids: list[str] | None = Field(None, max_length=200_000)
 
 
 class TagBody(Scope):
@@ -45,19 +47,24 @@ def scope_image_ids(state: AppState, project_id: int, scope: Scope) -> list[str]
     Args:
         state: The shared state of the application.
         project_id: Id of the project.
-        scope: The cluster or the drawn group.
+        scope: The cluster, the drawn group or the selection of images.
 
     Returns:
         Their ids.
 
     Raises:
-        ApiError: 400 ``scope_missing`` without a cluster or a group, 404 ``task_not_found``, 409
+        ApiError: 400 ``scope_missing`` without a cluster, a group or a selection, 404 ``task_not_found``, 409
             ``scope_empty`` when it has no image (in the task).
     """
-    if scope.group is None and not scope.drawn:
-        raise ApiError(400, "scope_missing", "Choose a cluster or a group of the map.")
+    if scope.group is None and not scope.drawn and scope.ids is None:
+        raise ApiError(400, "scope_missing", "Choose a cluster, a group or some images of the map.")
     state.project(project_id)  # 404 for a project that does not exist
-    ids = scope_ids(state, project_id, scope.group, scope.drawn, scope.task)
+    if scope.ids is not None:
+        wanted = set(scope.ids)
+        known = scope_ids(state, project_id, None, "", scope.task)
+        ids = [i for i in known if i in wanted]
+    else:
+        ids = scope_ids(state, project_id, scope.group, scope.drawn, scope.task)
     if not ids:
         raise ApiError(409, "scope_empty", "This cluster or group has no image.")
     return ids

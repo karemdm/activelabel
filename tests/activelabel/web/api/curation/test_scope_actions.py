@@ -67,3 +67,16 @@ def test_a_scope_in_a_task_counts_only_the_images_of_the_task(tmp_path):
     assert (empty.status_code, empty.json()["code"]) == (409, "scope_empty")
     unknown = test_client.post(f"{URL}/exclude", json={"group": 0, "task": 99})
     assert (unknown.status_code, unknown.json()["code"]) == (404, "task_not_found")
+
+
+def test_a_selection_of_images_is_tagged_and_excluded(tmp_path):
+    test_client, state, ids = mapped(tmp_path)
+    picked = [ids[0], ids[3], "not-an-image"]
+    assert test_client.post(f"{URL}/tag", json={"ids": picked, "tag": "box"}).json() == {
+        "total": 2,
+        "changed": 2,
+    }
+    assert sorted(load_tags(state.store.dir(1))) == sorted([ids[0], ids[3]])
+    assert test_client.post(f"{URL}/exclude", json={"ids": [ids[3]]}).json() == {"total": 1, "changed": 1}
+    empty = test_client.post(f"{URL}/exclude", json={"ids": ["nope"]})
+    assert (empty.status_code, empty.json()["code"]) == (409, "scope_empty")
