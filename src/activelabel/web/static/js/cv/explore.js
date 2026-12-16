@@ -286,6 +286,7 @@ function drawToolbar(fm) {
 async function after(fm) {
   await fm.page.refreshProject();
   fm.grid.reload();
+  loadMap(fm, true);   // the map: its clusters' coverage, the images it still has, and whether it is outdated
   const curation = fm.ctx.panels && fm.ctx.panels.curation;
   if (curation && curation.mounted) curation.refresh();
 }

@@ -217,7 +217,7 @@ function showMap(fm) {
   const points = paintedPoints(fm);
   fm.canvas.show(points, marked, { scope: scopeGroup(scopeOf(fm)), hover: fm.picker.hover(), dim: !!marked, hull: fm.clusters, quiet: fm.painted.quiet });
   fill(fm.legend, legendBox(legendOf(fm.mode, fm.marks, projectOf(fm))));
-  fm.drawTool.outline(fm.drawn, group ? group.id : '');
+  fm.drawTool.outline(fm.state.provisional ? [] : fm.drawn, group ? group.id : '');   // the outlines belong to the saved map's layout
   drawSelection(fm, picked);
   if (fm.list) markRows(fm.list, scopeOf(fm), fm.picker.hover());
   fm.summary.show(scopeOf(fm), infoOf(fm), String(fm.state.points_version || ''));
@@ -244,7 +244,7 @@ async function read(fm) {
     await loadPoints(fm);
     if (fm.map && fm.map.version !== before) fm.sel = null;   // a new map: the images picked are not on it
     await loadMarks(fm);
-    if (!isActiveJob(fm.state) && !isActiveJob(fm.cluster)) fm.stats = hasMap(fm) ? await loadStats(fm.projectId, taskOf(fm)) : new Map();   // not on every poll of a running job
+    if (!isActiveJob(fm.state) && !isActiveJob(fm.cluster)) fm.stats = hasMap(fm) && !fm.state.provisional ? await loadStats(fm.projectId, taskOf(fm)) : new Map();   // not on every poll of a running job
     if (fm.drawTool.active() && fm.map && fm.map.version !== before) fm.drawTool.cancel(t('groups.draft_dropped'));
     if (hasMap(fm)) await readDrawn(fm);
   } catch (err) {
@@ -339,7 +339,7 @@ async function openApp(fm) {
 function groupList(fm) {
   const typical = new Map((fm.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(fm, scope);
-  fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, stats: fm.stats, order: fm.order, onOrder: (order) => orderBy(fm, order), onPick }),
+  fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, fm.state.provisional ? null : clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, stats: fm.stats, order: fm.order, onOrder: (order) => orderBy(fm, order), onPick }),
     drawnList({
       info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), blocked: fm.state.provisional ? 'sim-draw-reason' : '', limit: fm.limit, projectId: fm.projectId,
       onChanged: (id) => groupsChanged(fm, drawnScope(id)), onDeleted: (g) => groupDeleted(fm, g), onEdit: (g) => fm.drawTool.edit(g),
@@ -464,7 +464,7 @@ function draw(fm) {
   const active = isActiveJob(fm.state);
   const regrouping = isActiveJob(fm.cluster);
   const done = hasMap(fm);
-  if (fm.onMap) fm.onMap({ ready: done, noise: done ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? infoOf(fm).drawn : [] });   // sized in the task of the map, as the list is
+  if (fm.onMap) fm.onMap({ ready: done, noise: done && !fm.state.provisional ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? infoOf(fm).drawn : [] });   // sized in the task of the map, as the list is
   fm.drawTool.allow(!active && !regrouping && !fm.state.provisional, fm.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
   const status = statusText(fm.state) || clusterStatusText(fm.cluster);
   fm.live.textContent = status;

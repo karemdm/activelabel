@@ -152,12 +152,26 @@ test('a finished map shows its bar, groups and the lists', async () => {
 test('#1294: a provisional map says so, in place of the outdated note', async () => {
   const state = {
     status: 'running', method: 'pca', outdated: true, provisional: true, groups: [],
-    points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [0, 1] },
+    points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [-1, -1] },
   };
   const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
   await withApi(state, () => block.load());
   assert.match(block.node.textContent, /Provisional map/);
   assert.doesNotMatch(block.node.textContent, /Outdated/);
+});
+
+test('#1535: a provisional map lists no clusters, reads no coverage and reports none to the step', async () => {
+  const state = {
+    status: 'done', method: 'pca', outdated: true, provisional: true, groups: [],
+    points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [-1, -1] },
+  };
+  const told = [];
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() }, onMap: (m) => told.push(m) });
+  const asked = await withApi(state, () => block.load());
+  assert.equal(block.node.querySelector('.sim-row'), null, 'no row: "No group" would count every image');
+  assert.doesNotMatch(block.node.textContent, /No group/);
+  assert.ok(!asked.some(([, url]) => url.includes('/similarity/clusters')), 'no coverage of clusters that are not there');
+  assert.deepEqual([told.at(-1).noise, told.at(-1).clusters], [0, []]);
 });
 
 /** Loads the block, opens its "Compute map" dialog with the button of the panel and returns the dialog. */

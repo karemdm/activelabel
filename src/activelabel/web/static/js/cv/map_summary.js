@@ -57,13 +57,15 @@ async function show(sm, scope, info, version) {
 
 /**
  * The summary of the whole map, while nothing is picked.
- * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map.
+ * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map (a map without clusters, as the
+ *   provisional one, shows only its images: no "0 clusters" next to them).
  * @returns {HTMLElement} The content of the panel.
  */
 export function wholeMap(info) {
+  const clustered = info.clusters.length > 0 || info.noise > 0;
   return el('div', { class: 'sim-sum' },
     el('div', { class: 'sim-sum-head' }, el('h3', { id: 'sim-sum-title' }, scopeName(ALL))),
-    stats([[t('sim.sum.images'), num(info.total)], [t('scope.clusters'), num(info.clusters.length)], [t('scope.none'), num(info.noise)]]),
+    stats([[t('sim.sum.images'), num(info.total)], ...(clustered ? [[t('scope.clusters'), num(info.clusters.length)], [t('scope.none'), num(info.noise)]] : [])]),
     el('p', { class: 'muted' }, t('sim.sum.empty')));
 }
 
