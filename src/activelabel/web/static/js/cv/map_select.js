@@ -1,6 +1,6 @@
 // @ts-check
 /* The transient selection of the similarity map (#1406, #1407): the images picked with a box, a lasso or a click on
- * a cluster. It is not saved; it stands out on the map, a bar floating at the foot of the map counts it and offers
+ * a cluster. It is not saved; it stands out on the map, a bar under the map counts it and offers
  * what to do with it, and Esc clears it. Saving it as a group of the map is optional. */
 import { el, icon } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
@@ -100,7 +100,7 @@ export function toolSwitch(onTool) {
 }
 
 /**
- * The bar floating at the foot of the map while something is selected: `✕ N selected · View images · Save as group ·
+ * The bar under the map while something is selected: `✕ N selected · View images · Save as group ·
  * ⋯ · Annotate`.
  * @param {number} n The images selected.
  * @param {{clear: () => void, view: () => void, save: (() => void)|null, annotate?: () => void}} on What the buttons do (`save` is null when
