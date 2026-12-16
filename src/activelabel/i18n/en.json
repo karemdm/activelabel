@@ -120,6 +120,8 @@
   "task.regression": "Regression",
   "task.regression.help": "A number per image, e.g. age or count",
   "project.title": "Project",
+  "project.loading_slow": "Still loading",
+  "project.retry": "Try again",
   "project.images": "Images",
   "project.annotations": "Annotations",
   "project.created": "Created",

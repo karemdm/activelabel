@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ t('project.title') }} #{{ project_id }}{% endblock %}
+{% block title %}{{ t('project.title') }}{% endblock %}
 {% block page %}project{% endblock %}
 {% block content %}
 <div id="project-root" data-project-id="{{ project_id }}">
-  <p class="muted">{{ t('common.loading') }}</p>
+  <span class="sr-only">{{ t('common.loading') }}</span>
 </div>
 {% endblock %}
