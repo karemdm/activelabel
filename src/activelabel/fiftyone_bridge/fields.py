@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
 from activelabel.annotations.links import label_hash
 from activelabel.core.optional import fo
+from activelabel.fiftyone_bridge.labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
 from activelabel.labels.attributes import AttributeSpec
 from activelabel.labels.model import Label, image_values
 from activelabel.labels.tasks import Task
@@ -137,7 +137,7 @@ def prediction_values(view: Any, task: Task) -> list[Any]:
 def sample_fingerprint(sample: fo.Sample, task: Task, fields: dict[str, str]) -> str:
     """Fingerprint of the labels a sample shows: its ground truth and, when it has any, its pre-annotations.
 
-    See :func:`activelabel.annotate.fo_labels.labels_fingerprint`.
+    See :func:`activelabel.fiftyone_bridge.labels.labels_fingerprint`.
 
     Args:
         sample: the sample.

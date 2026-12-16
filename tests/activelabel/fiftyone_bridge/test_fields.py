@@ -4,10 +4,9 @@ import fiftyone as fo
 import pytest
 from fiftyone_cases import _sample, attribute_project, build, values
 
-from activelabel.annotate import sessions
-from activelabel.annotate.fo_labels import fingerprint, labels_from_fo
 from activelabel.annotations.links import label_hash
-from activelabel.fiftyone_bridge import app, edits, fields, push, views
+from activelabel.fiftyone_bridge import app, edits, fields, push, sessions, views
+from activelabel.fiftyone_bridge.labels import fingerprint, labels_from_fo
 from activelabel.labels.attributes import AttributeSpec, check_attributes
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task

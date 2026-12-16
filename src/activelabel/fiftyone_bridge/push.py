@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from activelabel.core.optional import fo
-from activelabel.curation.video import fiftyone as video_fiftyone
+from activelabel.fiftyone_bridge import video as video_fiftyone
 from activelabel.fiftyone_bridge.app import enable_editing, refresh_app, tidy_app
 from activelabel.fiftyone_bridge.datasets import dataset_name, log
 from activelabel.fiftyone_bridge.edits import EDITABLE_INFO, _apply

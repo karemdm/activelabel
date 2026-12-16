@@ -14,8 +14,8 @@ from typing import Any
 import numpy as np
 
 from activelabel.core.optional import fo, fob
+from activelabel.fiftyone_bridge.names import BRAIN_KEY
 
-BRAIN_KEY = "activelabel_similarity"
 GROUP_FIELD = "similarity_group"
 SIMILAR_KEY = "activelabel_similar"  # the similarity index of the App (sort by similarity, #613)
 

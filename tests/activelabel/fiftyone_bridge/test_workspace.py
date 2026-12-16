@@ -3,8 +3,8 @@ import uuid
 import fiftyone as fo
 import pytest
 
-from activelabel.curation.runs import fiftyone_workspace as ws
 from activelabel.curation.similarity import fiftyone as sf
+from activelabel.fiftyone_bridge import workspace as ws
 
 pytestmark = pytest.mark.integration
 

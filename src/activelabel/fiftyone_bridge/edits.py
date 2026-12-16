@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel.annotate.fo_labels import labels_and_notes
 from activelabel.annotations.links import label_hash
 from activelabel.core.optional import F, fo
 from activelabel.fiftyone_bridge.fields import (
@@ -21,6 +20,7 @@ from activelabel.fiftyone_bridge.fields import (
     prediction_values,
     sample_fingerprint,
 )
+from activelabel.fiftyone_bridge.labels import labels_and_notes
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import image_tags
 from activelabel.labels.model import AnnotationSet, Label

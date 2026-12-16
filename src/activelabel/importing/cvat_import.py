@@ -23,12 +23,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate.fo_labels import labels_from_fo
 from activelabel.annotations import links
 from activelabel.annotations.models import Problem
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import fo, fouc, require_fiftyone
 from activelabel.core.storage import write_json
+from activelabel.fiftyone_bridge.labels import labels_from_fo
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing import common

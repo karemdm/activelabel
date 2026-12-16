@@ -5,7 +5,9 @@ import numpy as np
 import pytest
 from fiftyone import core  # noqa: F401
 
-from activelabel.annotate.fo_labels import (
+from activelabel.annotations.links import label_hash
+from activelabel.fiftyone_bridge.fields import _ground_truth
+from activelabel.fiftyone_bridge.labels import (
     MODEL_ATTRIBUTE,
     _attributes,
     fingerprint,
@@ -13,8 +15,6 @@ from activelabel.annotate.fo_labels import (
     labels_fingerprint,
     labels_from_fo,
 )
-from activelabel.annotations.links import label_hash
-from activelabel.fiftyone_bridge.fields import _ground_truth
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 

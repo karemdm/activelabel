@@ -1,8 +1,8 @@
 import pytest
 from ann_helpers import make_project
 
-from activelabel.annotate import sessions
 from activelabel.core.errors import CodedError
+from activelabel.fiftyone_bridge import sessions
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.workspace.tasks_store import TaskStore
