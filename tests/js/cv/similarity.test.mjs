@@ -24,6 +24,7 @@ setMessages({
   'sim.menu': 'More options of the map', 'sim.menu.licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
   'sim.recompute': 'Recompute',
   'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
+  'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
   'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
   'sim.cancel': 'Cancel',
   'sim.open_fo': 'FiftyOne ↗',
@@ -95,7 +96,7 @@ async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
   globalThis.fetch = async (url, opts) => {
     asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
     if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
-    const answer = url.endsWith('/similarity/marks') ? { annotated: ['a', 'b'], classes: { cat: ['a'], dog: ['b'] } } : url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
+    const answer = url.split('?')[0].endsWith('/similarity/clusters') ? { clusters: body.stats || [] } : url.endsWith('/similarity/marks') ? { annotated: ['a', 'b'], classes: { cat: ['a'], dog: ['b'] } } : url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
       : url.endsWith('/curation/groups') ? { groups: body.drawn || [], gone: body.gone || 0 } : asServer(body, url, opts);
     return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
   };
@@ -136,7 +137,7 @@ test('a finished map shows its bar, groups and the lists', async () => {
   const asked = await withApi(state, () => block.load());
   assert.deepEqual(asked.map((a) => a.slice(0, 2)), [
     ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity?points=0'],
-    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/groups'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
+    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/similarity/clusters'], ['GET', '/api/projects/3/curation/groups'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
   const text = block.node.textContent;
   assert.match(text, /Outdated/);
   assert.match(text, /Cluster 1\s*2/);
@@ -494,7 +495,7 @@ test('#1398: another choice in the dialog says that it replaces the map', async 
 test('#814: the points are read once per map; polling a running map asks for the state only', async () => {
   const block = similarityBlock({ projectId: 3 });
   const asked = await withApi(DONE, async () => { await block.load(); await block.load(); await block.load(); });
-  const maps = asked.filter((a) => a[1].includes('/curation/similarity') && !a[1].includes('/clustering') && !a[1].endsWith('/requirements'));
+  const maps = asked.filter((a) => a[1].includes('/curation/similarity') && !a[1].includes('/clustering') && !a[1].endsWith('/clusters') && !a[1].endsWith('/requirements'));
   assert.equal(maps.filter((a) => a[1].endsWith('?points=0')).length, 3);   // the state, every time
   assert.equal(maps.filter((a) => !a[1].endsWith('?points=0')).length, 1);   // the points, once
   assert.equal(block.ready(), true);
@@ -550,5 +551,32 @@ test('#1403: "Colour by" is in the bar, kept per project; annotated and class re
   const regression = similarityBlock({ projectId: 4, ctx: { openWhenDone: new Map(), project: { id: 4, task: 'regression', classes: ['x'] } } });
   await withApi(DONE, () => regression.load());
   assert.deepEqual([...regression.node.querySelectorAll('#sim-colour-by option')].map((o) => o.value), ['cluster', 'annotated']);
+  kept.clear();
+});
+
+test('#1404: each cluster shows how much is annotated, and "Lowest coverage" puts the ones without annotation first', async () => {
+  kept.clear();
+  const map = {
+    ...DONE, groups: [{ group: 0, size: 2, typical: 'a' }, { group: 1, size: 3, typical: 'c' }],
+    points: { ids: ['a', 'b', 'c', 'd', 'e'], xy: [[0, 0], [0.1, 0.1], [1, 1], [1, 1.1], [1.1, 1]], group: [0, 0, 1, 1, 1] },
+    stats: [{ group: 0, size: 2, labelled: 2, annotated: 1 }, { group: 1, size: 3, labelled: 0, annotated: 0 }],
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi(map, () => block.load());
+  const rows = () => [...block.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')];
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);   // by size: the largest first
+  assert.equal(rows()[0].querySelector('.sim-row-none').textContent, 'no annotation');
+  assert.equal(rows()[0].querySelector('.sim-cov-pct').textContent, '0%');
+  assert.equal(rows()[1].querySelector('.sim-row-none'), null);
+  assert.equal(rows()[1].querySelector('.sim-cov-pct').textContent, '100%');
+  const select = block.node.querySelector('#sim-order');
+  select.value = 'coverage';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(kept.get('al-map-order:3'), 'coverage');
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);   // the one without annotation first
+  const again = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });   // remembered
+  await withApi({ ...map, stats: [{ group: 0, size: 2, labelled: 0, annotated: 0 }, { group: 1, size: 3, labelled: 3, annotated: 1 }] }, () => again.load());
+  assert.equal(again.node.querySelector('#sim-order').value, 'coverage');
+  assert.deepEqual([...again.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')].map((r) => r.dataset.scope), ['cluster:0', 'cluster:1']);
   kept.clear();
 });

@@ -157,6 +157,45 @@ def class_mix(task: Task, labels: dict[str, list[Label]], ids: list[str]) -> dic
     }
 
 
+def cluster_stats(
+    data: dict[str, Any], active: set[str], annotations: AnnotationSet | None
+) -> list[dict[str, Any]]:
+    """How much of each cluster of the map is annotated (#1404), in one pass over the points.
+
+    Args:
+        data: The saved state of the map (``points`` and ``groups``).
+        active: Ids of the active images of the project.
+        annotations: The annotations of the project (None: none yet).
+
+    Returns:
+        ``[{"group", "size", "labelled", "annotated"}]``, one per cluster of the map (a cluster without active
+        images stays, with size 0) and a last one for the images without a cluster (``NO_GROUP``) when there
+        are some. ``labelled`` is how many images have a reviewed label, ``annotated`` that over ``size``.
+    """
+    images = annotations.images if annotations else {}
+    points = data.get("points") or {}
+    sizes: Counter[int] = Counter()
+    labelled: Counter[int] = Counter()
+    for image_id, group in zip(points.get("ids") or [], points.get("group") or [], strict=False):
+        if str(image_id) not in active:
+            continue
+        sizes[int(group)] += 1
+        if reviewed(images.get(str(image_id), [])):
+            labelled[int(group)] += 1
+    groups = [int(g.get("group", -2)) for g in data.get("groups") or []]
+    if sizes[NO_GROUP]:
+        groups.append(NO_GROUP)
+    return [
+        {
+            "group": g,
+            "size": sizes[g],
+            "labelled": labelled[g],
+            "annotated": labelled[g] / sizes[g] if sizes[g] else 0.0,
+        }
+        for g in groups
+    ]
+
+
 def image_marks(annotations: AnnotationSet | None, active: set[str], classes: list[str]) -> dict[str, Any]:
     """Which images are annotated and the class of each, to colour the dots of the map (#1403).
 

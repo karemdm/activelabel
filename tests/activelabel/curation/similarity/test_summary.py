@@ -134,3 +134,29 @@ def test_marks_tell_the_annotated_images_and_the_class_each_has_most_often():
     out = summary.image_marks(annotations(Task.DETECTION, images), ACTIVE - {"i5"}, ["cat", "dog"])
     assert out == {"annotated": ["i0", "i1", "i2"], "classes": {"cat": ["i0", "i1", "i2"]}}
     assert summary.image_marks(None, ACTIVE, ["cat"]) == {"annotated": [], "classes": {}}
+
+
+def test_stats_give_the_coverage_of_each_cluster_and_of_the_images_without_one():
+    images = {
+        "i0": [Label("cat")],
+        "i1": [Label("cat")],
+        "i2": [Label("dog", score=0.9)],  # a pre-annotation is not annotated
+        "i5": [Label("dog")],
+        "i7": [Label("cat")],
+    }
+    found = summary.cluster_stats(DATA, ACTIVE - {"i6"}, annotations(Task.CLASSIFICATION, images))
+    assert found == [
+        {"group": 0, "size": 5, "labelled": 2, "annotated": 2 / 5},
+        {"group": 1, "size": 1, "labelled": 1, "annotated": 1.0},  # the excluded image is left out
+        {"group": -1, "size": 1, "labelled": 1, "annotated": 1.0},
+    ]
+
+
+def test_stats_without_annotations_are_all_zero_and_a_cluster_without_images_stays():
+    found = summary.cluster_stats(DATA, {"i0", "i7"}, None)
+    assert [(c["group"], c["size"], c["annotated"]) for c in found] == [
+        (0, 1, 0.0),
+        (1, 0, 0.0),
+        (-1, 1, 0.0),
+    ]
+    assert summary.cluster_stats({}, ACTIVE, None) == []

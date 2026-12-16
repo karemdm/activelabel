@@ -24,7 +24,7 @@ const INFO = { total: 4, clusters: [{ group: 0, size: 3 }, { group: 1, size: 0 }
 /** A list in the page, with the scopes its rows picked. */
 function mounted() {
   const picked = [];
-  const panel = clusterList({ projectId: 3, info: INFO, typical: new Map([[0, 'a']]), onPick: (s) => picked.push(s) });
+  const panel = clusterList({ projectId: 3, info: INFO, typical: new Map([[0, 'a']]), stats: new Map(), order: 'size', onOrder: () => {}, onPick: (s) => picked.push(s) });
   document.body.replaceChildren(panel);
   return { panel, picked, buttons: [...panel.querySelectorAll('.sim-row-main')] };
 }
@@ -100,7 +100,7 @@ test('#1290: the drawn groups list their name, images and state, and a row picks
 
 test('#1290: each list keeps its own Tab stop when both are marked', () => {
   const both = document.createElement('div');
-  both.append(clusterList({ projectId: 3, info: INFO, typical: new Map(), onPick: () => {} }), drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, onNew: () => {}, limit: 50 }));
+  both.append(clusterList({ projectId: 3, info: INFO, typical: new Map(), stats: new Map(), order: 'size', onOrder: () => {}, onPick: () => {} }), drawnList({ info: { ...INFO, drawn: GROUPS }, onPick: () => {}, onNew: () => {}, limit: 50 }));
   markRows(both, 'group:g2', null);
   const stops = [...both.querySelectorAll('.sim-row-main[tabindex="0"]')].map((b) => b.closest('.sim-row').getAttribute('data-scope'));
   assert.deepEqual(stops, ['cluster:0', 'group:g2']);
