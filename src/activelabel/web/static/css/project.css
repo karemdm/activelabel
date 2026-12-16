@@ -128,3 +128,13 @@
   .ps-table .num { width: auto; }
   .ps-grip { min-width: 2.5rem; min-height: 2.5rem; justify-content: center; align-items: center; }
 }
+/* the project page until the project is read (#1379): the header and a step as bars, no flash of text */
+.skeleton { display: block; background: var(--bg-surface-2); border-radius: var(--radius-xs); }
+.proj-skeleton { display: grid; gap: var(--space-3); }
+.proj-skeleton-title { width: 160px; height: 20px; }
+.proj-skeleton-tabs { display: flex; gap: var(--space-2); }
+.proj-skeleton-tab { width: 96px; height: 32px; border-radius: var(--radius-sm); }
+.proj-skeleton-body { height: 14rem; border-radius: var(--radius-md); }
+.proj-skeleton .skeleton { background: linear-gradient(90deg, var(--bg-surface-2) 25%, var(--bg-hover) 50%, var(--bg-surface-2) 75%); background-size: 200% 100%; animation: panel-skeleton 1.4s ease-in-out infinite; }
+.proj-skeleton-slow { margin: var(--space-3) 0 0; }
+@media (prefers-reduced-motion: reduce) { .proj-skeleton .skeleton { animation: none; } }

@@ -11,6 +11,7 @@ import { imagesPanel } from './images.js';
 import { modelsPanel } from './models.js';
 import { issueName, taskBadge } from './names.js';
 import { segModeOf } from './seg_mode.js';
+import { projectSkeleton } from './project_skeleton.js';
 import { rememberProject } from '../shell/project_switcher.js';
 import { downloadPackages } from './package_export.js';
 import { overviewPanel } from './overview.js';
@@ -161,8 +162,8 @@ function stage2(fm) {
   fm.sideSlot = document.getElementById('side-project');
   fm.stepper = el('nav', { class: 'stepper', 'aria-label': t('project.steps') });
   fm.panelsBox = el('div', { class: 'panels' });
-  /* until the project is read no step is known: the panels stay hidden (not stacked) and this line is shown (#1103) */
-  fm.loadingLine = el('p', { class: 'muted', role: 'status' }, t('common.loading'));
+  /* until the project is read no step is known: the panels stay hidden (not stacked) and its skeleton is shown (#1103, #1379) */
+  fm.loadingLine = projectSkeleton(() => refreshProject(fm));
   fm.jobsBox = el('section', { class: 'jobs-bar', 'aria-label': t('jobs.title') });
   const destructured1 = createStepper({ ctx: fm.ctx, projectId: fm.projectId, STEPS, stepper: fm.stepper });
   fm.gateDatasetNode = destructured1.gateDatasetNode;
