@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location, history: window.history })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+window.requestAnimationFrame = (f) => f();
+globalThis.requestAnimationFrame = window.requestAnimationFrame;
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+
+const { attributesSection, editorSection, keypointsSection } = await import('../../../src/activelabel/web/static/js/cv/settings_editors.js');
+
+setMessages({ 'ps.save': 'Save', 'project.saved': 'Saved', 'kp.title': 'Keypoints', 'kp.names': 'Point names', 'kp.pairs_title': 'Pairs', 'kp.skeleton_title': 'Skeleton',
+  'attr.title': 'Attributes', 'attr.add': 'Add attribute', 'attr.name_of': 'Name of attribute {n}', 'attr.none': 'None' }, 'en');
+
+const wait = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+/** A page stand-in whose PATCH is recorded (and answered with `reply`, or the error `fail`). */
+function stubPage(project, sent, fail = null) {
+  const page = { projectId: project.id, ctx: { project }, refreshProject: async () => true };
+  globalThis.fetch = async (url, init = {}) => {
+    if ((init.method || 'GET') === 'PATCH') {
+      sent.push(JSON.parse(init.body));
+      if (fail) return { ok: false, status: 400, text: async () => JSON.stringify(fail) };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ ...project }) };
+  };
+  return page;
+}
+const saveOf = (section) => section.node.querySelector('.ps-actions button');
+
+test('the Keypoints section holds the schema, saves with one PATCH only after a change, and keeps the legend for screen readers', async () => {
+  const real = globalThis.fetch;
+  const project = { id: 21, task: 'keypoints', keypoint_names: ['nose', 'left_eye', 'right_eye'], keypoint_flip_pairs: [[1, 2]], keypoint_skeleton: [[0, 1]] };
+  const sent = [];
+  try {
+    const section = keypointsSection(stubPage(project, sent), 'settings/keypoints');
+    document.body.replaceChildren(section.node);
+    assert.equal(section.node.id, 'settings/keypoints');
+    assert.equal(section.node.querySelector('h2').textContent, 'Keypoints');
+    assert.equal(section.node.querySelector('legend').classList.contains('sr-only'), true);
+    assert.equal(section.node.querySelector('#e-kp-names').value, 'nose\nleft_eye\nright_eye');
+    assert.equal(saveOf(section).disabled, true, 'nothing changed: Save waits');
+    const names = section.node.querySelector('#e-kp-names');
+    names.value = 'nose\nleft_eye\nright_eye\nmouth';
+    names.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+    assert.equal(saveOf(section).disabled, false);
+    assert.equal(section.dirty(), true);
+    saveOf(section).click();
+    await wait();
+    assert.deepEqual(sent, [{ keypoint_names: ['nose', 'left_eye', 'right_eye', 'mouth'], keypoint_flip_pairs: [[1, 2]], keypoint_skeleton: [[0, 1]] }]);
+    assert.equal(saveOf(section).disabled, true, 'saved: Save waits again');
+  } finally { globalThis.fetch = real; }
+});
+
+test('the Attributes section carries the attributes of the project in the save', async () => {
+  const real = globalThis.fetch;
+  const attributes = [{ name: 'color', type: 'choice', options: ['red', 'blue'], default: 'blue', classes: ['car'], mutable: true }];
+  const project = { id: 23, task: 'detection', classes: ['car'], attributes };
+  const sent = [];
+  try {
+    const section = attributesSection(stubPage(project, sent), 'settings/attributes');
+    document.body.replaceChildren(section.node);
+    assert.equal(section.node.querySelector('[aria-label="Name of attribute 1"]').value, 'color');
+    const name = section.node.querySelector('[aria-label="Name of attribute 1"]');
+    name.value = 'colour';
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+    saveOf(section).click();
+    await wait();
+    assert.deepEqual(sent[0].attributes, [{ name: 'colour', type: 'choice', classes: ['car'], mutable: true, options: ['red', 'blue'], default: 'blue' }]);
+  } finally { globalThis.fetch = real; }
+});
+
+test('a refused save puts the message under the button and keeps what was typed; reset takes the saved project again', async () => {
+  const real = globalThis.fetch;
+  const project = { id: 5, task: 'detection', classes: ['a'], attributes: [] };
+  const sent = [];
+  try {
+    const section = attributesSection(stubPage(project, sent, { code: 'bad_attribute', detail: 'Attribute names must be unique.', params: {} }), 'settings/attributes');
+    document.body.replaceChildren(section.node);
+    section.node.querySelector('#e-attr-add').click();
+    await wait();
+    const name = section.node.querySelector('[aria-label="Name of attribute 1"]');
+    name.value = 'dup';
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+    saveOf(section).click();
+    await wait();
+    const failure = section.node.querySelector('.field-error');
+    assert.equal(failure.hidden, false);
+    assert.ok(failure.textContent.length > 0);
+    assert.equal(section.node.querySelector('[aria-label="Name of attribute 1"]').value, 'dup', 'what was typed stays');
+    section.reset();
+    assert.equal(section.node.querySelector('[aria-label="Name of attribute 1"]'), null, 'reset draws the saved project');
+    assert.equal(section.dirty(), false);
+  } finally { globalThis.fetch = real; }
+});
+
+test('editorSection gives its own heading and anchor to any editor', () => {
+  const page = { projectId: 1, ctx: { project: {} }, refreshProject: async () => true };
+  const section = editorSection(page, 'settings/x', 'Title', () => ({ node: document.createElement('div'), get: () => ({}) }));
+  assert.equal(section.node.id, 'settings/x');
+  assert.equal(section.node.querySelector('h2').textContent, 'Title');
+});

@@ -1,5 +1,5 @@
 // @ts-check
-/* The Storage section of the project's edit dialog (#892): what the project takes on disk by category, the removal of
+/* The Storage section of the project settings (#892, #1392): what the project takes on disk by category, the removal of
  * the checkpoints of the runs that were not saved as a model, and the deletion of the old ones. */
 import { api } from '../shell/api.js';
 import { dataTable } from '../shell/data_table.js';
@@ -92,11 +92,12 @@ async function deleteOldRuns(ctx) {
 }
 
 /**
- * The Storage section of the edit dialog.
+ * The Storage section of the project settings.
  * @param {number} projectId Id of the project.
+ * @param {string} id The id of the section (the anchor of the subnavigation).
  * @returns {HTMLElement} The section; it loads the numbers when it is made.
  */
-export function storageSection(projectId) {
+export function storageSection(projectId, id) {
   const ctx = {
     projectId,
     table: el('div', { class: 'storage-box' }),
@@ -110,8 +111,8 @@ export function storageSection(projectId) {
   ctx.checkpointsBtn.addEventListener('click', () => removeCheckpoints(ctx));
   ctx.oldBtn.addEventListener('click', () => deleteOldRuns(ctx));
   load(ctx);
-  return el('section', { class: 'storage-section', 'aria-labelledby': 'st-title' },
-    el('h3', { id: 'st-title' }, t('storage.title')),
+  return el('section', { class: 'settings-section ps-section storage-section', id, 'aria-labelledby': 'st-title' },
+    el('h2', { id: 'st-title' }, t('storage.title')),
     el('p', { class: 'hint' }, t('storage.help')),
     ctx.table,
     ctx.trash,

@@ -71,7 +71,7 @@ function linkFacts(link, unsent) {
  * The CVAT section.
  * @param {{ctx: any, projectId: number, startSync: Function, refreshProject: () => Promise<boolean>}} page The page object.
  * @param {string} id The id of the section (the anchor of the subnavigation).
- * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void}} The section; `load` reads the connection and the images not sent, then draws; `draw` redraws.
+ * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void, refresh: () => Promise<void>}} The section; `load` (also `refresh`, when the page is shown again) reads the connection and the images not sent, then draws; `draw` redraws.
  */
 export function cvatSection(page, id) {
   const state = { configured: false, unsent: 0, loaded: false };
@@ -108,5 +108,5 @@ export function cvatSection(page, id) {
     state.loaded = true;
     draw();
   };
-  return { node, load, draw };
+  return { node, load, draw, refresh: load };
 }

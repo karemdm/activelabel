@@ -22,7 +22,7 @@ test('the export asks for the models and the runs only when they are ticked, the
   };
   window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
   try {
-    const section = packageSection({ projectId: 6, jobStarted: async (job) => { started.push(job.id); } });
+    const section = packageSection({ projectId: 6, jobStarted: async (job) => { started.push(job.id); } }, 'settings/package');
     document.body.appendChild(section);
     section.querySelector('#pk-models').checked = true;
     section.querySelector('[data-act="export-package"]').click();
@@ -46,7 +46,7 @@ test('a failed export is forgotten and nothing downloads', async () => {
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ id: 'j10', status: 'queued', params: {} }) });
   window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
   try {
-    const section = packageSection({ projectId: 6, jobStarted: async () => {} });
+    const section = packageSection({ projectId: 6, jobStarted: async () => {} }, 'settings/package');
     document.body.appendChild(section);
     section.querySelector('[data-act="export-package"]').click();
     await new Promise((resolve) => setTimeout(resolve, 20));

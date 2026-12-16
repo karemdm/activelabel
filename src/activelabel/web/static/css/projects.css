@@ -26,9 +26,6 @@
 }
 .project-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-4); }
 .project-grid > li { min-width: 0; }
-/* the project form (new and edit): the text fields on one side, the kind of work on the other */
-.form-cols { display: grid; gap: 0 var(--space-6); }
-@media (min-width: 900px) { .form-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
 /* a project card: a cover of three images (a neutral well until they come), the type on it, the name as the link
    of the whole card, three numbers in mono, the six steps in the colour of the type, and the next step */
 .project-card { position: relative; display: flex; flex-direction: column; height: 100%; padding: 0; color: var(--text-primary); transition: box-shadow var(--dur-base) var(--ease-out), border-color var(--dur-base); }
