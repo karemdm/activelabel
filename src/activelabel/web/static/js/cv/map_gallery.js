@@ -1,9 +1,11 @@
 // @ts-check
-/* The gallery over the similarity map (#1408): the images of a cluster, a drawn group or a selection as tiles, all of
+/* The gallery over the similarity map (#1408, #1416): the images of a cluster, a drawn group or a selection as tiles, all of
  * them marked at first. Space unmarks (or marks again) the tile in focus, `[` and `]` go to the previous and next
- * cluster, Esc closes it, and what the footer does (Tag, Exclude) is done on the marked images only. It is an overlay
+ * cluster, Esc closes it, and what the footer does (the class of a classification project, Tag, Exclude) is done on the
+ * marked images only. It is an overlay
  * over the body of the step, under its tabs, so the sidebar and the breadcrumb stay; on a phone it takes the whole
  * screen. Any part of the page opens it with `openMapGallery`. */
+import { bulkClassBar } from './bulk_class.js';
 import { gridScope } from './map_task.js';
 import { neighbour } from './grid.js';
 import { tagDialog } from './map_actions.js';
@@ -17,13 +19,16 @@ import { toast, toastError } from '../shell/toast.js';
 export const DENSITIES = [96, 140, 200];
 const DENSITY_KEY = 'al-map-gallery-density';
 const TOPBAR = 52;
+const INFO_CHUNK = 200;
 
 /**
  * @typedef {{projectId: number, ids: string[], title: string, host?: HTMLElement|null, below?: HTMLElement|null,
- *   step?: ((direction: number) => Promise<{ids: string[], title: string}|null>)|null, onChange?: () => void}} GalleryOptions
+ *   step?: ((direction: number) => Promise<{ids: string[], title: string}|null>)|null, onChange?: () => void,
+ *   bulk?: {project: () => {task: string, classes: string[]}|null, changed: () => void}|null}} GalleryOptions
  *   What the gallery needs: the project, the images and the name shown in the header, the element the overlay covers
  *   (the body of the step) and the one it starts under (its tabs), how to move to the next (+1) or previous (-1)
- *   cluster (none: the arrows are off) and what runs after images were excluded.
+ *   cluster (none: the arrows are off), what runs after images were excluded and, for a project that gives it (a
+ *   classification one), the class bar of the footer (`project`: the project now; `changed`: runs after labels changed).
  * @typedef {{node: HTMLElement, close: () => void, marked: () => string[], items: () => {id: string}[],
  *   unmark: (ids: string[]) => void, show: (ids: string[], title: string) => void}} GalleryApi
  *   What the caller can do with an open gallery: its element, close it, the ids marked now, the images it shows, and
@@ -88,9 +93,11 @@ export function openMapGallery(o) {
     grid: el('div', { class: 'mgal-grid', role: 'group', 'aria-labelledby': 'mgal-title' }),
     empty: el('p', { class: 'mgal-empty muted', hidden: true }, t('mgal.empty')),
     /** @type {Record<string, HTMLButtonElement>} */ buttons: {},
+    info: /** @type {object[]} */ ([]), infoToken: 0, bulk: null,
   };
+  g.bulk = o.bulk ? classBar(g) : null;
   g.node = el('section', { class: 'map-gallery', id: 'map-gallery', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mgal-title' },
-    header(g), el('div', { class: 'mgal-body' }, g.grid, g.empty), footer(g));
+    header(g), el('div', { class: 'mgal-body' }, g.grid, g.empty), g.bulk ? g.bulk.notice : null, footer(g));
   g.node.addEventListener('keydown', (e) => keydown(g, e));
   g.reposition = () => reposition(g);
   window.addEventListener('resize', g.reposition);
@@ -143,7 +150,7 @@ function footer(g) {
   const exclude = el('button', { type: 'button', class: 'btn small', id: 'mgal-exclude', onclick: () => excludeMarked(g) }, t('mgal.exclude'));
   Object.assign(g.buttons, { all, tag, exclude });
   return el('div', { class: 'mgal-foot' }, el('div', { class: 'mgal-foot-start' }, all, el('span', { class: 'muted mgal-hint' }, t('mgal.hint'))),
-    el('div', { class: 'mgal-foot-end', id: 'mgal-actions' }, tag, exclude));
+    el('div', { class: 'mgal-foot-end', id: 'mgal-actions' }, g.bulk ? g.bulk.node : null, tag, exclude));
 }
 
 /** Draws the tiles for `g.ids`, all in `g.marked`. */
@@ -154,6 +161,7 @@ function draw(g) {
   g.empty.hidden = g.ids.length > 0;
   sizeTiles(g);
   refresh(g);
+  loadInfo(g);
 }
 
 /** One tile: a thumbnail that is a checkbox. */
@@ -203,6 +211,7 @@ function refresh(g) {
   g.buttons.all.disabled = !g.ids.length;
   g.buttons['step-1'].disabled = !g.o.step;
   g.buttons.step1.disabled = !g.o.step;
+  if (g.bulk) g.bulk.update();
 }
 
 /** Puts the focus (and the arrow keys) on one tile. */
@@ -252,6 +261,33 @@ function show(g, ids, title) {
   g.marked = new Set(ids);
   draw(g);
   focusTile(g, 0);
+}
+
+/** The class bar of the footer: the marked images are its selection, and they stay marked after a change (and an undo). */
+function classBar(g) {
+  const bar = g.o.bulk;
+  const grid = {
+    get selected() { return g.marked; }, items: () => g.info, reload: () => loadInfo(g), setSelected: () => {},
+  };
+  return bulkClassBar({ projectId: g.o.projectId, project: bar.project, grid, origin: 'cluster', changed: bar.changed });
+}
+
+/** Reads the name and the classes of the images shown, a page at a time, for the preview of the class bar. */
+async function loadInfo(g) {
+  if (!g.bulk) return;
+  const mine = ++g.infoToken;
+  const ids = [...g.ids];
+  const found = [];
+  g.info = found;
+  try {
+    for (let from = 0; from < ids.length; from += INFO_CHUNK) {
+      const part = ids.slice(from, from + INFO_CHUNK);
+      const data = await api('GET', `/projects/${g.o.projectId}/images?ids=${part.join(',')}&limit=${INFO_CHUNK}`);
+      if (mine !== g.infoToken) return;
+      found.push(...(data.items || []));
+      g.bulk.update();
+    }
+  } catch (err) { if (mine === g.infoToken) toastError(err); }
 }
 
 /** Closes the gallery and gives the focus back to what opened it. */
