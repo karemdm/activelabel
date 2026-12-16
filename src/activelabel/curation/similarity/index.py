@@ -29,6 +29,7 @@ from sklearn.cluster import HDBSCAN, KMeans
 from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
 from sklearn.metrics import silhouette_score
+from sklearn.neighbors import NearestNeighbors
 
 from activelabel.core.errors import CodedError
 from activelabel.core.locks import folder_lock_registry
@@ -46,6 +47,9 @@ SEED = 0
 CLUSTER_METHODS = ("auto", "kmeans", "hdbscan")
 MAX_CHOSEN_GROUPS = 50  # most groups a person may ask k-means for
 NOISE = -1
+OUTLIER_SHARE = 0.05  # share of the images of lowest kNN density left out as atypical (auto, kmeans)
+OUTLIER_NEIGHBOURS = 5  # neighbours whose mean distance gives the kNN density of an image
+OUTLIER_MIN_IMAGES = 20  # below this many images no image is called atypical
 #: Pairs of images farther apart than this cosine distance are not kept (the curation threshold,
 #: ``Thresholds.embedding_distance``, can only be set below it).
 PAIR_LIMIT = 0.1
@@ -271,7 +275,7 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
         raise ValueError(f"The method must be one of: {', '.join(CLUSTER_METHODS)}.")
     count = len(vectors)
     if method == "auto":
-        return find_groups(vectors)
+        return mark_outliers(vectors, find_groups(vectors))
     if count < 4 or np.allclose(vectors, vectors[0]):
         return np.zeros(count, dtype=int)
     reduced = _reduced(vectors)
@@ -279,7 +283,7 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
         if not 2 <= groups <= MAX_CHOSEN_GROUPS:
             raise ValueError(f"The number of groups must be from 2 to {MAX_CHOSEN_GROUPS}.")
         labels = KMeans(n_clusters=min(groups, count), n_init="auto", random_state=SEED).fit_predict(reduced)
-        return _by_size(labels)
+        return mark_outliers(vectors, _by_size(labels))
     if min_size < 2:
         raise ValueError("The smallest group must have at least 2 images.")
     labels = HDBSCAN(min_cluster_size=min(min_size, count), copy=True).fit_predict(reduced)
@@ -287,6 +291,35 @@ def cluster(vectors: np.ndarray, method: str = "auto", groups: int = 0, min_size
     out = np.full(count, NOISE, dtype=int)
     if kept.any():
         out[kept] = _by_size(labels[kept])
+    return out
+
+
+def mark_outliers(vectors: np.ndarray, labels: np.ndarray, share: float = OUTLIER_SHARE) -> np.ndarray:
+    """Give :data:`NOISE` (the "Atípicas" scope of the map) to the images of lowest kNN density (#1411).
+
+    The density of an image is the inverse of its mean distance to its nearest neighbours. HDBSCAN finds its
+    own noise, so only ``auto`` and ``kmeans`` use this.
+
+    Args:
+        vectors: Embeddings, one row per image.
+        labels: The group of each image.
+        share: The share of the images to mark (0 to 1).
+
+    Returns:
+        The groups again, renumbered from the largest, with :data:`NOISE` on the ``share`` of images farthest
+        from their neighbours; unchanged under :data:`OUTLIER_MIN_IMAGES` images.
+    """
+    count = len(vectors)
+    amount = int(count * share)
+    if count < OUTLIER_MIN_IMAGES or amount < 1:
+        return labels
+    neighbours = min(OUTLIER_NEIGHBOURS, count - 1)
+    distances, _ = NearestNeighbors(n_neighbors=neighbours + 1).fit(_reduced(vectors)).kneighbors()
+    sparse = np.argsort(-distances[:, :neighbours].mean(axis=1), kind="stable")[:amount]
+    kept = np.ones(count, dtype=bool)
+    kept[sparse] = False
+    out = np.full(count, NOISE, dtype=int)
+    out[kept] = _by_size(labels[kept])
     return out
 
 
@@ -408,7 +441,7 @@ def build_map(ids: list[str], vectors: np.ndarray) -> dict[str, Any]:
         ``{"method", "groups", "points": {"ids", "xy", "group"}, "near_pairs"}`` (see the module docstring).
     """
     points, method = project_points(vectors)
-    labels = find_groups(vectors)
+    labels = mark_outliers(vectors, find_groups(vectors))
     return {
         "method": method,
         "groups": typical_images(ids, vectors, labels),

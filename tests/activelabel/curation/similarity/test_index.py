@@ -126,19 +126,22 @@ def test_the_provisional_map_covers_the_embedded_active_images(tmp_path):
     assert similarity.provisional_map(store, {"i0"}) is None
 
 
-def test_cluster_auto_is_find_groups():
+def test_cluster_auto_is_find_groups_with_the_atypical_images_marked():
     vectors, _ = blobs([12, 8, 5])
-    assert similarity.cluster(vectors).tolist() == similarity.find_groups(vectors).tolist()
-    assert similarity.cluster(vectors, "auto", 7).tolist() == similarity.find_groups(vectors).tolist()
+    expected = similarity.mark_outliers(vectors, similarity.find_groups(vectors)).tolist()
+    assert similarity.cluster(vectors).tolist() == expected
+    assert similarity.cluster(vectors, "auto", 7).tolist() == expected
 
 
 def test_cluster_kmeans_gives_the_asked_number_largest_first():
-    vectors, truth = blobs([12, 8, 5, 3])
+    vectors, truth = blobs([40, 30, 20, 10])
     labels = similarity.cluster(vectors, "kmeans", groups=4)
-    assert sorted(set(labels.tolist())) == [0, 1, 2, 3]
-    assert [int((labels == g).sum()) for g in range(4)] == [12, 8, 5, 3]
-    assert len(set(labels[truth == 1].tolist())) == 1
-    assert len(set(similarity.cluster(vectors, "kmeans", groups=2).tolist())) == 2
+    kept = labels != similarity.NOISE  # 5% of the images are atypical
+    assert sorted(set(labels[kept].tolist())) == [0, 1, 2, 3]
+    sizes = [int((labels == g).sum()) for g in range(4)]
+    assert sizes == sorted(sizes, reverse=True) and sum(sizes) == 95
+    assert len(set(labels[(truth == 1) & kept].tolist())) == 1
+    assert len(set(similarity.cluster(vectors, "kmeans", groups=2).tolist()) - {similarity.NOISE}) == 2
 
 
 def test_cluster_hdbscan_finds_blobs_and_marks_an_outlier_as_noise():
@@ -267,3 +270,32 @@ def test_the_vectors_are_moved_into_place_whole(tmp_path, monkeypatch):
     store.save_vectors(["a", "b"], np.eye(2), "new")
     assert seen == ["old"] and store.load_vectors()[2] == "new"
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+
+
+def _blobs_with_outliers():
+    vectors, _ = blobs([30, 27])
+    far = np.zeros((3, 16))
+    far[0, 5], far[1, 9], far[2, 13] = 40.0, -40.0, 40.0
+    return np.vstack([vectors, far])  # the last three rows are far from everything
+
+
+@pytest.mark.parametrize(("method", "groups"), [("auto", 0), ("kmeans", 2)])
+def test_auto_and_kmeans_mark_the_sparsest_images_as_atypical(method, groups):
+    vectors = _blobs_with_outliers()
+    labels = similarity.cluster(vectors, method, groups)
+    assert labels[-3:].tolist() == [similarity.NOISE] * 3
+    assert int((labels == similarity.NOISE).sum()) == int(len(vectors) * similarity.OUTLIER_SHARE)
+    assert set(labels[:-3].tolist()) >= {0}
+    assert method == "kmeans" or sorted(set(labels[:-3].tolist())) == [0, 1]
+
+
+def test_few_images_have_no_atypical_ones():
+    vectors, _ = blobs([6, 5])
+    assert similarity.NOISE not in similarity.cluster(vectors, "auto").tolist()
+
+
+def test_the_map_keeps_the_atypical_images_out_of_the_groups():
+    vectors = _blobs_with_outliers()
+    result = similarity.build_map([str(i) for i in range(len(vectors))], vectors)
+    assert result["points"]["group"][-3:] == [similarity.NOISE] * 3
+    assert sum(g["size"] for g in result["groups"]) == len(vectors) - 3

@@ -80,3 +80,14 @@ def test_a_selection_of_images_is_tagged_and_excluded(tmp_path):
     assert test_client.post(f"{URL}/exclude", json={"ids": [ids[3]]}).json() == {"total": 1, "changed": 1}
     empty = test_client.post(f"{URL}/exclude", json={"ids": ["nope"]})
     assert (empty.status_code, empty.json()["code"]) == (409, "scope_empty")
+
+
+def test_the_atypical_scope_is_tagged_and_excluded_as_group_minus_one(tmp_path):
+    test_client, state, ids = mapped(tmp_path)
+    data = json.loads(similarity.SimilarityStore(state.store.dir(1)).state_path.read_text())
+    data["points"]["group"] = [0, 0, 0, similarity.NOISE]
+    similarity.SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(data))
+    odd = {"group": similarity.NOISE}
+    assert test_client.post(f"{URL}/tag", json={**odd, "tag": "odd"}).json() == {"total": 1, "changed": 1}
+    assert list(load_tags(state.store.dir(1))) == [ids[3]]
+    assert test_client.post(f"{URL}/exclude", json=odd).json() == {"total": 1, "changed": 1}
