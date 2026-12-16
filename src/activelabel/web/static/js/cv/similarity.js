@@ -68,7 +68,7 @@ export function noiseCount(points) {
  *  `tools` is a bar the step puts above the map (the scope of the map, #1288), `scope()` the scope in use,
  *  `onScope(scope)` what a pick on the map does (#1289), `onView(scope)` what "View the N images" of the summary does
  *  and `onOpen(image)` what a click on its typical image does, `actions` the "Actions" menu of the summary (#1291);
- *  `onMap({ready, noise, model, total, clusters})`
+ *  `onMap({ready, noise, model, version, total, clusters})` (`version`: when the map was made)
  *  tells the step whether a map exists, how many images have no group, which model made it, how many images the map
  *  has and its clusters (`{group, size}`). Returns {node, load, ready,
  *  points, compute}: `points()` gives the points of the map (`{ids, xy, group}`), for the compact map of the step
@@ -464,7 +464,7 @@ function draw(fm) {
   const active = isActiveJob(fm.state);
   const regrouping = isActiveJob(fm.cluster);
   const done = hasMap(fm);
-  if (fm.onMap) fm.onMap({ ready: done, noise: done && !fm.state.provisional ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? infoOf(fm).drawn : [] });   // sized in the task of the map, as the list is
+  if (fm.onMap) fm.onMap({ ready: done, noise: done && !fm.state.provisional ? noiseCount(mapPoints(fm)) : 0, model: fm.state.backbone || '', version: fm.state.finished || '', total: mapPoints(fm).ids.length, clusters: done ? fm.state.groups || [] : [], drawn: done ? infoOf(fm).drawn : [] });   // sized in the task of the map, as the list is
   fm.drawTool.allow(!active && !regrouping && !fm.state.provisional, fm.state.provisional ? 'sim-draw-reason' : '');   // no drawing while the map is computed or provisional
   const status = statusText(fm.state) || clusterStatusText(fm.cluster);
   fm.live.textContent = status;

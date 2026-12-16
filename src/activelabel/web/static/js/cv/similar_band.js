@@ -20,33 +20,36 @@ export function emptyKind(ready, groups) {
   return groups.length ? null : 'none';
 }
 
-/** The block. `page` gives {projectId, compute(button)}: `compute` starts the similarity map. Returns
+/** The block. `page` gives {projectId, compute(button), onOpen(items, index)}: `compute` starts the similarity map and
+ *  `onOpen` shows an image of a group (the group's images are the list, #1541). Returns
  *  {node, set(similar, ready)}: `set` draws the band of the curation summary and whether the map is ready (null: not
  *  read yet, the block shows that it is loading). */
 export function similarBandBlock(page) {
-  const fm = { page, node: el('section', { class: 'sim cur-similar', 'aria-labelledby': 'h-similar' }), similar: null, ready: null, names: new Map() };
+  const fm = { page, node: el('section', { class: 'sim cur-similar', 'aria-labelledby': 'h-similar' }), similar: null, ready: null, images: new Map() };
   draw(fm);
   return { node: fm.node, set: (similar, ready) => { fm.similar = similar; fm.ready = ready == null ? null : !!ready; draw(fm); } };
 }
 
 /** Reads the names the groups listed do not have yet, then draws again. */
 async function loadNames(fm, groups) {
-  const missing = [...new Set(groups.flat())].filter((id) => !fm.names.has(id));
+  const missing = [...new Set(groups.flat())].filter((id) => !fm.images.has(id));
   if (!missing.length) return;
-  missing.forEach((id) => fm.names.set(id, ''));   // asked once, even if the answer fails
+  missing.forEach((id) => fm.images.set(id, { id, name: '' }));   // asked once, even if the answer fails
   try {
     const found = await api('GET', `/projects/${fm.page.projectId}/images?status=all&limit=500&ids=${encodeURIComponent(missing.join(','))}`);
-    for (const item of (found && found.items) || []) fm.names.set(item.id, item.name || '');
+    for (const item of (found && found.items) || []) fm.images.set(item.id, item);
     draw(fm);
   } catch { /* the images stay without names */ }
 }
 
 function groupRow(fm, group, k) {
+  const items = group.map((id) => fm.images.get(id) || { id, name: '' });
   return el('li', { class: 'cur-group', 'data-similar-group': String(k) },
-    el('div', { class: 'cur-group-images' }, ...group.map((id, i) => {
-      const name = fm.names.get(id) || '';
-      return el('figure', { class: 'cur-group-image', 'data-image': id },
-        el('img', { src: `/api/projects/${fm.page.projectId}/images/${id}/thumb`, alt: name || t('cur.group_image', { n: i + 1 }), loading: 'lazy', width: '120', height: '120' }),
+    el('div', { class: 'cur-group-images' }, ...items.map((item, i) => {
+      const name = item.name || '';
+      return el('figure', { class: 'cur-group-image', 'data-image': item.id },
+        el('button', { type: 'button', class: 'cur-group-open', 'aria-label': name || t('cur.group_image', { n: i + 1 }), onclick: () => fm.page.onOpen?.(items, i) },
+          el('img', { src: `/api/projects/${fm.page.projectId}/images/${item.id}/thumb`, alt: name || t('cur.group_image', { n: i + 1 }), loading: 'lazy', width: '120', height: '120' })),
         name ? el('span', { class: 'cur-group-name', title: name }, name) : null);
     })));
 }
