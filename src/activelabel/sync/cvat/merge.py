@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.labels.attributes import AttributeSpec, for_class
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.sync import links
 from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.attributes import AttributeMap, attribute_spec, visibility_of
 from activelabel.sync.cvat.shapes import (

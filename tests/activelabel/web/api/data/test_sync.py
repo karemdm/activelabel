@@ -7,9 +7,9 @@ from api_client import make_client, upload
 from sample_images import make_image
 from sync_fakes import box
 
+from activelabel.annotations import links
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, load_annotations, save_annotations
-from activelabel.sync import links
 from activelabel.web.api.workspace import tasks as tasks_api
 from activelabel.workspace.tasks_store import TaskStore
 

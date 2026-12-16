@@ -84,9 +84,9 @@ class Pulled(dict[str, list[Label]]):
     Attributes:
         edited: ids of the images whose labels were changed in the tool since ActiveLabel wrote them; the
             other images keep the project's labels (a project edit made meanwhile is not undone).
-        written: hash (:func:`activelabel.sync.links.label_hash`) of the project labels ActiveLabel wrote
-            into the tool, by image id: an edited image whose project labels no longer have this hash was
-            edited on both sides.
+        written: hash (:func:`activelabel.annotations.links.label_hash`) of the project labels ActiveLabel
+            wrote into the tool, by image id: an edited image whose project labels no longer have this hash
+            was edited on both sides.
         problems: ``{image_id: {code: count}}`` for shapes found in the tool that could not be read as
             labels, or were changed to be read.
         tags: the tags of each image in the tool, by image id; None when the tool has no image tags.

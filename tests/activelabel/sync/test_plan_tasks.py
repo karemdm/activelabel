@@ -3,7 +3,8 @@
 from engine_tasks_cases import _set_tasks, apply, env, plan, remote_name, remote_project_name, synced  # noqa: F401  (pytest fixtures)
 from sync_fakes import SETTINGS
 
-from activelabel.sync import links, remote_import
+from activelabel.annotations import links
+from activelabel.sync import remote_import
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 

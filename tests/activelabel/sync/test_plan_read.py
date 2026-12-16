@@ -2,8 +2,9 @@
 
 import pytest
 
+from activelabel.annotations import links
 from activelabel.labels.tasks import Task
-from activelabel.sync import links, plan_read
+from activelabel.sync import plan_read
 from activelabel.sync.constants import SyncError
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask

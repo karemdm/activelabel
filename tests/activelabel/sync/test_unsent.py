@@ -1,8 +1,9 @@
 from sync_fakes import box
 
+from activelabel.annotations import links
 from activelabel.labels.model import AnnotationSet, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import links, unsent
+from activelabel.sync import unsent
 
 CAT = [box("cat")]
 MOVED = [box("cat", 0.5, 0.5)]

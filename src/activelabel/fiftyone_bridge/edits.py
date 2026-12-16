@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from activelabel.annotate.fo_labels import labels_and_notes
+from activelabel.annotations.links import label_hash
 from activelabel.core.optional import F, fo
 from activelabel.fiftyone_bridge.fields import (
     GROUND_TRUTH,
@@ -24,7 +25,6 @@ from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.tags import image_tags
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
-from activelabel.sync.links import label_hash
 
 #: Dataset info key: True when the App can edit ``ground_truth``, so its image window opens in Annotate mode.
 EDITABLE_INFO = "activelabel_editable"

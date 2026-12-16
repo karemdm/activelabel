@@ -57,10 +57,10 @@ from cvat_roundtrip_cases import (  # noqa: F401  (pytest fixtures)
     video,
 )
 
+from activelabel.annotations import links
 from activelabel.images.manifest import ACTIVE, EXCLUDED, Manifest
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import links
 from activelabel.sync.constants import RemoteChanged
 from activelabel.workspace.tasks_store import TaskStore
 

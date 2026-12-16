@@ -7,7 +7,7 @@ a label does not pass the same checks as an import: the shape the project type n
 image and the number of points of a pose.
 
 A saved edit is a local change: the CVAT link of the project marks the image as edited here
-(:func:`activelabel.sync.links.mark_edited`), so the next comparison sends it instead of calling it a
+(:func:`activelabel.annotations.links.mark_edited`), so the next comparison sends it instead of calling it a
 conflict, even when the change is smaller than the comparison's tolerance.
 """
 
@@ -20,6 +20,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.core.errors import CodedError
 from activelabel.images.tags import load_tags
 from activelabel.labels.model import (
@@ -35,7 +36,6 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
-from activelabel.sync import links
 from activelabel.workspace.projects import Project, ProjectStore
 
 OUTSIDE_IMAGE = "outside_image"
@@ -287,7 +287,7 @@ def save_image_labels(
 
     The check of the revision and the write happen under the annotations lock. No safety copy is made (one
     image changes; the copies are kept for bulk changes). The image is then marked as edited here in the
-    project's links (see :func:`activelabel.sync.links.mark_edited`).
+    project's links (see :func:`activelabel.annotations.links.mark_edited`).
 
     Args:
         store: the project store.

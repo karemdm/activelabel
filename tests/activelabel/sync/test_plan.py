@@ -10,7 +10,8 @@ from engine_cases import (
     set_remote,
 )
 
-from activelabel.sync import constants, links, plan_files
+from activelabel.annotations import links
+from activelabel.sync import constants, plan_files
 
 
 def test_first_sync_creates_link_with_bases(env):

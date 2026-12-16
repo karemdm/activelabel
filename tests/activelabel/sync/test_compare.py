@@ -5,9 +5,10 @@ from types import SimpleNamespace
 import pytest
 from sync_fakes import box
 
+from activelabel.annotations import links
 from activelabel.images.manifest import ACTIVE
 from activelabel.labels.tasks import Task
-from activelabel.sync import compare, links
+from activelabel.sync import compare
 from activelabel.sync.constants import (
     CONFLICT,
     GONE,

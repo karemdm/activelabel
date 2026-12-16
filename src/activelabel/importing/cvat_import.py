@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotate.fo_labels import labels_from_fo
+from activelabel.annotations import links
 from activelabel.annotations.models import Problem
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import fo, fouc, require_fiftyone
@@ -38,7 +39,6 @@ from activelabel.labels.keypoints import check_schema, cvat_schema, infer_pairs
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import apply as sync_apply
-from activelabel.sync import links
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http

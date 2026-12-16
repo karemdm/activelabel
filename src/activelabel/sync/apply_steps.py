@@ -5,11 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.images.manifest import ACTIVE, EXCLUDED, ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import diff as diffing
-from activelabel.sync import links
 from activelabel.sync.compare import _local_labels, _theirs
 from activelabel.sync.constants import (
     ADD,

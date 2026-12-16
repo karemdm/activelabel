@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from activelabel.annotations import links
 from activelabel.labels.model import Label, load_annotations_readonly
-from activelabel.sync import links
 
 
 def _changed_here(entry: dict[str, object], local: list[Label]) -> bool:

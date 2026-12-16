@@ -12,16 +12,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.video import VideoStore, probe
 from activelabel.jobs.jobs import Cancelled
 from activelabel.labels.model import Label
 from activelabel.sync import diff as diffing
-from activelabel.sync import links
 from activelabel.sync.constants import log
 from activelabel.sync.contract import ToolError, ToolSettings
-from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject
+from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject, match_by_name
 from activelabel.workspace.origin import read_origin
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
@@ -356,7 +356,7 @@ def link_from_items(
         wanted = set(only)
         records = [r for r in records if r.id in wanted]
     project = store.get(project_id)
-    pairs = links.match_by_name(records, items)
+    pairs = match_by_name(records, items)
     old = links.get_link(project_dir, tool)
     keep = old is not None and str(old["remote_id"]) == str(info.id)
     entries: dict[str, dict[str, Any]] = dict(old["items"]) if old and keep else {}

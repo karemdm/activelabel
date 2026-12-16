@@ -10,7 +10,8 @@ from engine_cases import (
 )
 from sync_fakes import box
 
-from activelabel.sync import links, renames
+from activelabel.annotations import links
+from activelabel.sync import renames
 
 
 def test_renamed_classes_found_by_their_id_in_the_tool(env):
