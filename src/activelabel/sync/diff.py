@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations.links import label_hash
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import image_tags as clean_tags
 from activelabel.images.tags import load_tags, set_tags
@@ -27,7 +28,6 @@ from activelabel.labels.model import (
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import is_preannotation
 from activelabel.sync.contract import Pulled
-from activelabel.sync.links import label_hash
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.projects import Project, ProjectStore
 

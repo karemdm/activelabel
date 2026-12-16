@@ -9,9 +9,10 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials
+from activelabel.annotations import links
 from activelabel.jobs.jobs import Progress
 from activelabel.sync import apply as sync_apply
-from activelabel.sync import constants, links, plan_files, unsent
+from activelabel.sync import constants, plan_files, unsent
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound

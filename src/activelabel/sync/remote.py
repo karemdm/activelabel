@@ -319,3 +319,52 @@ class RemoteProject(Protocol):
             classes: Names of the classes the remote project must know.
         """
         ...
+
+
+def match_by_name(records: list[ImageRecord], items: list[RemoteItem]) -> dict[str, RemoteItem]:
+    """Pair remote items with project images by file name: ``{image_id: item}``.
+
+    The full name is tried first (sub-folders included), then the base name ignoring case. A name is
+    paired only when it is unique on both sides (two images or two items with the same name are
+    ambiguous and stay unpaired, never silently collapsed). Every image and every item is used at
+    most once.
+
+    Args:
+        records: The images of the project.
+        items: The images of the remote project.
+
+    Returns:
+        The remote item of every paired image, by image id.
+    """
+    by_name: dict[str, list[ImageRecord]] = {}
+    by_base: dict[str, list[ImageRecord]] = {}
+    for r in records:
+        by_name.setdefault(r.name, []).append(r)
+        by_base.setdefault(Path(r.name.replace("\\", "/")).name.lower(), []).append(r)
+    item_names: dict[str, int] = {}
+    for item in items:
+        item_names[item.file_name] = item_names.get(item.file_name, 0) + 1
+    pairs: dict[str, RemoteItem] = {}
+    rest: list[RemoteItem] = []
+    for item in items:
+        same = by_name.get(item.file_name, [])
+        if len(same) == 1 and item_names[item.file_name] == 1 and same[0].id not in pairs:
+            pairs[same[0].id] = item
+        else:
+            rest.append(item)
+    # images sent from ActiveLabel keep the stored file name "<image id>.<ext>" in the remote tool
+    by_id = {r.id: r for r in records}
+    bases: dict[str, int] = {}
+    for item in rest:
+        base = Path(item.file_name.replace("\\", "/")).name.lower()
+        bases[base] = bases.get(base, 0) + 1
+    for item in rest:
+        base = Path(item.file_name.replace("\\", "/")).name.lower()
+        record = by_id.get(Path(base).stem)
+        if record is not None and record.id not in pairs:
+            pairs[record.id] = item
+            continue
+        candidates = [r for r in by_base.get(base, []) if r.id not in pairs]
+        if len(candidates) == 1 and bases[base] == 1:
+            pairs[candidates[0].id] = item
+    return pairs

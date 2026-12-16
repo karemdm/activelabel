@@ -3,9 +3,9 @@
 import pytest
 from sync_fakes import SETTINGS, FakeRemote, box, make_project, progress
 
+from activelabel.annotations import links
 from activelabel.labels.model import AnnotationSet, load_annotations, save_annotations
 from activelabel.sync import apply as sync_apply
-from activelabel.sync import links
 from activelabel.sync import plan as sync_plan
 
 CAT = [box("cat")]

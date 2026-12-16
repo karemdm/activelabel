@@ -15,7 +15,8 @@ from engine_cases import (
     set_remote,
 )
 
-from activelabel.sync import constants, links
+from activelabel.annotations import links
+from activelabel.sync import constants
 
 
 def test_invalid_choice_is_refused(env):

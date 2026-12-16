@@ -5,10 +5,10 @@ import pytest
 from fiftyone_cases import _sample, build, values
 
 from activelabel.annotate import sessions
+from activelabel.annotations.links import label_hash
 from activelabel.fiftyone_bridge import edits, fields, push
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
-from activelabel.sync.links import label_hash
 
 pytestmark = pytest.mark.integration
 

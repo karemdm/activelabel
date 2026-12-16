@@ -18,9 +18,9 @@ from cvat_remote_cases import (
     tracked,
 )
 
+from activelabel.annotations import links
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.sync import links
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.remote import CvatRemote

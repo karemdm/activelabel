@@ -19,10 +19,10 @@ import json
 import math
 from typing import Any
 
+from activelabel.annotations.links import label_hash
 from activelabel.labels.attributes import is_attribute_name
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
-from activelabel.sync.links import label_hash
 
 DECIMALS = 6
 #: Attribute of a FiftyOne label that holds the saved model (``m1``...) of a pre-annotation.
@@ -395,8 +395,9 @@ def labels_from_fo(value: Any, task: Task) -> list[Label]:
 def fingerprint(value: Any, task: Task) -> str:
     """Fingerprint of the labels a FiftyOne value holds, to tell later whether someone changed it.
 
-    The value is read the way a pull reads it, then hashed with :func:`activelabel.sync.links.label_hash`,
-    so differences FiftyOne does not keep (float noise below the hash's rounding, scores) do not count. The
+    The value is read the way a pull reads it, then hashed with
+    :func:`activelabel.annotations.links.label_hash`, so differences FiftyOne does not keep (float noise below
+    the hash's rounding, scores) do not count. The
     tags of the labels count too when there are any (a label tagged in the App is an edit), so a value
     without tags keeps the fingerprint it always had.
 

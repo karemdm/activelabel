@@ -7,13 +7,13 @@ from sample_images import make_image
 from activelabel.annotate import fiftyone_tool as ft
 from activelabel.annotate import sessions
 from activelabel.annotate.registry import get_tool
+from activelabel.annotations.links import label_hash
 from activelabel.fiftyone_bridge import app, push
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task
 from activelabel.sync.contract import Pulled, ToolError, ToolSettings
-from activelabel.sync.links import label_hash
 from activelabel.workspace.projects import Project
 
 pytestmark = pytest.mark.integration

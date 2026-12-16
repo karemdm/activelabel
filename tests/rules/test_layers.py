@@ -77,7 +77,6 @@ UPWARD: dict[tuple[str, str, str], str] = {
     ("workspace", "renames.py", "preannotate"): "a class rename also rewrites the pre-annotation state",
     ("workspace", "renames.py", "training"): "a class rename also rewrites the runs and models",
     ("workspace", "diagnostics.py", "training"): "the diagnostics zip describes the training environment",
-    ("annotations", "edit.py", "sync"): "an edit marks the link with the annotation tool as edited",
 }
 
 

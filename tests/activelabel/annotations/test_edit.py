@@ -1,13 +1,12 @@
 import pytest
 from sample_images import make_image
 
-from activelabel.annotations import edit
+from activelabel.annotations import edit, links
 from activelabel.core.errors import CodedError
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import links
 from activelabel.workspace.projects import ProjectStore
 
 BOX = [0.1, 0.1, 0.3, 0.3]

@@ -6,11 +6,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.images.manifest import ACTIVE, ImageRecord
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, load_annotations
 from activelabel.sync import diff as diffing
-from activelabel.sync import links
 from activelabel.sync.constants import (
     BOTH,
     CONFLICT,
@@ -84,8 +84,8 @@ def _local_labels(project_dir: Path) -> dict[str, list[Label]]:
 def _decide(entry: dict[str, Any] | None, local: list[Label], remote: list[Label]) -> str:
     """Pull / push / same / conflict from the labels at the last sync, here and there (geometry tolerant).
 
-    An image edited inside ActiveLabel since (:func:`activelabel.sync.links.mark_edited`) counts as changed
-    here even when the edit is within the tolerance.
+    An image edited inside ActiveLabel since (:func:`activelabel.annotations.links.mark_edited`) counts as
+    changed here even when the edit is within the tolerance.
 
     Args:
         entry: Link entry of the image (its base labels or hash), or None when never synchronised.

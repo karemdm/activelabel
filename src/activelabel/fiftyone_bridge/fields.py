@@ -6,12 +6,12 @@ import re
 from typing import Any
 
 from activelabel.annotate.fo_labels import MODEL_ATTRIBUTE, labels_and_notes, labels_fingerprint
+from activelabel.annotations.links import label_hash
 from activelabel.core.optional import fo
 from activelabel.labels.attributes import AttributeSpec
 from activelabel.labels.model import Label, image_values
 from activelabel.labels.tasks import Task
 from activelabel.preannotate.run import is_preannotation
-from activelabel.sync.links import label_hash
 
 GROUND_TRUTH = "ground_truth"
 #: The field of the pre-annotations (labels with a score), next to ``ground_truth`` (#701).

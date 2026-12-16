@@ -5,14 +5,13 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.annotations import edit
+from activelabel.annotations import edit, links
 from activelabel.fiftyone_bridge import app, views
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import names as fiftyone_names
 from activelabel.images.tags import set_tags
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
-from activelabel.sync import links
 from activelabel.web.api.data import labels as labels_api
 
 BOX = [0.1, 0.1, 0.3, 0.3]

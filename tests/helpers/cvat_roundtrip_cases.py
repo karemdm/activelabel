@@ -10,13 +10,13 @@ from cvat_fake import FakeCvatServer
 from sample_images import make_image
 from sync_fakes import progress
 
+from activelabel.annotations import links
 from activelabel.core.storage import write_json
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import apply as sync_apply
-from activelabel.sync import links
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.remote import CvatRemote

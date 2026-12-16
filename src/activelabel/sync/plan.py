@@ -7,12 +7,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from activelabel.annotations import links
 from activelabel.core.storage import now, write_json
 from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import CVAT_NO_VALUES_MESSAGE, Task
 from activelabel.sync import diff as diffing
-from activelabel.sync import links
 from activelabel.sync.compare import Compared, Sides, _local_labels, _push_summary, compare_images
 from activelabel.sync.constants import (
     ACTIONS,
@@ -36,7 +36,7 @@ from activelabel.sync.constants import (
 from activelabel.sync.contract import ToolSettings
 from activelabel.sync.plan_files import _prune, plans_dir
 from activelabel.sync.plan_read import _known_tasks, _read_remote, _Request, _scope, _Seen, remote_name
-from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject
+from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject, match_by_name
 from activelabel.sync.remote_import import _key_task, _new_task_items
 from activelabel.sync.renames import _before_renames, _plan_project_rename, _plan_renames
 from activelabel.workspace.projects import Project, ProjectStore
@@ -172,7 +172,7 @@ def _sides(
     linked = {i for i in candidates if (link_items.get(i) or {}).get("key")}
     used = {link_items[i]["key"] for i in linked}
     free_records = [records[i] for i in candidates if i not in linked and i in records]
-    by_name = links.match_by_name(free_records, [it for it in seen.items if it.key not in used])
+    by_name = match_by_name(free_records, [it for it in seen.items if it.key not in used])
     by_key = {it.key: it for it in seen.items}
     return Sides(project, records, _local_labels(project_dir), link_items, by_key, by_name), candidates
 
