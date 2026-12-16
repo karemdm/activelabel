@@ -1,0 +1,618 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const kept = new Map();
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) }, configurable: true, writable: true });
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) proto.close = function close(value) { this.returnValue = value || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { chosenModel, clusterStatusText, noiseCount, similarityBlock, statusText } = await import('../../../../src/activelabel/web/static/js/cv/map/similarity.js');
+const { modelFacts, modelLabel } = await import('../../../../src/activelabel/web/static/js/cv/map/map_dialogs.js');
+const { NO_GROUP, groupColour } = await import('../../../../src/activelabel/web/static/js/cv/map/map_canvas.js');
+
+setMessages({
+  'sel.bar': 'Selection', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.clear': 'Clear', 'sel.clear_key': 'Clear (Esc)',
+  'scope.cluster': 'Cluster {n}', 'scope.none': 'No group', 'scope.clusters': 'Clusters',
+  'sim.title': 'Similarity map',
+  'sim.compute': 'Compute map', 'sim.compute_start': 'Compute', 'sim.advanced': 'Advanced',
+  'sim.empty': 'The map groups similar images.', 'sim.retry': 'Try again', 'sim.details': 'See details', 'common.loading': 'Loading',
+  'sim.menu': 'More options of the map', 'sim.menu.licence': 'Licence of the model', 'sim.model_facts': '{licence} · ~{size} MB',
+  'sim.recompute': 'Recompute',
+  'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
+  'sim.order_by': 'Order clusters by', 'sim.order.size': 'Size', 'sim.order.coverage': 'Lowest coverage', 'sim.order.mixed': 'Most mixed', 'sim.mix_bits_one': 'Mixed classes: {bits} bit', 'sim.mix_bits_other': 'Mixed classes: {bits} bits', 'sim.cov_none': 'no annotation', 'sim.cov_of_one': '{done} of {n} image annotated', 'sim.cov_of_other': '{done} of {n} images annotated',
+  'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
+  'sim.cancel': 'Cancel',
+  'sim.open_fo': 'FiftyOne ↗',
+  'sim.queued': 'Queued',
+  'sim.embedding': 'Reading {done} of {total}',
+  'sim.phase.environment': 'Preparing',
+  'sim.phase.map': 'Building the map',
+  'sim.failed': 'Failed: {error}', 'error.sim_test_code': 'Translated text',
+  'sim.interrupted': 'closed',
+  'sim.cancelled': 'Cancelled',
+  'sim.outdated': 'Outdated',
+  'sim.provisional': 'Provisional map',
+  'sim.group': 'Group {n}',
+  'sim.images_n_one': '{n} image',
+  'sim.images_n_other': '{n} images',
+  'sim.map_label_sample_one': 'Map of {n} image, a sample of {shown}', 'sim.map_label_sample_other': 'Map of {n} images, a sample of {shown}', 'sim.map_label_one': 'Map of {n} image', 'sim.map_label_other': 'Map of {n} images',
+  'sim.too_few': 'Needs {min} images, has {n}',
+  'sim.install_title': 'Install PyTorch for the map?',
+  'sim.model_label': 'Model',
+  'sim.model_licence': 'Licence of the weights: {licence}.',
+  'sim.model_source.torchvision': 'From torchvision.',
+  'sim.model_source.huggingface': '{checkpoint} from Hugging Face ({size} MB).',
+  'sim.model_replaces': 'Made with {old}: {new} replaces it.',
+  'sim.install_confirm': 'Install and compute',
+  'tr.packages_note': 'This computer still needs: {list}.',
+  'tr.device_label': 'Device',
+  'common.cancel': 'Cancel',
+  'sim.no_group': 'No group',
+  'sim.regroup': 'Regroup',
+  'sim.regroup.title': 'Regroup the map',
+  'sim.regroup.auto': 'Automatic',
+  'sim.regroup.auto.help': 'the map chooses',
+  'sim.regroup.kmeans': 'Number of groups',
+  'sim.regroup.kmeans.help': 'you say how many',
+  'sim.regroup.hdbscan': 'Groups of any size',
+  'sim.regroup.hdbscan.help': 'some images may stay without a group',
+  'sim.regroup.groups': 'Groups',
+  'sim.regroup.min_size': 'Smallest group',
+  'sim.regroup.noise_hint': 'Images outside every group are shown as no group.',
+  'sim.regroup.groups_invalid': 'Groups: whole number from 2 to {max}',
+  'sim.regroup.min_size_invalid': 'Smallest group: whole number, at least {min}',
+  'sim.regroup.start': 'Start regrouping',
+  'sim.regroup.started': 'Regrouping queued',
+  'sim.regroup.cancel': 'Cancel regrouping',
+  'sim.regroup.wait': 'Wait for the map to finish',
+  'sim.cluster.queued': 'Regrouping queued',
+  'sim.cluster.running': 'Regrouping',
+  'sim.cluster.failed': 'Not regrouped: {error}',
+  'sim.cluster.cancelled': 'Regrouping cancelled',
+  'error.clustering_running': 'The map is already being regrouped.',
+  'error.cluster_groups_range': 'The number of groups goes from {min} to {max}.',
+  'error.similarity_running': 'The similarity map is already being computed.',
+}, 'en');
+
+const READY = { packages: ['torch'], missing: [], install_needed: false, devices: ['auto', 'cpu', 'cuda:0'], images: 9, min_images: 5 };
+
+/** Runs fn with the API answering `body` (the requirements answer `reqs`); returns the [method, url, body] asked. */
+/** What the server answers for the map: the points count and version, and no points with `?points=0` (#814). */
+function asServer(body, url, opts) {
+  if (!body.points || (opts && opts.method === 'POST')) return body;
+  const answer = { ...body, points_count: body.points.ids.length, points_version: body.version || 'v1' };
+  if (url.endsWith('?points=0')) delete answer.points;
+  return answer;
+}
+
+async function withApi(body, fn, reqs = READY, cluster = {}, refuse = null) {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => {
+    asked.push([(opts && opts.method) || 'GET', url, opts && opts.body ? JSON.parse(opts.body) : undefined]);
+    if (refuse && refuse.url === url && opts && opts.method === 'POST') return { ok: false, status: refuse.status, text: async () => JSON.stringify(refuse.body) };
+    const answer = url.split('?')[0].endsWith('/similarity/clusters') ? { clusters: body.stats || [] } : url.endsWith('/similarity/marks') ? { annotated: ['a', 'b'], classes: { cat: ['a'], dog: ['b'] } } : url.split('?')[0].endsWith('/requirements') ? reqs : url.endsWith('/clustering') ? cluster
+      : url.endsWith('/curation/groups') ? { groups: body.drawn || [], gone: body.gone || 0 } : asServer(body, url, opts);
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  };
+  try { await fn(asked); } finally { globalThis.fetch = real; }
+  return asked;
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** Polls until `ok()` holds: a fixed delay races with the request under CPU load. */
+async function until(ok, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error('timed out waiting for the request');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
+test('the status line follows the phase of the computation', () => {
+  assert.equal(statusText({ status: 'queued' }), 'Queued');
+  assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'nope' }), 'Failed: English text');
+  assert.equal(statusText({ status: 'failed', error: 'English text', error_code: 'sim_test_code', error_params: {} }), 'Failed: Translated text');
+  assert.equal(statusText({ status: 'running', phase: 'embedding', done: 2, total: 9 }), 'Reading 2 of 9');
+  assert.equal(statusText({ status: 'running', phase: 'map' }), 'Building the map');
+  assert.equal(statusText({ status: 'running' }), 'Preparing');
+  assert.equal(statusText({ status: 'failed', error: 'interrupted' }), 'Failed: closed');
+  assert.equal(statusText({ status: 'cancelled' }), 'Cancelled');
+  assert.equal(statusText({ status: 'done' }), '');
+});
+
+test('a finished map shows its bar, groups and the lists', async () => {
+  const state = {
+    status: 'done', method: 'tsne', outdated: true,
+    groups: [{ group: 0, size: 2, typical: 'a' }, { group: 1, size: 1, typical: 'c' }],
+    points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0.1, 0.1], [1, 1]], group: [0, 0, 1] },
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  const asked = await withApi(state, () => block.load());
+  assert.deepEqual(asked.map((a) => a.slice(0, 2)), [
+    ['GET', '/api/projects/3/curation/similarity/clustering'], ['GET', '/api/projects/3/curation/similarity?points=0'],
+    ['GET', '/api/projects/3/curation/similarity'], ['GET', '/api/projects/3/curation/similarity/clusters'], ['GET', '/api/projects/3/curation/groups'], ['GET', '/api/projects/3/curation/similarity/requirements']]);
+  const text = block.node.textContent;
+  assert.match(text, /Outdated/);
+  assert.match(text, /Cluster 1\s*2/);
+  assert.match(text, /Recompute/);
+  assert.match(text, /FiftyOne ↗/);
+  assert.doesNotMatch(text, /Similarity map|groups: 2/);   // no title, no explaining paragraph (#1398)
+  assert.equal(block.node.firstElementChild.className, 'map-bar');   // the bar is the first thing above the map
+  assert.equal(block.node.querySelectorAll('.sim-row-thumb')[1].getAttribute('src'), '/api/projects/3/images/c/thumb');
+});
+
+test('#1294: a provisional map says so, in place of the outdated note', async () => {
+  const state = {
+    status: 'running', method: 'pca', outdated: true, provisional: true, groups: [],
+    points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [-1, -1] },
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi(state, () => block.load());
+  assert.match(block.node.textContent, /Provisional map/);
+  assert.doesNotMatch(block.node.textContent, /Outdated/);
+});
+
+test('#1535: a provisional map lists no clusters, reads no coverage and reports none to the step', async () => {
+  const state = {
+    status: 'done', method: 'pca', outdated: true, provisional: true, groups: [],
+    points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [-1, -1] },
+  };
+  const told = [];
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() }, onMap: (m) => told.push(m) });
+  const asked = await withApi(state, () => block.load());
+  assert.equal(block.node.querySelector('.sim-row'), null, 'no row: "No group" would count every image');
+  assert.doesNotMatch(block.node.textContent, /No group/);
+  assert.ok(!asked.some(([, url]) => url.includes('/similarity/clusters')), 'no coverage of clusters that are not there');
+  assert.deepEqual([told.at(-1).noise, told.at(-1).clusters], [0, []]);
+});
+
+/** Loads the block, opens its "Compute map" dialog with the button of the panel and returns the dialog. */
+async function openCompute(block, reqs = READY, state = {}, label = 'Compute map') {
+  await withApi(state, () => block.load(), reqs);
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  button(block.node, label).click();
+  await until(() => document.querySelector('dialog'));
+  return document.querySelector('dialog');
+}
+const startBtn = (dialog) => button(dialog, 'Compute');
+
+test('#1398: without a map the panel says what the map is and offers the one primary button', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  assert.match(block.node.textContent, /Loading/);   // nothing to offer before the first read
+  assert.equal(button(block.node, 'Compute map'), undefined);
+  await withApi({}, () => block.load());
+  assert.match(block.node.textContent, /The map groups similar images\./);
+  assert.ok(button(block.node, 'Compute map').classList.contains('primary'));
+  assert.equal(block.node.querySelector('.map-bar'), null);
+  assert.doesNotMatch(block.node.textContent, /FiftyOne|Regroup/);
+});
+
+test('#1398: Compute map opens the dialog, and its button posts the request', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block);
+  assert.equal(dialog.className, 'dialog map-compute');
+  assert.match(dialog.textContent, /Device/);
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
+  assert.deepEqual(asked.at(-1).slice(0, 2), ['POST', '/api/projects/3/curation/similarity']);
+  assert.match(block.node.textContent, /Queued/);
+  assert.ok(button(block.node, 'Cancel'));
+});
+
+test('#1398: Cancel in the compute dialog asks nothing and gives the focus back', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  document.body.appendChild(block.node);
+  const dialog = await openCompute(block);
+  const asked = await withApi({}, async () => { button(dialog, 'Cancel').click(); await tick(); await tick(); });
+  assert.equal(asked.filter((a) => a[0] === 'POST').length, 0);
+  assert.equal(document.querySelector('dialog'), null);
+  assert.equal(document.activeElement, block.node.querySelector('#sim-compute'));
+  block.node.remove();
+});
+
+test('#664: the chosen device is sent, and too few images keep the button off', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block);
+  const select = dialog.querySelector('#sim-device');
+  assert.deepEqual([...select.options].map((o) => o.value), ['auto', 'cpu', 'cuda:0']);
+  select.value = 'cuda:0';
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
+  assert.deepEqual(asked.at(-1), ['POST', '/api/projects/3/curation/similarity', { device: 'cuda:0', grouping: { method: 'auto', groups: 0, min_size: 5 } }]);
+
+  const few = similarityBlock({ projectId: 4 });
+  await withApi({}, () => few.load(), { ...READY, images: 2 });
+  assert.equal(button(few.node, 'Compute map').disabled, true);
+  assert.match(few.node.textContent, /Needs 5 images, has 2/);
+});
+
+test('#664: the first map asks before installing PyTorch, and nothing starts when declined', async () => {
+  const need = { ...READY, missing: ['torch', 'torchvision'], install_needed: true };
+  for (const answer of ['ok', 'cancel']) {
+    const block = similarityBlock({ projectId: 3 });
+    const dialog = await openCompute(block, need);
+    const asked = await withApi({ status: 'queued' }, async () => {
+      startBtn(dialog).click();
+      await until(() => document.querySelector('dialog') && /Install and compute/.test(document.querySelector('dialog').textContent));
+      const confirm = document.querySelector('dialog');
+      assert.match(confirm.textContent, /This computer still needs: torch, torchvision\./);
+      confirm.close(answer);
+      await tick(); await tick();
+    }, need);
+    const posted = asked.filter((a) => a[0] === 'POST');
+    assert.equal(posted.length, answer === 'ok' ? 1 : 0);
+  }
+});
+
+test('#1398, #1505: the grouping under Advanced is closed at first and goes in the request to compute', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block);
+  const advanced = dialog.querySelector('details.sim-advanced');
+  assert.equal(advanced.open, false);
+  assert.deepEqual([...advanced.querySelectorAll('input[type=radio]')].map((r) => r.value), ['auto', 'kmeans', 'hdbscan']);
+  const radio = advanced.querySelector('input[value=kmeans]');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  dialog.querySelector('#rg-groups').value = '1';
+  dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  assert.equal(advanced.open, true);   // the error is shown where it is
+  assert.match(dialog.querySelector('#rg-error').textContent, /from 2 to 9/);
+  assert.equal(dialog.open || dialog.hasAttribute('open'), true);
+  dialog.querySelector('#rg-groups').value = '3';
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); });
+  const posts = asked.filter((a) => a[0] === 'POST');
+  assert.equal(posts.length, 1);   // one request: the grouping goes with it, nothing is asked once the map is done
+  assert.equal(posts[0][1], '/api/projects/3/curation/similarity');
+  assert.deepEqual(posts[0][2].grouping, { method: 'kmeans', groups: 3, min_size: 5 });
+  const after = await withApi({ ...DONE, groups: [{ group: 0, size: 2, typical: 'a' }] }, () => block.load());
+  assert.equal(after.filter((a) => a[0] === 'POST').length, 0);
+});
+
+test('#1398: a failed computation shows the error with Try again and a link to the details', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi({ status: 'failed', error: 'interrupted' }, () => block.load());
+  assert.match(block.node.textContent, /Failed: closed/);
+  assert.ok(button(block.node, 'Try again'));
+  assert.equal(block.node.querySelector('a[href="/activity"]').textContent, 'See details');
+  assert.equal(button(block.node, 'Compute map'), undefined);
+});
+
+test('#1398: while it computes without a map, the panel shows where it is and Cancel', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const asked = await withApi({ status: 'running', phase: 'embedding', done: 2, total: 9 }, async () => {
+    await block.load();
+    assert.match(block.node.textContent, /Reading 2 of 9/);
+    assert.equal(button(block.node, 'Compute map'), undefined);
+    button(block.node, 'Cancel').click();
+    await tick(); await tick();
+  });
+  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/similarity/cancel'));
+});
+
+const DONE = {
+  status: 'done', method: 'tsne',
+  groups: [{ group: 0, size: 2, typical: 'a' }],
+  points: { ids: ['a', 'b', 'c'], xy: [[0, 0], [0.1, 0.1], [1, 1]], group: [0, 0, -1] },
+};
+const button = (root, label) => [...root.querySelectorAll('button')].find((b) => b.textContent === label);
+
+test('#667: the images without a group have a neutral colour, a row of their own and are counted', async () => {
+  assert.equal(groupColour(NO_GROUP), 'var(--group-none)');
+  assert.equal(noiseCount(DONE.points), 1);
+  assert.equal(noiseCount(null), 0);
+  const seen = [];
+  const block = similarityBlock({ projectId: 3, onMap: (m) => seen.push(m) });
+  await withApi(DONE, () => block.load());
+  assert.deepEqual(seen.at(-1), { ready: true, noise: 1, model: '', version: '', total: 3, clusters: [{ group: 0, size: 2, typical: 'a' }], drawn: [] });
+  await withApi({ ...DONE, backbone: 'clip_vit_b32' }, () => block.load());
+  assert.equal(seen.at(-1).model, 'clip_vit_b32');   // the text search depends on the model of the map (#624)
+  const row = block.node.querySelector('.sim-row[data-scope="none"]');
+  assert.match(row.textContent, /No group\s*1/);
+  assert.equal(row.querySelector('button').getAttribute('aria-label'), 'No group, 1 image');
+  assert.ok(row.querySelector('.sim-swatch').classList.contains('is-hollow'));   // the neutral ring of the images without a group
+});
+
+test('#667: the regroup button appears with a map, is off while the map computes, and Cancel replaces it while regrouping', async () => {
+  const none = similarityBlock({ projectId: 3 });
+  await withApi({}, () => none.load());
+  assert.equal(button(none.node, 'Regroup'), undefined);  // no map: nothing to regroup
+
+  const block = similarityBlock({ projectId: 3 });
+  await withApi(DONE, () => block.load());
+  assert.equal(button(block.node, 'Regroup').disabled, false);
+
+  const busy = similarityBlock({ projectId: 3 });
+  await withApi({ ...DONE, status: 'running' }, () => busy.load());
+  assert.equal(button(busy.node, 'Regroup').disabled, true);
+  assert.match(busy.node.textContent, /Wait for the map to finish/);
+
+  const regrouping = similarityBlock({ projectId: 3 });
+  const asked = await withApi(DONE, async () => {
+    await regrouping.load();
+    assert.equal(button(regrouping.node, 'Regroup').disabled, true);   // the bar stays; the cancel is on the progress line
+    assert.match(regrouping.node.textContent, /Regrouping/);
+    button(regrouping.node, 'Cancel regrouping').click();
+    await tick(); await tick();
+  }, READY, { status: 'running', method: 'kmeans', groups: 4 });
+  assert.ok(asked.some((a) => a[0] === 'POST' && a[1] === '/api/projects/3/curation/similarity/clustering/cancel'));
+  assert.equal(clusterStatusText({ status: 'queued' }), 'Regrouping queued');
+  assert.equal(clusterStatusText({ status: 'failed', error: 'interrupted' }), 'Not regrouped: closed');
+  assert.equal(clusterStatusText({ status: 'cancelled' }), 'Regrouping cancelled');
+  assert.equal(clusterStatusText({ status: 'done' }), '');
+});
+
+/** Opens the dialog of the block, runs `fn(dialog)` and returns the [method, url, body] asked.
+ *  With `posted`, waits until the dialog has sent its POST before returning. */
+async function inDialog(fn, { state = DONE, cluster = {}, refuse = null, posted = false } = {}) {
+  const block = similarityBlock({ projectId: 3 });
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  document.getElementById('toasts').replaceChildren();
+  return withApi(state, async (asked) => {
+    await block.load();
+    button(block.node, 'Regroup').click();
+    const dialog = document.querySelector('dialog');
+    await fn(dialog);
+    if (posted) await until(() => asked.some((a) => a[0] === 'POST'));
+    await tick(); await tick();
+  }, READY, cluster, refuse);
+}
+
+/** The last POST asked: a GET made after it (a reload of the block) must not hide it. */
+const lastPost = (asked) => asked.filter((a) => a[0] === 'POST').at(-1);
+
+const choose = (dialog, method) => {
+  const radio = dialog.querySelector(`input[name="rg-method"][value="${method}"]`);
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+};
+const submit = (dialog) => dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+
+test('#667: the dialog offers the three ways and sends the chosen one', async () => {
+  const asked = await inDialog(async (dialog) => {
+    assert.deepEqual([...dialog.querySelectorAll('input[type=radio]')].map((r) => r.value), ['auto', 'kmeans', 'hdbscan']);
+    assert.equal(dialog.querySelector('input[value=auto]').checked, true);
+    assert.equal(dialog.querySelector('#rg-groups'), null);   // the number is asked only for its method
+    choose(dialog, 'kmeans');
+    dialog.querySelector('#rg-groups').value = '3';
+    submit(dialog);
+  }, { posted: true });
+  assert.deepEqual(lastPost(asked), ['POST', '/api/projects/3/curation/similarity/clustering', { method: 'kmeans', groups: 3, min_size: 5 }]);
+
+  const hdb = await inDialog(async (dialog) => {
+    choose(dialog, 'hdbscan');
+    assert.match(dialog.textContent, /Images outside every group/);
+    dialog.querySelector('#rg-size').value = '8';
+    submit(dialog);
+  }, { posted: true });
+  assert.deepEqual(lastPost(hdb)[2], { method: 'hdbscan', groups: 0, min_size: 8 });
+
+  const auto = await inDialog(async (dialog) => submit(dialog), { posted: true });
+  assert.deepEqual(lastPost(auto)[2], { method: 'auto', groups: 0, min_size: 5 });
+});
+
+test('#667: the dialog refuses a number out of range before asking the server', async () => {
+  const asked = await inDialog(async (dialog) => {
+    choose(dialog, 'kmeans');
+    for (const bad of ['1', '2,5', 'abc', '', '51']) {
+      dialog.querySelector('#rg-groups').value = bad;
+      submit(dialog);
+      assert.equal(dialog.hasAttribute('open'), true, bad);
+      assert.equal(dialog.querySelector('#rg-error').hidden, false, bad);
+      assert.equal(dialog.querySelector('#rg-groups').getAttribute('aria-invalid'), 'true');
+    }
+    assert.match(dialog.querySelector('#rg-error').textContent, /from 2 to 3/);   // never more groups than the map has images
+    choose(dialog, 'hdbscan');
+    assert.equal(dialog.querySelector('#rg-error').hidden, true);
+    dialog.querySelector('#rg-size').value = '1';
+    submit(dialog);
+    assert.match(dialog.querySelector('#rg-error').textContent, /at least 2/);
+    dialog.close('cancel');
+  });
+  assert.equal(asked.filter((a) => a[0] === 'POST').length, 0);
+});
+
+test('#667: Cancel in the dialog sends nothing', async () => {
+  const asked = await inDialog(async (dialog) => { button(dialog, 'Cancel').click(); });
+  assert.equal(asked.filter((a) => a[0] === 'POST').length, 0);
+  assert.equal(document.querySelector('dialog'), null);
+});
+
+test('#667: a refused regrouping shows the server error in plain words', async () => {
+  for (const [status, code, text] of [
+    [409, 'clustering_running', /already being regrouped/],
+    [409, 'similarity_running', /already being computed/],
+    [400, 'cluster_groups_range', /The number of groups goes from 2 to 50\./],
+  ]) {
+    const refuse = { url: '/api/projects/3/curation/similarity/clustering', status, body: { code, params: { min: 2, max: 50 } } };
+    let seen = null;
+    const asked = await inDialog(async (dialog) => {
+      submit(dialog);
+      await tick(); await tick();
+      seen = document.getElementById('toasts').textContent;
+    }, { refuse });
+    assert.ok(asked.some((a) => a[0] === 'POST'));
+    assert.match(seen, text);
+  }
+});
+
+const MODELS = [
+  { key: 'mobilenet_v3_small', label: 'MobileNetV3 small', source: 'torchvision', checkpoint: '', licence: 'BSD-3-Clause', size_mb: 10 },
+  { key: 'dinov2_small', label: 'DINOv2 small', source: 'huggingface', checkpoint: 'facebook/dinov2-small', licence: 'Apache-2.0', size_mb: 90 },
+];
+const WITH_MODELS = { ...READY, models: MODELS, default_model: 'mobilenet_v3_small' };
+const MAP = { status: 'done', method: 'tsne', backbone: 'mobilenet_v3_small', groups: [], points: { ids: ['a', 'b'], xy: [[0, 0], [1, 1]], group: [0, 0] } };
+
+test('the model to use is the pick, else the map\'s own, else the default', () => {
+  assert.equal(chosenModel(MODELS, 'dinov2_small', MAP, 'mobilenet_v3_small'), 'dinov2_small');
+  assert.equal(chosenModel(MODELS, null, { backbone: 'dinov2_small' }, 'mobilenet_v3_small'), 'dinov2_small');
+  assert.equal(chosenModel(MODELS, 'gone', { backbone: 'gone_too' }, 'mobilenet_v3_small'), 'mobilenet_v3_small');
+  assert.equal(chosenModel(undefined, null, {}, undefined), undefined);
+  assert.equal(modelLabel(MODELS, 'dinov2_small'), 'DINOv2 small');
+  assert.equal(modelLabel(MODELS, 'old_model'), 'old_model');
+  assert.equal(modelFacts(MODELS[1]), 'Apache-2.0 · ~90 MB');
+});
+
+test('the model is chosen in the dialog, with its licence and size, and the request carries it', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block, WITH_MODELS);
+  const rows = [...dialog.querySelectorAll('.sim-model-row')];
+  assert.deepEqual(rows.map((r) => r.textContent), ['MobileNetV3 smallBSD-3-Clause · ~10 MB', 'DINOv2 smallApache-2.0 · ~90 MB']);
+  assert.equal(dialog.querySelector('input[name="sim-model"]:checked').value, 'mobilenet_v3_small');
+  assert.match(dialog.querySelector('#sim-model-note').textContent, /From torchvision/);
+  const radio = dialog.querySelector('input[value="dinov2_small"]');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  assert.match(dialog.querySelector('#sim-model-note').textContent, /facebook\/dinov2-small from Hugging Face \(90 MB\)/);
+  const asked = await withApi({ status: 'queued' }, async () => { startBtn(dialog).click(); await until(() => !document.querySelector('dialog')); await tick(); await tick(); }, WITH_MODELS);
+  assert.deepEqual(asked[0].slice(0, 2), ['GET', '/api/projects/3/curation/similarity/requirements?model=dinov2_small']);   // its packages
+  assert.deepEqual(asked.find((a) => a[0] === 'POST')[2], { device: 'auto', model: 'dinov2_small', grouping: { method: 'auto', groups: 0, min_size: 5 } });
+});
+
+test('#1398: the bar shows the model of the map with its date, and the menu its licence', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi({ ...MAP, finished: '2026-12-13T14:05:00' }, () => block.load(), WITH_MODELS);
+  const bar = block.node.querySelector('.map-bar');
+  assert.match(bar.querySelector('#sim-model-line').textContent, /^MobileNetV3 small · 12\/13, 0?2:05/);
+  assert.deepEqual([...bar.querySelectorAll('.map-bar-end > .btn')].map((b) => b.textContent), ['Recompute', 'Regroup', 'FiftyOne ↗']);
+  bar.querySelector('.map-bar-menu').click();
+  assert.match(bar.querySelector('[role=menu]').textContent, /Licence of the model\s*Licence of the weights: BSD-3-Clause/);
+  assert.doesNotMatch(block.node.textContent, /Embeddings by|Similarity map/);   // no paragraph about the licence or the model
+});
+
+test('#1398: another choice in the dialog says that it replaces the map', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const dialog = await openCompute(block, WITH_MODELS, MAP, 'Recompute');
+  assert.doesNotMatch(dialog.querySelector('#sim-model-note').textContent, /replaces it/);
+  const radio = dialog.querySelector('input[value="dinov2_small"]');
+  radio.checked = true;
+  radio.dispatchEvent(new window.Event('change'));
+  assert.match(dialog.querySelector('#sim-model-note').textContent, /Made with MobileNetV3 small: DINOv2 small replaces it\./);
+});
+
+test('#814: the points are read once per map; polling a running map asks for the state only', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  const asked = await withApi(DONE, async () => { await block.load(); await block.load(); await block.load(); });
+  const maps = asked.filter((a) => a[1].includes('/curation/similarity') && !a[1].includes('/clustering') && !a[1].endsWith('/clusters') && !a[1].endsWith('/requirements'));
+  assert.equal(maps.filter((a) => a[1].endsWith('?points=0')).length, 3);   // the state, every time
+  assert.equal(maps.filter((a) => !a[1].endsWith('?points=0')).length, 1);   // the points, once
+  assert.equal(block.ready(), true);
+
+  const running = { ...DONE, status: 'running', phase: 'map' };   // the old map stays while a new one is computed
+  const during = await withApi(running, async () => { await block.load(); await block.load(); });
+  assert.equal(during.filter((a) => a[1].endsWith('/curation/similarity')).length, 0);
+  assert.match(block.node.textContent, /Building the map/);
+  assert.equal(block.node.querySelectorAll('canvas').length, 1);
+
+  const regrouped = { ...DONE, version: 'v2', points: { ...DONE.points, group: [1, 1, 1] } };   // a new version: read again
+  const after = await withApi(regrouped, () => block.load());
+  assert.equal(after.filter((a) => a[1].endsWith('/curation/similarity')).length, 1);
+});
+
+test('#1289: the map is focusable, its keys pick through the step, and the scope of the step stands out', async () => {
+  const picks = [];
+  let scope = 'cluster:0';
+  const block = similarityBlock({ projectId: 3, scope: () => scope, onScope: (s) => { picks.push(s); scope = s; } });
+  await withApi(DONE, () => block.load());
+  const canvas = block.node.querySelector('canvas');
+  assert.equal(canvas.getAttribute('tabindex'), '0');
+  assert.ok(canvas.closest('.sim-mapbox'));
+  canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  canvas.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.deepEqual(picks, ['cluster:0', 'all']);
+  block.refresh();   // drawing again with the scope of the step does not break without a 2-D context
+});
+
+test('#1403: "Colour by" is in the bar, kept per project; annotated and class read the marks and show a legend', async () => {
+  kept.clear();
+  const ctx = { openWhenDone: new Map(), project: { id: 3, task: 'detection', classes: ['cat', 'dog'], class_colors: { cat: '#aabbcc' } } };
+  const block = similarityBlock({ projectId: 3, ctx });
+  const asked = await withApi(DONE, () => block.load());
+  assert.equal(asked.some((a) => a[1].endsWith('/similarity/marks')), false);   // the clusters need no marks
+  const select = block.node.querySelector('#sim-colour-by');
+  assert.deepEqual([...select.options].map((o) => o.value), ['cluster', 'annotated', 'class']);
+  assert.equal(block.node.querySelector('.map-bar #sim-show-clusters').checked, true);
+  assert.equal(block.node.querySelector('.map-legend').hidden, true);
+  const later = await withApi(DONE, async () => {
+    select.value = 'class';
+    select.dispatchEvent(new window.Event('change'));
+    await until(() => block.node.querySelector('.map-legend li'));
+  });
+  assert.ok(later.some((a) => a[1].endsWith('/similarity/marks')));
+  assert.equal(kept.get('al-map-colour:3'), 'class');
+  assert.deepEqual([...block.node.querySelectorAll('.map-legend li')].map((li) => li.textContent), ['cat', 'dog', 'No class']);
+  assert.equal(block.node.querySelector('.map-legend').hidden, false);
+  const again = similarityBlock({ projectId: 3, ctx });   // remembered: opens coloured by class
+  await withApi(DONE, () => again.load());
+  assert.equal(again.node.querySelector('#sim-colour-by').value, 'class');
+  const regression = similarityBlock({ projectId: 4, ctx: { openWhenDone: new Map(), project: { id: 4, task: 'regression', classes: ['x'] } } });
+  await withApi(DONE, () => regression.load());
+  assert.deepEqual([...regression.node.querySelectorAll('#sim-colour-by option')].map((o) => o.value), ['cluster', 'annotated']);
+  kept.clear();
+});
+
+test('#1404: each cluster shows how much is annotated, and "Lowest coverage" puts the ones without annotation first', async () => {
+  kept.clear();
+  const map = {
+    ...DONE, groups: [{ group: 0, size: 2, typical: 'a' }, { group: 1, size: 3, typical: 'c' }],
+    points: { ids: ['a', 'b', 'c', 'd', 'e'], xy: [[0, 0], [0.1, 0.1], [1, 1], [1, 1.1], [1.1, 1]], group: [0, 0, 1, 1, 1] },
+    stats: [{ group: 0, size: 2, labelled: 2, annotated: 1 }, { group: 1, size: 3, labelled: 0, annotated: 0 }],
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi(map, () => block.load());
+  const rows = () => [...block.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')];
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);   // by size: the largest first
+  assert.equal(rows()[0].querySelector('.sim-row-none').textContent, 'no annotation');
+  assert.equal(rows()[0].querySelector('.sim-cov-pct').textContent, '0%');
+  assert.equal(rows()[1].querySelector('.sim-row-none'), null);
+  assert.equal(rows()[1].querySelector('.sim-cov-pct').textContent, '100%');
+  const select = block.node.querySelector('#sim-order');
+  select.value = 'coverage';
+  select.dispatchEvent(new window.Event('change'));
+  assert.equal(kept.get('al-map-order:3'), 'coverage');
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);   // the one without annotation first
+  const again = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });   // remembered
+  await withApi({ ...map, stats: [{ group: 0, size: 2, labelled: 0, annotated: 0 }, { group: 1, size: 3, labelled: 3, annotated: 1 }] }, () => again.load());
+  assert.equal(again.node.querySelector('#sim-order').value, 'coverage');
+  assert.deepEqual([...again.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')].map((r) => r.dataset.scope), ['cluster:0', 'cluster:1']);
+  kept.clear();
+});
+
+test('#1412: "Most mixed" puts the cluster with two classes in equal parts before the pure one, with its mix icon', async () => {
+  kept.clear();
+  const map = {
+    ...DONE, groups: [{ group: 0, size: 3, typical: 'a' }, { group: 1, size: 2, typical: 'd' }],
+    points: { ids: ['a', 'b', 'c', 'd', 'e'], xy: [[0, 0], [0.1, 0.1], [0, 0.1], [1, 1], [1, 1.1]], group: [0, 0, 0, 1, 1] },
+    stats: [{ group: 0, size: 3, labelled: 3, annotated: 1, bits: 0 }, { group: 1, size: 2, labelled: 2, annotated: 1, bits: 1 }],
+  };
+  const block = similarityBlock({ projectId: 3, ctx: { openWhenDone: new Map() } });
+  await withApi(map, () => block.load());
+  const rows = () => [...block.node.querySelectorAll('.sim-rows')[0].querySelectorAll('.sim-row')];
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:0', 'cluster:1']);   // by size
+  const select = block.node.querySelector('#sim-order');
+  assert.deepEqual([...select.options].map((o) => o.value), ['size', 'coverage', 'mixed']);
+  select.value = 'mixed';
+  select.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(rows().map((r) => r.dataset.scope), ['cluster:1', 'cluster:0']);
+  assert.ok(rows()[0].querySelector('.sim-mix'));
+  assert.equal(rows()[1].querySelector('.sim-mix'), null);
+  kept.clear();
+});
+
+test('#1409: selectIds makes the images of a round the selection, the bar counts the ones the map has, and clearing ends it', async () => {
+  const block = similarityBlock({ projectId: 3 });
+  await withApi(DONE, () => block.load());
+  assert.equal(block.selectIds(['a', 'c', 'zzz']), 2);
+  assert.ok(block.selected());
+  assert.equal(block.node.querySelector('#sim-sel-count').textContent, '2 selected');
+  block.clearSelection();
+  assert.ok(!block.selected());
+  assert.equal(block.selectIds(['zzz']), 0);
+  assert.ok(!block.selected());
+});

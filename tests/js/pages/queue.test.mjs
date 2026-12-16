@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Event: window.Event, CustomEvent: window.CustomEvent, localStorage: window.localStorage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const queue = await import('../../../src/activelabel/web/static/js/pages/queue.js');
+const { HEAVY_KINDS, QUEUE_ROWS, SEEN_KEY, initQueue, loadQueue, queueRows, rowsFromQueue } = queue;
+const { PANEL_OPEN } = await import('../../../src/activelabel/web/static/js/shell/sidebar.js');
+
+setMessages({
+  'job.kind.training': 'Training', 'job.kind.export': 'Model export', 'queue.running': 'Running', 'queue.position': 'Waiting · #{n}',
+  'queue.waiting': 'Waiting', 'queue.cancel': 'Cancel', 'queue.no_cancel': 'Cannot be cancelled',
+}, 'en');
+
+/** Calls fn with the API answering from `answers` by path (a missing path is a 404). */
+async function withApi(answers, fn) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = answers[url.split('?')[0]];
+    return { ok: body !== undefined, status: body !== undefined ? 200 : 404, text: async () => JSON.stringify(body ?? { detail: 'Not Found' }) };
+  };
+  try {
+    return await fn();
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test('the queue shows the heavy kinds of work only', () => {
+  assert.deepEqual(HEAVY_KINDS, ['training', 'preannotate', 'analyze', 'export', 'box_masks']);
+});
+
+test('from the global queue: its positions, and Cancel through the one cancel route of every job', () => {
+  const rows = rowsFromQueue({ items: [
+    { id: 'q2', project_id: 1, project_name: 'A', kind: 'training', status: 'queued', position: 1 },
+    { id: 'q1', project_id: 1, project_name: 'A', kind: 'export', status: 'running', done: 1, total: 2 },
+    { id: 'q0', project_id: 1, kind: 'import_folder', status: 'running' },
+  ] });
+  assert.deepEqual(rows.map((r) => [r.id, r.position, r.cancel]), [['q1', null, '/jobs/q1/cancel'], ['q2', 1, '/jobs/q2/cancel']]);
+});
+
+test('loadQueue reads the global queue only (no fallback to the activity lists)', async () => {
+  const rows = await withApi({ '/api/queue': { items: [{ id: 'q', project_id: 1, kind: 'training', status: 'running' }] } }, loadQueue);
+  assert.deepEqual(rows.map((r) => [r.id, r.cancel]), [['q', '/jobs/q/cancel']]);
+  await assert.rejects(withApi({ '/api/projects': [{ id: 7, name: 'P' }] }, loadQueue), (err) => err.status === 404);
+});
+
+/** Waits (a few ms at a time, up to about a second) until `ok()` is true. */
+async function until(ok) {
+  for (let i = 0; i < 200 && !ok(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  return ok();
+}
+
+test('#860: the button pulses while a job runs, not while the work only waits', async () => {
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button><span id="side-activity-count" hidden></span>';
+  const button = document.getElementById('queue-toggle');
+  let snapshot = { items: [{ id: 'q1', project_id: 1, kind: 'training', status: 'running' }] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(snapshot) });
+  const panel = initQueue();
+  try {
+    assert.ok(await until(() => button.classList.contains('is-running')));
+    assert.equal(button.querySelector('.queue-count').hidden, false);
+    snapshot = { items: [{ id: 'q2', project_id: 1, kind: 'training', status: 'queued', position: 1 }] };
+    let opened = null;
+    document.addEventListener(PANEL_OPEN, (e) => { opened = e.detail.panel; }, { once: true });
+    panel.open();
+    assert.equal(opened, 'queue');   // the drawer hears it and closes, so the two never overlap
+    assert.ok(await until(() => !button.classList.contains('is-running')));
+    assert.equal(button.querySelector('.queue-count').textContent, '1');
+    assert.equal(document.getElementById('side-activity-count').textContent, '1');   // the Activity link of the sidebar says it too
+    panel.close(true);
+    assert.equal(button.getAttribute('aria-expanded'), 'false');
+  } finally {
+    panel.stop();
+    globalThis.fetch = real;
+  }
+});
+
+test('#862: each read of the queue is sent to the page and kept for a screen that listens later', async () => {
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button><span id="side-activity-count" hidden></span>';
+  let snapshot = { items: [] };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify(snapshot) });
+  const heard = [];
+  const listen = (e) => heard.push(e.detail.rows.map((r) => r.id));
+  document.addEventListener(QUEUE_ROWS, listen);
+  const panel = initQueue();
+  try {
+    assert.ok(await until(() => heard.length === 1));
+    assert.deepEqual(heard[0], []);
+    assert.deepEqual(queueRows(), []);
+    /* a job that starts after an empty read comes with the next one */
+    snapshot = { items: [{ id: 'q9', project_id: 1, kind: 'export', status: 'running' }] };
+    panel.open();
+    assert.ok(await until(() => heard.length >= 2 && heard[heard.length - 1][0] === 'q9'));
+    assert.deepEqual(queueRows().map((r) => r.id), ['q9']);
+    panel.close(false);
+  } finally {
+    panel.stop();
+    document.removeEventListener(QUEUE_ROWS, listen);
+    globalThis.fetch = real;
+  }
+});
+
+test('#867: clockText reads minutes and seconds, and hours from an hour on', () => {
+  assert.equal(queue.clockText(0), '0:00');
+  assert.equal(queue.clockText(65.9), '1:05');
+  assert.equal(queue.clockText(3729), '1:02:09');
+  assert.equal(queue.clockText(-3), '0:00');
+});
+
+test('#867: the queue keeps the times the scheduler gives', () => {
+  const rows = rowsFromQueue({ items: [{ id: 'a', kind: 'training', status: 'running', started: 's', eta_seconds: 5, wait_seconds: null }] });
+  assert.deepEqual([rows[0].started, rows[0].eta_seconds, rows[0].wait_seconds], ['s', 5, null]);
+});
+
+test('#868: a queue that could not be read says so, not "nothing running"', async () => {
+  setMessages({ 'queue.failed': 'Could not read the queue.', 'queue.nothing': 'Nothing running.' }, 'en');
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button><span id="side-activity-count" hidden></span>';
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  const panel = initQueue();
+  try {
+    panel.open();
+    assert.ok(await until(() => document.querySelector('.act-menu-note')?.textContent === 'Could not read the queue.'));
+    panel.close(false);
+  } finally {
+    panel.stop();
+    globalThis.fetch = real;
+  }
+});
+
+/** A fetch that answers the queue from `queue()` and the history from `history()`. */
+function fakeFetch(queue, history) {
+  return async (url) => {
+    const body = url.startsWith('/api/queue') ? queue() : history(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+}
+
+test('#1389: a failure after the last opening puts a dot on the button, and opening the popover clears it', async () => {
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button>';
+  localStorage.setItem(SEEN_KEY, '2026-12-01T00:00:00+00:00');
+  const real = globalThis.fetch;
+  const urls = [];
+  globalThis.fetch = fakeFetch(() => ({ items: [] }), (url) => {
+    urls.push(url);
+    return { items: [{ id: 'j1', type: 'map', status: 'failed', when: '2026-12-10T10:00:00+00:00', project_id: 1, project_name: 'Cats' }] };
+  });
+  const panel = initQueue();
+  try {
+    assert.ok(await until(() => document.querySelector('.queue-alert') && !document.querySelector('.queue-alert').hidden));
+    assert.ok(urls.some((u) => u.includes('status=failed')));
+    panel.open();
+    assert.equal(document.querySelector('.queue-alert').hidden, true);
+    assert.notEqual(localStorage.getItem(SEEN_KEY), '2026-12-01T00:00:00+00:00');
+    assert.ok(await until(() => document.querySelector('.act-menu-foot')));
+    assert.equal(document.querySelector('.act-menu-foot').getAttribute('href'), '/activity');
+    panel.close(false);
+  } finally {
+    panel.stop();
+    globalThis.fetch = real;
+  }
+});
+
+test('#1389: a failure older than the last opening leaves the button without a dot', async () => {
+  document.body.innerHTML = '<button type="button" id="queue-toggle" aria-expanded="false"></button>';
+  localStorage.setItem(SEEN_KEY, '2026-12-12T00:00:00+00:00');
+  const real = globalThis.fetch;
+  let history = 0;
+  globalThis.fetch = fakeFetch(() => ({ items: [] }), () => { history += 1; return { items: [{ id: 'j1', type: 'map', status: 'failed', when: '2026-12-10T10:00:00+00:00' }] }; });
+  const panel = initQueue();
+  try {
+    assert.ok(await until(() => history > 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(document.querySelector('.queue-alert').hidden, true);
+  } finally {
+    panel.stop();
+    globalThis.fetch = real;
+  }
+});

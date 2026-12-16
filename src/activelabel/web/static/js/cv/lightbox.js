@@ -3,7 +3,7 @@
  * facts, the zoom and the actions of the step that opened it (Edit in FiftyOne, Show similar, Exclude / Include,
  * Open in annotator). */
 import { shown, score } from './grid.js';
-import { annotatorPath } from './annotator_queue.js';
+import { annotatorPath } from './annotator/annotator_queue.js';
 import { breakableName, issueTag } from './names.js';
 import { followImage, mountAnnotations } from './viewer_labels.js';
 import { MAX_ZOOM, ZOOM_STEP, zoomable } from './zoom.js';

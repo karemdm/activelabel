@@ -2,7 +2,7 @@
 /* The "History" tab of the Activity page (#1387): the finished trainings, versions and jobs of every project
  * (GET /api/activity/history), newest first, with the filters Project, Type, Period and Status, 50 at a time
  * ("Load more") and a drawer with the details of a row. */
-import { clockText } from '../cv/queue.js';
+import { clockText } from './queue.js';
 import { api } from '../shell/api.js';
 import { dataTable } from '../shell/data_table.js';
 import { menuButton } from '../shell/dialogs.js';

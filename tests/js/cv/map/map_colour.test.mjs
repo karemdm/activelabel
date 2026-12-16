@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Element: window.Element, HTMLElement: window.HTMLElement, localStorage: window.localStorage, location: window.location })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { ANNOTATED, QUIET, colourControl, legendBox, legendOf, marksOf, modesFor, paintOf, readClusters, readMode, rememberClusters, rememberMode } = await import('../../../../src/activelabel/web/static/js/cv/map/map_colour.js');
+
+setMessages({
+  'sim.colour_by': 'Colour by', 'sim.colour.cluster': 'Cluster', 'sim.colour.annotated': 'Annotated × not', 'sim.colour.class': 'Class', 'sim.show_clusters': 'Show clusters',
+  'sim.legend': 'Legend', 'sim.legend.annotated': 'Annotated', 'sim.legend.not_annotated': 'Not annotated', 'sim.legend.no_class': 'No class',
+}, 'en');
+
+const PROJECT = { classes: ['cat', 'dog', 'bird'], class_colors: { cat: '#aabbcc', dog: 'cat-5' } };
+const POINTS = { ids: ['a', 'b', 'c', 'd'] };
+const MARKS = marksOf({ annotated: ['a', 'b', 'c'], classes: { cat: ['a'], dog: ['b', 'c'] } });
+
+test('a regression project has no class mode; the mode and the outline switch are kept for each project', () => {
+  assert.deepEqual(modesFor('detection'), ['cluster', 'annotated', 'class']);
+  assert.deepEqual(modesFor('regression'), ['cluster', 'annotated']);
+  localStorage.clear();
+  assert.equal(readMode(1, 'detection'), 'cluster');
+  rememberMode(1, 'class');
+  assert.equal(readMode(1, 'detection'), 'class');
+  assert.equal(readMode(2, 'detection'), 'cluster');   // another project
+  assert.equal(readMode(1, 'regression'), 'cluster');   // a mode the project does not have
+  assert.equal(readClusters(1), true);
+  rememberClusters(1, false);
+  assert.equal(readClusters(1), false);
+  assert.equal(readClusters(2), true);
+});
+
+test('annotated: the three annotated dots stand out, the rest are quiet', () => {
+  const { colour, quiet } = paintOf('annotated', POINTS, MARKS, PROJECT);
+  assert.deepEqual(colour, [ANNOTATED, ANNOTATED, ANNOTATED, QUIET]);
+  assert.equal(quiet, QUIET);
+  assert.deepEqual(paintOf('annotated', POINTS, null, PROJECT).colour, [QUIET, QUIET, QUIET, QUIET]);   // marks still being read
+});
+
+test('class: a dot has the colour the project gave its class (the dark variant), no class is quiet; clusters need none', () => {
+  const { colour } = paintOf('class', POINTS, MARKS, PROJECT);
+  assert.deepEqual(colour, ['#aabbcc', 'var(--cat-5-dark)', 'var(--cat-5-dark)', QUIET]);
+  assert.deepEqual(paintOf('cluster', POINTS, MARKS, PROJECT), { colour: null, quiet: null });
+});
+
+test('the legend lists what the map shows: two colours, or the classes in use and "No class"', () => {
+  assert.deepEqual(legendOf('annotated', MARKS, PROJECT).map((e) => e.label), ['Annotated', 'Not annotated']);
+  assert.deepEqual(legendOf('class', MARKS, PROJECT).map((e) => [e.label, e.colour]), [['cat', '#aabbcc'], ['dog', 'var(--cat-5-dark)'], ['No class', QUIET]]);
+  assert.deepEqual(legendOf('cluster', MARKS, PROJECT), []);
+  const many = { classes: Array.from({ length: 13 }, (_, i) => `c${i}`) };
+  const all = marksOf({ classes: { c12: ['x'] } });
+  assert.equal(legendOf('class', all, many)[0].dashed, true);   // the 13th class is dashed
+  const box = legendBox(legendOf('class', MARKS, PROJECT));
+  assert.equal(box.hidden, false);
+  assert.equal(box.querySelectorAll('li').length, 3);
+  assert.equal(legendBox([]).hidden, true);
+});
+
+test('the controls offer the modes and tell what was chosen', () => {
+  const seen = [];
+  const node = colourControl({ mode: 'annotated', modes: ['cluster', 'annotated', 'class'], clusters: true, onMode: (m) => seen.push(m), onClusters: (on) => seen.push(on) });
+  document.body.replaceChildren(node);
+  const select = /** @type {HTMLSelectElement} */ (node.querySelector('#sim-colour-by'));
+  assert.deepEqual([...select.options].map((o) => o.textContent), ['Cluster', 'Annotated × not', 'Class']);
+  assert.equal(select.value, 'annotated');
+  assert.equal(node.querySelector('label span').textContent, 'Colour by');
+  select.value = 'class';
+  select.dispatchEvent(new window.Event('change'));
+  const box = /** @type {HTMLInputElement} */ (node.querySelector('#sim-show-clusters'));
+  assert.equal(box.checked, true);
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  assert.deepEqual(seen, ['class', false]);
+});

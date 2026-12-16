@@ -3,11 +3,11 @@
  * images a model labelled and nobody reviewed, with the same canvas, queue, class picker and saving as the labelling
  * screen. A person accepts (the label loses its `model` and `score` and becomes ground truth), rejects, changes the
  * class, moves the threshold, or accepts every prediction above a score in one step. Each decision is saved through
- * PUT .../labels with the revision read (cv/annotator_session.js), so the image changes and stops being "not
+ * PUT .../labels with the revision read (cv/annotator/annotator_session.js), so the image changes and stops being "not
  * reviewed"; nothing is sent to CVAT. A box can also be selected, moved, resized and nudged before the decision
- * (cv/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. In a keypoints project the poses are
- * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/shapes/point_editor.js, #1425); the
- * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/shapes/polygon_editor.js, #1426). main.js starts it when the address
+ * (cv/annotator/shapes/shape_editor.js, #1423); it stays a prediction until it is accepted. In a keypoints project the poses are
+ * drawn and edited the same way (a point selected, moved, nudged, hidden: cv/annotator/shapes/point_editor.js, #1425); the
+ * polygons of a segmentation project too (a polygon or a vertex moved, vertices added or deleted: cv/annotator/shapes/polygon_editor.js, #1426). main.js starts it when the address
  * has `mode=review`. */
 import { api } from '../shell/api.js';
 import { confirmDialog, openModal } from '../shell/dialogs.js';
@@ -15,18 +15,18 @@ import { el, fill } from '../shell/dom.js';
 import { createHotkeys } from '../shell/hotkeys.js';
 import { t, tn } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';
-import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
-import { createLabelCanvas } from '../cv/label_canvas.js';
-import { queueScope, scopeChoices, stepTo, withImage, withScope } from '../cv/annotator_queue.js';
-import { createSession } from '../cv/annotator_session.js';
-import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator_view.js';
-import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/review_queue.js';
-import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/review_view.js';
-import { createPointEditor } from '../cv/shapes/point_editor.js';
-import { createPolygonEditor } from '../cv/shapes/polygon_editor.js';
+import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
+import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
+import { queueScope, scopeChoices, stepTo, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { createSession } from '../cv/annotator/annotator_session.js';
+import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, topBar } from '../cv/annotator/annotator_view.js';
+import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes, predictionsOf, readThreshold, rejectLabels, REVIEW_FILTERS, reviewPath, rowsOf, THRESHOLD_KEY, withMode } from '../cv/annotator/review_queue.js';
+import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
+import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
+import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { segModeOf } from '../cv/seg_mode.js';
-import { createShapeEditor } from '../cv/shapes/shape_editor.js';
-import { followSelection } from '../cv/shapes/tools.js';
+import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
+import { followSelection } from '../cv/annotator/shapes/tools.js';
 import { loadTasks, message, scopeName } from './annotator.js';
 
 /** The project types the review draws: a class per image, boxes, polygons, or poses. */
@@ -48,7 +48,7 @@ function editorOf(project, editor) {
  * Asks for the queue of the review.
  * @param {number} projectId The project.
  * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
- * @returns {Promise<{items: import('../cv/review_queue.js').ReviewItem[], models: string[], classes: string[], task: string}>} The answer.
+ * @returns {Promise<{items: import('../cv/annotator/review_queue.js').ReviewItem[], models: string[], classes: string[], task: string}>} The answer.
  */
 export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId, scope));
 
@@ -58,7 +58,7 @@ export const loadReview = (projectId, scope) => api('GET', reviewPath(projectId,
  * @param {import('../shell/types.js').Project} project The project.
  * @param {Awaited<ReturnType<typeof loadReview>>} review The queue.
  * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
- * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
+ * @param {import('../cv/annotator/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */

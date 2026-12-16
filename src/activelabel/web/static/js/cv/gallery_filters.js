@@ -4,9 +4,9 @@
  * The groups combine with AND and the values inside a group with OR, as the server reads them. The parts of a dataset
  * version (train, validation, test or the folds) are one more group, when the project has a version; the clusters of
  * the similarity map another (one at a time, #1288), when the project has a map. */
-import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName, scopeQuery, scopeSwatch } from './cluster_scope.js';
+import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName, scopeQuery, scopeSwatch } from './map/cluster_scope.js';
 import { nameSearch } from './gallery_search.js';
-import { groupColour } from './map_canvas.js';
+import { groupColour } from './map/map_canvas.js';
 import { partName } from './names.js';
 import { classColour } from './class_colors.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -68,7 +68,7 @@ export function filterQuery(f) {
 /**
  * The chips of the filters in use, in the order of the panel.
  * @param {ReturnType<typeof noFilters>} f The filters in use.
- * @param {import('./cluster_scope.js').ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).
+ * @param {import('./map/cluster_scope.js').ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).
  * @returns {{group: string, value: string, label: string}[]} One chip per value.
  */
 export function activeChips(f, info = null) {
@@ -174,7 +174,7 @@ function splitGroup(s) {
  * The group of the clusters of the similarity map (#1288): one picked at a time, every image first, with the sizes on
  * the map; the list scrolls when the clusters are many.
  * @param {{scope: string}} f The filters in use.
- * @param {import('./cluster_scope.js').ScopeInfo} info The sizes on the map.
+ * @param {import('./map/cluster_scope.js').ScopeInfo} info The sizes on the map.
  * @param {(scope: string) => void} choose Picks a scope (the gallery reloads).
  * @returns {HTMLElement} The group.
  */
@@ -214,7 +214,7 @@ function group(id, title, inUse, clear, options) {
  *   the project and the colour each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, and the
  *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
  * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
- *   setFacets: (facets: *, total: number) => void, setMap: (info: import('./cluster_scope.js').ScopeInfo|null) => void,
+ *   setFacets: (facets: *, total: number) => void, setMap: (info: import('./map/cluster_scope.js').ScopeInfo|null) => void,
  *   clear: () => void, redraw: () => void}} The filters (`setMap` with the sizes on the similarity map, null without
  *   one: a cluster the map no longer has is dropped and the grid reloads).
  */

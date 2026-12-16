@@ -2,11 +2,11 @@
 /* The full-screen annotator of a classification, detection, segmentation or keypoints project (#1419, #1423, #1425, #1426), at
  * /projects/{id}/annotate?task=&job=: the queue on the left, the image on the layered canvas (zoom and pan), the
  * classes on the right. In classification a number key (or a click on a class) gives the image its class, saved at
- * once through PUT .../labels with the revision read (cv/annotator_session.js), and by default goes on to the next
+ * once through PUT .../labels with the revision read (cv/annotator/annotator_session.js), and by default goes on to the next
  * image. In detection the boxes are edited on the canvas (cv/shapes: select, move, resize, nudge, delete) and a class
  * picked goes to the selected box; each change is saved the same way. In keypoints the poses are edited on the canvas
- * the same way (cv/shapes/point_editor.js: select and move a point, hide it, place the missing points in order); in segmentation the polygons are edited on the canvas
- * (cv/shapes/polygon_editor.js: move a polygon or a vertex, add and delete vertices, draw a new polygon). The progress comes from the labels of the
+ * the same way (cv/annotator/shapes/point_editor.js: select and move a point, hide it, place the missing points in order); in segmentation the polygons are edited on the canvas
+ * (cv/annotator/shapes/polygon_editor.js: move a polygon or a vertex, add and delete vertices, draw a new polygon). The progress comes from the labels of the
  * queue every time. Nothing is sent to CVAT here; the top bar only says how
  * many images changed here are not sent yet. main.js starts it on the page templates/annotate.html. */
 import { api } from '../shell/api.js';
@@ -16,19 +16,19 @@ import { createHotkeys, digitBindings } from '../shell/hotkeys.js';
 import { t } from '../shell/i18n.js';
 import { loadFeatures } from '../shell/features.js';
 import { toastError } from '../shell/toast.js';
-import { createClassPicker, readRecent, rememberClass } from '../cv/class_picker.js';
-import { createLabelCanvas } from '../cv/label_canvas.js';
-import { ANNOTATOR_TYPES, classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator_queue.js';
-import { fiftyoneItems } from '../cv/annotator_fiftyone.js';
-import { neighbourItems } from '../cv/annotator_neighbours.js';
-import { createSession } from '../cv/annotator_session.js';
-import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator_view.js';
-import { createPointEditor } from '../cv/shapes/point_editor.js';
-import { reviewPath, withMode } from '../cv/review_queue.js';
-import { createPolygonEditor } from '../cv/shapes/polygon_editor.js';
+import { createClassPicker, readRecent, rememberClass } from '../cv/annotator/class_picker.js';
+import { createLabelCanvas } from '../cv/annotator/label_canvas.js';
+import { ANNOTATOR_TYPES, classCounts, classLabels, classOf, confirmedClasses, listPath, PAGE, progressOf, queueScope, scopeChoices, stepTo, visibleRows, withImage, withScope } from '../cv/annotator/annotator_queue.js';
+import { fiftyoneItems } from '../cv/annotator/annotator_fiftyone.js';
+import { neighbourItems } from '../cv/annotator/annotator_neighbours.js';
+import { createSession } from '../cv/annotator/annotator_session.js';
+import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, topBar } from '../cv/annotator/annotator_view.js';
+import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
+import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
+import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
 import { segModeOf } from '../cv/seg_mode.js';
-import { createShapeEditor } from '../cv/shapes/shape_editor.js';
-import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/shapes/tools.js';
+import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
+import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 
 /** The project types the screen labels: a class per image, boxes, polygons, or poses. */
 export const TYPES = ANNOTATOR_TYPES;
@@ -40,7 +40,7 @@ export const ADVANCE_KEY = 'al-annotator-advance';
  * Every image of the queue, page by page.
  * @param {number} projectId The project.
  * @param {{task: number|null, job: number|null, round?: number|null}} scope The queue.
- * @returns {Promise<import('../cv/annotator_queue.js').QueueItem[]>} The images, in queue order.
+ * @returns {Promise<import('../cv/annotator/annotator_queue.js').QueueItem[]>} The images, in queue order.
  */
 export async function loadQueue(projectId, scope) {
   const items = [];
@@ -55,7 +55,7 @@ export async function loadQueue(projectId, scope) {
  * The tasks of the project with their jobs, for the scope selector (CVAT is not asked); none when they cannot be read,
  * so the selector then offers the queue now only.
  * @param {number} projectId The project.
- * @returns {Promise<import('../cv/annotator_queue.js').ScopeTask[]>} The tasks.
+ * @returns {Promise<import('../cv/annotator/annotator_queue.js').ScopeTask[]>} The tasks.
  */
 export async function loadTasks(projectId) {
   try {
@@ -92,9 +92,9 @@ export function message(root, text, back) {
  * Builds the screen and its state once the project and the queue are read.
  * @param {HTMLElement} root The page root.
  * @param {{id: number, name: string, classes: string[], class_colors?: Record<string, string>, task: string}} project The project.
- * @param {import('../cv/annotator_queue.js').QueueItem[]} items The queue.
+ * @param {import('../cv/annotator/annotator_queue.js').QueueItem[]} items The queue.
  * @param {{task: number|null, job: number|null, round?: number|null, image: string|null}} scope The queue asked for.
- * @param {import('../cv/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
+ * @param {import('../cv/annotator/annotator_queue.js').ScopeTask[]} tasks The tasks of the project (the selector's queues).
  * @param {string} back Where "Back" goes.
  * @returns {object} The state of the screen.
  */

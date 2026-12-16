@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+const images = [];
+class FakeImage {
+  constructor() {
+    this.listeners = {};
+    images.push(this);
+  }
+  addEventListener(name, fn) {
+    this.listeners[name] = fn;
+  }
+}
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node, Image: FakeImage })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { createLabelCanvas, LAYERS } = await import('../../../../src/activelabel/web/static/js/cv/annotator/label_canvas.js');
+
+/** A canvas in the page whose panel measures 800 x 600. */
+function make(options) {
+  const canvas = createLabelCanvas(options);
+  document.body.append(canvas.element);
+  canvas.element.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600 });
+  return canvas;
+}
+const wheel = (canvas, deltaY, x = 400, y = 300) => {
+  const event = new window.WheelEvent('wheel', { deltaY, clientX: x, clientY: y, cancelable: true, bubbles: true });
+  canvas.element.dispatchEvent(event);
+  return event;
+};
+const pointer = (canvas, type, id, x, y) => {
+  const event = new window.MouseEvent(type, { clientX: x, clientY: y, bubbles: true });
+  Object.assign(event, { pointerId: id, pointerType: 'mouse' });
+  canvas.element.dispatchEvent(event);
+};
+const IMAGE = { thumb: 't.jpg', src: 'o.jpg', alt: 'a', width: 400, height: 600 };
+
+test('#1418: the stack has the six layers, bottom to top, and the image is in the first', () => {
+  const canvas = make();
+  assert.deepEqual([...canvas.element.querySelectorAll('.canvas-layer')].map((n) => n.dataset.layer), LAYERS);
+  assert.ok(canvas.layer('image').querySelector('img'));
+  assert.equal(canvas.layer('handles').dataset.layer, 'handles');
+  assert.equal(canvas.layer('nope'), undefined);
+});
+
+test('#1418: showing an image fits the frame to its ratio and shows the thumbnail before the original', () => {
+  const canvas = make();
+  canvas.show(IMAGE);
+  const frame = canvas.element.querySelector('.canvas-frame');
+  assert.equal(frame.style.inlineSize, '400px');
+  assert.equal(frame.style.insetInlineStart, '200px');
+  const img = canvas.element.querySelector('img');
+  assert.equal(img.getAttribute('src'), 't.jpg');
+  images.at(-1).listeners.load();
+  assert.equal(img.getAttribute('src'), 'o.jpg');
+  assert.equal(img.classList.contains('is-loading'), false);
+});
+
+test('#1418: a late original of a previous image is ignored, and a failure is reported once', () => {
+  let failed = 0;
+  const canvas = make({ onFail: () => { failed += 1; } });
+  canvas.show(IMAGE);
+  const first = images.at(-1);
+  canvas.show({ ...IMAGE, src: 'p.jpg' });
+  first.listeners.load();
+  first.listeners.error();
+  assert.equal(canvas.element.querySelector('img').getAttribute('src'), 't.jpg');
+  assert.equal(failed, 0);
+  images.at(-1).listeners.error();
+  assert.equal(failed, 1);
+});
+
+test('#1418: the wheel zooms towards the pointer, tells the caller and stops the page from scrolling', () => {
+  const zooms = [];
+  const canvas = make({ onZoom: (z) => zooms.push(z) });
+  const event = wheel(canvas, -400, 600, 150);
+  assert.equal(event.defaultPrevented, true);
+  assert.ok(canvas.zoom() > 1);
+  assert.ok(zooms.at(-1) > 1);
+  assert.match(canvas.element.querySelector('.canvas-stage').style.transform, /scale\(/);
+  assert.equal(canvas.element.classList.contains('is-zoomed'), true);
+  wheel(canvas, 100000);
+  assert.equal(canvas.zoom(), 1);
+});
+
+test('#1418: the buttons zoom in and out, and fit goes back to 1', () => {
+  const canvas = make();
+  canvas.zoomBy(1);
+  canvas.zoomBy(1);
+  assert.ok(canvas.zoom() > 1.9);
+  canvas.zoomBy(-1);
+  assert.ok(canvas.zoom() < 1.5);
+  canvas.fit();
+  assert.equal(canvas.zoom(), 1);
+  assert.equal(canvas.element.classList.contains('is-zoomed'), false);
+});
+
+test('#1418: a double click zooms in from fit and goes back to fit when zoomed', () => {
+  const canvas = make();
+  const click = () => canvas.element.dispatchEvent(new window.MouseEvent('dblclick', { clientX: 100, clientY: 100, bubbles: true }));
+  click();
+  assert.equal(canvas.zoom(), 2.5);
+  click();
+  assert.equal(canvas.zoom(), 1);
+});
+
+test('#1418: dragging pans a zoomed image and does nothing at fit', () => {
+  const canvas = make();
+  const stage = canvas.element.querySelector('.canvas-stage');
+  const fitted = stage.style.transform;
+  pointer(canvas, 'pointerdown', 1, 300, 300);
+  pointer(canvas, 'pointermove', 1, 350, 330);
+  pointer(canvas, 'pointerup', 1, 350, 330);
+  assert.equal(stage.style.transform, fitted);
+  canvas.zoomBy(1);
+  canvas.zoomBy(1);
+  const before = stage.style.transform;
+  pointer(canvas, 'pointerdown', 1, 300, 300);
+  pointer(canvas, 'pointermove', 1, 280, 290);
+  pointer(canvas, 'pointerup', 1, 280, 290);
+  assert.notEqual(stage.style.transform, before);
+});
+
+test('#1418: two fingers pinch to zoom', () => {
+  const canvas = make();
+  pointer(canvas, 'pointerdown', 1, 300, 300);
+  pointer(canvas, 'pointerdown', 2, 500, 300);
+  pointer(canvas, 'pointermove', 2, 700, 300);
+  assert.ok(canvas.zoom() > 1.5);
+  pointer(canvas, 'pointerup', 2, 700, 300);
+  pointer(canvas, 'pointerup', 1, 300, 300);
+});
+
+test('#1418: clear takes the image away and goes back to fit', () => {
+  const canvas = make();
+  canvas.show(IMAGE);
+  canvas.zoomBy(1);
+  canvas.clear();
+  assert.equal(canvas.zoom(), 1);
+  assert.equal(canvas.element.querySelector('img').hasAttribute('src'), false);
+});

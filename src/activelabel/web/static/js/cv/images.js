@@ -1,9 +1,9 @@
 // @ts-check
 /* Step 1, Images: the gallery and the tasks and jobs of the project. The New task dialog (files and videos) is in
  * new_task.js, and what opens in CVAT or FiftyOne in task_open.js. */
-import { ANNOTATOR_TYPES, annotatorPath } from './annotator_queue.js';
-import { scopeInfo } from './cluster_scope.js';
-import { loadDrawn } from './map_groups.js';
+import { ANNOTATOR_TYPES, annotatorPath } from './annotator/annotator_queue.js';
+import { scopeInfo } from './map/cluster_scope.js';
+import { loadDrawn } from './map/map_groups.js';
 import { bulkClassBar } from './bulk_class.js';
 import { exploreCard } from './explore_card.js';
 import { galleryFilters } from './gallery_filters.js';

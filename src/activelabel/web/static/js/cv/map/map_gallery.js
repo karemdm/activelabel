@@ -1,0 +1,334 @@
+// @ts-check
+/* The gallery over the similarity map (#1408, #1416): the images of a cluster, a drawn group or a selection as tiles, all of
+ * them marked at first. Space unmarks (or marks again) the tile in focus, `[` and `]` go to the previous and next
+ * cluster, Esc closes it, and what the footer does (the class of a classification project, Tag, Exclude) is done on the
+ * marked images only. It is an overlay
+ * over the body of the step, under its tabs, so the sidebar and the breadcrumb stay; on a phone it takes the whole
+ * screen. Any part of the page opens it with `openMapGallery`. */
+import { bulkClassBar } from '../bulk_class.js';
+import { gridScope } from './map_task.js';
+import { neighbour } from '../grid.js';
+import { tagDialog } from './map_actions.js';
+import { api } from '../../shell/api.js';
+import { confirmDialog } from '../../shell/dialogs.js';
+import { el, fill, icon } from '../../shell/dom.js';
+import { num, t, tn } from '../../shell/i18n.js';
+import { toast, toastError } from '../../shell/toast.js';
+
+/** The sizes of a tile (px), by density: compact, medium, large. */
+export const DENSITIES = [96, 140, 200];
+const DENSITY_KEY = 'al-map-gallery-density';
+const TOPBAR = 52;
+const INFO_CHUNK = 200;
+
+/**
+ * @typedef {{projectId: number, ids: string[], title: string, host?: HTMLElement|null, below?: HTMLElement|null,
+ *   step?: ((direction: number) => Promise<{ids: string[], title: string}|null>)|null, onChange?: () => void, onAnnotate?: ((ids: string[]) => void)|null,
+ *   bulk?: {project: () => {task: string, classes: string[]}|null, changed: () => void}|null}} GalleryOptions
+ *   What the gallery needs: the project, the images and the name shown in the header, the element the overlay covers
+ *   (the body of the step) and the one it starts under (its tabs), how to move to the next (+1) or previous (-1)
+ *   cluster (none: the arrows are off), what runs after images were excluded, what "Annotate N" does with the marked ones (none: no button) and, for a project that gives it (a
+ *   classification one), the class bar of the footer (`project`: the project now; `changed`: runs after labels changed).
+ * @typedef {{node: HTMLElement, close: () => void, marked: () => string[], items: () => {id: string}[],
+ *   unmark: (ids: string[]) => void, show: (ids: string[], title: string) => void}} GalleryApi
+ *   What the caller can do with an open gallery: its element, close it, the ids marked now, the images it shows, and
+ *   show other images.
+ */
+
+/** The gallery open now (one at a time: opening another replaces it). */
+let current = null;
+
+/**
+ * The ids of the images of a scope of the map, as the gallery of the step shows them.
+ * @param {number} projectId The project.
+ * @param {string} scope The scope (a cluster, the images without one or a drawn group).
+ * @param {number|null} [task] The task whose images count, or null for every image.
+ * @returns {Promise<string[]>} The ids of the active images, in the order of the list.
+ */
+export async function scopeImageIds(projectId, scope, task = null) {
+  const q = gridScope(scope, task);
+  const params = new URLSearchParams({ status: 'active', offset: '0', limit: '1', ids_only: 'true' });
+  if (q.group != null) params.set('group', String(q.group));
+  if (q.drawn) params.set('drawn', q.drawn);
+  if (q.task != null) params.set('task', String(q.task));
+  const data = await api('GET', `/projects/${projectId}/images?${params}`);
+  return data.ids || [];
+}
+
+/**
+ * What the header says about the marks.
+ * @param {string} title The name of the cluster or selection ("Cluster 3").
+ * @param {number} marked How many images are marked.
+ * @param {number} total How many the gallery shows.
+ * @returns {string} "Cluster 3 · 24 of 24 marked".
+ */
+export function headText(title, marked, total) {
+  return `${title} · ${tn('mgal.marked', total, { marked: num(marked), total: num(total) })}`;
+}
+
+/**
+ * The place of the overlay: over the step, under the tabs; on a phone the whole screen (the style sheet decides).
+ * @param {HTMLElement|null|undefined} host The body of the step.
+ * @param {HTMLElement|null|undefined} below The tabs, under which it starts.
+ * @returns {{top: number, left: number, right: number}} Pixels from the top, the left and the right edge of the window.
+ */
+export function placeOf(host, below) {
+  const wide = window.innerWidth || document.documentElement.clientWidth;
+  const box = host ? host.getBoundingClientRect() : null;
+  const top = below ? below.getBoundingClientRect().bottom : box ? box.top : TOPBAR;
+  return { top: Math.max(TOPBAR, Math.round(top)), left: box ? Math.max(0, Math.round(box.left)) : 0, right: box ? Math.max(0, Math.round(wide - box.right)) : 0 };
+}
+
+/**
+ * Opens the gallery.
+ * @param {GalleryOptions} o See {@link GalleryOptions}.
+ * @returns {GalleryApi} The gallery.
+ */
+export function openMapGallery(o) {
+  if (current) current.close();
+  const g = {
+    o, ids: [...o.ids], title: o.title, marked: new Set(o.ids), at: 0, tiles: new Map(),
+    density: savedDensity(), opener: document.activeElement, token: 0,
+    head: el('h2', { id: 'mgal-title', class: 'mgal-title', 'aria-live': 'polite' }),
+    grid: el('div', { class: 'mgal-grid', role: 'group', 'aria-labelledby': 'mgal-title' }),
+    empty: el('p', { class: 'mgal-empty muted', hidden: true }, t('mgal.empty')),
+    /** @type {Record<string, HTMLButtonElement>} */ buttons: {},
+    info: /** @type {object[]} */ ([]), infoToken: 0, bulk: null,
+  };
+  g.bulk = o.bulk ? classBar(g) : null;
+  g.node = el('section', { class: 'map-gallery', id: 'map-gallery', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mgal-title' },
+    header(g), el('div', { class: 'mgal-body' }, g.grid, g.empty), g.bulk ? g.bulk.notice : null, footer(g));
+  g.node.addEventListener('keydown', (e) => keydown(g, e));
+  g.reposition = () => reposition(g);
+  window.addEventListener('resize', g.reposition);
+  if (o.host) o.host.setAttribute('inert', '');
+  document.body.appendChild(g.node);
+  reposition(g);
+  draw(g);
+  focusTile(g, 0);
+  g.api = {
+    node: g.node, close: () => close(g), marked: () => [...g.marked], items: () => g.ids.map((id) => ({ id })),
+    unmark: (ids) => { ids.forEach((id) => g.marked.delete(id)); refresh(g); },
+    show: (ids, title) => show(g, ids, title),
+  };
+  current = g.api;
+  return g.api;
+}
+
+/** The density the person chose last (an index of DENSITIES; the medium one by default). */
+function savedDensity() {
+  try { const n = Number(localStorage.getItem(DENSITY_KEY)); if (n >= 0 && n < DENSITIES.length) return n; } catch { /* no storage */ }
+  return 1;
+}
+
+/** Puts the overlay over the step and under its tabs. */
+function reposition(g) {
+  const p = placeOf(g.o.host, g.o.below);
+  g.node.style.setProperty('--mg-top', `${p.top}px`);
+  g.node.style.setProperty('--mg-left', `${p.left}px`);
+  g.node.style.setProperty('--mg-right', `${p.right}px`);
+}
+
+/** The header: the name with the marks, the arrows, the density and Close. */
+function header(g) {
+  const arrow = (key, direction, label) => {
+    const b = el('button', { type: 'button', class: 'btn small mgal-step', 'aria-label': label, title: `${label} (${key})`, onclick: () => go(g, direction) }, key);
+    g.buttons[`step${direction}`] = b;
+    return b;
+  };
+  const density = el('select', { class: 'mgal-density', 'aria-label': t('mgal.density'), onchange: (e) => { g.density = Number(e.target.value); save(g); sizeTiles(g); } },
+    ...DENSITIES.map((_, i) => el('option', { value: String(i), selected: i === g.density }, t(`mgal.density_${i}`))));
+  const annotate = g.o.onAnnotate ? el('button', { type: 'button', class: 'btn small primary', id: 'mgal-annotate', onclick: () => g.o.onAnnotate([...g.marked]) }) : null;
+  if (annotate) g.buttons.annotate = /** @type {HTMLButtonElement} */ (annotate);
+  return el('div', { class: 'mgal-head' }, g.head,
+    el('div', { class: 'mgal-head-end' }, arrow('[', -1, t('mgal.prev')), arrow(']', 1, t('mgal.next')), density,
+      el('button', { type: 'button', class: 'btn small', id: 'mgal-close', title: `${t('mgal.close')} (Esc)`, onclick: () => close(g) }, icon('close', 14), t('mgal.close')), annotate));
+}
+
+/** The footer: mark all or none on the left, the actions on the marked images on the right. */
+function footer(g) {
+  const all = el('button', { type: 'button', class: 'btn small ghost', id: 'mgal-all', onclick: () => markAll(g, g.marked.size < g.ids.length) });
+  const tag = el('button', { type: 'button', class: 'btn small', id: 'mgal-tag', onclick: () => tagMarked(g) }, t('mgal.tag'));
+  const exclude = el('button', { type: 'button', class: 'btn small', id: 'mgal-exclude', onclick: () => excludeMarked(g) }, t('mgal.exclude'));
+  Object.assign(g.buttons, { all, tag, exclude });
+  return el('div', { class: 'mgal-foot' }, el('div', { class: 'mgal-foot-start' }, all, el('span', { class: 'muted mgal-hint' }, t('mgal.hint'))),
+    el('div', { class: 'mgal-foot-end', id: 'mgal-actions' }, g.bulk ? g.bulk.node : null, tag, exclude));
+}
+
+/** Draws the tiles for `g.ids`, all in `g.marked`. */
+function draw(g) {
+  g.tiles.clear();
+  const tiles = g.ids.map((id, i) => tile(g, id, i));
+  fill(g.grid, ...tiles);
+  g.empty.hidden = g.ids.length > 0;
+  sizeTiles(g);
+  refresh(g);
+  loadInfo(g);
+}
+
+/** One tile: a thumbnail that is a checkbox. */
+function tile(g, id, index) {
+  const node = el('div', {
+    class: 'mgal-tile', role: 'checkbox', 'aria-checked': 'true', tabindex: '-1', 'data-id': id,
+    'aria-label': t('mgal.tile', { n: num(index + 1) }),
+    onclick: () => { g.at = index; toggle(g, id); node.focus(); },
+  }, el('img', { src: `/api/projects/${g.o.projectId}/images/${id}/thumb`, alt: '', loading: 'lazy', width: '160', height: '160' }),
+  el('span', { class: 'mgal-mark', 'aria-hidden': 'true' }, icon('check', 14)));
+  g.tiles.set(id, node);
+  return node;
+}
+
+/** The size of the tiles for the density chosen. */
+function sizeTiles(g) {
+  g.grid.style.setProperty('--mg-tile', `${DENSITIES[g.density]}px`);
+}
+
+function save(g) {
+  try { localStorage.setItem(DENSITY_KEY, String(g.density)); } catch { /* no storage */ }
+}
+
+/** Marks or unmarks one tile. */
+function toggle(g, id) {
+  if (g.marked.has(id)) g.marked.delete(id); else g.marked.add(id);
+  refresh(g);
+}
+
+/** Marks all the images or none. */
+function markAll(g, on) {
+  g.marked = new Set(on ? g.ids : []);
+  refresh(g);
+}
+
+/** Redraws what depends on the marks: the tiles, the header and the buttons. */
+function refresh(g) {
+  g.tiles.forEach((node, id) => {
+    const on = g.marked.has(id);
+    node.classList.toggle('is-marked', on);
+    node.setAttribute('aria-checked', String(on));
+  });
+  g.head.textContent = headText(g.title, g.marked.size, g.ids.length);
+  g.buttons.tag.disabled = !g.marked.size;
+  g.buttons.exclude.disabled = !g.marked.size;
+  g.buttons.all.textContent = g.marked.size < g.ids.length ? t('mgal.mark_all') : t('mgal.unmark_all');
+  g.buttons.all.disabled = !g.ids.length;
+  if (g.buttons.annotate) {
+    g.buttons.annotate.textContent = tn('sel.annotate', g.marked.size, { n: num(g.marked.size) });
+    g.buttons.annotate.disabled = !g.marked.size;
+  }
+  g.buttons['step-1'].disabled = !g.o.step;
+  g.buttons.step1.disabled = !g.o.step;
+  if (g.bulk) g.bulk.update();
+}
+
+/** Puts the focus (and the arrow keys) on one tile. */
+function focusTile(g, index) {
+  const id = g.ids[Math.max(0, Math.min(index, g.ids.length - 1))];
+  g.at = Math.max(0, Math.min(index, g.ids.length - 1));
+  g.tiles.forEach((node) => node.setAttribute('tabindex', '-1'));
+  const node = g.tiles.get(id);
+  if (node) { node.setAttribute('tabindex', '0'); node.focus({ preventScroll: false }); }
+}
+
+/** The tiles in a row, as drawn. */
+function columnsOf(g) {
+  const nodes = /** @type {HTMLElement[]} */ ([...g.grid.children]);
+  if (!nodes.length) return 1;
+  const second = nodes.findIndex((n) => n.offsetTop !== nodes[0].offsetTop);
+  return second > 0 ? second : nodes.length;
+}
+
+/** The keys of the gallery: Space, the arrows, `[`, `]` and Esc. */
+function keydown(g, e) {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const target = /** @type {HTMLElement} */ (e.target);
+  const onTile = target.classList.contains('mgal-tile') || target === g.node;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(g); return; }
+  if (e.key === '[' || e.key === ']') { e.preventDefault(); go(g, e.key === ']' ? 1 : -1); return; }
+  if (!onTile || !g.ids.length) return;
+  if (e.key === ' ') { e.preventDefault(); toggle(g, g.ids[g.at]); return; }
+  const next = neighbour(g.at, e.key, g.ids.length, columnsOf(g));
+  if (next != null) { e.preventDefault(); focusTile(g, next); }
+}
+
+/** Shows the previous (-1) or next (+1) cluster, when the page can say which it is. */
+async function go(g, direction) {
+  if (!g.o.step) return;
+  const mine = ++g.token;
+  try {
+    const next = await g.o.step(direction);
+    if (next && mine === g.token) show(g, next.ids, next.title);
+  } catch (err) { toastError(err); }
+}
+
+/** Shows other images: all of them marked. */
+function show(g, ids, title) {
+  g.ids = [...ids];
+  g.title = title;
+  g.marked = new Set(ids);
+  draw(g);
+  focusTile(g, 0);
+}
+
+/** The class bar of the footer: the marked images are its selection, and they stay marked after a change (and an undo). */
+function classBar(g) {
+  const bar = g.o.bulk;
+  const grid = {
+    get selected() { return g.marked; }, items: () => g.info, reload: () => loadInfo(g), setSelected: () => {},
+  };
+  return bulkClassBar({ projectId: g.o.projectId, project: bar.project, grid, origin: 'cluster', changed: bar.changed });
+}
+
+/** Reads the name and the classes of the images shown, a page at a time, for the preview of the class bar. */
+async function loadInfo(g) {
+  if (!g.bulk) return;
+  const mine = ++g.infoToken;
+  const ids = [...g.ids];
+  const found = [];
+  g.info = found;
+  try {
+    for (let from = 0; from < ids.length; from += INFO_CHUNK) {
+      const part = ids.slice(from, from + INFO_CHUNK);
+      const data = await api('GET', `/projects/${g.o.projectId}/images?ids=${part.join(',')}&limit=${INFO_CHUNK}`);
+      if (mine !== g.infoToken) return;
+      found.push(...(data.items || []));
+      g.bulk.update();
+    }
+  } catch (err) { if (mine === g.infoToken) toastError(err); }
+}
+
+/** Closes the gallery and gives the focus back to what opened it. */
+function close(g) {
+  window.removeEventListener('resize', g.reposition);
+  g.node.remove();
+  if (g.o.host) g.o.host.removeAttribute('inert');
+  if (current && current.node === g.node) current = null;
+  if (g.opener && g.opener.isConnected && g.opener.focus) g.opener.focus();
+}
+
+/** Adds a tag to the marked images. */
+async function tagMarked(g) {
+  const ids = [...g.marked];
+  const tag = await tagDialog({ scope: '', n: ids.length, name: g.title, label: '', ids });
+  if (!tag) return;
+  try {
+    const r = await api('POST', `/projects/${g.o.projectId}/curation/scope/tag`, { json: { ids, tag } });
+    toast(tn('scopeact.tagged', r.total, { tag }), 'success', 5000);
+  } catch (err) { toastError(err); }
+}
+
+/** Excludes the marked images (they can be brought back) and takes them off the gallery. */
+async function excludeMarked(g) {
+  const ids = [...g.marked];
+  const ok = await confirmDialog({ title: tn('scopeact.exclude_title', ids.length), text: tn('scopeact.exclude_text_sel', ids.length), confirmLabel: tn('scopeact.exclude_confirm', ids.length) });
+  if (!ok) return;
+  try {
+    const r = await api('POST', `/projects/${g.o.projectId}/images/exclude`, { json: { ids, reason: 'manual' } });
+    toast(tn('cur.excluded_n', r.changed), 'success', 8000);
+    const gone = new Set(ids);
+    g.ids = g.ids.filter((id) => !gone.has(id));
+    g.marked = new Set(g.ids.filter((id) => g.marked.has(id)));
+    draw(g);
+    focusTile(g, 0);
+    if (g.o.onChange) g.o.onChange();
+  } catch (err) { toastError(err); }
+}

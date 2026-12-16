@@ -13,9 +13,9 @@ import { watchErrors } from './shell/client_errors.js';
 import { nameErrorParams } from './shell/api.js';
 import { statusLabel, toolName } from './integrations/tools.js';
 import { partName, taskName } from './cv/names.js';
-import { initProject } from './cv/project.js';
+import { initProject } from './pages/project.js';
 import { OVERVIEW, STEPS } from './cv/stepper.js';
-import { initQueue } from './cv/queue.js';
+import { initQueue } from './pages/queue.js';
 import { initActivity } from './pages/activity.js';
 import { initProjects } from './pages/projects.js';
 import { initNew } from './pages/new.js';
@@ -23,7 +23,7 @@ import { initImport } from './pages/import.js';
 import { initSettings } from './pages/settings.js';
 import { initAnnotator } from './pages/annotator.js';
 import { initReview } from './pages/annotator_review.js';
-import { isReviewMode } from './cv/review_queue.js';
+import { isReviewMode } from './cv/annotator/review_queue.js';
 
 watchErrors();  // unhandled errors of the page go to the server log (#849)
 const AL = window.AL || {};

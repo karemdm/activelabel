@@ -3,7 +3,7 @@
  * images to annotate (the most uncertain for a model, from a pre-annotation run, spread over the similarity map),
  * opens them in Images or in FiftyOne as a new round, orders the review of pre-annotations by confidence, and shows
  * the rounds with the model saved after each (docs/ACTIVE_LEARNING.md). */
-import { annotatorPath } from './annotator_queue.js';
+import { annotatorPath } from './annotator/annotator_queue.js';
 import { openLightbox } from './lightbox.js';
 import { api } from '../shell/api.js';
 import { dataTable, dateCell } from '../shell/data_table.js';

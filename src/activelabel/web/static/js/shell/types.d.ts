@@ -41,7 +41,7 @@ export interface Panel {
 }
 
 /**
- * The state of one project page. `initProject` (cv/project.js) creates it with every field below, so a field is
+ * The state of one project page. `initProject` (pages/project.js) creates it with every field below, so a field is
  * never made up halfway; each field names who writes it and who reads it.
  */
 export interface Ctx {
