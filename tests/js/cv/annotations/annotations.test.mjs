@@ -1,0 +1,428 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage, sessionStorage: window.sessionStorage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { annotationsPanel } = await import('../../../../src/activelabel/web/static/js/cv/annotations/annotations.js');
+
+setMessages({ 'step.annotations': 'Annotations' }, 'en');
+
+test('the Annotations step is a hidden panel with its tabs, and it can open pre-annotation on a model', () => {
+  const tabs = [];
+  const page = {
+    ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    projectId: 1, refreshProject: async () => true,
+    tabsView: (key, label, list) => {
+      tabs.push(...list.map((x) => x.id));
+      return { node: document.createElement('div'), select: (id) => tabs.push(`selected:${id}`), current: () => list[0].id, setCount: () => {} };
+    },
+    isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+  };
+  const panel = annotationsPanel(page);
+  assert.equal(panel.node.id, 'panel-annotations');
+  assert.equal(panel.node.hidden, true);
+  assert.ok(tabs.includes('preannotate') && tabs.includes('rounds') && tabs.includes('sync') && tabs.includes('summary'));
+  assert.ok(!tabs.includes('next') && !tabs.includes('cvat') && !tabs.includes('files'), 'the old tabs are merged (#1401)');
+  assert.equal(tabs.indexOf('rounds'), 0, 'Rounds comes first');
+  panel.preannotateWith(3);
+  assert.ok(tabs.includes('selected:preannotate'));
+});
+
+test('a regression project has no CVAT panel, even though the project is read after the panel is built (#619)', () => {
+  const hidden = [];
+  const page = {
+    ctx: { project: null, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    projectId: 1, refreshProject: async () => true,
+    tabsView: (key, label, list) => {
+      const node = document.createElement('div');
+      list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
+      return { node, select: () => {}, hide: (id) => hidden.push(id), current: () => 'summary', setCount: () => {} };
+    },
+    isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+  };
+  const panel = annotationsPanel(page);
+  page.ctx.project = { id: 1, task: 'detection', classes: [], counts: {} };
+  panel.refresh();
+  assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, false, 'other types keep the CVAT panel');
+  page.ctx.project = { id: 1, task: 'regression', classes: ['age'], counts: {} };
+  panel.refresh();
+  assert.equal(panel.node.querySelector('[data-panel="cvat"]').hidden, true);
+  assert.deepEqual(hidden, []);
+  assert.equal(panel.node.querySelectorAll('.sync-panels > .sync-panel').length, 3, 'files, CVAT and FiftyOne side by side');
+});
+
+test('the import report comes back after a reload, with one message for the unmatched annotations', async () => {
+  setMessages({ 'ann.report_title': 'Check of the files', 'problem.no_images_matched': 'Nothing matches', 'ann.unmatched_other': '{n} unmatched' }, 'en');
+  const page = {
+    ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    projectId: 1, refreshProject: async () => true,
+    tabsView: (key, label, list) => {
+      const node = document.createElement('div');
+      list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
+      return { node, select: () => {}, current: () => list[0].id, setCount: () => {} };
+    },
+    isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+  };
+  const report = {
+    token: 'a'.repeat(16), format: 'coco', inferred_task: 'detection', counts: {}, classes_found: [], options: ['discard'],
+    problems: [{ level: 'error', code: 'no_images_matched', message: 'x', count: 3, examples: ['a.png'] }],
+    unmatched: { count: 3, examples: ['a.png'] },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/annotations/pending') ? { report } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const text = panel.node.querySelector('.ann-report').textContent;
+    assert.ok(text.includes('Check of the files') && text.includes('Nothing matches'));
+    assert.ok(!text.includes('3 unmatched'));  // the problem row already says it
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+const reportPage = () => ({
+  ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+  projectId: 1, refreshProject: async () => true,
+  tabsView: (key, label, list) => {
+    const node = document.createElement('div');
+    list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
+    return { node, select: () => {}, current: () => list[0].id, setCount: () => {} };
+  },
+  isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
+  syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+});
+const mkReport = (extra) => ({
+  token: 'b'.repeat(16), format: 'coco', inferred_task: 'detection', counts: {}, classes_found: [], options: ['discard'],
+  problems: [], ...extra,
+});
+const withFetch = async (handler, body) => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const out = handler(String(url), init || {});
+    return { ok: true, status: 200, text: async () => JSON.stringify(out) };
+  };
+  try { await body(); } finally { globalThis.fetch = real; }
+};
+const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+const mountPanel = async (page = reportPage()) => {
+  const panel = annotationsPanel(page);
+  document.body.append(panel.node);
+  panel.mount();
+  await wait();
+  return panel;
+};
+const checkFiles = async (panel) => {
+  const input = panel.node.querySelector('input[type=file]');
+  Object.defineProperty(input, 'files', { value: [new File(['{}'], 'a.json')], configurable: true });
+  input.dispatchEvent(new window.Event('change'));
+  await wait();
+};
+const KEY = 'al-ann-report-1';
+
+test('a report that cannot be imported is kept and shown again by a new panel (#651)', async () => {
+  setMessages({ 'ann.report_title': 'Check of the files', 'problem.no_images_matched': 'Nothing matches' }, 'en');
+  window.sessionStorage.clear();
+  const bad = mkReport({ can_import: false, problems: [{ level: 'error', code: 'no_images_matched', message: 'x', count: 3, examples: [] }] });
+  await withFetch((url, init) => (init.method === 'POST' ? bad : { report: null }), async () => {
+    const first = await mountPanel();
+    await checkFiles(first);
+    assert.ok(first.node.querySelector('.ann-report').textContent.includes('Nothing matches'));
+    assert.equal(JSON.parse(window.sessionStorage.getItem(KEY)).token, bad.token);
+    first.node.remove();
+    const second = await mountPanel();  // the server has no pending report
+    const text = second.node.querySelector('.ann-report').textContent;
+    assert.ok(text.includes('Check of the files') && text.includes('Nothing matches'));
+    second.node.remove();
+  });
+});
+
+test('a report that can be imported removes the kept one (#651)', async () => {
+  window.sessionStorage.setItem(KEY, JSON.stringify(mkReport({ can_import: false })));
+  await withFetch(() => mkReport({ can_import: true, options: ['import', 'discard'] }), async () => {
+    const panel = await mountPanel();
+    await checkFiles(panel);
+    assert.equal(window.sessionStorage.getItem(KEY), null);
+    panel.node.remove();
+  });
+});
+
+test('discarding a report removes the kept one (#651)', async () => {
+  setMessages({ 'option.discard': 'Discard' }, 'en');
+  const bad = mkReport({ can_import: false });
+  window.sessionStorage.setItem(KEY, JSON.stringify(bad));
+  await withFetch(() => ({ report: null }), async () => {
+    const panel = await mountPanel();  // shown from the kept report
+    const buttons = [...panel.node.querySelectorAll('.ann-report button')];
+    assert.ok(buttons.length > 0);
+    const discard = buttons.find((b) => b.textContent.includes('Discard')) || buttons[buttons.length - 1];
+    discard.click();
+    await wait();
+    assert.equal(window.sessionStorage.getItem(KEY), null);
+    panel.node.remove();
+  });
+});
+
+test('classes the file names with no label are not listed, and a hint counts them (#651)', async () => {
+  setMessages({ 'ann.classes_unused_one': '{n} class left out', 'ann.classes_unused_other': '{n} classes left out' }, 'en');
+  const make = (found) => mkReport({
+    can_import: true, options: ['import', 'discard'], classes_found: found,
+    counts: { images_matched: 2, labels_total: 3, labels_per_class: { cat: 3, dog: 0, bird: 0 } },
+  });
+  for (const [found, chips, hint] of [[['cat', 'dog', 'bird'], 1, '2 classes left out'], [['cat', 'dog'], 1, '1 class left out'], [['cat'], 1, null]]) {
+    window.sessionStorage.clear();
+    await withFetch(() => ({ report: make(found) }), async () => {
+      const panel = await mountPanel();
+      const names = [...panel.node.querySelectorAll('.ann-report .chip.static')].map((li) => li.firstChild.textContent);
+      assert.deepEqual(names, ['cat']);
+      assert.equal(names.length, chips);
+      const hints = [...panel.node.querySelectorAll('.ann-report p.hint')].map((p) => p.textContent);
+      if (hint) assert.deepEqual(hints, [hint]); else assert.deepEqual(hints, []);
+      panel.node.remove();
+    });
+  }
+});
+
+test('the link of the FiftyOne button opens the Import and sync tab on the session card (#703)', async () => {
+  const selected = [];
+  const page = reportPage();
+  page.tabsView = (key, label, list) => {
+    const node = document.createElement('div');
+    list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
+    return { node, select: (id) => selected.push(id), current: () => list[0].id, setCount: () => {} };
+  };
+  window.Element.prototype.scrollIntoView = () => {};  // jsdom has no layout
+  window.history.pushState({}, '', '/projects/1?review=s1#annotations');
+  try {
+    await withFetch(() => ({ sessions: [], report: null }), async () => {
+      const panel = annotationsPanel(page);
+      document.body.append(panel.node);
+      panel.mount();
+      await wait();
+      assert.ok(selected.includes('sync'));
+      panel.node.remove();
+    });
+    selected.length = 0;
+    window.history.pushState({}, '', '/projects/1#annotations');  // an ordinary visit stays on the summary
+    await withFetch(() => ({ sessions: [], report: null }), async () => {
+      const panel = annotationsPanel(page);
+      document.body.append(panel.node);
+      panel.mount();
+      await wait();
+      assert.deepEqual(selected, []);
+      panel.node.remove();
+    });
+  } finally {
+    window.history.pushState({}, '', '/');
+  }
+});
+
+const summaryOf = (counts) => ({
+  loaded: true, task: 'detection', labels_total: 4, images_annotated: 2, labels_per_class: { car: 3, dog: 1 }, attribute_counts: counts,
+});
+
+test('the summary shows how many labels have each value of an attribute, a bool as yes/no (#702)', async () => {
+  setMessages({ 'ann.attributes': 'Attributes', 'attr.yes': 'yes', 'attr.no': 'no' }, 'en');
+  const counts = { color: { red: 2, blue: 1 }, parked: { true: 1, false: 3 }, empty: {} };
+  await withFetch((url) => (url.endsWith('/annotations') ? summaryOf(counts) : {}), async () => {
+    const panel = await mountPanel();
+    const box = panel.node.querySelector('#ann-attr-counts');
+    assert.equal(box.querySelector('h4').textContent, 'Attributes');
+    // each attribute's bars are titled with its name; one without values is left out
+    assert.deepEqual([...box.querySelectorAll('.ann-attr h4')].map((h) => h.textContent), ['color', 'parked']);
+    const [color, parked] = [...box.querySelectorAll('.ann-attr')].map((a) => a.textContent);
+    assert.match(color, /red.*2.*blue.*1/);
+    assert.match(parked, /yes.*1.*no.*3/);
+    panel.node.remove();
+  });
+});
+
+test('the summary shows no attribute block without attribute values (#702)', async () => {
+  for (const counts of [{}, undefined, { color: {} }]) {
+    await withFetch((url) => (url.endsWith('/annotations') ? summaryOf(counts) : {}), async () => {
+      const panel = await mountPanel();
+      assert.ok(panel.node.querySelector('.stat-tiles'), 'the summary itself is drawn');
+      assert.equal(panel.node.querySelector('#ann-attr-counts'), null);
+      panel.node.remove();
+    });
+  }
+});
+
+/** The page of the Annotations step with every tab's nodes in it and a record of the tabs selected and steps shown. */
+function summaryPage(selected) {
+  return {
+    ctx: { project: { id: 1, task: 'detection', classes: [], counts: {} }, jobs: [], links: [], panels: {}, watchers: [], syncDismissed: new Set(), syncTool: {} },
+    projectId: 1, refreshProject: async () => true,
+    tabsView: (key, label, list) => {
+      const node = document.createElement('div');
+      for (const tab of list) node.append(...tab.nodes);
+      return { node, select: (id) => selected.push(id), current: () => 'summary', setCount: () => {}, hide: () => {} };
+    },
+    showTab: (step) => selected.push(`step:${step}`),
+    isActive: () => false, jobStarted: async () => {}, startSync: async () => {}, diffView: () => null, issueName: (x) => x,
+    syncBlock: () => ({ node: document.createElement('div'), draw: () => {}, reveal: () => {} }),
+  };
+}
+
+test('#336: pre-annotations waiting for review are the summary\'s one primary action, and the tile opens them too', async () => {
+  setMessages({ 'ann.review_n_other': 'Review {n} pre-annotated images', 'ann.tile_review_open': 'To review: {n}. Opens the Pre-annotate tab', 'next.go': 'Go to {step}', 'step.datasets': 'Datasets' }, 'en');
+  const selected = [];
+  const real = globalThis.fetch;
+  let waiting = 23;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/annotations')
+      ? { labels_per_class: { car: 40 }, labels_total: 40, images_annotated: 20, images_preannotated: waiting }
+      : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const panel = annotationsPanel(summaryPage(selected));
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const primary = [...panel.node.querySelectorAll('.btn.primary')].filter((b) => b.closest('.review-line'));
+    assert.equal(primary.length, 1);
+    assert.equal(primary[0].textContent, 'Review 23 pre-annotated images');
+    primary[0].click();
+    const tile = panel.node.querySelector('.stat-tile.is-link .stat-link');
+    assert.equal(tile.getAttribute('aria-label'), 'To review: 23. Opens the Pre-annotate tab');
+    tile.click();
+    assert.deepEqual(selected.filter((x) => x === 'preannotate').length, 2);
+    assert.equal(panel.node.querySelector('[data-act="next-step"]'), null, 'the review comes first');
+    waiting = 0;   // nothing to review: the way on to Datasets, outlined
+    panel.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const next = panel.node.querySelector('[data-act="next-step"]');
+    assert.ok(next && !next.classList.contains('primary'));
+    assert.match(next.textContent, /Go to Datasets/);
+    next.click();
+    assert.ok(selected.includes('step:datasets'));
+    panel.node.remove();
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('the class bars of the summary take each class\'s colour, and the next step comes after them', async () => {
+  setMessages({ 'next.go': 'Go to {step}', 'step.datasets': 'Datasets' }, 'en');
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = String(url).endsWith('/annotations') ? { labels_per_class: { car: 40, bus: 10, cat: 0 }, labels_total: 50, images_annotated: 20 } : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    const page = summaryPage([]);
+    page.ctx.project.classes = ['bus', 'car'];
+    const panel = annotationsPanel(page);
+    document.body.appendChild(panel.node);
+    panel.mount();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const fills = [...panel.node.querySelectorAll('.class-bars .bar-fill')].map((f) => f.getAttribute('style'));
+    assert.deepEqual(fills, ['width:100%;background:var(--cat-2)', 'width:25%;background:var(--cat-1)', 'width:0%;background:var(--cls-none)']);
+    const bars = panel.node.querySelector('.class-bars');
+    const next = panel.node.querySelector('[data-act="next-step"]');
+    assert.ok(bars.compareDocumentPosition(next) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+    panel.node.remove();
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('Complete says how many annotated images are kept and how many annotations stay out (#873)', async () => {
+  setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_merge': 'Complete', 'ann.mode_replace': 'Replace', 'ann.completion_images_other': '{n} images kept', 'ann.completion_labels_other': '{n} annotations out' }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project.counts = { annotated: 3 };
+  const report = mkReport({ can_import: true, options: ['import', 'discard'], counts: { labels_total: 5 }, completion: { images_skipped: 4, labels_skipped: 7 } });
+  await withFetch(() => ({ report }), async () => {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const note = panel.node.querySelector('[data-role=completion-skipped]');
+    assert.ok(note.textContent.includes('4 images kept') && note.textContent.includes('7 annotations out'));
+    assert.equal(note.hidden, false);
+    const replace = panel.node.querySelector('input[name=ann-mode][value=replace]');
+    replace.checked = true;
+    replace.dispatchEvent(new window.Event('change'));
+    assert.equal(note.hidden, true);  // only the Complete mode leaves images out
+    panel.node.remove();
+  });
+});
+
+test('Add objects shows how many objects enter and how many are skipped (#873)', async () => {
+  setMessages({ 'ann.mode_title': 'Has annotations', 'ann.mode_merge': 'Complete', 'ann.mode_add': 'Add objects', 'ann.mode_replace': 'Replace', 'ann.addition_objects_other': '{n} objects added', 'ann.addition_skipped_other': '{n} objects skipped' }, 'en');
+  window.sessionStorage.clear();
+  const page = reportPage();
+  page.ctx.project.counts = { annotated: 3 };
+  const report = mkReport({ can_import: true, options: ['import', 'discard'], counts: { labels_total: 5 }, addition: { objects_added: 6, objects_skipped: 2 } });
+  await withFetch(() => ({ report }), async () => {
+    const panel = annotationsPanel(page);
+    document.body.append(panel.node);
+    panel.mount();
+    await wait();
+    const note = panel.node.querySelector('[data-role=addition-counts]');
+    assert.equal(note.hidden, true);  // Complete is the default
+    const add = panel.node.querySelector('input[name=ann-mode][value=add]');
+    add.checked = true;
+    add.dispatchEvent(new window.Event('change'));
+    assert.equal(note.hidden, false);
+    assert.ok(note.textContent.includes('6 objects added') && note.textContent.includes('2 objects skipped'));
+    panel.node.remove();
+  });
+});
+
+test('openFiles shows the report the server kept after an upload in step 1 (#873)', async () => {
+  setMessages({ 'ann.report_title': 'Check of the files' }, 'en');
+  window.sessionStorage.clear();
+  const report = mkReport({ can_import: true, options: ['import', 'discard'] });
+  let pending = null;
+  await withFetch(() => ({ report: pending }), async () => {
+    const panel = await mountPanel();
+    assert.equal(panel.node.querySelector('.ann-report').textContent, '');
+    pending = report;
+    panel.openFiles();
+    await wait();
+    assert.ok(panel.node.querySelector('.ann-report').textContent.includes('Check of the files'));
+    panel.node.remove();
+  });
+});
+
+test('#1401: the tabs are simple, and the import report counts in stat tiles', async () => {
+  setMessages({ 'ann.matched': 'Matched', 'ann.unlabeled': 'Without labels', 'ann.labels': 'Labels' }, 'en');
+  let seen = null;
+  const page = reportPage();
+  page.tabsView = (key, label, list, initial, groups) => {
+    seen = { list, groups, initial };
+    const node = document.createElement('div');
+    list.forEach((x) => (x.nodes || []).forEach((n) => node.append(n)));
+    return { node, select: () => {}, current: () => list[0].id, setCount: () => {}, hide: () => {} };
+  };
+  window.sessionStorage.clear();
+  const report = mkReport({ can_import: true, options: ['import', 'discard'], classes_found: ['cat'],
+    counts: { images_matched: 2, images_without_labels: 1, labels_total: 3, labels_per_class: { cat: 3 } } });
+  await withFetch(() => ({ report }), async () => {
+    const panel = await mountPanel(page);
+    assert.equal(seen.groups, undefined, 'no groups');
+    assert.deepEqual(seen.list.map((x) => x.id), ['rounds', 'annotate', 'summary', 'preannotate', 'sync']);
+    assert.deepEqual([...panel.node.querySelectorAll('.sync-panel')].map((d) => d.dataset.panel), ['files', 'cvat', 'fiftyone']);
+    const tiles = [...panel.node.querySelectorAll('.ann-report .stat-tile')].map((d) => `${d.querySelector('dt').textContent}=${d.querySelector('dd').textContent}`);
+    assert.deepEqual(tiles, ['Matched=2', 'Without labels=1', 'Labels=3']);
+    assert.equal(panel.node.querySelectorAll('.ann-report .facts').length, 0);
+    panel.node.remove();
+  });
+});

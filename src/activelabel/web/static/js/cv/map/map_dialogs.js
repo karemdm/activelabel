@@ -5,7 +5,7 @@ import { el } from '../../shell/dom.js';
 import { openModal } from '../../shell/dialogs.js';
 import { num, t } from '../../shell/i18n.js';
 import { groupingForm } from './grouping_form.js';
-import { deviceName } from '../names.js';
+import { deviceName } from '../common/names.js';
 
 /** The weights of a model as the list of the dialog says it: their licence and download size, on one line. */
 export function modelFacts(model) {

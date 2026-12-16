@@ -24,7 +24,7 @@ import { aboveCount, acceptLabels, keptPredictions, nextPending, pendingIndexes,
 import { decisionBar, predictionsPanel, reviewBar, reviewLook } from '../cv/annotator/review_view.js';
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
-import { segModeOf } from '../cv/seg_mode.js';
+import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection } from '../cv/annotator/shapes/tools.js';
 import { loadTasks, message, scopeName } from './annotator.js';

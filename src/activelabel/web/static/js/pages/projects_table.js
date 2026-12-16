@@ -3,10 +3,10 @@
  * the classes as colour chips, the numbers, the current model, the steps as a mini bar and the last update. The
  * rows come from GET /projects; the model and the steps 4-6 are read later (projects.js) and drawn into the cells
  * that `fillDetails` gives back. The sort is made by the heads of the table. */
-import { taskBadge } from '../cv/names.js';
-import { segModeOf } from '../cv/seg_mode.js';
-import { classColour } from '../cv/class_colors.js';
-import { PROGRESS_STEPS } from '../cv/stepper.js';
+import { taskBadge } from '../cv/common/names.js';
+import { segModeOf } from '../cv/common/seg_mode.js';
+import { classColour } from '../cv/common/class_colors.js';
+import { PROGRESS_STEPS } from '../cv/project/stepper.js';
 import { dataTable, tableDate } from '../shell/data_table.js';
 import { menuButton } from '../shell/dialogs.js';
 import { el } from '../shell/dom.js';

@@ -1,0 +1,227 @@
+// @ts-check
+/* Evaluating a saved model on one part of a dataset version (#611): the "Evaluate" button of a model card, the
+ * progress while it runs and, once done, the metrics, the metrics of each class, the confusion matrix and the way
+ * to the worst images and to the FiftyOne App (Model Evaluation panel). The job runs in the global queue like the
+ * similarity map; the result is kept per model. Test-time augmentation (#325) is a choice next to the button: the
+ * model also predicts on the mirror image of every image (about twice as long), and the result says so. */
+import { api } from '../../shell/api.js';
+import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
+import { el, icon } from '../../shell/dom.js';
+import { fmtDateTime, fmtMetric, nf3, num, t, tn } from '../../shell/i18n.js';
+import { dropTab, reserveTab } from '../../shell/newtab.js';
+import { toast, toastError } from '../../shell/toast.js';
+import { confusionGrid } from '../training/confusion_grid.js';
+import { partName } from '../common/names.js';
+
+export const running = (s) => !!s && (s.status === 'queued' || s.status === 'running');
+
+/** The line that says where an evaluation is ('' when it is not running). */
+export function statusText(state) {
+  if (state.status === 'queued') return t('md.eval_queued');
+  if (state.status !== 'running') return '';
+  if (state.phase === 'predicting' && state.total) return tn('md.eval_predicting', state.total, { done: num(state.done || 0) });
+  if (state.phase === 'fiftyone') return t('md.eval_fiftyone');
+  if (state.message && state.message.startsWith('train_env_install:')) return t('md.installing', { pkg: state.message.split(':')[1] });
+  return t('md.eval_environment');
+}
+
+/** The part an evaluation was made on, in words: "Test of version 3" (a K-fold validation part: "Fold 1 of ..."). */
+/**
+ * What the predictions of an evaluation had to reach to count: every one of them (a detector, as in its training
+ * run), or a minimum confidence. Empty for a result saved before the threshold was recorded.
+ * @param {{confidence?: number, kind?: string}} r The result of an evaluation.
+ * @returns {string} The text, or ''.
+ */
+export function confidenceText(r) {
+  if (typeof r.confidence !== 'number' || r.kind === 'regression') return ''; // a predicted value has no confidence
+  return r.confidence > 0 ? t('md.eval_conf_from', { c: nf3.format(r.confidence) }) : t('md.eval_conf_all');
+}
+
+export function whereText(r) {
+  const part = r.fold != null && r.part !== 'test' ? t('ds.fold', { n: r.fold + 1 }) : partName(r.part);
+  return t('md.eval_where', { part, version: r.version });
+}
+
+/** The main numbers of a result, as the `[label, value]` pairs of the cards. */
+export function mainMetrics(result) {
+  const m = result.metrics || {};
+  if (result.kind === 'classification') {
+    return [[t('tr.metric.accuracy'), m.accuracy], [t('tr.metric.macro_f1'), m.macro_f1]];
+  }
+  if (result.kind === 'regression') { // one target: its errors in its unit; several: the mean of the normalised ones (#960)
+    const own = m.mae != null ? [[t('tr.metric.mae'), m.mae], [t('tr.metric.rmse'), m.rmse]] : [];
+    return [...own, [t('tr.metric.mae_norm'), m.mae_norm], [t('tr.metric.r2'), m.r2]];
+  }
+  if (result.kind === 'keypoints') return [[t('md.eval_oks'), m.oks], [t('md.eval_found'), m.found]];   // #960
+  return [[t('tr.metric.precision'), m.precision], [t('tr.metric.recall'), m.recall], [t('tr.metric.f1'), m.f1], ['mAP', m.map]];
+}
+
+function metricCards(result) {
+  return el('dl', { class: 'tr-stats md-eval-stats' }, ...mainMetrics(result).map(([label, value]) =>
+    el('div', { class: 'tr-stat' }, el('dt', null, label), el('dd', null, value == null ? '–' : fmtMetric(value)))));
+}
+
+/** The table with the metrics of each class (the most frequent first). */
+export function classTable(rows, kind) {
+  if (!rows.length) return null;
+  return el('div', { class: 'tr-block md-eval-classes' },
+    el('h4', null, t('md.eval_classes')),
+    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table' },
+      el('caption', { class: 'sr-only' }, t('md.eval_classes')),
+      el('thead', null, el('tr', null,
+        el('th', { scope: 'col' }, t('md.eval_class')), el('th', { scope: 'col' }, t('tr.metric.precision')),
+        el('th', { scope: 'col' }, t('tr.metric.recall')), el('th', { scope: 'col' }, t('tr.metric.f1')), el('th', { scope: 'col' }, kind === 'detection' ? t('tr.support.objects') : t('md.eval_support_images')))),
+      el('tbody', null, ...rows.map((r) => el('tr', null,
+        el('th', { scope: 'row', title: r.class }, r.class),
+        el('td', null, fmtMetric(r.precision)), el('td', null, fmtMetric(r.recall)), el('td', null, fmtMetric(r.f1)), el('td', null, num(r.support))))))));
+}
+
+/** The table with the errors of each target of a regression evaluation (#960), in the order of the project. */
+export function targetTable(rows) {
+  if (!rows || !rows.length) return null;
+  const heads = [t('md.eval_target'), t('tr.metric.mae'), t('tr.metric.rmse'), t('tr.metric.r2'), t('tr.metric.mae_norm'), t('md.eval_support_images')];
+  return el('div', { class: 'tr-block md-eval-classes' },
+    el('h4', null, t('md.eval_targets')),
+    el('div', { class: 'tr-table-wrap md-eval-scroll' }, el('table', { class: 'tr-table' },
+      el('caption', { class: 'sr-only' }, t('md.eval_targets')),
+      el('thead', null, el('tr', null, ...heads.map((h) => el('th', { scope: 'col' }, h)))),
+      el('tbody', null, ...rows.map((r) => el('tr', null,
+        el('th', { scope: 'row', title: r.target }, r.target),
+        el('td', null, fmtMetric(r.mae)), el('td', null, fmtMetric(r.rmse)), el('td', null, fmtMetric(r.r2)), el('td', null, fmtMetric(r.mae_norm)), el('td', null, num(r.images))))))));
+}
+
+/** The confusion matrix (real class in rows, predicted in columns); `other` and `missing` are the extra last ones. */
+export function confusionTable(confusion, kind = 'detection') {
+  const names = [...confusion.classes];
+  if (confusion.other) names.push(t('md.eval_other_classes'));
+  if (confusion.missing) names.push(t('md.eval_none'));
+  const matrix = confusion.matrix || [];
+  if (!names.length || !matrix.length) return null;
+  return el('div', { class: 'tr-block md-eval-matrix' },
+    el('h4', null, t('tr.confusion')),
+    el('p', { class: 'muted tr-note' }, t('tr.confusion_help'), confusion.missing ? ` ${t(kind === 'classification' ? 'md.eval_none_help_class' : 'md.eval_none_help')}` : ''),
+    confusionGrid(names, matrix, names.map((_, i) => i)));
+}
+
+/** The state of the evaluations of a project's models: loaded once, and again while one runs. `onChange` redraws. */
+export function evaluationStore(projectId, onChange) {
+  const fm = { projectId, onChange };
+  fm.loadOneFn = (n) => loadOne(fm, n);
+
+  evaluationStoreStage1(fm);
+  return {
+    get: (n) => fm.states.get(n) || {},
+    /** The model being evaluated now (any), or null. */
+    active: () => fm.activeModel,
+    /** What the cards show, to know when to draw them again. */
+    signature: () => JSON.stringify([...fm.states]) + String(fm.activeModel),
+    /** Whether an evaluation is queued or running (the page keeps polling). */
+    busy: () => [...fm.states.values()].some(running),
+    /** Reads the states of models not read yet and of the running ones. */
+    async sync(numbers) {
+      for (const n of [...fm.states.keys()]) if (!numbers.includes(n)) fm.states.delete(n);
+      await Promise.all(numbers.filter((n) => !fm.states.has(n) || running(fm.states.get(n))).map(fm.loadOneFn));
+    },
+    /** Whether the next evaluation of model `n` uses test-time augmentation (off until chosen). */
+    tta: (n) => fm.tta.has(n),
+    setTta(n, on) { if (on) fm.tta.add(n); else fm.tta.delete(n); },
+    async start(n) {
+      try {
+        keep(fm, n, await api('POST', url(fm, n), { json: fm.tta.has(n) ? { device: 'auto', tta: true } : { device: 'auto' } }));
+        toast(t('md.eval_started'), 'info', 4000);
+      } catch (err) { toastError(err); await loadOne(fm, n); }
+      fm.onChange();
+    },
+    async cancel(n) {
+      try { keep(fm, n, await api('POST', url(fm, n, '/cancel'))); } catch (err) { toastError(err); }
+      fm.onChange();
+    },
+  };
+}
+
+function evaluationStoreStage1(fm) {
+  fm.states = new Map();
+  fm.tta = new Set(); // the models whose next evaluation uses test-time augmentation
+  fm.activeModel = null;
+}
+
+function url(fm, n, tail = '') {
+  return `/projects/${fm.projectId}/models/${n}/evaluation${tail}`;
+}
+/* every answer says which model is being evaluated now */
+function keep(fm, n, s) {
+  fm.states.set(n, s || {});
+  fm.activeModel = s && s.active != null ? s.active : null;
+}
+async function loadOne(fm, n) {
+  try {
+    keep(fm, n, await api('GET', url(fm, n)));
+  } catch (err) { if (err.status !== 404) toastError(err); }
+}
+
+/** The "Evaluate" button of a model card, or its progress and Cancel while it runs. */
+export function evaluateControl(m, store) {
+  const s = store.get(m.number);
+  if (running(s)) {
+    return el('span', { class: 'md-export busy', role: 'status' }, el('span', { class: 'tr-dot', 'aria-hidden': 'true' }), statusText(s),
+      el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-cancel', onclick: () => store.cancel(m.number) }, t('md.eval_cancel')));
+  }
+  const other = store.active() != null && store.active() !== m.number ? store.active() : null;
+  const hasResult = !!s.result;
+  return el('button', {
+    type: 'button', class: 'btn small', 'data-act': 'evaluate', disabled: other != null, title: other != null ? t('md.eval_other', { n: other }) : t('md.eval_help'),
+    onclick: () => store.start(m.number),
+  }, icon('check', 14), hasResult ? t('md.eval_again') : t('md.evaluate'));
+}
+
+/** The test-time augmentation choice next to the "Evaluate" button (null while the model is being evaluated). */
+export function ttaControl(m, store) {
+  if (running(store.get(m.number))) return null;
+  const id = `md-eval-tta-${m.number}`;
+  const busyOther = store.active() != null && store.active() !== m.number;
+  return el('label', { class: 'ds-check md-eval-tta', for: id, title: t('md.eval_tta_help') },
+    el('input', { type: 'checkbox', id, 'data-act': 'eval-tta', checked: store.tta(m.number), disabled: busyOther, onchange: (e) => store.setTta(m.number, e.target.checked) }),
+    t('md.eval_tta'));
+}
+
+/** What an evaluation left: the failure or cancellation, or the result with its metrics, tables and ways on.
+ *  `ways` gives `{worst(ids, model), openApp(result, model)}`. Returns null when there is nothing to show. */
+export function evaluationResult(m, state, ways) {
+  const r = state.result;
+  const notes = [];
+  if (state.status === 'failed') notes.push(el('p', { class: 'tr-fail', role: 'alert' }, icon('error', 14), el('span', null, t('md.eval_failed', { error: state.error === 'interrupted' ? t('md.interrupted') : state.error || '' }))));
+  if (state.status === 'cancelled') notes.push(el('p', { class: 'muted' }, t('md.eval_cancelled')));
+  if (!r) return notes.length ? el('div', { class: 'md-eval' }, ...notes) : null;
+  const worst = r.worst || [];
+  return el('div', { class: 'md-eval', 'aria-label': t('md.eval_title', { n: m.number }) },
+    ...notes,
+    el('h4', null, t('md.eval_title', { n: m.number })),
+    el('p', { class: 'muted' }, [whereText(r), tn('md.eval_images_n', r.images), r.tta ? t('md.eval_with_tta') : '', r.tiles ? t('md.eval_with_tiles', { n: r.tiles }) : '', confidenceText(r), fmtDateTime(r.evaluated)].filter(Boolean).join(' · '),
+      (r.unreadable || []).length ? ` · ${tn('md.eval_unreadable_n', r.unreadable.length)}` : ''),
+    metricCards(r),
+    r.kind === 'detection' && r.metrics ? el('p', { class: 'muted tr-note' }, t('md.eval_counts', { tp: num(r.metrics.tp), fp: num(r.metrics.fp), fn: num(r.metrics.fn) })) : null,
+    r.kind === 'keypoints' && r.metrics ? el('p', { class: 'muted tr-note' }, tn('md.eval_poses', r.metrics.poses || 0, { n: num(r.metrics.poses || 0) })) : null,
+    r.kind === 'keypoints' ? null : r.kind === 'regression'
+      ? el('div', { class: 'md-eval-grid' }, targetTable(r.targets))
+      : el('div', { class: 'md-eval-grid' }, classTable(r.classes || [], r.kind), confusionTable(r.confusion || {}, r.kind)),
+    el('div', { class: 'tr-actions md-eval-actions' },
+      worst.length
+        ? el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-worst', onclick: () => ways.worst(worst, m.number) }, t('md.eval_worst', { n: worst.length }))
+        : el('span', { class: 'muted' }, t('md.eval_no_worst')),
+      fiftyoneButton(el('button', { type: 'button', class: 'btn small', 'data-act': 'eval-open', onclick: () => ways.openApp(r, m.number) }, t('md.eval_open_fo')))),
+    ['regression', 'keypoints'].includes(r.kind) ? el('p', { class: 'muted tr-note' }, t(`md.eval_worst_${r.kind}`)) : null,
+    el('p', { class: 'hint' }, t(['regression', 'keypoints'].includes(r.kind) ? `md.eval_fo_hint_${r.kind}` : 'md.eval_fo_hint', { key: `eval_m${m.number}` })));
+}
+
+/** Opens the App on the images a model was evaluated on (the saved view the job made). `page` gives {ctx, projectId, jobStarted}. */
+export async function openApp(page, result) {
+  const { ctx, projectId, jobStarted } = page;
+  if (sayFiftyoneMissing()) return;
+  const tab = reserveTab(t('cur.fo_waiting'));
+  try {
+    const job = await api('POST', `/projects/${projectId}/fiftyone`, { json: { view: result.view } });
+    if (job && job.id) ctx.openWhenDone.set(job.id, tab); else dropTab(tab);
+    toast(t('md.eval_fo_starting'), 'info', 6000);
+    if (jobStarted) await jobStarted(job);
+  } catch (err) { dropTab(tab); if (!fiftyoneError(err)) toastError(err); }
+}

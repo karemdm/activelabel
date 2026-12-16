@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage,
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { bulkClassBar, conflictNotice, previewCounts, previewText, problemText } = await import('../../../../src/activelabel/web/static/js/cv/images/bulk_class.js');
+
+setMessages({
+  'bulk.pick': 'Class...', 'bulk.apply': 'Apply', 'bulk.undo': 'Undo', 'bulk.class': 'Class',
+  'bulk.preview_one': 'Will change {n} image', 'bulk.preview_other': 'Will change {n} images',
+  'bulk.preview_upto_other': 'Will change up to {n} images', 'bulk.preview_upto_one': 'Will change up to {n} image',
+  'bulk.had_other_one': '{n} has another class', 'bulk.had_other_other': '{n} have another class',
+  'bulk.preview_none': 'Nothing to change',
+  'bulk.done_one': 'Done {n}', 'bulk.done_other': 'Done {n}', 'bulk.undone_one': 'Restored {n}', 'bulk.undone_other': 'Restored {n}',
+  'bulk.conflicts_more_one': 'and {n} more', 'bulk.conflicts_more_other': 'and {n} more',
+  'bulk.problem.labels_changed': 'edited since', 'bulk.problem.invalid': 'invalid label', 'common.close': 'Close',
+}, 'en');
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
+const known = new Map([
+  ['a', { classes: ['cat'], labels: 1 }], ['b', { classes: ['dog'], labels: 1 }], ['c', { classes: [], labels: 0 }],
+]);
+
+test('the preview counts the images that change and the ones that have another class', () => {
+  assert.deepEqual(previewCounts(['a', 'b', 'c'], known, 'cat', true), { change: 2, other: 1, unknown: 0 });
+  assert.equal(previewText({ change: 2, other: 1, unknown: 0 }), 'Will change 2 images (1 has another class)');
+  assert.equal(previewText({ change: 1, other: 0, unknown: 0 }), 'Will change 1 image');
+  assert.equal(previewText({ change: 0, other: 0, unknown: 0 }), 'Nothing to change');
+});
+
+test('a shape project leaves the images without labels alone, and an image the grid never showed is an upper bound', () => {
+  assert.deepEqual(previewCounts(['a', 'c'], known, 'dog', false), { change: 1, other: 1, unknown: 0 });
+  const counts = previewCounts(['a', 'zz'], known, 'cat', true);
+  assert.deepEqual(counts, { change: 1, other: 0, unknown: 1 });
+  assert.equal(previewText(counts), 'Will change up to 1 image');
+});
+
+test('the refusal lists every image with its problem and how many more the server did not list', () => {
+  let closed = 0;
+  const node = conflictNotice({ message: 'No.', params: { count: 3, images: [{ id: 'a', problem: 'labels_changed' }, { id: 'b', problem: 'box_invalid' }] } }, (id) => `${id}.jpg`, () => { closed += 1; });
+  assert.equal(node.getAttribute('role'), 'alert');
+  assert.deepEqual([...node.querySelectorAll('li')].map((li) => li.textContent), ['a.jpg · edited since', 'b.jpg · invalid label', 'and 1 more']);
+  node.querySelector('#bulk-conflicts-close').click();
+  assert.equal(closed, 1);
+  assert.equal(problemText('labels_changed'), 'edited since');
+});
+
+/** A bar on a grid of three images, with the calls of the API recorded and answered by `answer`. */
+function makeBar(answer) {
+  const selected = new Set(['a', 'b']);
+  const events = [];
+  const grid = {
+    selected,
+    items: () => [{ id: 'a', name: 'a.jpg', classes: ['cat'], labels: 1 }, { id: 'b', name: 'b.jpg', classes: ['dog'], labels: 1 }],
+    reload: () => events.push('reload'),
+    setSelected: (ids) => { selected.clear(); ids.forEach((i) => selected.add(i)); events.push('selected'); },
+  };
+  const bar = bulkClassBar({ projectId: 3, project: () => ({ task: 'classification', classes: ['cat', 'dog'] }), grid, changed: () => events.push('changed') });
+  document.body.append(bar.node, bar.notice);
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    const [status, body] = answer(url);
+    return { ok: status < 400, status, text: async () => JSON.stringify(body) };
+  };
+  bar.update();
+  return { bar, calls, events, selected };
+}
+
+test('Apply waits for a class, previews, sends the ids and offers Undo in the toast', async () => {
+  const { bar, calls, events, selected } = makeBar(() => [200, { changed: 2, undo: 'tok' }]);
+  const apply = bar.node.querySelector('#bulk-apply');
+  assert.equal(apply.disabled, true);
+  const pick = bar.node.querySelector('#bulk-class');
+  assert.deepEqual([...pick.options].map((o) => o.value), ['', 'cat', 'dog']);
+  pick.value = 'cat';
+  pick.dispatchEvent(new window.Event('change'));
+  assert.equal(apply.disabled, false);
+  assert.equal(bar.node.querySelector('#bulk-preview').textContent, 'Will change 1 image (1 has another class)');
+  apply.click();
+  await flush();
+  assert.equal(calls[0].url, '/api/projects/3/labels/bulk');
+  assert.deepEqual(calls[0].body, { ids: ['a', 'b'], label: 'cat', mode: 'replace', origin: 'grid' });
+  assert.equal(selected.size, 0);
+  assert.deepEqual(events, ['selected', 'reload', 'changed']);
+  const toast = document.querySelector('#toasts .toast');
+  assert.match(toast.textContent, /Done 2/);
+  toast.querySelector('#bulk-undo').click();
+  await flush();
+  assert.equal(calls[1].url, '/api/projects/3/labels/bulk/undo');
+  assert.deepEqual(calls[1].body, { token: 'tok' });
+  assert.deepEqual(events.slice(3), ['reload', 'changed']);
+});
+
+test('a refusal changes nothing and lists the images; the selection stays', async () => {
+  const { bar, events, selected } = makeBar(() => [409, { code: 'bulk_conflicts', params: { count: 1, images: [{ id: 'b', problem: 'labels_changed' }] } }]);
+  const pick = bar.node.querySelector('#bulk-class');
+  pick.value = 'cat';
+  pick.dispatchEvent(new window.Event('change'));
+  bar.node.querySelector('#bulk-apply').click();
+  await flush();
+  assert.equal(bar.notice.hidden, false);
+  assert.equal(bar.notice.querySelector('li').textContent, 'b.jpg · edited since');
+  assert.equal(selected.size, 2);
+  assert.deepEqual(events, []);
+  bar.notice.querySelector('#bulk-conflicts-close').click();
+  assert.equal(bar.notice.hidden, true);
+});

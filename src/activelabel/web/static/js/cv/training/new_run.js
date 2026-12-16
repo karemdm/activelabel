@@ -2,13 +2,13 @@
 /* The Training step, the new-run dialog: the dataset, the family, kind and size of the model, the way to start, the
  * hyperparameters (one value, a grid, a random search or replicas with several seeds), the augmentation, and the plan the server answers for what is asked. The
  * dialog keeps its state in one object (`fm`) that each function receives; `env` carries what the step gives it. */
-import { realSplitText, staleCount } from '../split_math.js';
-import { openLicence } from '../licence.js';
-import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf } from '../grid_plan.js';
-import { modelCompare } from '../model_compare.js';
-import { defaultModel, largeForCpu, modelName, modelPicker } from '../model_picker.js';
-import { deviceName, metricName, startName } from '../names.js';
-import { segModeOf, trainKinds } from '../seg_mode.js';
+import { realSplitText, staleCount } from '../datasets/split_math.js';
+import { openLicence } from './licence.js';
+import { DEFAULT_LIMITS, countText, doubleCompensationText, estimateText, gridFactors, levelOf, trainingsOf } from './grid_plan.js';
+import { modelCompare } from '../models/model_compare.js';
+import { defaultModel, largeForCpu, modelName, modelPicker } from '../models/model_picker.js';
+import { deviceName, metricName, startName } from '../common/names.js';
+import { segModeOf, trainKinds } from '../common/seg_mode.js';
 import { changedPackages, foldCount, paramName } from './run_format.js';
 import { api, errorMessage } from '../../shell/api.js';
 import { once, openModal, returnFocus } from '../../shell/dialogs.js';

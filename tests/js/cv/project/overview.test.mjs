@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/1' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { dataCards, nextOf, overviewAction, overviewPanel } = await import('../../../../src/activelabel/web/static/js/cv/project/overview.js');
+
+/* the answer of GET /projects/{id}/summary the panel reads; each test may change it, `reads` counts the calls */
+const SUMMARY = {
+  totals: { images: 3, active: 3, excluded: 0, measured: 0 }, issues: {}, annotated: 0, without_annotations: 3,
+  coverage: 0, boxes: 0, classes: [{ name: 'cat', images: 0, objects: 0 }, { name: 'dog', images: 0, objects: 0 }],
+};
+let reads = 0;
+globalThis.fetch = async () => { reads += 1; return { ok: true, status: 200, text: async () => JSON.stringify(SUMMARY) }; };
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+setMessages({
+  'step.overview': 'Overview', 'step.images': 'Images', 'step.annotations': 'Annotations', 'step.curation': 'Curation',
+  'step.datasets': 'Data split', 'step.training': 'Training', 'step.models': 'Models', 'step.state_done': 'done',
+  'step.state_attention': 'needs attention', 'project.group_data': 'Data', 'project.group_labels': 'Labels', 'project.group_model': 'Model',
+  'overview.continue': 'Continue: {step}', 'overview.first_steps': 'Getting started', 'overview.item_images': 'Add images',
+  'overview.item_images_hint': 'Upload.', 'overview.act_images': 'Add images', 'step.explore': 'Explore', 'overview.item_explore': 'Explore the clusters',
+  'overview.item_explore_hint': 'Map.', 'overview.act_explore': 'Compute the map', 'overview.item_annotate': 'Annotate the first round',
+  'overview.item_annotate_hint': 'Label.', 'overview.act_annotate': 'Open rounds', 'overview.act_annotate_app': 'Annotate in the app', 'status.images_active_other': '{n} images', 'status.classes_other': '{n} classes',
+  'status.images_none': 'No images', 'status.not_analyzed': 'Not analyzed', 'status.models_none': 'No model',
+  'projects.updated': 'Updated', 'ovc.health': 'Data health', 'ovc.open_images': 'Open images', 'ovc.review': 'Review',
+  'common.loading': 'Loading…', 'ovc.curation_none': 'Not analyzed yet.', 'ovc.health_none': 'No active images yet.',
+}, 'en');
+
+const project = (counts) => ({ id: 1, name: 'Cats', task: 'detection', classes: ['cat', 'dog'], counts, created: '2026-01-02T00:00:00' });
+
+test('#861: the way on is the first step not done, and none when every step is done', () => {
+  const ctx = { project: project({ active: 10, annotated: 10 }) };
+  assert.equal(nextOf(ctx), 'curation');
+  assert.deepEqual(overviewAction(ctx), { step: 'curation', label: 'Continue: Curation' });
+  const done = { project: project({ active: 10, annotated: 10, analyzed: 10, with_issues: 0 }), datasetCount: 1, runCount: 1, modelCount: 1 };
+  assert.equal(nextOf(done), '');
+  assert.equal(overviewAction(done), null);
+});
+
+test('#1394: the panel has no step strip and no meta line, and one primary: Continue', () => {
+  const opened = [];
+  const ctx = { project: { ...project({ active: 3, annotated: 3, tasks: 2 }), description: 'Cats and dogs' } };
+  const panel = overviewPanel({ ctx, showTab: (step) => opened.push(step) });
+  document.body.appendChild(panel.node);
+  panel.mount();
+  assert.equal(panel.node.querySelector('.ov-meta'), null);
+  assert.equal(panel.node.querySelector('.ov-pipeline'), null);
+  assert.equal(panel.node.querySelector('.ov-checklist'), null);
+  assert.equal(panel.node.querySelector('.ov-desc').textContent, 'Cats and dogs');
+  const primary = panel.node.querySelectorAll('.btn.primary');
+  assert.equal(primary.length, 1);
+  assert.equal(primary[0].textContent, 'Continue: Curation');   // Explore is optional: "continue" passes it
+  primary[0].click();
+  assert.deepEqual(opened, ['curation']);
+  panel.node.remove();
+});
+
+test('#1393: a new project shows the checklist and no Continue; its current row holds the only primary', () => {
+  const ctx = { project: project({ active: 3 }) };
+  const panel = overviewPanel({ ctx, showTab: () => {} });
+  panel.mount();
+  assert.ok(panel.node.querySelector('.ov-checklist'));
+  assert.equal(panel.node.querySelector('[data-act="overview-next"]'), null);
+  assert.equal(panel.node.querySelectorAll('.btn.primary').length, 1);
+  assert.equal(panel.node.querySelector('.is-current').getAttribute('data-item'), 'explore');
+  assert.equal(panel.node.querySelectorAll('.ov-card').length, 0);   // no data, no cards
+  ctx.project = project({ active: 3, annotated: 3 });
+  panel.refresh();
+  assert.equal(panel.node.querySelector('.ov-checklist'), null);
+  assert.ok(panel.node.querySelector('[data-act="overview-next"]'));
+});
+
+test('#861: the panel redraws with the project and draws nothing before it is read', () => {
+  const ctx = { project: null };
+  const panel = overviewPanel({ ctx, showTab: () => {} });
+  panel.mount();
+  assert.equal(panel.node.children.length, 0);
+});
+
+test('#861: the cards read the summary once per change of the counts and lead to their steps', async () => {
+  const opened = [];
+  const ctx = { project: project({ active: 3, annotated: 3, analyzed: 3 }) };
+  const panel = overviewPanel({ ctx, showTab: (step) => opened.push(step) });
+  const before = reads;
+  panel.mount();
+  assert.equal(panel.node.querySelector('.ov-health').getAttribute('aria-busy'), 'true');
+  await settle();
+  assert.equal(reads, before + 1);
+  assert.equal(panel.node.querySelector('.ov-curation .ds-empty p').textContent, 'Not analyzed yet.');
+  panel.refresh();   // the same counts: no new read
+  await settle();
+  assert.equal(reads, before + 1);
+  ctx.project = project({ active: 4, annotated: 3, analyzed: 3 });
+  panel.refresh();
+  await settle();
+  assert.equal(reads, before + 2);
+  panel.node.querySelector('.ov-curation [data-step="curation"]').click();
+  assert.deepEqual(opened, ['curation']);
+});
+
+test('#861: the versions and models cards follow the lists the steps read', async () => {
+  const ctx = { project: project({ active: 3, annotated: 3 }) };
+  const panel = overviewPanel({ ctx, showTab: () => {} });
+  panel.mount();
+  await settle();
+  assert.equal(panel.node.querySelector('.ov-models'), null);
+  ctx.models = [{ number: 1, source: 'public', label: 'Public net', current: true }];
+  panel.refresh();
+  assert.equal(panel.node.querySelector('.ov-models .ov-key').textContent, 'm1');
+});
+
+test('#861: the activity card follows the job polls, and the training card the runs', async () => {
+  const ctx = { project: project({ active: 3, annotated: 3 }), watchers: [] };
+  const panel = overviewPanel({ ctx, showTab: () => {} });
+  panel.mount();
+  await settle();
+  assert.equal(ctx.watchers.length, 1);
+  ctx.jobs = [{ id: 7, kind: 'analyze', status: 'running', created: '2026-12-01T10:00:00' }];
+  ctx.watchers.forEach((watch) => watch());
+  assert.equal(panel.node.querySelectorAll('.ov-activity .ov-rows li').length, 1);
+  ctx.runs = [{ number: 1, status: 'done', model: 'resnet18' }];
+  panel.refresh();
+  await settle();
+  assert.ok(panel.node.querySelector('.ov-training .ov-rows'));
+});
+
+test('#1393: only the cards with data are drawn', () => {
+  const ctx = { project: project({ active: 3, annotated: 3 }), models: [], runs: [{ number: 1, status: 'done' }] };
+  const cards = dataCards(ctx, null, () => {}, { metrics: null, label: '' });
+  assert.deepEqual(cards.map((c) => [...c.classList].find((k) => /^ov-(?!card)/.test(k))), ['ov-health', 'ov-training']);
+});

@@ -6,7 +6,7 @@
  * `set...` functions; pages/annotator_review.js wires them. */
 import { el, fill } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
-import { classColour } from '../class_colors.js';
+import { classColour } from '../common/class_colors.js';
 import { isAbove } from './review_queue.js';
 
 /** A score as people read it (two decimals). */

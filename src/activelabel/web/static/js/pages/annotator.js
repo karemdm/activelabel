@@ -26,7 +26,7 @@ import { bottomBar, conflictNotice, floatBar, helpDialog, queueList, sidePanel, 
 import { createPointEditor } from '../cv/annotator/shapes/point_editor.js';
 import { reviewPath, withMode } from '../cv/annotator/review_queue.js';
 import { createPolygonEditor } from '../cv/annotator/shapes/polygon_editor.js';
-import { segModeOf } from '../cv/seg_mode.js';
+import { segModeOf } from '../cv/common/seg_mode.js';
 import { createShapeEditor } from '../cv/annotator/shapes/shape_editor.js';
 import { followSelection, toolBar, toolBindings, toolsFor } from '../cv/annotator/shapes/tools.js';
 

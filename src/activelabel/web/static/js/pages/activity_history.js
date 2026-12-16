@@ -10,7 +10,7 @@ import { el, fill } from '../shell/dom.js';
 import { fmtDateTime, num, t } from '../shell/i18n.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { openDetails } from './activity_detail.js';
-import { EVENT_TYPES, eventName, projectCell, relativeTime, resultText, statusDot, statusWord } from '../cv/activity_format.js';
+import { EVENT_TYPES, eventName, projectCell, relativeTime, resultText, statusDot, statusWord } from '../cv/activity/activity_format.js';
 
 /** Events read per page. */
 export const PAGE = 50;

@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body><div id="toasts"></div></body></html>', { url: 'http://localhost/' });
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { downloadFinished, exportFormats, exportRow, exportUrl } = await import('../../../../src/activelabel/web/static/js/cv/datasets/export.js');
+
+setMessages({
+  'ds.export': 'Export', 'ds.export_aria': 'Export version {n} as {format}', 'ds.exporting': 'Preparing {format} of v{n}',
+  'error.export_images_missing': '{count} images are gone.',
+}, 'en');
+
+test('each task has the formats that can hold it', () => {
+  assert.deepEqual(exportFormats('detection'), ['yolo', 'coco']);
+  assert.deepEqual(exportFormats('keypoints'), ['yolo', 'coco']);
+  assert.deepEqual(exportFormats('classification'), ['yolo']);   // COCO has no label for a whole image
+  assert.deepEqual(exportFormats('regression'), ['csv']);   // a number per image: only the CSV manifest
+  assert.equal(exportUrl(3, 2, 'ab12'), '/api/projects/3/datasets/2/export/ab12');
+});
+
+test('each version shows one button per format: CSV for regression', () => {
+  const csv = exportRow({ projectId: 1 }, { version: 1, type: 'regression' });
+  assert.deepEqual([...csv.querySelectorAll('button')].map((b) => b.textContent), ['CSV']);
+  const row = exportRow({ projectId: 1 }, { version: 4, type: 'detection' });
+  const buttons = [...row.querySelectorAll('button')];
+  assert.deepEqual(buttons.map((b) => b.dataset.format), ['yolo', 'coco']);
+  assert.equal(buttons[1].getAttribute('aria-label'), 'Export version 4 as COCO');
+  assert.ok(exportRow({ projectId: 1 }, { version: 4, type: 'detection', incomplete: true }).querySelector('button').disabled);
+});
+
+test('an export starts a job and its zip is downloaded only when the job is done', async () => {
+  const asked = [];
+  const clicked = [];
+  const started = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    asked.push([url, options.method, options.body]);
+    return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'j1', kind: 'dataset_export', status: 'queued', params: { number: 2 } }) };
+  };
+  window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
+  try {
+    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job.id); } }, { version: 2, type: 'detection' });
+    document.body.appendChild(row);
+    row.querySelector('[data-format="coco"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(asked, [['/api/projects/5/datasets/2/export', 'POST', JSON.stringify({ format: 'coco' })]]);
+  assert.deepEqual(started, ['j1']);
+  assert.deepEqual(clicked, []);
+  downloadFinished(5, [{ id: 'j1', status: 'running', params: { number: 2 } }, { id: 'other', status: 'done', params: { number: 1 } }]);
+  assert.deepEqual(clicked, []);   // still running, and a job not started here is never downloaded
+  downloadFinished(5, [{ id: 'j1', status: 'done', params: { number: 2 } }]);
+  downloadFinished(5, [{ id: 'j1', status: 'done', params: { number: 2 } }]);
+  assert.deepEqual(clicked, ['/api/projects/5/datasets/2/export/j1']);   // once
+});
+
+test('a refusal is shown as a message and no job starts', async () => {
+  const clicked = [];
+  const started = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ detail: 'x', code: 'export_images_missing', params: { count: 2 } }) });
+  window.HTMLAnchorElement.prototype.click = function click() { clicked.push(this.getAttribute('href')); };
+  try {
+    const row = exportRow({ projectId: 5, jobStarted: async (job) => { started.push(job); } }, { version: 2, type: 'detection' });
+    document.body.appendChild(row);
+    row.querySelector('[data-format="yolo"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(clicked, []);
+  assert.deepEqual(started, []);
+  assert.match(document.getElementById('toasts').textContent, /2 images are gone\./);
+});

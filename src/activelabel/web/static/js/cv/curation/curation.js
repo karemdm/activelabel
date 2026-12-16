@@ -5,10 +5,10 @@
 import { LOW_UNIQUENESS, chipIsOff, issueTiles, keepReason, markedIds, nextChip } from './curation_tiles.js';
 import { limitsForm, limitsSig } from './curation_limits.js';
 import { distributionPanel } from './dist_empty.js';
-import { imageGrid } from '../grid.js';
-import { openLightbox } from '../lightbox.js';
+import { imageGrid } from '../images/grid.js';
+import { openLightbox } from '../images/lightbox.js';
 import { fiftyoneButton, fiftyoneError, sayFiftyoneMissing } from '../../shell/features.js';
-import { ISSUES, issueName } from '../names.js';
+import { ISSUES, issueName } from '../common/names.js';
 import { mapCanvas } from '../map/map_canvas.js';
 import { sideView } from '../map/map_side.js';
 import { ALL } from '../map/cluster_scope.js';

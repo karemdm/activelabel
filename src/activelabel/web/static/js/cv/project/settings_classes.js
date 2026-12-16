@@ -1,0 +1,135 @@
+// @ts-check
+/* The Classes section of the project settings (#1391): the count and "New class" on top, the table below (colour,
+ * name in place, images, objects, order) and a search box from 13 classes on. Each change is one request: add and
+ * reorder and colour are a PATCH of the project, rename is POST .../classes/rename (the labels, models and runs
+ * follow the new name), merge is POST .../classes/merge (#1504), delete is a PATCH that asks first when annotations use the class. */
+import { materialised } from '../common/class_colors.js';
+import { mergeDialog } from './class_merge.js';
+import { classTable, moved } from './class_table.js';
+import { api } from '../../shell/api.js';
+import { confirmDialog } from '../../shell/dialogs.js';
+import { el, fill } from '../../shell/dom.js';
+import { num, t, tn } from '../../shell/i18n.js';
+import { toast, toastError } from '../../shell/toast.js';
+import { fieldError } from '../../shell/widgets.js';
+
+/** From this many classes on the section has a search box. */
+export const SEARCH_FROM = 13;
+
+/**
+ * Whether a class of this name is already in the list (letter case ignored).
+ * @param {string[]} classes The classes.
+ * @param {string} name The name typed.
+ * @param {string} [except] A class that does not count (the one being renamed).
+ * @returns {boolean} True when another class has it.
+ */
+export function isTaken(classes, name, except = '') {
+  return classes.some((c) => c !== except && c.toLowerCase() === name.toLowerCase());
+}
+
+/**
+ * The Classes section.
+ * @param {{ctx: any, refreshProject: () => Promise<boolean>}} page The page object.
+ * @param {string} id The id of the section (the anchor of the subnavigation).
+ * @returns {{node: HTMLElement, load: () => Promise<void>, draw: () => void}} The section, `load` reads the counts and draws, `draw` redraws.
+ */
+export function classesSection(page, id) {
+  const { ctx } = page;
+  const state = { counts: null, query: '' };
+  const title = el('h2', { id: `${id}-title` });
+  const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', id: 'ps-new-class', maxlength: '100', placeholder: t('ps.new_class'), 'aria-label': t('ps.new_class') }));
+  const inputError = fieldError(input, 'ps-new-class-error', input);
+  const add = el('button', { type: 'submit', class: 'btn' }, t('ps.add'));
+  const form = el('form', { class: 'ps-add', novalidate: true }, input, add);
+  const search = /** @type {HTMLInputElement} */ (el('input', { type: 'search', class: 'ps-search', 'aria-label': t('ps.search'), placeholder: t('ps.search') }));
+  const body = el('div', { class: 'ps-classes-body' });
+  const node = el('section', { class: 'settings-section ps-section', id, 'aria-labelledby': `${id}-title` },
+    el('div', { class: 'ps-head' }, title, form), search, body);
+
+  /** Sends a change of the project; the server may ask about annotations that use a removed class. */
+  const send = async (/** @type {() => Promise<any>} */ request) => {
+    try {
+      const updated = await request();
+      if (!updated) return false;
+      ctx.project = { ...ctx.project, ...updated };
+      await page.refreshProject();
+      Object.entries(ctx.panels).forEach(([key, panel]) => { if (key !== 'settings' && panel.mounted && panel.refresh) panel.refresh(); });
+      await load();
+      return true;
+    } catch (err) {
+      toastError(err);
+      return false;
+    }
+  };
+  const patch = (changes) => send(async () => {
+    const decisions = {};
+    for (let round = 0; round < 2; round += 1) {
+      try {
+        return await api('PATCH', `/projects/${ctx.project.id}`, { json: { ...changes, ...decisions } });
+      } catch (err) {
+        const d = err.detail;
+        if (err.status !== 409 || !d || d.code !== 'classes_in_use') throw err;
+        const list = (d.classes || []).map((c) => tn('classes.in_use_item', c.images, { name: c.name, labels: num(c.labels) })).join('; ');
+        const ok = await confirmDialog({ title: t('classes.in_use_title'), text: t('classes.in_use_text', { list }), confirmLabel: t('classes.in_use_remove') });
+        if (!ok) return null;
+        decisions.classes_action = 'remove_annotations';
+      }
+    }
+    return null;
+  });
+  const classes = () => ctx.project.classes || [];
+  const colors = () => ctx.project.class_colors || {};
+
+  const on = {
+    recolor: (name, value) => patch({ class_colors: { ...colors(), [name]: value } }),
+    move: async (from, to) => {
+      const name = classes()[from];
+      const ok = await patch({ classes: moved(classes(), from, to), class_colors: materialised(classes(), colors()) });
+      const grip = ok && [...body.querySelectorAll('tr[data-class]')].find((row) => /** @type {HTMLElement} */ (row).dataset.class === name);
+      if (grip) /** @type {HTMLElement | null} */ (grip.querySelector('.ps-grip'))?.focus();   // the keyboard goes on from the moved class
+    },
+    merge: async (name) => {
+      const target = await mergeDialog({ source: name, classes: classes(), labels: state.counts && state.counts.labels_per_class });
+      if (target && await send(() => api('POST', `/projects/${ctx.project.id}/classes/merge`, { json: { source: name, target } }))) toast(t('ps.merged', { source: name, target }));
+    },
+    remove: (name) => patch({ classes: classes().filter((c) => c !== name) }),
+    rename: async (name, next, undo) => {
+      if (isTaken(classes(), next, name)) { toastError(new Error(t('ps.exists', { name: next }))); undo(); return; }
+      const ok = await send(() => api('POST', `/projects/${ctx.project.id}/classes/rename`, { json: { old: name, new: next } }));
+      if (!ok) undo();
+    },
+  };
+
+  const draw = () => {
+    const names = classes();
+    title.textContent = tn('ps.classes_heading', names.length);
+    search.hidden = names.length < SEARCH_FROM;
+    if (search.hidden) state.query = '';
+    const counts = state.counts && { images: state.counts.images_per_class || {}, objects: state.counts.labels_per_class || {} };
+    const table = names.length
+      ? classTable({ classes: names, colors: colors(), counts, query: state.query, on })
+      : el('p', { class: 'muted' }, t('ps.none'));
+    fill(body, table, names.length && !table.querySelector('tbody tr') ? el('p', { class: 'muted', role: 'status' }, t('ps.no_match')) : null);
+  };
+  const load = async () => {
+    try {
+      const d = await api('GET', `/projects/${ctx.project.id}/annotations`);
+      state.counts = d.loaded ? d : { images_per_class: {}, labels_per_class: {} };
+    } catch (err) {
+      state.counts = null;
+    }
+    draw();
+  };
+  search.addEventListener('input', () => { state.query = search.value; draw(); });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) return;
+    if (isTaken(classes(), name)) { inputError.show(t('ps.exists', { name })); return; }
+    add.disabled = true;
+    const ok = await patch({ classes: [...classes(), name] });
+    add.disabled = false;
+    if (ok) { input.value = ''; input.focus(); }
+  });
+  return { node, load, draw };
+}

@@ -1,0 +1,278 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../../src/activelabel/web/static/js/shell/i18n.js');
+const { modelOptionText, preannotateBlock, promptProblem, splitPrompts, textKey } = await import('../../../../src/activelabel/web/static/js/cv/annotations/preannotate.js');
+
+setMessages({ 'pre.none_supported': 'No model can pre-annotate this project yet' }, 'en');
+
+/** Runs fn with the API answering `body`; returns the URLs asked. */
+async function withApi(body, fn) {
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    asked.push(url);
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  try {
+    await fn();
+  } finally {
+    globalThis.fetch = real;
+  }
+  return asked;
+}
+
+test('the tab reads the pre-annotations of the project and says when no model fits', async () => {
+  let changed = 0;
+  const pre = preannotateBlock({ projectId: 4 }, { changed: () => { changed += 1; }, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  const asked = await withApi({ models: [{ number: 1, supported: false }], runs: [] }, () => pre.load());
+  assert.deepEqual(asked.sort(), ['/api/projects/4/preannotations', '/api/training/environment']);  // the devices are read once
+  assert.match(pre.node.textContent, /No model can pre-annotate this project yet/);
+  assert.equal(changed, 0);
+  assert.equal(typeof pre.choose, 'function');
+});
+
+test('#712: a regression project pre-annotates values: targets, no confidence, review in Images', async () => {
+  setMessages({
+    'pre.form_intro_values': 'Suggests values', 'pre.classes_title_values': 'Targets of the model', 'pre.scope_unlabeled_values': 'Without values',
+    'pre.pending_values_one': '{n} image with values by {models}', 'pre.pending_values_other': '{n} images with values by {models}',
+    'pre.review_images': 'Review in Images', 'pre.accept': 'Accept', 'pre.reject': 'Reject', 'pre.review_cvat': 'Review in CVAT',
+    'pre.result_values': 'Images: {images}, values: {objects}', 'pre.set_default': 'default',
+  }, 'en');
+  assert.equal(textKey('pre.pending', true), 'pre.pending_values');
+  assert.equal(textKey('pre.pending', false), 'pre.pending');
+  assert.equal(textKey('pre.model', true), 'pre.model');   // a text that says the same in both
+  const model = { number: 2, supported: true, current: true, label: 'ResNet-18', task_kind: 'regression', options: [], classes: [{ name: 'age', in_project: true }, { name: 'h', in_project: true }] };
+  const task = { id: 1, name: 'T1', images: 3, unlabeled: 1, unreviewed: 2, models: ['m2'] };
+  const run = { number: 1, model: 2, model_label: 'ResNet-18', task: 1, task_name: 'T1', scope: 'unlabeled', status: 'done', threshold: null, options: {}, counts: { images: 2, objects: 4 } };
+  const reviewed = [];
+  const pre = preannotateBlock({ projectId: 4, ctx: { project: { task: 'regression' } } }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {}, reviewImages: (id) => reviewed.push(id) });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], tasks: [task], runs: [run] }, () => pre.load());
+  const text = pre.node.textContent;
+  assert.match(text, /Suggests values/);
+  assert.match(text, /Targets of the model/);
+  assert.match(text, /2 images with values by m2/);
+  assert.match(text, /Images: 2, values: 4/);
+  assert.equal(pre.node.querySelector('#pre-opt-confidence'), null);   // no confidence for a value
+  assert.doesNotMatch(text, /Review in CVAT/);
+  const button = [...pre.node.querySelectorAll('button')].find((x) => x.textContent === 'Review in Images');
+  button.click();
+  assert.deepEqual(reviewed, [1]);
+  assert.ok([...pre.node.querySelectorAll('button')].some((x) => x.textContent === 'Reject'));
+  pre.node.remove();
+});
+
+test('the confidence field counts its steps from a multiple of the step, and "no class" is said once (#663)', async () => {
+  setMessages({ 'pre.classes_none': 'Choose at least one class', 'pre.classes_none_btn': 'None' }, 'en');
+  const model = {
+    number: 1, supported: true, current: true, label: 'Faster R-CNN', kind: 'detection',
+    options: [{ name: 'confidence', type: 'float', default: 0.25, min: 0.001, max: 0.999, step: 0.01, level: 'basic' }],
+    classes: [{ name: 'cat', in_project: true }, { name: 'dog', in_project: true }],
+  };
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], runs: [] }, () => pre.load());
+  const confidence = pre.node.querySelector('#pre-opt-confidence');
+  assert.equal(confidence.getAttribute('min'), '0');   // 0.25 and 0.7 are whole steps from 0, not from 0.001
+  const none = [...pre.node.querySelectorAll('button')].find((b) => b.textContent === 'None');
+  none.click();
+  const said = [...pre.node.querySelectorAll('.pre-note')].filter((p) => p.textContent.includes('Choose at least one class'));
+  assert.equal(said.length, 1);
+  assert.equal(said[0].id, 'pre-set-problem');   // the disabled Start button points to it
+  pre.node.remove();
+});
+
+test('the model list is short and the result of the chosen model is said under it (#338)', async () => {
+  setMessages({ 'md.current': 'Current', 'pre.model_result': 'Result of this model: {metric} {value}', 'tr.metric.map50_95': 'mAP50-95' }, 'en');
+  const model = { number: 1, supported: true, current: true, label: 'Faster R-CNN MobileNetV3 FPN', kind: 'detection', metric: 'map50_95', value: 0.357, options: [], classes: [] };
+  assert.equal(modelOptionText(model), 'm1 (Current) · Faster R-CNN MobileNetV3 FPN');
+  assert.equal(modelOptionText({ number: 2, label: 'YOLO26 m' }), 'm2 · YOLO26 m');
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], runs: [] }, () => pre.load());
+  assert.equal(pre.node.querySelector('#pre-model option').textContent, 'm1 (Current) · Faster R-CNN MobileNetV3 FPN');
+  assert.equal(pre.node.querySelector('#pre-model-detail').textContent, 'Result of this model: mAP50-95 0.357');
+  assert.match(pre.node.querySelector('#pre-model').getAttribute('aria-describedby'), /pre-model-detail/);
+  pre.node.remove();
+});
+
+test('#342: without a saved model the empty state offers Models only when the catalogue has public models for the project', async () => {
+  setMessages({ 'pre.no_models': 'Save a model or add a public one', 'pre.no_models_train': 'Train a model and save it', 'pre.go_models': 'Go to Models', 'md.go_training': 'Go to Training' }, 'en');
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 10));
+  for (const [catalogue, text, link] of [[[], 'Train a model and save it', '#training'], [[{ id: 'p1' }], 'Save a model or add a public one', '#models']]) {
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const body = String(url).endsWith('/models/public-catalog') ? { models: catalogue } : { models: [], runs: [] };
+      return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+    };
+    try {
+      const pre = preannotateBlock({ projectId: 6 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+      await pre.load();
+      await wait();
+      assert.equal(pre.node.querySelector('p').textContent, text);
+      assert.equal(pre.node.querySelector('a').getAttribute('href'), link);
+    } finally {
+      globalThis.fetch = real;
+    }
+  }
+});
+
+test('#325: test-time augmentation is a checkbox of the settings, off by default, sent only when ticked', async () => {
+  setMessages({ 'pre.opt.tta': 'Test-time augmentation (TTA)', 'pre.opt_hint.tta': 'About twice as long.', 'pre.opt_default': 'Default: {v}', 'pre.no': 'no', 'pre.yes': 'yes' }, 'en');
+  const model = {
+    number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection',
+    options: [
+      { name: 'confidence', type: 'float', default: 0.25, min: 0.001, max: 0.999, step: 0.01, level: 'basic' },
+      { name: 'tta', type: 'bool', default: false, min: null, max: null, step: null, level: 'basic' },
+    ],
+    classes: [{ name: 'cat', in_project: true }],
+  };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }];
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
+  };
+  const pre = preannotateBlock({ projectId: 5 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const box = pre.node.querySelector('#pre-opt-tta');
+    assert.equal(box.type, 'checkbox');
+    assert.equal(box.checked, false);
+    assert.match(pre.node.querySelector(`#${box.getAttribute('aria-describedby')}`).textContent, /About twice as long\. Default: no/);
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[0].options, {});   // the default is the server's: nothing sent
+    pre.node.querySelector('#pre-opt-tta').click();
+    assert.equal(pre.node.querySelector('#pre-opt-tta').checked, true);
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[1].options, { tta: true });
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});
+
+test('#331: the tiles of a detector are settings of the form, their default the training\'s when it had tiles', async () => {
+  setMessages({
+    'pre.opt.tile_size': 'Tiles (px)', 'pre.opt_hint.tile_size': 'For large images.', 'pre.opt.tile_full_image': 'Also the whole image',
+    'pre.opt_default': 'Default {v}.', 'pre.opt_trained': 'The model was trained on these tiles: {v}.', 'pre.no': 'no', 'pre.yes': 'yes',
+  }, 'en');
+  const model = {
+    number: 1, supported: true, current: true, label: 'Faster R-CNN', task_kind: 'detection',
+    options: [
+      { name: 'confidence', type: 'float', default: 0.25, min: 0.001, max: 0.999, step: 0.01, level: 'basic' },
+      { name: 'tile_size', type: 'int', default: 512, min: 0, max: 4096, step: 32, level: 'basic', trained: true },
+      { name: 'tile_full_image', type: 'bool', default: true, min: null, max: null, step: null, level: 'advanced' },
+    ],
+    classes: [{ name: 'cat', in_project: true }],
+  };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }];
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
+  };
+  const pre = preannotateBlock({ projectId: 7 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const size = pre.node.querySelector('#pre-opt-tile_size');
+    assert.equal(size.type, 'number');
+    assert.equal(size.value, '512');
+    assert.equal(size.step, '32');
+    assert.match(pre.node.querySelector(`#${size.getAttribute('aria-describedby')}`).textContent, /For large images\. The model was trained on these tiles: 512\./);
+    const whole = pre.node.querySelector('#pre-opt-tile_full_image');
+    assert.equal(whole.checked, true);
+    assert.equal(whole.closest('details').open, false, 'an advanced setting stays under "more settings"');
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[0].options, {});   // the training's tiles are the server's default: nothing sent
+    const field = pre.node.querySelector('#pre-opt-tile_size');
+    field.value = '0';
+    field.dispatchEvent(new window.Event('change'));
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[1].options, { tile_size: 0 });   // turned off for this run
+    const off = pre.node.querySelector('#pre-opt-tile_size');
+    off.value = '100.5';
+    off.dispatchEvent(new window.Event('change'));
+    assert.equal(pre.node.querySelector('#pre-opt-tile_size').getAttribute('aria-invalid'), 'true');
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});
+
+test('#625: an open-vocabulary model says it looks for the chosen classes by name', async () => {
+  setMessages({ 'pre.model_open_vocab': 'Looks for each chosen class by its name' }, 'en');
+  const classes = [{ name: 'cat', in_project: true }, { name: 'traffic light', in_project: true }];
+  const model = { number: 3, supported: true, public: true, open_vocabulary: true, label: 'OWLv2 B/16 (open vocabulary)', task_kind: 'detection', options: [], classes };
+  const pre = preannotateBlock({ projectId: 6 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  await withApi({ models: [model], runs: [] }, () => pre.load());
+  assert.equal(pre.node.querySelector('#pre-model-open').textContent, 'Looks for each chosen class by its name');
+  assert.match(pre.node.querySelector('#pre-model').getAttribute('aria-describedby'), /pre-model-open/);
+  pre.node.remove();
+});
+
+test('#625: the texts of a class split by commas or lines, and their problems', () => {
+  assert.deepEqual(splitPrompts(' a traffic light on a pole ,\ntraffic signal\n, traffic signal'), ['a traffic light on a pole', 'traffic signal']);
+  assert.equal(promptProblem(' , \n'), 'pre.prompt_empty');
+  assert.equal(promptProblem('x'.repeat(201)), 'pre.prompt_long');
+  assert.equal(promptProblem(Array.from({ length: 11 }, (_, i) => `cat ${i}`).join(',')), 'pre.prompt_many');
+  assert.equal(promptProblem('x'.repeat(200)), null);
+});
+
+test('#625: an open-vocabulary model has a search text per chosen class, sent with the run and kept for the next', async () => {
+  setMessages({
+    'pre.prompts_title': 'Search text of each class', 'pre.prompt_reset': 'Use the name', 'pre.prompt_empty': 'Write at least one text',
+    'pre.set_prompts_one': '{n} class with its own search text', 'pre.set_prompts_other': '{n} classes with their own search texts',
+  }, 'en');
+  const classes = [{ name: 'cat', in_project: true }, { name: 'traffic light', in_project: true }];
+  const model = { number: 3, supported: true, public: true, open_vocabulary: true, label: 'OWLv2', task_kind: 'detection', options: [], classes, prompts: { cat: ['a cat', 'kitten'] } };
+  const tasks = [{ id: 1, name: 'T1', unlabeled: 3, unreviewed: 0 }];
+  const sent = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') sent.push(JSON.parse(init.body));
+    return { ok: true, status: 200, text: async () => JSON.stringify({ models: [model], tasks, runs: [] }) };
+  };
+  const pre = preannotateBlock({ projectId: 8 }, { changed: () => {}, reviewCvat: () => {}, reviewFiftyone: () => {} });
+  document.body.appendChild(pre.node);
+  try {
+    await pre.load();
+    const [cat, light] = pre.node.querySelectorAll('.pre-prompts textarea');
+    assert.equal(cat.value, 'a cat, kitten');   // saved by the last run of this model
+    assert.equal(light.value, 'traffic light');   // the class name by default
+    assert.match(pre.node.querySelector('.pre-settings summary').textContent, /1 class with its own search text/);
+    light.value = 'a traffic light on a pole';
+    light.dispatchEvent(new window.Event('change'));
+    pre.node.querySelector('#pre-start').click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(sent[0].prompts, { cat: 'a cat, kitten', 'traffic light': 'a traffic light on a pole' });
+    const empty = pre.node.querySelectorAll('.pre-prompts textarea')[1];
+    empty.value = ' , ';
+    empty.dispatchEvent(new window.Event('change'));
+    const field = pre.node.querySelectorAll('.pre-prompts textarea')[1];
+    assert.equal(field.getAttribute('aria-invalid'), 'true');
+    assert.equal(pre.node.querySelector(`#${field.getAttribute('aria-describedby')}`).textContent, 'Write at least one text');
+    assert.equal(pre.node.querySelector('#pre-start').disabled, true);
+    [...pre.node.querySelectorAll('.pre-prompts .pre-reset')].find((b) => b.closest('.field').contains(field)).click();
+    assert.equal(pre.node.querySelectorAll('.pre-prompts textarea')[1].value, 'traffic light');
+    assert.equal(pre.node.querySelector('#pre-start').disabled, false);
+  } finally {
+    globalThis.fetch = real;
+    pre.node.remove();
+  }
+});

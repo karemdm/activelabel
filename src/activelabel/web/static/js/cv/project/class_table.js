@@ -1,0 +1,127 @@
+// @ts-check
+/* The table of the classes in the project settings (#1391): a handle to reorder, the colour square, the name
+ * (edited in place), the images and objects that have the class, and a menu (rename, delete). It draws what it is
+ * given and calls back; the page asks the server and draws it again. */
+import { classColour, colorPicker } from '../common/class_colors.js';
+import { menuButton } from '../../shell/dialogs.js';
+import { el, icon } from '../../shell/dom.js';
+import { num, t } from '../../shell/i18n.js';
+import { fold } from '../../shell/search.js';
+
+/**
+ * A list with one item moved.
+ * @param {string[]} list The items.
+ * @param {number} from Where the item is.
+ * @param {number} to Where it goes (clamped to the list).
+ * @returns {string[]} A new list.
+ */
+export function moved(list, from, to) {
+  const next = [...list];
+  const at = Math.max(0, Math.min(next.length - 1, to));
+  const [item] = next.splice(from, 1);
+  next.splice(at, 0, item);
+  return next;
+}
+
+/**
+ * The classes whose name has the text (accents and case ignored).
+ * @param {string[]} classes The classes.
+ * @param {string} query What was typed.
+ * @returns {string[]} The matches, in order.
+ */
+export function matching(classes, query) {
+  const q = fold(query.trim());
+  return q ? classes.filter((c) => fold(c).includes(q)) : classes;
+}
+
+/**
+ * @typedef {object} ClassTableHandlers
+ * @property {(name: string, value: string) => void} recolor A colour was picked.
+ * @property {(name: string, to: string, undo: () => void) => void} rename A name was edited; `undo` puts the old one back.
+ * @property {(name: string) => void} merge Merge with… was chosen.
+ * @property {(name: string) => void} remove Delete was chosen.
+ * @property {(from: number, to: number) => void} move A class was moved to another place of the full list.
+ */
+
+/** The handle: it drags the row, and Alt+Up / Alt+Down (or Ctrl) move it from the keyboard. */
+function handle(name, index, total, row, on) {
+  const grip = el('button', { type: 'button', class: 'ps-grip', 'aria-label': t('ps.handle', { name }), title: t('ps.handle_hint'), draggable: 'true' }, icon('grip', 16));
+  grip.addEventListener('dragstart', (e) => {
+    row.classList.add('is-dragging');
+    if (e.dataTransfer) { e.dataTransfer.setData('text/plain', String(index)); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setDragImage(row, 8, 12); }
+  });
+  grip.addEventListener('dragend', () => row.classList.remove('is-dragging'));
+  grip.addEventListener('keydown', (e) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step || (index + step < 0) || (index + step >= total)) return;
+    e.preventDefault();
+    on.move(index, index + step);
+  });
+  return grip;
+}
+
+/** The name cell: an input that looks like text and renames on Enter or when it loses the focus. */
+function nameInput(name, on) {
+  const input = /** @type {HTMLInputElement} */ (el('input', { type: 'text', class: 'ps-name-input', value: name, maxlength: '100', 'aria-label': t('ps.name_of', { name }), spellcheck: 'false' }));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); } else if (e.key === 'Escape') { input.value = name; input.blur(); }
+  });
+  input.addEventListener('change', () => {
+    const next = input.value.trim();
+    if (!next || next === name) { input.value = name; return; }
+    on.rename(name, next, () => { input.value = name; });
+  });
+  return input;
+}
+
+/**
+ * The table.
+ * @param {object} o
+ * @param {string[]} o.classes The classes of the project, in order.
+ * @param {Record<string, string>} o.colors The project's `class_colors`.
+ * @param {{images?: Record<string, number>, objects?: Record<string, number>} | null} o.counts The images and objects of each class (null: not read).
+ * @param {string} o.query The text of the search box ('' shows all; drag is off while it filters).
+ * @param {ClassTableHandlers} o.on What to do.
+ * @returns {HTMLElement} The table in its scrolling box.
+ */
+export function classTable({ classes, colors, counts, query, on }) {
+  const shown = matching(classes, query);
+  const filtering = shown.length !== classes.length;
+  const cell = (n) => (counts ? num(n || 0) : '—');
+  const rows = shown.map((name) => {
+    const index = classes.indexOf(name);
+    const row = el('tr', { 'data-class': name });
+    const nameField = nameInput(name, on);
+    row.append(
+      el('td', { class: 'ps-col-grip' }, filtering ? null : handle(name, index, classes.length, row, on)),
+      el('td', { class: 'ps-col-color' }, colorPicker({ name, current: classColour({ classes, class_colors: colors }, name), value: colors[name], onPick: (v) => on.recolor(name, v) })),
+      el('td', { class: 'ps-col-name' }, nameField),
+      el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
+      el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name])),
+      el('td', { class: 'ps-col-menu' }, menuButton('more', t('ps.menu', { name }), () => [
+        { label: t('ps.rename'), onclick: () => { nameField.focus(); nameField.select(); } },
+        { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
+        { separator: true },
+        { label: t('ps.delete'), onclick: () => on.remove(name) },
+      ], 'ps-menu')));
+    row.addEventListener('dragover', (e) => { if (!filtering) { e.preventDefault(); row.classList.add('is-over'); } });
+    row.addEventListener('dragleave', () => row.classList.remove('is-over'));
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('is-over');
+      const from = Number(e.dataTransfer && e.dataTransfer.getData('text/plain'));
+      if (Number.isInteger(from) && from !== index && !filtering) on.move(from, index);
+    });
+    return row;
+  });
+  return el('div', { class: 'table-wrap ps-table-wrap' },
+    el('table', { class: 'ps-table', 'aria-label': t('ps.classes_title') },
+      el('thead', null, el('tr', null,
+        el('th', { scope: 'col', class: 'ps-col-grip' }, el('span', { class: 'sr-only' }, t('ps.col_order'))),
+        el('th', { scope: 'col', class: 'ps-col-color' }, t('ps.col_color')),
+        el('th', { scope: 'col' }, t('ps.col_name')),
+        el('th', { scope: 'col', class: 'num' }, t('ps.col_images')),
+        el('th', { scope: 'col', class: 'num ps-col-objects' }, t('ps.col_objects')),
+        el('th', { scope: 'col', class: 'ps-col-menu' }, el('span', { class: 'sr-only' }, t('ps.col_actions'))))),
+      el('tbody', null, ...rows)));
+}

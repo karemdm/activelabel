@@ -14,7 +14,7 @@
  * 768 px the polygons are read only, with a notice. */
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
-import { classColour } from '../../class_colors.js';
+import { classColour } from '../../common/class_colors.js';
 import { withClass } from './box_geometry.js';
 import { createPolygonDrawer } from './polygon_draw.js';
 import { edgeMiddle, hasRings, isRing, insertVertex, moveRings, moveVertex, nudgeRings, paintOrder, withInsertedVertex, withNewPolygon, withPolygonCopy, withRings, withoutVertex } from './polygon_geometry.js';
