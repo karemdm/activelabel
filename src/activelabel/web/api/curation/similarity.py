@@ -173,6 +173,32 @@ def similarity_state(
     return data
 
 
+@router.get("/projects/{project_id}/curation/similarity/clusters")
+def cluster_stats_of(project_id: int, task: int | None = None, state: AppState = STATE) -> dict[str, Any]:
+    """How much of each cluster of the map is annotated (#1404), worked out from the stored labels.
+
+    Args:
+        project_id: Id of the project.
+        task: Sum up the clusters in the map of this task (see :func:`of_task`); None: every image.
+        state: The shared state of the application.
+
+    Returns:
+        ``{"clusters": []}`` without a finished map, else ``{"clusters": [...]}`` (see
+        :func:`activelabel.curation.similarity.summary.cluster_stats`).
+
+    Raises:
+        ApiError: 404 ``task_not_found``.
+    """
+    project_dir = state.store.dir(project_id)
+    data = similarity_job.state(state.runner, project_dir, set())
+    if task is not None and data:
+        data = of_task(data, task, task_image_ids(state, project_id, task))
+    if not (data.get("points") or {}).get("ids"):
+        return {"clusters": []}
+    annotations = load_annotations_readonly(project_dir)
+    return {"clusters": cluster_summary.cluster_stats(data, _active_ids(state, project_id), annotations)}
+
+
 @router.get("/projects/{project_id}/curation/similarity/clusters/{group}")
 def cluster_summary_of(
     project_id: int, group: int, task: int | None = None, state: AppState = STATE

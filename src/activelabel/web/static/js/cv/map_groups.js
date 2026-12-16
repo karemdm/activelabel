@@ -3,8 +3,9 @@
  * and the groups drawn on the map (#1290); each row picks its scope, as the map does. One Tab stop per list; the
  * arrow keys move between its rows. */
 import { ALL, NONE, clusterScope, drawnScope, scopeChoices, scopeGroup, scopeSwatch } from './cluster_scope.js';
-import { GROUP_COLOURS, groupColour } from './map_canvas.js';
+import { GROUP_COLOURS, NO_GROUP, groupColour } from './map_canvas.js';
 import { NAME_MAX, nameProblem } from './map_draw.js';
+import { coverageCells, orderControl, rankChoices } from './map_rank.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, icon } from '../shell/dom.js';
@@ -20,12 +21,14 @@ export const GROUP_LIMIT = 50;
  * The panel of the clusters: its title and one row per cluster (with the thumbnail of its typical image), then the
  * images without one.
  * @param {{projectId: number, info: import('./cluster_scope.js').ScopeInfo, typical: Map<number, string>,
- *   onPick: (scope: string) => void}} o The project, the sizes on the map, the typical image of each cluster and what
- *   a row does (the scope it picks; the scope already picked gives every image again).
+ *   stats: Map<number, import('./map_rank.js').ClusterStat>, order: string, onOrder: (order: string) => void,
+ *   onPick: (scope: string) => void}} o The project, the sizes on the map, the typical image of each cluster, how much of
+ *   each is annotated, the order of the rows (and what picks another) and what a row does (the scope it picks; the
+ *   scope already picked gives every image again).
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
 export function clusterList(o) {
-  const choices = scopeChoices(o.info).filter((c) => c.kind === 'cluster' || c.kind === 'none');
+  const choices = rankChoices(scopeChoices(o.info).filter((c) => c.kind === 'cluster' || c.kind === 'none'), o.stats, o.order);
   const list = el('ul', { class: 'sim-rows', 'aria-label': t('scope.clusters'), onkeydown: moveFocus },
     ...choices.map((c) => el('li', { class: `sim-row${c.count === 0 ? ' is-zero' : ''}`, 'data-scope': c.value },
       el('button', {
@@ -36,10 +39,17 @@ export function clusterList(o) {
       scopeSwatch(c.value),
       thumb(o, c.value),
       el('span', { class: 'sim-row-name' }, c.label),
+      ...coverageOf(o, c.value),
       el('span', { class: 'sim-row-count' }, num(c.count))))));
   return el('section', { class: 'sim-panel' },
-    el('div', { class: 'sim-panel-head' }, el('h4', null, t('scope.clusters')), el('span', { class: 'count' }, num(choices.length))),
+    el('div', { class: 'sim-panel-head' }, el('h4', null, t('scope.clusters')), el('span', { class: 'count' }, num(choices.length)),
+      o.stats.size ? orderControl({ order: o.order, onOrder: o.onOrder }) : null),
     el('div', { class: 'sim-panel-body' }, list));
+}
+
+/** The badge and the bar of how much of a cluster is annotated (the images without a cluster have the number -1). */
+function coverageOf(o, scope) {
+  return coverageCells(o.stats.get(scope === NONE ? NO_GROUP : /** @type {number} */ (scopeGroup(scope))));
 }
 
 /** The thumbnail of the typical image of a cluster (decorative: the row says the cluster). */

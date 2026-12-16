@@ -4284,5 +4284,11 @@
   "ps.nav_keypoints": "Pontos-chave",
   "ps.nav_attributes": "Atributos",
   "ps.nav_storage": "Armazenamento",
-  "ps.nav_package": "Exportar"
+  "ps.nav_package": "Exportar",
+  "sim.order_by": "Ordenar clusters por",
+  "sim.order.size": "Tamanho",
+  "sim.order.coverage": "Menor cobertura",
+  "sim.cov_none": "sem anotação",
+  "sim.cov_of_one": "{done} de {n} imagem anotada",
+  "sim.cov_of_other": "{done} de {n} imagens anotadas"
 }

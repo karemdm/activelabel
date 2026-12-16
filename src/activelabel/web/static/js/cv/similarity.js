@@ -21,6 +21,7 @@ import { outdatedGroups, staleAlert, staleRing } from './map_stale.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
 import { mapBar, modelLine } from './map_bar.js';
+import { loadStats, readOrder, rememberOrder } from './map_rank.js';
 import { colourControl, legendBox, legendOf, marksOf, modesFor, paintOf, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
 
@@ -104,6 +105,8 @@ function similarityBlockStage1(fm) {
   fm.canvas = mapCanvas();
   fm.mode = readMode(fm.projectId, projectOf(fm).task);   // what colours the dots (#1403): cluster, annotated or class
   fm.clusters = readClusters(fm.projectId);   // the outline of the cluster picked is drawn
+  fm.stats = new Map(); // how much of each cluster is annotated (#1404), read with the map
+  fm.order = readOrder(fm.projectId); // how the list orders the clusters: by size or lowest coverage
   fm.marks = null; // the annotated images and their classes, read once the map is coloured by them
   fm.painted = null; // the points with the colour of each dot, kept while nothing they depend on changes
   fm.legend = el('div', { class: 'map-legend-host' });
@@ -236,6 +239,7 @@ async function read(fm) {
     const before = fm.map && fm.map.version;
     await loadPoints(fm);
     await loadMarks(fm);
+    if (!isActiveJob(fm.state) && !isActiveJob(fm.cluster)) fm.stats = hasMap(fm) ? await loadStats(fm.projectId, taskOf(fm)) : new Map();   // not on every poll of a running job
     if (fm.drawTool.active() && fm.map && fm.map.version !== before) fm.drawTool.cancel(t('groups.draft_dropped'));
     if (hasMap(fm)) await readDrawn(fm);
   } catch (err) {
@@ -344,13 +348,20 @@ async function openApp(fm) {
 function groupList(fm) {
   const typical = new Map((fm.state.groups || []).map((g) => [g.group, g.typical]));
   const onPick = (scope) => pick(fm, scope);
-  fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, onPick }),
+  fm.list = el('div', { class: 'sim-lists', inert: fm.drawTool.active() }, clusterList({ projectId: fm.projectId, info: infoOf(fm), typical, stats: fm.stats, order: fm.order, onOrder: (order) => orderBy(fm, order), onPick }),
     drawnList({
       info: infoOf(fm), onPick, onNew: () => fm.drawTool.start(), blocked: fm.state.provisional ? 'sim-draw-reason' : '', limit: fm.limit, projectId: fm.projectId,
       onChanged: (id) => groupsChanged(fm, drawnScope(id)), onDeleted: (g) => groupDeleted(fm, g), onEdit: (g) => fm.drawTool.edit(g),
       onRedraw: (g) => fm.drawTool.redraw(g),
     }));
   return fm.list;
+}
+/** Orders the clusters in another way (#1404): kept for the project; the select keeps the focus. */
+function orderBy(fm, order) {
+  fm.order = order;
+  rememberOrder(fm.projectId, order);
+  draw(fm);
+  /** @type {HTMLElement|null} */ (fm.list && fm.list.querySelector('#sim-order'))?.focus();
 }
 /** Saves a group drawn on the map and picks it. */
 async function saveGroup(fm, body) {

@@ -336,6 +336,30 @@ def test_the_summary_of_a_cluster(tmp_path):
     assert missing.status_code == 404 and missing.json()["code"] == "cluster_not_found"
 
 
+def test_the_coverage_of_each_cluster_comes_from_the_stored_labels(tmp_path):
+    test_client, state = make_client(tmp_path)
+    test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a", "b"]})
+    add_images(test_client, tmp_path, count=4)
+    url = "/api/projects/1/curation/similarity/clusters"
+    assert test_client.get(url).json() == {"clusters": []}  # no map yet
+    ids = sorted(item["id"] for item in test_client.get("/api/projects/1/images").json()["items"])
+    saved = {
+        "status": "done",
+        "groups": [{"group": 0, "size": 2, "typical": ids[0]}, {"group": 1, "size": 2, "typical": ids[2]}],
+        "points": {"ids": ids, "xy": [[0, 0], [0.1, 0], [1, 1], [1.1, 1]], "group": [0, 0, 1, 1]},
+        "points_version": "v1",
+    }
+    similarity.SimilarityStore(state.store.dir(1)).state_path.write_text(json.dumps(saved))
+    save_annotations(
+        state.store.dir(1), AnnotationSet(Task.CLASSIFICATION, ["a", "b"], {ids[0]: [Label("a")]}, {})
+    )
+    found = {c["group"]: c for c in test_client.get(url).json()["clusters"]}
+    assert (found[0]["size"], found[0]["labelled"], found[0]["annotated"]) == (2, 1, 0.5)
+    assert (found[1]["size"], found[1]["labelled"], found[1]["annotated"]) == (2, 0, 0.0)
+    test_client.post("/api/projects/1/images/exclude", json={"ids": [ids[1]], "reason": "x"})
+    assert test_client.get(url).json()["clusters"][0]["annotated"] == 1.0  # only the active images count
+
+
 def test_the_marks_of_the_map_tell_annotated_and_class(tmp_path):
     test_client, state = make_client(tmp_path)
     test_client.post("/api/projects", json={"name": "P", "task": "classification", "classes": ["a", "b"]})
