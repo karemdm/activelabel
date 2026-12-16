@@ -124,6 +124,17 @@ test.describe('map selection', () => {
     await expect(page.locator('#sim-selbar')).toHaveCount(0);
   });
 
+  test('a box with a cluster as the scope selects only the points of that cluster', async ({ page, request }) => {
+    const project = await seededMap(request, 'Map scoped box');
+    const canvas = await openMap(page, project);
+    const dot = await placeOf(canvas, CLUSTER_1[0]);
+    await page.mouse.move(dot.x, dot.y);
+    await page.mouse.click(dot.x, dot.y);
+    await expect(page.locator('#sim-sel-count')).toHaveText('4 selecionadas');
+    await dragBox(page, canvas, [0.02, 0.02], [0.98, 0.98]);
+    await expect(page.locator('#sim-sel-count')).toHaveText('4 selecionadas');
+  });
+
   test('a class given to the marked images of a cluster changes only those', async ({ page, request }) => {
     const project = await seededMap(request, 'Map bulk');
     const canvas = await openMap(page, project);

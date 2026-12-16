@@ -63,6 +63,21 @@ export function idsOfCluster(points, group) {
 }
 
 /**
+ * The ids a box or a lasso picked that belong to the scope on the map (the faded dots are out of reach).
+ * @param {string[]} ids The ids picked.
+ * @param {{ids?: string[], group?: number[]}|null} points The points of the map.
+ * @param {{group: number|null, drawn: Set<string>|null}} scope The cluster of the scope (-1: without one; null: any)
+ *   and the ids of the drawn group of the scope (null: not a drawn group).
+ * @returns {string[]} The ids inside the scope, in the same order.
+ */
+export function idsInScope(ids, points, scope) {
+  if (scope.drawn) return ids.filter((id) => /** @type {Set<string>} */ (scope.drawn).has(id));
+  if (scope.group == null) return ids;
+  const inGroup = new Set(idsOfCluster(points, scope.group));
+  return ids.filter((id) => inGroup.has(id));
+}
+
+/**
  * The segmented control of the tools: Move, Box and Lasso (keys V, B, L).
  * @param {(tool: string) => void} onTool What picking a tool does.
  * @returns {{node: HTMLElement, press: (tool: string) => void, disable: (off: boolean) => void}} The control; `press`
