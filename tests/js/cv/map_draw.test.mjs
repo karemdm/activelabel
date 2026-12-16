@@ -18,8 +18,8 @@ setMessages({
   'error.group_name_empty': 'Give the group a name.', 'error.group_name_long': 'At most {max} characters.',
   'error.group_name_taken': 'A group with this name already exists.', 'error.group_outline_empty': 'No image inside the outline.',
   'error.group_limit': 'Limit of {max} groups per project.',
-  'groups.redrawing': 'Redrawing "{name}"', 'groups.edit_count_one': '{before} → {n} image', 'groups.edit_count_other': '{before} → {n} images',
-  'groups.redraw_title': 'Save the new outline of "{name}"?', 'groups.save_outline': 'Save outline',
+  'groups.edit_count_one': '{before} → {n} image', 'groups.edit_count_other': '{before} → {n} images',
+  'groups.save_outline': 'Save outline',
 }, 'en');
 
 const SQUARE = [[0.2, 0.2], [0.6, 0.2], [0.6, 0.6], [0.2, 0.6]];
@@ -86,7 +86,7 @@ test('#1290: clicks mark the points, the counter says the images inside and a cl
   form.dispatchEvent(new window.Event('submit', { cancelable: true }));
   await new Promise((r) => setTimeout(r, 0));
   const round = (pts) => pts.map((p) => p.map((v) => Math.round(v * 1000) / 1000));
-  assert.deepEqual(calls.saved.map((b) => ({ ...b, polygon: round(b.polygon) })), [{ name: 'Night', color_index: 0, polygon: SQUARE }]);
+  assert.deepEqual(calls.saved.map((b) => ({ ...b, polygon: round(b.polygon) })), [{ name: 'Night', color_index: 0, polygon: SQUARE, ids: ['a', 'b'] }]);
   assert.ok(!dw.active());
   assert.deepEqual(calls.modes, [true, false]);
   assert.equal(dw.draft(), null);
@@ -133,45 +133,6 @@ test('#1290: no drawing past the limit of groups or while the map is computed', 
   assert.ok(!dw.active());
   dw.allow(false);
   assert.equal(dw.bar.querySelectorAll('.tab')[1].disabled, true);
-});
-
-test('#1290: a group of an older map is drawn again past the limit, its images as a guide, and saved without a name', async () => {
-  const proto = window.HTMLDialogElement.prototype;
-  if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
-  if (!proto.close) proto.close = function close(v) { this.returnValue = v || ''; this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
-  const old = { id: 'g', name: 'Rain', color_index: 0, size: 2, status: 'outdated', ids: ['c', 'd'] };
-  const { dw, calls } = tool({ groups: [old], limit: 1 });
-  assert.equal(dw.guide(), null);
-  dw.redraw(old);
-  assert.ok(dw.active());
-  assert.deepEqual([...dw.guide()], ['c', 'd']);
-  assert.equal(dw.bar.querySelector('strong').textContent, 'Redrawing "Rain"');
-  for (const p of SQUARE) clickAt(dw, p);
-  assert.equal(dw.bar.querySelector('.sim-mode-count').textContent, '4 points · 2 → 2 images');
-  key(dw.overlay, 'Enter');
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(dw.bar.querySelector('form'), null, 'no name form');
-  assert.deepEqual(calls.outlines, [['g', 4]]);
-  assert.deepEqual(calls.changed, ['g']);
-  assert.ok(!dw.active());
-  assert.equal(dw.guide(), null);
-});
-
-test('#1290: a group drawn again whose count changes by more than 20% asks first', async () => {
-  const old = { id: 'g', name: 'Rain', color_index: 0, size: 10, status: 'outdated', ids: [] };
-  const { dw, calls } = tool({ groups: [old] });
-  dw.redraw(old);
-  for (const p of SQUARE) clickAt(dw, p);
-  key(dw.overlay, 'Enter');
-  await new Promise((r) => setTimeout(r, 0));
-  const dialog = document.querySelector('dialog');
-  assert.ok(dialog, 'a confirmation');
-  assert.match(dialog.textContent, /10 → 2 images/);
-  dialog.close('cancel');
-  await new Promise((r) => setTimeout(r, 0));
-  assert.deepEqual(calls.outlines, []);
-  assert.ok(dw.active(), 'the drawing stays');
-  dialog.remove();
 });
 
 test('#1360: a drawing that cannot start names the text that says why', () => {
@@ -231,12 +192,13 @@ test('#1406: the Lasso picks the images inside the outline without a name form, 
 
 test('#1406: a selection is saved as a group with its outline, asking for a name', async () => {
   const { dw, calls } = tool();
-  dw.saveAs(SQUARE);
+  dw.saveAs(SQUARE, ['a', 'z']);
   const form = dw.bar.querySelector('form');
   assert.ok(form);
   form.dispatchEvent(new window.Event('submit', { cancelable: true }));
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(calls.saved.length, 1);
   assert.equal(calls.saved[0].polygon.length, 4);
+  assert.deepEqual(calls.saved[0].ids, ['a', 'z'], 'the group keeps the ids of the selection, not those found by its outline');
   assert.ok(!dw.active());
 });

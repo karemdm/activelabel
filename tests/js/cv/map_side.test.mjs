@@ -19,7 +19,7 @@ const INFO = {
   total: 4, clusters: [{ group: 0, size: 2 }, { group: 1, size: 1 }], noise: 1,
   drawn: [
     { id: 'g1', name: 'Night', color_index: 0, size: 2, status: 'ok', ids: ['a', 'b'] },
-    { id: 'g2', name: 'Rain', color_index: 1, size: 2, status: 'outdated', ids: ['c', 'd'] },
+    { id: 'g2', name: 'Rain', color_index: 1, size: 2, status: 'ok', ids: ['c', 'd'] },
   ],
 };
 
@@ -33,15 +33,14 @@ test('#865: a cluster as the scope stands out and the images of the problem are 
 test('#1290: a drawn group as the scope highlights its images, only those of the problem with one', () => {
   const group = sideView(POINTS, 'group:g1', INFO, null);
   assert.deepEqual([...group.marked], ['a', 'b']);
-  assert.deepEqual([group.look.dim, group.look.ring, group.count, group.legend], [true, null, 2, 'Group "Night" highlighted']);
+  assert.deepEqual([group.look.dim, group.look.ring, group.count, group.legend], [true, undefined, 2, 'Group "Night" highlighted']);
   assert.equal(sideView(POINTS, 'group:g1', INFO, new Set()).legend, 'Group "Night" highlighted', 'no problem chosen');
   const both = sideView(POINTS, 'group:g1', INFO, new Set(['b', 'c']));
   assert.deepEqual([[...both.marked], both.count, both.legend], [['b'], 1, '1 image of the filter highlighted']);
 });
 
-test('#1290: a group without an outline on this map has its images ringed', () => {
-  const stale = sideView(POINTS, 'group:g2', INFO, null);
-  assert.equal(stale.marked, null);
-  assert.deepEqual([...stale.look.ring], ['c', 'd']);
-  assert.equal(stale.legend, 'Group "Rain" highlighted');
+test('#1413: a group kept by its images marks them on the map after it is computed again', () => {
+  const kept = sideView(POINTS, 'group:g2', INFO, null);
+  assert.deepEqual([...kept.marked], ['c', 'd']);
+  assert.equal(kept.legend, 'Group "Rain" highlighted');
 });

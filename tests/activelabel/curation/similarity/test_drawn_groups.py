@@ -26,7 +26,7 @@ def test_names_and_outlines_are_checked():
     assert err.value.code == "group_outline_small"
 
 
-def test_a_group_keeps_its_images_and_is_outdated_on_a_new_map(tmp_path):
+def test_a_group_keeps_its_images_and_gets_an_outline_on_a_new_map(tmp_path):
     store = GroupStore(tmp_path)
     made = store.create("Night", 9, SQUARE, POINTS, "v1")
     assert (made["ids"], made["size"], made["color_index"], made["status"]) == (["a", "b"], 2, 1, "ok")
@@ -35,37 +35,37 @@ def test_a_group_keeps_its_images_and_is_outdated_on_a_new_map(tmp_path):
     with pytest.raises(CodedError) as err:
         store.create("Empty", 0, [[0.8, 0.0], [0.85, 0.0], [0.85, 0.05]], POINTS, "v1")
     assert err.value.code == "group_outline_empty"
-    groups, gone = store.listed("v2", {"a", "b", "c", "d"})
-    assert gone == 0 and groups[0]["status"] == "outdated"
+    groups, gone = store.listed("v1", {"a", "b", "c", "d"}, POINTS)
+    assert groups[0]["polygon"] == SQUARE  # the outline drawn, on the map it was drawn on
+    moved = {"ids": ["a", "b", "c"], "xy": [[0.6, 0.6], [0.8, 0.6], [0.7, 0.9]]}
+    groups, gone = store.listed("v2", {"a", "b", "c", "d"}, moved)
+    assert (gone, groups[0]["status"], groups[0]["size"]) == (0, "ok", 2)
+    assert len(groups[0]["polygon"]) == 4  # the images are two points: a small box around them
     assert store.ids_of(made["id"]) == {"a", "b"} and store.ids_of("nope") == set()
 
 
-def test_rename_colour_redraw_keep_and_delete(tmp_path):
+def test_rename_colour_redraw_and_delete(tmp_path):
     store = GroupStore(tmp_path)
     first = store.create("Night", 0, SQUARE, POINTS, "v1")
     other = store.create("Day", 1, SQUARE, POINTS, "v1")
     with pytest.raises(GroupNameTaken):
-        store.change(other["id"], "v1", name="NIGHT")
-    renamed = store.change(first["id"], "v1", name="Rain", color_index=3)
+        store.change(other["id"], "v1", POINTS, name="NIGHT")
+    renamed = store.change(first["id"], "v1", POINTS, name="Rain", color_index=3)
     assert (renamed["name"], renamed["color_index"]) == ("Rain", 3)
     whole = [[0, 0], [1, 0], [1, 1], [0, 1]]
-    redrawn = store.change(first["id"], "v2", polygon=whole, points=POINTS)
+    redrawn = store.change(first["id"], "v2", POINTS, polygon=whole)
     assert (redrawn["size"], redrawn["status"], redrawn["points_version"]) == (4, "ok", "v2")
-    kept = store.change(first["id"], "v3", status="ids_only")
-    assert (kept["status"], kept["polygon"], kept["size"]) == ("ids_only", [], 4)
-    assert store.keep_all("v3") == 1 and store.listed("v3", set("abcd"))[0][1]["status"] == "ids_only"
-    assert store.keep_all("v3") == 0
     with pytest.raises(GroupNotFound):
-        store.change("nope", "v3", name="x")
+        store.change("nope", "v3", POINTS, name="x")
     assert store.delete(other["id"]) and not store.delete(other["id"])
 
 
 def test_images_that_left_the_project_are_dropped_on_reading(tmp_path):
     store = GroupStore(tmp_path)
     store.create("Night", 0, SQUARE, POINTS, "v1")
-    groups, gone = store.listed("v1", {"a"})
+    groups, gone = store.listed("v1", {"a"}, POINTS)
     assert (gone, groups[0]["ids"], groups[0]["size"]) == (1, ["a"], 1)
-    assert store.listed("v1", {"a"})[1] == 0  # saved without them
+    assert store.listed("v1", {"a"}, POINTS)[1] == 0  # saved without them
 
 
 def test_the_limit_of_groups(tmp_path, monkeypatch):
@@ -75,3 +75,25 @@ def test_the_limit_of_groups(tmp_path, monkeypatch):
     with pytest.raises(CodedError) as err:
         store.create("Two", 0, SQUARE, POINTS, "v1")
     assert err.value.code == "group_limit"
+
+
+def test_a_group_made_from_ids_keeps_exactly_those_images(tmp_path):
+    store = GroupStore(tmp_path)
+    made = store.create("Pick", 0, [], POINTS, "v1", ["a", "c", "zzz"])
+    assert (made["ids"], len(made["polygon"])) == (["a", "c"], 4)  # the hull of its two images, padded
+    with pytest.raises(CodedError):
+        store.create("None", 0, [], POINTS, "v1", ["zzz"])
+
+
+def test_the_hull_is_the_outline_of_the_points():
+    assert drawn_groups.hull([]) == []
+    assert len(drawn_groups.hull([(0.5, 0.5)])) == 4
+    corners = drawn_groups.hull([(0, 0), (1, 0), (1, 1), (0, 1), (0.5, 0.5)])
+    assert sorted(map(tuple, corners)) == [(0, 0), (0, 1), (1, 0), (1, 1)]
+
+
+def test_a_group_with_an_outline_and_no_ids_gets_them_once(tmp_path):
+    store = GroupStore(tmp_path)
+    store.save([drawn_groups.DrawnGroup("g1", "Old", 0, SQUARE, [], "v1")])
+    groups, _ = store.listed("v1", {"a", "b", "c", "d"}, POINTS)
+    assert groups[0]["ids"] == ["a", "b"] and store.ids_of("g1") == {"a", "b"}

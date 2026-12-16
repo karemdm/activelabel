@@ -7,7 +7,7 @@
 import { GROUP_COLOURS, groupColour } from './map_canvas.js';
 import { MIN_POINTS, VIEW, groupOutlines, idsInside, onView, pathOf, pointerOn, svg } from './map_outline.js';
 import { MIN_BOX_PX, boxPolygon, idsInBox, toolOfKey, toolSwitch } from './map_select.js';
-import { editDown, editKey, editMove, editUp, paintEdit, saveOutline, startEdit } from './map_edit.js';
+import { editDown, editKey, editMove, editUp, paintEdit, startEdit } from './map_edit.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
 import { returnFocus } from '../shell/dialogs.js';
@@ -63,16 +63,16 @@ export function nameProblem(name, groups, id = '') {
 /**
  * The drawing of a group over the map, the drawing again of the outline of a group and the editing of it.
  * @param {{points: () => *, groups: () => DrawnGroup[], limit: () => number,
- *   onDraft: () => void, onSave: (body: {name: string, color_index: number, polygon: number[][]}) => Promise<*>,
+ *   onDraft: () => void, onSave: (body: {name: string, color_index: number, polygon: number[][], ids: string[]}) => Promise<*>,
  *   onSaveOutline: (group: DrawnGroup, polygon: number[][]) => Promise<*>, onChanged: (id: string) => void,
  *   onMode: (on: boolean) => void, onSelect: (ids: string[], polygon: number[][]) => void}} o The points of the map, its groups and the most a project has, what draws the
  *   map again (the images inside the outline changed), what saves a new group and a new outline of a group (both
  *   reject with the error of the server), what follows a group changed, what happens when a drawing or an
  *   editing starts or ends and what takes the images picked with the Box or the Lasso (#1406).
  * @returns {{bar: HTMLElement, overlay: SVGSVGElement, start: () => void, edit: (group: DrawnGroup) => void,
- *   redraw: (group: DrawnGroup) => void, cancel: (why?: string) => void, active: () => boolean,
- *   allow: (on: boolean, reason?: string) => void, draft: () => Set<string>|null, guide: () => Set<string>|null,
- *   tool: (tool: string) => void, toolKey: (e: KeyboardEvent) => boolean, saveAs: (polygon: number[][]) => void,
+ *   cancel: (why?: string) => void, active: () => boolean,
+ *   allow: (on: boolean, reason?: string) => void, draft: () => Set<string>|null,
+ *   tool: (tool: string) => void, toolKey: (e: KeyboardEvent) => boolean, saveAs: (polygon: number[][], ids: string[]) => void,
  *   outline: (groups: DrawnGroup[], pickedId: string) => void}} The bar of the mode (its buttons), the SVG to lay over
  *   the canvas, how to start a drawing, edit the outline of a group, draw it again and cancel any of them, whether one
  *   is on, whether one may start (not while the map is computed; `reason` is the id of the text that says why not), the images inside the outline being drawn, the
@@ -103,10 +103,8 @@ export function drawTool(o) {
   return {
     bar: dw.bar, overlay: dw.overlay, start: () => start(dw), cancel: (why) => cancel(dw, why), active: () => !!dw.mode,
     edit: (group) => { if (!dw.mode && dw.allowed) startEdit(dw, group); },
-    redraw: (group) => start(dw, group),
-    guide: () => (dw.mode === 'draw' && dw.group ? new Set(dw.group.ids || []) : null),
     allow: (on, reason = '') => { dw.allowed = on; dw.tools.disable(!on && !dw.mode); dw.reason = reason; describe(dw); },
-    tool: (tool) => pickTool(dw, tool), toolKey: (e) => toolKey(dw, e), saveAs: (polygon) => saveAs(dw, polygon),
+    tool: (tool) => pickTool(dw, tool), toolKey: (e) => toolKey(dw, e), saveAs: (polygon, ids) => saveAs(dw, polygon, ids),
     draft: () => (dw.mode ? dw.insideSet : null),
     outline: (groups, pickedId) => fill(dw.outlines, groupOutlines(groups.filter((g) => !dw.mode || g.id !== dw.group?.id), dw.mode ? '' : pickedId)),
   };
@@ -122,7 +120,7 @@ function pickTool(dw, tool) {
   if (dw.mode && dw.mode !== 'draw' && dw.mode !== 'box') return;
   if (dw.mode) cancel(dw, '', tool === 'move');
   if (tool === 'box') startBox(dw);
-  else if (tool === 'lasso') start(dw, null, true);
+  else if (tool === 'lasso') start(dw, true);
 }
 
 /** V, B and L pick the tools (not with a modifier key, not while a name is typed or an outline edited). Returns
@@ -175,28 +173,28 @@ function boxUp(dw, e) {
   dw.o.onSelect(idsInBox(dw.o.points(), box), box);
 }
 
-/** Starts drawing a new group (refused past the limit of groups or while the map is computed), or the outline of
- *  `group` again. */
-function start(dw, group = null, transient = false) {
+/** Starts drawing a new group (refused past the limit of groups or while the map is computed). */
+function start(dw, transient = false) {
   if (dw.mode || !dw.allowed) return;
   dw.transient = transient;
-  if (!group && !transient && dw.o.groups().length >= dw.o.limit()) { toast(t('error.group_limit', { max: num(dw.o.limit()) }), 'error', 6000); return; }
+  if (!transient && dw.o.groups().length >= dw.o.limit()) { toast(t('error.group_limit', { max: num(dw.o.limit()) }), 'error', 6000); return; }
   dw.pts = [];
   dw.aim = [0.5, 0.5];
-  dw.group = group;
-  enter(dw, 'draw', drawingLabel(dw));
+  dw.group = null;
+  enter(dw, 'draw', t('groups.drawing'));
   drawStatus(dw);
   pressMode(dw, true);
   setInside(dw);
   paint(dw);
 }
 
-/** Saves the images of a selection as a group of the map: asks for a name and a colour with the outline of the
- *  selection as the group's. */
-function saveAs(dw, polygon) {
+/** Saves the images of a selection as a group of the map: asks for a name and a colour; the group keeps the ids of
+ *  the selection, with its outline as the one drawn. */
+function saveAs(dw, polygon, ids) {
   if (dw.mode || !dw.allowed) return;
   if (dw.o.groups().length >= dw.o.limit()) { toast(t('error.group_limit', { max: num(dw.o.limit()) }), 'error', 6000); return; }
   dw.pts = polygon.map((p) => [...p]);
+  dw.picked = ids;
   dw.group = null;
   dw.transient = false;
   enter(dw, 'name', t('groups.drawing'));
@@ -230,6 +228,7 @@ function enter(dw, mode, label) {
 function cancel(dw, why = '', refocus = true) {
   if (!dw.mode) return;
   dw.mode = '';
+  dw.picked = null;
   dw.pts = [];
   dw.group = null;
   dw.transient = false;
@@ -300,18 +299,11 @@ function onKey(dw, e) {
   e.preventDefault();
 }
 
-/** What is going on, in the bar and for screen readers. */
-function drawingLabel(dw) {
-  return dw.group ? t('groups.redrawing', { name: dw.group.name }) : t('groups.drawing');
-}
-
-/** Closes the outline and asks for a name and a colour, or saves it as the new outline of the group drawn again (it
- *  needs three points and an image inside). */
+/** Closes the outline and asks for a name and a colour (it needs three points and an image inside). */
 function finish(dw) {
   if (dw.pts.length < MIN_POINTS) { say(dw, t('groups.min_points')); return; }
   if (!dw.inside.length) { say(dw, t('error.group_outline_empty')); return; }
   if (dw.transient) { const [ids, outline] = [dw.inside, dw.pts]; cancel(dw); dw.o.onSelect(ids, outline); return; }
-  if (dw.group) { saveOutline(dw, true); return; }
   dw.mode = 'name';
   paint(dw);
   nameForm(dw);
@@ -331,7 +323,7 @@ function pressMode(dw, drawing) {
 /** The bar while the outline is drawn: what is going on, the counter and the buttons. */
 function drawStatus(dw) {
   const n = dw.pts.length;
-  const inside = dw.group ? tn('groups.edit_count', dw.inside.length, { before: num(dw.group.size) }) : tn('groups.inside', dw.inside.length);
+  const inside = tn('groups.inside', dw.inside.length);
   const text = `${tn('groups.points', n)} · ${inside}`;
   const count = dw.status.querySelector('.sim-mode-count');
   if (count) {   // the buttons stay, so the focus stays on them
@@ -341,7 +333,7 @@ function drawStatus(dw) {
     return;
   }
   fill(dw.status,
-    el('strong', null, drawingLabel(dw)),
+    el('strong', null, t('groups.drawing')),
     el('span', { class: 'sim-mode-count', role: 'status', 'aria-live': 'polite' }, text),
     el('p', { class: 'hint', id: 'sim-draw-keys' }, t('groups.draw_keys')),
     el('button', { type: 'button', class: 'btn sim-undo', disabled: !n, onclick: () => undo(dw) }, t('groups.undo')),
@@ -363,7 +355,7 @@ function nameForm(dw) {
     if (problem) { fail(problem); return; }
     save.disabled = true;
     try {
-      await dw.o.onSave({ name: input.value.trim(), color_index: colour, polygon: dw.pts });
+      await dw.o.onSave({ name: input.value.trim(), color_index: colour, polygon: dw.pts, ids: dw.picked || dw.inside });
       dw.from = null;   // the new group is picked: the focus goes to the mode bar
       cancel(dw);
     } catch (err) {

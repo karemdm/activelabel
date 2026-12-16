@@ -25,7 +25,8 @@ class GroupBody(BaseModel):
 
     name: str
     color_index: int = 0
-    polygon: list[list[float]]
+    polygon: list[list[float]] = []
+    ids: list[str] = []
 
 
 class GroupChange(BaseModel):
@@ -34,7 +35,6 @@ class GroupChange(BaseModel):
     name: str | None = None
     color_index: int | None = None
     polygon: list[list[float]] | None = None
-    status: str | None = None
 
 
 def _map(state: AppState, project_id: int) -> tuple[dict[str, Any], str]:
@@ -95,25 +95,27 @@ def list_groups(project_id: int, state: AppState = STATE) -> dict[str, Any]:
         state: The shared state of the application.
 
     Returns:
-        ``{"groups", "gone", "limit"}``: the groups (each with ``size`` and ``status`` ``ok``, ``outdated`` or
-        ``ids_only``), how many of their images left the project since the last reading (dropped now) and the
+        ``{"groups", "gone", "limit"}``: the groups (each with ``size``, ``ids`` and ``polygon``, the outline
+            on the
+        map now), how many of their images left the project since the last reading (dropped now) and the
         most groups a project has.
     """
     state.project(project_id)
-    _, version = _map(state, project_id)
+    points, version = _map(state, project_id)
     existing = {r.id for r in state.manifest(project_id).all_readonly()}
     store = drawn_groups.GroupStore(state.store.dir(project_id))
-    groups, gone = store.listed(version, existing)
+    groups, gone = store.listed(version, existing, points)
     return {"groups": groups, "gone": gone, "limit": drawn_groups.MAX_GROUPS}
 
 
 @router.post("/projects/{project_id}/curation/groups")
 def create_group(project_id: int, body: GroupBody, state: AppState = STATE) -> dict[str, Any]:
-    """Save a group drawn on the map now; its images are worked out from the outline, over every point.
+    """Save a group: the images inside the outline drawn on the map now, or the ``ids`` sent.
 
     Args:
         project_id: Id of the project.
-        body: The name, the colour (0 to 7) and the outline (positions of the map, 0 to 1).
+        body: The name, the colour (0 to 7), the outline (positions of the map, 0 to 1) and, optionally,
+            the ids of its images (then the outline may be left out: it is worked out from the images).
         state: The shared state of the application.
 
     Returns:
@@ -127,7 +129,7 @@ def create_group(project_id: int, body: GroupBody, state: AppState = STATE) -> d
     points, version = _drawable(state, project_id)
     store = drawn_groups.GroupStore(state.store.dir(project_id))
     try:
-        return store.create(body.name, body.color_index, body.polygon, points, version)
+        return store.create(body.name, body.color_index, body.polygon, points, version, body.ids)
     except CodedError as exc:
         raise _refused(exc) from exc
 
@@ -136,7 +138,7 @@ def create_group(project_id: int, body: GroupBody, state: AppState = STATE) -> d
 def change_group(
     project_id: int, group_id: str, body: GroupChange, state: AppState = STATE
 ) -> dict[str, Any]:
-    """Rename a group, change its colour, draw its outline again or keep it by its images (``ids_only``).
+    """Rename a group, change its colour or draw its outline again.
 
     Args:
         project_id: Id of the project.
@@ -155,7 +157,7 @@ def change_group(
     points, version = _drawable(state, project_id) if body.polygon is not None else _map(state, project_id)
     store = drawn_groups.GroupStore(state.store.dir(project_id))
     try:
-        return store.change(group_id, version, **body.model_dump(), points=points)
+        return store.change(group_id, version, points, **body.model_dump())
     except (CodedError, drawn_groups.GroupNotFound) as exc:
         raise _refused(exc) from exc
 
@@ -197,22 +199,6 @@ def group_summary_of(
     record = state.manifest(project_id).load().get(found["typical"] or "")
     image = {k: getattr(record, k) for k in ("id", "name", "status", "width", "height")} if record else None
     return {"id": group.id, **found, "typical_image": image}
-
-
-@router.post("/projects/{project_id}/curation/groups/keep-all")
-def keep_all_groups(project_id: int, state: AppState = STATE) -> dict[str, Any]:
-    """Keep every outdated group by its images (no outline on the new map).
-
-    Args:
-        project_id: Id of the project.
-        state: The shared state of the application.
-
-    Returns:
-        ``{"changed": n}``.
-    """
-    state.project(project_id)
-    _, version = _map(state, project_id)
-    return {"changed": drawn_groups.GroupStore(state.store.dir(project_id)).keep_all(version)}
 
 
 @router.delete("/projects/{project_id}/curation/groups/{group_id}")

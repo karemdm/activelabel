@@ -79,7 +79,7 @@ export function labelX(x, name) {
 }
 
 /**
- * The outlines of the groups drawn, for the overlay: the groups with an outline on this map, each in its colour,
+ * The outlines of the groups drawn, for the overlay: every group with an outline (the one drawn, or the one of its images on this map), each in its colour,
  * the picked one stronger; every name when there are a few groups, else only the picked one's.
  * @param {DrawnGroup[]} groups The groups of the project.
  * @param {string} pickedId The group picked ('' for none).
@@ -87,7 +87,7 @@ export function labelX(x, name) {
  */
 export function groupOutlines(groups, pickedId) {
   const named = groups.length <= LABELS_UP_TO;
-  const shown = groups.filter((g) => g.status === 'ok' && (g.polygon || []).length >= MIN_POINTS);
+  const shown = groups.filter((g) => (g.polygon || []).length >= MIN_POINTS);
   return svg('g', { class: 'sim-outlines' }, ...shown.map((g) => {
     const picked = g.id === pickedId;
     const [px, y] = onView(/** @type {number[][]} */ (g.polygon).reduce((top, p) => (p[1] > top[1] ? p : top)));

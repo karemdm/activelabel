@@ -79,8 +79,7 @@ export async function loadDrawn(projectId) {
  * @typedef {{info: import('./cluster_scope.js').ScopeInfo, onPick: (scope: string) => void, onNew: () => void,
  *   limit: number, blocked?: string, projectId: number, onChanged: (id: string) => void,
  *   onDeleted: (group: import('./cluster_scope.js').DrawnInfo) => void,
- *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void,
- *   onRedraw: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
+ *   onEdit: (group: import('./cluster_scope.js').DrawnInfo) => void}} GroupListOptions
  *   The sizes on the map (with the groups), what a row does (as in clusterList), what "New group" does, the id of the text
  *   that says why no group can be drawn now (none: it can), the most groups a project has, the project, what follows a group changed (renamed, coloured or kept by its images) or
  *   deleted, and what "Edit outline" and "Redraw" do.
@@ -90,7 +89,7 @@ export async function loadDrawn(projectId) {
  * The panel of the drawn groups: a square in the colour of each, its name, its images and its state; a field filters
  * them by name past FILTER_FROM groups. "New group" draws one (off at the limit); without groups, the panel says so.
  * Each row has a menu (rename, also with F2; edit the outline, or draw it again when it is of an older map; change the
- * colour; delete, after a confirmation); an outdated group has "Redraw" and "Keep the images" on its row too.
+ * colour; delete, after a confirmation).
  * @param {GroupListOptions} o What the list shows and does.
  * @returns {HTMLElement} The panel (draw its state with markRows).
  */
@@ -114,9 +113,7 @@ export function drawnList(o) {
 /** One row of the drawn groups. */
 function drawnRow(o, g) {
   const value = drawnScope(g.id);
-  const li = el('li', { class: `sim-row${g.status === 'outdated' ? ' is-outdated' : ''}`, 'data-scope': value });
-  const badge = g.status === 'outdated' ? el('span', { class: 'badge warn' }, icon('warning', 12), t('groups.outdated_badge'))
-    : g.status === 'ids_only' ? el('span', { class: 'badge', title: t('groups.ids_only_help') }, t('groups.ids_only_badge')) : null;
+  const li = el('li', { class: 'sim-row', 'data-scope': value });
   li.append(el('button', {
     type: 'button', class: 'sim-row-main', 'aria-pressed': 'false', tabindex: '-1',
     'aria-label': `${g.name}, ${tn('sim.images_n', g.size)}`,
@@ -125,14 +122,8 @@ function drawnRow(o, g) {
   },
   scopeSwatch(value, o.info),
   el('span', { class: 'sim-row-name', title: g.name }, g.name),
-  badge,
   el('span', { class: 'sim-row-count' }, num(g.size))),
   menuButton('more', t('groups.actions', { name: g.name }), () => groupActions(o, g, li), 'sim-row-menu'));
-  if (g.status === 'outdated') {
-    li.append(el('div', { class: 'sim-row-fix' },
-      el('button', { type: 'button', class: 'btn small', onclick: () => o.onRedraw(g) }, t('groups.redraw')),
-      el('button', { type: 'button', class: 'btn small', onclick: () => keepImages(o, g) }, t('groups.keep_images'))));
-  }
   return li;
 }
 
@@ -140,28 +131,17 @@ function drawnRow(o, g) {
 function groupActions(o, g, li) {
   return [
     { label: t('groups.rename'), onclick: () => startRename(o, g, li) },
-    g.status === 'ok' ? { label: t('groups.edit_outline'), onclick: () => o.onEdit(g) } : { label: t('groups.redraw'), onclick: () => o.onRedraw(g) },
+    { label: t('groups.edit_outline'), onclick: () => o.onEdit(g) },
     { label: t('groups.change_colour'), onclick: () => showColours(o, g, li) },
     { label: t('groups.delete_more'), onclick: () => removeGroup(o, g) },
   ].filter(Boolean);
-}
-
-/** Keeps an outdated group by its images: no outline on the new map. */
-async function keepImages(o, g) {
-  try {
-    await changeGroup(o.projectId, g.id, { status: 'ids_only' });
-  } catch (err) {
-    toastError(err);
-    return;
-  }
-  o.onChanged(g.id);
 }
 
 /**
  * Changes a group on the server.
  * @param {number} projectId The project.
  * @param {string} id The group.
- * @param {object} fields The fields to change (`name`, `color_index`, `polygon` or `status`).
+ * @param {object} fields The fields to change (`name`, `color_index` or `polygon`).
  * @returns {Promise<*>} The group changed.
  */
 export function changeGroup(projectId, id, fields) {

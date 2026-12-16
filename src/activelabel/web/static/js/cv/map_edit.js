@@ -7,13 +7,11 @@
 import { MIN_POINTS, onView, pathOf, pointerOn, svg } from './map_outline.js';
 import { el, fill } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
-import { confirmDialog } from '../shell/dialogs.js';
 import { toastError } from '../shell/toast.js';
 
 const STEP = 0.01;       // an arrow key moves a corner this much (Shift: BIG_STEP)
 const BIG_STEP = 0.05;
 const HISTORY = 50;      // changes Ctrl+Z can take back
-const ASK_PAST = 0.2;    // a group drawn again whose count changes by more than this share asks first
 
 /** A point kept inside the map. */
 const clamp = (p) => [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))];
@@ -135,18 +133,12 @@ function undo(dw) {
 
 /**
  * Saves the outline as the one of the group (it needs an image inside); the drawing tool then ends and the group is
- * read again. A group drawn again asks first when its count changes by more than ASK_PAST.
+ * read again.
  * @param {*} dw The state of the drawing tool.
- * @param {boolean} [ask] Whether a big change of the count asks first.
  */
-export async function saveOutline(dw, ask = false) {
+async function saveOutline(dw) {
   if (!dw.inside.length) { say(dw, t('error.group_outline_empty')); return; }
   const group = dw.group;
-  const n = dw.inside.length;
-  if (ask && Math.abs(n - group.size) > ASK_PAST * group.size && !(await confirmDialog({
-    title: t('groups.redraw_title', { name: group.name }), text: tn('groups.edit_count', n, { before: num(group.size) }),
-    confirmLabel: t('groups.save_outline'), danger: false,
-  }))) return;
   try {
     await dw.o.onSaveOutline(group, dw.pts);
   } catch (err) {
