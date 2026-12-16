@@ -10,7 +10,7 @@ const { setMessages } = await import('../../../src/activelabel/web/static/js/she
 const { colourPicker, drawTool, freeColour, nameProblem, suggestedName } = await import('../../../src/activelabel/web/static/js/cv/map_draw.js');
 
 setMessages({
-  'groups.suggest': 'Group {n}', 'groups.select': 'Select', 'groups.draw': 'Draw group', 'groups.mode': 'Map mode',
+  'groups.suggest': 'Group {n}', 'groups.select': 'Select', 'groups.draw': 'Lasso', 'sel.box': 'Box', 'sel.box_label': 'Box', 'sel.box_hint': 'Drag', 'groups.mode': 'Map mode',
   'groups.drawing': 'Drawing a group', 'groups.draw_keys': 'keys', 'groups.undo': 'Undo point', 'groups.finish': 'Finish outline',
   'groups.min_points': 'Place at least 3 points.', 'groups.points_one': '{n} point', 'groups.points_other': '{n} points',
   'groups.inside_one': '{n} image inside', 'groups.inside_other': '{n} images inside', 'groups.name': 'Name', 'groups.colour': 'Colour',
@@ -52,11 +52,12 @@ test('#1290: the colours are eight radio buttons', () => {
 
 /** A drawing tool in the page, with what it asked of the map. */
 function tool({ groups = [], limit = 50, save = async () => ({}) } = {}) {
-  const calls = { drafts: 0, modes: [], saved: [], outlines: [], changed: [] };
+  const calls = { drafts: 0, modes: [], saved: [], outlines: [], changed: [], selected: [] };
   const dw = drawTool({
     points: () => POINTS, groups: () => groups, limit: () => limit, onDraft: () => { calls.drafts += 1; },
     onSave: async (body) => { calls.saved.push(body); return save(body); }, onMode: (on) => calls.modes.push(on),
     onSaveOutline: async (g, polygon) => { calls.outlines.push([g.id, polygon.length]); }, onChanged: (id) => calls.changed.push(id),
+    onSelect: (ids, polygon) => calls.selected.push([ids, polygon.length]),
   });
   document.body.replaceChildren(dw.bar, dw.overlay);
   return { dw, calls };
@@ -71,7 +72,7 @@ test('#1290: clicks mark the points, the counter says the images inside and a cl
   assert.ok(dw.active());
   assert.deepEqual(calls.modes, [true]);
   assert.equal(document.activeElement, dw.overlay);
-  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Draw group');
+  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Lasso');
   for (const p of SQUARE) clickAt(dw, p);
   clickAt(dw, [0.201, 0.6]);   // the second click of a double click marks nothing
   assert.equal(dw.bar.querySelector('.sim-mode-count').textContent, '4 points · 2 images inside');
@@ -176,7 +177,7 @@ test('#1290: a group drawn again whose count changes by more than 20% asks first
 test('#1360: a drawing that cannot start names the text that says why', () => {
   const { dw } = tool({ groups: [] });
   dw.allow(false, 'why');
-  const button = dw.bar.querySelectorAll('.tab')[1];
+  const button = dw.bar.querySelector('.sim-tools-switch');
   assert.equal(button.getAttribute('aria-describedby'), 'why');
   dw.allow(true, 'why');
   assert.equal(button.hasAttribute('aria-describedby'), false);
@@ -186,4 +187,56 @@ test('#1365: the stroke of the drawing takes the colour offered, then the one pi
   const { dw } = tool({ groups: [{ id: 'g', name: 'G', color_index: 0 }] });
   dw.start();
   assert.match(dw.overlay.querySelector('.sim-draft').getAttribute('style'), /--group-2/);   // 0 is taken: the next is offered
+});
+
+/** A pointer event on the overlay at a point of the map. */
+const pointer = (dw, type, [x, y]) => dw.overlay.dispatchEvent(new window.MouseEvent(type, { clientX: 8 + x * 384, clientY: 392 - y * 384, bubbles: true }));
+
+test('#1406: the Box tool picks the images inside a drag and ends; a click only picks nothing', () => {
+  const { dw, calls } = tool();
+  dw.tool('box');
+  assert.ok(dw.active());
+  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Box');
+  pointer(dw, 'pointerdown', [0.2, 0.2]);
+  pointer(dw, 'pointermove', [0.6, 0.6]);
+  assert.equal(dw.overlay.querySelectorAll('.sim-draft polygon').length, 1);
+  pointer(dw, 'pointerup', [0.6, 0.6]);
+  assert.deepEqual(calls.selected, [[['a', 'b'], 4]]);
+  assert.ok(!dw.active());
+  dw.tool('box');
+  pointer(dw, 'pointerdown', [0.5, 0.5]);
+  pointer(dw, 'pointerup', [0.5, 0.5]);
+  assert.equal(calls.selected.length, 1);
+  assert.ok(dw.active(), 'a click leaves the box tool on');
+});
+
+test('#1406: the Lasso picks the images inside the outline without a name form, and V, B and L pick the tools', () => {
+  const { dw, calls } = tool();
+  assert.ok(dw.toolKey(new window.KeyboardEvent('keydown', { key: 'l' })));   // the key of the map's canvas
+  assert.ok(dw.active());
+  dw.tool('move');
+  dw.tool('lasso');
+  for (const p of SQUARE) clickAt(dw, p);
+  key(dw.overlay, 'Enter');
+  assert.deepEqual(calls.selected, [[['a', 'b'], 4]]);
+  assert.ok(!dw.active());
+  assert.equal(dw.bar.querySelector('form'), null);
+  dw.tool('lasso');
+  key(dw.overlay, 'b');
+  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Box');
+  key(dw.overlay, 'v');
+  assert.ok(!dw.active());
+  assert.equal(dw.bar.querySelector('[aria-pressed="true"]').textContent, 'Select');
+});
+
+test('#1406: a selection is saved as a group with its outline, asking for a name', async () => {
+  const { dw, calls } = tool();
+  dw.saveAs(SQUARE);
+  const form = dw.bar.querySelector('form');
+  assert.ok(form);
+  form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(calls.saved.length, 1);
+  assert.equal(calls.saved[0].polygon.length, 4);
+  assert.ok(!dw.active());
 });

@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>');
+for (const [name, value] of Object.entries({ window, document: window.document, Node: window.Node })) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { boxPolygon, idsInBox, idsOfCluster, selectionBar, toolOfKey, toolSwitch } = await import('../../../src/activelabel/web/static/js/cv/map_select.js');
+
+setMessages({
+  'groups.select': 'Move', 'sel.box': 'Box', 'groups.draw': 'Lasso', 'groups.mode': 'Map mode', 'sel.bar': 'Selection', 'sel.clear': 'Clear',
+  'sel.clear_key': 'Clear (Esc)', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.save': 'Save as group',
+}, 'en');
+
+const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
+
+test('#1406: the box takes the points inside it, edges included, from any corner', () => {
+  assert.deepEqual(idsInBox(POINTS, boxPolygon([0.6, 0.6], [0.3, 0.3])), ['a', 'b']);
+  assert.deepEqual(idsInBox(POINTS, boxPolygon([0.95, 0.95], [0.95, 0.95])), []);
+  assert.deepEqual(idsInBox(null, boxPolygon([0, 0], [1, 1])), []);
+});
+
+test('#1407: a click on a cluster takes its points, the images without a cluster included', () => {
+  assert.deepEqual(idsOfCluster(POINTS, 0), ['a', 'b']);
+  assert.deepEqual(idsOfCluster(POINTS, -1), ['d']);
+});
+
+test('#1406: V, B and L are the keys of Move, Box and Lasso', () => {
+  assert.deepEqual(['v', 'B', 'l', 'x'].map(toolOfKey), ['move', 'box', 'lasso', null]);
+});
+
+test('#1406: the segmented control marks the tool in use and turns Box and Lasso off together', () => {
+  const picked = [];
+  const sw = toolSwitch((tool) => picked.push(tool));
+  assert.equal(sw.node.querySelector('[aria-pressed="true"]').textContent, 'Move');
+  sw.node.querySelector('#sim-tool-box').click();
+  sw.press('box');
+  assert.deepEqual(picked, ['box']);
+  assert.equal(sw.node.querySelector('[aria-pressed="true"]').textContent, 'Box');
+  sw.disable(true);
+  assert.deepEqual([...sw.node.querySelectorAll('button')].map((b) => b.disabled), [false, true, true]);
+});
+
+test('#1406: the bar counts the images and offers clear, view and save (no save without an outline)', () => {
+  const calls = [];
+  const on = { clear: () => calls.push('clear'), view: () => calls.push('view'), save: () => calls.push('save') };
+  const bar = selectionBar(12, on, null);
+  assert.equal(bar.querySelector('#sim-sel-count').textContent, '12 selected');
+  for (const id of ['clear', 'view', 'save']) bar.querySelector(`#sim-sel-${id}`).click();
+  assert.deepEqual(calls, ['clear', 'view', 'save']);
+  assert.equal(selectionBar(3, { ...on, save: null }, null).querySelector('#sim-sel-save'), null);
+});

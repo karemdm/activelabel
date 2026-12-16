@@ -36,6 +36,7 @@ test('#1397: the step has the four tabs of the map, map first, and its grid quer
   assert.equal(exploreQuery(base).status, 'active');
   assert.equal(exploreQuery({ ...base, similar: { id: 'i0' } }).similar, 'i0');
   assert.deepEqual(exploreQuery({ ...base, similar: { pair: { border: ['a', 'b'] } } }).ids, ['a', 'b']);
+  assert.deepEqual(exploreQuery({ ...base, picked: ['x', 'y'] }).ids, ['x', 'y']);   // the images selected on the map (#1406)
   assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).textQuery, 'cat');
   assert.equal(exploreQuery({ ...base, textFilter: { textQuery: 'cat' } }).sort, undefined, 'a search keeps its own order');
 });
