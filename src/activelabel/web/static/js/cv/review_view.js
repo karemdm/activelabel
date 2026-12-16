@@ -79,7 +79,7 @@ export function decisionBar(o) {
  *   onReject: (place: number) => void}} o The picker element and what a row and its buttons do (a place is the place
  *   of the label in the image).
  * @returns {{element: HTMLElement, render: (labels: import('./review_queue.js').ReviewLabel[], classes: string[],
- *   threshold: number, selected: number|null, colors?: Record<string, string>) => void, setChanging: (on: boolean) => void,
+ *   threshold: number, selected: number|null, colors?: Record<string, string>) => void, clear: () => void, setChanging: (on: boolean) => void,
  *   setInfo: (rows: Array<[string, string]>) => void}} The panel and its updates.
  */
 export function predictionsPanel(o) {
@@ -106,6 +106,8 @@ export function predictionsPanel(o) {
             el('button', { type: 'button', class: 'icon-btn small', 'aria-label': t('review.accept'), title: t('review.accept'), onclick: () => o.onAccept(i) }, '✓')) : null);
       }));
     },
+    /** Empties the list while the labels of another image are read (no "none" message: they are not known yet). */
+    clear() { empty.hidden = true; fill(list); },
     setChanging(on) { picker.hidden = !on; },
     setInfo(rows) { fill(info, ...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])); },
   };

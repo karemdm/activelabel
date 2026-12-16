@@ -29,6 +29,7 @@ const guess = (label, score) => ({ label, bbox: BOX, score, model: 'm1' });
 /** A stand-in server: the project, the review queue, the labels of each image (PUT checks the revision) and the batch accept. */
 function serve(task = 'detection') {
   const calls = [];
+  const gate = {};   // gate[id] = a promise the GET of the labels of that image waits for
   const labels = { a: { labels: [guess('cat', 0.9)], revision: 'r0' }, b: { labels: [guess('dog', 0.4)], revision: 'r0' } };
   const queue = () => Object.entries(labels).filter(([, d]) => d.labels.some((l) => l.model)).map(([id, d]) => ({
     id, name: `${id}.png`, width: 40, height: 30, classes: [],
@@ -54,11 +55,12 @@ function serve(task = 'detection') {
         if (sent.revision !== labels[id].revision) return { ok: false, status: 409, text: async () => JSON.stringify({ code: 'labels_changed', detail: 'changed' }) };
         labels[id] = { labels: sent.labels, revision: `${labels[id].revision}+` };
       }
+      if (method === 'GET' && gate[id]) await gate[id];
       body = labels[id];
     }
     return { ok: true, status: 200, text: async () => JSON.stringify(body) };
   };
-  return { calls, labels };
+  return { calls, labels, gate };
 }
 
 const press = (code, extra = {}) => document.dispatchEvent(new window.KeyboardEvent('keydown', { code, key: code, bubbles: true, cancelable: true, ...extra }));
@@ -201,4 +203,23 @@ test('#1422: other project types get a message, and the queue address carries th
   assert.match(root.textContent, /Classification, detection, polygon and keypoints only/);
   serve();
   assert.equal(typeof (await loadReview(5, { task: 2, job: null })).items.length, 'number');
+});
+
+test('#1540: while the next image reads its labels the panel shows none of the image before, and the decision is off', async () => {
+  const server = serve();
+  const root = mount();
+  const screen = await initReview();
+  await settle();
+  let release = () => {};
+  server.gate.b = new Promise((resolve) => { release = resolve; });
+  press('Enter');
+  await settle();
+  assert.match(location.search, /image=b/);
+  assert.equal(root.querySelectorAll('.review-panel .review-row').length, 0, 'no row of the image before');
+  assert.equal(root.querySelector('.review-panel .is-accepted'), null);
+  assert.equal(root.querySelector('.review-empty').hidden, true, 'not "no predictions" either');
+  release();
+  await settle();
+  assert.equal(root.querySelectorAll('.review-panel .review-row').length, 1);
+  screen.keys.destroy();
 });
