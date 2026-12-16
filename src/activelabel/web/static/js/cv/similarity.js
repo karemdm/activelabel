@@ -99,7 +99,6 @@ function similarityBlockStage1(fm) {
   fm.cluster = {}; // the regrouping of the map (#614)
   fm.reqs = null; // what the map needs (#664): packages to install, devices, images
   fm.device = 'auto';
-  fm.pending = null; // the grouping chosen with the computation, asked for when its map is done
   fm.loaded = false; // the first read of the map is done
   fm.picked = null; // the embedding model the person chose (#627); null: the map's own, else the default
   fm.canvas = mapCanvas();
@@ -247,7 +246,6 @@ async function read(fm) {
     return unread(fm);
   }
   if (!fm.reqs) await requirements(fm);
-  await applyPending(fm);
   fm.loaded = true;
   draw(fm);
   return isActiveJob(fm.state) || isActiveJob(fm.cluster);
@@ -286,8 +284,8 @@ async function ready(fm) {
     danger: false,
   });
 }
-/** Asks what to compute with (the dialog), then computes. The grouping chosen under "Advanced" is asked for once the
- *  map is done (`applyPending`): the computation has no grouping of its own. */
+/** Asks what to compute with (the dialog), then computes. The grouping chosen under "Advanced" goes in the request:
+ *  the job applies it and saves it with the map (#1505). */
 async function start(fm, button) {
   button.disabled = true;
   try {
@@ -304,8 +302,7 @@ async function start(fm, button) {
     if (choice.model) fm.picked = choice.model;
     fm.device = choice.device;
     if (!(await ready(fm))) return;
-    takeState(fm, await api('POST', `/projects/${fm.projectId}/curation/similarity`, { json: { device: fm.device, model: model(fm) } }));
-    fm.pending = choice.grouping.method === 'auto' ? null : choice.grouping;
+    takeState(fm, await api('POST', `/projects/${fm.projectId}/curation/similarity`, { json: { device: fm.device, model: model(fm), grouping: choice.grouping } }));
     toast(t('sim.started'), 'info', 4000);
     draw(fm);
     fm.poller.start(1000);
@@ -315,18 +312,6 @@ async function start(fm, button) {
     button.disabled = false;
     returnFocus(button, fm.node.querySelector('#sim-recompute'), fm.node.querySelector('#sim-compute'));
   }
-}
-/** Asks for the grouping chosen with the computation once its map is done; a map that failed or was cancelled drops it. */
-async function applyPending(fm) {
-  if (!fm.pending) return;
-  if (fm.state.status === 'failed' || fm.state.status === 'cancelled') { fm.pending = null; return; }
-  if (fm.state.status !== 'done' || isActiveJob(fm.cluster)) return;
-  const body = fm.pending;
-  fm.pending = null;
-  try {
-    fm.cluster = await api('POST', `/projects/${fm.projectId}/curation/similarity/clustering`, { json: body });
-    toast(t('sim.regroup.started'), 'info', 4000);
-  } catch (err) { toastError(err); }
 }
 async function cancel(fm) {
   try {

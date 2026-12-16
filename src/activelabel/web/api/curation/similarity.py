@@ -24,19 +24,20 @@ router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
 
 
-class StartBody(BaseModel):
-    """Body of POST /projects/{id}/curation/similarity."""
-
-    device: str = "auto"
-    model: str = embedding_models.DEFAULT
-
-
 class ClusteringBody(BaseModel):
     """Body of POST /projects/{id}/curation/similarity/clustering."""
 
     method: str = "auto"
     groups: int = 0
     min_size: int = 5
+
+
+class StartBody(BaseModel):
+    """Body of POST /projects/{id}/curation/similarity."""
+
+    device: str = "auto"
+    model: str = embedding_models.DEFAULT
+    grouping: ClusteringBody | None = None
 
 
 def _active_ids(state: AppState, project_id: int) -> set[str]:
@@ -300,8 +301,9 @@ def start_similarity(
 
     Args:
         project_id: Id of the project.
-        body: Where the network runs and which model makes the embeddings. A map made with another model
-            than the one asked for is replaced by the new one (the two are never mixed).
+        body: Where the network runs, which model makes the embeddings and, optionally, how to group the map
+            (the job applies it and saves it with the map). A map made with another model than the one asked
+            for is replaced by the new one (the two are never mixed).
         state: The shared state of the application.
 
     Returns:
@@ -310,8 +312,9 @@ def start_similarity(
     Raises:
         ApiError: 409 ``similarity_running`` when the map is queued or running, 409 ``clustering_running``
             while a regrouping is, 400 ``similarity_too_few_images`` below ``MIN_IMAGES`` active images and
-            400 ``embedding_model_unknown`` for a model that is not offered and 400 for a device this computer
-            does not have.
+            400 ``embedding_model_unknown`` for a model that is not offered, 400 ``cluster_method_unknown``,
+            ``cluster_groups_range`` or ``cluster_min_size_small`` for a grouping out of range and 400 for a
+            device this computer does not have.
     """
     project = state.project(project_id)
     manifest = state.manifest_with_images(project_id)
@@ -333,7 +336,12 @@ def start_similarity(
     try:
         device = devices.check_here(body.device if body else "auto", state.settings.workspace)
         return similarity_job.start(
-            state.runner, project, project_dir, device, body.model if body else embedding_models.DEFAULT
+            state.runner,
+            project,
+            project_dir,
+            device,
+            body.model if body else embedding_models.DEFAULT,
+            body.grouping.model_dump() if body and body.grouping else None,
         )
     except (devices.DeviceError, CodedError) as exc:
         raise bad_request(exc) from None

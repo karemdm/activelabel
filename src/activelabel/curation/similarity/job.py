@@ -111,6 +111,7 @@ def start(
     project_dir: Path,
     device: str = "auto",
     model: str = BACKBONE,
+    grouping: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Queue the computation of the map.
 
@@ -120,20 +121,25 @@ def start(
         project_dir: Folder of the project.
         device: Where the network runs (``auto``, ``cpu``, ``cuda:N`` or ``mps``).
         model: The network that makes the embeddings (a key of ``embedding_models.MODELS``).
+        grouping: How to group the map (``method``, ``groups``, ``min_size``; see
+            :func:`activelabel.curation.similarity.index.cluster`); None or ``auto``: the map's own groups.
+            A chosen grouping is applied by the job and saved with the map (#1505).
 
     Returns:
         The state saved in ``similarity.json``.
 
     Raises:
-        CodedError: ``embedding_model_unknown`` for a model that is not offered.
+        CodedError: ``embedding_model_unknown`` for a model that is not offered, ``cluster_method_unknown``,
+            ``cluster_groups_range`` or ``cluster_min_size_small`` for a grouping out of range.
         JobRunning: ``similarity_running`` when a computation is already queued or running.
     """
     embedding_models.get(model)
+    chosen = _chosen_grouping(grouping)
     enqueue = partial(
         runner.enqueue_tool,
         project.id,
         KIND,
-        partial(run, runner, project, project_dir, device, model),
+        partial(run, runner, project, project_dir, device, model, chosen),
         {},
         device=device,
         on_cancel=partial(cancel, runner, project.id, project_dir),
@@ -150,6 +156,26 @@ def start(
         fiftyone_error="",
         phase="",
     )
+
+
+def _chosen_grouping(grouping: dict[str, Any] | None) -> dict[str, Any]:
+    """The grouping asked for, checked; ``{}`` for the map's own (``auto``).
+
+    Args:
+        grouping: ``{method, groups, min_size}`` or None.
+
+    Returns:
+        ``{}`` for ``auto``, else ``{method, groups, min_size}``.
+
+    Raises:
+        CodedError: see :func:`activelabel.curation.similarity.index.check_grouping`.
+    """
+    if not grouping:
+        return {}
+    method = str(grouping.get("method", "auto"))
+    groups, min_size = int(grouping.get("groups") or 0), int(grouping.get("min_size") or 5)
+    similarity.check_grouping(method, groups, min_size)
+    return {} if method == "auto" else {"method": method, "groups": groups, "min_size": min_size}
 
 
 def state(
@@ -191,7 +217,13 @@ def cancel(runner: TrainingRunner, project_id: int, project_dir: Path) -> dict[s
 
 
 def run(
-    runner: TrainingRunner, project: Project, project_dir: Path, device: str, model: str, progress: Progress
+    runner: TrainingRunner,
+    project: Project,
+    project_dir: Path,
+    device: str,
+    model: str,
+    grouping: dict[str, Any],
+    progress: Progress,
 ) -> None:
     """Body of the job: embeddings in the training environment, then the map, then FiftyOne.
 
@@ -205,6 +237,8 @@ def run(
         device: Where the network runs.
         model: The network that makes the embeddings (a key of ``embedding_models.MODELS``); the map is
             recorded with it, and a map made with another model is replaced, never mixed with this one.
+        grouping: A chosen grouping (see :func:`start`), or ``{}`` for the map's own groups; it is applied
+            here and kept in the ``clustering`` entry, as a regrouping of the map would.
         progress: Progress handle of the job (checked for cancellation).
     """
     store = similarity.SimilarityStore(project_dir)
@@ -235,6 +269,9 @@ def run(
         progress.check()
         store.update(phase="map", done=len(items))
         result = similarity.build_map(ids, vectors)
+        clustering: dict[str, Any] = {}  # a new map has its own groups (``auto``)
+        if grouping:
+            clustering = _apply_grouping(result, ids, vectors, grouping)
         store.save_vectors(ids, vectors, model)
         progress.check()
         store.update(phase="fiftyone")
@@ -248,7 +285,7 @@ def run(
             backbone=model,
             unreadable=events.unreadable + missing,  # else the new map would be "outdated" at once
             fiftyone_error=fiftyone_error,
-            clustering={},  # a new map has its own groups (``auto``): a regrouping no longer applies
+            clustering=clustering,  # a regrouping of the previous map no longer applies
         )
         refresh_duplicates(manifest)
     except Cancelled:
@@ -259,6 +296,34 @@ def run(
     finally:
         if tmp is not None:
             remove_tree(tmp)
+
+
+def _apply_grouping(
+    result: dict[str, Any], ids: list[str], vectors: np.ndarray, grouping: dict[str, Any]
+) -> dict[str, Any]:
+    """Group the new map as the person chose: replaces the groups of ``result`` and describes the regrouping.
+
+    Args:
+        result: The map (see :func:`activelabel.curation.similarity.index.build_map`), changed in place.
+        ids: Image id of each row of ``vectors``.
+        vectors: The embeddings.
+        grouping: ``{method, groups, min_size}``.
+
+    Returns:
+        The ``clustering`` entry of a finished regrouping with that choice.
+    """
+    labels = similarity.cluster(vectors, grouping["method"], grouping["groups"], grouping["min_size"])
+    result["groups"] = similarity.typical_images(ids, vectors, labels)
+    result["points"]["group"] = [int(g) for g in labels]
+    return {
+        **grouping,
+        "status": DONE,
+        "created": now(),
+        "started": now(),
+        "finished": now(),
+        "error": "",
+        "noise": int((labels == similarity.NOISE).sum()),
+    }
 
 
 def refresh_duplicates(manifest: Manifest) -> None:

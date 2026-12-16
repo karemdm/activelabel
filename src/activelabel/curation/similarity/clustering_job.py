@@ -110,7 +110,7 @@ def start(
         raise CodedError(
             "similarity_map_needed", "Compute the similarity map first: the groups are made on it."
         )
-    _check(method, groups, min_size)
+    similarity.check_grouping(method, groups, min_size)
     enqueue = partial(
         runner.enqueue_tool,
         project.id,
@@ -133,30 +133,6 @@ def start(
         error_code="",
         error_params={},
     )
-
-
-def _check(method: str, groups: int, min_size: int) -> None:
-    """Refuse a method or a number out of range before anything is queued.
-
-    Args:
-        method: The method asked for.
-        groups: The number of groups asked for (``kmeans``).
-        min_size: The smallest group asked for (``hdbscan``).
-
-    Raises:
-        CodedError: ``cluster_method_unknown`` (with ``methods``), ``cluster_groups_range`` (with ``min`` and
-            ``max``) or ``cluster_min_size_small`` (with ``min``), each translated in the interface.
-    """
-    if method not in similarity.CLUSTER_METHODS:
-        methods = ", ".join(similarity.CLUSTER_METHODS)
-        raise CodedError("cluster_method_unknown", f"The method must be one of: {methods}.", methods=methods)
-    if method == "kmeans" and not 2 <= groups <= similarity.MAX_CHOSEN_GROUPS:
-        top = similarity.MAX_CHOSEN_GROUPS
-        raise CodedError(
-            "cluster_groups_range", f"The number of groups must be from 2 to {top}.", min=2, max=top
-        )
-    if method == "hdbscan" and min_size < 2:
-        raise CodedError("cluster_min_size_small", "The smallest group must have at least 2 images.", min=2)
 
 
 def state(runner: TrainingRunner, project_dir: Path) -> dict[str, Any]:
