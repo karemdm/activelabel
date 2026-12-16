@@ -22,7 +22,7 @@ setMessages({
   'common.cancel': 'Cancel', 'common.close': 'Close', 'scopeact.head_one': 'On the {n} image of {name}', 'scopeact.head_other': 'On the {n} images of {name}',
   'scopeact.tag': 'Apply tag…', 'scopeact.exclude': 'Exclude from the dataset version…',
   'scopeact.check': 'Check labels', 'scopeact.empty': 'No image in this scope.',
-  'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag',
+  'scopeact.tag_title': 'Apply a tag to the images of {name}', 'scopeact.tag_text_other': 'The tag goes to the {n} images.', 'scopeact.tag_title_sel': 'Apply a tag to the selected images', 'scopeact.tag_text_sel_other': 'The tag goes to the {n} selected images.', 'scopeact.tag_label': 'Tag', 'scopeact.tag_apply': 'Apply tag',
 }, 'en');
 
 const ENV = { projectId: 1, onDone: () => {}, onCheck: () => {} };
@@ -80,4 +80,13 @@ test('#1406: the actions on a selection of the map leave out "Check labels"', ()
   const labels = (o) => actionItems(env, o).filter((i) => !i.separator).map((i) => i.label);
   assert.equal(labels({ scope: 'cluster:1', n: 2, name: 'C', label: 'x' }).length, 3);
   assert.equal(labels({ scope: 'all', n: 2, name: 'S', label: 'x', ids: ['a', 'b'] }).length, 2);
+});
+
+test('#1534: the tag dialog of a selection speaks of the selected images, not of a scope', async () => {
+  const typed = tagDialog({ scope: '', n: 3, name: 'Selection', label: '', ids: ['a', 'b', 'c'] });
+  const dlg = document.querySelector('dialog');
+  assert.equal(dlg.querySelector('h2').textContent, 'Apply a tag to the selected images');
+  assert.equal(dlg.querySelector('p').textContent, 'The tag goes to the 3 selected images.');
+  dlg.close('cancel');
+  assert.equal(await typed, '');
 });

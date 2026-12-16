@@ -8,6 +8,15 @@ for (const [name, value] of Object.entries({
 })) {
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
+const proto = window.HTMLDialogElement.prototype;
+if (!proto.showModal) proto.showModal = function showModal() { this.setAttribute('open', ''); };
+if (!proto.close) {
+  proto.close = function close(value) {
+    if (value !== undefined) this.returnValue = value;
+    this.removeAttribute('open');
+    this.dispatchEvent(new window.Event('close'));
+  };
+}
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
 const { DENSITIES, headText, openMapGallery, placeOf, scopeImageIds } = await import('../../../src/activelabel/web/static/js/cv/map_gallery.js');
 
@@ -19,6 +28,8 @@ setMessages({
   'bulk.preview_one': 'Will change {n} image', 'bulk.preview_other': 'Will change {n} images', 'bulk.preview_upto_other': 'Up to {n}', 'bulk.preview_upto_one': 'Up to {n}',
   'bulk.had_other_one': '{n} has another', 'bulk.had_other_other': '{n} have another', 'bulk.preview_none': 'Nothing to change',
   'bulk.done_one': 'Done {n}', 'bulk.done_other': 'Done {n}', 'bulk.undone_one': 'Restored {n}', 'bulk.undone_other': 'Restored {n}',
+  'scopeact.exclude_title_one': 'Exclude {n} image?', 'scopeact.exclude_title_other': 'Exclude {n} images?', 'scopeact.exclude_confirm_one': 'Exclude {n}', 'scopeact.exclude_confirm_other': 'Exclude {n}',
+  'scopeact.exclude_text_sel_one': 'The selected image leaves.', 'scopeact.exclude_text_sel_other': 'The selected images leave.', 'scopeact.exclude_text': 'Every image of {name} leaves, not only this page.',
   'mgal.mark_all': 'Mark all', 'mgal.unmark_all': 'Unmark all', 'mgal.hint': 'Space marks', 'mgal.tile': 'Image {n}', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
 
@@ -182,4 +193,17 @@ test('#1410: "Annotate N" in the header gives the marked images and follows the 
   const plain = open();
   assert.equal(plain.node.querySelector('#mgal-annotate'), null);
   plain.close();
+});
+
+test('#1534: Exclude talks only about the marked images, never the whole scope or the page', async () => {
+  const g = open({ title: 'Selection' });
+  g.node.querySelector('#mgal-all').click();   // unmark all
+  g.node.querySelector('[data-id="a1"]').click();
+  g.node.querySelector('#mgal-exclude').click();
+  const dlg = document.querySelector('dialog');
+  assert.equal(dlg.querySelector('h2').textContent, 'Exclude 1 image?');
+  assert.equal(dlg.querySelector('p').textContent, 'The selected image leaves.');
+  dlg.close('cancel');
+  await flush();
+  g.close();
 });
