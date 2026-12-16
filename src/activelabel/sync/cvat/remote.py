@@ -6,7 +6,6 @@ import copy
 from typing import Any
 
 from activelabel.annotate.base import ToolError, ToolSettings
-from activelabel.importing.common import RemoteNotFound
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.sync.cvat.api import (
@@ -20,6 +19,7 @@ from activelabel.sync.cvat.attributes import (
     read_attributes,
     visibility_specs,
 )
+from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.cvat.media import CvatMedia
 from activelabel.sync.cvat.merge import (
     ACTIONS,

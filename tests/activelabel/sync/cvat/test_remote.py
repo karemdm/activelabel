@@ -19,10 +19,10 @@ from cvat_remote_cases import (
 )
 
 from activelabel.annotate.base import ToolError, ToolSettings
-from activelabel.importing import cvat_import
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
 from activelabel.sync import links
+from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.remote import CvatRemote
 
 
@@ -142,7 +142,7 @@ def test_items_polygon_points_and_tags(cvat: FakeCvat) -> None:
 
 
 def test_items_paginates_tasks(cvat: FakeCvat, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cvat_import, "PAGE", 2)
+    monkeypatch.setattr(cvat_http, "PAGE", 2)
     p = cvat.add_project("x", ["a", "b", "c"])
     tids = [cvat.add_task(p["id"], [(f"{n}.jpg", 10, 10)]) for n in range(5)]
     items = CvatRemote().items(SETTINGS, str(p["id"]), Task.DETECTION)

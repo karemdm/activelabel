@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from activelabel.annotate.base import ToolSettings
-from activelabel.importing.common import RemoteNotFound
 from activelabel.sync.constants import SCOPES, SyncError
+from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject
 from activelabel.sync.remote_import import _key_task
 from activelabel.sync.renames import renamed_classes

@@ -15,7 +15,6 @@ from activelabel.core.storage import DamagedFile
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge.names import recorded_name
 from activelabel.images.manifest import ACTIVE, Manifest
-from activelabel.importing.common import read_origin
 from activelabel.labels.model import (
     AnnotationSet,
     annotations_lock,
@@ -32,6 +31,7 @@ from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState
 from activelabel.workspace.backups import make_backup
 from activelabel.workspace.class_merge import merge_project_classes
+from activelabel.workspace.origin import read_origin
 from activelabel.workspace.projects import (
     Project,
     ProjectNotFound,

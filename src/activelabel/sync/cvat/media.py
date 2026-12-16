@@ -9,8 +9,8 @@ from typing import Any
 
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.images.video import VIDEO_EXTENSIONS
-from activelabel.importing import common
 from activelabel.jobs.jobs import check_cancelled
+from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.api import (
     DOWNLOAD_CHUNK,
     MAX_POLLS,
@@ -49,7 +49,7 @@ class CvatMedia(CvatBase):
                 timeout=UPLOAD_TIMEOUT,
             )
         except Exception:  # noqa: BLE001 - never echo the exception text
-            raise common.unreachable(api.url) from None
+            raise cvat_http.unreachable(api.url) from None
         if r.status_code >= 400:
             raise ToolError(
                 f"CVAT error {r.status_code} while downloading frame {frame} of task {task_id}.",
@@ -130,7 +130,7 @@ class CvatMedia(CvatBase):
         try:
             r = api._http.request("GET", url, auth=api._auth, timeout=UPLOAD_TIMEOUT, stream=True)  # noqa: SLF001
         except Exception:  # noqa: BLE001 - never echo the exception text
-            raise common.unreachable(api.url) from None
+            raise cvat_http.unreachable(api.url) from None
         try:
             if r.status_code >= 400:
                 raise ToolError(
@@ -144,7 +144,7 @@ class CvatMedia(CvatBase):
                     try:
                         chunk = next(chunks, None)
                     except Exception:  # noqa: BLE001 - never echo the exception text
-                        raise common.unreachable(api.url) from None
+                        raise cvat_http.unreachable(api.url) from None
                     if chunk is None:
                         break
                     out.write(chunk)

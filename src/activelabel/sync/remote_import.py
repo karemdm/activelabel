@@ -17,12 +17,12 @@ from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
 from activelabel.images.video import VideoStore, probe
-from activelabel.importing.common import read_origin
 from activelabel.jobs.jobs import Cancelled
 from activelabel.labels.model import Label
 from activelabel.sync import links
 from activelabel.sync.constants import log
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject
+from activelabel.workspace.origin import read_origin
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
