@@ -16,7 +16,7 @@ from activelabel.curation.checks.issues import (
     load_thresholds,
     save_thresholds,
 )
-from activelabel.curation.label_check import job as mistakenness_job
+from activelabel.curation.label_check import job as label_job
 from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
@@ -268,7 +268,7 @@ def test_the_counts_of_the_tiles_come_from_the_saved_analyses_without_their_scor
         {"status": "done", "scores": {first: 0.1, second: 0.29, alone: 0.9}},
     )
     write_json(
-        mistakenness_job.store(folder).path,
+        label_job.store(folder).path,
         {
             "status": "done",
             "scores": {
@@ -288,7 +288,7 @@ def test_the_counts_of_the_tiles_come_from_the_saved_analyses_without_their_scor
 def test_suspicious_annotations_count_issues_and_missing_objects_like_the_label_check(tmp_path):
     client, state, (first, second, alone) = duplicate_project(tmp_path)
     write_json(
-        mistakenness_job.store(state.store.dir(1)).path,
+        label_job.store(state.store.dir(1)).path,
         {
             "status": "done",
             "scores": {

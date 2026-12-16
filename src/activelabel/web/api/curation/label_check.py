@@ -1,4 +1,8 @@
-"""HTTP API of the label check: possible label errors and hard images from a saved model's predictions."""
+"""HTTP API of the label check: possible label errors and hard images from a model's predictions.
+
+The route (``/curation/mistakenness``), the job kind and the state file (``mistakenness.json``)
+keep their first name: workspaces and clients already store it.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +14,7 @@ from pydantic import Field
 from activelabel.core.errors import CodedError
 from activelabel.curation.label_check import estimate_job as label_estimate_job
 from activelabel.curation.label_check import folds as label_check_folds
-from activelabel.curation.label_check import job as mistakenness_job
+from activelabel.curation.label_check import job as label_job
 from activelabel.training.environment import devices
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.models.store import ModelNotFound
@@ -56,7 +60,7 @@ def _scope(state: AppState, project_id: int, body: StartBody) -> dict[str, Any] 
 
 
 @router.get("/projects/{project_id}/curation/mistakenness")
-def mistakenness_state(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def label_check_state(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """The label check of a project: state of the job and, once done, the numbers of each image.
 
     Args:
@@ -68,7 +72,7 @@ def mistakenness_state(project_id: int, state: AppState = STATE) -> dict[str, An
         they came from a model (``model``) or from the initial estimate without one (``estimate``).
     """
     state.project(project_id)  # 404 for an unknown project
-    return mistakenness_job.state_of(state.runner, state.store.dir(project_id))
+    return label_job.state_of(state.runner, state.store.dir(project_id))
 
 
 @router.get("/projects/{project_id}/curation/mistakenness/out-of-fold")
@@ -95,7 +99,7 @@ def out_of_fold_offer(project_id: int, model: int, state: AppState = STATE) -> d
 
 
 @router.post("/projects/{project_id}/curation/mistakenness")
-def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
+def start_label_check(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
     """Queue the label check (the lane of the chosen device in the global queue).
 
     Without a model in the body the mode is automatic: the project's trained model
@@ -128,14 +132,12 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
         device = devices.check_here(body.device, state.settings.workspace)
     except devices.DeviceError as error:
         raise bad_request(error) from None
-    if mistakenness_job.state_of(state.runner, project_dir).get("status") in mistakenness_job.ACTIVE:
+    if label_job.state_of(state.runner, project_dir).get("status") in label_job.ACTIVE:
         raise ApiError(409, "mistakenness_running", "The labels are already being checked.")
     try:
         if model is None:
             return label_estimate_job.start(state.runner, project, project_dir, scope)
-        return mistakenness_job.start(
-            state.runner, project, project_dir, model, device, body.out_of_fold, scope
-        )
+        return label_job.start(state.runner, project, project_dir, model, device, body.out_of_fold, scope)
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
     except RunnerError as error:
@@ -145,7 +147,7 @@ def start_mistakenness(project_id: int, body: StartBody, state: AppState = STATE
 
 
 @router.post("/projects/{project_id}/curation/mistakenness/cancel")
-def cancel_mistakenness(project_id: int, state: AppState = STATE) -> dict[str, Any]:
+def cancel_label_check(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     """Cancel a queued or running label check (the previous results stay).
 
     Args:
@@ -156,4 +158,4 @@ def cancel_mistakenness(project_id: int, state: AppState = STATE) -> dict[str, A
         The saved state.
     """
     state.project(project_id)
-    return mistakenness_job.cancel(state.runner, project_id, state.store.dir(project_id))
+    return label_job.cancel(state.runner, project_id, state.store.dir(project_id))
