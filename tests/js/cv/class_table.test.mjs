@@ -40,6 +40,12 @@ test('a row has the colour, the name in an input, the counts and the handle', ()
   assert.ok(rows[0].querySelector('.ps-grip'));
 });
 
+test('the Objects column is marked, so a phone can hide it and the page does not scroll sideways (#1514)', () => {
+  const { table } = make();
+  assert.equal(table.querySelectorAll('th.ps-col-objects').length, 1);
+  assert.equal(table.querySelectorAll('td.ps-col-objects').length, 2);
+});
+
 test('editing the name renames on change, an empty or equal name does nothing, Esc undoes', () => {
   const { table, calls } = make();
   const input = table.querySelector('.ps-name-input');

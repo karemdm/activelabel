@@ -304,6 +304,14 @@ def test_the_activity_indicator_is_a_top_bar_button_and_its_popover_is_a_sheet_o
     assert re.search(sheet, CSS)
 
 
+def test_the_class_table_drops_its_objects_column_on_a_phone():
+    """#1514: at 375 px the table (overflow visible, for the colour palette) must not widen the page."""
+    phone = CSS[CSS.index("@media (max-width: 767px) {\n  .ps-add") :]
+    phone = phone[: phone.index("\n}\n")]
+    assert ".ps-col-objects { display: none; }" in phone
+    assert ".ps-name-input { min-width: 4rem; }" in phone
+
+
 def test_the_sidebar_folds_to_a_column_of_icons_on_a_wide_screen_only():
     """#860: folded, the sidebar is 64 px of icons whose names stay for screen readers and show in a tooltip;
     the drawer below 960 px is always unfolded and has no "Recolher menu"."""
