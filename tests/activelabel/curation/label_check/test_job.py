@@ -6,7 +6,7 @@ import pytest
 from training_fakes import save_fold_model, saved_model_project, tmp_dirs, wait_for
 
 from activelabel.core.errors import CodedError
-from activelabel.curation.label_check import job as mistakenness_job
+from activelabel.curation.label_check import job as label_job
 from activelabel.curation.label_check import view as label_check_view
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -41,14 +41,14 @@ def project(tmp_path):
 def setup(project, monkeypatch):
     """The same project with FiftyOne off and the scoring watched."""
     client, state, runner = project
-    score = Spy(mistakenness_job.label_check.score)
-    monkeypatch.setattr(mistakenness_job.label_check, "score", score)
-    monkeypatch.setattr(mistakenness_job.optional, "FIFTYONE", False)
+    score = Spy(label_job.label_check.score)
+    monkeypatch.setattr(label_job.label_check, "score", score)
+    monkeypatch.setattr(label_job.optional, "FIFTYONE", False)
     return client, state, runner, score
 
 
 def current(state):
-    return mistakenness_job.store(state.store.dir(1)).read()
+    return label_job.store(state.store.dir(1)).read()
 
 
 def finished(state):
@@ -56,7 +56,7 @@ def finished(state):
 
 
 def start(state, runner, device="auto", model=1, out_of_fold=False):
-    return mistakenness_job.start(runner, state.project(1), state.store.dir(1), model, device, out_of_fold)
+    return label_job.start(runner, state.project(1), state.store.dir(1), model, device, out_of_fold)
 
 
 def block(runner):
@@ -74,7 +74,7 @@ def test_the_labelled_images_are_the_active_ones_that_have_labels(setup):
     del annotations.images[ids[0]]
     save_annotations(project_dir, annotations)
     state.manifest(1).set_status([ids[1]], "excluded")
-    items = mistakenness_job.labelled_images(project_dir)
+    items = label_job.labelled_images(project_dir)
     assert sorted(i["id"] for i in items) == ids[2:]
     assert all(i["path"].endswith(".png") for i in items)
 
@@ -99,17 +99,17 @@ def test_the_check_predicts_then_scores_the_labelled_images(setup):
     assert len(labelled) == 7 and all([lab.label for lab in v] == ["a"] for v in labelled)  # none for image 1
     spec = json.loads((state.store.dir(1) / "models" / "m1" / "predict_spec.json").read_text())
     assert spec["logits"] is True and spec["device"] == "auto" and spec["keep"] is None
-    assert spec["threshold"] == mistakenness_job.CONFIDENCE and len(spec["items"]) == 8
+    assert spec["threshold"] == label_job.CONFIDENCE and len(spec["items"]) == 8
     assert "torch" in runner.environment.ensured[-1]
     assert (state.store.dir(1) / "mistakenness.log").exists()
     wait_for(lambda: tmp_dirs(runner) == [])
-    assert mistakenness_job.state_of(runner, state.store.dir(1))["status"] == "done"
+    assert label_job.state_of(runner, state.store.dir(1))["status"] == "done"
 
 
 def test_the_job_is_of_the_chosen_device_lane(setup):
     client, state, runner, _ = setup
     job = runner.tool_job(start(state, runner, "cpu")["job"])
-    assert job.kind == mistakenness_job.KIND and job.device == "cpu"
+    assert job.kind == label_job.KIND and job.device == "cpu"
     assert wait_for(finished(state))["status"] == "done"
 
 
@@ -166,13 +166,11 @@ def test_cancel_while_queued_never_starts(setup):
     client, state, runner, score = setup
     gate, blocker = block(runner)
     start(state, runner)
-    assert mistakenness_job.cancel(runner, 1, state.store.dir(1))["status"] == "cancelled"
+    assert label_job.cancel(runner, 1, state.store.dir(1))["status"] == "cancelled"
     gate.append(True)
     wait_for(lambda: runner.tool_job(blocker).status == "done")
     assert current(state)["status"] == "cancelled"
-    assert (
-        mistakenness_job.cancel(runner, 1, state.store.dir(1))["status"] == "cancelled"
-    )  # nothing to cancel
+    assert label_job.cancel(runner, 1, state.store.dir(1))["status"] == "cancelled"  # nothing to cancel
     assert score.calls == []
 
 
@@ -201,7 +199,7 @@ def test_cancelling_a_running_check_from_its_page(setup):
     client, state, runner, score = setup
     start(state, runner, "slow")
     wait_for(lambda: current(state).get("phase") == "predicting")
-    mistakenness_job.cancel(runner, 1, state.store.dir(1))
+    label_job.cancel(runner, 1, state.store.dir(1))
     assert wait_for(finished(state))["status"] == "cancelled"
 
 
@@ -211,17 +209,17 @@ def test_the_previous_scores_stay_when_a_new_check_is_cancelled(setup):
     first = wait_for(finished(state))
     gate, _ = block(runner)
     start(state, runner)
-    mistakenness_job.cancel(runner, 1, state.store.dir(1))
+    label_job.cancel(runner, 1, state.store.dir(1))
     gate.append(True)
     assert current(state)["status"] == "cancelled" and current(state)["scores"] == first["scores"]
 
 
 def test_a_job_left_by_a_previous_start_is_interrupted(setup):
     client, state, runner, _ = setup
-    mistakenness_job.store(state.store.dir(1)).update(status="running", job="gone")
-    shown = mistakenness_job.state_of(runner, state.store.dir(1))
+    label_job.store(state.store.dir(1)).update(status="running", job="gone")
+    shown = label_job.state_of(runner, state.store.dir(1))
     assert shown["status"] == "failed" and shown["error"] == "interrupted"
-    assert mistakenness_job.state_of(runner, state.store.dir(2)) == {}
+    assert label_job.state_of(runner, state.store.dir(2)) == {}
 
 
 def database_down(*args, **kwargs):
@@ -257,7 +255,7 @@ def test_out_of_fold_without_models_of_every_fold_does_not_start(setup):
 
 def test_a_failure_showing_the_check_in_fiftyone_keeps_the_scores(setup, monkeypatch):
     client, state, runner, score = setup
-    monkeypatch.setattr(mistakenness_job.optional, "FIFTYONE", True)
+    monkeypatch.setattr(label_job.optional, "FIFTYONE", True)
     monkeypatch.setattr(label_check_view.optional, "FIFTYONE", True)
     monkeypatch.setattr(label_check_view.push, "sync_dataset", database_down)
     start(state, runner)
@@ -304,7 +302,7 @@ def test_a_check_limited_to_a_scope_predicts_on_its_images_only(setup):
     client, state, runner, score = setup
     ids = sorted(r.id for r in state.manifest(1).active())
     scope = {"group": None, "drawn": "g1", "name": "Night", "ids": ids[:3]}
-    queued = mistakenness_job.start(runner, state.project(1), state.store.dir(1), 1, "auto", False, scope)
+    queued = label_job.start(runner, state.project(1), state.store.dir(1), 1, "auto", False, scope)
     assert queued["scope"] == scope
     done = wait_for(finished(state))
     assert done["status"] == "done", done.get("error")
@@ -313,4 +311,4 @@ def test_a_check_limited_to_a_scope_predicts_on_its_images_only(setup):
     assert sorted(truth) == ids[:3]
     with pytest.raises(CodedError):
         empty = {**scope, "ids": []}
-        mistakenness_job.start(runner, state.project(1), state.store.dir(1), 1, "auto", False, empty)
+        label_job.start(runner, state.project(1), state.store.dir(1), 1, "auto", False, empty)

@@ -17,7 +17,7 @@ from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality, similar
 from activelabel.curation.checks.distributions import distributions
 from activelabel.curation.checks.limit_counts import limit_counts
-from activelabel.curation.label_check import job as mistakenness_job
+from activelabel.curation.label_check import job as label_job
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.images.manifest import ACTIVE, Manifest
@@ -101,7 +101,7 @@ def _uniqueness_scores(path: Path) -> dict[str, Any]:
     return _saved_scores(path)
 
 
-def _mistakenness_scores(path: Path) -> dict[str, Any]:
+def _label_check_scores(path: Path) -> dict[str, Any]:
     """The label-check numbers of each image (for :func:`cached_read`).
 
     Args:
@@ -141,7 +141,7 @@ def _suspicious(project_dir: Path, active: set[str]) -> int | None:
     Returns:
         The count, or ``None`` when no label check was ever run (it needs a saved model).
     """
-    scores = cached_read(mistakenness_job.store(project_dir).path, _mistakenness_scores)
+    scores = cached_read(label_job.store(project_dir).path, _label_check_scores)
     if not scores:
         return None
     return sum(1 for i, row in scores.items() if i in active and _is_suspect(row))
