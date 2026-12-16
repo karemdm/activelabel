@@ -8,17 +8,11 @@ from sample_images import make_image
 
 from activelabel.core.storage import read_json, write_json
 from activelabel.curation.checks import quality
-from activelabel.curation.checks.issues import (
-    KEEP_REASON_LABELS,
-    Thresholds,
-    curation_path,
-    flag_issues,
-    load_thresholds,
-    save_thresholds,
-)
+from activelabel.curation.checks.issues import KEEP_REASON_LABELS, flag_issues
 from activelabel.curation.label_check import job as label_job
-from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.images.curation_record import Thresholds, curation_path, load_thresholds, save_thresholds
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 

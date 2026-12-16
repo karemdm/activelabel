@@ -20,6 +20,7 @@ from activelabel.curation.checks.limit_counts import limit_counts
 from activelabel.curation.label_check import job as label_job
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
+from activelabel.images import curation_record
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.jobs.jobs import Job, Progress
 from activelabel.jobs.scheduler import CPU
@@ -164,11 +165,11 @@ def _curation(state: AppState, project_id: int) -> dict[str, Any]:
     active = {r.id for r in manifest.active()}
     return {
         **curation_summary.summary(manifest),
-        "thresholds": asdict(issues.load_thresholds(project_dir)),
-        "defaults": asdict(issues.Thresholds()),
-        "duplicate_of": issues.load_duplicate_of(project_dir),
+        "thresholds": asdict(curation_record.load_thresholds(project_dir)),
+        "defaults": asdict(curation_record.Thresholds()),
+        "duplicate_of": curation_record.load_duplicate_of(project_dir),
         "duplicate_groups": issues.duplicate_groups(manifest),
-        "similar": similar.similar_groups(project_dir, issues.load_thresholds(project_dir), active),
+        "similar": similar.similar_groups(project_dir, curation_record.load_thresholds(project_dir), active),
         "keep_reasons": issues.KEEP_REASON_LABELS,
         "counts": {
             "exact_duplicates": issues.exact_duplicates(manifest),
@@ -196,7 +197,7 @@ def _analyze_job(
     issues.flag_files(manifest, progress)
     measured = quality.measure_images(manifest, progress, recompute=recompute)
     progress.update(message="Flagging issues")
-    counts = issues.flag_issues(manifest, issues.load_thresholds(project_dir))
+    counts = issues.flag_issues(manifest, curation_record.load_thresholds(project_dir))
     return {"measured": measured, "issues": counts, "step": "curation"}
 
 
@@ -317,7 +318,7 @@ def keep_image(project_id: int, body: Keep, state: AppState = STATE) -> dict[str
         issues.keep_image(project_dir, body.image)
     except CodedError as exc:
         raise ApiError(400, exc.code, str(exc), **exc.params) from exc
-    issues.flag_issues(manifest, issues.load_thresholds(project_dir))
+    issues.flag_issues(manifest, curation_record.load_thresholds(project_dir))
     return _curation(state, project_id)
 
 
@@ -393,7 +394,7 @@ def set_thresholds(project_id: int, body: dict[str, float], state: AppState = ST
     """
     manifest = state.manifest(project_id)
     project_dir = state.store.dir(project_id)
-    current = asdict(issues.load_thresholds(project_dir))
+    current = asdict(curation_record.load_thresholds(project_dir))
     unknown = set(body) - set(current)
     if unknown:
         raise ApiError(
@@ -403,10 +404,10 @@ def set_thresholds(project_id: int, body: dict[str, float], state: AppState = ST
             names=sorted(unknown),
         )
     try:
-        thresholds = issues.Thresholds(**{**current, **body})
+        thresholds = curation_record.Thresholds(**{**current, **body})
     except (TypeError, ValueError) as exc:
         raise bad_request(exc) from exc
-    issues.save_thresholds(project_dir, thresholds)
+    curation_record.save_thresholds(project_dir, thresholds)
     issues.flag_issues(manifest, thresholds)
     return _curation(state, project_id)
 
@@ -446,9 +447,11 @@ def curation_limit_counts(
         "blur_relative": blur_relative,
         "blur_ceiling": blur_ceiling,
     }
-    current = asdict(issues.load_thresholds(state.store.dir(project_id)))
+    current = asdict(curation_record.load_thresholds(state.store.dir(project_id)))
     try:
-        thresholds = issues.Thresholds(**{**current, **{k: v for k, v in tried.items() if v is not None}})
+        thresholds = curation_record.Thresholds(
+            **{**current, **{k: v for k, v in tried.items() if v is not None}}
+        )
     except (TypeError, ValueError) as exc:
         raise bad_request(exc) from exc
     return limit_counts(manifest, thresholds)

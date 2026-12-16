@@ -7,10 +7,10 @@ from dataset_cases import balanced, build, part_of, plan
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
-from activelabel.curation.checks.issues import curation_path
 from activelabel.datasets.groups import Group
 from activelabel.datasets.inherit import Base, pin_groups
 from activelabel.datasets.store import DatasetStore
+from activelabel.images.curation_record import curation_path
 from activelabel.images.manifest import Manifest
 
 

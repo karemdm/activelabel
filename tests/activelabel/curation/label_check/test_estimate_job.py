@@ -7,10 +7,10 @@ from label_estimate_cases import estimate_project
 from training_fakes import saved_model_project, wait_for
 
 from activelabel.core.errors import CodedError
-from activelabel.curation.checks.issues import curation_path
 from activelabel.curation.label_check import estimate_job
 from activelabel.curation.label_check import job as label_check_job
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.images.curation_record import curation_path
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore

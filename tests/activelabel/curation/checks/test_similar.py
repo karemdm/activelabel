@@ -1,6 +1,6 @@
-from activelabel.curation.checks.issues import Thresholds, _save_duplicate_of
 from activelabel.curation.checks.similar import similar_groups
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.images.curation_record import Thresholds, save_duplicate_of
+from activelabel.images.similarity_index import SimilarityStore
 
 PAIRS = [
     ["a", "b", 0.01],  # a copy: below embedding_distance, not in the band
@@ -27,7 +27,7 @@ def test_similar_groups_skip_big_chains_and_inactive_images(tmp_path):
 
 def test_similar_groups_ignore_images_of_the_same_duplicate_group(tmp_path):
     SimilarityStore(tmp_path).update(near_pairs=[["x", "y", 0.05]])
-    _save_duplicate_of(tmp_path, {"y": "x"})
+    save_duplicate_of(tmp_path, {"y": "x"})
     assert similar_groups(tmp_path, Thresholds(), {"x", "y"})["groups"] == []
 
 

@@ -3,7 +3,7 @@ import json
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.curation.similarity import index as similarity
+from activelabel.images import similarity_index as similarity
 from activelabel.images.tags import load_tags
 
 URL = "/api/projects/1/curation/scope"

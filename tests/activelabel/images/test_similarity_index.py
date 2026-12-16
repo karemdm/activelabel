@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from activelabel.curation.similarity import index as similarity
+from activelabel.images import similarity_index as similarity
 
 
 def blobs(sizes, dims=16, seed=0):

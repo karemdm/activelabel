@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from statistics import median
 
-from activelabel.curation.checks.issues import Thresholds
+from activelabel.images.curation_record import Thresholds
 from activelabel.images.manifest import Manifest
 
 #: The limits counted: the ones shown beside the histograms of the quality measures.

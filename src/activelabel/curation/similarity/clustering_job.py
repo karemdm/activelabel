@@ -21,9 +21,9 @@ from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation.runs import fiftyone_runs
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
+from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, failure_fields
 from activelabel.jobs.scheduler import CPU

@@ -14,13 +14,12 @@ from fastapi import APIRouter, Depends, Query
 
 from activelabel.active_learning.rounds import RoundStore
 from activelabel.core.storage import cached_read, read_json
-from activelabel.curation.checks import issues
 from activelabel.curation.similarity import drawn_groups
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.text_search import search as text_search
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
-from activelabel.images import filters
+from activelabel.images import curation_record, filters
+from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import AnnotationSet, image_values, is_preannotation, load_annotations_readonly
 from activelabel.labels.tasks import Task
@@ -533,7 +532,7 @@ def _page_items(
     counts = {k: len(v) for k, v in annotations.images.items()} if annotations else {}
     classified = annotations is not None and annotations.task == Task.CLASSIFICATION
     measured = annotations is not None and annotations.task == Task.REGRESSION
-    duplicate_of = issues.load_duplicate_of(state.store.dir(project_id))
+    duplicate_of = curation_record.load_duplicate_of(state.store.dir(project_id))
     names = {r.id: r.name for r in state.manifest(project_id).all_readonly()} if duplicate_of else {}
     wanted_on_page = {r.id for r in page}
     task_of = {  # the task of each image of the page, for the image window (#339)

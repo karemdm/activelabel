@@ -24,7 +24,7 @@ import numpy as np
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 
-from activelabel.curation.similarity.index import NOISE
+from activelabel.images.similarity_index import NOISE
 
 METHODS = ("typical", "kcenter", "clusters", "none")
 REDUCED_DIMS = 50

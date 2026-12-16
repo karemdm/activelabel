@@ -3,7 +3,7 @@
 from PIL import Image
 from sample_images import make_image
 
-from activelabel.curation.checks.issues import Thresholds
+from activelabel.images.curation_record import Thresholds
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.jobs.jobs import Cancelled
 

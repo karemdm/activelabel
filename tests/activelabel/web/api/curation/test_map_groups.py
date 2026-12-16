@@ -4,7 +4,7 @@ import numpy as np
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.curation.similarity import index as similarity
+from activelabel.images import similarity_index as similarity
 
 URL = "/api/projects/1/curation/groups"
 SQUARE = [[0.0, 0.0], [0.5, 0.0], [0.5, 0.5], [0.0, 0.5]]

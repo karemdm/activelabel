@@ -6,8 +6,8 @@ import numpy as np
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.uniqueness import scores as uniqueness
+from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 

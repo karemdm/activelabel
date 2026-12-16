@@ -2,7 +2,7 @@
 
 An image of the validation or test part that is almost the same as an image the model trained on makes the
 metrics optimistic. The check uses what the curation already knows, with its thresholds
-(:class:`activelabel.curation.checks.issues.Thresholds`), so "near-identical" means the same as a near
+(:class:`activelabel.images.curation_record.Thresholds`), so "near-identical" means the same as a near
 duplicate of the curation:
 
 - ``exact``: the same file content (SHA-256 of the files, compared only between files of the same size). The
@@ -25,9 +25,9 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from activelabel.curation.checks.issues import hash_pairs, load_thresholds
-from activelabel.curation.similarity.index import SimilarityStore, near_pairs
+from activelabel.images.curation_record import hash_pairs, load_thresholds
 from activelabel.images.manifest import ImageRecord
+from activelabel.images.similarity_index import SimilarityStore, near_pairs
 
 KINDS = ("exact", "phash", "map")  # strongest first: a pair found several ways keeps the first
 MAX_EXAMPLES = 100  # pairs kept in a report (the counts cover every pair)

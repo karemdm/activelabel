@@ -12,10 +12,10 @@ from activelabel.core.errors import CodedError
 from activelabel.curation.runs import fiftyone_runs
 from activelabel.curation.similarity import clustering_job
 from activelabel.curation.similarity import fiftyone as similarity_fiftyone
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
+from activelabel.images import similarity_index as similarity
 from activelabel.training.runs.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")

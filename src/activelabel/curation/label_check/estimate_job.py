@@ -22,12 +22,12 @@ from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
-from activelabel.curation.checks.issues import load_duplicate_of
 from activelabel.curation.label_check import estimate
 from activelabel.curation.label_check import job as label_check_job
 from activelabel.curation.label_check import view as label_check_view
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.manifest import Manifest
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.scheduler import CPU
 from activelabel.labels.model import load_annotations

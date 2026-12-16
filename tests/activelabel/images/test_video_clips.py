@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
-from activelabel.curation.video import clips as video_clips
+from activelabel.images import video_clips
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label
 

@@ -10,11 +10,11 @@ from training_fakes import FakeEnv, wait_for
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.runs import fiftyone_runs
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.uniqueness import job as uniqueness_job
 from activelabel.curation.uniqueness import scores as uniqueness
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge import push
+from activelabel.images import similarity_index as similarity
 from activelabel.training.runs.runner import TrainingRunner
 
 FINISHED = ("done", "failed", "cancelled")
