@@ -13,9 +13,9 @@ from urllib.parse import urlsplit
 
 import keyring
 
-from activelabel.annotate.base import TOOLS, ToolError, ToolSettings
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json, write_json
+from activelabel.sync.contract import TOOLS, ToolError, ToolSettings
 
 SERVICE = "activelabel"
 NEEDS = {

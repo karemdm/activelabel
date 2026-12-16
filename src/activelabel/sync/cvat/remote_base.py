@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel.annotate.base import ToolSettings
 from activelabel.labels.attributes import AttributeSpec, for_class
 from activelabel.labels.model import Label
+from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.api import ALL, _Api, _meta_frames
 from activelabel.sync.cvat.attributes import (
     AttributeMap,

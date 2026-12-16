@@ -9,7 +9,7 @@ saved model that made it (:data:`MODEL_ATTRIBUTE`), so they stay pre-annotations
 
 The other attributes of a FiftyOne label whose name can be a project attribute (#702, see
 :func:`activelabel.labels.attributes.is_attribute_name`) are read as the label's attribute values, as they
-are: the review keeps only those the project defines (:func:`activelabel.annotate.diff.clean_indexed`).
+are: the review keeps only those the project defines (:func:`activelabel.sync.diff.clean_indexed`).
 """
 
 from __future__ import annotations

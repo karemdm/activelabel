@@ -1,7 +1,7 @@
 import pytest
 import requests
 
-from activelabel.annotate.base import ToolError, ToolSettings
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.http import Http, RemoteNotFound
 

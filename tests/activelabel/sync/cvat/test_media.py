@@ -14,7 +14,7 @@ from cvat_remote_cases import (
     video_task,
 )
 
-from activelabel.annotate.base import ToolError
+from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.remote import CvatRemote
 
 

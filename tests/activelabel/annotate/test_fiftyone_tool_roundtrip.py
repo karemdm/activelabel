@@ -24,7 +24,6 @@ from mongoengine.errors import ValidationError
 from sample_images import make_image
 
 from activelabel.annotate import sessions
-from activelabel.annotate.base import ToolSettings
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
 from activelabel.fiftyone_bridge import app, edits, fields, push
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
@@ -33,6 +32,7 @@ from activelabel.images.manifest import EXCLUDED
 from activelabel.images.tags import load_tags
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.sync.contract import ToolSettings
 from activelabel.sync.links import label_hash
 from activelabel.web.api.data import annotate_tools
 

@@ -1,7 +1,7 @@
 import pytest
 
-from activelabel.annotate.base import ToolError
 from activelabel.sync import registry
+from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.remote import CvatRemote
 
 

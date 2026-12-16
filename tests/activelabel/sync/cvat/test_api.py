@@ -26,9 +26,9 @@ from cvat_remote_cases import (
     wait_until,
 )
 
-from activelabel.annotate.base import ToolError
 from activelabel.jobs.jobs import JobManager
 from activelabel.labels.tasks import Task
+from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat import api as cvat_api
 from activelabel.sync.cvat import media, upload
 from activelabel.sync.cvat.api import _meta_frames

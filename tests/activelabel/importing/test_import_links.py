@@ -6,11 +6,11 @@ from api_client import make_client
 from sample_images import make_image
 from sync_fakes import box
 
-from activelabel.annotate.base import ToolSettings
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing import common
 from activelabel.sync import links
+from activelabel.sync.contract import ToolSettings
 from activelabel.web.api.data import importing as import_api
 from activelabel.workspace.origin import Origin
 

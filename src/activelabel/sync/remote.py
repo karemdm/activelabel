@@ -6,10 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from activelabel.annotate.base import ToolSettings
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
+from activelabel.sync.contract import ToolSettings
 from activelabel.workspace.projects import Project
 
 

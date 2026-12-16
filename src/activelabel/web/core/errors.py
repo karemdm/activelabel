@@ -17,13 +17,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from activelabel.annotate.base import ToolError
 from activelabel.core.errors import CodedError
 from activelabel.core.optional import FeatureMissing, require_fiftyone
 from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
 from activelabel.jobs.jobs import database_failure
 from activelabel.jobs.tool_job import JobRunning
+from activelabel.sync.contract import ToolError
 
 
 class ApiError(HTTPException):

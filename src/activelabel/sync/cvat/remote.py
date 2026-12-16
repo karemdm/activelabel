@@ -5,9 +5,9 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
+from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.api import (
     ALL,
     _Api,

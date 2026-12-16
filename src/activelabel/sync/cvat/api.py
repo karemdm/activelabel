@@ -7,8 +7,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate.base import ToolError
 from activelabel.jobs.jobs import pause
+from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat import http as cvat_http
 from activelabel.sync.cvat.http import Http
 

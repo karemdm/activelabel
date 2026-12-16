@@ -1,9 +1,9 @@
 import pytest
 
 from activelabel.annotate import registry
-from activelabel.annotate.base import ToolError
 from activelabel.annotate.fiftyone_tool import FiftyOneTool
 from activelabel.core import optional
+from activelabel.sync.contract import ToolError
 
 
 def test_known_tool_and_unknown_tool():

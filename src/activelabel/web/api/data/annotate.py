@@ -12,13 +12,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from activelabel.annotate import credentials, edited, sessions
-from activelabel.annotate import diff as diffing
-from activelabel.annotate.base import Pulled, ToolError, ToolSettings
 from activelabel.core.constants import DATASET_STEPS, PROGRESS_STEPS
 from activelabel.core.storage import now, read_json, write_json
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, annotations_lock, annotations_path, load_annotations
 from activelabel.labels.tasks import Task
+from activelabel.sync import diff as diffing
+from activelabel.sync.contract import Pulled, ToolError, ToolSettings
 from activelabel.sync.links import label_hash
 from activelabel.web.api.data.annotate_tools import (
     SESSION_TOOLS,
@@ -348,7 +348,7 @@ def _needs_review(summary: dict[str, Any]) -> str:
     """Why pulled edits must be reviewed before they are applied, or ``""`` when they can go in at once.
 
     Args:
-        summary: The summary of the changes (see :func:`activelabel.annotate.diff.diff`).
+        summary: The summary of the changes (see :func:`activelabel.sync.diff.diff`).
 
     Returns:
         ``nothing_changed``, ``problems`` (shapes that cannot be read as they are, conflicts) or

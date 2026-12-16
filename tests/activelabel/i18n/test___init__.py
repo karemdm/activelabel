@@ -9,7 +9,7 @@ import pytest
 from frontend import js_source
 
 from activelabel import i18n
-from activelabel.annotate import diff
+from activelabel.sync import diff
 
 I18N_DIR = Path(i18n.__file__).parent
 

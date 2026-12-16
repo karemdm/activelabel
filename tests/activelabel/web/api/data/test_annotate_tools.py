@@ -8,7 +8,7 @@ import pytest
 from api_client import make_client
 from fastapi.testclient import TestClient
 
-from activelabel.annotate.base import TOOLS
+from activelabel.sync.contract import TOOLS
 from activelabel.web.api.data import annotate_tools
 from activelabel.web.core.errors import ApiError
 

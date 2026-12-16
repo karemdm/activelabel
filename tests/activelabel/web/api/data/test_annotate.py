@@ -9,7 +9,6 @@ from api_client import make_client, upload
 from sample_images import make_image
 
 from activelabel.annotate import registry, sessions
-from activelabel.annotate.base import Pulled, ToolSettings
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import (
     AnnotationSet,
@@ -19,6 +18,7 @@ from activelabel.labels.model import (
     save_annotations,
 )
 from activelabel.labels.tasks import Task
+from activelabel.sync.contract import Pulled, ToolSettings
 from activelabel.sync.links import label_hash
 from activelabel.web.api.data import annotate as annotate_api
 from activelabel.web.core.errors import ApiError

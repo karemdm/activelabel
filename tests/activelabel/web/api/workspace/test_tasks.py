@@ -8,12 +8,12 @@ from sample_images import make_image
 from sync_fakes import FakeRemote
 
 from activelabel.annotate import sessions
-from activelabel.annotate.base import ToolError
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import links, registry
+from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.web.api.workspace import tasks as tasks_api
 from activelabel.workspace.tasks_store import TaskStore

@@ -10,7 +10,6 @@ from cvat_fake import FakeCvatServer
 from sample_images import make_image
 from sync_fakes import progress
 
-from activelabel.annotate.base import ToolSettings
 from activelabel.core.storage import write_json
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
@@ -19,6 +18,7 @@ from activelabel.labels.tasks import Task
 from activelabel.sync import apply as sync_apply
 from activelabel.sync import links
 from activelabel.sync import plan as sync_plan
+from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.remote import CvatRemote
 from activelabel.sync.plan_read import remote_name
 from activelabel.workspace.projects import Project, ProjectStore

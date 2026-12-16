@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 from typing import Any
 
-from activelabel.annotate.base import ToolError
+from activelabel.sync.contract import ToolError
 from activelabel.sync.remote import RemoteProject
 
 OVERRIDES: dict[str, RemoteProject] = {}  # tests register fakes here

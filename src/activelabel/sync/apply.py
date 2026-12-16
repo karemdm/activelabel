@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from activelabel.annotate import diff as diffing
-from activelabel.annotate.base import ToolSettings
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
+from activelabel.sync import diff as diffing
 from activelabel.sync import links
 from activelabel.sync.apply_steps import (
     _action_counts,
@@ -39,6 +38,7 @@ from activelabel.sync.constants import (
     SAME,
     RemoteChanged,
 )
+from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.plan import _info_obj
 from activelabel.sync.plan_files import discard_plan

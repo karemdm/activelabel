@@ -3,11 +3,11 @@ import json
 import pytest
 from ann_helpers import make_project
 
-from activelabel.annotate import diff as d
-from activelabel.annotate.base import Pulled
 from activelabel.images.tags import load_tags, set_tags
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
+from activelabel.sync import diff as d
+from activelabel.sync.contract import Pulled
 from activelabel.sync.links import label_hash
 
 

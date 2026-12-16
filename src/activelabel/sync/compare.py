@@ -6,10 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from activelabel.annotate import diff as diffing
 from activelabel.images.manifest import ACTIVE, ImageRecord
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label, load_annotations
+from activelabel.sync import diff as diffing
 from activelabel.sync import links
 from activelabel.sync.constants import (
     BOTH,

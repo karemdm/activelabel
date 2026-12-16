@@ -10,12 +10,12 @@ from typing import Any
 import pytest
 import requests
 
-from activelabel.annotate.base import ToolSettings
 from activelabel.images.manifest import ImageRecord
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.attributes import AttributeSpec
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
+from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat import api as cvat_api
 from activelabel.sync.cvat import attributes, media, upload
 from activelabel.sync.cvat.remote import CvatRemote
