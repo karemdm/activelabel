@@ -59,3 +59,17 @@ test('until the summary and the map are read the band says it is loading, not th
   assert.equal(block.node.querySelector('#similar-loading'), null);
   block.node.remove();
 });
+
+test('#1541: an image of a group opens, with the images of the group as the list', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ items: [{ id: 'a', name: 'one.jpg' }, { id: 'b', name: 'two.jpg' }] }) });
+  const opened = [];
+  const block = similarBandBlock({ projectId: 4, compute: () => {}, onOpen: (items, i) => opened.push([items.map((x) => x.id), items[i].name, i]) });
+  document.body.append(block.node);
+  try {
+    block.set({ groups: [['a', 'b']], skipped: 0 }, true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    block.node.querySelectorAll('[data-image] button')[1].click();
+    assert.deepEqual(opened, [[['a', 'b'], 'two.jpg', 1]]);
+  } finally { globalThis.fetch = real; block.node.remove(); }
+});

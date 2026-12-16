@@ -80,7 +80,7 @@ function stage1(fm) {
   fm.mapScope = scopeRow({ id: 'sim-scope', bar: true, onChange: (scope) => setScope(fm, scope) }); // the same scope, in the bar of the map
   fm.taskPicker = taskPicker({ projectId: fm.projectId, task: () => fm.task, onChange: (task) => changeTask({ projectId: fm.projectId, grid: fm.grid, setTask: (k) => { fm.task = k; fm.taskPicker.draw(); }, reload: () => { fm.sim.load(); return fm.grid.reload(); }, onKept: (n) => fm.selLine.from('task', n) }, task) });
   fm.uniq = uniquenessBlock({ projectId: fm.projectId, onChange: () => { fm.grid.reload(); fm.videoClips.load(); } });
-  fm.similarBand = similarBandBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button) });
+  fm.similarBand = similarBandBlock({ projectId: fm.projectId, compute: (button) => fm.sim.compute(button), onOpen: (items, i) => openLightbox(fm.projectId, items, i, { similar: fm.sim.ready() ? (img) => showSimilar(fm, img, 'similar') : null, changed: () => after(fm) }) });
   fm.videoClips = videoClipsBlock({
     projectId: fm.projectId, ctx: fm.ctx, jobStarted: fm.page.jobStarted, onChange: () => after(fm),
     openImages: (ids, text) => { fm.ctx.panels.images.showIds(ids, null, text); fm.page.showTab('images', true); },
@@ -177,9 +177,12 @@ function drawBand(fm) {
 }
 /** A new state of the map: the uniqueness, the text search and the class pairs follow it; a scope it no longer has
  *  goes back to every image (a cluster with a toast); the sidebar shows whether a map exists. */
-function takeMap(fm, { ready, noise, model, total, clusters, drawn }) {
+function takeMap(fm, { ready, noise, model, version, total, clusters, drawn }) {
   if (fm.uniq) fm.uniq.setMap(ready);
   if (`${ready}|${model || ''}` !== fm.mapKey) { fm.mapKey = `${ready}|${model || ''}`; fm.txt.load(); loadPairs(fm); }
+  const made = `${ready}|${version || ''}`;
+  if (fm.summaryRead && fm.mapMade !== undefined && made !== fm.mapMade) loadSummary(fm);   // a map was (re)computed: its groups of similar images are new (#1541)
+  fm.mapMade = made;
   fm.mapInfo = { total, clusters, noise, drawn };
   if (!scopeExists(fm.scope, fm.mapInfo)) {
     if (fm.scope !== NONE) toast(t('scope.gone'), 'info', 5000);
@@ -287,6 +290,7 @@ async function after(fm) {
   await fm.page.refreshProject();
   fm.grid.reload();
   loadMap(fm, true);   // the map: its clusters' coverage, the images it still has, and whether it is outdated
+  loadSummary(fm);   // the groups of similar images lose the images that went
   const curation = fm.ctx.panels && fm.ctx.panels.curation;
   if (curation && curation.mounted) curation.refresh();
 }

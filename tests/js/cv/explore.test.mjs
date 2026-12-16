@@ -252,3 +252,40 @@ test('#1535, #1539: after images are excluded the map is read again (its cluster
     panel.node.remove();
   }
 });
+
+test('#1541: when the map is computed again the groups of similar images are read again, without a reload', async () => {
+  const ctx = { project: { id: 6, counts: { active: 3 } }, jobs: [], panels: {}, watchers: [] };
+  const panel = explorePanel({ ctx, projectId: 6, renderStepper: () => {}, refreshProject: async () => true, jobStarted: async () => {}, kindActive: () => false, tabsView });
+  document.body.appendChild(panel.node);
+  let summaries = 0;
+  let made = '2026-01-01';
+  let groups = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const path = url.split('?')[0];
+    let body = BODIES[path] || {};
+    if (path === '/api/projects/6/curation') { summaries += 1; body = { ...body, similar: { groups, skipped: 0 } }; }
+    if (path === '/api/projects/6/curation/similarity') body = { ...body, finished: made };
+    if (path.endsWith('/images')) body = { total: 2, ids: ['a', 'b'], items: [{ id: 'a', name: 'a.png' }, { id: 'b', name: 'b.png' }] };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 30));
+  try {
+    await panel.mount();
+    await wait();
+    assert.ok(panel.node.querySelector('#similar-none'), 'no groups yet');
+    const before = summaries;
+    await panel.loadMap(true);
+    await wait();
+    assert.equal(summaries, before, 'the same map does not read the summary again');
+    made = '2026-01-02';
+    groups = [['a', 'b']];
+    await panel.loadMap(true);
+    await wait();
+    assert.ok(summaries > before, 'a new map reads the summary again');
+    assert.equal(panel.node.querySelectorAll('.cur-group').length, 1);
+  } finally {
+    globalThis.fetch = real;
+    panel.node.remove();
+  }
+});
