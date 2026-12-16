@@ -1,12 +1,12 @@
 // @ts-check
 /* The Training step, the tables of a run's detail: its results by part (numbers, curves, confusion matrix, per class)
  * and its configuration as YAML. They only build nodes and text from the data of a run. */
-import { confusionGrid } from '../confusion_grid.js';
-import { regressionBlock } from '../regression_results.js';
-import { sizeBlock } from '../size_results.js';
-import { curvesBlock, objectConfusion } from '../training_curves.js';
-import { ciNote, ciOf, ciText } from '../metric_ci.js';
-import { metricName } from '../names.js';
+import { confusionGrid } from './confusion_grid.js';
+import { regressionBlock } from './regression_results.js';
+import { sizeBlock } from './size_results.js';
+import { curvesBlock, objectConfusion } from './training_curves.js';
+import { ciNote, ciOf, ciText } from './metric_ci.js';
+import { metricName } from '../common/names.js';
 import { el } from '../../shell/dom.js';
 import { fmtMetric, num, t, tn } from '../../shell/i18n.js';
 

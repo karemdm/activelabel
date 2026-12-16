@@ -10,7 +10,7 @@ import { dropTab, showInTab } from '../shell/newtab.js';
 import { poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
 import { progressBar, statusBadge } from '../shell/widgets.js';
-import { EXPORT_KIND, exportUrl } from '../cv/export.js';
+import { EXPORT_KIND, exportUrl } from '../cv/datasets/export.js';
 import { QUEUE_ROWS } from './queue.js';
 
 const STALE_CODES = new Set(['plan_not_found', 'sync_remote_changed', 'sync_local_changed', 'sync_link_changed', 'sync_task_has_new_images']);

@@ -4,7 +4,7 @@
  * The colours of the classes are the ones the project gave them (see class_colors.js). */
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
-import { classColour } from '../class_colors.js';
+import { classColour } from '../common/class_colors.js';
 
 /** The ways to colour the map; `cluster` is the one of a map nobody chose for. */
 export const MODES = ['cluster', 'annotated', 'class'];

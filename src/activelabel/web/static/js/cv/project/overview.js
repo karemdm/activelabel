@@ -1,0 +1,148 @@
+// @ts-check
+/* The overview of a project (#861): the project's description, the one way
+ * on ("Continue: <step>") and, while the project is new, the checklist of its first steps (#1393; the steps
+ * themselves are in the sidebar, #1394). It draws what the page already knows (the project and the counts of
+ * versions, trainings and models) and follows each redraw of the steps in the sidebar. The health and curation
+ * cards read GET /projects/{id}/summary once per change of the project's counts, and the versions, models,
+ * training and activity cards draw the lists the page already read (overview_cards.js); only cards with data
+ * are drawn. The mini curve of the training reads its run once per epoch. */
+import { activityCard, curationCard, healthCard, modelsCard, shownRun, trainingCard, versionsCard } from './overview_cards.js';
+import { modelName } from '../models/model_picker.js';
+import { checklistPanel, isNewProject } from './overview_checklist.js';
+import { PROGRESS_STEPS, stepState } from './stepper.js';
+import { api } from '../../shell/api.js';
+import { el, fill, icon } from '../../shell/dom.js';
+import { t } from '../../shell/i18n.js';
+import { errorState } from '../../shell/widgets.js';
+
+/**
+ * The step to go on with: the first one that is not done, or '' when every step is done.
+ * @param {object} ctx The page context.
+ * @returns {string} The step, or ''.
+ */
+export function nextOf(ctx) {
+  return PROGRESS_STEPS.find((step) => stepState(step, ctx) !== 'done') || '';
+}
+
+/**
+ * The one primary action of the overview once the project is not new: "Continue: <step>", nothing when every
+ * step is done.
+ * @param {object} ctx The page context.
+ * @returns {{step: string, label: string} | null} Where it leads and what it says.
+ */
+export function overviewAction(ctx) {
+  const step = nextOf(ctx);
+  return step ? { step, label: t('overview.continue', { step: t(`step.${step}`) }) } : null;
+}
+
+/**
+ * The cards that have data, in their order: the health and curation cards from the summary (the health one
+ * only once the project has annotations, so not while the checklist shows), the others from the lists the steps
+ * read. A card without data is not drawn.
+ * @param {object} ctx The page context.
+ * @param {object|null} summary The answer of /summary, or null while it is not read.
+ * @param {(step: string) => void} showTab Opens a step.
+ * @param {{metrics: object[]|null, label: string}} curve The mini curve of the training card and its model name.
+ * @returns {HTMLElement[]} The cards.
+ */
+export function dataCards(ctx, summary, showTab, curve) {
+  const p = ctx.project;
+  const counts = p.counts || {};
+  const some = (list) => Array.isArray(list) && list.length > 0;
+  return [
+    counts.active > 0 && !isNewProject(ctx) ? healthCard(summary, p, showTab) : null,
+    counts.analyzed > 0 ? curationCard(summary, counts, showTab) : null,
+    some(ctx.versions) ? versionsCard(ctx.versions, counts, showTab) : null,
+    some(ctx.models) ? modelsCard(ctx.models, counts, showTab) : null,
+    some(ctx.runs) ? trainingCard(ctx.runs, counts, showTab, curve.metrics, curve.label) : null,
+    some(ctx.jobs) ? activityCard(ctx.jobs) : null,
+  ].filter(Boolean);
+}
+
+/**
+ * The overview panel. `page` gives ctx and showTab; the panel mounts and redraws like a step.
+ * @param {{ctx: object, showTab: (step: string) => void}} page The page object.
+ * @returns {{node: HTMLElement, mounted: boolean, mount: () => void, show: () => void, refresh: () => void}} The panel.
+ */
+export function overviewPanel(page) {
+  const { ctx, showTab } = page;
+  const node = el('section', { class: 'overview', 'aria-labelledby': 'ov-title', hidden: true });
+  const cards = el('div', { class: 'ov-cards' });
+  /* the summary of the counts it was read for: read again only when the counts or the classes change */
+  const read = { key: null, summary: null, failed: false };
+  /* the metrics per epoch of the run the training card shows, read again when its state or epoch changes */
+  const curve = { key: null, metrics: null, models: null };
+  const runLabel = () => {
+    const run = shownRun(ctx.runs);
+    const m = run && (curve.models || []).find((x) => x.id === run.model);
+    return m ? modelName(m) : '';
+  };
+  const loadCurve = async (run) => {
+    const key = run ? JSON.stringify([run.number, run.status, run.epoch || 0]) : null;
+    if (key === curve.key) return;
+    Object.assign(curve, { key, metrics: null });
+    if (!run) return;
+    try {
+      const d = await api('GET', `/projects/${ctx.project.id}/runs/${run.number}`);
+      if (curve.key !== key) return;
+      curve.metrics = d.metrics || [];
+      if (!curve.models) {   // the catalog names the models (read once)
+        const catalog = await api('GET', `/training/catalog?type=${encodeURIComponent(ctx.project.task)}`).catch(() => null);
+        curve.models = (catalog && catalog.models) || [];
+      }
+      drawCards();
+    } catch (err) { /* the card stays without its curve */ }
+  };
+  const drawCards = () => {
+    const p = ctx.project;
+    if (read.failed) {
+      fill(cards, errorState({ text: t('ovc.failed'), card: true },
+        el('button', { type: 'button', class: 'btn', onclick: () => { read.key = null; draw(); } }, t('ovc.retry'))));
+      return;
+    }
+    jobsSeen = jobsKey();
+    fill(cards, ...dataCards(ctx, read.summary, showTab, { metrics: curve.metrics, label: runLabel() }));
+  };
+  const load = async (key) => {
+    read.key = key;
+    try {
+      const summary = await api('GET', `/projects/${ctx.project.id}/summary`);
+      if (read.key !== key) return;   // a newer read is on its way
+      Object.assign(read, { summary, failed: false });
+    } catch (err) {
+      if (read.key !== key) return;
+      Object.assign(read, { summary: null, failed: true });
+    }
+    drawCards();
+  };
+  /* the activity card follows the job polls, redrawn only when the jobs or their states change */
+  let jobsSeen = '';
+  const jobsKey = () => JSON.stringify((ctx.jobs || []).map((j) => [j.id, j.status]));
+  if (Array.isArray(ctx.watchers)) {
+    ctx.watchers.push(() => {
+      if (!ctx.project || jobsKey() === jobsSeen) return;
+      drawCards();
+    });
+  }
+  const draw = () => {
+    const p = ctx.project;
+    if (!p) return;
+    const action = isNewProject(ctx) ? null : overviewAction(ctx);   // the checklist's current row is the way on
+    fill(node,
+      el('div', { class: 'ov-head' },
+        el('h2', { id: 'ov-title', class: 'sr-only' }, t('step.overview')),
+        p.description ? el('p', { class: 'ov-desc', title: p.description }, p.description) : null,
+        action ? el('button', { type: 'button', class: 'btn primary', 'data-act': 'overview-next', onclick: () => showTab(action.step) },
+          action.label, icon('chevron', 14)) : null),
+      isNewProject(ctx) ? checklistPanel(ctx) : null,
+      cards);
+    const key = JSON.stringify([p.counts || {}, p.classes || []]);
+    if (key !== read.key) {
+      read.failed = false;
+      load(key);
+    }
+    loadCurve(shownRun(ctx.runs));
+    drawCards();
+  };
+  return { node, mounted: false, mount: draw, show: draw, refresh: draw };
+}

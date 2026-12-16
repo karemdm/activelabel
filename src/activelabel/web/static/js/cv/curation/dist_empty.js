@@ -1,7 +1,7 @@
 // @ts-check
 /* The Distribution tab of the Curation step: the distribution of the annotations, or, while there is none to
  * show, a state that says what is missing instead of a blank panel (#1378). */
-import { distributionsBlock } from '../distributions.js';
+import { distributionsBlock } from '../datasets/distributions.js';
 import { el } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { emptyState } from '../../shell/widgets.js';

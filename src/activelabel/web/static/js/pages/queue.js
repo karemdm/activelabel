@@ -11,7 +11,7 @@ import { num, t, tn, tr } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { PANEL_OPEN, focusBackTo } from '../shell/sidebar.js';
 import { toastError } from '../shell/toast.js';
-import { MAX_RECENT, menuBody } from '../cv/activity_menu.js';
+import { MAX_RECENT, menuBody } from '../cv/activity/activity_menu.js';
 
 /** The event sent on the document after each read of the queue, with `detail.rows` (as rowsFromQueue gives
  *  them): the projects list follows it instead of reading the queue itself (#862). */

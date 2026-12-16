@@ -1,8 +1,8 @@
 // @ts-check
 /* The new-project form. */
-import { parseNames } from '../cv/keypoints.js';
-import { taskPicker } from '../cv/names.js';
-import { segModePicker } from '../cv/seg_mode.js';
+import { parseNames } from '../cv/common/keypoints.js';
+import { taskPicker } from '../cv/common/names.js';
+import { segModePicker } from '../cv/common/seg_mode.js';
 import { api } from '../shell/api.js';
 import { t } from '../shell/i18n.js';
 import { toastError } from '../shell/toast.js';

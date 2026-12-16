@@ -7,7 +7,7 @@
  * themselves are shortcuts of the annotator (shell/hotkeys.js `digitBindings` calling `pickByNumber`): while the search
  * box has the focus the digits are typed. */
 import { el, fill } from '../../shell/dom.js';
-import { classColour } from '../class_colors.js';
+import { classColour } from '../common/class_colors.js';
 import { t, tn, num } from '../../shell/i18n.js';
 import { fold } from '../../shell/search.js';
 

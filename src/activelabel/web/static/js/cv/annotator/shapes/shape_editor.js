@@ -10,7 +10,7 @@
  * of the current class (shape_draw.js), which is selected at once; Esc lets a box in progress go. */
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
-import { classColour } from '../../class_colors.js';
+import { classColour } from '../../common/class_colors.js';
 import { handlePoints, hasBox, minSide, nudgeBox, paintOrder, withBox, withClass, withDuplicate, withNewBox, withoutLabel } from './box_geometry.js';
 import { createDrawer } from './shape_draw.js';
 import { dragTo, startDrag } from './shape_drag.js';

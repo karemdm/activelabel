@@ -1,0 +1,326 @@
+// @ts-check
+/* The side filters of the gallery (#863): status, classes, object size and objects per image, each value with the
+ * number of images the server counts for it (the facets of GET /images, #901), and the chips of the filters in use.
+ * The groups combine with AND and the values inside a group with OR, as the server reads them. The parts of a dataset
+ * version (train, validation, test or the folds) are one more group, when the project has a version; the clusters of
+ * the similarity map another (one at a time, #1288), when the project has a map. */
+import { ALL, NONE, drawnOf, scopeChoices, scopeCluster, scopeExists, scopeName, scopeQuery, scopeSwatch } from '../map/cluster_scope.js';
+import { nameSearch } from './gallery_search.js';
+import { groupColour } from '../map/map_canvas.js';
+import { partName } from '../common/names.js';
+import { classColour } from '../common/class_colors.js';
+import { el, fill, icon } from '../../shell/dom.js';
+import { num, t, tn } from '../../shell/i18n.js';
+
+/** The object sizes the server knows, smallest first (``AREA_BUCKETS``). */
+export const SIZES = ['tiny', 'small', 'medium', 'large'];
+
+/** The buckets of objects per image (``COUNT_BUCKETS``): one is picked at a time, as a range. */
+const OBJECT_BUCKETS = [
+  { key: '0', min: 0, max: 0 },
+  { key: '1', min: 1, max: 1 },
+  { key: '2-3', min: 2, max: 3 },
+  { key: '4-10', min: 4, max: 10 },
+  { key: '11+', min: 11, max: null },
+];
+
+/** Annotation types whose objects have a box: they have a size and a number per image. */
+const BOX_TASKS = ['detection', 'segmentation', 'keypoints'];
+
+/** The label of a status value. */
+const STATUS_LABEL = { yes: 'gal.annotated', no: 'gal.not_annotated' };
+
+/** The label of an object size. */
+const SIZE_LABEL = { tiny: 'dist.area.tiny', small: 'dist.area.small', medium: 'dist.area.medium', large: 'dist.area.large' };
+
+/** The label of a bucket of objects per image. */
+const OBJECTS_LABEL = { 0: 'gal.objects_0', 1: 'gal.objects_1', '2-3': 'gal.objects_2_3', '4-10': 'gal.objects_4_10', '11+': 'gal.objects_11' };
+
+/**
+ * No filter in use.
+ * @returns {{annotated: string[], issue: boolean, classes: string[], size: string[], objects: string|null, scope: string, name: string}}
+ *   The filters (`scope`: the cluster of the map, see cluster_scope.js; `name`: part of a file name, #1396).
+ */
+export function noFilters() {
+  return { annotated: [], issue: false, classes: [], size: [], objects: null, scope: ALL, name: '' };
+}
+
+/**
+ * What the filters add to the query of the grid: both status values, or none, keep every image.
+ * @param {ReturnType<typeof noFilters>} f The filters in use.
+ * @returns {{annotated: string, issue: string, classes: string[], size: string[], objectsMin: number|null, objectsMax: number|null,
+ *   group: number|null, name: string}} The values of the query (empty when not filtered).
+ */
+export function filterQuery(f) {
+  const bucket = OBJECT_BUCKETS.find((b) => b.key === f.objects) || null;
+  return {
+    annotated: f.annotated.length === 1 ? f.annotated[0] : '',
+    issue: f.issue ? 'any' : '',
+    classes: [...f.classes],
+    size: [...f.size],
+    objectsMin: bucket ? bucket.min : null,
+    objectsMax: bucket ? bucket.max : null,
+    name: f.name,
+    ...scopeQuery(f.scope),
+  };
+}
+
+/**
+ * The chips of the filters in use, in the order of the panel.
+ * @param {ReturnType<typeof noFilters>} f The filters in use.
+ * @param {import('../map/cluster_scope.js').ScopeInfo|null} [info] The sizes on the map (a drawn group is named there).
+ * @returns {{group: string, value: string, label: string}[]} One chip per value.
+ */
+export function activeChips(f, info = null) {
+  return [
+    ...(f.name ? [{ group: 'name', value: f.name, label: t('gal.search_chip', { name: f.name }) }] : []),
+    ...f.annotated.map((v) => ({ group: 'annotated', value: v, label: t(STATUS_LABEL[v]) })),
+    ...(f.issue ? [{ group: 'issue', value: 'any', label: t('gal.issue') }] : []),
+    ...f.classes.map((v) => ({ group: 'classes', value: v, label: v })),
+    ...f.size.map((v) => ({ group: 'size', value: v, label: t(SIZE_LABEL[v]) })),
+    ...(f.objects != null ? [{ group: 'objects', value: f.objects, label: t(OBJECTS_LABEL[f.objects]) }] : []),
+    ...(f.scope && f.scope !== ALL ? [{ group: 'scope', value: f.scope, label: drawnOf(f.scope, info) ? t('scope.chip_group', { name: scopeName(f.scope, info) }) : scopeName(f.scope, info) }] : []),
+  ];
+}
+
+/**
+ * The filters without one value (the × of its chip).
+ * @param {ReturnType<typeof noFilters>} f The filters in use.
+ * @param {string} group The group of the value.
+ * @param {string} value The value.
+ * @returns {ReturnType<typeof noFilters>} New filters.
+ */
+export function withoutValue(f, group, value) {
+  if (group === 'issue') return { ...f, issue: false };
+  if (group === 'objects') return { ...f, objects: null };
+  if (group === 'scope') return { ...f, scope: ALL };
+  if (group === 'name') return { ...f, name: '' };
+  return { ...f, [group]: f[group].filter((v) => v !== value) };
+}
+
+/**
+ * The filters with one value of a group turned on or off.
+ * @param {ReturnType<typeof noFilters>} f The filters in use.
+ * @param {string} group annotated, classes or size.
+ * @param {string} value The value.
+ * @param {boolean} on Whether it is now in use.
+ * @returns {ReturnType<typeof noFilters>} New filters.
+ */
+export function toggled(f, group, value, on) {
+  const rest = f[group].filter((v) => v !== value);
+  return { ...f, [group]: on ? [...rest, value] : rest };
+}
+
+/**
+ * One option of a group: a checkbox (or radio) with its label and the number of images.
+ * @param {{type: string, name: string, id: string, checked: boolean, label: string, count: number|null, colour?: string, chip?: string,
+ *   dot?: HTMLElement|null, onchange: (on: boolean) => void}} o The option (`dot`: a swatch of its own, instead of
+ *   the colour).
+ * @returns {HTMLElement} The row.
+ */
+function option(o) {
+  const input = el('input', { type: o.type, name: o.name, id: o.id, checked: o.checked, onchange: (e) => o.onchange(e.target.checked) });
+  return el('label', { class: `gf-opt${o.count === 0 && !o.checked ? ' is-zero' : ''}`, for: o.id },
+    input,
+    o.dot || (o.colour ? el('span', { class: `gf-dot ${o.chip || ''}`.trim(), style: `background:${o.colour}`, 'aria-hidden': 'true' }) : null),
+    el('span', { class: 'gf-label' }, o.label),
+    o.count != null ? el('span', { class: 'gf-count' }, num(o.count)) : null);
+}
+
+/**
+ * The parts of a dataset version a gallery can show, in the order of step 4: train, validation and test, or the folds
+ * and test; each with its number of images in the version.
+ * @param {*} version The version (its `version` number and `sizes`).
+ * @returns {{key: string, label: string, n: number, pick: {n: number, part: string|null, fold: number|null}}[]} The parts.
+ */
+export function splitParts(version) {
+  const sizes = (version && version.sizes) || {};
+  const n = version ? version.version : 0;
+  const parts = Array.isArray(sizes.folds)
+    ? sizes.folds.map((size, i) => ({ key: `fold${i}`, label: t('ds.fold', { n: i + 1 }), n: Number(size) || 0, pick: { n, part: null, fold: i } }))
+    : ['train', 'val'].filter((p) => Number(sizes[p]) > 0)
+      .map((p) => ({ key: p, label: partName(p), n: Number(sizes[p]), pick: { n, part: p, fold: null } }));
+  if (Number(sizes.test) > 0) parts.push({ key: 'test', label: partName('test'), n: Number(sizes.test), pick: { n, part: 'test', fold: null } });
+  return parts;
+}
+
+/**
+ * Whether two parts of a version are the same (a part sent by step 4 may say `fold` or `part` only).
+ * @param {*} a A part, or null.
+ * @param {*} b A part, or null.
+ * @returns {boolean} The same part of the same version.
+ */
+function samePart(a, b) {
+  if (!a || !b) return false;
+  return a.n === b.n && (a.fold ?? null) === (b.fold ?? null) && (a.fold != null || (a.part || null) === (b.part || null));
+}
+
+/**
+ * The group of the parts of a version: one picked at a time, "every part" first.
+ * @param {{version: () => *, current: () => *, choose: (part: *) => void}} s The version shown, the part in use and what
+ *   picks one (the gallery reloads).
+ * @returns {HTMLElement} The group.
+ */
+function splitGroup(s) {
+  const version = s.version();
+  const current = s.current();
+  return group('gf-h-split', t('gal.split', { n: version.version }), !!current, () => s.choose(null), [
+    option({ type: 'radio', name: 'gf-split', id: 'gf-split-any', checked: !current, label: t('gal.split_any'), count: null, onchange: () => s.choose(null) }),
+    ...splitParts(version).map((p) => option({ type: 'radio', name: 'gf-split', id: `gf-split-${p.key}`, checked: samePart(current, p.pick), label: p.label, count: p.n, onchange: () => s.choose(p.pick) })),
+  ]);
+}
+
+/**
+ * The group of the clusters of the similarity map (#1288): one picked at a time, every image first, with the sizes on
+ * the map; the list scrolls when the clusters are many.
+ * @param {{scope: string}} f The filters in use.
+ * @param {import('../map/cluster_scope.js').ScopeInfo} info The sizes on the map.
+ * @param {(scope: string) => void} choose Picks a scope (the gallery reloads).
+ * @returns {HTMLElement} The group.
+ */
+function scopeGroupBox(f, info, choose) {
+  const id = (value) => `gf-scope-${value.replace(':', '-')}`;
+  const dot = (value) => (value === NONE ? el('span', { class: 'gf-dot is-hollow', 'aria-hidden': 'true' })
+    : drawnOf(value, info) ? scopeSwatch(value, info) : null);
+  return group('gf-h-scope', t('scope.label'), f.scope !== ALL, () => choose(ALL), [
+    el('div', { class: 'gf-scroll' }, ...scopeChoices(info).map((c) => option({
+      type: 'radio', name: 'gf-scope', id: id(c.value), checked: f.scope === c.value, label: c.label, count: c.count, dot: dot(c.value),
+      colour: c.kind === 'cluster' ? groupColour(scopeCluster(c.value) ?? 0) : undefined, onchange: () => choose(c.value),
+    }))),
+  ]);
+}
+
+/**
+ * One group of the panel: its title, an optional Clear and its options.
+ * @param {string} id The id of the title.
+ * @param {string} title The title.
+ * @param {boolean} inUse Whether a value of the group is in use (shows Clear).
+ * @param {() => void} clear Clears the group.
+ * @param {HTMLElement[]} options The options.
+ * @returns {HTMLElement} The group.
+ */
+function group(id, title, inUse, clear, options) {
+  return el('fieldset', { class: 'gf-group', 'aria-labelledby': id },
+    el('legend', { class: 'gf-title', id }, el('span', null, title),
+      inUse ? el('button', { type: 'button', class: 'gf-clear', onclick: clear }, t('gal.clear_group')) : null),
+    ...options);
+}
+
+/**
+ * The filters of the gallery: the side panel, and the bar with the Filters button (narrow screens), the chips in use,
+ * the number of results and Clear filters.
+ * @param {{task: () => string, classes: () => string[], colors?: () => Record<string, string>, onChange: () => void, tools?: HTMLElement,
+ *   split?: {version: () => *, current: () => *, choose: (part: *) => void}}} o The annotation type, the classes of
+ *   the project and the colour each was given (`colors`), what runs when a filter changes (the grid reloads), the view controls that end the bar, and the
+ *   dataset version whose parts the panel offers (the gallery keeps the part in use and shows its chip).
+ * @returns {{panel: HTMLElement, bar: HTMLElement, query: () => ReturnType<typeof filterQuery>, active: () => boolean,
+ *   setFacets: (facets: *, total: number) => void, setMap: (info: import('../map/cluster_scope.js').ScopeInfo|null) => void,
+ *   clear: () => void, redraw: () => void}} The filters (`setMap` with the sizes on the similarity map, null without
+ *   one: a cluster the map no longer has is dropped and the grid reloads).
+ */
+export function galleryFilters(o) {
+  const fm = { o };
+  fm.drawFn = () => draw(fm);
+
+  galleryFiltersStage1(fm);
+  return {
+    panel: fm.panel,
+    bar: fm.bar,
+    query: () => filterQuery(fm.f),
+    active: () => activeChips(fm.f).length > 0,
+    setFacets: (next, n) => { fm.facets = next || null; fm.total = n; draw(fm); },
+    setMap: (info) => setMap(fm, info),
+    clear: () => { fm.f = noFilters(); draw(fm); },
+    redraw: fm.drawFn,
+  };
+}
+
+function galleryFiltersStage1(fm) {
+  fm.f = noFilters();
+  fm.facets = null;
+  fm.total = null;
+  fm.map = null; // the sizes on the similarity map (#1288)
+  fm.search = nameSearch({ value: () => fm.f.name, apply: (name) => change(fm, { ...fm.f, name }) });
+  fm.panel = el('aside', { class: 'gf-panel card', id: 'gallery-filters', 'aria-label': t('gal.filters') });
+  fm.toggle = el('button', { type: 'button', class: 'btn gf-toggle', id: 'gallery-filters-toggle', 'aria-controls': 'gallery-filters', 'aria-expanded': 'false' });
+  fm.chips = el('ul', { class: 'gf-chips', 'aria-label': t('gal.in_use') });
+  fm.count = el('span', { class: 'gf-results muted', role: 'status' });
+  fm.clearAll = el('button', { type: 'button', class: 'btn small', id: 'gallery-filters-clear', hidden: true }, t('gal.clear'));
+  fm.bar = el('div', { class: 'gf-bar' }, fm.toggle, fm.search.bar, fm.chips, fm.count, fm.clearAll, fm.o.tools || null);
+  fm.toggle.addEventListener('click', () => setOpen(fm, fm.toggle.getAttribute('aria-expanded') !== 'true'));
+  /* on a medium screen the panel is a drawer over the page (#1395): Escape closes it */
+  fm.panel.addEventListener('keydown', (e) => { if (e.key === 'Escape' && fm.panel.classList.contains('is-open')) { setOpen(fm, false); fm.toggle.focus(); } });
+  fm.clearAll.addEventListener('click', () => {
+    change(fm, noFilters());
+    const first = document.getElementById('gf-annotated-yes');   // the button goes away: focus the panel, or its button
+    if (first && first.offsetParent) first.focus(); else fm.toggle.focus();
+  });
+  draw(fm);
+}
+
+/** Opens or closes the panel behind the Filters button (an inline block on a phone, a drawer on a medium screen). */
+function setOpen(fm, open) {
+  fm.toggle.setAttribute('aria-expanded', String(open));
+  fm.panel.classList.toggle('is-open', open);
+}
+function counted(fm, groupName, key) {
+  return (fm.facets && fm.facets[groupName] && key in fm.facets[groupName] ? fm.facets[groupName][key] : null);
+}
+function change(fm, next) { fm.f = next; draw(fm); fm.o.onChange(); }
+function setMap(fm, info) {
+  fm.map = info && info.total ? info : null;
+  if (scopeExists(fm.f.scope, fm.map || { total: 0, clusters: [], noise: 0 })) draw(fm);
+  else change(fm, { ...fm.f, scope: ALL });
+}
+/** Takes one chip away; the chip of the cluster gives the focus back to its group (or to the Filters button). */
+function removeChip(fm, c) {
+  change(fm, withoutValue(fm.f, c.group, c.value));
+  if (c.group !== 'scope') return;
+  const first = document.getElementById('gf-scope-all');
+  if (first && first.offsetParent) first.focus(); else fm.toggle.focus();
+}
+function draw(fm) {
+  const task = fm.o.task();
+  const classes = fm.o.classes() || [];
+  const colors = (fm.o.colors && fm.o.colors()) || {};
+  const boxes = BOX_TASKS.includes(task);
+  const groups = [
+    group('gf-h-status', t('gal.status'), fm.f.annotated.length > 0 || fm.f.issue, () => change(fm, { ...fm.f, annotated: [], issue: false }), [
+      ...['yes', 'no'].map((v) => option({ type: 'checkbox', name: 'gf-annotated', id: `gf-annotated-${v}`, checked: fm.f.annotated.includes(v), label: t(STATUS_LABEL[v]), count: counted(fm, 'annotated', v), onchange: (on) => change(fm, toggled(fm.f, 'annotated', v, on)) })),
+      option({ type: 'checkbox', name: 'gf-issue', id: 'gf-issue', checked: fm.f.issue, label: t('gal.issue'), count: null, onchange: (on) => change(fm, { ...fm.f, issue: on }) }),
+    ]),
+    task !== 'regression' && classes.length
+      ? group('gf-h-classes', t('gal.classes'), fm.f.classes.length > 0, () => change(fm, { ...fm.f, classes: [] }),
+        classes.map((c, i) => {
+          const { color, dashed } = classColour({ classes, class_colors: colors }, c);
+          return option({ type: 'checkbox', name: 'gf-class', id: `gf-class-${i}`, checked: fm.f.classes.includes(c), label: c, colour: color, chip: dashed ? 'is-repeat' : '', count: counted(fm, 'classes', c), onchange: (on) => change(fm, toggled(fm.f, 'classes', c, on)) });
+        }))
+      : null,
+    boxes
+      ? group('gf-h-size', t('gal.size'), fm.f.size.length > 0, () => change(fm, { ...fm.f, size: [] }),
+        SIZES.map((v) => option({ type: 'checkbox', name: 'gf-size', id: `gf-size-${v}`, checked: fm.f.size.includes(v), label: t(SIZE_LABEL[v]), count: counted(fm, 'size', v), onchange: (on) => change(fm, toggled(fm.f, 'size', v, on)) })))
+      : null,
+    boxes
+      ? group('gf-h-objects', t('gal.objects'), fm.f.objects != null, () => change(fm, { ...fm.f, objects: null }), [
+        option({ type: 'radio', name: 'gf-objects', id: 'gf-objects-any', checked: fm.f.objects == null, label: t('gal.objects_any'), count: null, onchange: () => change(fm, { ...fm.f, objects: null }) }),
+        ...OBJECT_BUCKETS.map((b) => option({ type: 'radio', name: 'gf-objects', id: `gf-objects-${b.key.replace('+', 'p')}`, checked: fm.f.objects === b.key, label: t(OBJECTS_LABEL[b.key]), count: counted(fm, 'objects', b.key), onchange: () => change(fm, { ...fm.f, objects: b.key }) })),
+      ])
+      : null,
+    fm.o.split && fm.o.split.version() ? splitGroup(fm.o.split) : null,
+  ];
+  if (fm.map) groups.splice(2, 0, scopeGroupBox(fm.f, fm.map, (scope) => change(fm, { ...fm.f, scope })));   // after the classes
+  const focused = document.activeElement && fm.panel.contains(document.activeElement) ? document.activeElement.id : null;
+  fill(fm.panel, el('button', { type: 'button', class: 'icon-btn small gf-close', id: 'gallery-filters-close', 'aria-label': t('common.close'), title: t('common.close'), onclick: () => { setOpen(fm, false); fm.toggle.focus(); } }, icon('close', 16)), fm.search.panel, ...groups);
+  fm.search.sync();
+  if (focused) { const again = document.getElementById(focused); if (again) again.focus(); }
+  const inUse = activeChips(fm.f, fm.map);
+  fill(fm.toggle, icon('list', 16), t('gal.filters'), inUse.length ? el('span', { class: 'badge' }, num(inUse.length)) : null);
+  fill(fm.chips, ...inUse.map((c) => el('li', null, el('span', { class: 'chip filter-chip' }, c.group === 'scope' ? scopeSwatch(c.value, fm.map) : null, c.label,
+    el('button', {
+      type: 'button', class: 'chip-x', 'aria-label': t('gal.remove', { name: c.label }), title: t('gal.remove', { name: c.label }),
+      onclick: () => removeChip(fm, c), onkeydown: (e) => { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeChip(fm, c); } },
+    }, icon('close', 14))))));
+  fm.chips.hidden = !inUse.length;
+  fm.clearAll.hidden = inUse.length < 2;
+  fm.count.textContent = fm.total == null || !inUse.length ? '' : tn('gal.results', fm.total, { n: num(fm.total) });   // the grid says the total of all
+}

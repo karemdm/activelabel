@@ -13,7 +13,7 @@ import { dataTable } from '../shell/data_table.js';
 import { toastError } from '../shell/toast.js';
 import { emptyState, errorState, progressBar } from '../shell/widgets.js';
 import { openDetails } from './activity_detail.js';
-import { projectCell, relativeTime, statusDot } from '../cv/activity_format.js';
+import { projectCell, relativeTime, statusDot } from '../cv/activity/activity_format.js';
 
 /**
  * The place a waiting job takes after a move.

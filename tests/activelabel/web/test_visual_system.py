@@ -47,7 +47,7 @@ def test_every_task_type_has_its_colour_its_icon_and_its_badge():
     """#621, #859: each task of ``TASKS`` (names.js) has a ``--type-*`` token that sets ``--task`` on its
     badge, its picker card and its project card; the badge always carries the icon (in the type colour)
     and the name (in the text colour, so it keeps AA contrast)."""
-    names = (STATIC / "js" / "cv" / "names.js").read_text(encoding="utf-8")
+    names = (STATIC / "js" / "cv" / "common" / "names.js").read_text(encoding="utf-8")
     tasks = re.findall(r"'(\w+)'", re.search(r"export const TASKS = \[([^\]]*)\]", names).group(1))
     dom = (STATIC / "js" / "shell" / "dom.js").read_text(encoding="utf-8")
     for task in tasks:
@@ -338,12 +338,12 @@ def test_one_blocked_state_in_every_step_that_cannot_start_yet():
     """#868: Training, Pre-annotate and the annotations summary use the same blockedState, and a toast
     never sits beside the result card of a new task. #1432: the CVAT panel keeps the blocked look without a
     title of its own and links to Settings > Integrations."""
-    for name in ("cv/stepper.js", "cv/preannotate.js", "cv/annotations.js"):
+    for name in ("cv/project/stepper.js", "cv/annotations/preannotate.js", "cv/annotations/annotations.js"):
         assert "blockedState({ title: " in (STATIC / "js" / name).read_text(encoding="utf-8"), name
     external = (STATIC / "js" / "integrations" / "external.js").read_text(encoding="utf-8")
     assert "class: 'callout blocked-callout'" in external
     assert "href: INTEGRATIONS_URL" in external
-    assert "tasks.created" not in (STATIC / "js" / "cv" / "images.js").read_text(encoding="utf-8")
+    assert "tasks.created" not in (STATIC / "js" / "cv" / "images" / "images.js").read_text(encoding="utf-8")
 
 
 def test_toasts_stack_above_the_activity_strip_at_the_bottom_right():

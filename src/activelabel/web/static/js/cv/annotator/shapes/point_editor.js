@@ -11,7 +11,7 @@
  * of a pose is in point_geometry.js. Below 768 px the points are read only, with a notice. */
 import { el, fill } from '../../../shell/dom.js';
 import { t } from '../../../shell/i18n.js';
-import { classColour } from '../../class_colors.js';
+import { classColour } from '../../common/class_colors.js';
 import { withClass } from './box_geometry.js';
 import { HIDDEN, VISIBLE, isLabeled, isPose, nextMissing, nudgePoint, skeletonLines, withNewPose, withPoint, withPoseCopy, withVisibility, withoutPoint, withoutPose } from './point_geometry.js';
 import { change, flush, NARROW, NUDGE_WAIT } from './shape_editor.js';

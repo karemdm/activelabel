@@ -381,7 +381,7 @@ def test_the_new_task_dialog_says_cancel_until_something_was_done():
 
 
 def test_the_viewer_shows_the_class_of_a_classification_image():
-    box = (STATIC / "js" / "cv" / "lightbox.js").read_text(encoding="utf-8")
+    box = (STATIC / "js" / "cv" / "images" / "lightbox.js").read_text(encoding="utf-8")
     assert "t('lightbox.classes')" in box and "img.classes" in box
 
 
@@ -505,7 +505,7 @@ def test_the_open_icon_of_a_task_and_of_a_job_is_an_accessible_menu():
         "'Home'",
     ):
         assert needle in helper, needle
-    card = (STATIC / "js" / "cv" / "tasks_table.js").read_text(encoding="utf-8")
+    card = (STATIC / "js" / "cv" / "images" / "tasks_table.js").read_text(encoding="utf-8")
     assert "menuButton(" in card
     # the row menu of the task and the menu of each job row
     assert card.count("openMenu(") >= 1 and "env.openItems(task, null)" in card
@@ -740,7 +740,7 @@ def test_a_failed_activity_pill_has_a_dismiss_button():
 
 def test_a_task_cut_off_midway_says_so_on_its_card():
     """The task view sends ``incomplete`` (#434); the card shows it with an explanation in both languages."""
-    card = (STATIC / "js" / "cv" / "tasks_table.js").read_text(encoding="utf-8")
+    card = (STATIC / "js" / "cv" / "images" / "tasks_table.js").read_text(encoding="utf-8")
     assert "task.incomplete ? el('span', { class: 'task-incomplete'" in card
     assert ".task-incomplete" in CSS
     for lang in ("pt", "en"):
@@ -879,8 +879,8 @@ def test_the_pre_annotate_settings_are_folded_and_follow_the_model():
 
 def test_the_new_task_placeholder_is_the_name_the_server_gives():
     """#554: the placeholder counts the "Task N" names with the server's own pattern, not the ids."""
-    names = (STATIC / "js" / "cv" / "names.js").read_text(encoding="utf-8")
-    images = (STATIC / "js" / "cv" / "images.js").read_text(encoding="utf-8")
+    names = (STATIC / "js" / "cv" / "common" / "names.js").read_text(encoding="utf-8")
+    images = (STATIC / "js" / "cv" / "images" / "images.js").read_text(encoding="utf-8")
     assert "nextTaskNumber(fm.tasks)" in images
     assert tasks_store._DEFAULT_NAME.pattern == r"task (\d+)"
     assert r"/^task (\d+)$/i" in names
@@ -889,14 +889,16 @@ def test_the_new_task_placeholder_is_the_name_the_server_gives():
 def test_numbers_dates_and_run_names_use_the_shared_helpers():
     """#548: number formats live in ``shell/i18n.js``; versions and models show the time; runs are ``#n``."""
     js = STATIC / "js"
-    for path in (js / "cv").glob("*.js"):
+    for path in (js / "cv").rglob("*.js"):
         text = path.read_text(encoding="utf-8")
         assert "maximumFractionDigits: 3" not in text, path.name
         assert "maximumFractionDigits: 4" not in text, path.name
-    for name in ("training.js", "models.js"):
+    for name in ("training/training.js", "models/models.js"):
         assert "fmtDate(" not in (js / "cv" / name).read_text(encoding="utf-8"), name
     assert "export const runName" in (js / "shell" / "i18n.js").read_text(encoding="utf-8")
-    assert "new Set(Object.values(m.mapping" in (js / "cv" / "models.js").read_text(encoding="utf-8")
+    assert "new Set(Object.values(m.mapping" in (js / "cv" / "models" / "models.js").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_the_delete_dialogs_use_the_same_verb_in_portuguese():
@@ -910,10 +912,7 @@ def test_the_delete_dialogs_use_the_same_verb_in_portuguese():
 def test_the_grid_fields_read_the_decimal_comma_and_show_numbers_in_the_language():
     """#546: the grid reads the decimal comma and hyperparameters are shown with the language's sign."""
     cv = STATIC / "js" / "cv"
-    training = "\n".join(
-        path.read_text(encoding="utf-8")
-        for path in [cv / "training.js", *sorted((cv / "training").glob("*.js"))]
-    )
+    training = "\n".join(path.read_text(encoding="utf-8") for path in sorted((cv / "training").glob("*.js")))
     assert "splitNumbers(text, spec.kind === 'int')" in training and "parseNumber(tok)" in training
     assert "const plain = (v) => nfExact.format" in training
     assert "scheduleClash(reads)" in training
@@ -925,7 +924,9 @@ def test_the_public_model_mapping_needs_no_ctrl_to_clear():
     """#650: each class has its categories as chips with a remove button, a list with Add (the list adds
     nothing by itself, so typing in it does not pile up categories) and Clear; no native multiple select."""
     # the editor is shared by the public and the own models (#728)
-    models_js = (SRC / "web" / "static" / "js" / "cv" / "class_mapping.js").read_text(encoding="utf-8")
+    models_js = (SRC / "web" / "static" / "js" / "cv" / "models" / "class_mapping.js").read_text(
+        encoding="utf-8"
+    )
     assert "multiple: true" not in models_js
     assert "t('md.mapping_remove', { category: c, cls })" in models_js
     assert "class: 'tr-select md-map-add' })" in models_js  # no onchange: Add does it
@@ -947,7 +948,9 @@ def test_a_plan_with_only_renames_can_be_applied():
 
 def test_the_general_settings_say_the_new_name_reaches_cvat():
     """#587 (renaming is not blocked): a linked project says the name goes on the next comparison."""
-    general_js = (SRC / "web" / "static" / "js" / "cv" / "settings_general.js").read_text(encoding="utf-8")
+    general_js = (SRC / "web" / "static" / "js" / "cv" / "project" / "settings_general.js").read_text(
+        encoding="utf-8"
+    )
     assert "el('p', { class: 'hint', id: 'ps-name-hint' }, t('project.rename_cvat'))" in general_js
     assert "name.setAttribute('aria-describedby', 'ps-name-hint')" in general_js
     for lang in ("pt", "en"):
@@ -958,10 +961,7 @@ def test_the_start_help_says_only_what_is_true_of_the_model():
     """#653: the proposal network only for the R-CNN models; the backbone factor not for YOLO; a list written
     without its separator in Portuguese gets a hint with the right one."""
     cv = SRC / "web" / "static" / "js" / "cv"
-    training = "\n".join(
-        path.read_text(encoding="utf-8")
-        for path in [cv / "training.js", *sorted((cv / "training").glob("*.js"))]
-    )
+    training = "\n".join(path.read_text(encoding="utf-8") for path in sorted((cv / "training").glob("*.js")))
     assert "startHelpText(m, fm.st.start)" in training
     assert "if (/R-CNN/.test(m.arch || m.label || '')) parts.push(t('tr.start_transfer_rcnn'));" in training
     assert "if (yolo) parts.push(t('tr.start_finetune_yolo'));" in training

@@ -3,9 +3,9 @@
  * grid of cards with a cover of three of its images, its type, its numbers, how far its steps are and the next one.
  * The list comes from GET /projects; the model and steps 4-6 of a row or card are read later, a few at a time, so
  * they never hold the page back. */
-import { TASKS, taskBadge, taskName } from '../cv/names.js';
-import { segModeOf } from '../cv/seg_mode.js';
-import { PROGRESS_STEPS, STEPS, stepState } from '../cv/stepper.js';
+import { TASKS, taskBadge, taskName } from '../cv/common/names.js';
+import { segModeOf } from '../cv/common/seg_mode.js';
+import { PROGRESS_STEPS, STEPS, stepState } from '../cv/project/stepper.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';

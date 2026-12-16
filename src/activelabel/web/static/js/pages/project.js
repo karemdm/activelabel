@@ -2,22 +2,22 @@
 /* The project page: its header (open in CVAT and FiftyOne), the step bar, the activity strip, the seven steps and the page
  * object they share, and the address (#step) that follows the current step. */
 import { createActivities } from './activities.js';
-import { annotationsPanel } from '../cv/annotations.js';
+import { annotationsPanel } from '../cv/annotations/annotations.js';
 import { curationPanel } from '../cv/curation/curation.js';
-import { datasetsPanel } from '../cv/datasets.js';
+import { datasetsPanel } from '../cv/datasets/datasets.js';
 import { explorePanel } from '../cv/explore/explore.js';
-import { openLightbox } from '../cv/lightbox.js';
-import { imagesPanel } from '../cv/images.js';
-import { modelsPanel } from '../cv/models.js';
-import { issueName, taskBadge } from '../cv/names.js';
-import { segModeOf } from '../cv/seg_mode.js';
-import { projectSkeleton } from '../cv/project_skeleton.js';
+import { openLightbox } from '../cv/images/lightbox.js';
+import { imagesPanel } from '../cv/images/images.js';
+import { modelsPanel } from '../cv/models/models.js';
+import { issueName, taskBadge } from '../cv/common/names.js';
+import { segModeOf } from '../cv/common/seg_mode.js';
+import { projectSkeleton } from '../cv/project/project_skeleton.js';
 import { rememberProject } from '../shell/project_switcher.js';
-import { downloadPackages } from '../cv/package_export.js';
-import { overviewPanel } from '../cv/overview.js';
-import { OVERVIEW, SETTINGS, STEPS, createStepper, hashParts } from '../cv/stepper.js';
-import { settingsPanel } from '../cv/project_settings.js';
-import { trainingPanel } from '../cv/training.js';
+import { downloadPackages } from '../cv/project/package_export.js';
+import { overviewPanel } from '../cv/project/overview.js';
+import { OVERVIEW, SETTINGS, STEPS, createStepper, hashParts } from '../cv/project/stepper.js';
+import { settingsPanel } from '../cv/project/project_settings.js';
+import { trainingPanel } from '../cv/training/training.js';
 import { loadFeatures } from '../shell/features.js';
 import { editedNotice, editedSession, refreshEdited, watchEdited } from '../integrations/edited.js';
 import { watchQuickEdits } from '../integrations/quick_apply.js';

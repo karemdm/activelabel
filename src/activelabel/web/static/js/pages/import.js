@@ -1,6 +1,6 @@
 // @ts-check
 /* The page that imports a whole project from CVAT: choose the server and project, check, then import. */
-import { taskBadge, taskPicker } from '../cv/names.js';
+import { taskBadge, taskPicker } from '../cv/common/names.js';
 import { INTEGRATIONS_URL, jobMessage, statusText, toolName } from '../integrations/tools.js';
 import { api, jobFailure } from '../shell/api.js';
 import { fiftyoneMissing, fiftyoneMissingNote, loadFeatures, sayFiftyoneMissing } from '../shell/features.js';

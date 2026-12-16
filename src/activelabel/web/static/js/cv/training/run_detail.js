@@ -2,10 +2,10 @@
 /* The Training step, the detail dialog of one run: its labels and actions, progress, the trainings of a grid and
  * their ranking, the curves, the results by part, what the training used and its configuration. The dialog keeps
  * its state in one object (`d`) that each function receives; the step gives it what it cannot do alone. */
-import { lineChart } from '../line_chart.js';
-import { modelName } from '../model_picker.js';
-import { metricName, startName } from '../names.js';
-import { runLabels } from '../run_labels.js';
+import { lineChart } from './line_chart.js';
+import { modelName } from '../models/model_picker.js';
+import { metricName, startName } from '../common/names.js';
+import { runLabels } from './run_labels.js';
 import { partResults, replicasTable, toYaml } from './run_detail_tables.js';
 import { choiceName, datasetText, deviceOf, durationOf, effectiveBatch, foldsNote, paramName, paramText, percentOf, phaseText, plain, reproducibilityRows, tilingText } from './run_format.js';
 import { api, jobFailure } from '../../shell/api.js';

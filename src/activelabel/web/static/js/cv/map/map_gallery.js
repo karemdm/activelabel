@@ -5,9 +5,9 @@
  * marked images only. It is an overlay
  * over the body of the step, under its tabs, so the sidebar and the breadcrumb stay; on a phone it takes the whole
  * screen. Any part of the page opens it with `openMapGallery`. */
-import { bulkClassBar } from '../bulk_class.js';
+import { bulkClassBar } from '../images/bulk_class.js';
 import { gridScope } from './map_task.js';
-import { neighbour } from '../grid.js';
+import { neighbour } from '../images/grid.js';
 import { tagDialog } from './map_actions.js';
 import { api } from '../../shell/api.js';
 import { confirmDialog } from '../../shell/dialogs.js';

@@ -6,10 +6,10 @@
 import { borderText, classPairsBlock } from './class_pairs.js';
 import { ALL, NONE, clusterScope, scopeCluster, scopeExists, scopeName, scopeRow } from '../map/cluster_scope.js';
 import { clearOnEscape } from '../curation/clear_key.js';
-import { imageGrid } from '../grid.js';
-import { openLightbox } from '../lightbox.js';
+import { imageGrid } from '../images/grid.js';
+import { openLightbox } from '../images/lightbox.js';
 import { scopeActions } from '../map/map_actions.js';
-import { annotateImages } from '../annotate_selection.js';
+import { annotateImages } from '../annotations/annotate_selection.js';
 import { openMapGallery, scopeImageIds } from '../map/map_gallery.js';
 import { changeTask, gridScope, taskPicker } from '../map/map_task.js';
 import { scopeLabel, selectAll, selectionLine } from './selection_line.js';
