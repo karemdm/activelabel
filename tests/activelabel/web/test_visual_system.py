@@ -335,10 +335,14 @@ def test_the_search_palette_keeps_44px_targets_on_a_phone():
 
 
 def test_one_blocked_state_in_every_step_that_cannot_start_yet():
-    """#868: Training, Pre-annotate, CVAT and the annotations summary use the same blockedState, and a toast
-    never sits beside the result card of a new task."""
-    for name in ("cv/stepper.js", "cv/preannotate.js", "integrations/external.js", "cv/annotations.js"):
+    """#868: Training, Pre-annotate and the annotations summary use the same blockedState, and a toast
+    never sits beside the result card of a new task. #1432: the CVAT panel keeps the blocked look without a
+    title of its own and links to Settings > Integrations."""
+    for name in ("cv/stepper.js", "cv/preannotate.js", "cv/annotations.js"):
         assert "blockedState({ title: " in (STATIC / "js" / name).read_text(encoding="utf-8"), name
+    external = (STATIC / "js" / "integrations" / "external.js").read_text(encoding="utf-8")
+    assert "class: 'callout blocked-callout'" in external
+    assert "href: INTEGRATIONS_URL" in external
     assert "tasks.created" not in (STATIC / "js" / "cv" / "images.js").read_text(encoding="utf-8")
 
 
