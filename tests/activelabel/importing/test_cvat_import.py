@@ -18,13 +18,14 @@ from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoStore
 from activelabel.importing import cvat_import as ci
-from activelabel.importing.common import RemoteNotFound, read_origin
 from activelabel.jobs.jobs import Cancelled, Job, Progress
 from activelabel.labels.attributes import from_cvat_labels
 from activelabel.labels.model import Label, load_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync import links, registry
 from activelabel.sync import plan as sync_plan
+from activelabel.sync.cvat.http import RemoteNotFound
+from activelabel.workspace.origin import read_origin
 from activelabel.workspace.projects import ProjectStore
 from activelabel.workspace.tasks_store import TaskStore, jobs
 

@@ -1,9 +1,10 @@
 import pytest
 
 from activelabel.importing import common
-from activelabel.importing.common import Origin, plan_task, unique_name
+from activelabel.importing.common import plan_task, unique_name
 from activelabel.labels.model import Label
 from activelabel.labels.tasks import Task
+from activelabel.workspace.origin import Origin
 from activelabel.workspace.projects import ProjectStore
 
 BOX = [0.1, 0.1, 0.4, 0.4]
@@ -89,12 +90,6 @@ def test_new_project_description_and_rollback(tmp_path):
         raise RuntimeError("boom")
     assert not store.dir(bad.id).exists()
     assert [p.name for p in store.list()] == ["Mine", "Street"]
-
-
-def test_origin_roundtrip(tmp_path):
-    assert common.read_origin(tmp_path) is None
-    (tmp_path / "origin.json").write_text('{"tool": "cvat"}', encoding="utf-8")
-    assert common.read_origin(tmp_path) == {"tool": "cvat"}
 
 
 def test_kind_of_a_value_is_regression() -> None:

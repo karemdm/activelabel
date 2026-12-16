@@ -10,9 +10,9 @@ from activelabel.annotate.base import ToolSettings
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing import common
-from activelabel.importing.common import Origin
 from activelabel.sync import links
 from activelabel.web.api.data import importing as import_api
+from activelabel.workspace.origin import Origin
 
 
 def fake_importer(folder):

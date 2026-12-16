@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.annotate.base import ToolError
-from activelabel.importing import common
-from activelabel.importing.cvat_import import _Http
 from activelabel.jobs.jobs import pause
+from activelabel.sync.cvat import http as cvat_http
+from activelabel.sync.cvat.http import Http
 
 log = logging.getLogger(__name__)
 TIMEOUT = 60
@@ -87,7 +87,7 @@ def _sleep(seconds: float) -> None:
     pause(seconds)
 
 
-class _Api(_Http):
+class _Api(Http):
     """CVAT REST client: the read side of the importer plus writes, with readable errors."""
 
     def request(self, method: str, path: str, *, timeout: int = TIMEOUT, **kw: Any) -> Any:
@@ -118,20 +118,20 @@ class _Api(_Http):
         try:
             r = self._http.request(method, f"{self.url}{path}", auth=self._auth, timeout=timeout, **kw)
         except Exception:  # noqa: BLE001 - network/timeouts: never echo the exception text
-            raise common.unreachable(self.url) from None
+            raise cvat_http.unreachable(self.url) from None
         status = r.status_code
         where = path.split("?", 1)[0]
         if status == 401:
-            raise common.login_failed(self.url)
+            raise cvat_http.login_failed(self.url)
         if status == 403:  # logged in, not allowed (plan limits, permissions)
-            raise common.refused(_forbidden_reason(r))
+            raise cvat_http.refused(_forbidden_reason(r))
         if status == 404:
-            raise common.not_found(where)
+            raise cvat_http.not_found(where)
         if status == 429:
-            raise common.rate_limited()
+            raise cvat_http.rate_limited()
         if status >= 400:
             # CVAT explains validation problems in the body (never contains the login)
-            raise common.http_error(status, where, getattr(r, "text", "") or "")
+            raise cvat_http.http_error(status, where, getattr(r, "text", "") or "")
         if not getattr(r, "content", b"x"):
             return None
         try:

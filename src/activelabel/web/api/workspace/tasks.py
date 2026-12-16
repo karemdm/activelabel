@@ -15,10 +15,10 @@ from activelabel.annotate import credentials, sessions
 from activelabel.datasets.store import DatasetStore
 from activelabel.images.manifest import ACTIVE, Manifest
 from activelabel.images.video import VideoStore
-from activelabel.importing.common import RemoteNotFound
 from activelabel.labels.model import load_annotations
 from activelabel.preannotate.run import annotated_ids
 from activelabel.sync import links
+from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.registry import get_remote
 from activelabel.web.api.data.annotations import keep_uploaded_annotations
 from activelabel.web.api.data.datasets import versions_using_images

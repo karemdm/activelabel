@@ -6,7 +6,6 @@ from typing import Any
 
 from activelabel.annotate import diff as diffing
 from activelabel.annotate.base import ToolSettings
-from activelabel.importing.common import RemoteNotFound
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import links
@@ -40,6 +39,7 @@ from activelabel.sync.constants import (
     SAME,
     RemoteChanged,
 )
+from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.plan import _info_obj
 from activelabel.sync.plan_files import discard_plan
 from activelabel.sync.remote import RemoteProject

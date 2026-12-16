@@ -23,8 +23,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import requests
-
 from activelabel.annotate.base import ToolError, ToolSettings
 from activelabel.annotate.fo_labels import labels_from_fo
 from activelabel.annotations.models import Problem
@@ -34,7 +32,7 @@ from activelabel.core.storage import write_json
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.importing import common
-from activelabel.importing.common import MAX_ITEMS, Origin, RemoteNotFound
+from activelabel.importing.common import MAX_ITEMS
 from activelabel.jobs.jobs import Progress
 from activelabel.labels.attributes import clean_label, from_cvat_labels, specs_of
 from activelabel.labels.keypoints import check_schema, cvat_schema, infer_pairs
@@ -43,12 +41,13 @@ from activelabel.labels.tasks import Task
 from activelabel.sync import apply as sync_apply
 from activelabel.sync import links
 from activelabel.sync import plan as sync_plan
+from activelabel.sync.cvat import http as cvat_http
+from activelabel.sync.cvat.http import Http, RemoteNotFound
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
+from activelabel.workspace.origin import ORIGIN_FILE, Origin
 from activelabel.workspace.projects import Project, ProjectStore, clean_classes
 
-TIMEOUT = 30
-PAGE = 100
 MAX_TASKS = 1000  # tasks read to add up the images of projects
 LABEL_CLASSES = ("Classification", "Classifications", "Detections", "Polylines", "Keypoints")
 KINDS = ("project", "task")
@@ -61,111 +60,6 @@ class SampleLabels:
 
     filepath: Path
     values: list[Any]
-
-
-class _Http:
-    """Minimal CVAT REST client (basic auth). Failures become readable :class:`ToolError` messages."""
-
-    def __init__(self, settings: ToolSettings) -> None:
-        """Prepare a session against the CVAT server.
-
-        Args:
-            settings: Server address, username and password of CVAT.
-
-        Raises:
-            ToolError: the address, username or password is missing, or the address is not http(s).
-        """
-        if not settings.url or not settings.username or not settings.secret:
-            raise ToolError(
-                "CVAT needs the server address, the username and the password.", "cvat_config_missing"
-            )
-        self.url = settings.url.strip().rstrip("/")
-        if not self.url.startswith(("http://", "https://")):
-            raise ToolError(
-                "CVAT address must start with http:// or https:// (e.g. https://app.cvat.ai).",
-                "cvat_url_invalid",
-            )
-        self._http = requests.Session()
-        self._auth = (settings.username, settings.secret)
-
-    def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
-        """GET a JSON document of the API.
-
-        Args:
-            path: Path of the endpoint, starting with ``/api``.
-            params: Query parameters, or None.
-
-        Returns:
-            The decoded JSON body.
-
-        Raises:
-            RemoteNotFound: CVAT answered 404.
-            ToolError: the server is unreachable, the login is refused, CVAT is rate limiting or failing,
-                or the answer is not JSON.
-        """
-        try:
-            r = self._http.get(f"{self.url}{path}", params=params, auth=self._auth, timeout=TIMEOUT)
-        except requests.RequestException:
-            raise common.unreachable(self.url) from None
-        if r.status_code in (401, 403):
-            raise common.login_failed(self.url)
-        if r.status_code == 404:
-            raise common.not_found(path)
-        if r.status_code == 429:
-            raise common.rate_limited()
-        if r.status_code >= 400:
-            raise common.http_error(r.status_code, path)
-        try:
-            return r.json()
-        except ValueError:  # e.g. the address of a web page that is not CVAT
-            raise ToolError(
-                f"{self.url} did not answer as the CVAT API: check the address.", "cvat_not_api", url=self.url
-            ) from None
-
-    def paged(self, path: str, params: dict[str, Any], limit: int) -> list[dict[str, Any]]:
-        """Items of a paginated list, up to ``limit``.
-
-        Args:
-            path: Path of the list endpoint.
-            params: Query parameters (the page is added).
-            limit: Most items to return.
-
-        Returns:
-            The items of the pages read, at most ``limit``.
-        """
-        out: list[dict[str, Any]] = []
-        page = 1
-        while len(out) < limit:
-            data = self.get(path, {**params, "page_size": PAGE, "page": page})
-            if isinstance(data, list):
-                return data[:limit]
-            results = list(data.get("results") or [])
-            out += results
-            if not results or not data.get("next"):
-                break
-            page += 1
-        return out[:limit]
-
-    def label_names(self, item: dict[str, Any], param: str) -> list[str]:
-        """Label names of a project/task (inline list, or fetched through ``/api/labels``).
-
-        Args:
-            item: The project or task as CVAT returns it.
-            param: Filter of ``/api/labels`` that selects it (``project_id`` or ``task_id``).
-
-        Returns:
-            The distinct top-level label names, in order (empty when they cannot be read).
-        """
-        labels = item.get("labels")
-        try:
-            if not isinstance(labels, list):
-                labels = self.paged("/api/labels", {param: item["id"]}, 200)
-        except ToolError:
-            return []
-        names = [
-            str(x["name"]) for x in labels if isinstance(x, dict) and x.get("name") and not x.get("parent_id")
-        ]
-        return list(dict.fromkeys(names))
 
 
 def _has_status(low: str, code: int) -> bool:
@@ -199,17 +93,17 @@ def explain(err: Exception, url: str = "") -> ToolError:
     if (
         "maximum number of" in low or "upgrade" in low
     ):  # a plan limit often comes as a 403: not a login problem
-        return common.refused(text)
+        return cvat_http.refused(text)
     if "auth/login" in low or _has_status(low, 401) or "unauthorized" in low:
-        return common.login_failed(url)
+        return cvat_http.login_failed(url)
     if _has_status(low, 403) or "forbidden" in low:
-        return common.refused("")
+        return cvat_http.refused("")
     if _has_status(low, 429) or "too many requests" in low:
-        return common.rate_limited()
+        return cvat_http.rate_limited()
     if "connection" in name or "timeout" in name or "max retries" in low or "name or service" in low:
-        return common.unreachable(url)
+        return cvat_http.unreachable(url)
     if _has_status(low, 404) or "not found" in low or "invalidurl" in name or "missingschema" in name:
-        return common.not_found(url or "the server")
+        return cvat_http.not_found(url or "the server")
     reason = text.splitlines()[0] if text else type(err).__name__
     return ToolError(f"CVAT error: {reason}", "cvat_error_other", reason=reason)
 
@@ -237,7 +131,7 @@ def list_remote(settings: ToolSettings, search: str = "") -> list[dict[str, Any]
         ``[{id, kind, name, images, created, classes}]``; ``images`` of a project is the sum of the
         frames of its tasks.
     """
-    http = _Http(settings)
+    http = Http(settings)
     projects = http.paged("/api/projects", {"sort": "-id"}, MAX_ITEMS)
     tasks = http.paged("/api/tasks", {"sort": "-id"}, MAX_TASKS)
     frames: dict[Any, int] = {}
@@ -333,7 +227,7 @@ def check_remote(settings: ToolSettings, kind: str, remote_id: str) -> dict[str,
         raise RemoteNotFound(
             f"CVAT has no {kind} '{remote_id}'.", "cvat_item_not_found", what=kind, id=str(remote_id)
         )
-    http = _Http(settings)
+    http = Http(settings)
     item = http.get(f"/api/{kind}s/{int(remote_id)}")
     param = "project_id" if kind == "project" else "task_id"
     found: dict[str, Any] = {
@@ -524,7 +418,7 @@ def _keypoint_fields(settings: ToolSettings, rid: str) -> dict[str, Any]:
         dict when the project has no usable skeleton label.
     """
     try:
-        rows = _Http(settings).paged("/api/labels", {"project_id": rid}, MAX_TASKS)
+        rows = Http(settings).paged("/api/labels", {"project_id": rid}, MAX_TASKS)
         names, edges = cvat_schema(rows)
         names, pairs, skeleton = check_schema(names, infer_pairs(names) or None, edges)
     except (ToolError, CodedError):
@@ -549,7 +443,7 @@ def _cvat_attributes(settings: ToolSettings, params: dict[str, Any]) -> list[dic
         The attributes, or an empty list when CVAT could not be asked.
     """
     try:
-        return from_cvat_labels(_Http(settings).paged("/api/labels", params, MAX_TASKS))
+        return from_cvat_labels(Http(settings).paged("/api/labels", params, MAX_TASKS))
     except (ToolError, CodedError):
         return []
 
@@ -625,7 +519,7 @@ def _import_with_tasks(
                 "CVAT returned no images for this " + origin.kind + ".", "cvat_no_images", what=origin.kind
             )
         project_dir = store.dir(project.id)
-        write_json(project_dir / common.ORIGIN_FILE, origin.as_dict())
+        write_json(project_dir / ORIGIN_FILE, origin.as_dict())
         done = store.get(project.id)
         saved = load_annotations(project_dir)
         added = len(Manifest(project_dir).all())
