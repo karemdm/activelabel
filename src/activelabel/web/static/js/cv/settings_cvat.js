@@ -2,15 +2,14 @@
 /* The CVAT section of the project settings (#1392): which CVAT project this project is linked to, when it was last
  * compared, "Compare now" and, in the menu, "Unlink". The connection itself (address, user, password) is the one of the
  * workspace, set up in the settings of the app; without it the section only says so and leads there. */
-import { isHttp, toolName } from '../integrations/tools.js';
+import { INTEGRATIONS_URL, isHttp, toolName } from '../integrations/tools.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';
 import { fmtDateTime, num, t, tn } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';
 
-/** Where the connection to CVAT is set up. */
-export const INTEGRATIONS_URL = '/settings#integrations';
+export { INTEGRATIONS_URL };
 
 /** Where the comparison with CVAT is reviewed and applied. */
 export const COMPARE_ADDRESS = '#annotations/sync';

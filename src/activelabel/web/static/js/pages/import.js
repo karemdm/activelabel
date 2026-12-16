@@ -1,7 +1,7 @@
 // @ts-check
 /* The page that imports a whole project from CVAT: choose the server and project, check, then import. */
 import { taskBadge, taskPicker } from '../cv/names.js';
-import { jobMessage, openToolSetup, statusText, toolName } from '../integrations/tools.js';
+import { INTEGRATIONS_URL, jobMessage, statusText, toolName } from '../integrations/tools.js';
 import { api, jobFailure } from '../shell/api.js';
 import { fiftyoneMissing, fiftyoneMissingNote, loadFeatures, sayFiftyoneMissing } from '../shell/features.js';
 import { el, fill, icon } from '../shell/dom.js';
@@ -70,16 +70,10 @@ function drawSource(fm) {
           el('span', { class: 'task-card-help' }, t(`import.tool.${tool}.help`))),
         el('div', { class: 'tool-card-foot' },
           el('span', { class: `ready-badge ${kind}` }, icon(mark, 14), label),
-          el('button', { type: 'button', class: 'btn small', 'aria-label': t('annotate.setup_for', { tool: toolName(tool) }), onclick: () => setup(fm, tool) },
+          el('a', { class: 'btn small', href: INTEGRATIONS_URL, 'aria-label': t('annotate.setup_for', { tool: toolName(tool) }) },
             ok ? t('annotate.settings') : t('annotate.setup'))));
     })));
   if (focused) { const f = fm.sourceBox.querySelector(`input[value="${focused}"]`); if (f) f.focus(); }
-}
-function setup(fm, tool) {
-  openToolSetup(tool, fm.state.tools[tool], async () => {
-    await loadTools(fm);
-    if (fm.state.tool === tool) await choose(fm, tool);
-  });
 }
 async function choose(fm, tool) {
   fm.state.tool = tool;

@@ -404,7 +404,9 @@ def test_the_import_page_has_one_setup_button_per_tool():
     """The error card under the source cards no longer repeats the card's own Configurar button (#465)."""
     card = re.search(r"^( *)function drawMain\(fm\) \{.*?\n\1\}\n", JS, re.S | re.M).group(0)
     assert "setup(fm, state.tool)" not in card
-    assert "onclick: () => setup(fm, tool)" in JS
+    # #1432: the one button leads to the connection in the app settings; the page has no form of its own
+    assert "href: INTEGRATIONS_URL" in JS
+    assert "openToolSetup(tool, fm.state.tools[tool]" not in JS
 
 
 def test_the_tasks_tab_can_refresh_the_cvat_states_and_shows_stage_and_assignee_in_the_row():
