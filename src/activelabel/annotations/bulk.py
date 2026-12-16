@@ -110,6 +110,7 @@ def bulk_set_class(
     mode: str,
     revisions: dict[str, str] | None = None,
     add_classes: bool = False,
+    origin: str = "",
 ) -> BulkResult:
     """Give a class to many images, all or none.
 
@@ -124,6 +125,7 @@ def bulk_set_class(
         revisions: the revision of each image as read; an image whose labels differ is a conflict (an image
             without an entry is not checked).
         add_classes: add the class to the project when it is not there.
+        origin: where the images came from (``grid``, ``cluster``, ``selection``...), kept in the undo record.
 
     Returns:
         A :class:`BulkResult`.
@@ -173,7 +175,7 @@ def bulk_set_class(
                 count=1,
             )
         backup = make_backup(project_dir, "bulk")
-        return _write(store, project_id, plan, before, backup, name, mode)
+        return _write(store, project_id, plan, before, (backup, name, mode, origin))
 
 
 def _write(
@@ -181,9 +183,7 @@ def _write(
     project_id: int,
     plan: dict[str, list[Label]],
     before: dict[str, list[Label]],
-    backup: str,
-    name: str,
-    mode: str,
+    change: tuple[str, str, str, str],
 ) -> BulkResult:
     """Save the planned labels one image at a time and record how to undo them (under the lock).
 
@@ -194,13 +194,13 @@ def _write(
         project_id: id of the project.
         plan: the new labels by image id.
         before: the labels of every image of the request before the change.
-        backup: the safety copy made for this change.
-        name: the class given.
-        mode: ``add`` or ``replace``.
+        change: the safety copy of this change, the class given, the mode (``add`` or ``replace``) and
+            the origin of the images.
 
     Returns:
         The result (all images of ``plan`` were written).
     """
+    backup, name, mode, origin = change
     saved: dict[str, edit.Saved] = {}
     added: list[str] = []
     try:
@@ -223,6 +223,7 @@ def _write(
             "backup": backup,
             "class": name,
             "mode": mode,
+            "origin": origin,
             "images": {
                 i: {"before": [lb.as_dict() for lb in before[i]], "after": s.revision}
                 for i, s in saved.items()

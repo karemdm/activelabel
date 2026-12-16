@@ -88,6 +88,8 @@ export function conflictNotice(err, nameOf, close) {
  * @param {() => {task: string, classes: string[]}|null} o.project The project now (its type and classes).
  * @param {{selected: Set<string>, items: () => object[], reload: () => void, setSelected: (ids: string[]) => void}} o.grid
  *   The grid of the gallery.
+ * @param {string} [o.origin] Where the images come from (`grid`, `selection`, `cluster` or `group`); the server keeps it
+ *   with the undo.
  * @param {() => void} o.changed Called once labels changed (the counts and the other steps are read again).
  * @returns {{node: HTMLElement, notice: HTMLElement, update: () => void}} `node`: the controls (class, Apply and the
  *   preview); `notice`: where a refusal is listed (it stays after the selection is cleared, until closed or the next
@@ -160,7 +162,7 @@ async function applyClass(bar) {
   hideNotice(bar);
   bar.apply.disabled = true;
   try {
-    const r = await api('POST', `/projects/${bar.o.projectId}/labels/bulk`, { json: { ids, label: name, mode: 'replace' } });
+    const r = await api('POST', `/projects/${bar.o.projectId}/labels/bulk`, { json: { ids, label: name, mode: 'replace', origin: bar.o.origin || 'grid' } });
     toast(undoToast(bar, r), 'success', UNDO_MS);
     bar.known.clear();
     bar.o.grid.setSelected([]);

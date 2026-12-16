@@ -212,6 +212,7 @@ async function openGallery(fm, scope) {
       host: fm.node.parentElement, below: fm.sections.node.querySelector('.step-tabs'),
       step: (direction) => nextCluster(fm, scope, direction).then((next) => { if (next) scope = next.scope; return next; }),
       onChange: () => after(fm),
+      bulk: fm.ctx.project && fm.ctx.project.task === 'classification' ? { project: () => fm.ctx.project, changed: () => after(fm) } : null,
     });
   } catch (err) { toastError(err); }
 }

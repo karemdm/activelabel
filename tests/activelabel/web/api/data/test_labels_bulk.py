@@ -70,3 +70,10 @@ def test_bulk_rejects_bad_requests(tmp_path):
     assert post(client, filter={"bogus": 1}, label="dog").status_code == 400
     save(client, ids[0], [{"label": "cat", "bbox": BOX}])
     assert post(client, ids=ids, label="bird").status_code == 409
+
+
+def test_the_origin_of_the_images_is_checked(tmp_path):
+    client, _state, ids = setup(tmp_path)
+    save(client, ids[0], [{"label": "cat", "bbox": BOX}])
+    assert post(client, ids=ids, label="dog", mode="replace", origin="cluster").status_code == 200
+    assert post(client, ids=ids, label="dog", mode="replace", origin="elsewhere").status_code == 422

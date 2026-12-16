@@ -33,6 +33,7 @@ class BulkBody(BaseModel):
         mode: ``add`` or ``replace`` (see :func:`activelabel.annotations.bulk.bulk_set_class`).
         revisions: the revision of each image as read, by image id (optional).
         add_classes: add the class to the project when it is not there.
+        origin: where the images came from (``grid``, ``selection``, ``cluster``, ``group``), kept for undo.
     """
 
     ids: list[str] | None = Field(None, max_length=MAX_IMAGES)
@@ -41,6 +42,7 @@ class BulkBody(BaseModel):
     mode: str = bulk.REPLACE
     revisions: dict[str, str] = {}
     add_classes: bool = False
+    origin: str = Field("", pattern="^(grid|selection|cluster|group)?$")
 
 
 class UndoBody(BaseModel):
@@ -104,7 +106,14 @@ def post_bulk(project_id: int, body: BulkBody, state: AppState = STATE) -> dict[
     state.busy(project_id)
     try:
         result = bulk.bulk_set_class(
-            state.store, project_id, ids, body.label.strip(), body.mode, body.revisions, body.add_classes
+            state.store,
+            project_id,
+            ids,
+            body.label.strip(),
+            body.mode,
+            body.revisions,
+            body.add_classes,
+            body.origin,
         )
     except CodedError as exc:
         raise _api_error(exc) from None

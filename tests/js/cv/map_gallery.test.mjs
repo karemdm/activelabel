@@ -15,6 +15,10 @@ setMessages({
   'mgal.marked_one': '{marked} of {total} marked', 'mgal.marked_other': '{marked} of {total} marked',
   'mgal.empty': 'No images here.', 'mgal.density': 'Density', 'mgal.density_0': 'Compact', 'mgal.density_1': 'Medium', 'mgal.density_2': 'Large',
   'mgal.prev': 'Previous cluster', 'mgal.next': 'Next cluster', 'mgal.close': 'Close', 'mgal.tag': 'Tag', 'mgal.exclude': 'Exclude',
+  'bulk.pick': 'Class...', 'bulk.apply': 'Apply', 'bulk.undo': 'Undo', 'bulk.class': 'Class',
+  'bulk.preview_one': 'Will change {n} image', 'bulk.preview_other': 'Will change {n} images', 'bulk.preview_upto_other': 'Up to {n}', 'bulk.preview_upto_one': 'Up to {n}',
+  'bulk.had_other_one': '{n} has another', 'bulk.had_other_other': '{n} have another', 'bulk.preview_none': 'Nothing to change',
+  'bulk.done_one': 'Done {n}', 'bulk.done_other': 'Done {n}', 'bulk.undone_one': 'Restored {n}', 'bulk.undone_other': 'Restored {n}',
   'mgal.mark_all': 'Mark all', 'mgal.unmark_all': 'Unmark all', 'mgal.hint': 'Space marks', 'mgal.tile': 'Image {n}',
 }, 'en');
 
@@ -119,4 +123,46 @@ test('the ids of a cluster are read with ids_only, in its task', async () => {
   assert.deepEqual(await scopeImageIds(3, 'cluster:0', 7), ['x', 'y']);
   assert.match(urls[0], /^\/api\/projects\/3\/images\?/);
   for (const part of ['group=0', 'task=7', 'ids_only=true', 'status=active']) assert.ok(urls[0].includes(part), part);
+});
+
+test('the class goes to the marked images only, with the cluster as origin, and they stay marked; undo restores them', async () => {
+  const names = ids(10);
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: init && init.body ? JSON.parse(init.body) : null });
+    const body = url.includes('labels/bulk/undo') ? { restored: 8 }
+      : url.includes('labels/bulk') ? { changed: 8, undo: 'tok' }
+        : { total: 10, items: names.map((id) => ({ id, name: `${id}.jpg`, classes: [], labels: 0 })) };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  let changed = 0;
+  const g = openMapGallery({
+    projectId: 3, ids: names, title: 'Cluster 1', host: document.getElementById('host'),
+    bulk: { project: () => ({ task: 'classification', classes: ['cat', 'dog'] }), changed: () => { changed += 1; } },
+  });
+  await flush();
+  g.node.querySelector('[data-id="a2"]').click();
+  g.node.querySelector('[data-id="a5"]').click();
+  const pick = g.node.querySelector('#bulk-class');
+  assert.deepEqual([...pick.options].map((o) => o.value), ['', 'cat', 'dog']);
+  pick.value = 'cat';
+  pick.dispatchEvent(new window.Event('change'));
+  assert.equal(g.node.querySelector('#bulk-preview').textContent, 'Will change 8 images');
+  g.node.querySelector('#bulk-apply').click();
+  await flush();
+  const post = calls.find((c) => c.url === '/api/projects/3/labels/bulk');
+  assert.deepEqual(post.body, { ids: names.filter((id) => id !== 'a2' && id !== 'a5'), label: 'cat', mode: 'replace', origin: 'cluster' });
+  assert.equal(g.marked().length, 8, 'the marks stay');
+  assert.equal(changed, 1);
+  document.querySelector('#toasts #bulk-undo').click();
+  await flush();
+  assert.equal(calls.some((c) => c.url === '/api/projects/3/labels/bulk/undo' && c.body.token === 'tok'), true);
+  assert.equal(changed, 2);
+  g.close();
+});
+
+test('without the class option the footer has no class bar', () => {
+  const g = open();
+  assert.equal(g.node.querySelector('#bulk-class'), null);
+  g.close();
 });

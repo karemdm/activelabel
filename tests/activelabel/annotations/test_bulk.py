@@ -3,6 +3,7 @@ from sample_images import make_image
 
 from activelabel.annotations import bulk, edit
 from activelabel.core.errors import CodedError
+from activelabel.core.storage import read_json
 from activelabel.images.ingest import ingest_folder
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import Label, load_annotations
@@ -123,3 +124,10 @@ def test_nothing_to_change_makes_no_backup(tmp_path):
     store, project, ids = make(tmp_path)
     result = bulk.bulk_set_class(store, project.id, ids, "dog", "replace")
     assert (result.changed, result.unchanged, result.backup, result.undo) == (0, 2, "", "")
+
+
+def test_the_origin_of_the_images_is_kept_with_the_undo(tmp_path):
+    store, project, ids = make(tmp_path)
+    seed(store, project.id, ids[0], [Label("cat", bbox=BOX)])
+    bulk.bulk_set_class(store, project.id, ids, "dog", "replace", origin="cluster")
+    assert read_json(store.dir(project.id) / bulk.UNDO_FILE)["origin"] == "cluster"

@@ -86,7 +86,7 @@ test('Apply waits for a class, previews, sends the ids and offers Undo in the to
   apply.click();
   await flush();
   assert.equal(calls[0].url, '/api/projects/3/labels/bulk');
-  assert.deepEqual(calls[0].body, { ids: ['a', 'b'], label: 'cat', mode: 'replace' });
+  assert.deepEqual(calls[0].body, { ids: ['a', 'b'], label: 'cat', mode: 'replace', origin: 'grid' });
   assert.equal(selected.size, 0);
   assert.deepEqual(events, ['selected', 'reload', 'changed']);
   const toast = document.querySelector('#toasts .toast');
