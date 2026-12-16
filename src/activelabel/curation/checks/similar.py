@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from activelabel.curation.checks.issues import Thresholds, load_duplicate_of, map_links
-from activelabel.curation.similarity.index import PAIR_LIMIT
+from activelabel.curation.checks.issues import map_links
+from activelabel.images.curation_record import Thresholds, load_duplicate_of
+from activelabel.images.similarity_index import PAIR_LIMIT
 
 SIMILAR_DISTANCE = PAIR_LIMIT  # farthest cosine distance of the band (the most the map keeps for a pair)
 MAX_GROUP = 50  # a chain of similar pairs larger than this is skipped

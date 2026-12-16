@@ -25,7 +25,7 @@ def publish(dataset: fo.Dataset, result: dict[str, Any], vectors: np.ndarray | N
 
     Args:
         dataset: The project's FiftyOne dataset (samples carry ``image_id``).
-        result: The map (see :func:`activelabel.curation.similarity.index.build_map`).
+        result: The map (see :func:`activelabel.images.similarity_index.build_map`).
         vectors: The embeddings, one row per image of ``result["points"]["ids"]``; with them the dataset also
             gets the similarity index :data:`SIMILAR_KEY`.
 

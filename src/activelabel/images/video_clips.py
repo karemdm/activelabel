@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
-from activelabel.curation.checks.issues import NEAR_DUPLICATE
+from activelabel.images.curation_record import NEAR_DUPLICATE
 from activelabel.images.manifest import ImageRecord
 from activelabel.labels.model import Label, is_preannotation
 

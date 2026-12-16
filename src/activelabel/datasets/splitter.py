@@ -10,10 +10,9 @@ from typing import Any
 
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import read_json
-from activelabel.curation.checks.issues import curation_path, load_duplicate_of
-from activelabel.curation.checks.leaks import find_leaks
 from activelabel.datasets.groups import Group, build_groups, group_bonds, map_groups
 from activelabel.datasets.inherit import Base, inherit_report, load_base, pin_groups
+from activelabel.datasets.leaks import find_leaks
 from activelabel.datasets.named_groups import group_leaks, named_bonds
 from activelabel.datasets.options import PARTS, DatasetOptions
 from activelabel.datasets.pixel_stats import pixel_stats, pixel_warnings, slots_of
@@ -29,6 +28,7 @@ from activelabel.datasets.video_gaps import (
     _video_meta,
     video_report,
 )
+from activelabel.images.curation_record import curation_path, load_duplicate_of
 from activelabel.images.manifest import ACTIVE, ImageRecord, Manifest
 from activelabel.labels.model import Label, is_preannotation, load_annotations
 from activelabel.labels.tasks import Task
@@ -533,7 +533,7 @@ def _leaks(
         warnings: the warnings of the plan, completed here.
 
     Returns:
-        The leaks (:func:`~activelabel.curation.checks.leaks.find_leaks`) with ``groups``.
+        The leaks (:func:`~activelabel.datasets.leaks.find_leaks`) with ``groups``.
     """
     part_of = {i: p for p, ids in parts.items() for i in ids}
     part_of.update({i: f"fold{n}" for n, f in enumerate(folds or []) for i in f})

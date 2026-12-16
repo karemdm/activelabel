@@ -6,9 +6,9 @@ from training_fakes import FAKE_EMBED_TEXT, FakeEnv, wait_for
 
 from activelabel.core import optional
 from activelabel.core.errors import CodedError
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
+from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import load_annotations
 from activelabel.training.runs.runner import TrainingRunner
 

@@ -1,6 +1,6 @@
 from curation_images import LIMITS, build
 
-from activelabel.curation.checks.issues import BLURRY, DARK, NEAR_DUPLICATE, flag_issues
+from activelabel.curation.checks.issues import flag_issues
 from activelabel.curation.checks.quality import measure_images
 from activelabel.curation.summary import (
     _histogram,
@@ -9,6 +9,7 @@ from activelabel.curation.summary import (
     suggest_exclusions,
     summary,
 )
+from activelabel.images.curation_record import BLURRY, DARK, NEAR_DUPLICATE
 from activelabel.images.manifest import EXCLUDED, ImageRecord
 from activelabel.labels.model import AnnotationSet, Label
 from activelabel.labels.tasks import Task

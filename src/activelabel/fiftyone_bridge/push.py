@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from activelabel.core.optional import fo
-from activelabel.curation.checks.issues import flagged_duplicates, load_duplicate_of
 from activelabel.curation.video import fiftyone as video_fiftyone
 from activelabel.fiftyone_bridge.app import enable_editing, refresh_app, tidy_app
 from activelabel.fiftyone_bridge.datasets import dataset_name, log
@@ -20,6 +19,7 @@ from activelabel.fiftyone_bridge.fields import (
     fields_of,
 )
 from activelabel.fiftyone_bridge.views import _no_report, _placement, _save_views, open_session_images
+from activelabel.images.curation_record import flagged_duplicates, load_duplicate_of
 from activelabel.images.manifest import Manifest
 from activelabel.images.tags import load_tags
 from activelabel.labels.attributes import clean_label

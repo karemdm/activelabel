@@ -5,7 +5,7 @@ from label_estimate_cases import estimate_project
 from training_fakes import save_fold_model, saved_model_project, wait_for
 
 from activelabel.core import optional
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import load_annotations, save_annotations
 
 URL = "/api/projects/1/curation/mistakenness"

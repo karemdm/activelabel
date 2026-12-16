@@ -10,8 +10,8 @@ from activelabel.core import optional
 from activelabel.core.errors import CodedError
 from activelabel.curation.checks import issues
 from activelabel.curation.similarity import embedding_models
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.similarity import job as similarity_job
+from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.training.runs.runner import TrainingRunner
 

@@ -1,8 +1,9 @@
 from curation_images import LIMITS, build
 
-from activelabel.curation.checks.issues import Thresholds, flag_issues
+from activelabel.curation.checks.issues import flag_issues
 from activelabel.curation.checks.limit_counts import limit_counts
 from activelabel.curation.checks.quality import measure_images
+from activelabel.images.curation_record import Thresholds
 
 
 def test_counts_match_the_flags_the_same_limits_give(tmp_path):

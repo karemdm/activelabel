@@ -1,11 +1,11 @@
 import numpy as np
 
 from activelabel.core.storage import write_json
-from activelabel.curation.checks import leaks
-from activelabel.curation.checks.issues import curation_path
-from activelabel.curation.checks.leaks import MAX_EXAMPLES, exact_pairs, file_digest, find_leaks
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.datasets import leaks
+from activelabel.datasets.leaks import MAX_EXAMPLES, exact_pairs, file_digest, find_leaks
+from activelabel.images.curation_record import curation_path
 from activelabel.images.manifest import ImageRecord
+from activelabel.images.similarity_index import SimilarityStore
 
 
 def record(i, size=10, phash="", video="", file=None):

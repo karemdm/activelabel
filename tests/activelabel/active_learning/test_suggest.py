@@ -7,9 +7,9 @@ from activelabel.active_learning import suggest
 from activelabel.core.constants import EXCLUDED
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import write_json
-from activelabel.curation.checks.issues import curation_path
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.images.curation_record import curation_path
 from activelabel.images.manifest import Manifest
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.preannotate import signals

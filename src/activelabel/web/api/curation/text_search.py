@@ -14,10 +14,10 @@ from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import embedding_models
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.text_search import job as text_search_job
 from activelabel.curation.text_search import search as text_search
+from activelabel.images import similarity_index as similarity
 from activelabel.jobs.tool_job import JobRunning
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state

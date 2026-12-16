@@ -9,9 +9,9 @@ from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
 from activelabel.curation.similarity import class_pairs, clustering_job, embedding_models
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.similarity import job as similarity_job
 from activelabel.curation.similarity import summary as cluster_summary
+from activelabel.images import similarity_index as similarity
 from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices

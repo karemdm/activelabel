@@ -3,7 +3,7 @@
 Phases: ``environment`` (torch, torchvision and, for DINOv2, transformers in the training environment,
 installed on first use), ``embedding`` (the worker ``embed.py`` reads every active image), ``map`` (2-D map
 and groups, in the app) and ``fiftyone`` (the map and the groups written to the project's FiftyOne dataset).
-The state is kept in ``similarity.json`` (see :mod:`activelabel.curation.similarity.index`); a failure to
+The state is kept in ``similarity.json`` (see :mod:`activelabel.images.similarity_index`); a failure to
 write to FiftyOne does not lose the map, it is only reported (``fiftyone_error``).
 """
 
@@ -25,8 +25,8 @@ from activelabel.core.storage import now, read_json
 from activelabel.curation.checks import issues
 from activelabel.curation.similarity import embedding_models
 from activelabel.curation.similarity import fiftyone as similarity_fiftyone
-from activelabel.curation.similarity import index as similarity
 from activelabel.fiftyone_bridge import push
+from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, failure_fields, readable_error
 from activelabel.jobs.tool_job import ToolJob
@@ -122,7 +122,7 @@ def start(
         device: Where the network runs (``auto``, ``cpu``, ``cuda:N`` or ``mps``).
         model: The network that makes the embeddings (a key of ``embedding_models.MODELS``).
         grouping: How to group the map (``method``, ``groups``, ``min_size``; see
-            :func:`activelabel.curation.similarity.index.cluster`); None or ``auto``: the map's own groups.
+            :func:`activelabel.images.similarity_index.cluster`); None or ``auto``: the map's own groups.
             A chosen grouping is applied by the job and saved with the map (#1505).
 
     Returns:
@@ -168,7 +168,7 @@ def _chosen_grouping(grouping: dict[str, Any] | None) -> dict[str, Any]:
         ``{}`` for ``auto``, else ``{method, groups, min_size}``.
 
     Raises:
-        CodedError: see :func:`activelabel.curation.similarity.index.check_grouping`.
+        CodedError: see :func:`activelabel.images.similarity_index.check_grouping`.
     """
     if not grouping:
         return {}
@@ -304,7 +304,7 @@ def _apply_grouping(
     """Group the new map as the person chose: replaces the groups of ``result`` and describes the regrouping.
 
     Args:
-        result: The map (see :func:`activelabel.curation.similarity.index.build_map`), changed in place.
+        result: The map (see :func:`activelabel.images.similarity_index.build_map`), changed in place.
         ids: Image id of each row of ``vectors``.
         vectors: The embeddings.
         grouping: ``{method, groups, min_size}``.
@@ -360,7 +360,7 @@ def _publish(project: Project, manifest: Manifest, project_dir: Path, result: di
         project: The project.
         manifest: Images of the project.
         project_dir: Folder of the project.
-        result: The map (see :func:`activelabel.curation.similarity.index.build_map`).
+        result: The map (see :func:`activelabel.images.similarity_index.build_map`).
 
     Returns:
         ``""`` when it worked, else the readable error (the map itself is kept either way).

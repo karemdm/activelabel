@@ -9,7 +9,7 @@ copied from the project's dataset). Nothing is extracted again: ``to_frames`` us
 
 Saved views: :data:`FRAMES_VIEW` (``to_frames``: the frames as images), :data:`OBJECTS_VIEW` (``to_clips`` of
 the clips with objects of any class) and one :data:`CLASS_VIEW_PREFIX` ``<class>`` per class (only that
-class's labels shown). The clips are the ones of :func:`activelabel.curation.video.clips.object_clips`, the
+class's labels shown). The clips are the ones of :func:`activelabel.images.video_clips.object_clips`, the
 same the Curation step lists, passed to ``to_clips`` as frame ranges: the frames of a task are usually
 sparse (one in N), which FiftyOne's own run detection would cut into one clip per frame.
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.optional import F, fo
-from activelabel.curation.video import clips as video_clips
+from activelabel.images import video_clips
 from activelabel.images.manifest import ImageRecord
 from activelabel.images.video import VideoInfo, VideoStore
 from activelabel.labels.model import Label

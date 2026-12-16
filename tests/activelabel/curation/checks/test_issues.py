@@ -7,32 +7,29 @@ from PIL import Image
 from sample_images import make_image
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import write_json
 from activelabel.curation.checks.issues import (
-    Thresholds,
     _group_duplicates,
     choose_kept,
-    curation_path,
-    duplicate_group_of,
     duplicate_groups,
     exact_duplicates,
     flag_files,
     flag_issues,
-    flagged_duplicates,
-    hash_pairs,
     keep_image,
     keep_reason,
-    load_duplicate_of,
-    load_kept_by_hand,
-    load_thresholds,
     map_links,
-    save_thresholds,
 )
 from activelabel.curation.checks.quality import hamming, measure_images
-from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.curation.summary import suggest_exclusions, summary
+from activelabel.images.curation_record import (
+    Thresholds,
+    duplicate_group_of,
+    flagged_duplicates,
+    load_duplicate_of,
+    load_kept_by_hand,
+)
 from activelabel.images.ingest import ingest_files
 from activelabel.images.manifest import EXCLUDED, ImageRecord, Manifest
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 
@@ -95,13 +92,6 @@ def test_excluded_are_ignored(tmp_path):
     assert summary(manifest)["totals"] == {"images": 7, "active": 6, "excluded": 1, "measured": 6}
 
 
-def test_thresholds_roundtrip(tmp_path):
-    assert load_thresholds(tmp_path) == Thresholds()
-    save_thresholds(tmp_path, Thresholds(min_side=100, dark=30.0))
-    loaded = load_thresholds(tmp_path)
-    assert loaded.min_side == 100 and loaded.dark == 30.0 and loaded.bright == Thresholds().bright
-
-
 def test_group_duplicates_matches_a_brute_force_search():
     rng = random.Random(7)
     hashes = [rng.getrandbits(64) for _ in range(150)]
@@ -128,38 +118,6 @@ def test_group_duplicates_matches_a_brute_force_search():
         want = sorted(sorted(g) for g in expected.values() if len(g) > 1)
         got = sorted(sorted(g) for g in _group_duplicates(ids, texts, limit))
         assert got == want
-
-
-def test_a_threshold_out_of_its_limits_is_a_coded_error():
-    """The Limits panel showed "dark must be between 0 and 255." in English inside the pt interface."""
-    with pytest.raises(CodedError) as caught:
-        Thresholds(dark=-5)
-    assert caught.value.code == "curation_threshold_range"
-    assert caught.value.params == {"threshold": "dark", "min": 0, "max": 255}
-    with pytest.raises(CodedError) as caught:
-        Thresholds(min_side=10.5)
-    assert caught.value.code == "curation_threshold_not_whole"
-    with pytest.raises(CodedError) as caught:
-        Thresholds(bright="x")  # type: ignore[arg-type]
-    assert caught.value.code == "curation_threshold_not_number"
-
-
-def test_contradictory_limits_are_refused_and_a_saved_pair_is_ignored(tmp_path):
-    """#340: dark above bright, or blur_floor above blur_ceiling, flagged almost every image."""
-    for kwargs, low, high in (
-        ({"dark": 200, "bright": 10}, "dark", "bright"),
-        ({"blur_floor": 500, "blur_ceiling": 5}, "blur_floor", "blur_ceiling"),
-    ):
-        with pytest.raises(CodedError) as caught:
-            Thresholds(**kwargs)
-        assert caught.value.code == "curation_threshold_order"
-        assert caught.value.params == {"low": low, "high": high}
-    assert Thresholds(dark=100, bright=100).dark == 100  # equal limits do not contradict each other
-    write_json(curation_path(tmp_path), {"thresholds": {"dark": 200, "bright": 10, "min_side": 300}})
-    loaded = load_thresholds(tmp_path)  # an older version saved the pair: both go back to the defaults
-    assert (loaded.dark, loaded.bright, loaded.min_side) == (Thresholds().dark, Thresholds().bright, 300)
-    write_json(curation_path(tmp_path), {"thresholds": {"dark": 250, "bright": 255}})
-    assert load_thresholds(tmp_path).dark == 250  # a valid pair is kept though one value is above a default
 
 
 def test_files_deleted_or_changed_on_disk_are_flagged_and_kept_by_the_thresholds(tmp_path):
@@ -219,20 +177,6 @@ def test_group_duplicates_joins_the_extra_links_of_known_ids():
     hashes = ["0000000000000000", "ffffffffffffffff", "0f0f0f0f0f0f0f0f"]
     groups = _group_duplicates(["a", "b", "c"], hashes, 0, [("a", "b"), ("b", "zzz")])
     assert groups == [["a", "b"]]
-
-
-def test_the_embedding_distance_has_limits():
-    with pytest.raises(CodedError):
-        Thresholds(embedding_distance=0.5)
-    assert Thresholds(embedding_distance=0).embedding_distance == 0.0
-
-
-def test_hash_pairs_yields_the_close_pairs_with_their_bits():
-    hashes = ["0" * 16, "0" * 15 + "3", "f" * 16]
-    found = {(a, b): bits for a, b, bits in hash_pairs(hashes, 2)}
-    assert found == {(0, 1): 2}
-    assert not list(hash_pairs(hashes, 1))
-    assert {(a, b) for a, b, _ in hash_pairs(hashes, 64)} == {(0, 1), (0, 2), (1, 2)}
 
 
 def _hashed(image_id, phash, width=64, height=48, **metrics):

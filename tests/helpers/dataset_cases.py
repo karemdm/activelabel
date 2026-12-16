@@ -4,11 +4,11 @@ import math
 import random
 from collections import Counter
 
-from activelabel.curation.similarity.index import SimilarityStore
 from activelabel.datasets.groups import Group
 from activelabel.datasets.options import parse_options
 from activelabel.datasets.splitter import plan_split
 from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.labels.model import AnnotationSet, Label, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.labels.tasks import Task as _Task

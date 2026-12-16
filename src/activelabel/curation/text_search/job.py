@@ -29,10 +29,10 @@ from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
 from activelabel.core.storage import now
 from activelabel.curation.similarity import embedding_models
-from activelabel.curation.similarity import index as similarity
 from activelabel.curation.text_search import fiftyone as text_search_fiftyone
 from activelabel.curation.text_search import search as text_search
 from activelabel.fiftyone_bridge import push
+from activelabel.images import similarity_index as similarity
 from activelabel.images.manifest import Manifest
 from activelabel.jobs.jobs import Cancelled, Progress, readable_error
 from activelabel.jobs.scheduler import CPU

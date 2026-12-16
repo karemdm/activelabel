@@ -1,6 +1,6 @@
 """Uniqueness of the images: how far each one is from its nearest neighbours in the embeddings (#605, #610).
 
-The embeddings are the ones the similarity map saved (:mod:`activelabel.curation.similarity.index`), so
+The embeddings are the ones the similarity map saved (:mod:`activelabel.images.similarity_index`), so
 nothing runs on the GPU here. The score follows FiftyOne Brain's ``compute_uniqueness``: the cosine distances
 to the ``K`` nearest images, weighted (``WEIGHTS``), divided by the largest value, so the most unique image
 scores 1 and near duplicates score close to 0. It is computed in chunks of rows, so a job can stop between

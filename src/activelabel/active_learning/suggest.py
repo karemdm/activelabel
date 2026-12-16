@@ -25,9 +25,9 @@ import numpy as np
 from activelabel.active_learning import diversity, uncertainty
 from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
-from activelabel.curation.checks.issues import load_duplicate_of
-from activelabel.curation.similarity.index import NOISE, SimilarityStore
+from activelabel.images.curation_record import load_duplicate_of
 from activelabel.images.manifest import ACTIVE, Manifest
+from activelabel.images.similarity_index import NOISE, SimilarityStore
 from activelabel.labels.model import is_preannotation, load_annotations
 from activelabel.preannotate import signals
 from activelabel.preannotate.run import PreannotationStore, image_state

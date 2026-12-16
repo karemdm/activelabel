@@ -1,9 +1,9 @@
 """Classes that the embeddings mix up (#969): pairs of classes whose images look alike.
 
-Everything comes from the embeddings of the similarity map (:mod:`activelabel.curation.similarity.index`): no
+Everything comes from the embeddings of the similarity map (:mod:`activelabel.images.similarity_index`): no
 new model runs. For a classification project, each image with exactly one class is compared with every other
 such image (cosine distance of the normalised embeddings, a block of rows at a time, as
-:func:`~activelabel.curation.similarity.index.near_pairs` does). Two measures per pair of classes A and B:
+:func:`~activelabel.images.similarity_index.near_pairs` does). Two measures per pair of classes A and B:
 
 - the neighbour share: the fraction of the images of A whose nearest image is one of B (and of B whose
   nearest is one of A), which says how often a nearest-neighbour classifier would answer the other class;

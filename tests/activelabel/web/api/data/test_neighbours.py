@@ -3,7 +3,7 @@ import pytest
 from api_client import make_client, upload
 from sample_images import make_image
 
-from activelabel.curation.similarity.index import SimilarityStore
+from activelabel.images.similarity_index import SimilarityStore
 from activelabel.web.api.data import labels as labels_api
 
 COUNT = 16  # 6 cat, 6 dog, 4 without a label

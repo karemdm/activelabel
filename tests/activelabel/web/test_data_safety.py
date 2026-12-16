@@ -12,7 +12,7 @@ from make_video import make_video
 from sample_images import make_image
 
 from activelabel.core.storage import FORMAT_VERSION
-from activelabel.curation.checks import issues
+from activelabel.images import curation_record
 from activelabel.images.manifest import Manifest
 from activelabel.images.video import VideoInfo, extract_frames, resolve_selection
 from activelabel.workspace.tasks_store import TaskStore
@@ -56,15 +56,15 @@ def test_bad_thresholds_are_refused(tmp_path, body):
 
 def test_saved_bad_thresholds_fall_back_to_defaults(tmp_path):
     (tmp_path / "curation.json").write_text('{"thresholds": {"min_side": NaN, "dark": 50, "x": 1}}')
-    loaded = issues.load_thresholds(tmp_path)
-    assert loaded.min_side == issues.Thresholds().min_side and loaded.dark == 50.0
+    loaded = curation_record.load_thresholds(tmp_path)
+    assert loaded.min_side == curation_record.Thresholds().min_side and loaded.dark == 50.0
 
 
 def test_reset_makes_duplicates_not_analysed(tmp_path):
     client, state = make_client(tmp_path)
     pid = _project(client, "A")
     upload(client, pid, [make_image(tmp_path / f"{k}.png", seed=k, fmt="PNG") for k in range(2)])
-    path = issues.curation_path(state.store.dir(pid))
+    path = curation_record.curation_path(state.store.dir(pid))
     path.write_text(json.dumps({"duplicate_of": {}, "thresholds": {"dark": 50}}))
     assert client.delete(f"/api/projects/{pid}/curation").status_code == 200
     assert json.loads(path.read_text()) == {"format_version": FORMAT_VERSION, "thresholds": {"dark": 50}}
