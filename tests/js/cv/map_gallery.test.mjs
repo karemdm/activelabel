@@ -19,7 +19,7 @@ setMessages({
   'bulk.preview_one': 'Will change {n} image', 'bulk.preview_other': 'Will change {n} images', 'bulk.preview_upto_other': 'Up to {n}', 'bulk.preview_upto_one': 'Up to {n}',
   'bulk.had_other_one': '{n} has another', 'bulk.had_other_other': '{n} have another', 'bulk.preview_none': 'Nothing to change',
   'bulk.done_one': 'Done {n}', 'bulk.done_other': 'Done {n}', 'bulk.undone_one': 'Restored {n}', 'bulk.undone_other': 'Restored {n}',
-  'mgal.mark_all': 'Mark all', 'mgal.unmark_all': 'Unmark all', 'mgal.hint': 'Space marks', 'mgal.tile': 'Image {n}',
+  'mgal.mark_all': 'Mark all', 'mgal.unmark_all': 'Unmark all', 'mgal.hint': 'Space marks', 'mgal.tile': 'Image {n}', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 5));
@@ -165,4 +165,21 @@ test('without the class option the footer has no class bar', () => {
   const g = open();
   assert.equal(g.node.querySelector('#bulk-class'), null);
   g.close();
+});
+
+test('#1410: "Annotate N" in the header gives the marked images and follows the marks', () => {
+  const given = [];
+  const g = open({ onAnnotate: (marked) => given.push(marked) });
+  const button = g.node.querySelector('#mgal-annotate');
+  assert.equal(button.textContent, 'Annotate 4');
+  g.unmark(['a0']);
+  assert.equal(button.textContent, 'Annotate 3');
+  button.click();
+  assert.deepEqual(given, [['a1', 'a2', 'a3']]);
+  g.unmark(['a1', 'a2', 'a3']);
+  assert.ok(button.disabled);
+  g.close();
+  const plain = open();
+  assert.equal(plain.node.querySelector('#mgal-annotate'), null);
+  plain.close();
 });

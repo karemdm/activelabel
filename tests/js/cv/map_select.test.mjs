@@ -11,7 +11,7 @@ const { boxPolygon, idsInBox, idsOfCluster, selectionBar, toolOfKey, toolSwitch 
 
 setMessages({
   'groups.select': 'Move', 'sel.box': 'Box', 'groups.draw': 'Lasso', 'groups.mode': 'Map mode', 'sel.bar': 'Selection', 'sel.clear': 'Clear',
-  'sel.clear_key': 'Clear (Esc)', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.save': 'Save as group',
+  'sel.clear_key': 'Clear (Esc)', 'sel.count_one': '{n} selected', 'sel.count_other': '{n} selected', 'sel.view': 'View images', 'sel.save': 'Save as group', 'sel.annotate_one': 'Annotate {n}', 'sel.annotate_other': 'Annotate {n}',
 }, 'en');
 
 const POINTS = { ids: ['a', 'b', 'c', 'd'], xy: [[0.3, 0.3], [0.5, 0.5], [0.9, 0.9], [0.1, 0.5]], group: [0, 0, 1, -1] };
@@ -51,4 +51,16 @@ test('#1406: the bar counts the images and offers clear, view and save (no save 
   for (const id of ['clear', 'view', 'save']) bar.querySelector(`#sim-sel-${id}`).click();
   assert.deepEqual(calls, ['clear', 'view', 'save']);
   assert.equal(selectionBar(3, { ...on, save: null }, null).querySelector('#sim-sel-save'), null);
+});
+
+test('#1410: the bar ends with the primary "Annotate N", only when the page can do it', () => {
+  const calls = [];
+  const bar = selectionBar(8, { clear() {}, view() {}, save: null, annotate: () => calls.push('annotate') }, null);
+  const button = bar.querySelector('#sim-sel-annotate');
+  assert.equal(button.textContent, 'Annotate 8');
+  assert.ok(button.classList.contains('primary'));
+  assert.equal(bar.lastElementChild, button);
+  button.click();
+  assert.deepEqual(calls, ['annotate']);
+  assert.equal(selectionBar(8, { clear() {}, view() {}, save: null }, null).querySelector('#sim-sel-annotate'), null);
 });

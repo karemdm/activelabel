@@ -9,6 +9,7 @@ import { clearOnEscape } from './clear_key.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { scopeActions } from './map_actions.js';
+import { annotateImages } from './annotate_selection.js';
 import { openMapGallery, scopeImageIds } from './map_gallery.js';
 import { changeTask, gridScope, taskPicker } from './map_task.js';
 import { scopeLabel, selectAll, selectionLine } from './selection_line.js';
@@ -104,6 +105,7 @@ function stage1(fm) {
     onScope: (scope) => setScope(fm, scope),
     onSelection: (ids) => showPicked(fm, ids),
     onView: (scope) => openGallery(fm, scope),
+    onAnnotate: (ids) => annotateSelection(fm, ids),
     onOpen: (image) => openLightbox(fm.projectId, [image], 0),
     onMap: (info) => takeMap(fm, info),
   });
@@ -211,10 +213,17 @@ async function openGallery(fm, scope) {
       projectId: fm.projectId, ids, title: scopeName(scope, fm.mapInfo),
       host: fm.node.parentElement, below: fm.sections.node.querySelector('.step-tabs'),
       step: (direction) => nextCluster(fm, scope, direction).then((next) => { if (next) scope = next.scope; return next; }),
-      onChange: () => after(fm),
+      onChange: () => after(fm), onAnnotate: (ids) => annotateSelection(fm, ids),
       bulk: fm.ctx.project && fm.ctx.project.task === 'classification' ? { project: () => fm.ctx.project, changed: () => after(fm) } : null,
     });
   } catch (err) { toastError(err); }
+}
+/** "Annotate N" (#1410): the images become a round and the annotator opens on it (the rounds, when the type has none). */
+function annotateSelection(fm, ids) {
+  return annotateImages({
+    projectId: fm.projectId, ids, task: fm.ctx.project && fm.ctx.project.task,
+    openRounds: () => { if (fm.ctx.subtabs.annotations) fm.ctx.subtabs.annotations.select('rounds'); fm.page.showTab('annotations', true); },
+  });
 }
 /** The images of the cluster after (+1) or before (-1) the one shown, round again; null when the scope is not a cluster. */
 async function nextCluster(fm, scope, direction) {
