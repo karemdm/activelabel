@@ -7,7 +7,7 @@ for (const [name, value] of Object.entries({ window, document: window.document, 
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 }
 const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
-const { boxPolygon, idsInBox, idsOfCluster, selectionBar, toolOfKey, toolSwitch } = await import('../../../src/activelabel/web/static/js/cv/map_select.js');
+const { boxPolygon, idsInBox, idsInScope, idsOfCluster, selectionBar, toolOfKey, toolSwitch } = await import('../../../src/activelabel/web/static/js/cv/map_select.js');
 
 setMessages({
   'groups.select': 'Move', 'sel.box': 'Box', 'groups.draw': 'Lasso', 'groups.mode': 'Map mode', 'sel.bar': 'Selection', 'sel.clear': 'Clear',
@@ -25,6 +25,14 @@ test('#1406: the box takes the points inside it, edges included, from any corner
 test('#1407: a click on a cluster takes its points, the images without a cluster included', () => {
   assert.deepEqual(idsOfCluster(POINTS, 0), ['a', 'b']);
   assert.deepEqual(idsOfCluster(POINTS, -1), ['d']);
+});
+
+test('#1538: a box or a lasso keeps only the points of the scope', () => {
+  const all = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(idsInScope(all, POINTS, { group: null, drawn: null }), all);
+  assert.deepEqual(idsInScope(all, POINTS, { group: 0, drawn: null }), ['a', 'b']);
+  assert.deepEqual(idsInScope(all, POINTS, { group: -1, drawn: null }), ['d']);
+  assert.deepEqual(idsInScope(all, POINTS, { group: null, drawn: new Set(['b', 'c']) }), ['b', 'c']);
 });
 
 test('#1406: V, B and L are the keys of Move, Box and Lasso', () => {

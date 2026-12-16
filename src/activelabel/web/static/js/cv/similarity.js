@@ -20,7 +20,7 @@ import { foldList } from './map_fold.js';
 import { summaryPanel } from './map_summary.js';
 import { mapPicker } from './map_pick.js';
 import { mapBar, modelLine } from './map_bar.js';
-import { idsOfCluster, selectionBar } from './map_select.js';
+import { idsInScope, idsOfCluster, selectionBar } from './map_select.js';
 import { loadStats, readOrder, rememberOrder } from './map_rank.js';
 import { colourControl, legendBox, legendOf, marksOf, modesFor, paintOf, readClusters, readMode, rememberClusters, rememberMode } from './map_colour.js';
 import { computeDialog, modelLabel, regroupDialog } from './map_dialogs.js';
@@ -389,8 +389,10 @@ function liveSelection(fm) {
   if (fm.sel && fm.sel.scope != null && scopeOf(fm) !== fm.sel.scope) fm.sel = null;
   return fm.sel;
 }
-/** Keeps the images a box or a lasso picked (none: nothing is selected). */
-function select(fm, ids, polygon) {
+/** Keeps the images a box or a lasso picked that are in the scope (none: nothing is selected). */
+function select(fm, all, polygon) {
+  const drawn = drawnOf(scopeOf(fm), infoOf(fm));
+  const ids = idsInScope(all, mapPoints(fm), { group: scopeGroup(scopeOf(fm)), drawn: drawn ? new Set(drawn.ids || []) : null });
   fm.sel = ids.length ? { ids: new Set(ids), polygon, scope: null } : null;
   if (!ids.length) toast(t('sel.empty'), 'info', 3000);
   showMap(fm);
