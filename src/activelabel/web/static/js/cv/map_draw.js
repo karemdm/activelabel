@@ -141,7 +141,7 @@ function startBox(dw) {
   dw.group = null;
   enter(dw, 'box', t('sel.box_label'));
   dw.tools.press('box');
-  dw.status.replaceChildren(el('span', { class: 'sim-mode-count' }, t('sel.box_hint')));
+  fill(dw.status, el('span', { class: 'sim-mode-count' }, t('sel.box_hint')));
   paint(dw);
 }
 
