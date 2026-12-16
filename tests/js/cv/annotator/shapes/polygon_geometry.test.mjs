@@ -17,7 +17,7 @@ test('#1426: the box of a polygon label is the box around all its rings, and a l
 });
 
 test('#1426: moving a vertex keeps the others, the box and every other field, and stays on the image', () => {
-  const out = g.withVertex(LABELS, 0, 0, 1, 1.5, 0.3);
+  const out = g.withRings(LABELS, 0, g.moveVertex(LABELS[0].polygons, 0, 1, 1.5, 0.3));
   assert.deepEqual(out[0].polygons, [[[0.2, 0.2], [1, 0.3], [0.4, 0.6]]]);
   assert.deepEqual(out[0].bbox, [0.2, 0.2, 0.8, 0.4]);
   assert.equal(out[0].track, 7);

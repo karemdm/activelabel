@@ -8,9 +8,6 @@ import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
-/** Kind of the job that writes the package. */
-export const PACKAGE_KIND = 'project_export';
-
 /** Where the zip of a finished export job is served. */
 export const packageUrl = (projectId, jobId) => `/api/projects/${projectId}/package/${jobId}`;
 

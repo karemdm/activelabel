@@ -16,7 +16,7 @@ from typing import Any
 
 from activelabel.core.constants import ACTIVE, EXCLUDED
 from activelabel.core.locks import folder_lock_registry
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import file_stamp, read_json, write_json
 
 _lock_for = folder_lock_registry()
 
@@ -60,22 +60,6 @@ def _remember(key: Path, stamp: tuple[int, int], data: list[dict[str, Any]]) -> 
         while len(_PARSED) > MAX_CACHED:
             _PARSED.pop(next(iter(_PARSED)))
     return index
-
-
-def _stamp(path: Path) -> tuple[int, int] | None:
-    """Modification time and size of a file, to tell whether it changed.
-
-    Args:
-        path: the file.
-
-    Returns:
-        ``(mtime in nanoseconds, size)``, or None when the file cannot be read.
-    """
-    try:
-        info = path.stat()
-    except OSError:
-        return None
-    return info.st_mtime_ns, info.st_size
 
 
 @dataclass
@@ -175,7 +159,7 @@ class Manifest:
         Returns:
             The list as parsed and the index of it (both shared with the cache: do not change them).
         """
-        key, stamp = self.path.resolve(), _stamp(self.path)
+        key, stamp = self.path.resolve(), file_stamp(self.path)
         with _PARSED_LOCK:
             cached = _PARSED.get(key)
         if stamp is not None and cached is not None and cached[0] == stamp:
@@ -209,7 +193,7 @@ class Manifest:
         data = [r.as_dict() for r in records.values()]
         with self._lock:
             write_json(self.path, data, indent=None)  # long list: compact
-            stamp = _stamp(self.path)
+            stamp = file_stamp(self.path)
             if stamp is not None:
                 _remember(self.path.resolve(), stamp, data)
 
@@ -237,7 +221,7 @@ class Manifest:
         Returns:
             The records, in the order they were added; they must NOT be changed.
         """
-        key, stamp = self.path.resolve(), _stamp(self.path)
+        key, stamp = self.path.resolve(), file_stamp(self.path)
         with _PARSED_LOCK:
             cached = _RECORDS.get(key)
         if stamp is not None and cached is not None and cached[0] == stamp:

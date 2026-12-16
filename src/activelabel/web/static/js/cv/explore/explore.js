@@ -24,9 +24,6 @@ import { el, fill, redraw } from '../../shell/dom.js';
 import { num, t, tn } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
 
-/** The tabs of the step, in order (they are also the addresses #explore/map …). */
-export const EXPLORE_TABS = ['map', 'search', 'similar', 'uniqueness'];
-
 /**
  * The query of the grid of the step: the neighbours of an image or the border of a pair of classes first, then a
  * text search, else the uniqueness sort and filter; always within the scope of the map and its task.

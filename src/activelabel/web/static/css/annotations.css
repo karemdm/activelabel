@@ -73,7 +73,6 @@
 .example-btn:hover { background: var(--bg-hover); }
 .example-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .example-counts { display: inline-flex; gap: 0.6rem; flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
-.load-files { margin-top: var(--space-2); }
 /* ---- Annotations step: sections, one under another, full width ---- */
 .annot-section { margin: 0 0 var(--space-8); padding-top: 1.25rem; border-top: 1px solid var(--border-default); }
 .annot-section:first-of-type, .annotate > .annot-section:first-child { margin-top: 0; }

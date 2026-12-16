@@ -13,7 +13,7 @@ from activelabel.core.storage import now
 from activelabel.training.environment.processes import RunnerError
 from activelabel.training.runs.spec import check_resume
 from activelabel.training.runs.store import QUEUED, RunBusy, RunNotFound
-from activelabel.web.api.model.training import _create, _device, _store, _summary, start_run
+from activelabel.web.api.model.training import _store, _summary, start_run
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 
@@ -193,32 +193,6 @@ def delete_run(
     except RunBusy:
         raise ApiError(409, "run_running", "This run is running: cancel it before deleting.") from None
     return {"deleted": True}
-
-
-@router.post("/projects/{project_id}/runs/{number}/reproduce")
-def reproduce_run(project_id: int, number: int, state: AppState = STATE) -> dict[str, Any]:
-    """A new run with the same configuration (and the same device choice).
-
-    Args:
-        project_id: Id of the project.
-        number: Number of the run.
-        state: The shared state of the application.
-
-    Returns:
-        The new run, queued.
-    """
-    project = state.project(project_id)
-    try:
-        store = _store(state, project_id)
-        config = store.config(number)
-        choice = store.get(number).get("device_choice")
-    except RunNotFound:
-        raise ApiError(404, "run_not_found", "This run does not exist.") from None
-    except (OSError, ValueError):
-        raise ApiError(
-            409, "run_config_damaged", "The configuration of this run is missing or damaged."
-        ) from None
-    return _create(state, project, config, _device(state, choice))
 
 
 @router.post("/projects/{project_id}/runs/{number}/resume")
