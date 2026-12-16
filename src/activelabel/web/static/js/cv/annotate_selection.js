@@ -1,7 +1,7 @@
 // @ts-check
 /* "Annotate N" (#1410): the images picked on the map, or marked in the gallery of a cluster, become a round and the
  * annotator opens on its queue. A project type without the internal annotator goes to the rounds instead. */
-import { ANNOTATOR_TYPES, annotatorPath } from './annotator_queue.js';
+import { ANNOTATOR_TYPES, annotatorPath } from './annotator/annotator_queue.js';
 import { api } from '../shell/api.js';
 import { t } from '../shell/i18n.js';
 import { toast, toastError } from '../shell/toast.js';

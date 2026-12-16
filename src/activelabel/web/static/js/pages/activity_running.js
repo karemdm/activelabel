@@ -3,7 +3,7 @@
  * running jobs first, then the queue), read from GET /api/queue every 3 s. A waiting job moves by its handle
  * (drag, or Alt+Up / Alt+Down) or by the menu of its row (POST /api/queue/<id>/move), and any job is cancelled
  * after a confirmation (POST /api/queue/<id>/cancel). */
-import { clockText, rowsFromQueue } from '../cv/queue.js';
+import { clockText, rowsFromQueue } from './queue.js';
 import { api } from '../shell/api.js';
 import { confirmDialog, menuButton } from '../shell/dialogs.js';
 import { el, fill, icon } from '../shell/dom.js';

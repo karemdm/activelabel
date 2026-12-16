@@ -1,0 +1,239 @@
+// @ts-check
+/* The layered canvas of the annotator (#1418): the image fitted in its panel, zoom with the wheel (towards the
+   pointer), with two fingers and with the buttons, pan by dragging when zoomed, and "fit" with a double click. The
+   thumbnail shows at once and the original replaces it when it has loaded. The image sits in a stack of layers that
+   share one frame (the rectangle the fitted image covers): `image`, `labels`, `suggestions`, `errors`, `heatmap` and
+   `handles`, bottom to top. Zoom and pan move the stage, so every layer moves together and a tool draws in image
+   coordinates, never into the picture. The numbers come from canvas_view.js; this file places them. */
+import { el } from '../../shell/dom.js';
+import { BUTTON_STEP, DOUBLE_CLICK_ZOOM, clampView, fitFrame, panView, pinchOf, pinchView, wheelFactor, zoomAround } from './canvas_view.js';
+
+/** The layers of the stack, bottom to top. */
+export const LAYERS = ['image', 'labels', 'suggestions', 'errors', 'heatmap', 'handles'];
+
+/**
+ * Makes the state of a canvas and its elements.
+ * @param {(zoom: number) => void} onZoom Called with the zoom whenever it changes.
+ * @param {() => void} onFail Called when the original could not be read.
+ * @returns {object} The state: the elements, the view `{zoom, x, y}`, the fingers on the screen and the gesture.
+ */
+function createState(onZoom, onFail) {
+  const picture = el('img', { class: 'canvas-img', alt: '', decoding: 'async', draggable: 'false' });
+  const layers = new Map(LAYERS.map((name) => [name, el('div', { class: 'canvas-layer', 'data-layer': name })]));
+  layers.get('image')?.append(picture);
+  const frame = el('div', { class: 'canvas-frame' }, ...layers.values());
+  const stage = el('div', { class: 'canvas-stage' }, frame);
+  const element = el('div', { class: 'canvas', tabindex: '-1' }, stage);
+  return { onZoom, onFail, picture, layers, frame, stage, element, size: null, view: { zoom: 1, x: 0, y: 0 }, token: 0, pointers: new Map(), gesture: null };
+}
+
+/**
+ * Reads the size of the panel.
+ * @param {object} s The state.
+ * @returns {{width: number, height: number}} The panel.
+ */
+function panel(s) {
+  const { width, height } = s.element.getBoundingClientRect();
+  return { width, height };
+}
+
+/**
+ * Puts the frame over the rectangle that the fitted image covers (the whole panel until the size is known).
+ * @param {object} s The state.
+ */
+function placeFrame(s) {
+  const spot = fitFrame(panel(s), s.size);
+  const css = spot
+    ? { inset: 'auto', insetInlineStart: `${spot.left}px`, insetBlockStart: `${spot.top}px`, inlineSize: `${spot.width}px`, blockSize: `${spot.height}px` }
+    : { inset: '0', insetInlineStart: '', insetBlockStart: '', inlineSize: '', blockSize: '' };
+  Object.assign(s.frame.style, css);
+}
+
+/**
+ * Draws the current view and tells the caller.
+ * @param {object} s The state.
+ */
+function apply(s) {
+  placeFrame(s);
+  s.view = clampView(panel(s), s.view);
+  s.stage.style.transform = `translate(${s.view.x}px, ${s.view.y}px) scale(${s.view.zoom})`;
+  s.element.classList.toggle('is-zoomed', s.view.zoom > 1);
+  s.onZoom(s.view.zoom);
+}
+
+/**
+ * Goes back to the image fitted in the panel.
+ * @param {object} s The state.
+ */
+function fit(s) {
+  s.view = { zoom: 1, x: 0, y: 0 };
+  apply(s);
+}
+
+/**
+ * Zooms keeping a point of the panel where it is.
+ * @param {object} s The state.
+ * @param {number} factor What to multiply the zoom by.
+ * @param {{x: number, y: number}} [at] The point (default: the centre).
+ */
+function zoomAt(s, factor, at) {
+  s.view = zoomAround(panel(s), s.view, factor, at?.x, at?.y);
+  apply(s);
+}
+
+/**
+ * The place of an event inside the panel.
+ * @param {object} s The state.
+ * @param {MouseEvent} event The event.
+ * @returns {{x: number, y: number}} The place.
+ */
+function local(s, event) {
+  const box = s.element.getBoundingClientRect();
+  return { x: event.clientX - box.left, y: event.clientY - box.top };
+}
+
+/**
+ * Counts a finger (capture phase, so a tool above that keeps the event still sees two fingers): the second one
+ * starts a pinch.
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointerdown.
+ */
+function onFingerDown(s, event) {
+  s.pointers.set(event.pointerId, local(s, event));
+  if (s.pointers.size === 2) {
+    const [a, b] = [...s.pointers.values()];
+    s.gesture = { kind: 'pinch', distance: pinchOf(a, b).distance, zoom: s.view.zoom };
+  }
+}
+
+/**
+ * Starts a drag with one pointer.
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointerdown.
+ */
+function onPointerDown(s, event) {
+  s.element.setPointerCapture?.(event.pointerId);
+  if (s.pointers.size === 1) {
+    s.gesture = { kind: 'drag', startX: event.clientX, startY: event.clientY, x: s.view.x, y: s.view.y };
+  }
+}
+
+/**
+ * Pinches to zoom, or drags a zoomed image.
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointermove.
+ */
+function onPointerMove(s, event) {
+  const { gesture } = s;
+  if (!s.pointers.has(event.pointerId)) return;
+  s.pointers.set(event.pointerId, local(s, event));
+  if (gesture?.kind === 'pinch' && s.pointers.size === 2) {
+    const [a, b] = [...s.pointers.values()];
+    s.view = pinchView(panel(s), s.view, gesture, pinchOf(a, b));
+    apply(s);
+  } else if (gesture?.kind === 'drag' && s.view.zoom > 1) {
+    s.view = panView(panel(s), s.view, gesture, { dx: event.clientX - gesture.startX, dy: event.clientY - gesture.startY });
+    apply(s);
+  }
+}
+
+/**
+ * Ends a pointer; a finger left on the screen carries on as a pan from where it is.
+ * @param {object} s The state.
+ * @param {PointerEvent} event The pointerup or pointercancel.
+ */
+function release(s, event) {
+  s.pointers.delete(event.pointerId);
+  const [left] = [...s.pointers.values()];
+  const box = s.element.getBoundingClientRect();
+  s.gesture = left && s.pointers.size === 1 ? { kind: 'drag', startX: left.x + box.left, startY: left.y + box.top, x: s.view.x, y: s.view.y } : null;
+}
+
+/**
+ * Zooms in on a double click, or goes back to fit when zoomed.
+ * @param {object} s The state.
+ * @param {MouseEvent} event The double click.
+ */
+function onDoubleClick(s, event) {
+  if (s.view.zoom > 1) fit(s);
+  else zoomAt(s, DOUBLE_CLICK_ZOOM, local(s, event));
+}
+
+/**
+ * Shows the original once it loaded, or tells that it failed (unless another image was shown in the meantime).
+ * @param {object} s The state.
+ * @param {number} mine The token of the image.
+ * @param {string} src The address of the original.
+ * @param {boolean} ok Whether it loaded.
+ */
+function settle(s, mine, src, ok) {
+  if (mine !== s.token) return;
+  s.picture.classList.remove('is-loading');
+  if (ok) s.picture.src = src;
+  else s.onFail();
+}
+
+/**
+ * Shows an image: the thumbnail first, then the original.
+ * @param {object} s The state.
+ * @param {{thumb: string, src: string, alt: string, width?: number, height?: number}} image The image; the pixel size
+ *   fits the layer frame to it.
+ */
+function show(s, { thumb, src, alt, width = 0, height = 0 }) {
+  s.token += 1;
+  const mine = s.token;
+  s.size = width > 0 && height > 0 ? { width, height } : null;
+  fit(s);
+  s.picture.alt = alt;
+  s.picture.classList.add('is-loading');
+  s.picture.src = thumb;
+  const original = new Image();
+  original.addEventListener('load', () => settle(s, mine, src, true));
+  original.addEventListener('error', () => settle(s, mine, src, false));
+  original.src = src;
+}
+
+/**
+ * Takes the image away, so nothing is left on screen that could be mistaken for the current one.
+ * @param {object} s The state.
+ */
+function clear(s) {
+  s.token += 1;
+  s.size = null;
+  fit(s);
+  s.picture.removeAttribute('src');
+  s.picture.alt = '';
+}
+
+/**
+ * Makes the canvas.
+ * @param {{onZoom?: (zoom: number) => void, onFail?: () => void}} [options] `onZoom` gets the zoom (1 is "fit")
+ *   whenever it changes; `onFail` is called when the original could not be read.
+ * @returns {{element: HTMLElement, show: Function, clear: Function, preload: Function, zoomBy: Function, fit: Function,
+ *   zoom: () => number, layer: (name: string) => HTMLElement|undefined}} The canvas.
+ */
+export function createLabelCanvas({ onZoom = () => {}, onFail = () => {} } = {}) {
+  const s = createState(onZoom, onFail);
+  const { element } = s;
+  element.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    zoomAt(s, wheelFactor(event.deltaY, event.deltaMode), local(s, event));
+  }, { passive: false });
+  element.addEventListener('pointerdown', (event) => onFingerDown(s, event), true);
+  element.addEventListener('pointerdown', (event) => onPointerDown(s, event));
+  element.addEventListener('pointermove', (event) => onPointerMove(s, event));
+  element.addEventListener('pointerup', (event) => release(s, event));
+  element.addEventListener('pointercancel', (event) => release(s, event));
+  element.addEventListener('dblclick', (event) => onDoubleClick(s, event));
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => apply(s)).observe(element);
+  return {
+    element,
+    show: (image) => show(s, image),
+    clear: () => clear(s),
+    preload: (src) => { new Image().src = src; },
+    zoomBy: (direction) => zoomAt(s, direction > 0 ? BUTTON_STEP : 1 / BUTTON_STEP),
+    fit: () => fit(s),
+    zoom: () => s.view.zoom,
+    layer: (name) => s.layers.get(name),
+  };
+}

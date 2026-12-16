@@ -5,7 +5,7 @@
  * that task or job. Above the table, a link opens the review of the pre-annotations when there are some. In a project linked to
  * CVAT a notice counts the images changed here and not sent (read locally; nothing is sent), with a link to compare, and
  * opening a task or job first offers that comparison (#1485). */
-import { ANNOTATOR_TYPES, annotatorPath } from './annotator_queue.js';
+import { ANNOTATOR_TYPES, annotatorPath } from './annotator/annotator_queue.js';
 import { api } from '../shell/api.js';
 import { dataTable } from '../shell/data_table.js';
 import { choiceDialog } from '../shell/dialogs.js';

@@ -1,0 +1,104 @@
+// @ts-check
+/* The tools of the shape layer (#1423) and their keys. A tool is an entry of TOOLS (its id, key and name); the tool
+ * column of the annotator lists them and a key picks one. Select (V), Box (B, detection), Point (P, keypoints) and Polygon (G, segmentation); a drawing tool is added as a new
+ * entry plus the module that handles its pointer (box: shape_draw.js; point: point_editor.js; polygon: polygon_draw.js). While a shape is selected the scope `shapes` is active, on top of
+ * the annotator's keys: the arrows nudge the shape (Shift: 10 pixels), Ctrl+D copies it, Delete takes it away and Esc lets it go; with
+ * nothing selected the arrows go back to moving through the queue. */
+import { el } from '../../../shell/dom.js';
+import { t } from '../../../shell/i18n.js';
+
+/** The scope of the keys that act on the selected shape. */
+export const SHAPES_SCOPE = 'shapes';
+/** Pixels an arrow key moves a shape with Shift held. */
+export const BIG_STEP = 10;
+
+/**
+ * A tool of the shape layer.
+ * @typedef {{id: string, code: string, label: string, text: string, tasks?: string[]}} Tool
+ */
+
+/** @type {Tool[]} The tools, in the order of the column. */
+export const TOOLS = [
+  { id: 'select', code: 'KeyV', label: 'V', text: 'shapes.tool_select' },
+  { id: 'box', code: 'KeyB', label: 'B', text: 'shapes.tool_box', tasks: ['detection'] },
+  { id: 'point', code: 'KeyP', label: 'P', text: 'shapes.tool_point', tasks: ['keypoints'] },
+  { id: 'polygon', code: 'KeyG', label: 'G', text: 'shapes.tool_polygon', tasks: ['segmentation'] },
+];
+
+/**
+ * The tools of a project type (the ones with no `tasks` are for every type).
+ * @param {string} task The project type.
+ * @returns {Tool[]} The tools, in the order of the column.
+ */
+export const toolsFor = (task) => TOOLS.filter((tool) => !tool.tasks || tool.tasks.includes(task));
+
+/**
+ * The tool column.
+ * @param {{current: string, onPick: (id: string) => void, tools?: Tool[]}} o The tool in use, what a click does, and
+ *   the tools (default: {@link TOOLS}).
+ * @returns {{element: HTMLElement, setCurrent: (id: string) => void}} The column and its update.
+ */
+export function toolBar({ current, onPick, tools = TOOLS }) {
+  const buttons = tools.map((tool) => el('button', {
+    type: 'button', class: 'shape-tool', 'data-tool': tool.id, 'aria-pressed': String(tool.id === current), title: `${t(tool.text)} (${tool.label})`,
+    onclick: () => onPick(tool.id),
+  }, el('span', { class: 'shape-tool-key', 'aria-hidden': 'true' }, tool.label), el('span', { class: 'sr-only' }, t(tool.text))));
+  return {
+    element: el('nav', { class: 'shape-tools', 'aria-label': t('shapes.tools') }, ...buttons),
+    setCurrent(id) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.tool === id)); },
+  };
+}
+
+/**
+ * The keys that pick a tool (in the annotator's own scope).
+ * @param {(id: string) => void} onPick What a key does.
+ * @param {Tool[]} [tools] The tools (default: {@link TOOLS}).
+ * @returns {import('../../../shell/hotkeys.js').Binding[]} One binding per tool.
+ */
+export const toolBindings = (onPick, tools = TOOLS) => tools.map((tool) => ({
+  id: `shapes.tool.${tool.id}`, codes: [tool.code], label: tool.label, description: () => t(tool.text), handler: () => onPick(tool.id),
+}));
+
+/**
+ * The keys that act on the selected shape.
+ * @param {{nudge: (px: number, py: number) => boolean, remove: () => boolean, duplicate?: () => boolean, select: (place: number|null) => void,
+ *   toggleVisible?: () => boolean, skip?: () => boolean, removePose?: () => boolean, insertVertex?: () => boolean}} editor
+ *   The shape editor.
+ * @param {{remove?: boolean}} [o] `remove: false` leaves Delete to the page (the review rejects with it).
+ * @returns {import('../../../shell/hotkeys.js').Binding[]} The bindings.
+ */
+export function shapeBindings(editor, { remove = true } = {}) {
+  const arrows = [['ArrowLeft', -1, 0, '←'], ['ArrowRight', 1, 0, '→'], ['ArrowUp', 0, -1, '↑'], ['ArrowDown', 0, 1, '↓']];
+  const nudges = arrows.flatMap(([code, x, y, arrow]) => [false, true].map((shift) => {
+    const step = shift ? BIG_STEP : 1;
+    return {
+      id: `shapes.nudge.${code}${shift ? '.big' : ''}`, codes: [String(code)], shift, repeat: true, label: `${shift ? '⇧' : ''}${arrow}`,
+      description: () => t(shift ? 'shapes.key_nudge_big' : 'shapes.key_nudge'), handler: () => { editor.nudge(Number(x) * step, Number(y) * step); },
+    };
+  }));
+  const out = [...nudges,
+    { id: 'shapes.duplicate', codes: ['KeyD'], mod: true, label: 'Ctrl + D', description: () => t('shapes.key_duplicate'), handler: () => { editor.duplicate?.(); } }, { id: 'shapes.deselect', codes: ['Escape'], label: 'Esc', description: () => t('shapes.key_deselect'), handler: () => editor.select(null) }];
+  if (editor.toggleVisible) out.push({ id: 'shapes.visibility', codes: ['KeyH'], label: 'H', description: () => t('shapes.key_visibility'), handler: () => { editor.toggleVisible?.(); } });
+  if (editor.skip) out.push({ id: 'shapes.skip', codes: ['KeyN'], label: 'N', description: () => t('shapes.key_skip'), handler: () => { editor.skip?.(); } });
+  if (editor.insertVertex) out.push({ id: 'shapes.insert_vertex', codes: ['KeyI'], label: 'I', description: () => t('shapes.key_insert'), handler: () => { editor.insertVertex?.(); } });
+  if (editor.removePose && remove) out.push({ id: 'shapes.delete_pose', codes: ['Delete', 'Backspace'], shift: true, label: '⇧ Del', description: () => t('shapes.key_delete_pose'), handler: () => { editor.removePose?.(); } });
+  if (remove) out.push({ id: 'shapes.delete', codes: ['Delete', 'Backspace'], label: 'Del', description: () => t('shapes.key_delete'), handler: () => { editor.remove(); } });
+  return out;
+}
+
+/**
+ * Makes the `shapes` scope follow the selection: active while a shape is selected, off otherwise.
+ * @param {{register: Function, activate: (scope: string) => () => void}} keys The shortcuts of the page.
+ * @param {Parameters<typeof shapeBindings>[0]} editor The shape editor.
+ * @param {{remove?: boolean}} [o] As for {@link shapeBindings}.
+ * @returns {(place: number|null) => void} What to call when the selection changes.
+ */
+export function followSelection(keys, editor, o = {}) {
+  keys.register(SHAPES_SCOPE, shapeBindings(editor, o));
+  /** @type {(() => void)|null} */
+  let off = null;
+  return (place) => {
+    if (place !== null && !off) off = keys.activate(SHAPES_SCOPE);
+    else if (place === null && off) { off(); off = null; }
+  };
+}

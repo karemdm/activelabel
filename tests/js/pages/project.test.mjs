@@ -1,0 +1,175 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
+
+const { window } = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/projects/9' });
+for (const [name, value] of Object.entries({
+  window, document: window.document, Node: window.Node, localStorage: window.localStorage, Event: window.Event,
+  location: window.location, history: window.history, requestAnimationFrame: (fn) => setTimeout(fn, 0),
+})) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+const { setMessages } = await import('../../../src/activelabel/web/static/js/shell/i18n.js');
+const { diffView, initProject } = await import('../../../src/activelabel/web/static/js/pages/project.js');
+
+setMessages({ 'project.gone_title': 'This project no longer exists', 'annotate.diff_class': 'Class' }, 'en');
+
+test('diffView lists the classes that changed, and only those', () => {
+  const view = diffView(3, { per_class: { cat: { added: 2, removed: 0, edited: 1 }, dog: { added: 0, removed: 0, edited: 0 } } });
+  const rows = [...view.querySelectorAll('.diff-table tbody tr')];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].textContent, /cat/);
+});
+
+test('diffView shows the tags gained and lost, in the totals and on the image that changed them', () => {
+  const view = diffView(3, {
+    images_changed: 1, tags: { added: 2, removed: 1 },
+    examples: [{ image_id: 'a', name: 'a.png', added: 0, edited: 0, removed: 0, tags_added: 2, tags_removed: 1 }],
+  });
+  assert.match(view.querySelector('.stat.tags').textContent, /\+2.*−1/);
+  assert.match(view.querySelector('.diff-examples .tags-chip').textContent, /\+2.*−1/);
+  const none = diffView(3, { images_changed: 1, tags: { added: 0, removed: 0 }, examples: [{ image_id: 'a', name: 'a.png' }] });
+  assert.equal(none.querySelector('.stat.tags'), null);
+  assert.equal(none.querySelector('.tags-chip'), null);
+});
+
+test('diffView counts the accepted pre-annotations only when there are some (#701)', () => {
+  const view = diffView(3, {
+    images_changed: 1, accepted: 2,
+    per_class: { cat: { added: 0, removed: 0, edited: 0, accepted: 2 } },
+    examples: [{ image_id: 'a', name: 'a.png', added: 0, edited: 0, removed: 0, accepted: 2 }],
+  });
+  assert.match(view.querySelector('.stat.accept').textContent, /2/);
+  const rows = [...view.querySelectorAll('.diff-table tbody tr')];
+  assert.equal(rows.length, 1);  // a class whose only change is an acceptance is listed
+  assert.equal(rows[0].querySelector('td.accept').textContent, '2');
+  assert.match(view.querySelector('.diff-examples .accept').textContent, /✓2/);
+  const none = diffView(3, { images_changed: 1, added: 1, per_class: { cat: { added: 1, removed: 0, edited: 0 } } });
+  assert.equal(none.querySelector('.stat.accept'), null);
+  assert.equal(none.querySelector('td.accept'), null);
+});
+
+test('a project that does not exist (404) shows the "no longer exists" card', async () => {
+  const page = document.getElementById('project-root');  // a page that already has one (a browser run)
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'project-root';
+  document.body.appendChild(root);
+  window.AL = { ...(window.AL || {}), projectId: 999 };
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 404, text: async () => JSON.stringify({ code: 'project_not_found', detail: 'x', params: {} }) });
+  try {
+    initProject();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(root.querySelector('h1').textContent, 'This project no longer exists');
+  assert.ok(root.querySelector('.ds-empty.card a.btn.primary'));
+  root.remove();
+  if (page) page.id = 'project-root';
+});
+
+/* the project page with a stand-in API: the project answers, everything else is empty */
+async function openSettingsPage(project, sent) {
+  const page = document.getElementById('project-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'project-root';
+  document.body.appendChild(root);
+  window.AL = { ...(window.AL || {}), projectId: project.id };
+  window.HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute('open', ''); };
+  window.HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); this.dispatchEvent(new window.Event('close')); };
+  for (const name of ['ResizeObserver', 'IntersectionObserver']) {
+    if (!globalThis[name]) globalThis[name] = class { observe() {} unobserve() {} disconnect() {} };
+  }
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (method === 'PATCH') sent.push(JSON.parse(init.body));
+    const rounds = { runs: [], rounds: [], methods: ['none'], pool: 0, annotated: 0, review: 0, max_count: 1, default_count: 1 };   // the first tab of Annotations reads it
+    const body = url === `/api/projects/${project.id}` ? { ...project, counts: {}, steps: {} } : String(url).endsWith('/active-learning') ? rounds : {};
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) };
+  };
+  initProject();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  root.querySelector('[data-act="edit-project"]').click();   // the settings page
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  return { root, restore: () => { globalThis.fetch = real; root.remove(); document.querySelectorAll('dialog').forEach((d) => d.remove()); if (page) page.id = 'project-root'; } };
+}
+
+const KEYPOINT_TEXTS = {
+  'project.edit': 'Edit', 'common.save': 'Save', 'common.cancel': 'Cancel', 'field.name': 'Name', 'field.description': 'Description', 'field.classes': 'Classes',
+  'field.task': 'Type', 'project.saved': 'Saved', 'kp.title': 'Keypoints', 'kp.names': 'Point names', 'kp.pairs_title': 'Pairs', 'kp.skeleton_title': 'Skeleton',
+  'task.keypoints': 'Keypoints', 'task.detection': 'Detection', 'task.classification': 'Classification', 'task.segmentation': 'Segmentation', 'task.regression': 'Regression',
+};
+
+test('diffView counts the label attributes changed only when there are some, in the totals and on the image (#702)', () => {
+  setMessages({ 'annotate.diff_attributes': 'Attributes changed' }, 'en');
+  const view = diffView(3, {
+    images_changed: 1, attributes: 3,
+    examples: [{ image_id: 'a', name: 'a.png', added: 0, edited: 0, removed: 0, attributes: 3 }],
+  });
+  assert.match(view.querySelector('.stat.attrs').textContent, /3.*Attributes changed/);
+  assert.match(view.querySelector('.diff-examples .attrs').textContent, /≈3/);
+  const none = diffView(3, { images_changed: 1, attributes: 0, examples: [{ image_id: 'a', name: 'a.png', attributes: 0 }] });
+  assert.equal(none.querySelector('.stat.attrs'), null);
+  assert.equal(none.querySelector('.diff-examples .attrs'), null);
+  assert.equal(diffView(3, { images_changed: 1 }).querySelector('.stat.attrs'), null);
+});
+
+const ATTRIBUTE_TEXTS = { ...KEYPOINT_TEXTS, 'attr.title': 'Attributes', 'attr.add': 'Add attribute', 'attr.name_of': 'Name of attribute {n}' };
+
+test('#817, #1392: the header has no Delete button; Delete is the last section of the settings and asks for the name', async () => {
+  setMessages({ ...KEYPOINT_TEXTS, 'ps.nav_delete': 'Delete project', 'project.danger_text': 'Deleting removes it.', 'delete.title': 'Delete this project?', 'delete.confirm': 'Delete project' }, 'en');
+  const project = { id: 22, name: 'Birds', description: '', task: 'detection', classes: ['bird'] };
+  const { root, restore } = await openSettingsPage(project, []);
+  try {
+    assert.equal(root.querySelector('.step-head [data-act="delete-project"]'), null);
+    assert.equal(document.querySelector('dialog[aria-label="Edit"]'), null, 'the old window is gone');
+    assert.equal(root.querySelector('[data-act="more-options"]'), null);
+    const button = root.querySelector('#settings\\/delete [data-act="delete-project"]');
+    assert.ok(button, 'the Delete section has the button');
+    button.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const confirm = [...document.querySelectorAll('dialog')].find((d) => d.textContent.includes('Delete this project?'));
+    assert.ok(confirm, 'the confirmation dialog opens');
+    assert.ok(confirm.querySelector('input'), 'it asks to type the project name');
+    /* Cancel gives the focus back to the button, not to the page body */
+    [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(document.activeElement, button);
+  } finally { restore(); }
+});
+
+test('#1103: before the project is read no step is stacked on screen: the panels are hidden and a loading line is shown', async () => {
+  history.replaceState(null, '', '#');   // an earlier test left the settings page in the address
+  const page = document.getElementById('project-root');
+  if (page) page.id = '';
+  const root = document.createElement('div');
+  root.id = 'project-root';
+  document.body.appendChild(root);
+  window.AL = { ...(window.AL || {}), projectId: 5 };
+  const real = globalThis.fetch;
+  let release = () => {};
+  const released = new Promise((resolve) => { release = resolve; });
+  globalThis.fetch = async (url) => {
+    await released;   // nothing answers until the test says so
+    return { ok: true, status: 200, text: async () => JSON.stringify(url.endsWith('/projects/5') ? { id: 5, name: 'P', task: 'detection', classes: [], counts: { active: 0 } } : url.endsWith('/active-learning') ? { runs: [], rounds: [], methods: ['none'], pool: 0, annotated: 0, review: 0, max_count: 1, default_count: 1 } : {}) };
+  };
+  try {
+    initProject();
+    const panels = [...root.querySelectorAll('.panels > section')];
+    assert.ok(panels.length >= 7);
+    assert.ok(panels.every((p) => p.hidden), 'no panel is shown yet');
+    assert.ok(root.querySelector('.panels > [role="status"]'), 'a loading line instead');
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    assert.equal(root.querySelector('.panels > [role="status"]'), null);
+    assert.equal(panels.filter((p) => !p.hidden).length, 1, 'only the current step shows');
+  } finally {
+    globalThis.fetch = real;
+    root.remove();
+    if (page) page.id = 'project-root';
+  }
+});
