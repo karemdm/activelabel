@@ -407,3 +407,10 @@ def test_the_components_page_draws_with_the_app_code_and_its_classes_exist():
         )
     missing = sorted(name for name in written - own if not re.search(rf"\.{re.escape(name)}(?![\w-])", CSS))
     assert not missing, missing
+
+
+def test_the_selection_bar_of_the_map_sits_under_the_map_and_never_over_its_points():
+    """#1537: the bar is a flow element of the column of the map, not an overlay on its foot."""
+    bar = re.search(r"^\.sim-selbar \{([^}]*)\}", CSS, re.M)
+    assert bar and "position" not in bar.group(1)
+    assert re.search(r"^\.sim-mapcol \{[^}]*flex-direction: column", CSS, re.M)

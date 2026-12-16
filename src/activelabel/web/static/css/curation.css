@@ -12,10 +12,12 @@
 /* the stage of the map (#1289): the square map | the clusters | the summary, over the whole width */
 .sim-stage { display: grid; grid-template-columns: minmax(300px, 1.5fr) minmax(250px, 0.8fr) minmax(280px, 0.9fr); gap: var(--space-4); align-items: start; margin: var(--space-3) 0; }
 .sim-stage > * { min-width: 0; }
-.sim-stage .sim-mapbox { max-height: calc(100vh - 14rem); max-width: calc(100vh - 14rem); width: 100%; }
+.sim-stage .sim-mapcol { max-width: calc(100vh - 14rem); width: 100%; }
+.sim-stage .sim-mapbox { max-height: calc(100vh - 14rem); width: 100%; }
 .sim-map { border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-media); aspect-ratio: 1; }
 .sim-map canvas { display: block; width: 100%; height: 100%; }
 .sim-mapbox { position: relative; }
+.sim-mapcol { display: flex; flex-direction: column; gap: var(--space-2); }   /* the map and, under it, the bar of the selection (#1537) */
 .sim-mapbox canvas:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
 /* the tip of the cluster under the pointer (#1289) */
 .sim-tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 12px)); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-surface); box-shadow: var(--shadow-md); font-size: var(--text-xs); white-space: nowrap; pointer-events: none; }
@@ -192,7 +194,8 @@
 @media (max-width: 560px) { .cur-scope .sim-scope, .sim-tools .sim-scope, .sim-task, .sim-task .sim-scope { flex: 1 1 100%; } .cur-scope .sim-scope select, .sim-tools .sim-scope select, .sim-task .sim-scope select { flex: 1; min-width: 0; } }
 @media (max-width: 1100px) {
   .sim-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .sim-stage .sim-mapbox { grid-column: 1 / -1; max-height: none; max-width: 640px; margin-inline: auto; }
+  .sim-stage .sim-mapcol { grid-column: 1 / -1; max-width: 640px; margin-inline: auto; }
+  .sim-stage .sim-mapbox { max-height: none; }
 }
 @media (max-width: 760px) {
   .sim-stage { grid-template-columns: minmax(0, 1fr); }
@@ -318,9 +321,9 @@ dialog.map-compute { max-width: min(480px, calc(100vw - 2rem)); }
 .map-legend li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px) { .map-bar-end { margin-left: 0; justify-content: flex-start; } .map-bar-model { flex: 1 1 100%; white-space: normal; } }
 
-/* The bar of the images selected on the map (#1406), floating at the foot of the map. */
+/* The bar of the images selected on the map (#1406), under the map so it never covers a point (#1537). */
 .sim-selhost:empty { display: none; }
-.sim-selbar { position: absolute; inset-inline: var(--space-2); bottom: var(--space-2); min-height: 44px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); flex-wrap: wrap; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.sim-selbar { min-height: 44px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2); flex-wrap: wrap; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
 .sim-sel-count { font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: auto; }
 .sim-selbar .menu-wrap { flex: none; }
-.sim-selbar .menu { top: auto; bottom: calc(100% + 6px); }   /* the bar is at the foot of the map: the menu opens upwards */
+.sim-selbar .menu { top: auto; bottom: calc(100% + 6px); }   /* the bar is under the map: the menu opens upwards over it */

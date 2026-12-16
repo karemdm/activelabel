@@ -126,7 +126,7 @@ function similarityBlockStage1(fm) {
     onChanged: (id) => groupsChanged(fm, drawnScope(id)), onMode: (on) => { fm.list?.toggleAttribute('inert', on); showMap(fm); },
     onSelect: (ids, polygon) => select(fm, ids, polygon),
   });
-  fm.picker.node.append(fm.drawTool.overlay, fm.legend, fm.selHost);
+  fm.picker.node.append(fm.drawTool.overlay, fm.legend);
   fm.canvas.addEventListener('keydown', (e) => {   // V, B and L pick the tools; D draws a group, as the spec of the map keys says
     if (fm.drawTool.toolKey(e)) return;
     if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); fm.drawTool.start(); }
@@ -411,7 +411,7 @@ function clearSelection(fm) {
   fm.sel = null;
   showMap(fm);
 }
-/** The bar of the selection at the foot of the map, built again only when the selection changes. */
+/** The bar of the selection under the map, built again only when the selection changes. */
 function drawSelection(fm, picked) {
   if (fm.selShown === picked) return;
   fm.selShown = picked;
@@ -476,7 +476,7 @@ function draw(fm) {
     if (fm.state.provisional) body.push(el('p', { class: 'sim-note', id: 'sim-provisional' }, icon('info'), t('sim.provisional')), el('p', { class: 'hint', id: 'sim-draw-reason' }, t('groups.draw_reason')));
     else if (fm.state.outdated) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.outdated')));
     if (fm.state.fiftyone_error) body.push(el('p', { class: 'sim-note' }, icon('info'), t('sim.fo_failed', { error: fm.state.fiftyone_error })));
-    body.push(fm.drawTool.bar, el('div', { class: 'sim-stage' }, fm.picker.node, foldList({ list: fm.list, title: t('sim.lists'), open: !!fm.foldOpen, onToggle: (open) => { fm.foldOpen = open; } }), fm.summary.node));
+    body.push(fm.drawTool.bar, el('div', { class: 'sim-stage' }, el('div', { class: 'sim-mapcol' }, fm.picker.node, fm.selHost), foldList({ list: fm.list, title: t('sim.lists'), open: !!fm.foldOpen, onToggle: (open) => { fm.foldOpen = open; } }), fm.summary.node));
   } else body.push(emptyPanel(fm, status));
   fill(fm.node, ...body, active || regrouping ? el('p', { class: 'sr-only', id: 'sim-regroup-reason' }, t('sim.regroup.wait')) : null, fm.live);
 }
