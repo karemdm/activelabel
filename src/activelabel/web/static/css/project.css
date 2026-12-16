@@ -126,6 +126,10 @@
 @media (max-width: 767px) {
   .ps-add, .ps-add input, .ps-search { width: 100%; }
   .ps-table .num { width: auto; }
+  /* the table keeps the page from scrolling sideways (#1514): the secondary column goes and the cells are tighter */
+  .ps-col-objects { display: none; }
+  .ps-table th, .ps-table td { padding-inline: var(--space-2); }
+  .ps-name-input { min-width: 4rem; }
   .ps-grip { min-width: 2.5rem; min-height: 2.5rem; justify-content: center; align-items: center; }
 }
 /* the project page until the project is read (#1379): the header and a step as bars, no flash of text */

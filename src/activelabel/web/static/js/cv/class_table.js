@@ -97,7 +97,7 @@ export function classTable({ classes, colors, counts, query, on }) {
       el('td', { class: 'ps-col-color' }, colorPicker({ name, current: classColour({ classes, class_colors: colors }, name), value: colors[name], onPick: (v) => on.recolor(name, v) })),
       el('td', { class: 'ps-col-name' }, nameField),
       el('td', { class: 'num', 'data-label': t('ps.col_images') }, cell(counts && counts.images && counts.images[name])),
-      el('td', { class: 'num', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name])),
+      el('td', { class: 'num ps-col-objects', 'data-label': t('ps.col_objects') }, cell(counts && counts.objects && counts.objects[name])),
       el('td', { class: 'ps-col-menu' }, menuButton('more', t('ps.menu', { name }), () => [
         { label: t('ps.rename'), onclick: () => { nameField.focus(); nameField.select(); } },
         { label: t('ps.merge'), disabled: classes.length < 2, reason: classes.length < 2 ? t('ps.merge_only') : undefined, onclick: () => on.merge(name) },
@@ -121,7 +121,7 @@ export function classTable({ classes, colors, counts, query, on }) {
         el('th', { scope: 'col', class: 'ps-col-color' }, t('ps.col_color')),
         el('th', { scope: 'col' }, t('ps.col_name')),
         el('th', { scope: 'col', class: 'num' }, t('ps.col_images')),
-        el('th', { scope: 'col', class: 'num' }, t('ps.col_objects')),
+        el('th', { scope: 'col', class: 'num ps-col-objects' }, t('ps.col_objects')),
         el('th', { scope: 'col', class: 'ps-col-menu' }, el('span', { class: 'sr-only' }, t('ps.col_actions'))))),
       el('tbody', null, ...rows)));
 }
