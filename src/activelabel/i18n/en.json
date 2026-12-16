@@ -4315,5 +4315,21 @@
   "sim.cov_of_one": "{done} of {n} image annotated",
   "sim.cov_of_other": "{done} of {n} images annotated",
   "sim.order.mixed": "Most mixed",
-  "sim.mix_bits": "Mixed classes: {bits} bits"
+  "sim.mix_bits": "Mixed classes: {bits} bits",
+  "mgal.marked_one": "{marked} of {total} marked",
+  "mgal.marked_other": "{marked} of {total} marked",
+  "mgal.empty": "No images here.",
+  "mgal.density": "Density",
+  "mgal.density_0": "Compact",
+  "mgal.density_1": "Medium",
+  "mgal.density_2": "Large",
+  "mgal.prev": "Previous cluster",
+  "mgal.next": "Next cluster",
+  "mgal.close": "Close",
+  "mgal.tag": "Tag",
+  "mgal.exclude": "Exclude",
+  "mgal.mark_all": "Mark all",
+  "mgal.unmark_all": "Unmark all",
+  "mgal.hint": "Space marks or unmarks",
+  "mgal.tile": "Image {n}"
 }

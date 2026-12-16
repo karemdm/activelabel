@@ -4,11 +4,12 @@
  * similar images and the uniqueness. One grid under the tabs shows the images of the map's scope, of a search, of
  * an image's neighbours or of a border between two classes, sorted or filtered by uniqueness. */
 import { borderText, classPairsBlock } from './class_pairs.js';
-import { ALL, NONE, scopeExists, scopeRow } from './cluster_scope.js';
+import { ALL, NONE, clusterScope, scopeCluster, scopeExists, scopeName, scopeRow } from './cluster_scope.js';
 import { clearOnEscape } from './clear_key.js';
 import { imageGrid } from './grid.js';
 import { openLightbox } from './lightbox.js';
 import { scopeActions } from './map_actions.js';
+import { openMapGallery, scopeImageIds } from './map_gallery.js';
 import { changeTask, gridScope, taskPicker } from './map_task.js';
 import { scopeLabel, selectAll, selectionLine } from './selection_line.js';
 import { similarBandBlock } from './similar_band.js';
@@ -102,7 +103,7 @@ function stage1(fm) {
     scope: () => fm.scope,
     onScope: (scope) => setScope(fm, scope),
     onSelection: (ids) => showPicked(fm, ids),
-    onView: (scope) => { setScope(fm, scope); fm.grid.node.scrollIntoView({ block: 'start' }); },
+    onView: (scope) => openGallery(fm, scope),
     onOpen: (image) => openLightbox(fm.projectId, [image], 0),
     onMap: (info) => takeMap(fm, info),
   });
@@ -200,6 +201,26 @@ function setScope(fm, scope) {
   fm.scope = scope;
   drawScopes(fm);
   fm.grid.reload();
+}
+/** The gallery over the map (#1408): the images of a scope, all marked; `[` and `]` go to the previous and next cluster. */
+async function openGallery(fm, scope) {
+  try {
+    const ids = await scopeImageIds(fm.projectId, scope, fm.task);
+    openMapGallery({
+      projectId: fm.projectId, ids, title: scopeName(scope, fm.mapInfo),
+      host: fm.node.parentElement, below: fm.sections.node.querySelector('.step-tabs'),
+      step: (direction) => nextCluster(fm, scope, direction).then((next) => { if (next) scope = next.scope; return next; }),
+      onChange: () => after(fm),
+    });
+  } catch (err) { toastError(err); }
+}
+/** The images of the cluster after (+1) or before (-1) the one shown, round again; null when the scope is not a cluster. */
+async function nextCluster(fm, scope, direction) {
+  const list = fm.mapInfo.clusters.map((c) => clusterScope(c.group));
+  const at = scopeCluster(scope) == null ? -1 : list.indexOf(scope);
+  if (at < 0) return null;
+  const next = list[(at + direction + list.length) % list.length];
+  return { scope: next, title: scopeName(next, fm.mapInfo), ids: await scopeImageIds(fm.projectId, next, fm.task) };
 }
 /** "Show similar" (#613): the grid keeps this image and the ones closest to it on the map; with `{pair}` it keeps
  *  the border images of a pair of classes, the most similar first (#969). `tab` is the tab to show. */

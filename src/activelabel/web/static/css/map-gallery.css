@@ -1,0 +1,29 @@
+/* The gallery over the similarity map (#1408): an overlay on the body of the step, under its tabs (the sidebar and the
+   breadcrumb stay); on a phone the whole screen. The place comes from map_gallery.js (--mg-top, --mg-left, --mg-right). */
+.map-gallery { position: fixed; top: var(--mg-top, var(--topbar-h)); left: var(--mg-left, 0); right: var(--mg-right, 0); bottom: 0; z-index: calc(var(--z-sticky) + 1); display: flex; flex-direction: column; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-md) var(--radius-md) 0 0; box-shadow: var(--shadow-md); }
+.mgal-head, .mgal-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-4); background: var(--bg-surface-2); }
+.mgal-head { height: 44px; flex: none; border-bottom: 1px solid var(--border-subtle); }
+.mgal-foot { min-height: 52px; flex: none; flex-wrap: wrap; padding-block: var(--space-2); border-top: 1px solid var(--border-subtle); }
+.mgal-title { margin: 0; font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mgal-head-end, .mgal-foot-start, .mgal-foot-end { display: flex; align-items: center; gap: var(--space-2); }
+.mgal-step { min-width: var(--control-h-sm); font-family: var(--font-mono); }
+.mgal-density { height: var(--control-h-sm); }
+.mgal-hint { font-size: var(--text-xs); }
+.mgal-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); }
+.mgal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--mg-tile, 140px), 1fr)); gap: var(--space-2); }
+.mgal-tile { position: relative; aspect-ratio: 1; border-radius: var(--radius-md); overflow: hidden; background: var(--bg-media); cursor: pointer; outline: 2px solid transparent; outline-offset: -2px; }
+.mgal-tile img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.4; transition: opacity var(--dur-fast); }
+.mgal-tile.is-marked { outline-color: var(--accent); }
+.mgal-tile.is-marked img { opacity: 1; }
+.mgal-tile:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.mgal-mark { position: absolute; top: var(--space-1); left: var(--space-1); display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-xs); background: var(--bg-surface); border: 1px solid var(--border-strong); color: transparent; }
+.mgal-tile.is-marked .mgal-mark { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.mgal-empty { margin: var(--space-6) 0; }
+@media (prefers-reduced-motion: reduce) { .mgal-tile img { transition: none; } }
+@media (max-width: 767px) {
+  .map-gallery { top: 0; left: 0; right: 0; border: 0; border-radius: 0; z-index: var(--z-overlay); }
+  .mgal-head { height: auto; min-height: 44px; flex-wrap: wrap; padding-block: var(--space-1); }
+  .mgal-body { padding: var(--space-2); }
+  .mgal-hint { display: none; }
+  .mgal-head .btn, .mgal-foot .btn, .mgal-density { min-height: var(--control-h-lg); }
+}
