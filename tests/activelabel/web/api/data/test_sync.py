@@ -10,7 +10,7 @@ from sync_fakes import box
 from activelabel.annotations import links
 from activelabel.images.manifest import Manifest
 from activelabel.labels.model import AnnotationSet, load_annotations, save_annotations
-from activelabel.web.api.workspace import tasks as tasks_api
+from activelabel.web.core import remote_status
 from activelabel.workspace.tasks_store import TaskStore
 
 CAT = [box("cat")]
@@ -196,14 +196,14 @@ def test_a_comparison_that_finds_the_task_deleted_forgets_the_cached_cvat_state(
     done = apply(env, plan(env, create=True)["result"]["plan_id"])
     assert done["status"] == "done"
     remote_id = list(env.remote.task_meta)[-1]
-    tasks_api._remote_cache[(env.pid, "old")] = (time.monotonic(), {"1": {"task": "1"}})
-    tasks_api._remote_cache[(env.pid + 1, "other")] = (time.monotonic(), {})
+    remote_status._remote_cache[(env.pid, "old")] = (time.monotonic(), {"1": {"task": "1"}})
+    remote_status._remote_cache[(env.pid + 1, "other")] = (time.monotonic(), {})
     env.remote.delete_task(None, next(iter(env.remote.task_meta[remote_id])))
     review = plan(env)
     assert [t["task"] for t in review["result"]["tasks_removed_remote"]] == [1]
-    assert (env.pid, "old") not in tasks_api._remote_cache  # the menu asks CVAT again
-    assert (env.pid + 1, "other") in tasks_api._remote_cache  # other projects keep theirs
-    tasks_api._remote_cache.clear()
+    assert (env.pid, "old") not in remote_status._remote_cache  # the menu asks CVAT again
+    assert (env.pid + 1, "other") in remote_status._remote_cache  # other projects keep theirs
+    remote_status._remote_cache.clear()
 
 
 def test_unlinking_is_refused_while_a_job_runs(env):

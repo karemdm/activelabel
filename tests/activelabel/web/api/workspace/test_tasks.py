@@ -16,7 +16,7 @@ from activelabel.labels.tasks import Task
 from activelabel.sync import registry
 from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.http import RemoteNotFound
-from activelabel.web.api.workspace import tasks as tasks_api
+from activelabel.web.core import remote_status
 from activelabel.workspace.tasks_store import TaskStore
 
 
@@ -242,7 +242,7 @@ def test_tasks_show_cvat_jobs_when_linked(tmp_path, monkeypatch, remotes, fake_k
     assert client.get("/api/projects/1/tasks").json()["tasks"][0]["cvat"] == "not_configured"
     fake = FakeRemote("cvat")
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
-    monkeypatch.setattr(tasks_api, "_remote_cache", {})
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
     rid = fake.seed("P").id
     tid = fake.new_task(rid, "A", [(p.name, []) for p in paths], job_size=2)
     link = links.new_link("http://cvat", rid, "P")
@@ -258,7 +258,7 @@ def test_tasks_show_cvat_jobs_when_linked(tmp_path, monkeypatch, remotes, fake_k
     assert "remote" not in plain and "cvat" not in plain  # the annotator's list leaves CVAT alone
     assert [j["n"] for j in plain["jobs"]] == [1, 2]
     fake.fail = "Cannot reach CVAT"  # cached for a minute; and a failure never breaks the list
-    monkeypatch.setattr(tasks_api, "_remote_cache", {})
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
     assert client.get("/api/projects/1/tasks").status_code == 200
 
 
@@ -268,7 +268,7 @@ def test_a_task_says_why_it_cannot_be_opened_in_cvat(tmp_path, monkeypatch, remo
     client.post("/api/projects/1/tasks", files=_files(paths[2:]), data={"name": "B", "open": "false"})
 
     def reasons():
-        monkeypatch.setattr(tasks_api, "_remote_cache", {})
+        monkeypatch.setattr(remote_status, "_remote_cache", {})
         return [t["cvat"] for t in client.get("/api/projects/1/tasks").json()["tasks"]]
 
     assert reasons() == ["not_configured"] * 2
@@ -314,7 +314,7 @@ def test_unreachable_cvat_is_cached_and_never_breaks_the_list(tmp_path, monkeypa
 
     fake = Broken("cvat")
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
-    monkeypatch.setattr(tasks_api, "_remote_cache", {})
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
     _link_cvat(client, state, fake)
     for _ in range(3):
         r = client.get("/api/projects/1/tasks")
@@ -334,8 +334,8 @@ def test_slow_cvat_does_not_hang_the_list(tmp_path, monkeypatch, remotes, fake_k
 
     fake = Slow("cvat")
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
-    monkeypatch.setattr(tasks_api, "_remote_cache", {})
-    monkeypatch.setattr(tasks_api, "REMOTE_TIMEOUT", 0.2)
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
+    monkeypatch.setattr(remote_status, "REMOTE_TIMEOUT", 0.2)
     _link_cvat(client, state, fake)
     started = time.monotonic()
     try:
@@ -353,7 +353,7 @@ def test_refresh_reads_the_cvat_states_again_instead_of_the_cached_ones(
     fake = FakeRemote("cvat")
     fake.tasks = MagicMock(return_value=[])
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
-    monkeypatch.setattr(tasks_api, "_remote_cache", {})
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
     _link_cvat(client, state, fake)
     client.get("/api/projects/1/tasks")
     client.get("/api/projects/1/tasks")
@@ -419,7 +419,7 @@ def _linked_task_without_remote(tmp_path, monkeypatch, tasks=1):
     client.post("/api/projects/1/tasks", files=_files(paths), data={"name": "A", "open": "false"})
     fake = FakeRemote("cvat")
     monkeypatch.setitem(registry.OVERRIDES, "cvat", fake)
-    monkeypatch.setattr(tasks_api, "_remote_cache", {})
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
     rid = fake.seed("P").id
     link = links.new_link("http://cvat", rid, "P")
     link["tasks"] = {"1": {"remote_task": 999}}
@@ -430,7 +430,7 @@ def _linked_task_without_remote(tmp_path, monkeypatch, tasks=1):
 
 
 def _listed(client, monkeypatch):
-    monkeypatch.setattr(tasks_api, "_remote_cache", {})
+    monkeypatch.setattr(remote_status, "_remote_cache", {})
     (task,) = client.get("/api/projects/1/tasks").json()["tasks"]
     return task
 
@@ -463,15 +463,15 @@ def test_a_failing_project_read_keeps_the_old_reason(tmp_path, monkeypatch, remo
 def test_missing_reason_tells_gone_from_removed_and_unknown(monkeypatch):
     fake = FakeRemote("cvat")
     rid = fake.seed("P").id
-    assert tasks_api._missing_reason(fake, None, rid) == "removed_remote"
-    assert tasks_api._missing_reason(fake, None, "404") == "remote_gone"
+    assert remote_status._missing_reason(fake, None, rid) == "removed_remote"
+    assert remote_status._missing_reason(fake, None, "404") == "remote_gone"
     fake.fail = "down"
-    assert tasks_api._missing_reason(fake, None, rid) == ""
+    assert remote_status._missing_reason(fake, None, rid) == ""
     other = MagicMock()
     other.get.side_effect = RemoteNotFound("gone")
-    assert tasks_api._missing_reason(other, None, rid) == "remote_gone"
+    assert remote_status._missing_reason(other, None, rid) == "remote_gone"
     other.get.side_effect = RuntimeError("boom")
-    assert tasks_api._missing_reason(other, None, rid) == ""
+    assert remote_status._missing_reason(other, None, rid) == ""
 
 
 def test_a_task_lists_its_newest_edit_session(tmp_path):
