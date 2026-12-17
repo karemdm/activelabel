@@ -93,12 +93,12 @@ def _parse_one(ctx: ParseContext, data: dict[str, Any]) -> None:
                 ctx.problem("unknown_image_id", f"image {ann.get('image_id')}")
             continue
         rec, width, height = entry
-        label = _annotation(ctx, ann, cats, width, height, rec.name)
+        label = parse_annotation(ctx, ann, cats, width, height, rec.name)
         if label is not None:
             ctx.add_label(rec, label)
 
 
-def _annotation(
+def parse_annotation(
     ctx: ParseContext,
     ann: dict[str, Any],
     cats: dict[Any, dict[str, Any]],

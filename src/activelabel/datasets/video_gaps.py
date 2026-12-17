@@ -11,12 +11,12 @@ from activelabel.images.manifest import ImageRecord
 from activelabel.images.video import VideoStore
 
 SEGMENTS_PER_VIDEO = 10  # a split video gives at least about this many segments...
-MAX_SEGMENTS_PER_VIDEO = 20  # ...more when its classes need them (see _pieces), up to this...
+MAX_SEGMENTS_PER_VIDEO = 20  # ...more when its classes need them (see segments_per_video), up to this...
 SEGMENT_MIN_FRAMES = 2  # ...of at least this many frames...
 SEGMENT_MAX_FRAMES = 30  # ...and at most this many (long videos give more segments)
 
 
-def _pieces(classes: int, smallest: float) -> int:
+def segments_per_video(classes: int, smallest: float) -> int:
     """How many segments a cut video aims at: enough for the smallest part to get one per class.
 
     A part with share ``s`` gets about ``s`` of the segments; to hold ``classes`` classes that live in
@@ -34,7 +34,7 @@ def _pieces(classes: int, smallest: float) -> int:
     return min(MAX_SEGMENTS_PER_VIDEO, max(SEGMENTS_PER_VIDEO, wanted))
 
 
-def _chunks(frames: int, pieces: int = SEGMENTS_PER_VIDEO) -> list[tuple[int, int]]:
+def chunks(frames: int, pieces: int = SEGMENTS_PER_VIDEO) -> list[tuple[int, int]]:
     """Bounds ``(start, stop)`` of the contiguous segments of a video with ``frames`` frames.
 
     Length = ``frames / pieces`` rounded up, at least 2 and at most 30 frames (so a video gives about
@@ -42,7 +42,7 @@ def _chunks(frames: int, pieces: int = SEGMENTS_PER_VIDEO) -> list[tuple[int, in
 
     Args:
         frames: number of frames of the video.
-        pieces: how many segments to aim at (see :func:`_pieces`).
+        pieces: how many segments to aim at (see :func:`segments_per_video`).
 
     Returns:
         The ``(start, stop)`` frame positions of each segment (``stop`` excluded), in order.
@@ -54,7 +54,7 @@ def _chunks(frames: int, pieces: int = SEGMENTS_PER_VIDEO) -> list[tuple[int, in
     return out
 
 
-def _video_meta(project_dir: Path, tasks: list[Any]) -> tuple[dict[str, str], dict[str, float]]:
+def video_meta(project_dir: Path, tasks: list[Any]) -> tuple[dict[str, str], dict[str, float]]:
     """Names and frame rates of the project's videos (``{id: name}``, ``{id: fps}``).
 
     Args:
@@ -81,7 +81,7 @@ def _video_meta(project_dir: Path, tasks: list[Any]) -> tuple[dict[str, str], di
     return names, fps
 
 
-def _gap_ids(
+def gap_ids(
     frames_of: dict[str, list[str]],
     times: dict[str, float | None],
     protected: set[str],
@@ -126,7 +126,7 @@ def _gap_ids(
     return out
 
 
-def _video_gaps(
+def find_video_gaps(
     frames_of: dict[str, list[str]],
     times: dict[str, float | None],
     duplicate_of: dict[str, str],
@@ -190,7 +190,7 @@ def _segments(
     return [(images, where[images[0]]) for _, images in sorted(found.items())]
 
 
-def _seconds(record: Any, fps: dict[str, float]) -> float | None:
+def seconds_in_video(record: Any, fps: dict[str, float]) -> float | None:
     """The time of an image in its video (seconds), or None when it cannot be known.
 
     Args:

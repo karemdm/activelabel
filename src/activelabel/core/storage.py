@@ -65,7 +65,7 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def _retry[T](action: Callable[[], T]) -> T:
+def retry[T](action: Callable[[], T]) -> T:
     """Run a file operation, retrying briefly when Windows reports the file as in use.
 
     On Windows, replacing a file fails while any process (another thread, an antivirus, the search
@@ -142,7 +142,7 @@ def write_json(path: Path, data: Any, indent: int | None = 1) -> None:
             handle.write(json.dumps(data, ensure_ascii=False, indent=indent))  # one go: json.dump is slower
             handle.flush()
             os.fsync(handle.fileno())
-        _retry(lambda: os.replace(tmp, path))
+        retry(lambda: os.replace(tmp, path))
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
@@ -165,7 +165,7 @@ def read_json(path: Path, default: Any = None) -> Any:
     if not path.exists():
         return default
     try:
-        data = json.loads(_retry(lambda: path.read_text(encoding="utf-8")))
+        data = json.loads(retry(lambda: path.read_text(encoding="utf-8")))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise DamagedFile(
             f"The file {path.name} is damaged and cannot be read ({exc}). "

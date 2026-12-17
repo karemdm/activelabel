@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import DamagedFile, _retry, known_fields, now, read_json, write_json
+from activelabel.core.storage import DamagedFile, known_fields, now, read_json, retry, write_json
 from activelabel.core.textcheck import has_control_characters
 from activelabel.labels.attributes import AttributeSpec, check_attributes, specs_of
 from activelabel.labels.keypoints import check_schema
@@ -577,7 +577,7 @@ class ProjectStore:
         with self._lock:
             self.get(project_id)
             trash = self.root / f"{TRASH_PREFIX}{project_id}-{uuid.uuid4().hex}"
-            _retry(lambda: self.dir(project_id).rename(trash))
+            retry(lambda: self.dir(project_id).rename(trash))
         shutil.rmtree(trash, ignore_errors=True)
 
     def purge_trash(self) -> None:

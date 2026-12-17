@@ -24,7 +24,7 @@ from typing import IO, Any, BinaryIO
 from PIL import Image, ImageOps
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import _retry, now
+from activelabel.core.storage import now, retry
 from activelabel.images.manifest import ImageRecord, Manifest
 from activelabel.images.video import VIDEO_EXTENSIONS
 from activelabel.jobs.jobs import Cancelled, Progress
@@ -659,7 +659,7 @@ def _publish_thumbnail(tmp: Path, target: Path) -> None:
         PermissionError: the file stayed in use and ``target`` does not exist.
     """
     try:
-        _retry(lambda: os.replace(tmp, target))
+        retry(lambda: os.replace(tmp, target))
     except PermissionError:
         if not target.exists():
             raise
