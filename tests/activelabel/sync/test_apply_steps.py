@@ -2,7 +2,7 @@
 
 import pytest
 
-from activelabel.sync.apply_steps import _action_counts, _final_actions, _ids_of
+from activelabel.sync.apply_steps import action_counts, final_actions, ids_of
 from activelabel.sync.constants import (
     CONFLICT,
     GONE,
@@ -37,20 +37,20 @@ def test_the_plan_actions_are_kept_and_conflicts_follow_their_resolution():
             "c": {"action": CONFLICT, "kind": "removed_local", "key": "1:2"},
         }
     )
-    actions, left = _final_actions(plan, {"b": "local", "c": "remote"}, None, False)
+    actions, left = final_actions(plan, {"b": "local", "c": "remote"}, None, False)
     assert actions == {"a": PULL, "b": PUSH, "c": RESTORE_LOCAL}
     assert left == 0
 
 
 def test_conflicts_without_a_resolution_use_the_default_or_stay():
     plan = plan_of({"a": {"action": CONFLICT, "key": "1:0"}, "b": {"action": CONFLICT, "key": "1:1"}})
-    assert _final_actions(plan, {}, "remote", False) == ({"a": PULL, "b": PULL}, 0)
-    assert _final_actions(plan, {"a": "local"}, None, False) == ({"a": PUSH}, 1)
+    assert final_actions(plan, {}, "remote", False) == ({"a": PULL, "b": PULL}, 0)
+    assert final_actions(plan, {"a": "local"}, None, False) == ({"a": PUSH}, 1)
 
 
 def test_an_invalid_choice_is_refused():
     with pytest.raises(SyncError):
-        _final_actions(plan_of({"a": {"action": CONFLICT, "key": "1:0"}}), {"a": "both"}, None, False)
+        final_actions(plan_of({"a": {"action": CONFLICT, "key": "1:0"}}), {"a": "both"}, None, False)
 
 
 def test_remote_frames_of_a_deleted_task_stay_unless_tasks_are_deleted_too():
@@ -58,14 +58,14 @@ def test_remote_frames_of_a_deleted_task_stay_unless_tasks_are_deleted_too():
         {"a": {"action": REMOVE_REMOTE, "key": "7:0"}, "b": {"action": REMOVE_REMOTE, "key": "8:0"}},
         tasks_delete=[{"remote_task": 7}],
     )
-    assert _final_actions(plan, {}, None, False)[0] == {"b": REMOVE_REMOTE}
-    assert _final_actions(plan, {}, None, True)[0] == {"a": REMOVE_REMOTE, "b": REMOVE_REMOTE}
+    assert final_actions(plan, {}, None, False)[0] == {"b": REMOVE_REMOTE}
+    assert final_actions(plan, {}, None, True)[0] == {"a": REMOVE_REMOTE, "b": REMOVE_REMOTE}
 
 
 def test_ids_and_counts_by_action():
     actions = {"a": PULL, "b": PUSH, "c": SAME, "d": GONE, "e": REMOVE_REMOTE, "f": RESTORE_REMOTE}
-    assert _ids_of(actions, SAME, GONE) == ["c", "d"]
-    assert _action_counts(actions) == {
+    assert ids_of(actions, SAME, GONE) == ["c", "d"]
+    assert action_counts(actions) == {
         "pulled": 1,
         "pushed": 1,
         "removed_remote": 1,

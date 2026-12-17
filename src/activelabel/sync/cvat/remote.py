@@ -10,8 +10,8 @@ from activelabel.labels.tasks import Task
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.api import (
     ALL,
-    _Api,
-    _meta_frames,
+    Api,
+    meta_frames,
     task_pattern,
 )
 from activelabel.sync.cvat.attributes import (
@@ -24,17 +24,17 @@ from activelabel.sync.cvat.media import CvatMedia
 from activelabel.sync.cvat.merge import (
     ACTIONS,
     KINDS,
-    _add_delta,
-    _audit_task,
-    _empty_patch,
-    _label_payload,
-    _merge_frame,
-    _not_converted,
-    _sendable,
-    _split_key,
+    add_delta,
+    audit_task,
+    empty_patch,
+    label_payload,
+    merge_frame,
+    not_converted_reason,
+    sendable,
+    split_key,
 )
 from activelabel.sync.cvat.shapes import join_parts, shape_to_label, skeleton_parts
-from activelabel.sync.cvat.tracks import _trackable, _write_tracks, track_frames, track_groups
+from activelabel.sync.cvat.tracks import track_frames, track_groups, trackable, write_tracks
 from activelabel.sync.cvat.upload import CvatUpload
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteTask
 from activelabel.workspace.projects import Project
@@ -79,7 +79,7 @@ class CvatRemote(CvatMedia, CvatUpload):
         """
         meta = self._api(settings).get(f"/api/tasks/{task_id}/data/meta") or {}
         deleted = {int(d) for d in meta.get("deleted_frames") or []}
-        return [(str(fr.get("name", "")), i in deleted) for i, fr in enumerate(_meta_frames(meta))]
+        return [(str(fr.get("name", "")), i in deleted) for i, fr in enumerate(meta_frames(meta))]
 
     def check(self, settings: ToolSettings) -> str:
         """Log in to the server; return ``Connected to <url> as <user>`` (raises ToolError).
@@ -148,9 +148,9 @@ class CvatRemote(CvatMedia, CvatUpload):
                 projects.setdefault(
                     pid, {"id": pid, "name": "", "url": f"{api.url}/projects/{pid}", "tasks": []}
                 )
-                projects[pid]["tasks"].append(_audit_task(t, api.url))
+                projects[pid]["tasks"].append(audit_task(t, api.url))
             else:
-                groups.setdefault(task_pattern(str(t.get("name", ""))), []).append(_audit_task(t, api.url))
+                groups.setdefault(task_pattern(str(t.get("name", ""))), []).append(audit_task(t, api.url))
         loose = [{"pattern": pattern, "tasks": found} for pattern, found in groups.items()]
         loose.sort(key=lambda g: (-len(g["tasks"]), g["pattern"]))
         return {"projects": list(projects.values()), "loose": loose, "missing": missing}
@@ -243,7 +243,7 @@ class CvatRemote(CvatMedia, CvatUpload):
         specs = project.attribute_specs()
         body = {
             "name": f"ActiveLabel {project.id} - {project.name}",
-            "labels": [_label_payload(c, specs) for c in project.classes],
+            "labels": [label_payload(c, specs) for c in project.classes],
         }
         return self._info(api, api.request("POST", "/api/projects", json=body))
 
@@ -293,7 +293,7 @@ class CvatRemote(CvatMedia, CvatUpload):
 
         Tracks give one label per frame where the object is visible (see :func:`track_frames`); the polygon
         tracks of one group are one object (see :func:`track_groups`). What
-        cannot be converted is counted per item in ``not_converted`` (see :func:`_not_converted`; tracks
+        cannot be converted is counted per item in ``not_converted`` (see :func:`not_converted_reason`; tracks
         that are not read count once, on their first frame).
 
         Args:
@@ -317,7 +317,7 @@ class CvatRemote(CvatMedia, CvatUpload):
             if task_ids is not None and str(tid) not in task_ids:
                 continue
             meta = api.get(f"/api/tasks/{tid}/data/meta") or {}
-            frames = _meta_frames(meta)
+            frames = meta_frames(meta)
             ann = api.get(f"/api/tasks/{tid}/annotations") or {}
             per_frame: dict[int, list[Label]] = {}
             seen: dict[int, tuple[list[dict[str, Any]], list[Label | None]]] = {}
@@ -327,7 +327,7 @@ class CvatRemote(CvatMedia, CvatUpload):
                 name = names.get(lid)
                 if task is Task.CLASSIFICATION or name is None or not 0 <= f < len(frames):
                     continue
-                why = _not_converted(s, task, parts)
+                why = not_converted_reason(s, task, parts)
                 if why:
                     skipped.setdefault(f, {})[why] = skipped.get(f, {}).get(why, 0) + 1
                 size = int(frames[f]["width"]), int(frames[f]["height"])
@@ -338,13 +338,13 @@ class CvatRemote(CvatMedia, CvatUpload):
             per_frame = {f: join_parts(*pair) for f, pair in seen.items()}
             ids = {n: i for i, n in names.items()}
             tracked: dict[int, tuple[list[dict[str, Any]], list[Label | None]]] = {}
-            readable = [tr for tr in ann.get("tracks") or [] if _trackable(tr, ids)]
+            readable = [tr for tr in ann.get("tracks") or [] if trackable(tr, ids)]
             groups = track_groups(readable)
             for tr in sorted(ann.get("tracks") or [], key=lambda x: int(x.get("id") or 0)):
                 name = names.get(tr.get("label_id"))
                 if task is Task.CLASSIFICATION or name is None:
                     continue
-                if _trackable(tr, ids) is None:  # skeleton tracks, other types: kept, not read
+                if trackable(tr, ids) is None:  # skeleton tracks, other types: kept, not read
                     f = int(tr.get("frame") or 0)
                     skipped.setdefault(f, {})["tracks"] = skipped.get(f, {}).get("tracks", 0) + 1
                     continue
@@ -393,7 +393,7 @@ class CvatRemote(CvatMedia, CvatUpload):
         only the new points), shapes or tags ActiveLabel does not convert are kept, and only objects
         read just before can be deleted, so what someone draws in CVAT meanwhile stays (module
         docstring). Labels with the id of a track of the task go into that track (see
-        :func:`_write_tracks`), which is updated in place; the other tracks are not sent.
+        :func:`write_tracks`), which is updated in place; the other tracks are not sent.
 
         Args:
             settings: Address and login of the CVAT server.
@@ -407,7 +407,7 @@ class CvatRemote(CvatMedia, CvatUpload):
         api = self._api(settings)
         by_task: dict[int, dict[int, list[Label]]] = {}
         for key, labels in updates.items():
-            tid, frame = _split_key(key)
+            tid, frame = split_key(key)
             by_task.setdefault(tid, {})[frame] = labels
         wanted = [lb.label for per in by_task.values() for labels in per.values() for lb in labels]
         ids = self._ensure(api, remote_id, wanted)
@@ -424,12 +424,12 @@ class CvatRemote(CvatMedia, CvatUpload):
                         f"CVAT task {tid} has no frame {frame}: synchronise again.", "sync_remote_changed"
                     )
             ann = api.get(f"/api/tasks/{tid}/annotations") or {}
-            patch = _empty_patch()
+            patch = empty_patch()
             old_tracks = ann.get("tracks") or []
             tracks = copy.deepcopy(old_tracks)
             if project.task is not Task.CLASSIFICATION:
                 used = [int(x.get("group") or 0) for x in [*(ann.get("shapes") or []), *old_tracks]]
-                per = _write_tracks(tracks, per, ids, frames, specs, attrs, max(used, default=0) + 1)
+                per = write_tracks(tracks, per, ids, frames, specs, attrs, max(used, default=0) + 1)
             patch["update"]["tracks"] = [
                 new for new, old in zip(tracks, old_tracks, strict=False) if new != old
             ]
@@ -438,27 +438,27 @@ class CvatRemote(CvatMedia, CvatUpload):
                 size = (int(frames[frame]["width"]), int(frames[frame]["height"]))
                 old_shapes = [s for s in ann.get("shapes") or [] if s.get("frame") == frame]
                 old_tags = [t for t in ann.get("tags") or [] if t.get("frame") == frame]
-                new_shapes, new_tags = _merge_frame(
+                new_shapes, new_tags = merge_frame(
                     old_shapes, old_tags, labels, ids, frame, size, project.task, specs, skeletons, attrs
                 )
-                _add_delta(patch, "shapes", old_shapes, new_shapes)
-                _add_delta(patch, "tags", old_tags, new_tags)
+                add_delta(patch, "shapes", old_shapes, new_shapes)
+                add_delta(patch, "tags", old_tags, new_tags)
             self._send_patch(api, tid, patch, int(ann.get("version") or 0))
 
     @staticmethod
     def _send_patch(
-        api: _Api, tid: int, patch: dict[str, dict[str, list[dict[str, Any]]]], version: int
+        api: Api, tid: int, patch: dict[str, dict[str, list[dict[str, Any]]]], version: int
     ) -> None:
         """Send the changes of a task: one ``PATCH`` per action that has something (delete, update, create).
 
         Args:
             api: The REST client.
             tid: The CVAT task id.
-            patch: The objects to delete, update and create, see :func:`_empty_patch`.
+            patch: The objects to delete, update and create, see :func:`empty_patch`.
             version: The ``version`` of the annotations as read.
         """
         for action in ACTIONS:
-            body = {kind: [_sendable(x) for x in patch[action][kind]] for kind in KINDS}
+            body = {kind: [sendable(x) for x in patch[action][kind]] for kind in KINDS}
             if any(body[kind] for kind in KINDS):
                 api.request(
                     "PATCH",

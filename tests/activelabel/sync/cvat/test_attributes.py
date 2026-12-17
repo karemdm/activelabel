@@ -39,9 +39,9 @@ def test_visibility_of_a_points_shape() -> None:
 
 
 def test_pose_visibility_goes_to_occluded_or_to_the_attribute() -> None:
-    assert cvat_attributes._visibility_attrs(pose(1, 0, 1), 5) == (True, [])
-    assert cvat_attributes._visibility_attrs(pose(2, 0, 2), 5) == (False, [])
-    assert cvat_attributes._visibility_attrs(pose(2, 1, 0), 5) == (False, [{"spec_id": 5, "value": "2,1,0"}])
+    assert cvat_attributes.visibility_attrs(pose(1, 0, 1), 5) == (True, [])
+    assert cvat_attributes.visibility_attrs(pose(2, 0, 2), 5) == (False, [])
+    assert cvat_attributes.visibility_attrs(pose(2, 1, 0), 5) == (False, [{"spec_id": 5, "value": "2,1,0"}])
     (shape,), _ = cvat_shapes.labels_to_cvat([pose(2, 1, 0)], {"cat": 3}, 0, 100, 100, {3: 5})
     back = cvat_shapes.shape_to_label(shape, "cat", 100, 100, 5)
     assert back is not None and [k[2] for k in back.keypoints or []] == [2, 1, 0]
@@ -158,7 +158,7 @@ def test_a_value_changed_on_a_shape_that_did_not_move_is_still_an_update() -> No
     attrs = attr_map()
     old = shape_with((31, "red"), id=4)
     label = Label("cat", bbox=[0.1, 0.1, 0.4, 0.3], attributes={"color": "blue"})
-    shapes, _ = merge._merge_frame(
+    shapes, _ = merge.merge_frame(
         [old], [], [label], {"cat": 3}, 0, (100, 100), Task.DETECTION, None, None, attrs
     )
     assert shapes[0] is not old and shapes[0]["id"] == 4 and shapes[0]["points"] == old["points"]

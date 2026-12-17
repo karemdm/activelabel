@@ -35,7 +35,7 @@ def test_the_visibility_attribute_is_added_only_when_a_pose_needs_it(cvat: FakeC
     (patch,) = [c[2]["json"] for c in cvat.calls if c[0] == "PATCH" and c[1].startswith("/api/projects")]
     assert patch == {
         "labels": [
-            {"id": cvat.label_id(pid, "cat"), "name": "cat", "attributes": [attributes._visibility_spec()]}
+            {"id": cvat.label_id(pid, "cat"), "name": "cat", "attributes": [attributes.visibility_spec()]}
         ]
     }
 

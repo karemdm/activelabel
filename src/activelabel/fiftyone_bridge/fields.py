@@ -32,8 +32,8 @@ LABEL_LIST = {
     Task.SEGMENTATION: ".polylines",
     Task.KEYPOINTS: ".keypoints",
 }
-_WRITE_BATCH = 200  # new samples written per call, so a long dataset reports progress between the calls
-_REPORT_EVERY = 10  # samples between two progress reports while the existing ones are refreshed
+WRITE_BATCH = 200  # new samples written per call, so a long dataset reports progress between the calls
+REPORT_EVERY = 10  # samples between two progress reports while the existing ones are refreshed
 INTERNAL_GROUP = (
     "internal (do not edit)"  # collapsed sidebar group of the fields ActiveLabel keeps for itself
 )
@@ -169,7 +169,7 @@ def truth_values(view: Any, task: Task, fields: dict[str, str]) -> list[Any]:
     return [{t: col[i] for t, col in columns.items() if col[i] is not None} for i in range(count)]
 
 
-def _split(labels: list[Label]) -> tuple[list[Label], list[Label]]:
+def split(labels: list[Label]) -> tuple[list[Label], list[Label]]:
     """The reviewed labels of an image and its pre-annotations, each in their order.
 
     Args:
@@ -181,7 +181,7 @@ def _split(labels: list[Label]) -> tuple[list[Label], list[Label]]:
     return [lb for lb in labels if not is_preannotation(lb)], [lb for lb in labels if is_preannotation(lb)]
 
 
-def _write_truth(sample: fo.Sample, task: Task, labels: list[Label], fields: dict[str, str]) -> None:
+def write_truth(sample: fo.Sample, task: Task, labels: list[Label], fields: dict[str, str]) -> None:
     """Write the project labels of one image into its sample.
 
     Reviewed labels go to ``ground_truth``, pre-annotations to ``predictions``; a regression project writes
@@ -194,7 +194,7 @@ def _write_truth(sample: fo.Sample, task: Task, labels: list[Label], fields: dic
         fields: the float field of each target (regression projects).
     """
     if task is not Task.REGRESSION:
-        reviewed, predicted = _split(labels)
+        reviewed, predicted = split(labels)
         sample[GROUND_TRUTH] = _ground_truth(task, reviewed)
         sample[PREDICTIONS] = _ground_truth(task, predicted)
         return
@@ -221,7 +221,7 @@ def _label_type(task: Task) -> type:
     }[task]
 
 
-def _declare_fields(
+def declare_fields(
     dataset: fo.Dataset,
     task: Task,
     targets: list[str] | None = None,
@@ -456,7 +456,7 @@ def fo_label(task: Task, labels: list[Label]) -> Any:
     return _ground_truth(task, labels)
 
 
-def _label_refs(task: Task, labels: list[Label], value: Any) -> dict[str, str]:
+def label_refs(task: Task, labels: list[Label], value: Any) -> dict[str, str]:
     """Which project label each FiftyOne label of a value just written from ``labels`` shows.
 
     Args:
@@ -478,7 +478,7 @@ def _label_refs(task: Task, labels: list[Label], value: Any) -> dict[str, str]:
     return {str(item.id): label_hash([lb]) for item, lb in zip(items or [], written, strict=False)}
 
 
-def _matching_refs(task: Task, sample: fo.Sample, labels: list[Label]) -> dict[str, str]:
+def matching_refs(task: Task, sample: fo.Sample, labels: list[Label]) -> dict[str, str]:
     """Which project label each FiftyOne label shows, when the project took them from FiftyOne (an apply).
 
     Args:
@@ -503,7 +503,7 @@ def _matching_refs(task: Task, sample: fo.Sample, labels: list[Label]) -> dict[s
 HIDDEN_ATTRIBUTES = frozenset({"attributes", "confidence", "index", "mask_path", MODEL_ATTRIBUTE})
 
 
-def _without_noise(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def without_noise(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The attributes of a generated label schema without :data:`HIDDEN_ATTRIBUTES`.
 
     Args:
@@ -515,7 +515,7 @@ def _without_noise(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [a for a in attributes if a.get("name") not in HIDDEN_ATTRIBUTES]
 
 
-def _closed_and_filled(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def closed_and_filled(attributes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The attributes of a polyline schema with ``closed`` and ``filled`` defaulting to True.
 
     The App gives a polyline it creates the defaults of the label schema over its own
@@ -556,7 +556,7 @@ def attribute_schema(spec: AttributeSpec) -> dict[str, Any]:
     return {"name": spec.name, "type": "str", "component": "text", "default": str(spec.default)}
 
 
-def _with_attributes(attributes: list[dict[str, Any]], specs: list[AttributeSpec]) -> list[dict[str, Any]]:
+def with_attributes(attributes: list[dict[str, Any]], specs: list[AttributeSpec]) -> list[dict[str, Any]]:
     """The attributes of a label schema with the project's attributes as :func:`attribute_schema` gives them.
 
     Args:

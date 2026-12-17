@@ -6,11 +6,11 @@ from typing import Any
 
 from activelabel.annotations.geometry import enclosing_box
 from activelabel.labels.model import MISSING_CORNER, Label, clamp01
-from activelabel.sync.cvat.attributes import AttributeMap, _visibility_attrs, read_attributes, visibility_of
+from activelabel.sync.cvat.attributes import AttributeMap, read_attributes, visibility_attrs, visibility_of
 
 
 # -- conversions ---------------------------------------------------------------------------------
-def _box(xs: list[float], ys: list[float]) -> list[float]:
+def bounding_box(xs: list[float], ys: list[float]) -> list[float]:
     """The bounding box of a set of points.
 
     Args:
@@ -24,7 +24,7 @@ def _box(xs: list[float], ys: list[float]) -> list[float]:
     return [x0, y0, max(xs) - x0, max(ys) - y0]
 
 
-def _seen_points(shape: dict[str, Any]) -> list[float]:
+def seen_points(shape: dict[str, Any]) -> list[float]:
     """The pixel points of a shape as the project sees them.
 
     A turned rectangle gives its enclosing box; a skeleton its labeled points.
@@ -36,7 +36,7 @@ def _seen_points(shape: dict[str, Any]) -> list[float]:
         Flat ``[x0, y0, x1, y1, ...]`` in pixels.
     """
     if shape.get("type") == "skeleton":
-        return [c for x, y, v in _elements(shape).values() if v > 0 for c in (x, y)]
+        return [c for x, y, v in skeleton_elements(shape).values() if v > 0 for c in (x, y)]
     pts = [float(p) for p in shape.get("points") or []]
     if shape.get("type") == "rectangle" and len(pts) >= 4 and shape.get("rotation"):
         return enclosing_box(pts, float(shape["rotation"]))
@@ -60,7 +60,7 @@ def skeleton_parts(rows: list[dict[str, Any]]) -> dict[int, list[int]]:
     return out
 
 
-def _elements(shape: dict[str, Any]) -> dict[int, tuple[float, float, float]]:
+def skeleton_elements(shape: dict[str, Any]) -> dict[int, tuple[float, float, float]]:
     """The points of a skeleton shape by sublabel: ``(x, y, visibility)`` in pixels.
 
     Args:
@@ -165,7 +165,7 @@ def _shape_geometry(
     """
     if shape.get("type") == "skeleton":
         return _skeleton_to_label(shape, name, w, h, parts or [])
-    kind, pts = shape.get("type"), _seen_points(shape)
+    kind, pts = shape.get("type"), seen_points(shape)
     w, h = max(w, 1), max(h, 1)
     xs = [clamp01(x / w) for x in pts[0::2]]
     ys = [clamp01(y / h) for y in pts[1::2]]
@@ -174,7 +174,9 @@ def _shape_geometry(
         y0, y1 = sorted(ys[:2])
         return Label(name, bbox=[x0, y0, x1 - x0, y1 - y0])
     if kind == "polygon" and len(pts) >= 6:
-        return Label(name, bbox=_box(xs, ys), polygons=[[[x, y] for x, y in zip(xs, ys, strict=True)]])
+        return Label(
+            name, bbox=bounding_box(xs, ys), polygons=[[[x, y] for x, y in zip(xs, ys, strict=True)]]
+        )
     if kind == "points" and len(pts) >= 2:
         vis = visibility_of(shape, len(xs), spec)
         kps = [
@@ -182,7 +184,7 @@ def _shape_geometry(
             for px, py, x, y, v in zip(pts[0::2], pts[1::2], xs, ys, vis, strict=True)
         ]
         seen = [k for k in kps if k[2]]
-        box = _box([k[0] for k in seen], [k[1] for k in seen]) if seen else [0.0, 0.0, 0.0, 0.0]
+        box = bounding_box([k[0] for k in seen], [k[1] for k in seen]) if seen else [0.0, 0.0, 0.0, 0.0]
         return Label(name, bbox=box, keypoints=kps)
     return None
 
@@ -231,7 +233,7 @@ def _skeleton_to_label(shape: dict[str, Any], name: str, w: int, h: int, parts: 
     Returns:
         The pose (a box around its labeled points), or None when the skeleton has no part.
     """
-    found = _elements(shape)
+    found = skeleton_elements(shape)
     if not parts or not found:
         return None
     w, h = max(w, 1), max(h, 1)
@@ -240,7 +242,7 @@ def _skeleton_to_label(shape: dict[str, Any], name: str, w: int, h: int, parts: 
         x, y, v = found.get(sub, (0.0, 0.0, 0.0))
         kps.append([clamp01(x / w), clamp01(y / h), v] if v > 0 else [0.0, 0.0, 0.0])
     seen = [k for k in kps if k[2]]
-    box = _box([k[0] for k in seen], [k[1] for k in seen]) if seen else [0.0, 0.0, 0.0, 0.0]
+    box = bounding_box([k[0] for k in seen], [k[1] for k in seen]) if seen else [0.0, 0.0, 0.0, 0.0]
     return Label(name, bbox=box, keypoints=kps)
 
 
@@ -302,7 +304,7 @@ def class_aliases(ids: dict[str, int]) -> dict[int, int]:
     return {lid: first[name.casefold()] for name, lid in ids.items()}
 
 
-def _same_class(a: Any, b: Any, aliases: dict[int, int] | None) -> bool:
+def same_class(a: Any, b: Any, aliases: dict[int, int] | None) -> bool:
     """Whether two CVAT label ids are the same class (see :func:`class_aliases`).
 
     Args:
@@ -341,7 +343,7 @@ def labels_to_cvat(
         w: Width of the frame in pixels.
         h: Height of the frame in pixels.
         specs: Id of the :data:`VISIBILITY` attribute of each CVAT label that has one (poses that mix
-            visibilities 1 and 2 need it, see :func:`_visibility_attrs`).
+            visibilities 1 and 2 need it, see :func:`visibility_attrs`).
         skeletons: The sublabels of each skeleton label (:func:`skeleton_parts`): a pose of such a class
             is written as a skeleton.
         first_group: The ``group`` of the first multi-part object of the frame (the next ones follow);
@@ -377,7 +379,7 @@ def labels_to_cvat(
             for kp in lb.keypoints:
                 missing = len(kp) > 2 and kp[2] <= 0
                 flat += list(MISSING_CORNER) if missing else [kp[0] * w, kp[1] * h]
-            occluded, attributes = _visibility_attrs(lb, (specs or {}).get(lid))
+            occluded, attributes = visibility_attrs(lb, (specs or {}).get(lid))
             shapes.append(
                 {
                     **_shape_payload("points", frame, lid, flat),

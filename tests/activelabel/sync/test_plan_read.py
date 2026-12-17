@@ -16,7 +16,7 @@ TASKS = [
 
 
 def request(scope="project", remote_tasks=None):
-    return plan_read._Request(scope, 1, 2, "both", remote_tasks=remote_tasks)
+    return plan_read.Request(scope, 1, 2, "both", remote_tasks=remote_tasks)
 
 
 def test_the_remote_project_is_named_after_the_project():
@@ -24,12 +24,12 @@ def test_the_remote_project_is_named_after_the_project():
 
 
 def test_the_scope_gives_its_tasks_and_images():
-    assert plan_read._scope(TASKS, "project", None, None) == (TASKS, ["a", "b", "c", "d"])
-    assert plan_read._scope(TASKS, "task", 2, None) == ([TASKS[1]], ["d"])
-    assert plan_read._scope(TASKS, "job", 1, 2) == ([TASKS[0]], ["c"])
+    assert plan_read.scope_tasks(TASKS, "project", None, None) == (TASKS, ["a", "b", "c", "d"])
+    assert plan_read.scope_tasks(TASKS, "task", 2, None) == ([TASKS[1]], ["d"])
+    assert plan_read.scope_tasks(TASKS, "job", 1, 2) == ([TASKS[0]], ["c"])
     for scope, task, job in (("nope", None, None), ("task", 9, None), ("job", 1, 9)):
         with pytest.raises(SyncError):
-            plan_read._scope(TASKS, scope, task, job)
+            plan_read.scope_tasks(TASKS, scope, task, job)
 
 
 def test_the_task_mapping_comes_from_the_link_or_the_keys_of_its_images():

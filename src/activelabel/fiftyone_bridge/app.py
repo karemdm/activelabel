@@ -16,11 +16,11 @@ from activelabel.fiftyone_bridge.fields import (
     INTERNAL_FIELDS,
     INTERNAL_GROUP,
     LABEL_FIELDS,
-    _closed_and_filled,
-    _with_attributes,
-    _without_noise,
+    closed_and_filled,
+    with_attributes,
+    without_noise,
 )
-from activelabel.fiftyone_bridge.views import _slug, resolve_view, task_view, task_view_name
+from activelabel.fiftyone_bridge.views import resolve_view, task_view, task_view_name, view_slug
 from activelabel.fiftyone_bridge.workspace import save_workspace
 from activelabel.labels.tasks import Task
 from activelabel.workspace.projects import Project
@@ -66,10 +66,10 @@ def enable_editing(dataset: fo.Dataset, project: Project) -> bool:
             schema = dict(dataset.generate_label_schemas(name, scan_samples=False))
             if project.classes:
                 schema.update(classes=list(project.classes), component="dropdown")
-            schema["attributes"] = _without_noise(schema.get("attributes", []))
+            schema["attributes"] = without_noise(schema.get("attributes", []))
             if project.task is Task.SEGMENTATION:
-                schema["attributes"] = _closed_and_filled(schema.get("attributes", []))
-            schema["attributes"] = _with_attributes(schema["attributes"], project.attribute_specs())
+                schema["attributes"] = closed_and_filled(schema.get("attributes", []))
+            schema["attributes"] = with_attributes(schema["attributes"], project.attribute_specs())
             dataset.update_label_schema(name, schema)
         missing = [name for name in LABEL_FIELDS if name not in dataset.active_label_schemas]
         if missing:
@@ -128,7 +128,7 @@ def app_url(dataset: fo.Dataset, view: str | None, port: int) -> str:
         The URL (on ``http://localhost:<port>``).
     """
     url = f"http://localhost:{port}/datasets/{dataset.name}"
-    return f"{url}?view={_slug(dataset, view)}" if view else url
+    return f"{url}?view={view_slug(dataset, view)}" if view else url
 
 
 def with_sample(url: str, sample_id: str) -> str:

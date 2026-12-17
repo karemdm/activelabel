@@ -13,12 +13,12 @@ from activelabel.sync.contract import ToolError
 from activelabel.sync.cvat.attributes import AttributeMap, attribute_spec, visibility_of
 from activelabel.sync.cvat.shapes import (
     ELEMENT_FIELDS,
-    _elements,
-    _same_class,
-    _seen_points,
     class_aliases,
     labels_to_cvat,
+    same_class,
+    seen_points,
     shape_to_label,
+    skeleton_elements,
 )
 from activelabel.sync.cvat.tracks import TRACKABLE
 
@@ -54,7 +54,7 @@ def _same_shape(
         must also have the same visibility (:func:`visibility_of`), skeletons the same parts, and with
         ``attrs`` the values of the project attributes must be the same (:meth:`AttributeMap.differs`).
     """
-    if old.get("type") != new.get("type") or not _same_class(
+    if old.get("type") != new.get("type") or not same_class(
         old.get("label_id"), new.get("label_id"), aliases
     ):
         return False
@@ -64,7 +64,7 @@ def _same_shape(
         return False
     sides = (max(w, 1), max(h, 1))
     if old.get("type") == "skeleton":
-        ea, eb = _elements(old), _elements(new)
+        ea, eb = skeleton_elements(old), skeleton_elements(new)
         return set(ea) == set(eb) and all(
             ea[k][2] == eb[k][2]
             and (
@@ -73,7 +73,7 @@ def _same_shape(
             )
             for k in ea
         )
-    a, b = _seen_points(old), [float(v) for v in new.get("points") or []]
+    a, b = seen_points(old), [float(v) for v in new.get("points") or []]
     if len(a) != len(b):
         return False
     if not all(abs(p - q) / sides[i % 2] <= SAME_SHAPE for i, (p, q) in enumerate(zip(a, b, strict=True))):
@@ -110,11 +110,11 @@ def _overlap(old: dict[str, Any], new: dict[str, Any], aliases: dict[int, int] |
     Returns:
         The IoU, from 0 to 1.
     """
-    if old.get("type") != new.get("type") or not _same_class(
+    if old.get("type") != new.get("type") or not same_class(
         old.get("label_id"), new.get("label_id"), aliases
     ):
         return 0.0
-    a, b = _seen_points(old), _seen_points(new)
+    a, b = seen_points(old), seen_points(new)
     if len(a) < 2 or len(b) < 2:
         return 0.0
     ax0, ay0, ax1, ay1 = _extent(a)
@@ -194,7 +194,7 @@ def _moved(
         }
     if old.get("type") != "rectangle" or not old.get("rotation"):
         return {**old, "points": new["points"]}
-    seen, box = _seen_points(old), [float(v) for v in new["points"]]
+    seen, box = seen_points(old), [float(v) for v in new["points"]]
     same_w = abs((seen[2] - seen[0]) - (box[2] - box[0])) / max(w, 1) <= SAME_SHAPE
     same_h = abs((seen[3] - seen[1]) - (box[3] - box[1])) / max(h, 1) <= SAME_SHAPE
     if not (same_w and same_h):
@@ -267,7 +267,7 @@ def _group_parts(shapes: list[dict[str, Any]], members: dict[int, list[int]]) ->
                 shapes[i] = {**shapes[i], "group": target}
 
 
-def _merge_frame(
+def merge_frame(
     old_shapes: list[dict[str, Any]],
     old_tags: list[dict[str, Any]],
     labels: list[Label],
@@ -355,12 +355,12 @@ def _merge_frame(
                 (
                     i
                     for i, o in enumerate(old_known)
-                    if _same_class(o.get("label_id"), tag["label_id"], aliases)
+                    if same_class(o.get("label_id"), tag["label_id"], aliases)
                 ),
                 None,
             )
             kept_tags.append(_updated_tag(old_known.pop(match), tag, attrs) if match is not None else tag)
-        elif not any(_same_class(o.get("label_id"), tag["label_id"], aliases) for o in kept_tags):
+        elif not any(same_class(o.get("label_id"), tag["label_id"], aliases) for o in kept_tags):
             kept_tags.append(tag)
     return kept_shapes, kept_tags
 
@@ -386,7 +386,7 @@ def _updated_tag(old: dict[str, Any], new: dict[str, Any], attrs: AttributeMap |
     return {**old, "attributes": merged}
 
 
-def _empty_patch() -> dict[str, dict[str, list[dict[str, Any]]]]:
+def empty_patch() -> dict[str, dict[str, list[dict[str, Any]]]]:
     """An empty set of changes: ``{action: {kind: []}}`` for every action and kind.
 
     Returns:
@@ -395,7 +395,7 @@ def _empty_patch() -> dict[str, dict[str, list[dict[str, Any]]]]:
     return {action: {kind: [] for kind in KINDS} for action in ACTIONS}
 
 
-def _add_delta(
+def add_delta(
     patch: dict[str, dict[str, list[dict[str, Any]]]],
     kind: str,
     old: list[dict[str, Any]],
@@ -408,7 +408,7 @@ def _add_delta(
     are deleted: only objects that were read (``old``) can be deleted.
 
     Args:
-        patch: The changes, see :func:`_empty_patch`; changed in place.
+        patch: The changes, see :func:`empty_patch`; changed in place.
         kind: ``tags``, ``shapes`` or ``tracks``.
         old: The objects CVAT has (as read).
         new: The objects after the write.
@@ -429,7 +429,7 @@ def _add_delta(
             patch["delete"][kind].append(o)
 
 
-def _not_converted(shape: dict[str, Any], task: Task, parts: dict[int, list[int]]) -> str | None:
+def not_converted_reason(shape: dict[str, Any], task: Task, parts: dict[int, list[int]]) -> str | None:
     """Why a CVAT shape does not reach the project as it is, as a key of :attr:`RemoteItem.not_converted`.
 
     Args:
@@ -450,7 +450,7 @@ def _not_converted(shape: dict[str, Any], task: Task, parts: dict[int, list[int]
     return "rotated_rectangle" if kind == "rectangle" and shape.get("rotation") else None
 
 
-def _sendable(item: dict[str, Any]) -> dict[str, Any]:
+def sendable(item: dict[str, Any]) -> dict[str, Any]:
     """An annotation object as it is sent back: the parts of a skeleton keep only their own fields.
 
     Args:
@@ -468,7 +468,7 @@ def _sendable(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _audit_task(task: dict[str, Any], base_url: str) -> dict[str, Any]:
+def audit_task(task: dict[str, Any], base_url: str) -> dict[str, Any]:
     """One CVAT task as the audit lists it: id, name, number of images and its address on the server.
 
     Args:
@@ -486,7 +486,7 @@ def _audit_task(task: dict[str, Any], base_url: str) -> dict[str, Any]:
     }
 
 
-def _split_key(key: str) -> tuple[int, int]:
+def split_key(key: str) -> tuple[int, int]:
     """Split an item key ``"<task_id>:<frame>"``.
 
     Args:
@@ -504,7 +504,7 @@ def _split_key(key: str) -> tuple[int, int]:
     return int(task), int(frame)
 
 
-def _label_payload(name: str, specs: list[AttributeSpec] | None = None) -> dict[str, Any]:
+def label_payload(name: str, specs: list[AttributeSpec] | None = None) -> dict[str, Any]:
     """A CVAT label of type ``any`` with the attributes of the project that apply to its class.
 
     Args:

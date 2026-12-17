@@ -11,7 +11,15 @@ from activelabel.images.manifest import ImageRecord
 from activelabel.jobs.jobs import check_cancelled
 from activelabel.labels.model import Label
 from activelabel.sync.contract import ToolError, ToolSettings
-from activelabel.sync.cvat.api import BATCH, MAX_POLLS, POLL_INTERVAL, UPLOAD_TIMEOUT, _Api, _sleep, log
+from activelabel.sync.cvat.api import (
+    BATCH,
+    MAX_POLLS,
+    POLL_INTERVAL,
+    UPLOAD_TIMEOUT,
+    Api,
+    log,
+    wait_between_checks,
+)
 from activelabel.sync.cvat.attributes import AttributeMap
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.cvat.remote_base import CvatBase
@@ -91,7 +99,7 @@ class CvatUpload(CvatBase):
 
     def _create_task(
         self,
-        api: _Api,
+        api: Api,
         rid: str,
         name: str,
         job_size: int | None,
@@ -131,7 +139,7 @@ class CvatUpload(CvatBase):
             raise
 
     @staticmethod
-    def _discard_task(api: _Api, tid: Any) -> None:
+    def _discard_task(api: Api, tid: Any) -> None:
         """Delete a task whose creation failed half way (best effort: the original error is what matters).
 
         Args:
@@ -145,7 +153,7 @@ class CvatUpload(CvatBase):
 
     def _populate_task(
         self,
-        api: _Api,
+        api: Api,
         tid: Any,
         job_size: int | None,
         batch: list[tuple[ImageRecord, Path, list[Label]]],
@@ -240,7 +248,7 @@ class CvatUpload(CvatBase):
 
     def _fill_from_video(
         self,
-        api: _Api,
+        api: Api,
         tid: Any,
         video: tuple[Path, dict[str, Any]],
         job_size: int | None,
@@ -323,7 +331,7 @@ class CvatUpload(CvatBase):
         return str(tid), keys
 
     @staticmethod
-    def _wait_ready(api: _Api, tid: Any, rq_id: str | None) -> None:
+    def _wait_ready(api: Api, tid: Any, rq_id: str | None) -> None:
         """Poll until CVAT has processed the uploaded data (``/api/requests`` or the task status).
 
         Args:
@@ -365,7 +373,7 @@ class CvatUpload(CvatBase):
                 )
             if done:
                 return
-            _sleep(POLL_INTERVAL)
+            wait_between_checks(POLL_INTERVAL)
         raise ToolError(
             "CVAT took too long to process the uploaded images: try again later.", "cvat_processing_timeout"
         )

@@ -16,9 +16,9 @@ from activelabel.sync.cvat.api import (
     MAX_POLLS,
     POLL_INTERVAL,
     UPLOAD_TIMEOUT,
-    _Api,
-    _meta_selection,
-    _sleep,
+    Api,
+    meta_selection,
+    wait_between_checks,
 )
 from activelabel.sync.cvat.remote_base import CvatBase
 
@@ -81,7 +81,7 @@ class CvatMedia(CvatBase):
         frames = list(meta.get("frames") or [])
         if len(frames) != 1 or int(meta.get("size") or 0) <= 1:
             return None
-        start, stop, step = _meta_selection(meta)
+        start, stop, step = meta_selection(meta)
         answer = api.request("POST", f"/api/tasks/{task_id}/backup/export", timeout=UPLOAD_TIMEOUT)
         rq_id = str((answer or {}).get("rq_id") or "") if isinstance(answer, dict) else ""
         if not rq_id:
@@ -99,7 +99,7 @@ class CvatMedia(CvatBase):
             if state == "finished":
                 url = str(data.get("result_url") or "")
                 break
-            _sleep(POLL_INTERVAL)
+            wait_between_checks(POLL_INTERVAL)
         if not url:
             raise ToolError("CVAT did not finish the task backup in time.", "cvat_backup_timeout")
         if url.startswith("/"):
@@ -113,7 +113,7 @@ class CvatMedia(CvatBase):
             archive.unlink(missing_ok=True)
 
     @staticmethod
-    def _download_to(api: _Api, url: str, dest: Path, what: str) -> None:
+    def _download_to(api: Api, url: str, dest: Path, what: str) -> None:
         """Stream a CVAT download to ``dest`` in chunks, so that a large file never sits whole in memory.
 
         The caller removes a partial ``dest`` when this raises.

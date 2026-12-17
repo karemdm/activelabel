@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from activelabel.core.storage import read_json
-from activelabel.sync.constants import _PLAN_ID, KEEP_PLANS
+from activelabel.sync.constants import KEEP_PLANS, PLAN_ID
 
 
 def plans_dir(project_dir: Path) -> Path:
@@ -31,7 +31,7 @@ def plan_file(project_dir: Path, plan_id: str) -> Path | None:
     Returns:
         The plan file, or None when the id is malformed.
     """
-    return plans_dir(project_dir) / f"{plan_id}.json" if _PLAN_ID.match(plan_id) else None
+    return plans_dir(project_dir) / f"{plan_id}.json" if PLAN_ID.match(plan_id) else None
 
 
 def load_plan(project_dir: Path, plan_id: str) -> dict[str, Any] | None:
@@ -66,7 +66,7 @@ def discard_plan(project_dir: Path, plan_id: str) -> bool:
     return True
 
 
-def _prune(project_dir: Path) -> None:
+def prune(project_dir: Path) -> None:
     """Delete the oldest saved plans, keeping the last ``KEEP_PLANS``.
 
     Args:

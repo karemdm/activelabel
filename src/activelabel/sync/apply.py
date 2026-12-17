@@ -9,24 +9,24 @@ from activelabel.jobs.jobs import Progress
 from activelabel.labels.model import Label
 from activelabel.sync import diff as diffing
 from activelabel.sync.apply_steps import (
-    _action_counts,
-    _add_and_push,
-    _check_plan_holds,
-    _create_tasks,
-    _final_actions,
-    _follow_class_renames,
-    _ids_of,
-    _import_new_tasks,
-    _kept_link,
-    _new_base,
-    _pulled_labels,
-    _remove_and_restore,
-    _Run,
-    _save_link,
-    _saved_plan,
-    _update_here,
+    Run,
+    action_counts,
+    add_and_push,
+    check_plan_holds,
+    create_tasks,
+    final_actions,
+    follow_class_renames,
+    ids_of,
+    import_new_tasks,
+    kept_link,
+    new_base,
+    pulled_labels,
+    remove_and_restore,
+    saved_plan,
+    update_here,
+    write_link,
 )
-from activelabel.sync.compare import _theirs
+from activelabel.sync.compare import their_labels
 from activelabel.sync.constants import (
     ADD,
     GONE,
@@ -40,11 +40,11 @@ from activelabel.sync.constants import (
 )
 from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
-from activelabel.sync.plan import _info_obj
+from activelabel.sync.plan import info_obj
 from activelabel.sync.plan_files import discard_plan
 from activelabel.sync.remote import RemoteProject
-from activelabel.sync.remote_import import _key_frame, _key_task
-from activelabel.sync.renames import _apply_project_rename, _apply_renames
+from activelabel.sync.remote_import import key_frame, key_task
+from activelabel.sync.renames import apply_project_rename, apply_renames
 from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import TaskStore
 
@@ -94,34 +94,34 @@ def apply_plan(
         SyncError: unknown plan or invalid choices.
     """
     project_dir = store.dir(project_id)
-    plan = _saved_plan(project_dir, plan_id, tool)
-    final_action, conflicts_left = _final_actions(plan, resolutions, default, delete_tasks)
-    run = _Run(store, project_id, tool, settings, remote, plan, final_action)
+    plan = saved_plan(project_dir, plan_id, tool)
+    final_action, conflicts_left = final_actions(plan, resolutions, default, delete_tasks)
+    run = Run(store, project_id, tool, settings, remote, plan, final_action)
     decisions = run.decisions
     rid = str(plan["remote"]["id"])
     to_create = bool(plan.get("create")) and not rid
     progress.update(message=f"Reading {tool}")
-    _check_plan_holds(run, rid, to_create)
+    check_plan_holds(run, rid, to_create)
     dropping = _safe_drops(remote, settings, plan, decisions, final_action, delete_tasks, run.warnings)
 
-    renames = [] if to_create else _follow_class_renames(run, rid)
-    pull_ids = _ids_of(final_action, PULL, RESTORE_LOCAL)
-    new_labels = _pulled_labels(run, pull_ids)
+    renames = [] if to_create else follow_class_renames(run, rid)
+    pull_ids = ids_of(final_action, PULL, RESTORE_LOCAL)
+    new_labels = pulled_labels(run, pull_ids)
     found = diffing.diff(project_dir, pull_ids, new_labels, run.project) if pull_ids else {}
 
     progress.update(message=f"Writing to {tool}")
-    info = remote.create(settings, run.project) if to_create else _info_obj(plan["remote"])
+    info = remote.create(settings, run.project) if to_create else info_obj(plan["remote"])
     rid = info.id if to_create else rid
-    kept, items, tmap = _kept_link(run, rid)
-    push_ids = _ids_of(final_action, PUSH, RESTORE_REMOTE)
-    if push_ids or _ids_of(final_action, ADD) or plan.get("tasks_create"):
+    kept, items, tmap = kept_link(run, rid)
+    push_ids = ids_of(final_action, PUSH, RESTORE_REMOTE)
+    if push_ids or ids_of(final_action, ADD) or plan.get("tasks_create"):
         remote.ensure_classes(settings, rid, [*run.project.classes, *found.get("unknown_classes", [])])
-    sent = _create_tasks(run, rid, items, tmap, progress)
-    sent.new_keys = _add_and_push(run, rid, push_ids, sent)
-    deleted_tasks = _remove_and_restore(run, dropping, tmap)
+    sent = create_tasks(run, rid, items, tmap, progress)
+    sent.new_keys = add_and_push(run, rid, push_ids, sent)
+    deleted_tasks = remove_and_restore(run, dropping, tmap)
 
-    renamed_tasks = _apply_renames(TaskStore(project_dir), remote, settings, plan, tmap, run.warnings)
-    recorded_name, renamed_project = _apply_project_rename(
+    renamed_tasks = apply_renames(TaskStore(project_dir), remote, settings, plan, tmap, run.warnings)
+    recorded_name, renamed_project = apply_project_rename(
         store, project_id, remote, settings, plan, rid, run.warnings
     )
     # the names were not compared, or are still to settle: the old local name is kept
@@ -138,16 +138,16 @@ def apply_plan(
         pull_ids = [*pull_ids, *[i for i in refreshed if i not in pull_ids]]
 
     progress.update(message="Updating the project")
-    counts, removed_here, restored_here = _update_here(run, pull_ids, new_labels)
-    imported = _import_new_tasks(run, rid, items, tmap, progress)
+    counts, removed_here, restored_here = update_here(run, pull_ids, new_labels)
+    imported = import_new_tasks(run, rid, items, tmap, progress)
 
-    items, dropping = _new_base(run, items, tmap, sent.new_keys, refreshed, dropping, delete_tasks)
+    items, dropping = new_base(run, items, tmap, sent.new_keys, refreshed, dropping, delete_tasks)
     if dropping:  # images of tasks gone on both sides, or left in the tool: nothing here to link
-        items = {i: e for i, e in items.items() if _key_task(str(e.get("key", ""))) not in dropping}
-    _save_link(run, info, rid, kept, items, tmap, recorded_name, names_open)
+        items = {i: e for i, e in items.items() if key_task(str(e.get("key", ""))) not in dropping}
+    write_link(run, info, rid, kept, items, tmap, recorded_name, names_open)
     discard_plan(project_dir, plan_id)
     return {
-        **_action_counts(final_action),
+        **action_counts(final_action),
         "added": len(sent.new_keys),
         "images_new": sent.images,
         "labels_new": sent.labels,
@@ -204,7 +204,7 @@ def _safe_drops(
     drop: set[str] = set()
     for spec in plan.get("tasks_delete") or []:
         rt = str(spec["remote_task"])
-        mine = [i for i, d in decisions.items() if d["key"] and _key_task(d["key"]) == rt]
+        mine = [i for i, d in decisions.items() if d["key"] and key_task(d["key"]) == rt]
         if any(final_action.get(i) not in (REMOVE_REMOTE, SAME, GONE) for i in mine):
             name = spec.get("name") or rt
             warnings.append(
@@ -216,7 +216,7 @@ def _safe_drops(
         except RemoteNotFound:
             drop.add(rt)  # already gone: nothing to check
             continue
-        known = {_key_frame(decisions[i]["key"]) for i in mine}
+        known = {key_frame(decisions[i]["key"]) for i in mine}
         extra = [f for f, (_, deleted) in enumerate(frames) if not deleted and f not in known]
         if extra:
             raise RemoteChanged(
@@ -265,7 +265,7 @@ def _refresh_tracked(
     """
     if not push_ids:
         return {}
-    touched = sorted({_key_task(decisions[i]["key"]) for i in push_ids if decisions[i].get("key")})
+    touched = sorted({key_task(decisions[i]["key"]) for i in push_ids if decisions[i].get("key")})
     if not touched:
         return {}
     fresh = {it.key: it for it in remote.items(settings, rid, project.task, touched)}
@@ -273,7 +273,7 @@ def _refresh_tracked(
     out: dict[str, list[Label]] = {}
     for image_id, entry in items.items():
         key = str((entry or {}).get("key", ""))
-        if _key_task(key) not in touched or image_id in pull_ids or entry.get("removed"):
+        if key_task(key) not in touched or image_id in pull_ids or entry.get("removed"):
             continue
         if final_action.get(image_id) not in (None, PUSH, SAME, RESTORE_REMOTE):
             continue
@@ -281,7 +281,7 @@ def _refresh_tracked(
         if item is None:
             continue
         mine = local.get(image_id, [])
-        theirs = _theirs(project, item.labels, mine, links.base_labels(entry))
+        theirs = their_labels(project, item.labels, mine, links.base_labels(entry))
         if not any(lb.track is not None for lb in [*mine, *theirs]):
             continue
         unchanged_here = image_id in pushed or links.same_labels(mine, links.base_labels(entry) or [])

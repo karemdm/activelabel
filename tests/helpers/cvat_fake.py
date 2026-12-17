@@ -713,7 +713,7 @@ class FakeCvatServer:
             This server.
         """
         monkeypatch.setattr(requests, "Session", lambda: self)
-        monkeypatch.setattr(cvat_api, "_sleep", lambda seconds: None)
+        monkeypatch.setattr(cvat_api, "wait_between_checks", lambda seconds: None)
         return self
 
     def get(self, url: str, **kw: Any) -> Response:

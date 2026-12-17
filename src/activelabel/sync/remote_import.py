@@ -27,7 +27,7 @@ from activelabel.workspace.projects import Project, ProjectStore
 from activelabel.workspace.tasks_store import ImageTask, TaskStore
 
 
-def _clean(project: Project, labels: list[Label]) -> list[Label]:
+def clean_project_labels(project: Project, labels: list[Label]) -> list[Label]:
     """Labels cleaned like any pulled labels (classes and geometry of the project).
 
     Args:
@@ -40,7 +40,7 @@ def _clean(project: Project, labels: list[Label]) -> list[Label]:
     return diffing.clean_labels(project, labels)[0]
 
 
-def _key_task(key: str) -> str:
+def key_task(key: str) -> str:
     """Remote task of an item key (``"<task>:<frame>"`` in CVAT).
 
     Args:
@@ -52,7 +52,7 @@ def _key_task(key: str) -> str:
     return str(key).partition(":")[0]
 
 
-def _key_frame(key: str) -> int:
+def key_frame(key: str) -> int:
     """Frame number of an item key (``"<task>:<frame>"`` in CVAT).
 
     Args:
@@ -64,7 +64,7 @@ def _key_frame(key: str) -> int:
     return int(str(key).partition(":")[2] or 0)
 
 
-def _video_of(project_dir: Path, task: ImageTask) -> tuple[Path, dict[str, Any]] | None:
+def video_of(project_dir: Path, task: ImageTask) -> tuple[Path, dict[str, Any]] | None:
     """The original video and selection of a task made from a video (None for an image task).
 
     Args:
@@ -87,7 +87,7 @@ def _video_of(project_dir: Path, task: ImageTask) -> tuple[Path, dict[str, Any]]
     return (path, {**source, "name": info.name}) if path.exists() else None
 
 
-def _new_task_items(
+def new_task_items(
     remote: RemoteProject, settings: ToolSettings, project: Project, rt: str, items: list[RemoteItem]
 ) -> list[dict[str, Any]]:
     """Frames of a task added in the tool, in order, deleted ones included (flagged ``deleted``).
@@ -106,19 +106,23 @@ def _new_task_items(
         ``{key, name, labels, deleted?}`` of every frame of the task, in frame order.
     """
     out: list[dict[str, Any]] = [
-        {"key": it.key, "name": it.file_name, "labels": [lb.as_dict() for lb in _clean(project, it.labels)]}
+        {
+            "key": it.key,
+            "name": it.file_name,
+            "labels": [lb.as_dict() for lb in clean_project_labels(project, it.labels)],
+        }
         for it in items
-        if _key_task(it.key) == rt
+        if key_task(it.key) == rt
     ]
     present = {x["key"] for x in out}
     for frame, (name, deleted) in enumerate(remote.frames(settings, rt)):
         key = f"{rt}:{frame}"
         if deleted and key not in present:
             out.append({"key": key, "name": name, "labels": [], "deleted": True})
-    return sorted(out, key=lambda x: _key_frame(x["key"]))
+    return sorted(out, key=lambda x: key_frame(x["key"]))
 
 
-def _import_remote_task(
+def import_remote_task(
     store: ProjectStore,
     project_id: int,
     tool: str,
@@ -147,7 +151,7 @@ def _import_remote_task(
         settings: login of the tool.
         remote: the tool's remote adapter.
         spec: the planned task (``remote_task``, ``name``, ``job_size``).
-        new_items: the frames of the remote task (see :func:`_new_task_items`).
+        new_items: the frames of the remote task (see :func:`new_task_items`).
         items: the ``items`` of the link; receives the entries of the imported images.
         tmap: the ``tasks`` of the link; receives the new local task.
         remote_jobs: ``{job number: remote job id}`` of the task.
@@ -162,13 +166,13 @@ def _import_remote_task(
     project_dir = store.dir(project_id)
     manifest = Manifest(project_dir)
     tstore = TaskStore(project_dir)
-    ordered = sorted(new_items, key=lambda x: _key_frame(x["key"]))
+    ordered = sorted(new_items, key=lambda x: key_frame(x["key"]))
     if not ordered:
         return 0
     files: list[tuple[str, io.BytesIO]] = []
     for x in ordered:
         files.append(
-            (str(x["name"]), io.BytesIO(remote.frame(settings, spec["remote_task"], _key_frame(x["key"]))))
+            (str(x["name"]), io.BytesIO(remote.frame(settings, spec["remote_task"], key_frame(x["key"]))))
         )
         if on_frame is not None:
             on_frame()
@@ -319,7 +323,7 @@ def _attach_video(
         x = placed.get(image_id)
         if x is None:
             continue
-        index = start + _key_frame(x["key"]) * step
+        index = start + key_frame(x["key"]) * step
         changes[image_id] = {"video": info.id, "frame": index, "time": index / info.fps}
     manifest.update(changes)
     tstore.set_source(
@@ -361,7 +365,7 @@ def link_from_items(
     keep = old is not None and str(old["remote_id"]) == str(info.id)
     entries: dict[str, dict[str, Any]] = dict(old["items"]) if old and keep else {}
     for image_id, item in pairs.items():
-        entries[image_id] = links.base_entry(item.key, _clean(project, item.labels))
+        entries[image_id] = links.base_entry(item.key, clean_project_labels(project, item.labels))
     record = links.new_link(info.url, info.id, info.name, entries)
     record["local_name"] = (old or {}).get("local_name", project.name) if keep else project.name
     if old and keep:

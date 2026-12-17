@@ -19,7 +19,7 @@ from activelabel.labels.model import Label
 VISIBILITY = "visibility"  # text attribute of a CVAT label: the visibility of each point of a pose
 
 
-def _visibility_spec() -> dict[str, Any]:
+def visibility_spec() -> dict[str, Any]:
     """The attribute spec :data:`VISIBILITY` added to a CVAT label that needs it (a mutable text).
 
     Returns:
@@ -292,7 +292,7 @@ class AttributeMap:
         return [a for a in current if a.get("spec_id") not in taken] + wanted
 
 
-def _mixed(label: Label) -> bool:
+def has_mixed_visibility(label: Label) -> bool:
     """Whether a pose has labeled points of both visibilities (1 and 2): only an attribute keeps that.
 
     Args:
@@ -331,7 +331,7 @@ def visibility_of(shape: dict[str, Any], count: int, spec: int | None) -> list[f
     return [2.0] * count
 
 
-def _visibility_attrs(label: Label, spec: int | None) -> tuple[bool, list[dict[str, Any]]]:
+def visibility_attrs(label: Label, spec: int | None) -> tuple[bool, list[dict[str, Any]]]:
     """``(occluded, attributes)`` of the CVAT points shape of a pose label.
 
     Args:
@@ -346,7 +346,7 @@ def _visibility_attrs(label: Label, spec: int | None) -> tuple[bool, list[dict[s
     labeled = [kp[2] for kp in kps if len(kp) > 2 and kp[2] > 0]
     if labeled and all(v == 1 for v in labeled):
         return True, []
-    if _mixed(label) and spec is not None:
+    if has_mixed_visibility(label) and spec is not None:
         value = ",".join(str(int(kp[2])) if len(kp) > 2 else "2" for kp in kps)
         return False, [{"spec_id": spec, "value": value}]
     return False, []

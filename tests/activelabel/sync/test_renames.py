@@ -45,8 +45,8 @@ def test_a_class_renamed_in_the_tool_is_renamed_here_and_not_created_again(env):
 
 def test_before_renames_gives_the_renamed_classes_their_old_name_back():
     labels = {"a": [box("Kitten"), box("dog")], "b": []}
-    assert renames._before_renames(labels, []) is labels
-    back = renames._before_renames(labels, [{"from": "cat", "to": "kitten"}])
+    assert renames.before_renames(labels, []) is labels
+    back = renames.before_renames(labels, [{"from": "cat", "to": "kitten"}])
     assert [lb.label for lb in back["a"]] == ["cat", "dog"]  # case-insensitive, the others untouched
     assert back["b"] == []
     assert [lb.label for lb in labels["a"]] == ["Kitten", "dog"]  # the input is not changed

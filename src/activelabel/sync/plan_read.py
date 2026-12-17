@@ -9,7 +9,7 @@ from activelabel.sync.constants import SCOPES, SyncError
 from activelabel.sync.contract import ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.remote import RemoteInfo, RemoteItem, RemoteProject
-from activelabel.sync.remote_import import _key_task
+from activelabel.sync.remote_import import key_task
 from activelabel.sync.renames import renamed_classes
 from activelabel.workspace.projects import Project
 from activelabel.workspace.tasks_store import ImageTask
@@ -71,7 +71,7 @@ def _find_remote(
     return info
 
 
-def _scope(
+def scope_tasks(
     tasks: list[ImageTask], scope: str, task_id: int | None, job: int | None
 ) -> tuple[list[ImageTask], list[str]]:
     """Tasks touched by the scope and the image ids it covers (task order).
@@ -120,16 +120,14 @@ def _task_mapping(tasks: list[ImageTask], tmap: dict[str, Any], link_items: dict
         if known:
             out[str(t.id)] = str(known)
         else:
-            found = {
-                _key_task(link_items[i]["key"]) for i in t.images if (link_items.get(i) or {}).get("key")
-            }
+            found = {key_task(link_items[i]["key"]) for i in t.images if (link_items.get(i) or {}).get("key")}
             if len(found) == 1:
                 out[str(t.id)] = found.pop()
     return out
 
 
 @dataclass
-class _Request:
+class Request:
     """What a plan was asked for (see :func:`make_plan`)."""
 
     scope: str
@@ -142,7 +140,7 @@ class _Request:
 
 
 @dataclass
-class _Seen:
+class Seen:
     """What was read for a plan: the link, the remote project with its tasks, and the items of the scope."""
 
     link: dict[str, Any] | None
@@ -171,7 +169,7 @@ class _Seen:
 
 
 def _tasks_to_read(
-    req: _Request,
+    req: Request,
     scoped_tasks: list[ImageTask],
     scope_ids: list[str],
     mapping: dict[str, str],
@@ -193,21 +191,21 @@ def _tasks_to_read(
     """
     if req.scope != "project":
         read = {mapping[str(t.id)] for t in scoped_tasks if str(t.id) in mapping}
-        read |= {_key_task(link_items[i]["key"]) for i in scope_ids if (link_items.get(i) or {}).get("key")}
+        read |= {key_task(link_items[i]["key"]) for i in scope_ids if (link_items.get(i) or {}).get("key")}
         return read & rtask_ids
     if req.remote_tasks is not None:
         return {str(t) for t in req.remote_tasks} & rtask_ids
     return None
 
 
-def _read_remote(
+def read_remote(
     remote: RemoteProject,
     settings: ToolSettings,
     project: Project,
     link: dict[str, Any] | None,
-    req: _Request,
+    req: Request,
     tasks: tuple[list[ImageTask], list[ImageTask], list[str]],
-) -> _Seen:
+) -> Seen:
     """Read the remote project, its tasks and the items of the scope.
 
     Args:
@@ -239,12 +237,12 @@ def _read_remote(
         items = remote.items(settings, info.id, project.task, sorted(read) if read is not None else None)
     # tasks deleted here that the person chose to keep in the tool: left alone, not offered again (#684)
     kept_remote = {str(m.get("remote_task")) for m in tmap.values() if m.get("kept_remote")}
-    items = [it for it in items if _key_task(it.key) not in kept_remote]
-    return _Seen(link, info, rtasks, renames, mapping, read, items, kept_remote)
+    items = [it for it in items if key_task(it.key) not in kept_remote]
+    return Seen(link, info, rtasks, renames, mapping, read, items, kept_remote)
 
 
-def _known_tasks(
-    seen: _Seen, scoped_tasks: list[ImageTask], scope_ids: list[str], scope: str
+def scoped_known_tasks(
+    seen: Seen, scoped_tasks: list[ImageTask], scope_ids: list[str], scope: str
 ) -> tuple[set[str], set[str]]:
     """The remote tasks whose images are compared, and those the link knows but the tool no longer has.
 
@@ -268,8 +266,8 @@ def _known_tasks(
         for tid, m in seen.tmap.items()
         if scope == "project" or tid in scoped
     }
-    linked |= {_key_task(link_items[i]["key"]) for i in scope_ids if (link_items.get(i) or {}).get("key")}
+    linked |= {key_task(link_items[i]["key"]) for i in scope_ids if (link_items.get(i) or {}).get("key")}
     if scope == "project":
-        linked |= {_key_task(e["key"]) for e in link_items.values() if e.get("key")}
+        linked |= {key_task(e["key"]) for e in link_items.values() if e.get("key")}
     gone = linked - seen.rtask_ids - {"None", ""}
     return known | gone, gone
