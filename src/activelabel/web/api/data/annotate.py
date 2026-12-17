@@ -21,7 +21,7 @@ from activelabel.labels.model import Label, annotations_lock, annotations_path, 
 from activelabel.labels.tasks import Task
 from activelabel.sync import diff as diffing
 from activelabel.sync.contract import Pulled, ToolError, ToolSettings
-from activelabel.web.api.data.annotate_tools import (
+from activelabel.web.core.annotation_tools import (
     SESSION_TOOLS,
     open_dataset,
     prepare_dataset,

@@ -9,7 +9,7 @@ from api_client import make_client
 from fastapi.testclient import TestClient
 
 from activelabel.sync.contract import TOOLS
-from activelabel.web.api.data import annotate_tools
+from activelabel.web.core import annotation_tools
 from activelabel.web.core.errors import ApiError
 
 
@@ -47,7 +47,7 @@ def test_forget_tool_answers_removed(tmp_path: Path) -> None:
 def test_unconfigured_tool_is_refused(tmp_path: Path) -> None:
     client, state = make_client(tmp_path)
     try:
-        annotate_tools.tool_settings(state, "cvat")
+        annotation_tools.tool_settings(state, "cvat")
     except ApiError as error:
         assert (error.status_code, error.code) == (400, "tool_not_configured")
     else:

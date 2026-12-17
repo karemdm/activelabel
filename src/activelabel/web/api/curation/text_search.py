@@ -2,7 +2,7 @@
 
 Both use the similarity map's embeddings made by an image-text model (OpenCLIP or SigLIP). The images found
 or classified are shown by the image listing (``GET /projects/{id}/images`` with ``text_query`` or
-``zero_shot``, :mod:`activelabel.web.api.data.image_list`).
+``zero_shot``, :mod:`activelabel.images.query`).
 """
 
 from __future__ import annotations
