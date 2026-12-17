@@ -4,6 +4,7 @@
  * starts an export job; the activity panel shows its progress and the browser downloads the zip when it is done. */
 import { api } from '../../shell/api.js';
 import { once } from '../../shell/dialogs.js';
+import { downloadFile } from '../../shell/download.js';
 import { el, icon } from '../../shell/dom.js';
 import { t } from '../../shell/i18n.js';
 import { toast, toastError } from '../../shell/toast.js';
@@ -21,10 +22,7 @@ export function downloadPackages(projectId, jobs) {
     if (!waiting.has(job.id) || job.status === 'queued' || job.status === 'running') continue;
     waiting.delete(job.id);
     if (job.status !== 'done') continue;
-    const link = el('a', { href: packageUrl(projectId, job.id), download: '' });
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    downloadFile(packageUrl(projectId, job.id));
   }
 }
 

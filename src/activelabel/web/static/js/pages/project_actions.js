@@ -4,13 +4,19 @@
  * page updates the row or the card without loading again. */
 import { api } from '../shell/api.js';
 import { menuButton, openModal } from '../shell/dialogs.js';
+import { downloadFile } from '../shell/download.js';
 import { el } from '../shell/dom.js';
 import { t } from '../shell/i18n.js';
+import { isActiveJob, poll } from '../shell/poll.js';
 import { toast, toastError } from '../shell/toast.js';
+import { packageUrl } from '../cv/project/package_export.js';
+import { filtersHref } from './activity_filters.js';
 
-/** How often an export job is read while the zip is written (ms), and how many times at most. */
+/** How often an export job is read while the zip is written (ms). */
 export const EXPORT_POLL_MS = 1500;
-const EXPORT_POLLS = 400;
+
+/** Ids of the projects whose export started from the menu is still running: a second Export waits for it. */
+const exporting = new Set();
 
 /**
  * A small dialog with one field (a line or a text), saved by `save`; a refusal of the server is written under the
@@ -102,31 +108,54 @@ export function editDescription(p, onChange) {
   });
 }
 
-/** Downloads the zip of a finished export job. */
-function download(p, job) {
-  const link = el('a', { href: `/api/projects/${p.id}/package/${job.id}`, download: '' });
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
+/**
+ * Tells that the export of a project did not finish, with a link to its jobs in the Activity.
+ * @param {object} p The project.
+ * @returns {void}
+ */
+function exportFailed(p) {
+  const link = el('a', { href: filtersHref({ status: 'all', project: String(p.id) }) }, t('projects.export_activity'));
+  toast(el('span', null, `${t('projects.export_failed', { name: p.name })} `, link), 'error', 10000);
 }
 
 /**
- * Exports the whole project as one zip: starts the job, waits for it and downloads the zip (the same job the
- * Export section of the project settings starts, without the models and runs).
+ * Follows an export job until it ends (as long as the server says it is queued or running, however long that is) and
+ * downloads the zip when it is done.
  * @param {object} p The project.
- * @returns {Promise<void>} Resolves when the zip was handed to the browser, or the job ended without one.
+ * @param {{id: number}} job The job just started.
+ * @returns {Promise<void>} Resolves when the loop ended.
+ */
+function followExport(p, job) {
+  return new Promise((resolve) => {
+    const end = () => { exporting.delete(p.id); resolve(); };
+    const loop = poll(async () => {
+      const now = await api('GET', `/jobs/${job.id}`);
+      if (isActiveJob(now)) return true;
+      if (now.status === 'done') downloadFile(packageUrl(p.id, job.id));
+      else exportFailed(p);
+      end();
+      return false;
+    }, { every: EXPORT_POLL_MS, tries: 5, onError: (err, fails) => { if (fails >= 5) { exportFailed(p); end(); } } });
+    loop.start(EXPORT_POLL_MS);
+  });
+}
+
+/**
+ * Exports the whole project as one zip: starts the job, follows it and downloads the zip (the same job the Export
+ * section of the project settings starts, without the models and runs). While it runs, a second call does nothing.
+ * @param {object} p The project.
+ * @returns {Promise<void>} Resolves when the export ended (the zip was handed to the browser, or the job ended
+ *   without one).
  */
 export async function exportProject(p) {
+  if (exporting.has(p.id)) return;
+  exporting.add(p.id);
   try {
-    let job = await api('POST', `/projects/${p.id}/package`, { json: { models: false, runs: false } });
+    const job = await api('POST', `/projects/${p.id}/package`, { json: { models: false, runs: false } });
     toast(t('package.started'), 'info', 4000);
-    for (let i = 0; i < EXPORT_POLLS && (job.status === 'queued' || job.status === 'running'); i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, EXPORT_POLL_MS));
-      job = await api('GET', `/jobs/${job.id}`);
-    }
-    if (job.status === 'done') download(p, job);
-    else toast(t('projects.export_failed', { name: p.name }), 'error', 8000);
+    await followExport(p, job);
   } catch (err) {
+    exporting.delete(p.id);
     toastError(err);
   }
 }
@@ -144,7 +173,9 @@ export function projectMenuItems(p, { onChange, onDelete }) {
     { label: t('projects.open'), onclick: () => location.assign(href) },
     { label: t('projects.rename'), onclick: () => renameProject(p, onChange) },
     { label: t('projects.edit_description'), onclick: () => editDescription(p, onChange) },
-    { label: t('projects.export'), onclick: () => exportProject(p) },
+    exporting.has(p.id)
+      ? { label: t('projects.export'), disabled: true, reason: t('projects.export_running') }
+      : { label: t('projects.export'), onclick: () => exportProject(p) },
     { label: t('projects.settings'), onclick: () => location.assign(`${href}#settings`) },
     { separator: true },
     { label: t('projects.delete'), danger: true, onclick: () => onDelete(p) },
