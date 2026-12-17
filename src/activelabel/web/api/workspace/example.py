@@ -9,9 +9,9 @@ from pydantic import BaseModel, Field
 
 from activelabel.core.errors import CodedError
 from activelabel.importing.example_project import create_example_project
-from activelabel.web.api.workspace.projects import project_overview
 from activelabel.web.core.api_common import STATE
 from activelabel.web.core.errors import bad_request
+from activelabel.web.core.project_overview import project_overview
 from activelabel.web.core.state import AppState
 
 router = APIRouter(prefix="/api")

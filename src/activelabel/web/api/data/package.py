@@ -17,9 +17,9 @@ from activelabel.core.constants import DONE
 from activelabel.core.errors import CodedError
 from activelabel.exporting.version import drop_old_exports, exports_dir
 from activelabel.jobs.jobs import Progress
-from activelabel.web.api.workspace.projects import project_overview
 from activelabel.web.core.body_limit import DISK_RESERVE_BYTES, free_bytes
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.project_overview import project_overview
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.package_export import export_project
 from activelabel.workspace.package_import import TEMP, import_package
@@ -141,7 +141,7 @@ def import_project_package(file: PACKAGE, state: AppState = STATE) -> dict[str, 
         state: The shared state of the application.
 
     Returns:
-        The new project (see :func:`activelabel.web.api.workspace.projects.project_overview`).
+        The new project (see :func:`activelabel.web.core.project_overview.project_overview`).
 
     Raises:
         ApiError: 400 ``package_invalid``, ``package_newer``, ``package_path_unsafe``, ``package_too_large``

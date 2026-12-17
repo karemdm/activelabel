@@ -18,8 +18,8 @@ from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
-from activelabel.web.api.workspace.tasks import forget_remote
 from activelabel.web.core.errors import ApiError, tool_failure
+from activelabel.web.core.remote_status import forget_remote
 from activelabel.web.core.state import AppState, get_state
 
 router = APIRouter(prefix="/api")
