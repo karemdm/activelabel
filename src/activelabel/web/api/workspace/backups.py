@@ -49,10 +49,10 @@ def restore_backup(project_id: int, name: str, state: AppState = STATE) -> dict[
         ApiError: 404 ``backup_not_found``; 400 for a coded refusal; 409 while the project is busy.
     """
     state.project(project_id)
-    state.busy(project_id, training=True)
-    try:
-        return backups.restore_backup(state.store, project_id, name)
-    except FileNotFoundError as exc:
-        raise ApiError(404, "backup_not_found", str(exc)) from exc
-    except CodedError as exc:
-        raise bad_request(exc) from exc
+    with state.idle(project_id, training=True):
+        try:
+            return backups.restore_backup(state.store, project_id, name)
+        except FileNotFoundError as exc:
+            raise ApiError(404, "backup_not_found", str(exc)) from exc
+        except CodedError as exc:
+            raise bad_request(exc) from exc

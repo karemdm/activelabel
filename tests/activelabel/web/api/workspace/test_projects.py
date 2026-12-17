@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 from api_client import make_client, upload
+from races import start, start_blocked
 from sample_images import make_image
 
 from activelabel.core.storage import read_json, write_json
@@ -338,6 +339,42 @@ def test_a_project_deleted_by_another_request_meanwhile_answers_404(tmp_path, mo
     monkeypatch.setattr(projects_api, "recorded_name", lambda folder: state.store.delete(1) or "")
     answer = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})
     assert answer.status_code == 404 and answer.json()["code"] == "project_not_found"
+
+
+def test_a_job_queued_while_a_project_is_being_deleted_waits_for_the_delete(tmp_path, monkeypatch):
+    """#1585: the delete checks that the project is idle and deletes it as one step."""
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    deleting, go_on, errors = threading.Event(), threading.Event(), []
+
+    def recorded_name_waits(folder):  # the delete stops after its check, before it deletes
+        deleting.set()
+        go_on.wait(5)
+        return ""
+
+    monkeypatch.setattr(projects_api, "recorded_name", recorded_name_waits)
+    answers = []
+    delete = start(
+        lambda: answers.append(client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})),
+        errors,
+    )
+    assert deleting.wait(5)
+    submit = start_blocked(lambda: state.jobs.submit_if_idle(1, "sync_plan", lambda progress: {}), errors)
+    go_on.set()
+    delete.join(5)
+    submit.join(5)
+    assert not errors and answers[0].status_code == 200
+    assert not state.store.dir(1).exists()
+
+
+def test_delete_is_refused_with_busy_when_a_job_was_queued_first(tmp_path):
+    client, state = make_client(tmp_path)
+    client.post("/api/projects", json={"name": "Cats", "task": "detection"})
+    release = threading.Event()
+    state.jobs.submit_if_idle(1, "sync_plan", lambda progress: release.wait(5) and {})
+    answer = client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"})
+    release.set()
+    assert answer.status_code == 409 and answer.json()["code"] == "busy"
 
 
 def _segmentation_project(tmp_path, **body):
