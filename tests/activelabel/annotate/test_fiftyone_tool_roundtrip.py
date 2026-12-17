@@ -33,7 +33,7 @@ from activelabel.images.tags import load_tags
 from activelabel.labels.model import AnnotationSet, Label, load_annotations, save_annotations
 from activelabel.labels.tasks import Task
 from activelabel.sync.contract import ToolSettings
-from activelabel.web.api.data import annotate_tools
+from activelabel.web.core import annotation_tools
 
 pytestmark = pytest.mark.integration
 
@@ -186,7 +186,7 @@ def send_keypoints(scene: Scene) -> dict[str, Any]:
         ``{"session": ..., "links": ...}`` like the result of the send job.
     """
     project = scene.state.project(scene.pid)
-    dataset = annotate_tools.prepare_dataset(project, scene.state)
+    dataset = annotation_tools.prepare_dataset(project, scene.state)
     session_id = sessions.new_id()
     sent = FiftyOneTool().send(dataset, scene.ids, project, ToolSettings("fiftyone"), session_id)
     session = sessions.create(scene.folder, "fiftyone", "all", scene.ids, sent.links, sent.ref, session_id)

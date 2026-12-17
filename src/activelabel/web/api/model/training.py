@@ -12,17 +12,13 @@ from fastapi.responses import Response
 from activelabel.core.textcheck import message_of
 from activelabel.datasets.store import DatasetNotFound, DatasetStore
 from activelabel.i18n import pick_language
-from activelabel.jobs.jobs import DONE
-from activelabel.training.catalog import augmentations
 from activelabel.training.catalog.registry import get_model
-from activelabel.training.environment import devices
 from activelabel.training.environment.licences import (
     Licence,
     LicenceNotAccepted,
     LicenceStore,
     licence_of_model,
 )
-from activelabel.training.environment.setup import TrainingEnvError, TrainingEnvironment
 from activelabel.training.models.store import WEIGHTS, ModelStore
 from activelabel.training.runs import plan, review
 from activelabel.training.runs.config import (
@@ -31,263 +27,26 @@ from activelabel.training.runs.config import (
     ConfigError,
     RunConfig,
     double_compensations,
-    validate,
 )
 from activelabel.training.runs.csv import metrics_csv, run_row, runs_csv
-from activelabel.training.runs.quality import quality_alerts
-from activelabel.training.runs.store import RunNotFound, RunStore
+from activelabel.training.runs.store import RunNotFound
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.pages import LANG_COOKIE
 from activelabel.web.core.state import AppState, get_state
-from activelabel.workspace.projects import Project
+from activelabel.web.core.training_runs import (
+    check_device,
+    checked_config,
+    dataset_version,
+    queue_run,
+    run_store,
+    run_summary,
+)
 
 LOG = logging.getLogger(__name__)
-CONFIG_MESSAGES = {
-    "config_missing": "The configuration file of this run is missing.",
-    "config_damaged": "The configuration file of this run is damaged.",
-}
-#: Fields of a stored warning of a run.
-WARNING_KEYS = ("code", "params", "message")
-
 CSV_TYPE = "text/csv; charset=utf-8"
 
 router = APIRouter(prefix="/api")
 STATE = Depends(get_state)
-
-
-def start_run(state: AppState, project_id: int, number: int) -> None:
-    """Hand a queued run to the runner (it starts when no other run is running).
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-        number: Number of the run.
-    """
-    state.runner.enqueue(project_id, number)
-
-
-def run_store(state: AppState, project_id: int) -> RunStore:
-    """The run store of a project.
-
-    Args:
-        state: The shared state of the application.
-        project_id: Id of the project.
-
-    Returns:
-        The run store of the project.
-    """
-    state.project(project_id)
-    return RunStore(state.store.dir(project_id))
-
-
-def _warnings(run: dict[str, Any]) -> list[dict[str, Any]]:
-    """The warnings of a run as ``{code, params, message}`` (runs made before the codes kept plain text).
-
-    Args:
-        run: The run record.
-
-    Returns:
-        The warnings; an old text warning has ``code`` "" and empty ``params``.
-    """
-    out = []
-    for warning in run.get("warnings") or []:
-        if isinstance(warning, dict):
-            out.append(
-                {
-                    "code": "",
-                    "params": {},
-                    "message": "",
-                    **{k: warning[k] for k in warning if k in WARNING_KEYS},
-                }
-            )
-        else:
-            out.append({"code": "", "params": {}, "message": str(warning)})
-    return out
-
-
-def run_summary(store: RunStore, run: dict[str, Any]) -> dict[str, Any]:
-    """A run with the main fields of its configuration.
-
-    When ``config.yaml`` cannot be read the run has ``config_error`` (``config_missing`` or
-    ``config_damaged``) and a plain ``config_message``; the detail (which may name a path) goes to the log.
-
-    Args:
-        store: The run store.
-        run: The run record.
-
-    Returns:
-        The run with the main fields of its configuration; ``warnings`` as ``{code, params, message}``
-        and ``error_code`` / ``error_params`` (empty when the failure has no code), for the translations;
-        ``models`` (the models the run trains: one unless a grid varies the model); ``has_checkpoint`` (its
-        ``last.pt`` is still there, so it can be resumed: the storage cleanup may have removed it);
-        ``alerts`` as ``{code, params}`` (a finished run made before the alerts gets them from its results,
-        without the validation size check).
-    """
-    alerts = run.get("alerts")
-    if alerts is None and run.get("status") == DONE:
-        alerts = quality_alerts(store.results(run["number"]), store.metrics(run["number"]))
-    run = {
-        **run,
-        "alerts": alerts or [],
-        "warnings": _warnings(run),
-        "error_code": run.get("error_code") or "",
-        "error_params": run.get("error_params") or {},
-        "has_checkpoint": (store.path(run["number"]) / "last.pt").exists(),
-    }
-    try:
-        config = store.config(run["number"])
-    except (OSError, ValueError) as exc:  # a missing or damaged config.yaml must not hide every run
-        LOG.warning("Run %s: unreadable config.yaml: %s", run["number"], exc)
-        code = "config_missing" if isinstance(exc, FileNotFoundError) else "config_damaged"
-        return {**run, "config_error": code, "config_message": CONFIG_MESSAGES[code]}
-    return {
-        **run,
-        "model": config.model,
-        "models": config.model_ids(),
-        "dataset": config.dataset,
-        "fold": config.fold,
-        "start": config.start,
-        "mode": config.mode,
-        "metric": config.metric,
-        "augmentations": config.augmentations,
-    }
-
-
-def _dataset_version(state: AppState, project: Project, number: int) -> dict[str, Any]:
-    """One dataset version of the project.
-
-    Args:
-        state: The shared state of the application.
-        project: The project.
-        number: The version number.
-
-    Returns:
-        The version record.
-
-    Raises:
-        ApiError: 404 ``dataset_not_found`` when the project has no such version.
-    """
-    try:
-        return DatasetStore(state.store.dir(project.id)).get(number)
-    except DatasetNotFound:
-        raise ApiError(
-            404, "dataset_not_found", "This dataset version does not exist.", version=number
-        ) from None
-
-
-def _checked(state: AppState, project: Project, config: RunConfig, licences: bool = True) -> RunConfig:
-    """Validate against the catalogue and the dataset version; fill in its fingerprint.
-
-    Args:
-        state: The shared state of the application.
-        project: The project.
-        config: The configuration to check.
-        licences: whether the licences of the models must have been accepted (the plan of a run reports
-            them apart).
-
-    Returns:
-        The configuration, validated and with the dataset fingerprint.
-
-    Raises:
-        ApiError: the dataset or the configuration is not right.
-    """
-    version = _dataset_version(state, project, config.dataset)
-    if version["type"] != project.task.value:
-        raise ApiError(400, "dataset_wrong_type", "This dataset version was made for another project type.")
-    try:
-        checked = validate(
-            config, project.task.value, len(version["folds"] or []), project.effective_segmentation_mode()
-        )
-    except ConfigError as error:
-        raise bad_request(error) from None
-    if checked.augmentations is not None and project.task.value == "keypoints":
-        try:  # a flip with no pairs of its own takes the ones of the dataset version (#315)
-            augmentations.with_default_pairs(
-                checked.augmentations, "keypoints", (version.get("keypoints") or {}).get("flip_pairs")
-            )
-        except augmentations.AugmentationError as error:
-            raise bad_request(error) from None
-    specs = [m for i in checked.model_ids() if (m := get_model(i)) is not None]
-    needed = [lc for m in specs if (lc := licence_of_model(m)) is not None]
-    if needed and licences:  # every model of a grid needs its licence accepted (#730)
-        try:
-            LicenceStore(state.settings.workspace).require(list({lc.id: lc for lc in needed}.values()))
-        except LicenceNotAccepted as error:
-            raise bad_request(error) from None
-    if version.get("incomplete"):
-        raise ApiError(
-            400,
-            "dataset_incomplete",
-            "Some images of this dataset version were deleted from the project: make a new version.",
-        )
-    gone = [c for c in version["classes"] if c not in project.classes]
-    if gone:  # the version is frozen: the way out is a new version, not a model with classes nobody can use
-        raise ApiError(
-            400,
-            "dataset_classes_removed",
-            f"This dataset version has classes the project no longer has ({', '.join(gone[:5])}): "
-            "make a new version.",
-            classes=gone,
-        )
-    if not version.get("folds") and not (version.get("sizes") or {}).get("train"):
-        raise ApiError(
-            400,
-            "dataset_train_empty",
-            "The training part of this dataset version has no images: make another one.",
-        )
-    if not version.get("folds") and not (version.get("sizes") or {}).get("val"):
-        raise ApiError(
-            400,
-            "dataset_no_validation",
-            "This dataset version has no validation images: make a version with validation.",
-        )
-    checked.dataset_fingerprint = version["fingerprint"]
-    return checked
-
-
-def _device(state: AppState, choice: Any) -> str:
-    """The device a run asks for, checked against this computer.
-
-    Args:
-        state: The shared state of the application.
-        choice: The requested device (``None`` means ``auto``).
-
-    Returns:
-        The device choice to store.
-    """
-    try:
-        return devices.check_here(choice, state.settings.workspace)
-    except devices.DeviceError as error:
-        raise bad_request(error) from None
-
-
-def _create(state: AppState, project: Project, config: RunConfig, device: str = "auto") -> dict[str, Any]:
-    """Store a validated configuration as a queued run and hand it to the runner.
-
-    Args:
-        state: The shared state of the application.
-        project: The project.
-        config: The validated configuration.
-        device: The checked device choice of the run.
-
-    Returns:
-        The new run, queued.
-
-    Raises:
-        ApiError: the configuration is not right, or the training environment would be in a folder too long
-            for Windows (``path_too_long``).
-    """
-    store = run_store(state, project.id)
-    checked = _checked(state, project, config)
-    try:
-        TrainingEnvironment(
-            state.settings.workspace
-        ).check_path()  # a folder Windows would refuse: no run to fail
-    except TrainingEnvError as error:
-        raise ApiError(400, error.code, str(error), **error.params) from None
-    run = store.create(checked, device)
-    start_run(state, project.id, run["number"])
-    return run_summary(store, store.get(run["number"]))
 
 
 @router.get("/projects/{project_id}/runs")
@@ -419,11 +178,9 @@ def create_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -
     except ConfigError as error:
         dataset = options.get("dataset")
         if error.code == "config_choose" and isinstance(dataset, int) and not isinstance(dataset, bool):
-            _dataset_version(
-                state, project, dataset
-            )  # a version that does not exist is said before the model
+            dataset_version(state, project, dataset)  # a version that does not exist is said before the model
         raise bad_request(error) from None
-    return _create(state, project, config, _device(state, choice))
+    return queue_run(state, project, config, check_device(state, choice))
 
 
 @router.post("/projects/{project_id}/training/plan")
@@ -474,7 +231,7 @@ def plan_run(project_id: int, body: dict[str, Any], state: AppState = STATE) -> 
         {"id": lc.id, "name": lc.name, "accepted": licence_store.is_accepted(lc.id)} for lc in needed
     ]
     try:
-        checked = _checked(state, project, RunConfig.from_dict(options), licences=False)
+        checked = checked_config(state, project, RunConfig.from_dict(options), licences=False)
     except ConfigError as error:
         answer["error"] = {"code": error.code, "message": message_of(error), "params": error.params}
     except ApiError as error:

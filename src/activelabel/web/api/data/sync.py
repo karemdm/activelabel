@@ -16,8 +16,8 @@ from activelabel.sync import constants, plan_files, unsent
 from activelabel.sync import plan as sync_plan
 from activelabel.sync.contract import ToolError, ToolSettings
 from activelabel.sync.cvat.http import RemoteNotFound
-from activelabel.sync.registry import get_remote
 from activelabel.sync.remote import RemoteProject
+from activelabel.web.core.annotation_tools import remote_adapter, tool_settings
 from activelabel.web.core.errors import ApiError, tool_failure
 from activelabel.web.core.remote_status import forget_remote
 from activelabel.web.core.state import AppState, get_state
@@ -61,39 +61,6 @@ def _tool(tool: str) -> str:
     return tool
 
 
-def _settings(state: AppState, tool: str) -> ToolSettings:
-    """The saved settings of a tool, or HTTP 400 when it is not configured.
-
-    Args:
-        state: The shared state of the application.
-        tool: Name of the tool.
-
-    Returns:
-        The saved settings of the tool, when it is configured.
-    """
-    settings = credentials.load_settings(state.settings.workspace, tool)
-    if not credentials.is_configured(settings):
-        raise ApiError(
-            400, "tool_not_configured", f"Configure {tool} first (URL, user, password/token).", tool=tool
-        )
-    return settings
-
-
-def _remote(tool: str) -> RemoteProject:
-    """The remote project adapter of a tool, or HTTP 400 when it cannot be created.
-
-    Args:
-        tool: Name of the tool.
-
-    Returns:
-        The remote project adapter of the tool.
-    """
-    try:
-        return get_remote(tool)
-    except ToolError as exc:
-        raise tool_failure(exc, tool) from exc
-
-
 @router.get("/cvat/audit")
 def cvat_audit(state: AppState = STATE) -> dict[str, Any]:
     """Read-only list of the CVAT tasks per project of the configured server (nothing is changed).
@@ -106,9 +73,9 @@ def cvat_audit(state: AppState = STATE) -> dict[str, Any]:
     Returns:
         ``{url, ...}``: the CVAT tasks per project and the loose ones, grouped.
     """
-    settings = _settings(state, "cvat")
+    settings = tool_settings(state, "cvat")
     try:
-        found = _remote("cvat").audit(settings)
+        found = remote_adapter("cvat").audit(settings)
     except ToolError as exc:
         raise tool_failure(exc, "cvat") from exc
     linked: dict[str, dict[str, Any]] = {}
@@ -266,8 +233,8 @@ def plan(project_id: int, tool: str, body: PlanBody | None = None, state: AppSta
     if body.scope == "job" and body.job is None:
         raise ApiError(400, "job_required", "Choose the job.")
     state.busy(project_id)  # the input is checked first: a wrong request is wrong whatever the state
-    settings = _settings(state, tool)
-    remote = _remote(tool)
+    settings = tool_settings(state, tool)
+    remote = remote_adapter(tool)
     remote_id = str(body.remote_id) if body.remote_id not in (None, "") else None
     job = partial(_plan_job, state, project_id, tool, settings, remote, body, remote_id)
     return state.jobs.submit(project_id, "sync_plan", job).as_dict()
@@ -362,8 +329,8 @@ def apply(
             404, "plan_not_found", "This comparison does not exist (it may be old). Synchronise again."
         )
     state.busy(project_id)
-    settings = _settings(state, tool)
-    remote = _remote(tool)
+    settings = tool_settings(state, tool)
+    remote = remote_adapter(tool)
     body = body or ApplyBody()
     if body.default not in (None, "", "local", "remote") or any(
         v not in constants.CHOICES for v in body.resolutions.values()
