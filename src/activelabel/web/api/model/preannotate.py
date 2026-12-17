@@ -130,29 +130,27 @@ def overview(project_id: int, state: AppState = STATE) -> dict[str, Any]:
     }
 
 
-@router.post("/projects/{project_id}/preannotations")
-def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
-    """Queue a pre-annotation of one task's images with a saved model.
+def _usable_model(state: AppState, project_id: int, number: int) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The card and the catalogue entry of a saved model, checked to be able to pre-annotate this project.
 
     Args:
-        project_id: Id of the project.
-        body: The task, the model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
-            (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
-            ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
-            project's left/right pairs: ``tta_needs_flip_pairs``); an open-vocabulary model (#625) also
-            takes the ``prompts`` of each class (checked by ``preannotate_options.resolve_prompts``; saved on
-            the model's card for its next run).
         state: The shared state of the application.
+        project_id: Id of the project.
+        number: Number of the model.
 
     Returns:
-        The queued pre-annotation run.
+        ``(card, info)``: the model's card and its entry of the list of models.
+
+    Raises:
+        ApiError: 404 ``model_not_found``, 400 ``model_not_in_catalogue``, ``own_model_not_ready``,
+            ``model_kind_mismatch`` or ``preannotation_kind_unsupported``.
     """
     project_dir = state.store.dir(project_id)
     try:
-        card = ModelStore(project_dir).get(body.model)
+        card = ModelStore(project_dir).get(number)
     except ModelNotFound:
         raise ApiError(404, "model_not_found", "This model does not exist.") from None
-    info = next((m for m in _models(state, project_id) if m["number"] == body.model), None)
+    info = next((m for m in _models(state, project_id) if m["number"] == number), None)
     if info and info["missing"]:
         raise ApiError(
             400,
@@ -181,10 +179,27 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
             f"Pre-annotation does not support this model ({kind}): YOLO models cannot be used for it.",
             kind=kind,
         )
-    try:
-        device = devices.check_here(body.device, state.settings.workspace)
-    except devices.DeviceError as error:
-        raise bad_request(error) from None
+    return card, info
+
+
+def _resolved(
+    state: AppState, project_id: int, body: StartBody, card: dict[str, Any], info: dict[str, Any]
+) -> tuple[dict[str, Any], list[str], dict[str, list[str]] | None]:
+    """The inference options, the classes to write and the prompts of a pre-annotation, checked.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        body: The request.
+        card: The card of the model.
+        info: The entry of the model in the list of models.
+
+    Returns:
+        ``(options, classes, prompts)``; ``prompts`` is None for a model that takes none.
+
+    Raises:
+        ApiError: 400 ``threshold_range`` or the refusal of the options, classes or prompts.
+    """
     given = dict(body.options or {})
     if body.threshold is not None and "confidence" not in given:
         threshold = round(body.threshold, 3)
@@ -203,6 +218,33 @@ def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str
         prompts = preannotate_options.resolve_prompts(texts, classes) if info.get("open_vocabulary") else None
     except CodedError as error:
         raise bad_request(error) from None
+    return options, classes, prompts
+
+
+@router.post("/projects/{project_id}/preannotations")
+def start(project_id: int, body: StartBody, state: AppState = STATE) -> dict[str, Any]:
+    """Queue a pre-annotation of one task's images with a saved model.
+
+    Args:
+        project_id: Id of the project.
+        body: The task, the model, the device (``auto``, ``cpu``, ``cuda:N`` or ``mps``), the ``options``
+            (inference parameters; ``threshold`` is the older name of ``options.confidence``) and the
+            ``classes`` to write (a test-time augmentation, ``options.tta``, of a keypoint model needs the
+            project's left/right pairs: ``tta_needs_flip_pairs``); an open-vocabulary model (#625) also
+            takes the ``prompts`` of each class (checked by ``preannotate_options.resolve_prompts``; saved on
+            the model's card for its next run).
+        state: The shared state of the application.
+
+    Returns:
+        The queued pre-annotation run.
+    """
+    project_dir = state.store.dir(project_id)
+    card, info = _usable_model(state, project_id, body.model)
+    try:
+        device = devices.check_here(body.device, state.settings.workspace)
+    except devices.DeviceError as error:
+        raise bad_request(error) from None
+    options, classes, prompts = _resolved(state, project_id, body, card, info)
     try:
         images = preannotate.targets(project_dir, body.task, body.scope)
     except ValueError as error:
