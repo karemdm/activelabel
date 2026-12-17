@@ -74,7 +74,7 @@ export async function initProjects() {
   /* a rename or a new description: the card is drawn again with the new text, the table by `apply` */
   const redraw = (p) => {
     const card = projectCard(p, actions);
-    items.get(p).replaceChildren(card);
+    fill(items.get(p), card);
     loadCardDetails(p, card).catch(() => {});
     apply();
   };
