@@ -3,6 +3,7 @@
 import json
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from api_client import make_client, upload
@@ -71,26 +72,47 @@ def test_project_lifecycle(tmp_path):
     assert client.get("/api/projects").json() == []
 
 
-def test_deleting_a_project_drops_its_fiftyone_dataset(tmp_path, monkeypatch):
+def _finished_jobs(state, project_id):
+    jobs = state.jobs.list(project_id)
+    for job in jobs:
+        for _ in range(500):
+            if job.status in ("done", "failed", "cancelled"):
+                break
+            time.sleep(0.01)
+    return jobs
+
+
+def test_deleting_a_project_drops_its_fiftyone_dataset_in_a_queued_job(tmp_path, monkeypatch):
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "Cats", "task": "detection"})
     record_name(state.store.dir(1), "activelabel-1-abc12345")
     dropped = []
-    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: dropped.append(args))
+    monkeypatch.setattr(projects_api, "FIFTYONE", True)
+    monkeypatch.setattr(
+        projects_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args) or True
+    )
     assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).status_code == 200
+    [job] = _finished_jobs(state, 1)
+    assert (job.kind, job.status, job.result) == (
+        projects_api.DROP_DATASET,
+        "done",
+        {"dataset_deleted": True},
+    )
     assert dropped == [(state.store.dir(1), 1, "activelabel-1-abc12345")]
 
 
 def test_deleting_a_project_touches_fiftyone_only_when_it_has_a_dataset(tmp_path, monkeypatch):
     dropped = []
-    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: dropped.append(args[2]))
+    monkeypatch.setattr(projects_api, "FIFTYONE", True)
+    monkeypatch.setattr(projects_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args[2]))
     client, state = make_client(tmp_path)
     client.post("/api/projects", json={"name": "Never", "task": "detection"})
     client.post("/api/projects", json={"name": "Used", "task": "detection"})
     record_name(state.store.dir(2), "activelabel-2-abcd1234")
     assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Never"}).status_code == 200
-    assert dropped == []  # no FiftyOne for a project that never used it
+    assert state.jobs.list(1) == []  # no FiftyOne for a project that never used it
     assert client.request("DELETE", "/api/projects/2", json={"confirm_name": "Used"}).status_code == 200
+    _finished_jobs(state, 2)
     assert dropped == ["activelabel-2-abcd1234"]
 
 
@@ -100,9 +122,9 @@ def test_deleting_a_project_without_fiftyone_does_not_start_its_database(tmp_pat
     record_name(state.store.dir(1), "activelabel-1-abc12345")
     dropped = []
     monkeypatch.setattr(projects_api, "FIFTYONE", False)
-    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: dropped.append(args))
+    monkeypatch.setattr(projects_api.bridge_datasets, "delete_dataset", lambda *args: dropped.append(args))
     assert client.request("DELETE", "/api/projects/1", json={"confirm_name": "Cats"}).status_code == 200
-    assert dropped == []
+    assert dropped == [] and state.jobs.list(1) == []
 
 
 def test_a_class_renamed_by_its_case_is_renamed_in_the_saved_models_too():
