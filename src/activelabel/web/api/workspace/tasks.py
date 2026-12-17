@@ -23,8 +23,8 @@ from activelabel.sync.cvat.http import RemoteNotFound
 from activelabel.sync.registry import get_remote
 from activelabel.web.api.data.annotations import keep_uploaded_annotations
 from activelabel.web.api.data.datasets import versions_using_images
-from activelabel.web.api.data.images import delete_image_files, ingest_uploads
 from activelabel.web.core.errors import ApiError, bad_request
+from activelabel.web.core.image_ops import delete_image_files, ingest_uploads
 from activelabel.web.core.state import AppState, get_state
 from activelabel.workspace.tasks_store import (
     STALE_UPLOAD_SECONDS,

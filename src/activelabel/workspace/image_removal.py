@@ -1,0 +1,40 @@
+"""Deleting images for good: their files, thumbnails, labels, tags and their place in a task."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from activelabel.images.manifest import Manifest
+from activelabel.images.tags import forget_images
+from activelabel.labels.model import annotations_lock, load_annotations, save_annotations
+from activelabel.workspace.tasks_store import TaskStore
+
+
+def delete_images(project_dir: Path, manifest: Manifest, ids: list[str]) -> int:
+    """Delete images for good: files, thumbnails, annotations, tags and their place in a task.
+
+    Args:
+        project_dir: Folder of the project.
+        manifest: The images of the project.
+        ids: The images to delete (ids that are not the project's are left alone).
+
+    Returns:
+        How many images were deleted.
+    """
+    tasks = TaskStore(project_dir)
+    with tasks.locked():
+        tasks.load()  # migrate first, then take the images out
+        known = manifest.load()
+        ids = [i for i in dict.fromkeys(ids) if i in known]  # only this project's images reach the disk
+        deleted = manifest.delete(ids)
+        tasks.remove_images(ids)
+    for image_id in ids:
+        (project_dir / "thumbs" / f"{image_id}.jpg").unlink(missing_ok=True)
+    with annotations_lock(project_dir):
+        annotations = load_annotations(project_dir)
+        if annotations and any(i in annotations.images for i in ids):
+            for image_id in ids:
+                annotations.images.pop(image_id, None)
+            save_annotations(project_dir, annotations)
+    forget_images(project_dir, ids)
+    return deleted
