@@ -158,7 +158,7 @@ test('#1389: a failure after the last opening puts a dot on the button, and open
     assert.equal(document.querySelector('.queue-alert').hidden, true);
     assert.notEqual(localStorage.getItem(SEEN_KEY), '2026-12-01T00:00:00+00:00');
     assert.ok(await until(() => document.querySelector('.act-menu-foot')));
-    assert.equal(document.querySelector('.act-menu-foot').getAttribute('href'), '/activity');
+    assert.equal(document.querySelector('.act-menu-foot').getAttribute('href'), '/activity#history');
     panel.close(false);
   } finally {
     panel.stop();

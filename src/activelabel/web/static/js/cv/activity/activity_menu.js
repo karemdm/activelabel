@@ -57,6 +57,17 @@ export function recentRow(event) {
 const section = (title, rows) => el('section', { class: 'act-menu-section' }, el('h3', null, title), el('ul', null, ...rows));
 
 /**
+ * Where "See all activity" leads: the tab the Activity page itself opens on.
+ * @param {object[]} rows The running and waiting jobs.
+ * @param {boolean} failed Whether the queue could not be read (the page decides then).
+ * @returns {string} The address.
+ */
+export function seeAllHref(rows, failed) {
+  if (failed) return '/activity';
+  return rows.length ? '/activity#running' : '/activity#history';
+}
+
+/**
  * The body of the popover.
  * @param {object} o What to show.
  * @param {object[]} o.rows The running and waiting jobs (rowsFromQueue).
@@ -71,6 +82,6 @@ export function menuBody({ rows, recent, failed, onCancel }) {
   else if (rows.length) parts.push(section(t('queue.section_running'), rows.slice(0, MAX_RUNNING).map((r) => runningRow(r, onCancel))));
   else parts.push(el('p', { class: 'muted act-menu-note' }, t('queue.nothing')));
   if (recent.length) parts.push(section(t('queue.section_recent'), recent.slice(0, MAX_RECENT).map(recentRow)));
-  parts.push(el('a', { class: 'act-menu-foot', href: '/activity' }, t('queue.see_all')));
+  parts.push(el('a', { class: 'act-menu-foot', href: seeAllHref(rows, failed) }, t('queue.see_all')));
   return parts;
 }

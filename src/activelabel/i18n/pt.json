@@ -4029,6 +4029,7 @@
   "activity.tab_running": "Em andamento",
   "activity.tab_history": "Histórico",
   "activity.running_empty": "Nada em andamento.",
+  "activity.see_history": "Ver histórico completo →",
   "activity.running_failed": "Não foi possível ler a fila.",
   "activity.history_failed": "Não foi possível ler o histórico.",
   "activity.history_empty": "Nenhum evento neste período.",
