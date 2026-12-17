@@ -1,0 +1,58 @@
+// @ts-check
+/* The rows of the Activity page (#1590): a job or an event as one line, the same for both. On the left the name in
+ * the language of the interface (a link when the work has a screen) and the date and time; in the middle the
+ * project; on the right the status, with the progress of a running job, and the menu of the row. */
+import { clockText } from './queue.js';
+import { menuButton } from '../shell/dialogs.js';
+import { el } from '../shell/dom.js';
+import { fmtDateTime, num, t } from '../shell/i18n.js';
+import { progressBar } from '../shell/widgets.js';
+import { jobName, kindHref, projectCell, statusDot, statusWord } from '../cv/activity/activity_format.js';
+
+/**
+ * A row of the queue as a line of the list.
+ * @param {{id: string, kind: string, status: string, position: number|null, done: number, total: number, project_id: number, project_name: string, started?: string, created?: string}} row A row of rowsFromQueue.
+ * @returns {object} The line.
+ */
+export const fromQueue = (row) => ({
+  ...row, name: jobName(row.kind), when: row.started || row.created || '', project_deleted: !!row.project_id && !row.project_name, error: '',
+});
+
+/**
+ * An event of the history as a line of the list.
+ * @param {{id: string, kind: string, type: string, status: string, when: string, project_id: number, project_name: string, project_deleted: boolean, error?: string, result?: object}} event An event of GET /api/activity/history.
+ * @returns {object} The line.
+ */
+export const fromEvent = (event) => ({ ...event, name: jobName(event.kind, event.type), position: null, done: 0, total: 0 });
+
+/** The status of a line: the dot and its word, and for a running job the bar and the percentage. */
+function stateCell(item) {
+  if (item.status === 'queued') return statusDot('queued', t('queue.position', { n: num(item.position || 0) }));
+  if (item.status !== 'running') return el('span', { title: item.error || null }, statusDot(item.status, statusWord(item.status)));
+  const pct = item.total ? Math.round((item.done / item.total) * 100) : 0;
+  return el('span', { class: 'act-running' }, statusDot('running', t('queue.running')),
+    el('span', { class: `act-progress${item.total ? '' : ' indeterminate'}` }, progressBar(item.done, item.total, item.name), item.total ? el('span', null, `${num(pct)}%`) : null));
+}
+
+/**
+ * One line of the list.
+ * @param {object} item A line (fromQueue or fromEvent).
+ * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
+ * @returns {HTMLElement} The list item.
+ */
+export function jobRow(item, items) {
+  const href = kindHref(item.kind, item);
+  const name = href ? el('a', { class: 'act-name', href }, item.name) : el('span', { class: 'act-name' }, item.name);
+  return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id },
+    el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, fmtDateTime(item.when))),
+    el('div', { class: 'act-project' }, projectCell(item)),
+    el('div', { class: 'act-state' }, stateCell(item)),
+    el('div', { class: 'act-actions' }, menuButton('more', t('activity.actions', { what: item.name }), items)));
+}
+
+/**
+ * How long a finished job took, for its details.
+ * @param {{duration?: number|null}} item A line.
+ * @returns {string} The clock, or '—' when unknown.
+ */
+export const durationText = (item) => (item.duration == null ? '—' : clockText(item.duration));

@@ -70,3 +70,33 @@ export const statusDot = (status, text) => el('span', { class: `act-status st-${
 
 /** The word of a finished event's status. */
 export const statusWord = (status) => t(`activity.status_${status}`);
+
+/** The tab of the project page where the work of each kind of job shows (the address after `#`). */
+const KIND_TABS = {
+  training: 'training', version: 'datasets', dataset_export: 'datasets', export: 'models', analyze: 'explore/map',
+  import_folder: 'images', import_project: 'images', video_task: 'images', preannotate: 'annotations', box_masks: 'annotations',
+  sync_plan: 'annotations', sync_apply: 'annotations', annotate_send: 'annotations', annotate_pull: 'annotations',
+};
+
+/**
+ * The name of a job or event in the language of the interface, never its internal kind.
+ * @param {string} kind The kind of the job (`training`, `analyze`, `version`, ...).
+ * @param {string} [type] The type of the event (`other` when unknown); names a kind that has no text of its own.
+ * @returns {string} The name.
+ */
+export function jobName(kind, type = 'other') {
+  const key = kind === 'sync_plan' ? 'job.kind.sync_plan_generic' : `job.kind.${kind}`;
+  return tr(key, t(`activity.type_${type}`));
+}
+
+/**
+ * Where a job leads: the tab of its project that shows its work.
+ * @param {string} kind The kind of the job.
+ * @param {{project_id?: number, project_name?: string, project_deleted?: boolean}} row The job's project.
+ * @returns {string} The address, or '' when the kind has no screen or the project is gone.
+ */
+export function kindHref(kind, row) {
+  const tab = KIND_TABS[kind];
+  if (!tab || !row.project_id || row.project_deleted) return '';
+  return `/projects/${row.project_id}#${tab}`;
+}

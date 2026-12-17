@@ -49,14 +49,14 @@ test('the body lists at most 5 running and 3 finished, then the link to the Acti
   box.append(...body);
   assert.equal(box.querySelectorAll('section:first-child li').length, MAX_RUNNING);
   assert.equal(box.querySelectorAll('section:nth-child(2) li').length, MAX_RECENT);
-  assert.equal(box.querySelector('a.act-menu-foot').getAttribute('href'), '/activity#running');
+  assert.equal(box.querySelector('a.act-menu-foot').getAttribute('href'), '/activity?status=running');
 });
 
 test('nothing running says so and keeps the link; an unreadable queue says that instead', () => {
   const empty = document.createElement('div');
   empty.append(...menuBody({ rows: [], recent: [], failed: false, onCancel: () => {} }));
   assert.match(empty.textContent, /Nothing in progress\..*See all activity/);
-  assert.equal(empty.querySelector('a.act-menu-foot').getAttribute('href'), '/activity#history');
+  assert.equal(empty.querySelector('a.act-menu-foot').getAttribute('href'), '/activity');
   const failed = document.createElement('div');
   failed.append(...menuBody({ rows: [], recent: [], failed: true, onCancel: () => {} }));
   assert.match(failed.textContent, /Could not read the queue/);

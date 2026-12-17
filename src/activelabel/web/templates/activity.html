@@ -3,7 +3,10 @@
 {% block page %}activity{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>{{ t('activity.title') }}</h1>
+  <div>
+    <h1>{{ t('activity.title') }}</h1>
+    <p class="muted">{{ t('activity.subtitle') }}</p>
+  </div>
 </div>
 <div id="activity-root" class="activity"><p class="muted">{{ t('common.loading') }}</p></div>
 {% endblock %}

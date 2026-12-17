@@ -57,6 +57,15 @@ def test_filters_by_project_type_period_and_status(tmp_path):
     assert client.get("/api/activity/history?type=nope").status_code == 422
 
 
+def test_status_done_leaves_out_versions_and_stopped_keeps_failed_and_cancelled(tmp_path):
+    client, state = _setup(tmp_path)
+    _job(state, "j6", 1, "export", "cancelled", _ago(1))
+    state.jobs._jobs["j1"].finished = _ago(0)
+    assert _ids(client.get("/api/activity/history?status=done")) == ["j1", "j3"]
+    assert _ids(client.get("/api/activity/history?status=stopped")) == ["j6", "j2"]
+    assert client.get("/api/activity/history?status=nope").status_code == 422
+
+
 def test_paginates_and_counts_the_total(tmp_path):
     client, _ = _setup(tmp_path)
     page = client.get("/api/activity/history?limit=2&offset=1").json()
