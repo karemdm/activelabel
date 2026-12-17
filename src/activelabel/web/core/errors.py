@@ -60,6 +60,29 @@ def bad_request(exc: Exception) -> HTTPException:
     return HTTPException(400, message_of(exc))
 
 
+#: The HTTP status of the codes the image queries raise (:class:`~activelabel.core.errors.CodedError`); any
+#: other code is a rejected input (400).
+_QUERY_STATUS = {
+    "task_not_found": 404,
+    "job_not_found": 404,
+    "image_not_on_map": 404,
+    "similarity_map_needed": 409,
+    "text_search_needed": 409,
+}
+
+
+def query_error(exc: CodedError) -> ApiError:
+    """The API error of an image query that failed (task, job, similarity map or text search).
+
+    Args:
+        exc: The error the query raised.
+
+    Returns:
+        The coded API error: HTTP 404 or 409 for the codes of :data:`_QUERY_STATUS`, else 400.
+    """
+    return ApiError(_QUERY_STATUS.get(exc.code, 400), exc.code, message_of(exc), **exc.params)
+
+
 async def api_error(request: Request, exc: Exception) -> JSONResponse:
     """Exception handler: the JSON body of an :class:`ApiError` (``detail``, ``code`` and ``params``).
 

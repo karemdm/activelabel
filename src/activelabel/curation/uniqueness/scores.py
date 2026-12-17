@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from activelabel.core.storage import cached_read, read_json
 from activelabel.jobs.state_store import StateStore
 
 STATE_FILE = "uniqueness.json"
@@ -69,3 +70,29 @@ class UniquenessStore(StateStore):
             project_dir: Folder of the project.
         """
         super().__init__(project_dir, STATE_FILE)
+
+
+def _scores_in(path: Path) -> dict[str, float]:
+    """The uniqueness scores of a uniqueness file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        Image id to score (shared by :func:`cached_read`: read-only).
+    """
+    data = read_json(path, {})
+    saved = data.get("scores") if isinstance(data, dict) else None
+    return dict(saved) if isinstance(saved, dict) else {}
+
+
+def saved_scores(project_dir: Path) -> dict[str, float]:
+    """The saved uniqueness scores of a project (empty before the first scoring).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        Image id to score (0 to 1; shared by :func:`cached_read`: read-only).
+    """
+    return cached_read(UniquenessStore(project_dir).path, _scores_in)

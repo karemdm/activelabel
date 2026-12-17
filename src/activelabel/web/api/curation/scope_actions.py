@@ -11,9 +11,10 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from activelabel.curation.similarity import scope as map_scope
 from activelabel.images.tags import add_tag
-from activelabel.web.api.data.image_list import scope_ids
 from activelabel.web.api.data.images import ImageIds, exclude_images
+from activelabel.web.core.api_common import task_image_ids
 from activelabel.web.core.errors import ApiError
 from activelabel.web.core.state import AppState, get_state
 
@@ -41,6 +42,30 @@ class TagBody(Scope):
     tag: str = Field(max_length=TAG_MAX)
 
 
+def _scope_ids(
+    state: AppState, project_id: int, group: int | None, drawn: str, task: int | None
+) -> list[str]:
+    """The images of a cluster or drawn group of the map, of the project or of one task.
+
+    Args:
+        state: The shared state of the application.
+        project_id: Id of the project.
+        group: The cluster (``-1``: the images left without one), or None.
+        drawn: The drawn group, or empty.
+        task: The task whose images count, or None.
+
+    Returns:
+        The ids, active and excluded, in the order of the project.
+
+    Raises:
+        ApiError: 404 ``task_not_found``.
+    """
+    in_task = task_image_ids(state, project_id, task) if task is not None else None
+    return map_scope.scope_ids(
+        state.store.dir(project_id), state.manifest(project_id).ids(), group, drawn, in_task
+    )
+
+
 def scope_image_ids(state: AppState, project_id: int, scope: Scope) -> list[str]:
     """The images of a scope.
 
@@ -61,10 +86,10 @@ def scope_image_ids(state: AppState, project_id: int, scope: Scope) -> list[str]
     state.project(project_id)  # 404 for a project that does not exist
     if scope.ids is not None:
         wanted = set(scope.ids)
-        known = scope_ids(state, project_id, None, "", scope.task)
+        known = _scope_ids(state, project_id, None, "", scope.task)
         ids = [i for i in known if i in wanted]
     else:
-        ids = scope_ids(state, project_id, scope.group, scope.drawn, scope.task)
+        ids = _scope_ids(state, project_id, scope.group, scope.drawn, scope.task)
     if not ids:
         raise ApiError(409, "scope_empty", "This cluster or group has no image.")
     return ids

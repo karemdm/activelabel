@@ -26,7 +26,7 @@ from typing import Any
 import numpy as np
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import read_json, write_json
+from activelabel.core.storage import cached_read, read_json, write_json
 from activelabel.jobs.state_store import StateStore
 
 SEARCH_FILE = "text_search.json"
@@ -272,3 +272,58 @@ class TextCache:
         write_json(
             self.path, {"backbone": backbone, "scale": scale, "bias": bias, "texts": kept}, indent=None
         )
+
+
+def matches(project_dir: Path, query: str, kept: set[str], count: int) -> dict[str, float]:
+    """The images the last text search found best for a description, best first.
+
+    Args:
+        project_dir: Folder of the project.
+        query: The description (as typed: it is cleaned like the search cleaned it).
+        kept: The images the other filters keep.
+        count: How many images at most.
+
+    Returns:
+        ``{image id: cosine}`` of the best ``count`` images of ``kept``.
+
+    Raises:
+        CodedError: ``text_search_needed`` when the last finished search is not one of this description
+            (a newer search may be running: the finished one is shown until it is done).
+    """
+    saved = search_store(project_dir).read()
+    scores = saved.get("scores")
+    if saved.get("query") != " ".join(query.split()) or not isinstance(scores, dict):
+        raise CodedError("text_search_needed", "Search for this description first.")
+    found = [(image_id, float(score)) for image_id, score in scores.items() if image_id in kept]
+    return dict(found[:count])
+
+
+def _suggestions_in(path: Path) -> dict[str, dict[str, Any]]:
+    """The class of each image in a zero-shot state file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        ``{image id: {"label", "confidence"}}`` (shared by :func:`cached_read`: read-only).
+    """
+    data = read_json(path, {})
+    predictions = data.get("predictions") if isinstance(data, dict) else None
+    if not isinstance(predictions, dict):
+        return {}
+    return {
+        image_id: {"label": label, "confidence": confidence}
+        for image_id, (label, confidence) in predictions.items()
+    }
+
+
+def suggestions(project_dir: Path) -> dict[str, dict[str, Any]]:
+    """The class each image got from the last zero-shot classification, apart from its labels.
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        ``{image id: {"label", "confidence"}}`` (empty without a classification).
+    """
+    return cached_read(zero_shot_store(project_dir).path, _suggestions_in)

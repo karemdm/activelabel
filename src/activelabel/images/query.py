@@ -1,0 +1,214 @@
+"""The query of the image list: restrict, filter, sort and describe the images of a project (docs/DESIGN.md).
+
+The routers resolve what lives in other packages (a dataset version, a round, the curation files) and hand
+it here; the filters of the labels are in :mod:`activelabel.images.filters`. Errors are
+:class:`~activelabel.core.errors.CodedError`, the web layer gives each code its HTTP status.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from activelabel.core.errors import CodedError
+from activelabel.images import curation_record, filters
+from activelabel.images import similarity_index as similarity
+from activelabel.images.manifest import ImageRecord, Manifest
+from activelabel.labels.model import AnnotationSet, image_values, is_preannotation
+from activelabel.labels.tasks import Task
+
+
+def among(records: list[ImageRecord], members: Iterable[str], reorder: bool = True) -> list[ImageRecord]:
+    """The images that are among some ids (a round, a dataset version).
+
+    Args:
+        records: the images kept so far.
+        members: the ids to keep, in the order to show them.
+        reorder: put the images in the order of ``members`` (False keeps the order of ``records``).
+
+    Returns:
+        The images kept.
+    """
+    if reorder:
+        by_id = {r.id: r for r in records}
+        return [by_id[i] for i in members if i in by_id]
+    keep = set(members)
+    return [r for r in records if r.id in keep]
+
+
+def flagged(records: list[ImageRecord], status: str, issue: str, ids: str) -> list[ImageRecord]:
+    """The images of a status, with an issue flag, or among the given ids (in their order).
+
+    Args:
+        records: the images kept so far.
+        status: ``active``, ``excluded`` or ``all``.
+        issue: a flag, several separated by commas (any of them), ``any`` or empty.
+        ids: comma-separated image ids, or empty.
+
+    Returns:
+        The images kept.
+    """
+    if status != "all":
+        records = [r for r in records if r.status == status]
+    if issue == "any":
+        records = [r for r in records if r.issues]
+    elif issue:  # one flag, or several separated by commas: any of them (the dark-or-bright tile, #865)
+        wanted_issues = set(issue.split(","))
+        records = [r for r in records if wanted_issues.intersection(r.issues)]
+    if ids:  # in the order given (the worst images of an evaluation, the next images to annotate)
+        given = {image_id: k for k, image_id in enumerate(ids.split(","))}
+        records = sorted((r for r in records if r.id in given), key=lambda r: given[r.id])
+    return records
+
+
+def named(records: list[ImageRecord], name: str) -> list[ImageRecord]:
+    """The images whose file name (or an alias of it) contains a text, ignoring case.
+
+    Args:
+        records: the images kept so far.
+        name: the text to look for; empty keeps every image.
+
+    Returns:
+        The images kept.
+    """
+    needle = name.strip().casefold()
+    if not needle:
+        return records
+    return [r for r in records if any(needle in n.casefold() for n in (r.name, *r.aliases))]
+
+
+def sort_records(
+    records: list[ImageRecord], sort: str, scores: dict[str, float], facts: dict[str, filters.Facts]
+) -> list[ImageRecord]:
+    """The images in the order of ``sort``.
+
+    Args:
+        records: the images kept.
+        sort: ``name``, ``added``, ``objects``, ``uniqueness_desc`` or ``uniqueness_asc``.
+        scores: uniqueness per image id (images without one go last).
+        facts: the label facts per image id (``objects`` sorts by their count).
+
+    Returns:
+        The images sorted.
+    """
+    if sort == "name":
+        return sorted(records, key=lambda r: r.name.casefold())
+    if sort == "added":
+        return sorted(records, key=lambda r: r.added)
+    if sort == "objects":
+        return sorted(records, key=lambda r: -facts[r.id].objects)
+    sign = -1 if sort == "uniqueness_desc" else 1
+    return sorted(records, key=lambda r: (r.id not in scores, sign * scores.get(r.id, 0.0)))
+
+
+@dataclass
+class Ranks:
+    """The per-image values a page of images shows next to each item.
+
+    Attributes:
+        scores: uniqueness per image id.
+        suggested: the zero-shot suggestion per image id.
+        distance: distance to the image of ``similar_to``.
+        text_score: cosine of the text search.
+    """
+
+    scores: dict[str, float]
+    suggested: dict[str, dict[str, Any]]
+    distance: dict[str, float] = field(default_factory=dict)
+    text_score: dict[str, float] = field(default_factory=dict)
+
+
+def page_items(
+    project_dir: Path,
+    manifest: Manifest,
+    page: list[ImageRecord],
+    annotations: AnnotationSet | None,
+    ranks: Ranks,
+    task_of: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """The items of a page of images, with what the image list says each one has.
+
+    Args:
+        project_dir: Folder of the project.
+        manifest: The images of the project (a duplicate is named after its original).
+        page: the images of the page.
+        annotations: the labels of the project (None when it has none).
+        ranks: the per-image values to show.
+        task_of: the task of each image of the page (``{id, name}``), for the image window (#339).
+
+    Returns:
+        One item per image of the page.
+    """
+    counts = {k: len(v) for k, v in annotations.images.items()} if annotations else {}
+    classified = annotations is not None and annotations.task == Task.CLASSIFICATION
+    measured = annotations is not None and annotations.task == Task.REGRESSION
+    duplicate_of = curation_record.load_duplicate_of(project_dir)
+    names = {r.id: r.name for r in manifest.all_readonly()} if duplicate_of else {}
+    items = []
+    for record in page:
+        item = image_item(record, counts.get(record.id, 0))
+        if classified and annotations:
+            confirmed = (lb for lb in annotations.images.get(record.id, []) if not is_preannotation(lb))
+            item["classes"] = sorted(
+                {lb.label for lb in confirmed}
+            )  # a model's guess waits for review (#1463)
+        if record.id in ranks.scores:
+            item["uniqueness"] = ranks.scores[record.id]
+        if measured and annotations:  # the values, and the predicted ones waiting for review (#712)
+            item["values"], item["suggested"] = image_values(annotations.images.get(record.id, []))
+        original = duplicate_of.get(record.id)
+        if original and "near_duplicate" in record.issues:
+            item["duplicate_of"], item["duplicate_of_name"] = original, names.get(original, "")
+        if record.id in ranks.distance:
+            item["distance"] = ranks.distance[record.id]
+        if record.id in ranks.text_score:
+            item["text_score"] = ranks.text_score[record.id]
+        if record.id in ranks.suggested:
+            item["zero_shot"] = ranks.suggested[record.id]
+        if record.id in task_of:
+            item["task"] = task_of[record.id]
+        items.append(item)
+    return items
+
+
+def similar(project_dir: Path, image_id: str, count: int) -> dict[str, float]:
+    """An image and the images most similar to it on the similarity map, nearest first.
+
+    Args:
+        project_dir: Folder of the project.
+        image_id: The image to compare with.
+        count: How many similar images.
+
+    Returns:
+        ``{image id: cosine distance}``, the image itself first (distance 0).
+
+    Raises:
+        CodedError: ``similarity_map_needed`` without embeddings, ``image_not_on_map``.
+    """
+    saved = similarity.SimilarityStore(project_dir).load_map_vectors()
+    if saved is None:
+        raise CodedError("similarity_map_needed", "Compute the similarity map first.")
+    ids, vectors, _ = saved
+    try:
+        near = similarity.similar_to(ids, vectors, image_id, count)
+    except KeyError:
+        raise CodedError("image_not_on_map", "This image is not on the similarity map.") from None
+    return {image_id: 0.0, **dict(near)}
+
+
+def image_item(record: ImageRecord, labels: int) -> dict[str, Any]:
+    """An image record as the image list shows it.
+
+    Args:
+        record: The image record.
+        labels: How many labels the image has.
+
+    Returns:
+        The image as the interface lists it (without its file path).
+    """
+    item = record.as_dict()
+    item.pop("file", None)
+    item["labels"] = labels
+    return item

@@ -16,7 +16,7 @@ from activelabel.labels.model import load_annotations_readonly
 from activelabel.labels.tasks import Task
 from activelabel.training.environment import devices
 from activelabel.training.environment.setup import TrainingEnvironment
-from activelabel.web.api.data.image_list import task_image_ids
+from activelabel.web.core.api_common import task_image_ids
 from activelabel.web.core.errors import ApiError, bad_request
 from activelabel.web.core.state import AppState, get_state
 

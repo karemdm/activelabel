@@ -28,7 +28,7 @@ from typing import Any
 from activelabel.core import optional
 from activelabel.core.constants import CANCELLED, DONE, FAILED, QUEUED, RUNNING
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import now
+from activelabel.core.storage import cached_read, now, read_json
 from activelabel.curation.label_check import check as label_check
 from activelabel.curation.label_check import folds as label_check_folds
 from activelabel.curation.label_check import parts as label_check_parts
@@ -65,6 +65,32 @@ def store(project_dir: Path) -> StateStore:
         The store of ``mistakenness.json``.
     """
     return StateStore(project_dir, STATE_FILE)
+
+
+def _rows_in(path: Path) -> dict[str, Any]:
+    """The ``scores`` of a label-check file (shared by :func:`cached_read`: read-only).
+
+    Args:
+        path: The ``mistakenness.json`` file.
+
+    Returns:
+        Image id to its row (empty when the file is missing or has none).
+    """
+    data = read_json(path, {})
+    saved = data.get("scores") if isinstance(data, dict) else None
+    return dict(saved) if isinstance(saved, dict) else {}
+
+
+def saved_rows(project_dir: Path) -> dict[str, Any]:
+    """The label-check row of each image (empty before the first check).
+
+    Args:
+        project_dir: Folder of the project.
+
+    Returns:
+        Image id to ``{"mistakenness", ...}`` (shared: read-only).
+    """
+    return cached_read(store(project_dir).path, _rows_in)
 
 
 def lifecycle(project_dir: Path) -> ToolJob:

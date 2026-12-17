@@ -12,7 +12,6 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from activelabel.core.errors import CodedError
-from activelabel.core.storage import cached_read, read_json
 from activelabel.curation import summary as curation_summary
 from activelabel.curation.checks import issues, quality, similar
 from activelabel.curation.checks.distributions import distributions
@@ -76,44 +75,6 @@ class Keep(BaseModel):
     image: str
 
 
-def _saved_scores(path: Path) -> dict[str, Any]:
-    """The ``scores`` of a saved analysis state (shared by :func:`cached_read`: read-only).
-
-    Args:
-        path: The state file (``uniqueness.json`` or ``mistakenness.json``).
-
-    Returns:
-        Image id to score (empty when the file is missing or has none).
-    """
-    data = read_json(path, {})
-    scores = data.get("scores") if isinstance(data, dict) else None
-    return dict(scores) if isinstance(scores, dict) else {}
-
-
-def _uniqueness_scores(path: Path) -> dict[str, Any]:
-    """The uniqueness score of each image (for :func:`cached_read`).
-
-    Args:
-        path: The ``uniqueness.json`` file.
-
-    Returns:
-        Image id to score.
-    """
-    return _saved_scores(path)
-
-
-def _label_check_scores(path: Path) -> dict[str, Any]:
-    """The label-check numbers of each image (for :func:`cached_read`).
-
-    Args:
-        path: The ``mistakenness.json`` file.
-
-    Returns:
-        Image id to ``{"mistakenness", ...}``.
-    """
-    return _saved_scores(path)
-
-
 def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
     """How many active images have a uniqueness below :data:`LOW_UNIQUENESS`.
 
@@ -126,7 +87,7 @@ def _low_uniqueness(project_dir: Path, active: set[str]) -> int | None:
     Returns:
         The count, or ``None`` when the uniqueness was never computed.
     """
-    scores = cached_read(uniqueness.UniquenessStore(project_dir).path, _uniqueness_scores)
+    scores = uniqueness.saved_scores(project_dir)
     if not scores:
         return None
     return sum(1 for i, score in scores.items() if i in active and score < LOW_UNIQUENESS)
@@ -142,7 +103,7 @@ def _suspicious(project_dir: Path, active: set[str]) -> int | None:
     Returns:
         The count, or ``None`` when no label check was ever run (it needs a saved model).
     """
-    scores = cached_read(label_job.store(project_dir).path, _label_check_scores)
+    scores = label_job.saved_rows(project_dir)
     if not scores:
         return None
     return sum(1 for i, row in scores.items() if i in active and _is_suspect(row))
