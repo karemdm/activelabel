@@ -116,7 +116,7 @@ select { max-width: 100%; min-height: var(--control-h); font: inherit; font-size
 .picker-option.is-active { outline: 2px solid var(--accent); outline-offset: -2px; }
 .picker-option.is-current { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 .picker-key { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-secondary); text-align: center; }
-.picker-chip { width: 10px; height: 10px; border-radius: 2px; background: var(--c); box-shadow: inset 0 0 0 1px var(--class-ring, rgba(0, 0, 0, 0.2)); }
+.picker-chip { width: 10px; height: 10px; border-radius: 2px; background: var(--c); box-shadow: inset 0 0 0 1px var(--class-ring); }
 .picker-chip.is-dashed { background: transparent; border: 1px dashed var(--c); box-shadow: none; }
 .picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
 .picker-count { font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--text-secondary); text-align: right; }
