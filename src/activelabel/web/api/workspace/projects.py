@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import threading
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,6 +16,7 @@ from activelabel.core.storage import DamagedFile
 from activelabel.core.textcheck import message_of
 from activelabel.fiftyone_bridge import datasets as bridge_datasets
 from activelabel.fiftyone_bridge.names import recorded_name
+from activelabel.jobs.jobs import Progress
 from activelabel.labels.tasks import Task
 from activelabel.training.models.store import ModelStore
 from activelabel.web.core.api_common import STATE
@@ -34,6 +35,9 @@ from activelabel.workspace.projects import (
 from activelabel.workspace.renames import rename_project_classes
 
 router = APIRouter(prefix="/api")
+
+#: Kind of the job that deletes the FiftyOne dataset of a deleted project.
+DROP_DATASET = "drop_dataset"
 
 
 # -- bodies -------------------------------------------------------------------
@@ -461,22 +465,28 @@ def delete_project(project_id: int, body: DeleteProject, state: AppState = STATE
         except ProjectNotFound:  # another request deleted it after the check above
             state.project(project_id)  # raises the same 404 as an unknown project
             raise
-    if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
-        drop_fiftyone_dataset(project_dir, project_id, recorded)
+        if recorded and FIFTYONE:  # a project that never used FiftyOne has nothing there: do not start it
+            job = partial(drop_fiftyone_dataset, project_dir, project_id, recorded)
+            state.jobs.submit(project_id, DROP_DATASET, job)
     return {"deleted": project_id}
 
 
-def drop_fiftyone_dataset(project_dir: Path, project_id: int, recorded: str) -> None:
-    """Delete the project's recorded FiftyOne dataset in the background (starting it can take seconds).
+def drop_fiftyone_dataset(
+    project_dir: Path, project_id: int, recorded: str, progress: Progress
+) -> dict[str, Any]:
+    """Delete the recorded FiftyOne dataset of a deleted project (body of the ``drop_dataset`` job).
+
+    It runs in the job queue (starting FiftyOne can take seconds), so it is listed with the other jobs;
+    a failure is logged by :func:`~activelabel.fiftyone_bridge.datasets.delete_dataset`.
 
     Args:
-        project_dir: Folder of the project.
+        project_dir: Folder the project had.
         project_id: Id of the project.
         recorded: Name of the FiftyOne dataset recorded for the project.
+        progress: Progress of the job.
+
+    Returns:
+        ``{dataset_deleted}``: whether a dataset was deleted.
     """
-    threading.Thread(
-        target=bridge_datasets.delete_dataset,
-        args=(project_dir, project_id, recorded),
-        name="activelabel-drop-dataset",
-        daemon=True,
-    ).start()
+    progress.update(message="Deleting the FiftyOne dataset")
+    return {"dataset_deleted": bridge_datasets.delete_dataset(project_dir, project_id, recorded)}

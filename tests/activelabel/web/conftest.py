@@ -18,8 +18,8 @@ def remotes(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_fiftyone_cleanup(monkeypatch):
-    """Deleting a project must not start FiftyOne in the tests (the cleanup has its own tests)."""
-    monkeypatch.setattr(projects_api, "drop_fiftyone_dataset", lambda *args: None)
+    """Deleting a project must not queue the FiftyOne cleanup in the tests (the cleanup has its own tests)."""
+    monkeypatch.setattr(projects_api, "FIFTYONE", False)
 
 
 @pytest.fixture
