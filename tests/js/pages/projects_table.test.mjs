@@ -63,7 +63,7 @@ test('#1383: projectsTable has a row per project, sorts by the heads, and refres
   const detailsOf = () => ({ steps: STEPS, next: 'annotations', model: '' });
   const box = projectsTable({
     projects: [P, { ...P, id: 8, name: 'Dogs', classes: [] }], sort: { key: 'images', dir: 'descending' },
-    onSort: (s) => calls.push(s), detailsOf, onDelete: () => {},
+    onSort: (s) => calls.push(s), detailsOf, actions: { onChange: () => {}, onDelete: () => {} },
   });
   assert.equal(box.querySelectorAll('tbody tr').length, 2);
   assert.equal(box.querySelector('tr[data-key="7"] .pt-id').textContent, '#7');

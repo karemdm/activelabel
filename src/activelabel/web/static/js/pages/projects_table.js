@@ -8,9 +8,9 @@ import { segModeOf } from '../cv/common/seg_mode.js';
 import { classColour } from '../cv/common/class_colors.js';
 import { PROGRESS_STEPS } from '../cv/project/stepper.js';
 import { dataTable, tableDate } from '../shell/data_table.js';
-import { menuButton } from '../shell/dialogs.js';
 import { el } from '../shell/dom.js';
 import { num, t, tn } from '../shell/i18n.js';
+import { projectMenu } from './project_actions.js';
 
 /** How many class chips a row shows by name; the rest are counted in a "+N" pill. */
 export const CHIPS_SHOWN = 3;
@@ -89,22 +89,6 @@ function nameCell(p, next) {
 }
 
 /**
- * The menu of a row: open, its settings and delete (after a separator).
- * @param {object} p The project.
- * @param {(p: object) => void} onDelete Called when Delete is chosen.
- * @returns {HTMLElement} The menu button.
- */
-function rowMenu(p, onDelete) {
-  const href = `/projects/${p.id}`;
-  return menuButton('more', t('projects.actions', { name: p.name }), () => [
-    { label: t('projects.open'), href },
-    { label: t('projects.settings'), href: `${href}#settings` },
-    { separator: true },
-    { label: t('projects.delete'), onclick: () => onDelete(p) },
-  ], 'pt-menu');
-}
-
-/**
  * The table of the projects.
  * @param {object} o
  * @param {object[]} o.projects The rows, as GET /projects gives them.
@@ -112,10 +96,11 @@ function rowMenu(p, onDelete) {
  * @param {(sort: {key: string, dir: 'ascending'|'descending'}) => void} o.onSort Called when a head is clicked.
  * @param {(p: object) => {steps: Array<{step: string, state: string}>, next: string, model: string}} o.detailsOf What is
  *   known of a project's model and steps (the steps from the list alone before the details are read).
- * @param {(p: object) => void} o.onDelete Called when Delete is chosen in the menu of a row.
+ * @param {{onChange: (p: object) => void, onDelete: (p: object) => void}} o.actions What the menu of a row does after a
+ *   rename or a description, and when Delete is chosen.
  * @returns {HTMLElement} The table in its scrolling box.
  */
-export function projectsTable({ projects, sort, onSort, detailsOf, onDelete }) {
+export function projectsTable({ projects, sort, onSort, detailsOf, actions }) {
   /** @type {import('../shell/data_table.js').Column[]} */
   const columns = [
     { key: 'name', label: t('projects.col_name'), value: (p) => p.name, cell: (p) => nameCell(p, detailsOf(p).next) },
@@ -126,7 +111,7 @@ export function projectsTable({ projects, sort, onSort, detailsOf, onDelete }) {
     { key: 'model', label: t('projects.col_model'), cell: (p) => el('span', { class: 'pt-model' }, detailsOf(p).model || '—'), secondary: true },
     { key: 'step', label: t('projects.col_step'), cell: (p) => stepsCell(detailsOf(p).steps, detailsOf(p).next), secondary: true },
     { key: 'updated', label: t('projects.col_updated'), value: (p) => String(p.updated || p.created || ''), cell: (p) => updatedCell(p) },
-    { key: 'menu', label: el('span', { class: 'sr-only' }, t('projects.col_actions')), cell: (p) => rowMenu(p, onDelete) },
+    { key: 'menu', label: el('span', { class: 'sr-only' }, t('projects.col_actions')), cell: (p) => projectMenu(p, 'pt-menu', actions) },
   ];
   return dataTable({
     columns, rows: projects, sort, onSort, rowKey: (p) => String(p.id), caption: t('projects.title'), className: 'pt-table',

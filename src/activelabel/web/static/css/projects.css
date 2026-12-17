@@ -75,6 +75,7 @@
 .pt-panel .dt-wrap { max-height: none; overflow: visible; border: 0; border-radius: 0; }
 .pt-table { table-layout: fixed; }
 .pt-table th, .pt-table td { overflow: hidden; text-overflow: ellipsis; }
+.pt-table td:last-child { overflow: visible; }   /* the menu of a row opens over the table: a clipped cell hid it and scrolled the button away */
 .pt-table thead th:first-child { border-top-left-radius: var(--radius-md); }
 .pt-table thead th:last-child { border-top-right-radius: var(--radius-md); }
 .pt-table th:nth-child(2) { width: 120px; }
