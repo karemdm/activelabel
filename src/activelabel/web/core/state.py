@@ -138,6 +138,25 @@ class AppState:
             self.busy(project_id, training)
             yield
 
+    @contextmanager
+    def starting(self, project_id: int) -> Iterator[None]:
+        """Hold the project's admission lock to start a training run, an export or a pre-annotation.
+
+        Unlike :meth:`idle` it does not refuse a project that already has jobs (runs queue behind each other),
+        but it waits for a delete or restore in progress and fails with 404 when the project is gone by then,
+        so no job starts on a deleted project. While it is held, a delete or restore waits and then gets
+        409 ``busy_training``.
+
+        Args:
+            project_id: Id of the project.
+
+        Yields:
+            Nothing: the block runs with the lock held and the project known to exist.
+        """
+        with self.jobs.admission(project_id):
+            self.project(project_id)
+            yield
+
     def cancel_job(self, job_id: str) -> Job:
         """Cancel a waiting or running job of any kind, whoever owns it (the cancel path of the interface).
 
