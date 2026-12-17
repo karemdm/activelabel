@@ -10,7 +10,9 @@ import { num, t } from '../shell/i18n.js';
 import { poll } from '../shell/poll.js';
 import { emptyState, errorState } from '../shell/widgets.js';
 import { STATUSES, filtersHref, historyPath, readFilters } from './activity_filters.js';
-import { fromEvent, fromQueue, jobRow } from './activity_rows.js';
+import { newList, syncList } from './activity_list.js';
+import { fromEvent, fromQueue } from './activity_rows.js';
+import { jobName } from '../cv/activity/activity_format.js';
 import { cancelJob, menuItems, moveJob, readQueue } from './activity_running.js';
 
 /** What the rows of the menu do; each one reads the queue again afterwards. */
@@ -29,49 +31,90 @@ function drawChips(s) {
   });
 }
 
-/** The list for the chosen chip: the live jobs first (All, Running), then the finished events. */
+/** The "Load more" button under the list: made once, then only shown, hidden or disabled. */
+function moreRow(s) {
+  if (!s.more) s.more = el('div', { class: 'act-more-row' }, el('button', { type: 'button', class: 'btn', 'data-act': 'more', onclick: () => loadEvents(s, true) }, t('activity.load_more')));
+  const shown = s.filters.status !== 'running' && s.events.length < s.total;
+  s.more.hidden = !shown;
+  s.more.firstChild.disabled = s.loading;
+  return s.more;
+}
+
+/** The list for the chosen chip: the live jobs first (All, Running), then the finished events. It is brought up to
+ *  date row by row (activity_list.js), so a read that changed nothing visible touches nothing. */
 function drawList(s) {
   const { status } = s.filters;
   const live = status === 'all' || status === 'running' ? queueLines(s) : [];
   const done = status === 'running' ? [] : s.events;
   const pending = (status === 'running' && !s.queueSeen) || (status !== 'running' && s.loading && !s.events.length);
+  const lone = (node) => { s.list = null; fill(s.body, node); };
   if ((status === 'running' && s.queueFailed) || (status !== 'running' && s.failed)) {
-    fill(s.body, errorState({ text: t('activity.failed') }, el('button', { type: 'button', class: 'btn small', onclick: () => { loadEvents(s, false); s.poller.start(); } }, t('activity.retry'))));
+    lone(errorState({ text: t('activity.failed') }, el('button', { type: 'button', class: 'btn small', onclick: () => { loadEvents(s, false); s.poller.start(); } }, t('activity.retry'))));
     return;
   }
-  if (pending) { fill(s.body, el('p', { class: 'muted act-note' }, t('common.loading'))); return; }
-  if (!live.length && !done.length) { fill(s.body, emptyState('check', { text: t(`activity.empty_${status}`), compact: true })); return; }
-  const rows = live.map((line) => jobRow(line, () => menuItems(line, act, queueLines(s))));
-  rows.push(...done.map((e) => { const line = fromEvent(e); return jobRow(line, () => menuItems(line, act, [])); }));
-  const more = status !== 'running' && s.events.length < s.total
-    ? el('div', { class: 'act-more-row' }, el('button', { type: 'button', class: 'btn', 'data-act': 'more', disabled: s.loading, onclick: () => loadEvents(s, true) }, t('activity.load_more')))
-    : null;
-  fill(s.body, el('ul', { class: 'plain act-list' }, ...rows), more);
+  if (pending) { lone(el('p', { class: 'muted act-note' }, t('common.loading'))); return; }
+  if (!live.length && !done.length) { lone(emptyState('check', { text: t(`activity.empty_${status}`), compact: true })); return; }
+  const lines = [...live, ...done.map(fromEvent)];
+  s.byId = new Map(lines.map((line) => [line.id, line]));
+  if (!s.list) { s.list = newList(); fill(s.body, s.list, moreRow(s)); }
+  syncList(s.list, lines, (line) => () => menuItems(s.byId.get(line.id) || line, act, line.status === 'running' || line.status === 'queued' ? queueLines(s) : []));
+  moreRow(s);
 }
 
-/** Reads a page of finished events (the first one again unless `more`). */
+/** Reads a page of finished events: the first one again (`more` false, it drops the old ones) or the next one. A
+ *  read that a newer reset overtook is dropped, so the answers never mix. */
 async function loadEvents(s, more) {
   if (s.filters.status === 'running') return;
-  const asked = filtersHref(s.filters);
+  const gen = more ? s.gen : ++s.gen;
   s.loading = true;
   s.failed = false;
   if (!more) { s.events = []; s.total = 0; }
   drawList(s);
   try {
     const page = await api('GET', historyPath(s.filters, s.events.length));
-    if (asked !== filtersHref(s.filters)) return;   // the person chose something else meanwhile
-    s.events = more ? [...s.events, ...page.items] : page.items;
+    if (gen !== s.gen) return;   // a newer reset (another chip, project or retry) took over
+    const known = new Set(s.events.map((e) => e.id));
+    s.events = more ? [...s.events, ...page.items.filter((e) => !known.has(e.id))] : page.items;
     s.total = page.total;
-  } catch { s.failed = true; }
+  } catch { if (gen === s.gen) s.failed = true; }
+  if (gen !== s.gen) return;
   s.loading = false;
   drawList(s);
+  if (s.stale) { s.stale = false; await addNewest(s); }
 }
 
-/** One read of the queue: the count of the chip and the live rows; a job that left it adds to the finished ones.
- *  The list is not drawn again while a row menu is open or when nothing changed, so a menu never vanishes. */
+/** A job left the queue: reads the first page and puts the events that are new on top of the loaded ones, so the
+ *  pages the person loaded stay. While a "Load more" runs it waits for it (`stale`). */
+async function addNewest(s) {
+  if (s.filters.status === 'running') return;
+  if (s.loading) { s.stale = true; return; }
+  const gen = s.gen;
+  try {
+    const page = await api('GET', historyPath(s.filters, 0));
+    if (gen !== s.gen || s.loading) { s.stale = s.stale || s.loading; return; }
+    const known = new Set(s.events.map((e) => e.id));
+    const fresh = page.items.filter((e) => !known.has(e.id));
+    s.events = s.events.length && fresh.length < page.items.length ? [...fresh, ...s.events] : page.items;
+    s.total = page.total;
+    drawList(s);
+  } catch { /* the next change of the queue reads it again */ }
+}
+
+/** The text for the screen reader when a job started or left the queue (nothing for a change of progress). */
+function announce(s, before) {
+  const was = new Map(before.map((r) => [r.id, r]));
+  const now = new Map(s.queue.map((r) => [r.id, r]));
+  const started = s.queue.find((r) => r.status === 'running' && was.get(r.id)?.status !== 'running');
+  const ended = before.find((r) => !now.has(r.id));
+  const row = started || ended;
+  if (!row) return;
+  s.status.textContent = t(started ? 'activity.live_started' : 'activity.live_ended', { what: jobName(row.kind) });
+}
+
+/** One read of the queue: the count of the chip, the live rows and, when a job left it, the new finished events.
+ *  A read that changed nothing leaves the list as it is; one that did patches only the rows that changed. */
 async function readLive(s) {
-  const ids = (rows) => rows.map((r) => r.id).join();
-  const before = { ids: ids(s.queue), sig: s.sig };
+  const before = { queue: s.queue, sig: s.sig };
   try {
     s.queue = await readQueue();
     s.queueFailed = false;
@@ -80,9 +123,12 @@ async function readLive(s) {
   const first = !s.queueSeen;
   s.queueSeen = true;
   drawChips(s);
-  if (s.body.querySelector('[aria-expanded="true"]') || (!first && s.sig === before.sig)) return;
-  if (!first && s.filters.status !== 'running' && ids(s.queue) !== before.ids) await loadEvents(s, false);
-  else drawList(s);
+  if (!first && s.sig === before.sig) return;
+  if (!first) announce(s, before.queue);
+  if (s.body.querySelector('[aria-expanded="true"]')) { s.sig = before.sig; s.queue = before.queue; return; }   // a menu is open: read again next time
+  const left = before.queue.some((r) => !s.queue.some((q) => q.id === r.id));
+  if (!first && left && s.filters.status !== 'running') await addNewest(s);
+  drawList(s);
 }
 
 /** Changes a filter, keeps it in the address (no new history entry) and shows the new list. */
@@ -110,13 +156,14 @@ export function initActivity() {
   if (!root) return;
   const filters = readFilters(location.search, location.hash);
   history.replaceState(null, '', filtersHref(filters));
-  const s = { filters, projects: [], queue: [], events: [], total: 0, loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '', poller: /** @type {any} */ (null),
+  const s = { filters, projects: [], queue: [], events: [], total: 0, gen: 0, stale: false, list: null, more: null, byId: new Map(), loading: false, failed: false, queueSeen: false, queueFailed: false, sig: '', poller: /** @type {any} */ (null),
     chips: el('div', { class: 'act-chips', role: 'group', 'aria-label': t('activity.filter_status') }),
     select: el('select', { id: 'act-project', 'data-filter': 'project' }),
-    body: el('div', { class: 'act-panel', 'aria-live': 'polite' }) };
+    status: el('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' }),
+    body: el('div', { class: 'act-panel' }) };
   s.chips.append(...STATUSES.map((key) => el('button', { type: 'button', class: 'act-chip', 'data-status': key, onclick: () => choose(s, { status: key }) })));
   s.select.onchange = () => choose(s, { project: s.select.value });
-  fill(root, el('div', { class: 'act-bar' }, s.chips, el('label', { class: 'act-filter', for: 'act-project' }, el('span', { class: 'muted' }, t('activity.f_project')), s.select)), s.body);
+  fill(root, el('div', { class: 'act-bar' }, s.chips, el('label', { class: 'act-filter', for: 'act-project' }, el('span', { class: 'muted' }, t('activity.f_project')), s.select)), s.status, s.body);
   fillProjects(s);
   drawChips(s);
   s.poller = poll(() => readLive(s), { every: 3000, tries: Infinity, node: s.body });

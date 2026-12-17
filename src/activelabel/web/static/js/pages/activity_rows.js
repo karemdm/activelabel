@@ -35,6 +35,31 @@ function stateCell(item) {
 }
 
 /**
+ * What shows of a line: when it changes, its row has to be patched.
+ * @param {object} item A line (fromQueue or fromEvent).
+ * @returns {string} A text that is equal for equal rows.
+ */
+export const rowSig = (item) => JSON.stringify([item.status, item.position, item.done, item.total, item.name, item.when, item.error]);
+
+/**
+ * Patches a row to show a line again (the status, the bar, the percentage), without making the row anew: the focus
+ * on its link or its menu button stays.
+ * @param {HTMLElement} li The row made by jobRow.
+ * @param {object} item The line it shows now.
+ * @returns {void}
+ */
+export function patchRow(li, item) {
+  li.className = `act-row st-${item.status}`;
+  li.dataset.sig = rowSig(item);
+  const state = li.querySelector('.act-state');
+  if (state) state.replaceChildren(stateCell(item));
+  const name = li.querySelector('.act-name');
+  if (name) name.textContent = item.name;
+  const when = li.querySelector('.act-when');
+  if (when) when.textContent = fmtDateTime(item.when);
+}
+
+/**
  * One line of the list.
  * @param {object} item A line (fromQueue or fromEvent).
  * @param {() => {label?: string, onclick?: () => void, disabled?: boolean, separator?: boolean}[]} items The entries of its menu.
@@ -43,7 +68,7 @@ function stateCell(item) {
 export function jobRow(item, items) {
   const href = kindHref(item.kind, item);
   const name = href ? el('a', { class: 'act-name', href }, item.name) : el('span', { class: 'act-name' }, item.name);
-  return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id },
+  return el('li', { class: `act-row st-${item.status}`, 'data-job': item.id, 'data-sig': rowSig(item) },
     el('div', { class: 'act-main' }, name, el('span', { class: 'act-when muted' }, fmtDateTime(item.when))),
     el('div', { class: 'act-project' }, projectCell(item)),
     el('div', { class: 'act-state' }, stateCell(item)),
